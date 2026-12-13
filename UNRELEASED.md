@@ -10,6 +10,7 @@
 - Assetto Corsa Evo laps now start and end where the car crosses the start/finish line, instead of a few metres past it, in Replay and lap analysis.
 - Assetto Corsa Competizione lap times now match the time the game reports, instead of up to a few hundredths of a second short.
 - Laps imported from a RaceIQ export keep the sector times they were saved with.
+- Notes, favourites and tune links on a lap are kept when RaceIQ re-detects the laps of a session.
 
 ### Internal
 

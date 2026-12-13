@@ -21,17 +21,33 @@ export const ALL_DETECTOR_IDS = [
   LAP_DETECTOR_IRACING_ID,
 ];
 
+/**
+ * The one ordered startup data-job queue. Each entry starts only after the previous one
+ * finished. Entries marked "main" run on the main thread on behalf of the startup worker,
+ * which owns the sequencing.
+ */
+export const STARTUP_QUEUE = [
+  { id: "historical", runsOn: "worker" },
+  { id: "stale-laps", runsOn: "main" },
+  { id: "lmu-identity", runsOn: "worker" },
+  { id: "race-results", runsOn: "worker" },
+  { id: "stale-race-results", runsOn: "main" },
+  { id: "tyre-compounds", runsOn: "main" },
+] as const;
+
+export type StartupQueueJobId = (typeof STARTUP_QUEUE)[number]["id"];
+export type MainStartupJobId = Extract<(typeof STARTUP_QUEUE)[number], { runsOn: "main" }>["id"];
+
 export interface StartupJobDependencies extends ReprocessStaleDependencies {
   startCommunityTunesSync?: () => void;
-  startSessionCompressor?: () => void;
-  startUpdateCheckSchedule?: () => void;
   countStaleRaceResults?: typeof countStaleRaceResults;
+  backfillTyreCompounds?: typeof backfillTyreCompounds;
   recoverSessionCaptureSplitJobs?: typeof recoverSessionCaptureSplitJobs;
   initializeStartupSplitMigration?: typeof initializeStartupSplitMigration;
   startSessionCaptureSplitManager?: () => void;
 }
 
-export async function startSyncAndStaleSessionJobs(dependencies: StartupJobDependencies = {}): Promise<void> {
+export async function startSyncAndSplitJobs(dependencies: StartupJobDependencies = {}): Promise<void> {
   (dependencies.startCommunityTunesSync ?? startCommunityTunesSync)();
   try {
     // General Playwright fixtures retain raw captures; dedicated migration coverage omits this flag.
@@ -44,28 +60,34 @@ export async function startSyncAndStaleSessionJobs(dependencies: StartupJobDepen
     console.error("[CaptureSplit] Startup recovery failed:", error);
   }
 
-  reprocessStaleSessions(ALL_DETECTOR_IDS, dependencies).catch((error) => {
-    console.error("[Reprocess] Startup lap re-detection failed:", error);
-  });
+}
 
-  (dependencies.countStaleRaceResults ?? countStaleRaceResults)(RACE_RESULT_PROCESSOR_ID).then((count) => {
-    if (count > 0) {
-      console.log(`[Server] ${count} session result(s) use an older processor — will prompt user to recalculate`);
-      if (process.env.RACEIQ_E2E !== "1") {
-        wsManager.setStaleRaceResultsNotification({
-          type: "stale-race-results",
-          sessionCount: count,
-          currentVersion: RACE_RESULT_PROCESSOR_ID,
-        });
+/** Runs one main-thread queue entry; a failure is logged and never blocks later entries. */
+export async function runMainStartupJob(job: MainStartupJobId, dependencies: StartupJobDependencies = {}): Promise<void> {
+  try {
+    if (job === "stale-laps") {
+      await reprocessStaleSessions(ALL_DETECTOR_IDS, dependencies);
+    } else if (job === "stale-race-results") {
+      const count = await (dependencies.countStaleRaceResults ?? countStaleRaceResults)(RACE_RESULT_PROCESSOR_ID);
+      if (count > 0) {
+        console.log(`[Server] ${count} session result(s) use an older processor — will prompt user to recalculate`);
+        if (process.env.RACEIQ_E2E !== "1") {
+          wsManager.setStaleRaceResultsNotification({
+            type: "stale-race-results",
+            sessionCount: count,
+            currentVersion: RACE_RESULT_PROCESSOR_ID,
+          });
+        }
       }
+    } else {
+      await (dependencies.backfillTyreCompounds ?? backfillTyreCompounds)();
     }
-  }).catch((err) => {
-    console.error("[Server] Failed to check stale race results:", err);
-  });
+  } catch (error) {
+    console.error(`[Server] Startup job ${job} failed:`, error);
+  }
 }
 
 export function startMaintenanceJobs(): void {
   startSessionCompressor();
   startUpdateCheckSchedule();
-  backfillTyreCompounds().catch((error) => console.error("[Laps] Tyre compound backfill failed:", error));
 }

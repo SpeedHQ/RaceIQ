@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { packet } from "../support-resolver";
 import { KunosDetectorEngine, type KunosLapCapture } from "../../src/processor/kunos-engine";
+import { kunosCrossesLine } from "../../src/processor/kunos-policy";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 function engine() {
   const laps: KunosLapCapture[] = [];
@@ -111,5 +113,95 @@ describe("Kunos line crossing", () => {
     }
     // The reset frame must not replace the crossing candidate the new lap promotes.
     expect(starts.slice(-2)).toEqual(["candidate-start@93", "window-start@93"]);
+  });
+});
+
+describe("Kunos reported lap time", () => {
+  test("a reported time equal to the previous lap's to the millisecond settles on the lap counter, not after the wait", async () => {
+    const { detector, laps } = engine();
+    for (let clock = 0; clock < 91.9; clock += 1) await detector.feed(packet("acc", { LapNumber: 2, CurrentLap: clock, LastLap: 91.975 }));
+    await detector.feed(packet("acc", { LapNumber: 2, CurrentLap: 91.947, LastLap: 91.975 }));
+    await detector.feed(packet("acc", { LapNumber: 2, CurrentLap: 0, LastLap: 91.975 }));
+    await detector.feed(packet("acc", { LapNumber: 2, CurrentLap: 0.1, LastLap: 91.975 }));
+    expect(laps).toHaveLength(0);
+    await detector.feed(packet("acc", { LapNumber: 3, CurrentLap: 0.34, LastLap: 91.975 }));
+    expect(laps.map(lap => [lap.lapNumber, lap.lapTime])).toEqual([[2, 91.975]]);
+  });
+
+  test("the wait for a reported time runs on frame time, so a stuck lap clock cannot hold the lap", async () => {
+    const { detector, laps } = engine();
+    for (let clock = 0; clock < 91.9; clock += 1) await detector.feed(packet("acc", { LapNumber: 1, CurrentLap: clock, LastLap: 0 }));
+    await detector.feed(packet("acc", { LapNumber: 1, CurrentLap: 91.947, LastLap: 0 }));
+    await detector.feed(packet("acc", { LapNumber: 1, CurrentLap: 0, LastLap: 0, TimestampMS: 100_000 }));
+    for (const seconds of [1, 2, 3, 4]) {
+      await detector.feed(packet("acc", { LapNumber: 1, CurrentLap: 0, LastLap: 0, TimestampMS: 100_000 + seconds * 1_000 }));
+    }
+    expect(laps).toHaveLength(0);
+    await detector.feed(packet("acc", { LapNumber: 1, CurrentLap: 0, LastLap: 0, TimestampMS: 105_000 }));
+    expect(laps.map(lap => lap.lapTime)).toEqual([91.947]);
+  });
+});
+
+describe("Kunos line crossing evidence", () => {
+  function evoFrame(clock: number, position: number, values: Partial<TelemetryPacket> = {}): TelemetryPacket {
+    return packet("ac-evo", { LapNumber: 1, CurrentLap: clock, LastLap: 0, acc: { acEvo: { normalizedCarPosition: position } } as never, ...values });
+  }
+  async function feedAll(detector: KunosDetectorEngine, frames: TelemetryPacket[]) {
+    for (const [ordinal, frame] of frames.entries()) await detector.feed(frame, ordinal * 100, ordinal);
+  }
+
+  test("a lap time reported a frame after the clock reset still leaves the frames past the line with the next lap", async () => {
+    const { detector, laps } = engine();
+    const frames: TelemetryPacket[] = [];
+    for (let clock = 0; clock < 92; clock += 1) frames.push(evoFrame(clock, clock / 92.421));
+    frames.push(evoFrame(92.420, 0.9999), evoFrame(92.446, 0.0003), evoFrame(0.052, 0.0006));
+    frames.push(evoFrame(0.307, 0.004, { LapNumber: 2, LastLap: 92.421 }));
+    for (let clock = 0.557; clock < 3; clock += 0.25) frames.push(evoFrame(clock, clock / 92.421, { LapNumber: 2, LastLap: 92.421 }));
+    await feedAll(detector, frames);
+    await detector.finalize();
+    const [completed, next] = laps;
+    expect(completed!.lapTime).toBe(92.421);
+    expect(completed!.frameCount).toBe(93);
+    expect(next!.byteOffset).toBe(9_300);
+    expect(next!.packets.slice(0, 2).map(frame => frame.CurrentLap)).toEqual([92.446, 0.052]);
+  });
+
+  test("a capture ending right after a wrap on a clock too short for a lap does not save a completed lap", async () => {
+    const { detector, laps } = engine();
+    const frames: TelemetryPacket[] = [];
+    for (let clock = 0; clock < 20; clock += 1) frames.push(evoFrame(clock, 0.5 + clock * 0.02));
+    frames.push(evoFrame(20, 0.9999), evoFrame(20.1, 0.0003));
+    await feedAll(detector, frames);
+    await detector.finalize();
+    expect(laps.map(lap => lap.silent)).toEqual([true]);
+  });
+
+  test("a teleport that lands past the line is not a line crossing", async () => {
+    expect(kunosCrossesLine(evoFrame(92.420, 0.9999), evoFrame(92.446, 0.0003))).toBe(true);
+    expect(kunosCrossesLine(evoFrame(40, 0.95), evoFrame(40.1, 0.05))).toBe(false);
+    expect(kunosCrossesLine(evoFrame(92.420, 0.9999), evoFrame(3, 0.0003))).toBe(false);
+
+    const { detector, laps } = engine();
+    const frames: TelemetryPacket[] = [];
+    for (let clock = 0; clock < 40; clock += 1) frames.push(evoFrame(clock, clock / 92.421));
+    frames.push(evoFrame(40, 0.95), evoFrame(40.1, 0.05), evoFrame(40.2, 0.051));
+    await feedAll(detector, frames);
+    await detector.finalize();
+    expect(laps.map(lap => lap.silent)).toEqual([true]);
+  });
+
+  test("a capture opening seconds past the line does not treat its first frame as a crossing", async () => {
+    const { detector } = engine();
+    const candidates: number[] = [];
+    const frames = [evoFrame(6, 0.05), evoFrame(6.1, 0.0501), evoFrame(0.5, 0.0502, { LapNumber: 2, LastLap: 30 })];
+    for (const [ordinal, frame] of frames.entries()) {
+      detector.observeSourceRecord(ordinal * 100, ordinal * 100 + 100, ordinal);
+      detector.shouldCheckpoint(frame);
+      await detector.feed(frame, ordinal * 100, ordinal);
+      for (const { kind, window } of detector.drainOwnershipTransitions()) {
+        if (kind === "candidate-start") candidates.push(window!.startOrdinal!);
+      }
+    }
+    expect(candidates).toEqual([2]);
   });
 });

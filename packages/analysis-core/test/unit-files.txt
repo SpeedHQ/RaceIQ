@@ -12,3 +12,4 @@ packages/analysis-core/test/lap-analysis/stint-stats.test.ts
 packages/analysis-core/test/lap-analysis/stint-trace-codec.test.ts
 packages/analysis-core/test/lap-analysis/time-loss.test.ts
 packages/analysis-core/test/lap-analysis/wheel-calibration.test.ts
+packages/analysis-core/test/lap-clock.test.ts

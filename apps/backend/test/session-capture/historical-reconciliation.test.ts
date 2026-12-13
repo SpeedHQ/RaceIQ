@@ -206,10 +206,43 @@ describe("historical session reconciliation", () => {
     const repaired = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
     expect(repaired.filter((lap) => lap.isValid && lap.invalidReason === null).map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
     expect(repaired.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
-    const keptNotes = repaired.flatMap((lap) => lap.notes ?? []).join("\n\n");
+    const repairedSession = await db.select().from(sessions).where(eq(sessions.id, session.id)).get();
+    const keptNotes = [...repaired.flatMap((lap) => lap.notes ?? []), repairedSession?.notes ?? ""].join("\n\n");
     expect(keptNotes).toContain("first orphan note");
     expect(keptNotes).toContain("second orphan note");
   }, { timeout: 180_000 });
+  test("replacement carries favorite and tune from an overlapping orphan and keeps non-overlapping notes on the session", async () => {
+    const tune = await db.insert(tunes).values({
+      gameId: "ac-evo", name: "orphan carry setup", author: "driver", carId: "Porsche 992 GT3 R Rennsport", category: "test", settings: "{}",
+    }).returning().get();
+    createdTunes.push(tune.id);
+    const session = await createSession("ac-evo", await captureCopy("ac-evo", "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"), 1);
+    await reprocessSession(session.id);
+    const first = await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.lapNumber).get();
+    if (!first) throw new Error("Committed capture did not produce expected lap");
+    await db.update(laps).set({ notes: null, isFavorite: false, tuneId: null }).where(eq(laps.id, first.id)).run();
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 900, lapTime: 50, rawByteOffset: first.rawByteOffset, rawFrameCount: 1,
+      notes: "overlapping orphan note", isFavorite: true, tuneId: tune.id,
+    }).run();
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 901, lapTime: 51, rawByteOffset: null, rawFrameCount: 0, notes: "detached orphan note",
+    }).run();
+    await db.update(sessions).set({ lapDetectorVersion: null }).where(eq(sessions.id, session.id)).run();
+
+    await reprocessSession(session.id);
+
+    const rows = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
+    expect(rows.some((lap) => lap.lapNumber === 900 || lap.lapNumber === 901)).toBe(false);
+    expect(rows.find((lap) => lap.id === first.id)).toMatchObject({
+      notes: "overlapping orphan note", isFavorite: true, tuneId: tune.id,
+    });
+    expect(rows.flatMap((lap) => lap.notes ?? []).join("\n")).not.toContain("detached orphan note");
+    const sessionRow = await db.select().from(sessions).where(eq(sessions.id, session.id)).get();
+    expect(sessionRow?.notes).toContain("keep session note");
+    expect(sessionRow?.notes).toContain("Lap 901: detached orphan note");
+  }, { timeout: 180_000 });
+
   test("keeps historical laps pending when a sparse capture yields no detected laps", async () => {
     const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);
     directories.push(dirname(converted.path));

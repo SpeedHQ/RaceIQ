@@ -147,7 +147,7 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   const firstObserved = replay.envelopes.find((frame) => Number.isFinite(frame.observedAt.milliseconds))?.observedAt;
   const useObservedInterval = isOpponentReplay(replay) && comparison === undefined && !options?.preserveLapDistance;
   // A lap split at the line can open with frames still on the previous lap's clock.
-  const carried = findCarriedLapFrames(replay.envelopes, frame => readNumber(frame, "timing.current-lap"), frame => readNumber(frame, "timing.last-lap"));
+  const carried = findCarriedLapFrames(replay.envelopes[0]?.simulator, replay.envelopes, frame => readNumber(frame, "timing.current-lap"), frame => readNumber(frame, "timing.last-lap"));
   const lapClock = replay.envelopes.map((frame, index) => {
     const native = readNumber(frame, "timing.current-lap");
     return native !== null && carried && index < carried.count ? native - carried.lineClock : native;

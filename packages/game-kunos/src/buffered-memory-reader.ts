@@ -3,7 +3,7 @@
  *
  * - Physics: buffered by a 300Hz timer (every ~3.3ms)
  * - Graphics: read on every TripletAssembler poll
- * - Static: refreshed on session change or validity polling
+ * - Static: refreshed by its own 60Hz timer on session change or validity polling
  *
  * TripletAssembler polls the latest buffers at up to 100Hz to create
  * deterministic triplets for processing.
@@ -60,6 +60,7 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
 
   // Poll timers
   private _physicsTimer: ReturnType<typeof setInterval> | null = null; // 300Hz
+  private _staticTimer: ReturnType<typeof setInterval> | null = null; // 60Hz
   private _retryTimer: ReturnType<typeof setInterval> | null = null;
 
   private _running = false;
@@ -110,6 +111,10 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
       clearInterval(this._physicsTimer);
       this._physicsTimer = null;
     }
+    if (this._staticTimer) {
+      clearInterval(this._staticTimer);
+      this._staticTimer = null;
+    }
     if (this._retryTimer) {
       clearInterval(this._retryTimer);
       this._retryTimer = null;
@@ -124,7 +129,7 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
     graphics: Buffer | null;
     staticData: Buffer | null;
   } {
-    this._readGraphics();
+    if (this._graphics) this._graphicsBuffer = this._readMapped(this._graphics);
     return {
       physics: this._physicsBuffer,
       graphics: this._graphicsBuffer,
@@ -223,15 +228,14 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
       }
     }, 1000 / 300);
 
-    this._readGraphics();
+    // The graphics page is read at poll time: a separate graphics timer beating
+    // against the assembler poll left it up to two game updates stale.
+    if (this._graphics) this._graphicsBuffer = this._readMapped(this._graphics);
+    this._staticTimer = setInterval(() => this._refreshStatic(), 1000 / 60);
   }
 
-  // A separate graphics timer beating against the assembler poll left the page up
-  // to two game updates stale and skipped updates; reading it at poll time does not.
-  private _readGraphics(): void {
-    if (!this._graphics) return;
-    this._graphicsBuffer = this._readMapped(this._graphics);
-
+  private _refreshStatic(): void {
+    if (!this._graphicsBuffer) return;
     const sessionIdOffset = this._opts.sessionIdOffset;
     if (sessionIdOffset !== null) {
       const refreshMs = this._opts.staticRefreshMs;

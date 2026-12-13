@@ -114,7 +114,7 @@ export function runInsightScanWithCoverage(sourceTelemetry: TelemetryPacket[], g
       nativeValues: nativeTcActive ? context?.tractionControlActive : context?.tractionControlIntervention },
     f1Enabled: gameId === 'f1-2025',
   });
-  const core = createCoreDrivingScan(telemetry, ctx, states);
+  const core = createCoreDrivingScan(telemetry, ctx, states, lapClock ?? undefined);
   const advanced = createAdvancedDrivingScan(telemetry, { ctx, physicalSlipAngles, racingLine: context?.racingLine });
   const mechanical = createMechanicalScan(telemetry, { packetUnit: game.telemetry.fuel.packetUnit });
   const detectors: InsightAccumulator[] = [buffered, tires, electronic, core, advanced, mechanical];

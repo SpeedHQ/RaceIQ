@@ -3,10 +3,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initServerGameAdapters } from "../../src/games/init";
 import { detectCaptureLaps } from "@raceiq/backend-core/session-capture/capture-lap-detection";
 
@@ -51,3 +53,39 @@ test("a segment boundary delivers a completed lap still waiting for its reported
     rmSync(directory, { recursive: true, force: true });
   }
 }, 120_000);
+
+// AC Evo wraps its track position past the line 1-2 frames before the lap clock resets, so a
+// segment can end while the car is past the line but the clock has not reset yet.
+function acEvoLapEndingPastTheLine(framesPastLine: number): TelemetryPacket[] {
+  const frame = (CurrentLap: number, normalizedCarPosition: number, distance: number): TelemetryPacket => ({
+    gameId: "ac-evo", carId: "car", trackId: "track", LapNumber: 1, CurrentLap, LastLap: 0, Speed: 40, IsRaceOn: 1,
+    DistanceTraveled: distance, TimestampMS: 1_000, acc: { isValidLap: true, acEvo: { normalizedCarPosition } },
+  } as unknown as TelemetryPacket);
+  const frames: TelemetryPacket[] = [];
+  for (let clock = 0; clock < 92; clock++) frames.push(frame(clock, clock / 92.421, clock * 40));
+  frames.push(frame(92.420, 0.9999, 3_697), frame(92.446, 0.0003, 3_698));
+  for (let index = 1; index < framesPastLine; index++) frames.push(frame(92.446 + index * 0.026, 0.0003 + index * 0.0003, 3_698 + index));
+  return frames;
+}
+
+test.each([1, 3, 8])("a segment boundary %i frame(s) past the line delivers the lap that ended at the crossing", async (framesPastLine) => {
+  const packets = acEvoLapEndingPastTheLine(framesPastLine);
+  const base = getServerGame("ac-evo");
+  const game: ServerGameAdapter = { ...base, tryParse: (buffer) => packets[buffer.readUInt32LE(0)] ?? null };
+  const frames = packets.map((_, index) => {
+    const payload = Buffer.alloc(4);
+    payload.writeUInt32LE(index, 0);
+    return Buffer.concat([encodeFrameLength(payload.length), payload]);
+  });
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-capture-lap-detection-"));
+  try {
+    const capture = join(directory, "ac-evo-boundary.bin.gz");
+    writeFileSync(capture, gzipSync(Buffer.concat([encodeMetaFrame(frames.length), ...frames, encodeSegmentBoundaryFrame()])));
+    const db = new CapturingDbAdapter();
+    await detectCaptureLaps({ rawFile: capture, source: null, gameId: "ac-evo", carId: "car", trackId: "track" } as never, game, db, { allowLegacyFullFrames: true });
+    expect(db.laps.map(lap => [lap.lapNumber, lap.rawFrameCount, lap.rawByteOffset])).toEqual([[1, 93, 12]]);
+    expect(db.laps[0]!.lapTime).toBeCloseTo(92.420 + 0.026 * 0.0001 / 0.0004, 3);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

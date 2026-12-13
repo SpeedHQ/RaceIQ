@@ -69,7 +69,7 @@ Kunos timer-reset, partial-lap, pit, duplicate-emit, and persistence lifecycle:
 
 AC Evo supplies source names, not stable numeric car/track IDs. Generated ordinals are internal persistence keys for session and tune links. Resolving either a new or existing source identity publishes its persisted row to the runtime name catalog before returning, so import and name APIs display source car/layout names without requiring a restart.
 
-Detector ID: `ac_evo_lapdetector_v5`.
+Detector ID: `ac_evo_lapdetector_v9`.
 
 Tourist replay uses recorded route geometry, or the selected attempt's telemetry when no outline exists. The API returns `closed: false`, no pit lines, and route-relative thirds for sectors. Extracted Nordschleife edges share Tourist world coordinates but include a GP detour absent from the Tourist route. The primary boundary uses the longest continuous matching section, requiring at least 90% route coverage, points within 15 m of edge midpoints, and matching section length within 10%. Other supported runs, including the approach, are returned as `additionalSections` and drawn independently in replay's map and 3D scene. Only the missing Tourist connector remains telemetry-only; no edges bridge that gap. Maps retain distinct Start and Finish markers and route-relative overlays; closed GP geometry and curated GP corner fractions are not reused. Missing or unrelated recordings return no boundaries.
 

@@ -11,19 +11,15 @@ import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { LAP_DETECTOR_IRACING_ID } from "@raceiq/game-iracing/lap-detector";
 import type { RaceResultEvidence, RaceResultProvenance } from "@raceiq/shared/racing/results/types";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { startSyncAndStaleSessionJobs } from "../../src/runtime/startup-jobs";
+import { runMainStartupJob, STARTUP_QUEUE } from "../../src/runtime/startup-jobs";
+import { holdManualStaleReprocess, reprocessStaleSessions, reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 
 const NOOP_STARTUP_JOBS = {
-  startCommunityTunesSync: () => {},
-  startSessionCompressor: () => {},
-  startUpdateCheckSchedule: () => {},
-  recoverSessionCaptureSplitJobs: async () => {},
-  initializeStartupSplitMigration: async () => {},
-  startSessionCaptureSplitManager: () => {},
   getStaleSessions: async () => [],
+  isSessionCaptureLive: async () => false,
 };
 const provenance: RaceResultProvenance = {
   catalogVersion: "catalog-7",
@@ -105,12 +101,13 @@ describe("startup stale-session notifications", () => {
 
     staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
     staleResultsSpy = spyOn(wsManager, "setStaleRaceResultsNotification").mockImplementation(() => {});
-    startSyncAndStaleSessionJobs({
+    const jobs = {
       ...NOOP_STARTUP_JOBS,
       countStaleSessions: async () => 2,
       countStaleRaceResults: async () => 2,
-    });
-    await waitForStartupChecks();
+    };
+    await runMainStartupJob("stale-laps", jobs);
+    await runMainStartupJob("stale-race-results", jobs);
 
     expect(staleSessionsSpy).toHaveBeenCalledWith({ type: "stale-lap-detection", sessionCount: 2, currentVersion: [LAP_DETECTOR_ID, LAP_DETECTOR_ACC_ID, LAP_DETECTOR_AC_EVO_ID, LAP_DETECTOR_IRACING_ID].join(",") });
     expect(staleResultsSpy).toHaveBeenCalledWith({ type: "stale-race-results", sessionCount: 2, currentVersion: RACE_RESULT_PROCESSOR_ID });
@@ -121,7 +118,7 @@ describe("startup stale-session notifications", () => {
     staleResultsSpy = spyOn(wsManager, "setStaleRaceResultsNotification").mockImplementation(() => {});
     const broadcastSpy = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
     try {
-      await startSyncAndStaleSessionJobs({
+      await runMainStartupJob("stale-laps", {
         ...NOOP_STARTUP_JOBS,
         getStaleSessions: async (_ids, games) => {
           events.push(`stale:${games.length}`);
@@ -136,9 +133,7 @@ describe("startup stale-session notifications", () => {
           events.push("count");
           return 1;
         },
-        countStaleRaceResults: async () => 0,
       });
-      await waitForStartupChecks();
 
       const payloads = broadcastSpy.mock.calls.map(([payload]) => payload);
       expect(events).toEqual([`stale:${getAllServerGames().length}`, "reprocess:7", "reprocess:8", "reprocess:9", "count"]);
@@ -165,15 +160,96 @@ describe("startup stale-session notifications", () => {
 
     staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
     staleResultsSpy = spyOn(wsManager, "setStaleRaceResultsNotification").mockImplementation(() => {});
-    startSyncAndStaleSessionJobs({
+    const jobs = {
       ...NOOP_STARTUP_JOBS,
       countStaleSessions: async () => 0,
       countStaleRaceResults: async () => 0,
-    });
-    await waitForStartupChecks();
+    };
+    await runMainStartupJob("stale-laps", jobs);
+    await runMainStartupJob("stale-race-results", jobs);
 
     expect(staleSessionsSpy).toHaveBeenCalledWith(null);
     expect(staleResultsSpy).not.toHaveBeenCalled();
+  });
+  test("runs stale lap re-detection after historical reconciliation, never alongside it", () => {
+    const order = STARTUP_QUEUE.map(({ id }) => id);
+    expect(order.indexOf("stale-laps")).toBe(order.indexOf("historical") + 1);
+    expect(new Set(order).size).toBe(order.length);
+  });
+  test("a manual request during startup waits for the hold instead of running alongside the queue", async () => {
+    staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
+    const broadcastSpy = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
+    try {
+      const events: string[] = [];
+      const deps = {
+        ...NOOP_STARTUP_JOBS,
+        getStaleSessions: async () => { events.push("list"); return [1]; },
+        reprocessSession: async (id: number) => ({ sessionId: id, lapsDetected: 1, lapsUpdated: 1, strategy: "in-place" as const }),
+        countStaleSessions: async () => 0,
+      };
+      const release = holdManualStaleReprocess();
+      const manual = reprocessStaleSessionsAfterStartup([LAP_DETECTOR_ID], deps);
+      await waitForStartupChecks();
+      expect(events).toEqual([]);
+      release();
+      expect((await manual).results.map((result) => result.sessionId)).toEqual([1]);
+      expect(events).toEqual(["list"]);
+    } finally {
+      broadcastSpy.mockRestore();
+    }
+  });
+  test("a request arriving after the run chose its sessions gets one follow-up run", async () => {
+    staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
+    const broadcastSpy = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
+    try {
+      const gate = Promise.withResolvers<void>();
+      const lists: number[][] = [[7], [8]];
+      const reprocessed: number[] = [];
+      const deps = {
+        ...NOOP_STARTUP_JOBS,
+        getStaleSessions: async () => lists.shift() ?? [],
+        reprocessSession: async (id: number) => {
+          reprocessed.push(id);
+          if (id === 7) await gate.promise;
+          return { sessionId: id, lapsDetected: 1, lapsUpdated: 1, strategy: "in-place" as const };
+        },
+        countStaleSessions: async () => 0,
+      };
+      const first = reprocessStaleSessions([LAP_DETECTOR_ID], deps);
+      await waitForStartupChecks();
+      const second = reprocessStaleSessions([LAP_DETECTOR_ID], deps);
+      const third = reprocessStaleSessions([LAP_DETECTOR_ID], deps);
+      expect(third).toBe(second);
+      expect(reprocessed).toEqual([7]);
+      gate.resolve();
+      expect((await first).results.map((result) => result.sessionId)).toEqual([7]);
+      expect((await second).results.map((result) => result.sessionId)).toEqual([8]);
+      expect(reprocessed).toEqual([7, 8]);
+    } finally {
+      broadcastSpy.mockRestore();
+    }
+  });
+  test("defers a live-recording session instead of counting it failed", async () => {
+    staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
+    const broadcastSpy = spyOn(wsManager, "broadcastNotification").mockImplementation(() => {});
+    try {
+      const reprocessed: number[] = [];
+      const summary = await reprocessStaleSessions([LAP_DETECTOR_ID], {
+        ...NOOP_STARTUP_JOBS,
+        getStaleSessions: async () => [3, 4],
+        isSessionCaptureLive: async (id) => id === 3,
+        reprocessSession: async (id) => {
+          reprocessed.push(id);
+          return { sessionId: id, lapsDetected: 1, lapsUpdated: 1, strategy: "in-place" };
+        },
+        countStaleSessions: async () => 1,
+      });
+      expect(summary.deferred).toEqual([3]);
+      expect(summary.failed).toEqual([]);
+      expect(reprocessed).toEqual([4]);
+    } finally {
+      broadcastSpy.mockRestore();
+    }
   });
   test("counts sessions with non-null outdated detector versions as remaining stale", async () => {
     const old = await insertDetectorSession("packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz", "obsolete-detector");

@@ -1,5 +1,5 @@
 import { driverInputs } from "../../ai/driver-inputs";
-import { lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import { carriedLapFrames, lapClockSeconds } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { projectRacingLinePacket } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-advanced";
@@ -28,9 +28,11 @@ export function lapChannelReader(lap: Lap, selected: readonly TelemetryVariableI
   const resolver = compileTelemetryResolver({ simulator: lap.gameId!, requested: ["timing.lap-fraction" as const, ...selected].map(semanticId => ({ semanticId })) });
   const progress = resolver.slot("timing.lap-fraction");
   let frame: TelemetryFrameView | undefined;
+  const carried = carriedLapFrames(lap.telemetry);
   return { slots: selected.map(id => resolver.slot(id)), read(index: number) {
     const sample = lap.telemetry[index];
-    frame = resolver.createFrameView(sample, { timestamp: { domain: "session", milliseconds: sample.TimestampMS }, updateSequence: BigInt(index) }, frame);
+    const milliseconds = carried && index < carried.count && sample.extendedRaceIQ?.frameTimeMs === undefined ? (sample.CurrentLap - carried.lineClock) * 1000 : sample.TimestampMS;
+    frame = resolver.createFrameView(sample, { timestamp: { domain: "session", milliseconds }, updateSequence: BigInt(index) }, frame);
     const value = frame.readNumber(progress);
     return { frame, fraction: value !== undefined && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null };
   } };

@@ -3,7 +3,7 @@ import { submitStaleSessionReprocess } from "@/lib/reprocess-state";
 import { client } from "@/lib/rpc";
 import { invalidateDashboardQueries } from "@/hooks/dashboard";
 import { m } from "@/paraglide/messages";
-import { useTelemetryStore } from "@/stores/telemetry";
+import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { RaceResultStatus } from "./RaceResultStatus";
 import { Button } from "./ui/button";
 
@@ -18,6 +18,7 @@ function LapDetectorStatus() {
     if (running) return;
     setRequesting(true);
     setFailed(false);
+    telemetryStore.actions.setReprocessProgress(null);
     try {
       await submitStaleSessionReprocess(() => client.api.sessions["reprocess-stale"].$post());
       invalidateDashboardQueries();

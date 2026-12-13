@@ -1,13 +1,16 @@
 import type { DetectorOwnershipState, DetectorOwnershipTransition, DetectorOwnershipWindow } from "./ordinal-engine";
-import { getKunosLapResetEvidence, isKunosCompletedLapReset, isKunosPreLapTimerReset, kunosCrossesLine, kunosFirstPacketIsMidLap, kunosJustPastLine } from "./kunos-policy";
+import { getKunosLapResetEvidence, isKunosCompletedLapReset, isKunosPreLapTimerReset, KUNOS_MIN_COMPLETED_LAP_SECONDS, kunosCrossesLine, kunosFirstPacketIsMidLap, kunosJustPastLine } from "./kunos-policy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { carriedLapFrames, MAX_CARRIED_FRAMES } from "@raceiq/analysis-core/racing/laps/lap-clock";
 
-/** Longest new-lap clock reading to wait for the game to report the completed lap's time. */
+/** Longest time to wait for the game to report the completed lap's time, on the new lap's clock or on frame time. */
 const REPORTED_LAP_TIME_WAIT_SECONDS = 5;
 
 /** Where the car crossed the line in the lap buffer, before the game reset its lap clock. */
 interface LineCrossing { index: number; offset: number | null; ordinal: number | null }
+
+/** A completed lap held until the game reports its time; the lap counter only distinguishes a fresh report when it had not advanced yet. */
+interface PendingLap { capture: KunosLapCapture; staleLastLap: number; counterAdvanced: boolean; startedAtMs: number }
 
 /** Longest lap clock reading after any frames still on the previous lap's clock. */
 function peakLapClock(packets: readonly TelemetryPacket[]): number {
@@ -81,7 +84,7 @@ export class KunosDetectorEngine {
   private pendingOwnershipTransitions: DetectorOwnershipTransition[] = [];
   private lastCandidateOrdinal: number | null = null;
   private ownershipTrackingEnabled = false;
-  private pendingLap: { capture: KunosLapCapture; staleLastLap: number } | null = null;
+  private pendingLap: PendingLap | null = null;
   /** Where the car last crossed the line in `lapBuffer`, before the game reset its lap clock. */
   private lineCrossing: LineCrossing | null = null;
 
@@ -313,8 +316,9 @@ export class KunosDetectorEngine {
     }
     const prev = this.lapBuffer[this.lapBuffer.length - 1];
     if (!prev) {
-      // A capture can open just past the line, before the game resets its lap clock.
-      if (this.firstLapIsPartial && kunosJustPastLine(packet)) this.markLineCrossing();
+      // A capture can open just past the line, before the game resets its lap clock. Those frames still
+      // read the previous lap's clock; a capture opening seconds after the line reads a short one.
+      if (this.firstLapIsPartial && kunosJustPastLine(packet) && packet.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS) this.markLineCrossing();
       this.lapBuffer.push(packet); this.updatePeak(packet);
       if (this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
       return;
@@ -401,7 +405,15 @@ export class KunosDetectorEngine {
   /** A capture ending past the line, before the lap clock reset, still completed the lap. */
   private endsAtLineCrossing(): boolean {
     const crossing = this.lineCrossing;
-    return crossing !== null && crossing.index >= 10 && !this.firstLapIsPartial && this.crossingSuffixLength() > 0;
+    if (crossing === null || crossing.index < 10 || this.firstLapIsPartial || this.crossingSuffixLength() === 0) return false;
+    const clock = this.crossingLapClock();
+    return clock !== null && clock >= KUNOS_MIN_COMPLETED_LAP_SECONDS;
+  }
+  /** Lap clock at the recorded line crossing, from the frames either side of it. */
+  private crossingLapClock(): number | null {
+    const crossing = this.lineCrossing;
+    if (!crossing || crossing.index < 1) return null;
+    return lineCrossingLapClock(this.lapBuffer[crossing.index - 1], this.lapBuffer[crossing.index]);
   }
   private crossingSuffixLength(): number {
     const crossing = this.lineCrossing;
@@ -419,8 +431,10 @@ export class KunosDetectorEngine {
     const pending = this.pendingLap;
     if (!pending) return;
     const reported = packet?.LastLap ?? 0;
-    const fresh = reported > 0 && reported !== pending.staleLastLap;
-    if (packet && !fresh && packet.CurrentLap < REPORTED_LAP_TIME_WAIT_SECONDS) return;
+    const fresh = reported > 0 && (reported !== pending.staleLastLap ||
+      (!pending.counterAdvanced && (packet?.LapNumber ?? 0) > pending.capture.lapNumber));
+    if (packet && !fresh && packet.CurrentLap < REPORTED_LAP_TIME_WAIT_SECONDS &&
+      !(packet.TimestampMS - pending.startedAtMs >= REPORTED_LAP_TIME_WAIT_SECONDS * 1000)) return;
     this.pendingLap = null;
     await this.options.emitLap(fresh ? { ...pending.capture, lapTime: reported } : pending.capture);
   }
@@ -428,7 +442,8 @@ export class KunosDetectorEngine {
    * Frames buffered since the car crossed the line, when every one still reads the
    * completed lap's clock past its reported time.
    */
-  private carriedFrameCount(lapTime: number): number {
+  private carriedFrameCount(lapTime: number | null): number {
+    if (lapTime === null) return 0;
     const count = this.crossingSuffixLength();
     for (let index = this.lapBuffer.length - count; index < this.lapBuffer.length; index++) {
       const clock = this.lapBuffer[index]!.CurrentLap;
@@ -443,13 +458,15 @@ export class KunosDetectorEngine {
     const lapNumber = this.currentLapNumber;
     if (lapNumber === this.lastEmittedLapNumber) return;
     this.lastEmittedLapNumber = lapNumber;
-    const carried = this.carriedAtEmit(endAtCrossing, trigger && hasReportedTime && !useReportedTime ? reported : null);
+    const awaitingReport = trigger !== undefined && !hasReportedTime;
+    const carried = this.carriedAtEmit(endAtCrossing, trigger && hasReportedTime && !useReportedTime ? reported : null, awaitingReport);
     const carriedFrom = carried ? this.lineCrossing : null;
+    const crossingClock = carried && (endAtCrossing || awaitingReport) ? this.crossingLapClock() : null;
     this.lineCrossing = null;
     const packets = carried ? this.lapBuffer.slice(0, -carried) : this.lapBuffer;
     const nextLap = carried ? this.lapBuffer.slice(-carried) : [];
     if (trigger) packets.push(trigger);
-    const lapTime = hasReportedTime ? reported : carried ? (endAtCrossing ? lineCrossingLapClock(packets[packets.length - 1], nextLap[0]) : null) ?? peakLapClock(packets) : this.peakCurrentLap;
+    const lapTime = hasReportedTime ? reported : carried ? crossingClock ?? peakLapClock(packets) : this.peakCurrentLap;
     const byteOffset = this.lapByteOffset;
     const closing = trigger !== undefined || invalidReason !== undefined;
     const excludesCurrent = closing && this.currentFeedHasRawOffset && this.currentFeedRawOrdinal !== null;
@@ -465,12 +482,18 @@ export class KunosDetectorEngine {
     if (trigger && this.lapByteOffset !== null) this.publishOwnership("window-start", this.ownershipWindow("provisional"));
     const capture: KunosLapCapture = { processorSessionKey: this.sessionKey!, packets, trigger, lapNumber, lapTime, byteOffset, frameCount, silent, invalidReason };
     await this.settlePendingLap();
-    if (trigger && !hasReportedTime) this.pendingLap = { capture, staleLastLap: reported };
-    else await this.options.emitLap(capture);
+    if (trigger && !hasReportedTime) {
+      this.pendingLap = { capture, staleLastLap: reported, counterAdvanced: (trigger.LapNumber ?? 0) > lapNumber, startedAtMs: trigger.TimestampMS };
+    } else {
+      await this.options.emitLap(capture);
+    }
   }
   /** Buffered frames past the line that open the next lap; never the whole buffer. */
-  private carriedAtEmit(endAtCrossing: boolean, reportedTime: number | null): number {
-    const count = endAtCrossing ? this.crossingSuffixLength() : reportedTime !== null ? this.carriedFrameCount(reportedTime) : 0;
+  private carriedAtEmit(endAtCrossing: boolean, reportedTime: number | null, awaitingReport: boolean): number {
+    // Without a reported time yet, the line crossing's interpolated clock stands in for it.
+    const count = endAtCrossing ? this.crossingSuffixLength()
+      : reportedTime !== null ? this.carriedFrameCount(reportedTime)
+      : awaitingReport ? this.carriedFrameCount(this.crossingLapClock()) : 0;
     return count < this.lapBuffer.length ? count : 0;
   }
   private closedFrameCount(closing: boolean, excludesCurrent: boolean, carried: number, carriedFrom: LineCrossing | null): number {

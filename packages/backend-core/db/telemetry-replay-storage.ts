@@ -16,7 +16,7 @@ import { legacyMotecOffsetToPacketIndex } from "../motec/source-archive";
 import { cloneSessionPacket, iterateImportedPackets } from "../session-capture/source-loader";
 import { countFullPacketMaterialized, countParserStatePrime, countSourceFrameScanned } from "../session-capture/test-instrumentation";
 import { runningStartPacketIndex } from "@raceiq/telemetry-core/processor/ordinal-engine";
-import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import { rebaseLegacyTimestamps } from "@raceiq/analysis-core/racing/laps/lap-clock";
 
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 // Rough per-packet byte estimate. TelemetryPacket has ~50–80 numeric fields
@@ -309,7 +309,7 @@ function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: Telemet
 
 function trimRunningStartPackets(packets: TelemetryPacket[], game: ReplayGame): void {
   // Frames carried past the line before the clock reset belong to the lap; they are not a running start.
-  if (carriedLapFrames(packets)) return;
+  if (rebaseLegacyTimestamps(packets)) return;
   const start = runningStartPacketIndex(packets, game.lapPolicy?.isRunningStart);
   if (start > 0) {
     packets.copyWithin(0, start);

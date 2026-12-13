@@ -9,10 +9,11 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateImportedPackets, loadSessionSource, iterateSessionCaptureRecordsFromSource } from "./source-loader";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
 import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
-import { liveCaptures, sessions } from "@raceiq/db/schema";
+import { laps, liveCaptures, sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
-import { readDb } from "@raceiq/db";
-import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-queries";
+import { db, readDb } from "@raceiq/db";
+import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { enqueueSessionCaptureSplit, updateSession, updateSessionRawFile } from "../db/session-queries";
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { detectCaptureLaps } from "./capture-lap-detection";
 export interface ReprocessResult {
@@ -212,19 +213,41 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
       };
     });
+    const unplacedNotes: string[] = [];
+    const carriedOntoPreserved = new Set<(typeof replacements)[number]>();
     for (const orphan of available) {
-      if (!orphan.notes?.trim()) continue;
+      const hasNotes = Boolean(orphan.notes?.trim());
+      if (!hasNotes && !orphan.isFavorite && orphan.tuneId == null) continue;
       const orphanWindow = frameInterval(orphan.rawByteOffset, orphan.rawFrameCount ?? 0);
-      const target = replacements.reduce((best, candidate) => {
-        const score = (replacement: typeof candidate) => {
-          const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
-          return orphanWindow && window && overlaps(orphanWindow, window) ? sharedFrames(orphanWindow, window) : -Math.abs(replacement.lapNumber - orphan.lapNumber) - 1;
-        };
-        return score(candidate) > score(best) ? candidate : best;
+      const overlapping = orphanWindow == null ? [] : replacements.filter((replacement) => {
+        const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
+        return window != null && overlaps(orphanWindow, window);
       });
-      target.notes = target.notes?.trim() ? `${target.notes}\n\n${orphan.notes}` : orphan.notes;
+      if (overlapping.length === 0) {
+        if (hasNotes) unplacedNotes.push(`Lap ${orphan.lapNumber}: ${orphan.notes}`);
+        continue;
+      }
+      const target = overlapping.reduce((best, candidate) => {
+        const shared = (replacement: typeof candidate) =>
+          sharedFrames(orphanWindow!, frameInterval(replacement.rawByteOffset, replacement.rawFrameCount)!);
+        return shared(candidate) > shared(best) ? candidate : best;
+      });
+      if (hasNotes) target.notes = target.notes?.trim() ? `${target.notes}\n\n${orphan.notes}` : orphan.notes;
+      if (orphan.isFavorite) target.isFavorite = true;
+      if (target.tuneId == null) target.tuneId = orphan.tuneId ?? null;
+      if (target.lapId !== null) carriedOntoPreserved.add(target);
+    }
+    if (unplacedNotes.length > 0) {
+      const current = await readDb.select({ notes: sessions.notes }).from(sessions).where(eq(sessions.id, sessionId)).get();
+      const addition = unplacedNotes.join("\n\n");
+      await updateSession(sessionId, { notes: current?.notes?.trim() ? `${current.notes}\n\n${addition}` : addition });
     }
     await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);
+    for (const carried of carriedOntoPreserved) {
+      await withDatabaseWrite(() => db.update(laps)
+        .set({ notes: carried.notes, isFavorite: carried.isFavorite, tuneId: carried.tuneId })
+        .where(eq(laps.id, carried.lapId!)).run());
+    }
     lapsUpdated = detectedLaps.length;
   }
 

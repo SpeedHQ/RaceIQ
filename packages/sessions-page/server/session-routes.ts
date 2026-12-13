@@ -5,7 +5,7 @@ import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/r
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError } from "@raceiq/backend-core/session-capture/reprocess";
-import { reprocessStaleSessions } from "@raceiq/backend-core/session-capture/reprocess-stale";
+import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
   listClassificationMigrationRecordings,
@@ -194,8 +194,8 @@ export const createSessionRoutes = (
     }
   })
   .post("/api/sessions/reprocess-stale", async (c) => {
-    const { results, failed } = await reprocessStaleSessions(ALL_DETECTOR_IDS);
-    return c.json({ reprocessed: results.length, failed, results });
+    const { results, failed, deferred } = await reprocessStaleSessionsAfterStartup(ALL_DETECTOR_IDS);
+    return c.json({ reprocessed: results.length, failed, deferred, results });
   })
   .post("/api/sessions/bulk-delete", zValidator("json", z.object({ ids: z.array(z.number().int()) })), async (c) => {
     const { ids } = c.req.valid("json");

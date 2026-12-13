@@ -162,6 +162,7 @@ describe("downsampleLap with carried previous-lap clock frames", () => {
   test("times a lap opening on the previous lap's clock from the line crossing", () => {
     const clocks = [92.446, 0.052, 0.3, 0.6, 0.9, 1.2, 1.5];
     const lap = clocks.map((clock, i) => ({
+      gameId: "ac-evo",
       DistanceTraveled: i * 10,
       CurrentLap: clock,
       LastLap: i === 0 ? 0 : 92.421,

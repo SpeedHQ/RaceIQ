@@ -68,9 +68,8 @@ export async function detectCaptureLaps(
   })) {
     if (record.kind === "segment-boundary") {
       // Imports start a fresh detector per segment while retaining the same
-      // session. A boundary discards the previous detector's partial lap, but
-      // a completed lap still waiting for its reported time is delivered.
-      await detector.settlePendingLap?.();
+      // session. The boundary flushes the previous detector exactly as import does.
+      await detector.flushIncompleteLap?.();
       detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
       detector.expectCompleteLapStart?.();
       parserState = game.createParserState?.() ?? null;
