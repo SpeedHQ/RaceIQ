@@ -32,6 +32,9 @@ export interface MinCurvatureLine {
   right: Point[];
   /** Lateral fraction from right (0) to left (1) edge per station. */
   fractions: Float64Array;
+  /** Fractions each station's margin allows (lower ≤ upper); equal where the section is too narrow for both margins. */
+  lower: Float64Array;
+  upper: Float64Array;
   activeSetIterations: number;
 }
 
@@ -316,7 +319,9 @@ function clearanceShift(shortfall: number, width: number, sine: number) {
   return shortfall > 1e-3 ? (shortfall * 1.2) / (width * Math.max(0.15, sine)) : 0;
 }
 
-function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float64Array, dz: Float64Array, margin: number, rightProbe: EdgeProbe, leftProbe: EdgeProbe) {
+// A folded or pinched game edge can demand more clearance than the cross-section has;
+// the station's own margin box stays the hard limit so the line never leaves the road.
+function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float64Array, dz: Float64Array, margin: number, rightProbe: EdgeProbe, leftProbe: EdgeProbe, roadLower: Float64Array, roadUpper: Float64Array) {
   const { n, lower, upper, x } = qp;
   let tightened = false;
   for (let i = 0; i < n; i++) {
@@ -326,9 +331,11 @@ function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float
     const nearRight = edgeClearance(point, rightProbe, i, dx[i], dz[i], width), nearLeft = edgeClearance(point, leftProbe, i, dx[i], dz[i], width);
     const raiseLower = clearanceShift(margin - nearRight.distance, width, nearRight.sine);
     const dropUpper = clearanceShift(margin - nearLeft.distance, width, nearLeft.sine);
-    lower[i] += raiseLower;
-    upper[i] -= dropUpper;
-    if (raiseLower > 0 || dropUpper > 0) tightened = true;
+    const nextLower = Math.min(lower[i] + raiseLower, roadUpper[i]);
+    const nextUpper = Math.max(upper[i] - dropUpper, roadLower[i]);
+    if (nextLower !== lower[i] || nextUpper !== upper[i]) tightened = true;
+    lower[i] = nextLower;
+    upper[i] = nextUpper;
     if (lower[i] > upper[i]) lower[i] = upper[i] = (lower[i] + upper[i]) / 2;
   }
   return tightened;
@@ -381,6 +388,7 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   const n = left.length;
   const { dx, dz, lower, upper } = stationBounds(left, right, margin, closed);
   const { hessian, linear } = normalEquations(right, dx, dz, closed);
+  const roadLower = lower.slice(), roadUpper = upper.slice();
   addStraightLateralPenalty(hessian, linear, left, right, dx, dz, warmStart, closed);
 
   let diagonalMean = 0;
@@ -400,11 +408,11 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   // distance to an edge polyline still falls short and re-solve from the last answer.
   let iterations = solveBoxQp(qp);
   for (let round = 0; enforceClearance && round < 12; round++) {
-    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe)) break;
+    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper)) break;
     clampToBox(x, lower, upper);
     iterations += solveBoxQp(qp);
   }
-  return { fractions: x, iterations };
+  return { fractions: x, lower: roadLower, upper: roadUpper, iterations };
 }
 
 /** Maximum stations before the default 3 m spacing relaxes to 5 m. */
@@ -448,7 +456,7 @@ export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], opti
     const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === passes - 1, closed);
     fractions = solved.fractions;
     guide = right.map((p, i) => lerp(p, left[i], fractions[i]));
-    result = { points: guide, left, right, fractions, activeSetIterations: solved.iterations };
+    result = { points: guide, left, right, fractions, lower: solved.lower, upper: solved.upper, activeSetIterations: solved.iterations };
   }
   return result!;
 }

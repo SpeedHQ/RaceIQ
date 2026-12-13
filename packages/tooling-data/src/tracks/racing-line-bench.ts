@@ -12,13 +12,14 @@ import { racingLineCorridors } from "./racing-line-corridors";
 const BUDGET_MS = 2000;
 const MARGIN = 1.2;
 
+// The solver's per-station box already widens the margin for sections crossing an edge at an
+// angle and centres the line where the road is too narrow for both margins; measure against it.
 function maxViolation(line: MinCurvatureLine) {
   let worst = 0;
   for (let i = 0; i < line.points.length; i++) {
     const width = Math.hypot(line.left[i].x - line.right[i].x, line.left[i].z - line.right[i].z);
-    const slack = width > 2 * MARGIN ? MARGIN / width : 0.5;
     const t = line.fractions[i];
-    worst = Math.max(worst, (slack - t) * width, (t - (1 - slack)) * width);
+    worst = Math.max(worst, (line.lower[i] - t) * width, (t - line.upper[i]) * width, -t * width, (t - 1) * width);
   }
   return worst;
 }
