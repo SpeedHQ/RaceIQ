@@ -182,7 +182,7 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
     const scene = page.locator("[data-replay-scene]");
     await expect(scene).toHaveAttribute("data-scene-ready", "true");
     await expect(page.getByRole("region", { name: "Circuit overview", exact: true })).toBeVisible();
-    const toggle = page.getByRole("switch", { name: "Racing line", exact: true });
+    const toggle = page.locator("[data-racing-line-mode]");
     const canvas = scene.locator("canvas[data-renderer-backend]");
     if (gameId === "ac-evo") {
       await expect(scene.locator("[data-replay-scenery-toggle]")).toHaveAttribute("aria-checked", "false");
@@ -221,10 +221,10 @@ test("Replay model modes preserve wheels and racing-line overlays follow seeded 
     await expect(tireInfo).toHaveAttribute("aria-checked", "false");
     await expect(canvas).toHaveAttribute("data-a-tire-info-visible-count", "0");
     if (hasRacingLine) {
-      if (await toggle.getAttribute("aria-checked") !== "true") await toggle.click();
+      for (let step = 0; step < 4 && await toggle.getAttribute("data-racing-line-mode") !== "track"; step++) await toggle.click();
       await expect.poll(async () => Number(await canvas.getAttribute("data-track-racing-line-dots"))).toBeGreaterThan(0);
       await expect(canvas).toHaveAttribute("data-track-racing-line-visible", "true");
-      await toggle.click();
+      for (let step = 0; step < 4 && await toggle.getAttribute("data-racing-line-mode") !== "off"; step++) await toggle.click();
       await expect(canvas).toHaveAttribute("data-track-racing-line-visible", "false");
       await toggle.click();
     } else {

@@ -38,11 +38,10 @@ async function expectBranchFeature(locator: Locator) {
 }
 
 async function openReplayRacingLine(page: Page, tab: "corners" | "grip") {
-  const personalLine = page.locator("[data-personal-line-toggle]");
+  const personalLine = page.locator("[data-racing-line-mode]");
   await expectBranchFeature(personalLine);
-  await expect(personalLine).toBeEnabled({ timeout: RACING_LINE_TIMEOUT });
-  if ((await personalLine.getAttribute("aria-checked")) !== "true") await personalLine.click();
-  await expect(personalLine).toHaveAttribute("aria-checked", "true");
+  for (let step = 0; step < 4 && (await personalLine.getAttribute("data-racing-line-mode")) !== "personal"; step++) await personalLine.click();
+  await expect(personalLine).toHaveAttribute("data-racing-line-mode", "personal");
   const toggle = page.locator('[data-panel-toggle="replay-racing-line-panel"]');
   if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
   const panel = page.locator("#replay-racing-line-panel");

@@ -1,11 +1,12 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+import { selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { gameRows, openAnalyseLap } from "./fixtures";
 
 const BUILD_TIMEOUT = 90_000;
-const PERSONAL_TOGGLE = '[data-personal-line-toggle]';
+const LINE_BUTTON = "[data-racing-line-mode]";
 const SCENE = "[data-personal-line-points]";
 
 const ACC_BRANDS_HATCH_TRACK_ID = "2";
@@ -39,8 +40,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem("racing-line-spec-reset")) return;
     sessionStorage.setItem("racing-line-spec-reset", "true");
-    localStorage.removeItem("spectate-personal-line");
-    localStorage.removeItem("spectate-generated-line");
+    localStorage.removeItem("spectate-racing-line-mode");
     localStorage.setItem("replay-racing-line-open", "false");
   });
 });
@@ -50,15 +50,13 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
   const lap = await accBrandsHatchLap(request);
   await openAnalyseLap(page, lap, "acc");
 
-  const toggle = page.locator(PERSONAL_TOGGLE);
+  const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toBeVisible();
-  await expect(toggle).toBeEnabled({ timeout: BUILD_TIMEOUT });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).toHaveAttribute("data-racing-line-mode", "off");
   expect(await sceneCount(page, "data-personal-line-points")).toBe(0);
   expect(await sceneCount(page, "data-excursion-segments")).toBe(0);
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await selectRacingLineMode(toggle, "personal");
   await expect.poll(() => sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
   expect(await sceneCount(page, "data-personal-line-brake-markers")).toBeGreaterThan(0);
   expect(await sceneCount(page, "data-personal-line-throttle-markers")).toBeGreaterThan(0);
@@ -94,8 +92,7 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
     expect(Math.abs(found.drivenSpeed! - found.targetSpeed!) / found.targetSpeed!, `corner ${found.index} driven vs target apex speed`).toBeLessThanOrEqual(0.35);
   }
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await selectRacingLineMode(toggle, "off");
   await expect.poll(() => sceneCount(page, "data-personal-line-points")).toBe(0);
   expect(await sceneCount(page, "data-personal-line-brake-markers")).toBe(0);
   expect(await sceneCount(page, "data-personal-line-throttle-markers")).toBe(0);
@@ -171,20 +168,20 @@ test("AC Evo track-limits lap shows excursion segments with overlay on", async (
   if (!lap) throw new Error("Missing seeded AC Evo track-limits lap");
   await openAnalyseLap(page, lap, "ac-evo");
 
-  const toggle = page.locator(PERSONAL_TOGGLE);
-  await expect(toggle).toBeEnabled({ timeout: BUILD_TIMEOUT });
+  const toggle = page.locator(LINE_BUTTON);
+  await expect(toggle).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(await sceneCount(page, "data-excursion-segments")).toBe(0);
-  await toggle.click();
-  await expect.poll(() => sceneCount(page, "data-excursion-segments")).toBeGreaterThan(0);
+  await selectRacingLineMode(toggle, "personal");
+  await expect.poll(() => sceneCount(page, "data-excursion-segments"), { timeout: BUILD_TIMEOUT }).toBeGreaterThan(0);
   expect(await sceneCount(page, "data-personal-line-points")).toBeGreaterThan(0);
 });
 
-test("F1 lap exposes the personal line toggle and the racing line panel", async ({ page, request }) => {
+test("F1 lap exposes the racing line button and the racing line panel", async ({ page, request }) => {
   test.setTimeout(60_000);
   const lap = await getSeededLapMeta(request, "f1-2025");
   await openAnalyseLap(page, lap, "f125");
   await expect(page.locator('[data-panel-toggle="replay-racing-line-panel"]')).toBeVisible();
-  await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(1);
+  await expect(page.locator(LINE_BUTTON)).toHaveCount(1);
 });
 
 type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generatedRaceLine: unknown[] | null };
@@ -198,24 +195,33 @@ test("ACC lap: generated racing line toggle appears for game lines and persists 
   expect(payload.raceLineSource).toBe("game");
   expect(payload.generatedRaceLine?.length ?? 0).toBeGreaterThan(10);
 
-  const toggle = page.locator("[data-generated-line-toggle]");
+  const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toBeVisible({ timeout: BUILD_TIMEOUT });
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).toHaveAttribute("data-racing-line-mode", "off");
   await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(await page.evaluate(() => localStorage.getItem("spectate-generated-line"))).toBe("true");
+  await expect(toggle).toHaveAttribute("data-racing-line-mode", "track");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("data-racing-line-mode", "generated");
+  expect(await page.evaluate(() => localStorage.getItem("spectate-racing-line-mode"))).toBe("generated");
 
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("[data-generated-line-toggle]")).toHaveAttribute("aria-checked", "true", { timeout: BUILD_TIMEOUT });
+  await expect(page.locator(LINE_BUTTON)).toHaveAttribute("data-racing-line-mode", "generated", { timeout: BUILD_TIMEOUT });
 });
 
-test("F1 lap without a game racing line has no generated line toggle", async ({ page, request }) => {
+test("F1 lap without a game racing line skips the generated line mode", async ({ page, request }) => {
   test.setTimeout(60_000);
   const lap = await getSeededLapMeta(request, "f1-2025");
   const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
   await openAnalyseLap(page, lap, "f125");
   const payload = await (await boundaries).json() as BoundariesPayload;
   expect(payload.raceLineSource).not.toBe("game");
-  await expect(page.locator(PERSONAL_TOGGLE)).toHaveCount(1);
-  await expect(page.locator("[data-generated-line-toggle]")).toHaveCount(0);
+  const toggle = page.locator(LINE_BUTTON);
+  await expect(toggle).toHaveCount(1);
+  const modes: (string | null)[] = [];
+  for (let step = 0; step < 4; step++) {
+    modes.push(await toggle.getAttribute("data-racing-line-mode"));
+    await toggle.click();
+  }
+  expect(modes).not.toContain("generated");
+  expect(modes.slice(0, 2)).toEqual(["off", "track"]);
 });

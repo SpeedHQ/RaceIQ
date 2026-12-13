@@ -233,6 +233,26 @@ test("single replay uses native progress and frame seeks without a comparison la
     expect(controller.sample(0.5).b).toBeNull();
   } finally { controller.dispose(); }
 });
+test("single replay spreads a slow-refresh lap distance along the driven path", () => {
+  const x = (index: number) => 0.05 * index * index;
+  const prepared = prepareSpectateLap({
+    lapId: 1,
+    requestedSemanticIds: ["motion.position-x", "motion.position-z", "timing.distance-traveled"],
+    envelopes: Array.from({ length: 21 }, (_, index) => ({
+      sequence: index,
+      simulator: "lmu" as const,
+      observedAt: { domain: "session", milliseconds: index * 10 },
+      receivedAt: { domain: "session", milliseconds: index * 10 },
+      values: [
+        { semanticId: "motion.position-x", value: x(index) },
+        { semanticId: "motion.position-z", value: 0 },
+        { semanticId: "timing.distance-traveled", value: 100 + x(index - (index % 5)) },
+      ],
+    })),
+  });
+  expect(prepared.hasProgress).toBe(true);
+  prepared.samples.forEach((sample, index) => expect(sample.distance).toBeCloseTo(x(index), 6));
+});
 
 test("opponent replay keeps native partial-lap distance and never aligns uncovered progress", () => {
   const player = recordedLap(1, (time) => 500 + time * 20).replay;

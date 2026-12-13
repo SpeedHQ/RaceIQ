@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { readFileSync } from "node:fs";
 import { realpath, mkdtemp } from "node:fs/promises";
@@ -27,6 +27,10 @@ interface OpponentSummary {
   reasons: string[];
 }
 interface OpponentCatalog { sourceRevision: string; opponentRetention: string; indexState: "waiting-finalization" | "queued" | "building" | "ready" | "failed" | "not-required"; laps: OpponentSummary[] }
+async function selectRacingLineMode(line: Locator, mode: "off" | "track") {
+  for (let step = 0; step < 4 && (await line.getAttribute("data-racing-line-mode")) !== mode; step++) await line.click();
+  await expect(line).toHaveAttribute("data-racing-line-mode", mode);
+}
 async function waitForCatalogState(
   request: APIRequestContext,
   playerLapId: number,
@@ -534,8 +538,8 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   await play.click();
   await expect(replay).toHaveAttribute("data-playing", "true");
   await expect.poll(async () => Number(await replay.getAttribute("data-time"))).toBeGreaterThan(0.4);
-  const replayRacingLineSwitch = page.getByRole("switch", { name: "Racing line", exact: true });
-  await expect(replayRacingLineSwitch).toHaveAttribute("aria-checked", "true");
+  const replayRacingLineSwitch = page.locator("[data-racing-line-mode]");
+  await expect(replayRacingLineSwitch).toHaveAttribute("data-racing-line-mode", "track");
   await expect.poll(async () => Number(await replayCanvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
   await expect.poll(async () => await replayCanvas.getAttribute("data-a-estimated-racing-line-visible")).toBe("true");
   await play.click();
@@ -619,10 +623,10 @@ async function exerciseRealOpponentSessions(page: Page, request: APIRequestConte
   const canvas = scene.locator("canvas").first();
   // A real opponent keeps its own recorded world height; only the tyre-radius lift is guaranteed.
   await expect.poll(async () => Number(await canvas.getAttribute("data-b-rendered-car-world-y"))).toBeGreaterThanOrEqual(0.36);
-  const racingLineSwitch = page.getByRole("switch", { name: "Racing line", exact: true });
-  await racingLineSwitch.uncheck();
+  const racingLineSwitch = page.locator("[data-racing-line-mode]");
+  await selectRacingLineMode(racingLineSwitch, "off");
   await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("false");
-  await racingLineSwitch.check();
+  await selectRacingLineMode(racingLineSwitch, "track");
   await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("true");
   await expect(canvas).toHaveAttribute("data-b-rendered-path-world-y", "0");
   for (const side of ["a", "b"] as const) {
@@ -705,8 +709,8 @@ test("OS-E4 renders native 200 ms opponent cadence and preserves real source gap
       (await canvas.getAttribute("data-a-marker-visible")) === "true" ||
       (await canvas.getAttribute("data-a-car-visible")) === "true"
     ).toBe(true);
-    const racingLine = page.getByRole("switch", { name: "Racing line", exact: true });
-    await expect(racingLine).toHaveAttribute("aria-checked", "true");
+    const racingLine = page.locator("[data-racing-line-mode]");
+    await expect(racingLine).toHaveAttribute("data-racing-line-mode", "track");
     await expect.poll(async () => Number(await canvas.getAttribute("data-a-estimated-racing-line-segments"))).toBeGreaterThan(0);
     await expect(canvas).toHaveAttribute("data-a-rendered-car-world-y", "0.36");
     await expect(canvas).toHaveAttribute("data-a-rendered-path-world-y", "0");
@@ -765,10 +769,10 @@ test("E10 renders only bounded estimated connectors in imported controlled repla
     await expect(page.locator("[data-opponent-replay]")).toBeVisible({ timeout: 60_000 });
     await expect(page.locator("[data-spectate-scene]")).toHaveAttribute("data-scene-ready", "true", { timeout: 60_000 });
     const canvas = page.locator("[data-spectate-scene] canvas").first();
-    const racingLineSwitch = page.getByRole("switch", { name: "Racing line", exact: true });
-    await racingLineSwitch.uncheck();
+    const racingLineSwitch = page.locator("[data-racing-line-mode]");
+    await selectRacingLineMode(racingLineSwitch, "off");
     await expect.poll(async () => await canvas.getAttribute("data-estimated-racing-line-visible")).toBe("false");
-    await racingLineSwitch.check();
+    await selectRacingLineMode(racingLineSwitch, "track");
     await expect.poll(async () => await canvas.getAttribute("data-a-estimated-racing-line-segments")).toBe("2");
     await expect.poll(async () => await canvas.getAttribute("data-b-estimated-racing-line-segments")).toBe("2");
     await expect.poll(async () => await canvas.getAttribute("data-a-estimated-racing-line-visible")).toBe("true");

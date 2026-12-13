@@ -24,6 +24,8 @@ import { cancelReplaySceneryPreload } from "./useReplaySceneryPreload";
 
 const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
+type RacingLineMode = "off" | "track" | "generated" | "personal";
+const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "track", "generated", "personal"];
 
 function personalLineStatus(m: ReplayMessages, line: PersonalRacingLine | undefined): string {
   if (!line || line.status === "computing") return m.racing_line_status_computing();
@@ -92,11 +94,16 @@ const hasMeasuredGPS = useMemo(() => pair.a.samples.some((sample) => sample.scen
 const boundaries = useMemo(() => pair.gameId === "iracing"
   ? fixedIRacingBoundaries(trackProjection, hasMeasuredGPS)
   : projectionBoundaries ?? fetchedBoundaries, [pair.gameId, trackProjection, hasMeasuredGPS, projectionBoundaries, fetchedBoundaries]);
-const [generatedLinePreferred, setGeneratedLinePreferred] = useToolbarToggle("spectate-generated-line", false);
 const lineBoundaries = pair.gameId === "iracing" ? undefined : projectionBoundaries ?? fetchedBoundaries;
 const generatedRaceLine = lineBoundaries?.raceLineSource === "game" && (lineBoundaries.generatedRaceLine?.length ?? 0) > 1 ? lineBoundaries.generatedRaceLine : null;
 const generatedLineChoice = generatedRaceLine !== null;
-const generatedLineOn = generatedLineChoice && generatedLinePreferred;
+const opponentReplay = pair.b === null && "kind" in pair.comparison.lapA && pair.comparison.lapA.kind === "opponent";
+const [storedLineMode, setLineMode] = useSceneMode<RacingLineMode>(opponentReplay ? "spectate-opponent-racing-line-mode" : "spectate-racing-line-mode", opponentReplay ? "track" : "off", RACING_LINE_MODES);
+const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
+const availableLineModes = RACING_LINE_MODES.filter((mode) => mode === "generated" ? generatedLineChoice : mode === "personal" ? personalLap !== null : true);
+const lineMode = availableLineModes.includes(storedLineMode) ? storedLineMode : storedLineMode === "generated" ? "track" : "off";
+const racingLine = lineMode === "track" || lineMode === "generated";
+const generatedLineOn = lineMode === "generated";
 const sceneBoundaries = useMemo(() => generatedLineOn && boundaries ? { ...boundaries, raceLine: generatedRaceLine } : boundaries, [generatedLineOn, boundaries, generatedRaceLine]);
 const positionLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().positionLock, () => controller.getSnapshot().positionLock);
 const canLock = useSyncExternalStore(controller.subscribe, () => controller.getSnapshot().canLock, () => controller.getSnapshot().canLock);
@@ -128,15 +135,15 @@ const units = useUnits(pair.gameId);
 const locale = getLocale();
 const pressureA = useTirePressureOptimal(pair.gameId, pair.comparison.lapA.carId, tireInfo);
 const pressureB = useTirePressureOptimal(pair.gameId, pair.comparison.lapB?.carId, tireInfo && !!pair.b);
-const opponentReplay = pair.b === null && "kind" in pair.comparison.lapA && pair.comparison.lapA.kind === "opponent";
-const [racingLine, setRacingLine] = useToolbarToggle(opponentReplay ? "spectate-opponent-racing-line" : "spectate-racing-line", opponentReplay);
-const [personalLinePreferred, setPersonalLinePreferred] = useToolbarToggle("spectate-personal-line", false);
-const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
 const personalQuery = usePersonalRacingLine(pair.gameId, personalLap?.trackId, personalLap?.carId);
 const lapLineQuery = useLapRacingLine(pair.gameId, personalLap?.id, personalQuery.data?.status === "ready" ? personalQuery.data.basis.lapSetHash : undefined);
 const personalReady = personalQuery.data?.status === "ready";
-const personalLineOn = personalLinePreferred && personalReady;
+const personalLineOn = lineMode === "personal" && personalReady;
 const personalStatus = personalLineStatus(m, personalQuery.data);
+const lineModeLabel = lineMode === "off" ? m.racing_line_off()
+  : lineMode === "track" ? m.overlay_racing_line()
+  : lineMode === "generated" ? m.generated_racing_line_label()
+  : personalReady ? m.racing_line_overlay_label() : `${m.racing_line_overlay_label()}: ${personalStatus}`;
 const personalScene = useMemo<PersonalLineScene | null>(() => {
   const data = personalQuery.data;
   if (!personalLineOn || data?.status !== "ready") return null;
@@ -446,40 +453,17 @@ return (
           </ToolbarTooltip>
           <ToolbarTooltip
             type="button"
-            role="switch"
-            aria-checked={racingLine}
-            aria-label={m.overlay_racing_line()}
-            tooltip={m.overlay_racing_line()}
-            onClick={() => setRacingLine((shown) => !shown)}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${racingLine ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
+            data-racing-line-mode={lineMode}
+            aria-pressed={lineMode !== "off"}
+            aria-label={lineModeLabel}
+            tooltip={lineModeLabel}
+            onClick={() => setLineMode(availableLineModes[(availableLineModes.indexOf(lineMode) + 1) % availableLineModes.length]!)}
+            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${lineMode !== "off" ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
           >
-            <Route size={16} className={trackRacingLine?.available ? undefined : "opacity-40"} aria-hidden="true" />
+            {lineMode === "generated" ? <Sparkles size={16} aria-hidden="true" />
+              : lineMode === "personal" ? <Spline size={16} aria-hidden="true" />
+              : <Route size={16} className={lineMode === "track" && !trackRacingLine?.available ? "opacity-40" : undefined} aria-hidden="true" />}
           </ToolbarTooltip>
-          {generatedLineChoice && <ToolbarTooltip
-            type="button"
-            role="switch"
-            data-generated-line-toggle=""
-            aria-checked={generatedLineOn}
-            aria-label={m.generated_racing_line_label()}
-            tooltip={m.generated_racing_line_label()}
-            onClick={() => setGeneratedLinePreferred((shown) => !shown)}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${generatedLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
-          >
-            <Sparkles size={16} aria-hidden="true" />
-          </ToolbarTooltip>}
-          {personalLap && <ToolbarTooltip
-            type="button"
-            role="switch"
-            data-personal-line-toggle=""
-            aria-checked={personalLineOn}
-            aria-disabled={!personalReady}
-            aria-label={personalReady ? m.racing_line_overlay_label() : `${m.racing_line_overlay_label()}: ${personalStatus}`}
-            tooltip={personalStatus}
-            onClick={() => { if (personalReady) setPersonalLinePreferred((shown) => !shown); }}
-            className={`flex size-11 items-center justify-center border p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent sm:size-7 ${!personalReady ? "cursor-not-allowed opacity-50 " : ""}${personalLineOn ? "border-app-accent bg-app-accent/10 text-app-accent" : "border-transparent text-app-text-secondary hover:text-app-accent"}`}
-          >
-            <Spline size={16} aria-hidden="true" />
-          </ToolbarTooltip>}
           {pair.b && <ToolbarTooltip
             type="button"
             role="switch"
