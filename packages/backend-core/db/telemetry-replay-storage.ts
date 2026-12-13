@@ -797,9 +797,14 @@ export async function parseSessionLapsBatched(source: SessionCaptureSource, lapM
         serverGame.primeParserState(frame, state);
       }
     } catch { /* malformed frame */ }
+    let packetClaimed = false;
     for (const lap of active) {
       if (frameIndex < lap.end) {
-        if (packet && !inContext) lap.packets.push(packet);
+        if (packet && !inContext) {
+          // Overlapping laps rebase carried timestamps in place, so each lap needs its own copy.
+          lap.packets.push(packetClaimed ? cloneSessionPacket(packet) : packet);
+          packetClaimed = true;
+        }
       } else if (frameIndex === lap.end) {
         trimRunningStartPackets(lap.packets, serverGame);
         appendDelayedFinishPacket(lap.packets, packet, serverGame);
