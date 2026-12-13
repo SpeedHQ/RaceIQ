@@ -100,6 +100,10 @@ export interface VersionInfo {
   currentReleaseDate: string | null;
   lastChecked: string | null;
   checked: boolean;
+  /** The native desktop app installs updates; show the desktop update dialog. */
+  desktop: boolean;
+  /** Notes for the version the desktop app can install. */
+  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 export interface SearchSelectOption {

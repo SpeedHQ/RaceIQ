@@ -1,5 +1,7 @@
 ### Features
-
+- macOS users can download a signed and notarized RaceIQ desktop app from each release, and install new versions from the app bar's update dialog or the tray's "Check for updates…" item.
+- Diagnostics exports now show whether RaceIQ runs in Docker, the desktop app or as a server.
+- The macOS desktop app's title bar has Back, Forward, Home and Reload buttons and shows the current page title, also available from the Navigate menu (⌘[, ⌘], ⇧⌘H, ⌘R), so a page without its own navigation no longer strands you.
 - Track maps and Replay now show a racing line on every Forza Motorsport, F1 25 and Automobilista 2 track and on Assetto Corsa EVO Time Attack and sprint routes, where the game doesn't provide one; the Tracks page map and Replay can switch to the geometric racing line on tracks where the game provides its own, and the AI coach can measure your lap against it.
 - Replay insights for Assetto Corsa Competizione, Assetto Corsa EVO and Forza Motorsport now flag laps where the car left the track, naming the corner and how long you were off.
 - Replay for Assetto Corsa Competizione, Assetto Corsa EVO, Forza Motorsport, F1 25, Automobilista 2 and Le Mans Ultimate can show a personal racing line built from your own laps in that car, with marked brake, throttle-on and full-throttle points, callouts on the next ones showing the target speeds and the time you lose there, and a target speed trace, plus a corner-by-corner comparison and a car profile showing the grip, braking and acceleration limits the line was built from, with a cursor tracking the car during playback. The AI coach can also read this line, its corner targets and predicted lap time, and compare your lap against it.
@@ -14,6 +16,7 @@
 - Analyse now lets you pick laps to review when a session has no valid laps, instead of showing a dead end.
 - Zoomed-out Replay now follows the car smoothly instead of stopping and jumping on games that update lap distance only a few times a second, such as Le Mans Ultimate.
 - Imported or reprocessed Assetto Corsa EVO Time Attack recordings now keep each run's route and checkpoint splits, and runs with a car reset are marked invalid as they are when driven live.
+- Assetto Corsa EVO time attack replays no longer show the car floating above the track edges when the track scene is off.
 
 ### Internal
 

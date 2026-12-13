@@ -62,7 +62,7 @@ async function main() {
     `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
   );
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
-    compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"');
+    compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
   }
 
   if (process.platform === "win32") {
