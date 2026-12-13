@@ -7,12 +7,18 @@ import { wsManager } from "../websocket-manager";
 import { isNewer } from "./version";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
+import { createDesktopUpdateChannel, type DesktopUpdateStatus } from "./desktop-channel";
 export { isNewer };
 
 const VERSION = APP_VERSION;
 const GITHUB_REPO = "SpeedHQ/RaceIQ";
 const FOUR_HOURS_MS = 4 * 60 * 60 * 1000;
-const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1" || process.env.RACEIQ_DESKTOP === "1";
+const IN_APP_UPDATE_DISABLED = process.env.RACEIQ_DISABLE_IN_APP_UPDATE === "1";
+// The native desktop host installs updates itself; the backend asks it over stdout.
+const DESKTOP_HOST = process.env.RACEIQ_DESKTOP === "1";
+const desktopChannel = DESKTOP_HOST ? createDesktopUpdateChannel(process.stdout, (progress) => wsManager.broadcastNotification(progress)) : null;
+// The desktop host owns installation on every platform; the Inno download path is only for the browser-hosted Windows binary.
+const INNO_UPDATES = IS_WINDOWS && !DESKTOP_HOST;
 
 // Dev/test overrides:
 // LOCAL_INSTALLER=path/to/RaceIQ-Setup.exe — skip download, use local installer
@@ -55,13 +61,17 @@ interface UpdateState {
   currentReleaseDate: string | null;
   lastChecked: string | null;
   checked: boolean;
+  /** The native desktop host installs updates; the dashboard shows its own update dialog. */
+  desktop: boolean;
+  /** `latest.json` notes for the version the desktop host can install. */
+  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 const EXTERNAL_UPDATE_URL = "https://github.com/SpeedHQ/RaceIQ/releases/latest";
-const UPDATES_DISABLED = !IS_WINDOWS || IN_APP_UPDATE_DISABLED;
+const UPDATES_DISABLED = IN_APP_UPDATE_DISABLED || (!IS_WINDOWS && !DESKTOP_HOST);
 
 function getExternalUpdateUrl(): string | null {
-  return !IS_WINDOWS && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
+  return !IS_WINDOWS && !DESKTOP_HOST && !IN_APP_UPDATE_DISABLED ? EXTERNAL_UPDATE_URL : null;
 }
 
 let state: UpdateState = {
@@ -77,6 +87,8 @@ let state: UpdateState = {
   currentReleaseDate: null,
   lastChecked: null,
   checked: false,
+  desktop: DESKTOP_HOST,
+  desktopRelease: null,
 };
 
 // Tag associated with the release-note data held in `state`.
@@ -178,9 +190,14 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const fakeVersion = "99.0.0";
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = await fetchReleases(VERSION).catch(() => ({ newReleases: [] as ReleaseInfo[], fullReleaseNotes: null, currentReleaseNotes: null, currentReleaseDate: null }));
     const lastChecked = new Date().toISOString();
-    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: IS_WINDOWS ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest: fakeVersion, updateAvailable: true, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl: INNO_UPDATES ? LOCAL_INSTALLER ?? null : null, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
     notifyUpdateAvailable(fakeVersion);
     console.log(`[Update] DEV_FORCE_UPDATE: faking update to v${fakeVersion}${LOCAL_INSTALLER ? ` (local: ${LOCAL_INSTALLER})` : ""}`);
+    return state;
+  }
+
+  if (desktopChannel) {
+    await desktopChannel.requestCheck();
     return state;
   }
 
@@ -195,7 +212,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const latest = data.tag_name.replace(/^v/, "");
     const updateAvailable = isNewer(latest, VERSION);
 
-    const installerAsset = IS_WINDOWS ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
+    const installerAsset = INNO_UPDATES ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
     const downloadUrl = installerAsset?.browser_download_url ?? null;
 
     let releaseData = {
@@ -212,7 +229,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const { newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate } = releaseData;
 
     const lastChecked = new Date().toISOString();
-    state = { current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
+    state = { ...state, current: VERSION, latest, updateAvailable, updatesDisabled: UPDATES_DISABLED, externalUpdateUrl: getExternalUpdateUrl(), downloadUrl, newReleases, fullReleaseNotes, currentReleaseNotes, currentReleaseDate, lastChecked, checked: true };
 
     if (updateAvailable) {
       notifyUpdateAvailable(latest);
@@ -223,10 +240,32 @@ export async function checkForUpdate(): Promise<UpdateState> {
   return state;
 }
 
+/** Applies a desktop host updater check. The badge only offers what the host's `latest.json` can install. */
+function applyDesktopStatus(status: DesktopUpdateStatus): void {
+  if (DEV_FORCE_UPDATE) return;
+  if ("error" in status) {
+    state = { ...state, checked: true };
+    return;
+  }
+  const { version, notes = null, date = null } = status;
+  state = {
+    ...state,
+    latest: version ?? VERSION,
+    updateAvailable: version !== null,
+    desktopRelease: version === null ? null : { notes, date },
+    lastChecked: new Date().toISOString(),
+    checked: true,
+  };
+  if (version !== null) notifyUpdateAvailable(version);
+}
+
 export function startUpdateCheckSchedule(): void {
   if (DEV_FORCE_UPDATE) {
     // Dev mode: check immediately so release notes are available on first load
     checkForUpdate();
+  } else if (desktopChannel) {
+    // The desktop host checks on its own schedule and reports each result.
+    return;
   } else {
     // Delay startup check by 10s to not compete with server init. `.unref()`
     // so `bun test` can exit — misc-routes.ts calls this at module load, and
@@ -239,16 +278,25 @@ export function startUpdateCheckSchedule(): void {
   i.unref?.();
 }
 
+/** Listens for update messages from the native desktop host on stdin; `onHostClosed` fires when the host closes stdin. */
+export function startDesktopUpdateChannel(onHostClosed: () => void): void {
+  desktopChannel?.listen(process.stdin, applyDesktopStatus, onHostClosed);
+}
+
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */
 export async function applyUpdate(): Promise<void> {
   if (IN_APP_UPDATE_DISABLED) {
     throw new Error("Updates are managed by Docker. Pull the latest image and recreate the container.");
   }
-  if (!IS_WINDOWS) {
+  if (!IS_WINDOWS && !desktopChannel) {
     throw new Error("Auto-update is only supported on Windows");
   }
   if (!state.updateAvailable || !state.latest) {
     throw new Error("No update available");
+  }
+  if (desktopChannel) {
+    await desktopChannel.requestInstall(state.latest);
+    return;
   }
 
   const version = state.latest;

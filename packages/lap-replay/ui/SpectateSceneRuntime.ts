@@ -108,9 +108,9 @@ export function wheelLabelsNeedRefresh(playing: boolean, now: number, lastUpdate
   return !playing || now - lastUpdate >= 100 || generation !== previousGeneration;
 }
 /**
- * `groundLift`: car group height above the recorded position, metres. Installed AC EVO/F1 bodies place
- * their wheels from game geometry; catalogue models centre their wheels on the frame, so they rise by
- * their tyre radius to sit on a track drawn at recorded height.
+ * `groundLift`: car group height above the recorded position, metres, for a track drawn at recorded height.
+ * Installed AC EVO/F1 bodies place their wheels from game geometry; catalogue models centre their wheels on
+ * the frame, so they rise by their tyre radius. See `carLift` for roads drawn at their own height.
  */
 type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null; groundLift: number; contactDrop: number };
 /** Zero heave: a reading without four-wheel travel leaves the body at rest. */
@@ -1651,11 +1651,20 @@ export class SpectateSceneRuntime {
     attitude.roadRoll = banked ? (reading?.pose?.roll ?? 0) * signs.roll - attitude.chassis.roll : 0;
     return attitude;
   }
+  /**
+   * AC EVO records the chassis, not the road: route edges with their own heights and installed scenery sit
+   * about CONTACT_DROP_M below it, so a catalogue car drops onto them instead of resting on recorded height.
+   */
+  private carLift(side: 0 | 1): number {
+    const lift = this.slots[side].groundLift;
+    const nativeRoad = this.pair.gameId === "ac-evo" && (this.nativeEdgeHeights || this.evoScene?.roadVisible === true);
+    return lift && nativeRoad ? lift - CONTACT_DROP_M : lift;
+  }
   private pose(group: THREE.Group, pose: SpectatePose | null, side: 0 | 1, worldY: number | undefined, attitude: CarAttitude) {
     const name = side === 0 ? "a" : "b";
     // CarBody's canonical front is +X; Analyse's semantic yaw points [sin(yaw), cos(yaw)].
     if (pose) {
-      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, (worldY ?? pose.y) + this.slots[side].groundLift - this.origin.y, pose.z - this.origin.z);
+      group.position.set((this.flipSceneX ? -pose.x : pose.x) - this.origin.x, (worldY ?? pose.y) + this.carLift(side) - this.origin.y, pose.z - this.origin.z);
       const yaw = (this.flipSceneX ? -pose.yaw : pose.yaw) - Math.PI / 2;
       group.rotation.set(attitude.roadRoll, yaw, attitude.roadPitch, "YZX");
       const bodyRoot = this.slots[side].body?.root;
@@ -1991,7 +2000,7 @@ export class SpectateSceneRuntime {
             const { position } = this.groups[side];
             const point = this.revealPoints[side];
             point.x = position.x;
-            point.y = position.y - this.slots[side].groundLift;
+            point.y = position.y - this.carLift(side);
             point.z = position.z;
             reveal.push(point);
           }

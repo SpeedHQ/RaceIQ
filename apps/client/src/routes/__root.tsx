@@ -15,6 +15,7 @@ import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
+import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "../components/ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
@@ -207,7 +208,9 @@ function AppShell() {
           </div>
         )}
 
-        {(showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
+        {updateState?.desktop
+          ? (showUpdateModal || updateProgress) && updateState.latest && <DesktopUpdateDialog version={updateState.latest} currentVersion={updateState.current} release={updateState.desktopRelease} onClose={() => setShowUpdateModal(false)} />
+          : (showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />

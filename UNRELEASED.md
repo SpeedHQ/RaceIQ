@@ -1,4 +1,7 @@
 ### Features
+- macOS users can download a signed and notarized RaceIQ desktop app from each release, and install new versions from the app bar's update dialog or the tray's "Check for updates…" item.
+- Diagnostics exports now show whether RaceIQ runs in Docker, the desktop app or as a server.
+- The macOS desktop app's title bar has Back, Forward, Home and Reload buttons and shows the current page title, also available from the Navigate menu (⌘[, ⌘], ⇧⌘H, ⌘R), so a page without its own navigation no longer strands you.
 
 - Sessions recorded before a lap detection or race result update are now updated automatically when RaceIQ starts, with progress shown in the corner instead of a prompt to confirm. AI reports for updated laps are kept and marked as out of date instead of being deleted.
 
@@ -12,6 +15,7 @@
 - Laps imported from a RaceIQ export keep the sector times they were saved with.
 - Notes, favourites and tune links on a lap are kept when RaceIQ re-detects the laps of a session.
 - Fuel use and tyre wear are no longer lost after RaceIQ re-detects the laps of a session.
+- Assetto Corsa EVO time attack replays no longer show the car floating above the track edges when the track scene is off.
 
 ### Internal
 
