@@ -266,8 +266,11 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
     const glob = new Bun.Glob(input.slice("$TURBO_ROOT$/".length));
     return paths.some(path => glob.match(path));
   })) return true;
-  const scripts = (ref: string, path: string) => JSON.stringify(JSON.parse(command(["git", "show", `${ref}:${path}`])).scripts);
-  return paths.some(path => /(?:^|\/)package\.json$/.test(path) && scripts(base, path) !== scripts(head, path));
+  const packagingScripts = (ref: string, path: string) => {
+    const scripts: Record<string, string> = JSON.parse(command(["git", "show", `${ref}:${path}`])).scripts ?? {};
+    return JSON.stringify(Object.entries(scripts).filter(([name]) => !/^(?:test|typecheck)(?::|$)/.test(name)));
+  };
+  return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
 }
 
 // A lockfile edit is covered by the manifests that caused it when it only rewrites entries of workspaces whose

@@ -2240,6 +2240,14 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 88,
+    name: "keep re-detected AI reports as stale",
+    sql: [
+      `ALTER TABLE lap_analyses ADD COLUMN stale_reason TEXT`,
+      `ALTER TABLE compare_analyses ADD COLUMN stale_reason TEXT`,
+    ],
+  },
+  {
+    version: 89,
     name: "racing line cache",
     sql: [
       `CREATE TABLE IF NOT EXISTS racing_line_cache (
@@ -2255,7 +2263,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 89,
+    version: 90,
     name: "racing line svg files",
     sql: [
       `DROP TABLE IF EXISTS racing_line_cache`,

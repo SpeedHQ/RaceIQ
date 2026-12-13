@@ -6,12 +6,12 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.26.2",
-      "sourceHash": "215e7182f9a698fc5651c3704a1e6c92e109f57170fff927d6513d59bd3ace2e"
+      "sourceHash": "8dd1498624efd1f41c3c6ca4264ddb9228efc79346746a914019e4928213be4e"
     },
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "cb5088540144031a2fe0e695966c4c4b0bde094557d1c060c03438386b03ebb8",
+      "packages/game-ac-evo/src/parser.ts": "84268e52a1c2251218a8a868db24694d33a48993d4cc21c7a9925cf5b42907b3",
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "216d2d25c44bc2a055ddc0b7c89733e269a3b83807afb0b09b43e69945cd608b",
       "packages/game-f1-2025/src/f1-state.ts": "2dcbb1e4e48011bf5ddaa0f52e740bd3c5b5fef10c5a2485fb3f277e4b0332a9",
@@ -22,7 +22,7 @@
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "823c24fa17426ea5f1d6f4f9f6fcc40ce6ddb10fc2b4dc6ac1275b14b4ea9ddc"
+    "contentHash": "3e89ff3e5867f57b2a728d1fdfdd554629a270e5919057b83fde5ab269add2ee"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -81787,6 +81787,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.normalizedCarPosition",
+        "label": "Normalized Car Position",
+        "unit": "ratio",
+        "dataType": "number",
+        "count": 1,
+        "description": "Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line.",
+        "semanticId": "timing.lap-fraction",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.numberOfSessions",
         "label": "Number Of Sessions",
         "unit": "count",
@@ -98356,13 +98368,13 @@
         "recorded": 173
       },
       "ac-evo": {
-        "total": 261,
+        "total": 262,
         "packet": 127,
-        "extension": 102,
+        "extension": 103,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 229
+        "recorded": 230
       },
       "iracing": {
         "total": 957,

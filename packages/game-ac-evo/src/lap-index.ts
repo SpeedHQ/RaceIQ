@@ -71,7 +71,10 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     TireWearRL: physics.readFloatLE(EVO_PHYSICS.tyreWearRL.offset),
     TireWearRR: physics.readFloatLE(EVO_PHYSICS.tyreWearRR.offset),
     RacePosition: racePosition,
-    acc: { isValidLap, pitStatus, flagStatus, acEvo: { sessionType, sessionName, sessionPhase: readAcEvoSessionPhase(graphics) } as Pick<NonNullable<NonNullable<LapIndexPacket["acc"]>["acEvo"]>, "sessionType" | "sessionName" | "sessionPhase"> } as NonNullable<LapIndexPacket["acc"]>,
+    acc: {
+      isValidLap, pitStatus, flagStatus,
+      acEvo: { sessionType, sessionName, sessionPhase: readAcEvoSessionPhase(graphics), normalizedCarPosition: graphics.readFloatLE(GRAPHICS_EVO.npos.offset) } as Pick<NonNullable<NonNullable<LapIndexPacket["acc"]>["acEvo"]>, "sessionType" | "sessionName" | "sessionPhase" | "normalizedCarPosition">,
+    } as NonNullable<LapIndexPacket["acc"]>,
     WheelOnRumbleStripFL: 0,
     WheelOnRumbleStripFR: 0,
     WheelOnRumbleStripRL: 0,

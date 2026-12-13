@@ -4,13 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
-import { sessions, laps } from "@raceiq/db/schema";
-import { backfillLMUSessionIdentity } from "@raceiq/backend/test-support/lmu-identity-backfill";
+import { sessions } from "@raceiq/db/schema";
+import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import {
   LMU_SCORING_INFO,
   LMU_SCORING_INFO_SIZE,
+  LMU_SCORING_VEHICLE_SIZE,
   LMU_TELEMETRY,
   LMU_TELEMETRY_INFO_SIZE,
 } from "@raceiq/capture-formats/lmu/layout";
@@ -43,7 +43,7 @@ function canonicalCapture(): Buffer {
     captureTimestampMs: 1_800_000_000_000,
     telemetry,
     scoringInfo,
-    playerScoring: null,
+    playerScoring: Buffer.alloc(LMU_SCORING_VEHICLE_SIZE),
   });
   return Buffer.concat([encodeMetaFrame(1), encodeFrameLength(frame.length), frame]);
 }
@@ -68,7 +68,7 @@ test("LMU sessions write string identity across games", async () => {
   expect(forza).toMatchObject({ carId: "42", trackId: "99" });
 });
 
-test("LMU identity backfill is idempotent and isolates missing or malformed captures", async () => {
+test("LMU stale replay resolves identity, is idempotent and isolates missing or malformed captures", async () => {
   const directory = mkdtempSync(join(tmpdir(), "raceiq-lmu-backfill-"));
   directories.push(directory);
   const capturePath = join(directory, "valid.bin");
@@ -82,24 +82,22 @@ test("LMU identity backfill is idempotent and isolates missing or malformed capt
   const malformedId = await insertSession("223456", "754321", "lmu");
   const missingId = await insertSession("323456", "854321", "lmu");
   sessionIds.push(validId, malformedId, missingId);
-  await db.update(sessions).set({ rawFile: capturePath }).where(eq(sessions.id, validId)).run();
-  await db.update(sessions).set({ rawFile: malformedPath }).where(eq(sessions.id, malformedId)).run();
-  await db.update(sessions).set({ rawFile: missingPath }).where(eq(sessions.id, missingId)).run();
-  const lapId = await insertLap(validId, 1, 90, true, 12, 1, null, null, null, null, null);
+  await db.update(sessions).set({ rawFile: capturePath, captureFormatVersion: 1 }).where(eq(sessions.id, validId)).run();
+  await db.update(sessions).set({ rawFile: malformedPath, captureFormatVersion: 1 }).where(eq(sessions.id, malformedId)).run();
+  await db.update(sessions).set({ rawFile: missingPath, captureFormatVersion: 1 }).where(eq(sessions.id, missingId)).run();
 
-  const first = await backfillLMUSessionIdentity();
+  const first = await replayStaleSessions();
   const afterFirst = await db.select().from(sessions).where(eq(sessions.id, validId)).get();
   expect(afterFirst).toMatchObject({
     carId: "ferrari_499p_2023",
     trackId: "lemans_2023/lemanswec",
     rawFile: capturePath,
   });
-  expect(first.malformedFile).toBeGreaterThanOrEqual(1);
-  expect(first.missingFile).toBeGreaterThanOrEqual(1);
+  expect(first.failed).toBeGreaterThanOrEqual(1);
+  expect(first.missingCapture).toBeGreaterThanOrEqual(1);
   expect(readFileSync(capturePath).equals(capture)).toBe(true);
-  expect((await db.select().from(laps).where(eq(laps.id, lapId)).get())?.rawByteOffset).toBe(12);
 
-  await backfillLMUSessionIdentity();
+  await replayStaleSessions();
   const afterSecond = await db.select().from(sessions).where(eq(sessions.id, validId)).get();
   expect(afterSecond).toEqual(afterFirst);
 });

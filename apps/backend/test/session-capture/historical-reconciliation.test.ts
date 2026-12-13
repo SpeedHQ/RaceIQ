@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@raceiq/db";
-import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache } from "@raceiq/db/schema";
+import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
-import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
-import { replaceLapsForSession } from "@raceiq/backend-core/db/lap-reprocessing-queries";
+import { replaceLapsForSession, updateLapRawIndex } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
@@ -60,7 +60,7 @@ async function captureCopy(gameId: GameId, fixture: string) {
 }
 
 
-describe("historical session reconciliation", () => {
+describe("stale session replay", () => {
   test("repairs filled Evo IDs and non-Evo laps, preserves user fields, and resumes without replaying successes", async () => {
     const profile = await db.insert(profiles).values({ name: "reconciliation profile" }).returning().get();
     createdProfiles.push(profile.id);
@@ -102,7 +102,7 @@ describe("historical session reconciliation", () => {
     const corrupt = await createSession("ac-evo", corruptPath, 1);
     await db.insert(laps).values({ sessionId: corrupt.id, lapNumber: 10, lapTime: 1184.841, notes: "keep corrupt history" }).run();
 
-    await reconcileHistoricalSessions();
+    await replayStaleSessions();
     for (const expected of historical) {
       const session = await db.select().from(sessions).where(eq(sessions.id, expected.sessionId)).get();
       expect(session).toMatchObject({ carId: expected.carId, trackId: expected.trackId, notes: "keep session note", isFavorite: true });
@@ -112,10 +112,12 @@ describe("historical session reconciliation", () => {
         sessionId: expected.sessionId, lapNumber: expected.lapNumber, notes: "keep lap note", isFavorite: true,
         profileId: profile.id, tuneId: tune.id, experimentId: experiment.id, experimentVersionId: version.id,
         experimentExcluded: 1, experimentExcludedSource: "manual", carSetup: '{"wing":4}', createdAt: "2025-01-02 03:04:05",
-        fuelPerLap: null, tyreWear: null,
       });
       expect(lap?.lapTime).not.toBe(999);
-      expect(await db.select().from(lapMetrics).where(eq(lapMetrics.lapId, expected.lapId)).all()).toEqual([]);
+      expect(lap?.fuelPerLap).not.toBe(50);
+      expect(lap?.tyreWear).not.toBe(50);
+      const metrics = await db.select().from(lapMetrics).where(eq(lapMetrics.lapId, expected.lapId)).all();
+      expect(metrics.some((row) => row.insights === '[{"old":true}]')).toBe(false);
     }
     for (const [session, note, time] of [[missing, "source unavailable", 448.243], [corrupt, "keep corrupt history", 1184.841]] as const) {
       expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({ lapDetectorVersion: null, carId: "wrong historical car" });
@@ -123,7 +125,7 @@ describe("historical session reconciliation", () => {
     }
     const first = historical[0]!;
     await db.update(laps).set({ lapTime: 123.456 }).where(eq(laps.id, first.lapId)).run();
-    await reconcileHistoricalSessions();
+    await replayStaleSessions();
     expect(await db.select().from(laps).where(eq(laps.id, first.lapId)).get()).toMatchObject({ lapTime: 123.456, notes: "keep lap note" });
   }, { timeout: 180_000 });
 
@@ -132,8 +134,24 @@ describe("historical session reconciliation", () => {
     const experiment = await db.insert(experiments).values({ gameId: "ac-evo", name: "cache invalidation experiment" }).returning().get();
     createdExperiments.push(experiment.id);
     const matched = await db.insert(laps).values({
-      sessionId: session.id, lapNumber: 1, lapTime: 100, experimentId: experiment.id, notes: "preserve me",
+      sessionId: session.id, lapNumber: 1, lapTime: 100, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+      experimentId: experiment.id, notes: "preserve me",
     }).returning().get();
+    const unchanged = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 2, lapTime: 101, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    const removed = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 3, lapTime: 102, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    await db.insert(lapAnalyses).values([
+      { lapId: matched.id, analysis: "{}" },
+      { lapId: unchanged.id, analysis: "{}" },
+      { lapId: removed.id, analysis: "{}" },
+    ]).run();
+    await db.insert(compareAnalyses).values([
+      { lapAId: matched.id, lapBId: unchanged.id, analysis: "{}" },
+      { lapAId: unchanged.id, lapBId: removed.id, analysis: "{}" },
+    ]).run();
     const unrelatedExperiment = await db.insert(experiments).values({ gameId: "ac-evo", name: "unaffected experiment" }).returning().get();
     createdExperiments.push(unrelatedExperiment.id);
     const cacheHash = "cache-invalidation-test";
@@ -146,11 +164,35 @@ describe("historical session reconciliation", () => {
       lapId: matched.id, lapNumber: 1, lapTime: 99, isValid: true, isFavorite: false,
       rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: "preserve me",
       invalidReason: null, sectors: null, classification: null,
+    }, {
+      lapId: unchanged.id, lapNumber: 2, lapTime: 101, isValid: true, isFavorite: false,
+      rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: null,
+      invalidReason: null, sectors: null, classification: null,
     }]);
 
     expect(await db.select().from(laps).where(eq(laps.id, matched.id)).get()).toMatchObject({ lapTime: 99, notes: "preserve me" });
+    const keptReports = await db.select().from(lapAnalyses).where(inArray(lapAnalyses.lapId, [matched.id, unchanged.id, removed.id])).all();
+    expect(keptReports.map(({ lapId, staleReason }) => [lapId, staleReason]).sort((a, b) => Number(a[0]) - Number(b[0])))
+      .toEqual([[matched.id, "lap-redetected"], [unchanged.id, null]]);
+    const keptCompares = await db.select().from(compareAnalyses).all();
+    expect(keptCompares.filter(({ lapAId }) => lapAId === matched.id || lapAId === unchanged.id).map(({ lapAId, lapBId, staleReason }) => [lapAId, lapBId, staleReason]))
+      .toEqual([[matched.id, unchanged.id, "lap-redetected"]]);
     expect(await db.select().from(lineSpreadCache).where(eq(lineSpreadCache.experimentId, experiment.id)).all()).toEqual([]);
     expect(await db.select().from(lineSpreadCache).where(eq(lineSpreadCache.experimentId, unrelatedExperiment.id)).all()).toHaveLength(1);
+  });
+
+  test("in-place lap index update marks reports stale only when the lap changed", async () => {
+    const session = await createSession("ac-evo", null);
+    const lap = await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 1, lapTime: 100, isValid: true, rawByteOffset: null, rawFrameCount: 0,
+    }).returning().get();
+    await db.insert(lapAnalyses).values({ lapId: lap.id, analysis: "{}" }).run();
+    const staleReason = async () => (await db.select().from(lapAnalyses).where(eq(lapAnalyses.lapId, lap.id)).get())?.staleReason;
+
+    await updateLapRawIndex(lap.id, null, 5, 100, true, null, null, null);
+    expect(await staleReason()).toBeNull();
+    await updateLapRawIndex(lap.id, null, 5, 98.5, true, null, null, null);
+    expect(await staleReason()).toBe("lap-redetected");
   });
 
   test("recomputes historical Tourist attempts with native layout and source finish times", async () => {
@@ -159,14 +201,50 @@ describe("historical session reconciliation", () => {
     const path = join(directory, "capture.bin");
     await copyAcEvoTouristCapture(path);
     const session = await createSession("ac-evo", path, 1);
-    await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true }).run();
-    await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true }).run();
-    await reconcileHistoricalSessions();
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true, notes: "first orphan note" }).run();
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true, notes: "second orphan note" }).run();
+    await replayStaleSessions();
     expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({ trackId: '["Nurburgring","Touristenfahrten"]' });
     const repaired = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
     expect(repaired.filter((lap) => lap.isValid && lap.invalidReason === null).map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
     expect(repaired.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
+    const repairedSession = await db.select().from(sessions).where(eq(sessions.id, session.id)).get();
+    const keptNotes = [...repaired.flatMap((lap) => lap.notes ?? []), repairedSession?.notes ?? ""].join("\n\n");
+    expect(keptNotes).toContain("first orphan note");
+    expect(keptNotes).toContain("second orphan note");
   }, { timeout: 180_000 });
+  test("replacement carries favorite and tune from an overlapping orphan and keeps non-overlapping notes on the session", async () => {
+    const tune = await db.insert(tunes).values({
+      gameId: "ac-evo", name: "orphan carry setup", author: "driver", carId: "Porsche 992 GT3 R Rennsport", category: "test", settings: "{}",
+    }).returning().get();
+    createdTunes.push(tune.id);
+    const session = await createSession("ac-evo", await captureCopy("ac-evo", "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz"), 1);
+    await reprocessSession(session.id);
+    const first = await db.select().from(laps).where(eq(laps.sessionId, session.id)).orderBy(laps.lapNumber).get();
+    if (!first) throw new Error("Committed capture did not produce expected lap");
+    await db.update(laps).set({ notes: null, isFavorite: false, tuneId: null }).where(eq(laps.id, first.id)).run();
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 900, lapTime: 50, rawByteOffset: first.rawByteOffset, rawFrameCount: 1,
+      notes: "overlapping orphan note", isFavorite: true, tuneId: tune.id,
+    }).run();
+    await db.insert(laps).values({
+      sessionId: session.id, lapNumber: 901, lapTime: 51, rawByteOffset: null, rawFrameCount: 0, notes: "detached orphan note",
+    }).run();
+    await db.update(sessions).set({ lapDetectorVersion: null }).where(eq(sessions.id, session.id)).run();
+
+    await reprocessSession(session.id);
+
+    const rows = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
+    expect(rows.some((lap) => lap.lapNumber === 900 || lap.lapNumber === 901)).toBe(false);
+    expect(rows.find((lap) => lap.id === first.id)).toMatchObject({
+      notes: "overlapping orphan note", isFavorite: true, tuneId: tune.id,
+    });
+    expect(rows.flatMap((lap) => lap.notes ?? []).join("\n")).not.toContain("detached orphan note");
+    const sessionRow = await db.select().from(sessions).where(eq(sessions.id, session.id)).get();
+    expect(sessionRow?.notes).toContain("keep session note");
+    expect(sessionRow?.notes).toContain("Lap 901: detached orphan note");
+  }, { timeout: 180_000 });
+
   test("keeps historical laps pending when a sparse capture yields no detected laps", async () => {
     const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);
     directories.push(dirname(converted.path));
@@ -174,7 +252,7 @@ describe("historical session reconciliation", () => {
     const saved = await db.insert(laps).values({
       sessionId: session.id, lapNumber: 7, lapTime: 401.277, notes: "unrecoverable annotation", isFavorite: true,
     }).returning().get();
-    await reconcileHistoricalSessions();
+    await replayStaleSessions();
     expect(await db.select().from(laps).where(eq(laps.id, saved.id)).get()).toMatchObject({
       lapNumber: 7, lapTime: 401.277, notes: "unrecoverable annotation", isFavorite: true,
     });

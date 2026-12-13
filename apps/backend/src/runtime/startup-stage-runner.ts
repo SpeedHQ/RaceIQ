@@ -13,12 +13,15 @@ export type StartupStageResult =
 export interface StartupStage<Id extends string = string> {
   readonly id: Id;
   readonly name: string;
+  /** Still runs after an earlier stage blocked or failed; its own outcome never gates the queue result. */
+  readonly independent: boolean;
   execute(signal: AbortSignal): Effect.Effect<StartupStageResult, StartupStageError>;
 }
 
 export interface StartupStageSpec<Id extends string, Result> {
   readonly id: Id;
   readonly name: string;
+  independent?: boolean;
   run(): Promise<Result>;
   isComplete(result: Result): boolean;
   blockedReason(result: Result): string;
@@ -34,6 +37,7 @@ export function defineStartupStage<const Id extends string, Result>(spec: Startu
   return {
     id: spec.id,
     name: spec.name,
+    independent: spec.independent ?? false,
     execute: (signal) => Effect.gen(function* () {
       // Repair Promise I/O cannot be cancelled underneath its storage/SQL locks.
       const result = yield* Effect.uninterruptible(Effect.tryPromise({
@@ -98,13 +102,40 @@ export function createStartupStageRunner<const Id extends string>(
   let stopPromise: Promise<void> | null = null;
   let disposed = false;
 
+  type StageOutcome = Exit.Exit<StartupStageResult | null, unknown>;
+  const settleStage = (stage: StartupStage<Id>, outcome: StageOutcome): Effect.Effect<"stop" | "halt" | "next"> => Effect.gen(function* () {
+    const afterUnsuccessful = stage.independent ? "next" : "halt";
+    if (controller.signal.aborted) {
+      yield* setState(({ state: "interrupted", stage: stage.id }));
+      return "stop";
+    }
+    if (Exit.isFailure(outcome)) {
+      const error = Cause.squash(outcome.cause);
+      const reason = error instanceof StartupStageError ? error.reason : error instanceof Error ? error.message : String(error);
+      yield* setState(({ state: "failed", stage: stage.id, reason }));
+      yield* Effect.sync(() => onFailure(stage, reason, "failed"));
+      return afterUnsuccessful;
+    }
+    const result = outcome.value;
+    if (result === null) return "stop";
+    if (result.type === "blocked") {
+      yield* setState(({ state: "waiting", stage: stage.id, reason: result.reason }));
+      yield* Effect.sync(() => onFailure(stage, result.reason, "blocked"));
+      return afterUnsuccessful;
+    }
+    yield* setState(({ state: "complete", stage: stage.id }));
+    return "next";
+  });
+
   const run = (): Promise<boolean> => {
     if (controller.signal.aborted) return Promise.resolve(false);
     if (resultPromise) return resultPromise;
     resultPromise = runtime.runPromise(Effect.scoped(Effect.gen(function* () {
       if (!(yield* Ref.modify(admitted, (current) => [!current, true] as const))) return false;
+      let halted = false;
       for (const stage of stages) {
         if (controller.signal.aborted) return false;
+        if (halted && !stage.independent) continue;
         yield* setState(({ state: "running", stage: stage.id }));
         const outcome = yield* Effect.exit(Effect.gen(function* () {
           if (beforeStage) yield* Effect.uninterruptible(Effect.tryPromise({
@@ -117,26 +148,11 @@ export function createStartupStageRunner<const Id extends string>(
           if (result.type === "complete") yield* result.finish;
           return result;
         }));
-        if (controller.signal.aborted) {
-          yield* setState(({ state: "interrupted", stage: stage.id }));
-          return false;
-        }
-        if (Exit.isFailure(outcome)) {
-          const error = Cause.squash(outcome.cause);
-          const reason = error instanceof StartupStageError ? error.reason : error instanceof Error ? error.message : String(error);
-          yield* setState(({ state: "failed", stage: stage.id, reason }));
-          yield* Effect.sync(() => onFailure(stage, reason, "failed"));
-          return false;
-        }
-        const result = outcome.value;
-        if (result === null) return false;
-        if (result.type === "blocked") {
-          yield* setState(({ state: "waiting", stage: stage.id, reason: result.reason }));
-          yield* Effect.sync(() => onFailure(stage, result.reason, "blocked"));
-          return false;
-        }
-        yield* setState(({ state: "complete", stage: stage.id }));
+        const verdict = yield* settleStage(stage, outcome);
+        if (verdict === "stop") return false;
+        if (verdict === "halt") halted = true;
       }
+      if (halted) return false;
       yield* setState(({ state: "complete" }));
       return true;
     })));

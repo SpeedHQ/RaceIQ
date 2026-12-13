@@ -119,6 +119,8 @@ export interface AcEvoExtendedData {
   physicsPacketId: number;
   graphicsPacketId: number;
   acEvoVersion: string;
+  /** Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line. */
+  normalizedCarPosition: number;
 
   // Session context (STATIC_EVO)
   sessionType: string;          // "time_attack" | "race" | "hot_stint" | "cruise" | "unknown"

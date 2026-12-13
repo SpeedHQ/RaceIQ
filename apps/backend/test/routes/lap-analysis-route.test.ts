@@ -31,7 +31,7 @@ afterAll(() => rmSync(VIRTUAL_RAW_DIR, { recursive: true, force: true }));
 
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
-  expect(ids).toEqual([...analyseSemanticIds(getGame("f1-2025")), "motion.position-y"]);
+  expect(ids).toEqual([...analyseSemanticIds(getGame("f1-2025")), "motion.position-y", "timing.last-lap"]);
   expect(ids).toContain("timing.current-lap");
   expect(ids).toContain("timing.lap-fraction");
   expect(ids).toContain("tire.temperature.surface.representative");
@@ -65,7 +65,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
       };
       expect(body.lapId).toBe(lapId);
       expect(body.parseError).toBeNull();
-      expect(body.requestedSemanticIds).toEqual([...analyseSemanticIds(getGame("f1-2025")), "motion.position-y"]);
+      expect(body.requestedSemanticIds).toEqual([...analyseSemanticIds(getGame("f1-2025")), "motion.position-y", "timing.last-lap"]);
       expect(body.envelopes).toHaveLength(2);
       expect(body.envelopes.map((envelope) => envelope.sequence)).toEqual([0, 1]);
       expect(body.envelopes[0]?.values).toEqual(

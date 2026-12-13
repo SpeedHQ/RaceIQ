@@ -106,7 +106,7 @@ describe("LMU Hono identity requests", () => {
       render(createElement(TrackOutlineQuery, { trackId }));
       const [outlineQuery] = queries.getQueryCache().getAll();
       expect(outlineQuery).toBeDefined();
-      expect(await outlineQuery!.fetch()).toEqual([]);
+      expect(await outlineQuery!.fetch()).toBeNull();
       expect(urls).toEqual([]);
     });
   });
