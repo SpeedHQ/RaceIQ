@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import {
   featureProjects, independentProjects, knownProjects, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
 } from "./e2e-project-inventory";
@@ -151,6 +151,27 @@ function command(args: string[], cwd = root) {
   return child.stdout.toString();
 }
 
+const nestedTurboFile = /^(?:apps|packages)\/[^/]+\/turbo\.json$/;
+type TurboConfig = { tasks?: Record<string, unknown> } & Record<string, unknown>;
+// Turbo counts a package's turbo.json as an input of every task in it; only tasks whose own definition changed are really affected.
+function changedTaskDefinitions(base: string, head: string | undefined, path: string): string[] {
+  const read = (source: () => string): TurboConfig => {
+    try {
+      return JSON.parse(source());
+    } catch {
+      return {};
+    }
+  };
+  const before = read(() => command(["git", "show", `${base}:${path}`]));
+  const after = read(() => head ? command(["git", "show", `${head}:${path}`]) : readFileSync(join(root, path), "utf8"));
+  const manifest: { name: string } = JSON.parse(readFileSync(join(root, dirname(path), "package.json"), "utf8"));
+  const { tasks: beforeTasks = {}, ...beforeRest } = before;
+  const { tasks: afterTasks = {}, ...afterRest } = after;
+  if (JSON.stringify(beforeRest) !== JSON.stringify(afterRest)) return [`${manifest.name}#*`];
+  return [...new Set([...Object.keys(beforeTasks), ...Object.keys(afterTasks)])]
+    .filter((key) => JSON.stringify(beforeTasks[key]) !== JSON.stringify(afterTasks[key]))
+    .map((key) => `${manifest.name}#${key}`);
+}
 function revisionInventory(cwd: string, base: string, head: string | undefined, paths: string[], hashes?: Map<string, string>) {
   const turbo = (args: string[]) => command(["bunx", "--no-install", "turbo", ...args], cwd);
   const configured = JSON.parse(readFileSync(join(cwd, "apps/e2e/turbo.json"), "utf8")).tasks;
@@ -166,7 +187,13 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
   const dry = JSON.parse(turbo(["run", ...taskNames, ...ordinaryTasks, "--dry=json"]));
   if (!Array.isArray(dry.tasks)) throw new Error("malformed Turbo task inventory");
   const inventory = new Map<string, { executable: boolean; dependencies: string[]; changed: string[] }>();
-  const changedPaths = new Set(paths);
+  const definitionChanged = new Set<string>();
+  const effectivePaths = paths.filter((path) => {
+    if (!nestedTurboFile.test(path)) return true;
+    for (const id of changedTaskDefinitions(base, head, path)) definitionChanged.add(id);
+    return false;
+  });
+  const changedPaths = new Set(effectivePaths);
   for (const task of dry.tasks) {
     if (!task || typeof task.taskId !== "string" || inventory.has(task.taskId) ||
         typeof task.directory !== "string" || !task.inputs || typeof task.inputs !== "object" || Array.isArray(task.inputs) ||
@@ -197,9 +224,21 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
     }
     return inputs;
   };
+  const reaches = (start: string, test: (id: string) => boolean) => {
+    const pending = [start];
+    const visited = new Set<string>();
+    while (pending.length) {
+      const id = pending.pop()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      if (test(id)) return true;
+      pending.push(...(inventory.get(id)?.dependencies ?? []));
+    }
+    return false;
+  };
   const ciInputs = inputsFor(mapped);
   const ordinaryInputs = inputsFor([...inventory].filter(([id, task]) => task.executable && ordinaryTasks.includes(id.split("#")[1]!)).map(([id]) => id));
-  for (const path of paths) {
+  for (const path of effectivePaths) {
     if (!ciInputs.has(path) && !ordinaryInputs.has(path)) throw new Error(`no verification task covers changed input: ${path}`);
   }
   const response = JSON.parse(turbo(["query", "affected", "--tasks", ...taskNames, "--base", base, ...(head ? ["--head", head] : [])]));
@@ -220,6 +259,8 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }
   }
+  const definitionTouches = (id: string) => definitionChanged.size > 0 && reaches(id, (task) =>
+    [...definitionChanged].some((changed) => changed.endsWith("#*") ? task.startsWith(changed.slice(0, -1)) : task === changed));
   for (const id of mapped) {
     // Desktop inputs live outside the raceiq-e2e package, so Turbo's package-level query cannot vouch for them.
     if (id === jobs.desktop) {
@@ -227,13 +268,13 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
       else selected.delete(id);
       continue;
     }
-    if (!inputsFor([id]).size) selected.delete(id);
+    if (!inputsFor([id]).size && !definitionTouches(id)) selected.delete(id);
     else if (!selected.has(id)) throw new Error(`Turbo omitted an affected input consumer: ${id}`);
   }
   return selected;
 }
 
-function baseInventory(base: string, head: string, paths: string[]) {
+function baseInventory(base: string, head: string | undefined, paths: string[]) {
   const temp = mkdtempSync(join(tmpdir(), "raceiq-verification-base-"));
   try {
     const cwd = join(temp, "tree");
@@ -312,7 +353,7 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     for (let i = 0; i < diff.length - 1; i += 2) {
       const [status, path] = [diff[i], diff[i + 1]];
       if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
-      if (path === "UNRELEASED.md" || ((path.startsWith("docs/") || path.startsWith("user-docs/")) && path.endsWith(".md"))) continue;
+      if (path === "UNRELEASED.md" || path === "AGENTS.md" || ((path.startsWith("docs/") || path.startsWith("user-docs/")) && path.endsWith(".md"))) continue;
       if (path === "bun.lock" && status === "M" && lockfileCoveredByManifests(diffPaths, mergeBase, headCommit)) continue;
       if (path.startsWith(".github/") || path.startsWith("packages/tooling/ci/affected-verification") ||
           path === "turbo.json" || path === "bun.lock") throw new Error(`verification contract changed: ${path}`);
@@ -337,27 +378,29 @@ function defaultBranch() {
   throw new Error("cannot resolve the default branch; pass --base <ref>");
 }
 
-const localSkipped = (path: string) => path === "UNRELEASED.md" || (path.startsWith("docs/") && path.endsWith(".md"));
+const localSkipped = (path: string) => path === "UNRELEASED.md" || path === "AGENTS.md" || (path.startsWith("docs/") && path.endsWith(".md"));
 const graphFile = /(?:^|\/)(?:package|turbo)\.json$/;
-// Deletions, retypes and workspace-graph edits cannot be replayed against the base, so they mark the change structural.
+// Deleted, retyped and package/turbo edits are replayed against the merge base (as in CI); new graph files still select everything.
 function workingTreeChanges(mergeBase: string) {
   const diff = command(["git", "diff", "--name-status", "--no-renames", "-z", mergeBase]).split("\0");
   const untracked = command(["git", "ls-files", "--others", "--exclude-standard", "-z"]).split("\0").filter(Boolean);
   const current = untracked.filter((path) => !localSkipped(path));
-  let structural = untracked.some((path) => graphFile.test(path));
+  const previous: string[] = [];
+  const structural = untracked.some((path) => graphFile.test(path));
   for (let i = 0; i < diff.length - 1; i += 2) {
     const [status, path] = [diff[i], diff[i + 1]];
     if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
     if (localSkipped(path)) continue;
-    structural ||= status === "D" || status === "T" || (status === "M" && graphFile.test(path));
     if (status !== "D") current.push(path);
+    if (status === "D" || status === "T" || (status === "M" && graphFile.test(path))) previous.push(path);
   }
-  return { current, structural };
+  return { current, previous, structural };
 }
-function localTasks(mergeBase: string, current: string[], structural: boolean, hashes: Map<string, string>) {
+function localTasks(mergeBase: string, current: string[], previous: string[], structural: boolean, hashes: Map<string, string>) {
   try {
-    if (structural) throw new Error("deleted, retyped or workspace-graph changes need the full inventory");
+    if (structural) throw new Error("new workspace-graph files need the full inventory");
     const selected = current.length ? revisionInventory(root, mergeBase, undefined, current, hashes) : new Set<string>();
+    if (previous.length) for (const id of baseInventory(mergeBase, undefined, previous)) selected.add(id);
     return { selected, reason: "validated affected task query" };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -366,13 +409,13 @@ function localTasks(mergeBase: string, current: string[], structural: boolean, h
   }
 }
 // Local selection compares the working tree (tracked edits and untracked files) with the merge base.
-// Structural changes select everything. The CI path in select() keeps refusing dirty checkouts.
+// Only new package/turbo files select everything. The CI path in select() keeps refusing dirty checkouts.
 function localSelection(baseRef: string | undefined) {
   const baseCommit = baseRef ? command(["git", "rev-parse", "--verify", "--end-of-options", `${baseRef}^{commit}`]).trim() : defaultBranch();
   const mergeBase = command(["git", "merge-base", baseCommit, "HEAD"]).trim();
-  const { current, structural } = workingTreeChanges(mergeBase);
+  const { current, previous, structural } = workingTreeChanges(mergeBase);
   const hashes = new Map<string, string>();
-  const { selected, reason } = localTasks(mergeBase, current, structural, hashes);
+  const { selected, reason } = localTasks(mergeBase, current, previous, structural, hashes);
   if (!hashes.size && selected.size) {
     const dry = JSON.parse(command(["bunx", "--no-install", "turbo", "run", ...taskNames, "--dry=json"]));
     for (const task of dry.tasks) if (typeof task.taskId === "string" && typeof task.hash === "string") hashes.set(task.taskId, task.hash);
