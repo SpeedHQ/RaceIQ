@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
-import { db, readDb } from "@raceiq/db";
+import { db, readClient, readDb } from "@raceiq/db";
 import { frameBackfills, trackOutlines } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
@@ -11,6 +11,7 @@ const BACKFILL_GAMES = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing"] as const
 const STORES = ["recorded-outlines", "track-outlines"] as const;
 const STAGING_DIR = ".frame-backfill-staging";
 const MANIFEST_FILE = ".frame-backfill-manifest.json";
+const FRAME_MIGRATION_VERSION = 91;
 
 type BackfillStore = (typeof STORES)[number];
 
@@ -90,13 +91,20 @@ function removeRunArtifacts(dir: string): void {
   rmSync(join(dir, `${MANIFEST_FILE}.tmp`), { force: true });
 }
 
-function snapshotRecordedOutlines(dir: string): Manifest {
+/** Recordings written after the frame migration ran come from canonical parsers and must never be negated. */
+async function frameUpgradeCutoffMs(): Promise<number> {
+  const result = await readClient.execute({ sql: "SELECT applied_at FROM schema_migrations WHERE version = ?", args: [FRAME_MIGRATION_VERSION] });
+  return Date.parse(`${String(result.rows[0]!.applied_at).replace(" ", "T")}Z`) + 1_000;
+}
+
+function snapshotRecordedOutlines(dir: string, cutoffMs: number): Manifest {
   const files: Manifest["files"] = {};
   for (const name of readdirSync(dir)) {
     if (!name.toLowerCase().endsWith(".csv")) continue;
     const path = join(dir, name);
-    if (negateCsvX(readFileSync(path, "utf8")) === null) continue;
     const { mtimeMs, size } = statSync(path);
+    if (mtimeMs >= cutoffMs) continue;
+    if (negateCsvX(readFileSync(path, "utf8")) === null) continue;
     files[name] = { state: "pending", mtimeMs, size };
   }
   return { files };
@@ -137,7 +145,7 @@ async function flipRecordedOutlines(gameId: string, state: BackfillState | null,
   const dir = deps.gameDir(gameId);
   if (state === null) {
     removeRunArtifacts(dir);
-    writeManifest(dir, snapshotRecordedOutlines(dir));
+    writeManifest(dir, snapshotRecordedOutlines(dir, await frameUpgradeCutoffMs()));
     await setState("recorded-outlines", gameId, "staged", deps.now());
   }
   const manifest = readManifest(dir);

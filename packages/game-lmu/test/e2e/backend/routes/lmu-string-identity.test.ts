@@ -18,6 +18,7 @@ import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
+import { deleteRecordedOutlineById, recordLapTraceById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 
 registerGame(lmuAdapter);
 registerServerGame(lmuServerAdapter);
@@ -279,9 +280,21 @@ describe("LMU string identity routes", () => {
         trackLength: track.lengthKm * 1_000,
       });
     }
-    const unknown = await trackRoutes.request("/api/track-sector-boundaries/unknown-native-track?gameId=lmu");
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual({ s1End: 1 / 3, s2End: 2 / 3, trackLength: 0 });
+    const unknownId = "unknown-native-track";
+    const circle = Array.from({ length: 200 }, (_, index) => {
+      const angle = (index / 200) * 2 * Math.PI;
+      return { x: 100 * Math.cos(angle), z: 100 * Math.sin(angle) };
+    });
+    recordLapTraceById(unknownId, circle, null, null, "lmu");
+    try {
+      const unknown = await trackRoutes.request(`/api/track-sector-boundaries/${unknownId}?gameId=lmu`);
+      expect(unknown.status).toBe(200);
+      const body = await unknown.json() as { s1End: number; s2End: number; trackLength: number };
+      expect(body.trackLength).toBeCloseTo(2 * Math.PI * 100, -1);
+      expect(body.s1End).toBeLessThan(body.s2End);
+    } finally {
+      deleteRecordedOutlineById(unknownId, "lmu");
+    }
   });
 });
 

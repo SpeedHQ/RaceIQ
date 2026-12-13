@@ -20,10 +20,11 @@ export const lmuTrackGeometry: TrackGeometryProvider = {
   referenceOutline: (trackId) => getLMUTrackOutline(trackId),
   sectorBoundaries: (trackId) => {
     const track = getLMUTrack(trackId);
+    if (!track) return null;
     return {
-      s1End: track?.sectorFractions?.[0] ?? 1 / 3,
-      s2End: track?.sectorFractions?.[1] ?? 2 / 3,
-      trackLength: (track?.lengthKm ?? 0) * 1_000,
+      s1End: track.sectorFractions?.[0] ?? 1 / 3,
+      s2End: track.sectorFractions?.[1] ?? 2 / 3,
+      trackLength: track.lengthKm * 1_000,
     };
   },
   sharedSegmentLengthMeters: (trackId) => {

@@ -17,12 +17,12 @@
       "packages/game-f1-2025/src/f1-state.ts": "7b417dde279301aa7d735342a8232ff8b36b5153f0a176dad9355646f53e5b7d",
       "packages/game-fm-2023/src/parser.ts": "82684db186d2db3d18d4a24e4d4b02ed0d458c04b7b1468939442f736dae0724",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
-      "packages/game-iracing/src/normalizer.ts": "448e57196caf22c1720ddde2f0de1e1634395a0033b7336e0dff88016ee95239",
+      "packages/game-iracing/src/normalizer.ts": "2ab717ab9dba978a5886ba5c2f68fc12966a0e75065132cdf95ee22518aac54e",
       "packages/game-lmu/src/normalizer.ts": "3643989f35ae3ec806d603b010c7c60670490340827cdb9a5824d13bf1411535",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "6360289d88add259de43a6d6c4f09c4041e3b17806f6a6c4938e1a61deaaecb3"
+    "contentHash": "d20305547b77013eaa8d5295c09e58be6964564c2ec1cfc79e5a9a08a4744c51"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -28402,30 +28402,18 @@
           }
         },
         "iracing": {
-          "kind": "derived",
+          "kind": "direct",
           "nativeUnit": "rad",
           "sources": [
             "iRacing.Yaw"
           ],
           "freshness": "continuous",
-          "normalization": "-scalar(values, \"Yaw\", Number.NaN)",
           "description": "iracing maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-iracing/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "iracing:motion.yaw:derived",
-            "version": "0.26.2",
-            "deterministic": true,
-            "declaredInputs": [
-              "iRacing.Yaw"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "ba3eb95bb01f63c75df8d4b7e7239588923f7e73e165f708125fa1b1049521c9"
-          }
+          "limitations": []
         },
         "lmu": {
           "kind": "derived",

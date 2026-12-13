@@ -14,6 +14,8 @@ import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 import { getTrackGeometry } from "@raceiq/tracks-catalogue/server/track-geometry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+import { lapPath } from "@raceiq/shared/racing/tracks/path";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import { readSessionPackets } from "@raceiq/test-support/recordings/session-frames";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -201,6 +203,7 @@ function lookupRealDirection(game: GameId, recorded: RecordedTrace): { entry: Re
 interface Measurement {
   spec: FixtureSpec;
   skip: string | null;
+  fixturePresent: boolean;
   trackName: string;
   real: RealDirection | null;
   geometry: Geometry | null;
@@ -213,16 +216,16 @@ interface Measurement {
   traceSamples: number;
 }
 
-function skipped(spec: FixtureSpec, skip: string, trackName = ""): Measurement {
+function skipped(spec: FixtureSpec, skip: string, trackName = "", fixturePresent = true): Measurement {
   return {
-    spec, skip, trackName, real: null, geometry: null, drawn: null, frame: null,
+    spec, skip, fixturePresent, trackName, real: null, geometry: null, drawn: null, frame: null,
     traversal: 0, fit: null, cornerRatio: Number.NaN, cornerTotal: 0, traceSamples: 0,
   };
 }
 
 async function measure(spec: FixtureSpec): Promise<Measurement> {
   const path = await fixturePath(spec.source);
-  if (!path) return skipped(spec, "fixture file not present in this checkout");
+  if (!path) return skipped(spec, "fixture file not present in this checkout", "", false);
   const recorded = await readTrace(spec.game, path);
   if (spec.trackId) recorded.trackId = spec.trackId;
   if (!recorded.trackId) return skipped(spec, `recording produced no track id (${recorded.packetCount} packets, ${recorded.sessionCount} sessions, labels ${recorded.trackLabels.join("|")})`);
@@ -244,6 +247,7 @@ async function measure(spec: FixtureSpec): Promise<Measurement> {
   return {
     spec,
     skip: null,
+    fixturePresent: true,
     trackName: found.name,
     real: found.entry,
     geometry,
@@ -271,7 +275,9 @@ describe("track geometry handedness ledger", () => {
     const label = `${spec.game} ${spec.name}`;
 
     if (measurement.skip) {
-      test.skip(`${label}: ${measurement.skip}`, () => {});
+      // Only an absent fixture may skip; a present fixture that cannot be measured is a regression.
+      if (measurement.fixturePresent) test(label, () => { throw new Error(measurement.skip!); });
+      else test.skip(`${label}: ${measurement.skip}`, () => {});
       continue;
     }
 
@@ -311,5 +317,23 @@ describe("track geometry handedness ledger", () => {
     const measuredGames = new Set(measurements.filter((measurement) => !measurement.skip).map((measurement) => measurement.spec.game));
     const unmeasured = [...new Set(FIXTURES.map((spec) => spec.game))].filter((game) => !measuredGames.has(game));
     expect(unmeasured, `skipped: ${measurements.filter((m) => m.skip).map((m) => `${m.spec.name}: ${m.skip}`).join("; ")}`).toEqual([]);
+  });
+
+  const daytona = resolve(REPO_ROOT, `${SESSIONS}/iracing-daytona-am-vantage-gt3-pit.bin.gz`);
+  test.skipIf(!existsSync(daytona))("iRacing dead-reckoned laps circulate Daytona anticlockwise, in the canonical frame", async () => {
+    const dump = await parseDump(iracingRecordingSupport, daytona);
+    const laps = new Map<number, TelemetryPacket[]>();
+    for (const packet of dump.rawPackets) {
+      if (!(packet.Speed > MIN_SPEED_MS)) continue;
+      const lap = laps.get(packet.LapNumber);
+      if (lap) lap.push(packet);
+      else laps.set(packet.LapNumber, [packet]);
+    }
+    const directions = [...laps.values()].filter((lap) => lap.length > 1_000).map((lap) => {
+      const path = lapPath(lap);
+      return drawnDirectionFromPointOrder(path.x.map((x, index) => ({ x, z: path.z[index]! })));
+    });
+    expect(directions.length).toBeGreaterThan(0);
+    expect(new Set(directions)).toEqual(new Set(["CCW"]));
   });
 });

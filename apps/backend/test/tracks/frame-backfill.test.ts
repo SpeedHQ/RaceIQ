@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/db";
+import { client, db } from "@raceiq/db";
 import { frameBackfills, trackOutlines } from "@raceiq/db/schema";
 import { runFrameBackfill } from "@raceiq/backend-core/tracks/frame-backfill";
 import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
@@ -17,6 +17,12 @@ const TRACK_IDS = GAMES.map((gameId) => `frame-bf-${gameId}`);
 const POINTS = [{ x: 10, z: 1, speed: 50 }, { x: -4.5, z: 2, speed: 60 }];
 const CSV_BODY = "x,z,speed\n10,1,50\n-4.5,2,60\n";
 const FLIPPED_BODY = "x,z,speed\n-10,1,50\n4.5,2,60\n";
+const BEFORE_UPGRADE = new Date("2020-01-01T00:00:00Z");
+
+function writeOldFrameCsv(path: string): void {
+  writeFileSync(path, CSV_BODY);
+  utimesSync(path, BEFORE_UPGRADE, BEFORE_UPGRADE);
+}
 
 const gzip = (points: unknown[]) => Buffer.from(Bun.gzipSync(new TextEncoder().encode(JSON.stringify(points))));
 const gunzip = (blob: Buffer) => JSON.parse(new TextDecoder().decode(Bun.gunzipSync(blob.buffer.slice(blob.byteOffset, blob.byteOffset + blob.byteLength) as ArrayBuffer)));
@@ -30,8 +36,8 @@ describe("frame backfill", () => {
   beforeEach(async () => {
     await cleanup();
     for (const [index, gameId] of GAMES.entries()) {
-      writeFileSync(join(userGameDir(gameId), CSV), CSV_BODY);
-      writeFileSync(join(userGameDir(gameId), CSV_B), CSV_BODY);
+      writeOldFrameCsv(join(userGameDir(gameId), CSV));
+      writeOldFrameCsv(join(userGameDir(gameId), CSV_B));
       await db.insert(trackOutlines).values({ trackId: TRACK_IDS[index]!, gameId, outline: gzip(POINTS) }).run();
     }
   });
@@ -62,6 +68,15 @@ describe("frame backfill", () => {
       expect(await outlineFor(gameId)).toEqual(POINTS);
     }
     expect(await db.select().from(frameBackfills).all()).toHaveLength(10);
+  });
+
+  test("a recording written after the upgrade is never negated, even when the run starts from scratch", async () => {
+    await client.execute("UPDATE schema_migrations SET applied_at = datetime('now', '-1 hour') WHERE version = 91");
+    writeFileSync(join(userGameDir(F1), CSV_NEW), CSV_BODY);
+    await runFrameBackfill();
+
+    expect(read(CSV)).toBe(FLIPPED_BODY);
+    expect(read(CSV_NEW)).toBe(CSV_BODY);
   });
 
   test("failure before any rename leaves originals untouched, stays staged, and retries cleanly", async () => {

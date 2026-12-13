@@ -294,7 +294,7 @@ export function drawLiveTrack({
     let hasDirection = false;
 
     if (startYaw != null) {
-      // Yaw: radians, 0 = +Z, positive = clockwise
+      // Yaw: radians, forward = (sin yaw, cos yaw) in the canonical frame
       nx = Math.sin(startYaw);
       ny = Math.cos(startYaw);
       const len = Math.sqrt(nx * nx + ny * ny);

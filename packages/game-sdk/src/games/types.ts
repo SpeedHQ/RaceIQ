@@ -146,8 +146,8 @@ export interface TrackGeometryProvider {
   referenceOutline?(trackId: string): Point[] | null;
   /** Authoritative lap length for catalogue-shared segment fractions. */
   sharedSegmentLengthMeters?(trackId: string): number | null;
-  /** Game-published sector split fractions and lap length, when the catalogue ships them. */
-  sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number };
+  /** Game-published sector split fractions and lap length; `null` when the catalogue does not know the track. */
+  sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number } | null;
   /** Corner/straight segments of a game-defined route on this map; `undefined` when the track has no routes. */
   routeSegments?(trackId: string, routeId: string | undefined): TrackRouteSegments | undefined;
   /**
