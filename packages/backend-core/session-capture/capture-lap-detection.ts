@@ -10,6 +10,7 @@ import { iterateSessionCaptureRecordsFromSource, loadCaptureManifest, resolveLap
 
 /** Observes owned packets and segment breaks while a capture replays. */
 interface CaptureReplayObserver {
+  verifyLeadIn?(lap: CapturedLap, startOffset: number, frameCount: number, nextOffset: number): void;
   breakSegment(): void;
   ensure(packet: TelemetryPacket): void;
   observe(packet: TelemetryPacket): void;
@@ -56,6 +57,8 @@ export async function detectCaptureLaps(
   let segmentHasFrames = false;
   let lastOwnedPacket: TelemetryPacket | null = null;
   let sourceOrdinal = 0;
+  let uninterruptedStart = true;
+  let firstFrameOffset: number | undefined;
   let unownedCompletionTail = false;
   // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
   const ownedOrdinals = new Map<number, number>();
@@ -67,6 +70,7 @@ export async function detectCaptureLaps(
     if (record.kind === "segment-boundary") {
       // Imports start a fresh detector per segment while retaining the same
       // session. A boundary discards the previous detector's partial lap.
+      uninterruptedStart = false;
       options.observer?.breakSegment();
       detector = game.createLapDetector({ db, bypassPacketRateFilter: true, callbacks: options.callbacks, logger });
       detector.expectCompleteLapStart?.();
@@ -79,6 +83,7 @@ export async function detectCaptureLaps(
     }
     if (record.kind === "segment-context") {
       if (!segmentHasFrames) detector.expectCompleteLapStart?.();
+      uninterruptedStart = false;
       inContext = true;
       continue;
     }
@@ -97,6 +102,7 @@ export async function detectCaptureLaps(
     }
     if (record.kind !== "frame") continue;
     const ordinal = sourceOrdinal++;
+    if (ordinal === 0) firstFrameOffset = record.offset;
     const packet = game.tryParse(record.frame, parserState);
     if (packet) {
       applyFrameTime(packet, record.frameTimeMs);
@@ -119,7 +125,16 @@ export async function detectCaptureLaps(
         for (const lap of db.laps.slice(lapCount)) {
           const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
           if (startOrdinal === undefined) continue;
-          if (startOrdinal + lap.rawFrameCount === ordinal) ownedCloseLaps.add(lap);
+          if (startOrdinal + lap.rawFrameCount === ordinal) {
+            ownedCloseLaps.add(lap);
+            // The closing frame is excluded. Count source frames, never infer lengths from byte offsets.
+            if (game.id === "f1-2025" && uninterruptedStart && lap === db.laps[0] && lap.lapNumber === 1 && startOrdinal > 0) {
+              // Only undecoded startup frames may precede the first owned telemetry packet.
+              if (firstFrameOffset !== undefined && ownedOrdinals.keys().next().value === lap.rawByteOffset) {
+                options.observer?.verifyLeadIn?.(lap, firstFrameOffset, ordinal, record.offset);
+              }
+            }
+          }
           for (const [offset, owned] of ownedOrdinals) {
             if (owned >= startOrdinal) break;
             ownedOrdinals.delete(offset);

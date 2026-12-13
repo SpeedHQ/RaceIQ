@@ -69,8 +69,28 @@ export function strategyBoundarySplits(boundary: number): boolean {
   return boundary !== 0 && !(boundary & StrategyBoundary.SameService);
 }
 
+/** Remember the first outgoing stint until its delayed in-lap closes. Only called for actual splits. */
+export function outgoingForSplit<T>(pending: { state: T; lapNumber: number } | null, state: T,
+  hasCompletedLap: boolean, boundary: number, previousLap: number, lapNumber: number) {
+  if (previousLap !== lapNumber || (boundary & (RESET_BOUNDARIES | StrategyBoundary.Pit))) return null;
+  if (pending?.lapNumber === lapNumber) return pending;
+  return (boundary & SERVICE_BOUNDARIES) && hasCompletedLap ? { state, lapNumber } : null;
+}
+
 function sourceGap(before: TelemetryPacket, after: TelemetryPacket): boolean {
   return after.TimestampMS - before.TimestampMS > 5_000 || after.LapNumber > before.LapNumber + 1 || after.LapNumber < before.LapNumber;
+}
+// AMS2 qualifying replays can retain only a handful of moving samples per lap.
+// Limit this exception to the observed capture pattern. Live gaps always interrupt.
+function sparseQualifyingStep(before: TelemetryPacket, after: TelemetryPacket): boolean {
+  const elapsed = after.TimestampMS - before.TimestampMS;
+  return before.gameId === "ams2" && after.gameId === "ams2"
+    && before.ams2?.sessionType === "qualifying" && after.ams2?.sessionType === "qualifying"
+    && !!before.sessionUID && before.sessionUID === after.sessionUID
+    && elapsed > 5_000 && elapsed <= (before.ams2.inPits || after.ams2.inPits ? 12_000 : 35_000)
+    && (after.LapNumber === before.LapNumber || after.LapNumber === before.LapNumber + 1)
+    && before.Speed > 0 && after.Speed > 0 && Math.abs(after.DistanceTraveled - before.DistanceTraveled) > 1
+    && finiteNonNegative(after.Fuel) && finiteNonNegative(before.Fuel) && after.Fuel <= before.Fuel;
 }
 function identityChanged(before: TelemetryPacket, after: TelemetryPacket): boolean {
   return after.gameId !== before.gameId || after.carId !== before.carId || after.trackId !== before.trackId
@@ -111,9 +131,14 @@ function pitTransition(before: TelemetryPacket, after: TelemetryPacket): boolean
 function finiteNonNegative(value: number): boolean {
   return Number.isFinite(value) && value >= 0;
 }
-function resumedDriving(before: TelemetryPacket, after: TelemetryPacket): boolean {
+/**
+ * Measure net travel from the stop, so many small steps count but oscillating sensor noise does not.
+ */
+const RESUMED_DRIVING_DISTANCE_M = 0.1;
+function resumedDriving(before: TelemetryPacket, after: TelemetryPacket, serviceDistance: number | null): boolean {
   if (after.LapNumber > before.LapNumber) return true;
-  if (Number.isFinite(after.DistanceTraveled) && Number.isFinite(before.DistanceTraveled) && after.DistanceTraveled > before.DistanceTraveled) return true;
+  if (serviceDistance !== null && Number.isFinite(after.DistanceTraveled)
+    && after.DistanceTraveled - serviceDistance > RESUMED_DRIVING_DISTANCE_M) return true;
   return finiteNonNegative(after.Fuel) && finiteNonNegative(before.Fuel) && after.Fuel < before.Fuel;
 }
 
@@ -145,11 +170,15 @@ export function strategyBoundaryReason(boundary: number): string {
 
 /** Coalesces refills and defers everything inside one pit-lane visit to its exit frame. */
 export class StrategyBoundaryTracker {
+  private readonly mode: "live" | "replay";
+  private previousInterval = 0;
+  constructor(mode: "live" | "replay" = "live") { this.mode = mode; }
   private pending = 0;
   private refueling = false;
   private energyRefilling = false;
   private fuelFloor: number | null = null;
   private servicing = false;
+  private serviceDistance: number | null = null;
 
   observe(before: TelemetryPacket, after: TelemetryPacket): number {
     const wasPit = strategyPitState(before);
@@ -161,7 +190,9 @@ export class StrategyBoundaryTracker {
     if (signalled) flags &= ~StrategyBoundary.Pit;
     if (this.fuelRaised(before, after)) flags |= StrategyBoundary.Fuel;
     if (energyDropped(before, after)) this.energyRefilling = false;
-    return inLane ? this.observeLane(flags, exiting) : this.observeTrack(before, after, flags);
+    const boundary = inLane ? this.observeLane(flags, exiting) : this.observeTrack(before, after, flags);
+    this.previousInterval = after.TimestampMS - before.TimestampMS;
+    return boundary;
   }
 
   private observeLane(flags: number, exiting: boolean): number {
@@ -181,18 +212,24 @@ export class StrategyBoundaryTracker {
   }
 
   private observeTrack(before: TelemetryPacket, after: TelemetryPacket, flags: number): number {
-    if (resumedDriving(before, after)) {
+    if (resumedDriving(before, after, this.serviceDistance)) {
+      this.serviceDistance = null;
       this.refueling = false;
       this.servicing = false;
     }
-    let coalesced = this.coalesceEnergy(this.coalesceFuel(flags));
-    if (coalesced & (RESET_BOUNDARIES | StrategyBoundary.Compound)) {
+    // Evaluate discontinuities before coalescing so a prior refill cannot hide a new one across a gap.
+    if (flags & (RESET_BOUNDARIES | StrategyBoundary.Compound)) {
+      // An isolated dropout at normal telemetry cadence is still a discontinuity.
+      const sparse = flags === StrategyBoundary.Gap && this.mode === "replay"
+        && this.previousInterval >= 250 && sparseQualifyingStep(before, after);
       this.reset();
-      return coalesced;
+      return sparse ? 0 : flags;
     }
+    let coalesced = this.coalesceEnergy(this.coalesceFuel(flags));
     if (!(coalesced & SERVICE_BOUNDARIES)) return coalesced;
     // Forza has no pit-lane signal: tire swap and refill land on separate frames of one stop.
     if (this.servicing && !(coalesced & ~SERVICE_BOUNDARIES)) coalesced |= StrategyBoundary.SameService;
+    if (!this.servicing && Number.isFinite(after.DistanceTraveled)) this.serviceDistance = after.DistanceTraveled;
     this.servicing = true;
     return coalesced;
   }
@@ -226,11 +263,13 @@ export class StrategyBoundaryTracker {
   }
 
   reset(): void {
+    this.previousInterval = 0;
     this.pending = 0;
     this.refueling = false;
     this.energyRefilling = false;
     this.fuelFloor = null;
     this.servicing = false;
+    this.serviceDistance = null;
   }
 }
 

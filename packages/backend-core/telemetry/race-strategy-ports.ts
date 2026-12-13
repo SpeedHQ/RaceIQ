@@ -35,6 +35,7 @@ export interface DurableStrategyPort {
 }
 
 export interface StrategyRebuildPort {
+  verifyLeadIn?(lap: CapturedLap, startOffset: number, frameCount: number, nextOffset: number): void;
   ensure(packet: TelemetryPacket): void;
   observe(packet: TelemetryPacket): void;
   prepare(event: LapCompleteEvent): void;
