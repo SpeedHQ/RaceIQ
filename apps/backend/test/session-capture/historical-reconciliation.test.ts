@@ -199,13 +199,16 @@ describe("historical session reconciliation", () => {
     const path = join(directory, "capture.bin");
     await copyAcEvoTouristCapture(path);
     const session = await createSession("ac-evo", path, 1);
-    await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true }).run();
-    await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true }).run();
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 40, lapTime: 448.243, isValid: true, notes: "first orphan note" }).run();
+    await db.insert(laps).values({ sessionId: session.id, lapNumber: 41, lapTime: 1184.841, isValid: true, notes: "second orphan note" }).run();
     await reconcileHistoricalSessions();
     expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({ trackId: '["Nurburgring","Touristenfahrten"]' });
     const repaired = await db.select().from(laps).where(eq(laps.sessionId, session.id)).all();
     expect(repaired.filter((lap) => lap.isValid && lap.invalidReason === null).map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
     expect(repaired.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
+    const keptNotes = repaired.flatMap((lap) => lap.notes ?? []).join("\n\n");
+    expect(keptNotes).toContain("first orphan note");
+    expect(keptNotes).toContain("second orphan note");
   }, { timeout: 180_000 });
   test("keeps historical laps pending when a sparse capture yields no detected laps", async () => {
     const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);

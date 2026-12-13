@@ -212,6 +212,18 @@ async function reprocessSessionUnlocked(sessionId: number): Promise<ReprocessRes
         timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
       };
     });
+    for (const orphan of available) {
+      if (!orphan.notes?.trim()) continue;
+      const orphanWindow = frameInterval(orphan.rawByteOffset, orphan.rawFrameCount ?? 0);
+      const target = replacements.reduce((best, candidate) => {
+        const score = (replacement: typeof candidate) => {
+          const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
+          return orphanWindow && window && overlaps(orphanWindow, window) ? sharedFrames(orphanWindow, window) : -Math.abs(replacement.lapNumber - orphan.lapNumber) - 1;
+        };
+        return score(candidate) > score(best) ? candidate : best;
+      });
+      target.notes = target.notes?.trim() ? `${target.notes}\n\n${orphan.notes}` : orphan.notes;
+    }
     await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined);
     lapsUpdated = detectedLaps.length;
   }
