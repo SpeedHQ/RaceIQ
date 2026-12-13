@@ -8,7 +8,7 @@ import { rm, stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cacheDelete } from "./telemetry-replay-storage";
-import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, asc, gt, notExists } from "drizzle-orm";
+import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, lt, asc, gt, notExists, exists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
@@ -27,6 +27,7 @@ import { wsManager } from "../runtime/websocket-manager";
 import type { SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import { getLapById } from "./lap-read-queries";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
+import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
 import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
@@ -495,31 +496,61 @@ export async function updateSessionCaptureSplitProgress(update: SessionCaptureSp
  * cards and per-game pages now both report the full picture.
  */
 
+/** Games whose telemetry carries a tyre compound channel. */
+export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
+
+/**
+ * A session needs a full replay when any derived output is missing or outdated:
+ * lap detector version, race result processor, or tyre compound.
+ * Identity is not a staleness signal: a capture that lacks it would be replayed on every startup.
+ * Historical captures below the classification cutoff are never stale.
+ */
+export function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
+  const ids = Array.isArray(currentDetectorIds) ? currentDetectorIds : [currentDetectorIds];
+  return and(
+    gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),
+    notExists(db.select({ value: sql`1` }).from(classificationMigrationRecordings).where(eq(
+      classificationMigrationRecordings.sourceKey,
+      sql`CASE WHEN ${sessions.rawFile} IS NULL THEN 'session:' || ${sessions.id} ELSE 'file:' || ${sessions.rawFile} END`,
+    ))),
+    inArray(sessions.gameId, reprocessableGameIds),
+    isNotNull(sessions.rawFile),
+    or(eq(sessions.captureFormatVersion, 1), eq(sessions.source, MOTEC_SESSION_SOURCE), eq(sessions.source, "ibt")),
+    or(
+      isNull(sessions.lapDetectorVersion),
+      notInArray(sessions.lapDetectorVersion, ids),
+      notExists(db.select({ value: sql`1` }).from(sessionResults).where(and(
+        eq(sessionResults.sessionId, sessions.id),
+        eq(sessionResults.processorVersion, RACE_RESULT_PROCESSOR_ID),
+      ))),
+      and(
+        inArray(sessions.gameId, COMPOUND_GAMES),
+        exists(db.select({ value: sql`1` }).from(laps).where(and(eq(laps.sessionId, sessions.id), isNull(laps.tyreCompound)))),
+      ),
+    ),
+  );
+}
+
+/** Stale session rows above the cutoff, id-ordered, optionally paged. The raw file may be missing. */
+export async function selectStaleSessionRows(
+  currentDetectorIds: string | string[],
+  reprocessableGameIds: GameId[],
+  page?: { afterId: number; limit: number },
+): Promise<{ id: number; rawFile: string | null; lapDetectorVersion: string | null }[]> {
+  const condition = staleSessionCondition(currentDetectorIds, reprocessableGameIds);
+  const query = readDb.select({ id: sessions.id, rawFile: sessions.rawFile, lapDetectorVersion: sessions.lapDetectorVersion }).from(sessions)
+    .where(page ? and(gt(sessions.id, page.afterId), condition) : condition)
+    .orderBy(sessions.id);
+  return page ? query.limit(page.limit).all() : query.all();
+}
+
 async function getAvailableStaleSessionRows(
   currentIds: string | string[],
   reprocessableGameIds: GameId[],
 ): Promise<{ id: number; rawFile: string }[]> {
-  const ids = Array.isArray(currentIds) ? currentIds : [currentIds];
-  const rows = await readDb.select({ id: sessions.id, rawFile: sessions.rawFile })
-    .from(sessions)
-    .where(
-      and(
-        // Historical captures belong to the non-destructive classification pass,
-        // not the stale-session repair queue or its startup completion gate.
-        gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),
-        notExists(db.select({ value: sql`1` }).from(classificationMigrationRecordings).where(eq(
-          classificationMigrationRecordings.sourceKey,
-          sql`CASE WHEN ${sessions.rawFile} IS NULL THEN 'session:' || ${sessions.id} ELSE 'file:' || ${sessions.rawFile} END`,
-        ))),
-        sql`${sessions.rawFile} IS NOT NULL`,
-        inArray(sessions.gameId, reprocessableGameIds),
-        or(eq(sessions.captureFormatVersion, 1), eq(sessions.source, MOTEC_SESSION_SOURCE)),
-        or(isNull(sessions.lapDetectorVersion), notInArray(sessions.lapDetectorVersion, ids))
-      )
-    )
-    .all();
+  const rows = await selectStaleSessionRows(currentIds, reprocessableGameIds);
   return rows.filter(
-    (row): row is { id: number; rawFile: string } =>
+    (row): row is typeof row & { rawFile: string } =>
       row.rawFile != null && existsSync(row.rawFile),
   );
 }

@@ -3,13 +3,11 @@ import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboar
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { initDb, closeDb } from "@raceiq/db";
-import { backfillAllRaceResults } from "@raceiq/backend-core/race-results/reconcile";
-import { backfillLMUSessionIdentity } from "../imports/lmu-session-identity-backfill";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
-import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
-import { ALL_DETECTOR_IDS, STARTUP_QUEUE, type MainStartupJobId } from "./startup-jobs";
+import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
 import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
@@ -26,8 +24,6 @@ let backgroundTasks: Promise<void>[] = [];
 let processor: DashboardProcessorHandle | null = null;
 let workerInitialized = false;
 let shutdownPromise: Promise<void> | null = null;
-let mainJobSequence = 0;
-const pendingMainJobs = new Map<number, PromiseWithResolvers<void>>();
 const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
 const testPort = (workerData as { workerTestPort?: MessagePort } | undefined)?.workerTestPort;
 let testEventSequence = 0;
@@ -63,10 +59,7 @@ const disconnectLeaseTransport = configureDatabaseWriteWorkerTransport({
   },
 });
 port.on("message", (message: { type: string; requestId?: number }) => {
-  if (message.type === "main-job-done") {
-    pendingMainJobs.get(message.requestId!)?.resolve();
-    pendingMainJobs.delete(message.requestId!);
-  } else if (message.type === "stop") {
+  if (message.type === "stop") {
     stopping = true;
     if (workerInitialized) void shutdown();
   } else if (message.type.startsWith("write-lease-")) {
@@ -77,39 +70,13 @@ let channelClosed = false;
 port.on("close", () => {
   channelClosed = true;
   stopping = true;
-  releasePendingMainJobs();
   for (const listener of leaseListeners) listener({ type: "write-lease-channel-closed", reason: "Startup worker lease channel closed" });
   if (workerInitialized) void shutdown();
 });
 
-function releasePendingMainJobs() {
-  for (const pending of pendingMainJobs.values()) pending.resolve();
-  pendingMainJobs.clear();
-}
-
-function runOnMainThread(job: MainStartupJobId): Promise<void> {
-  if (stopping) return Promise.resolve();
-  const requestId = ++mainJobSequence;
-  const pending = Promise.withResolvers<void>();
-  pendingMainJobs.set(requestId, pending);
-  port.postMessage({ type: "main-job", job, requestId });
-  return pending.promise;
-}
-
-function mainJobStage(name: string, job: MainStartupJobId) {
-  return registerStartupStage({
-    name,
-    independent: true,
-    run: () => runOnMainThread(job),
-    isComplete: () => true,
-    blockedReason: () => "",
-  });
-}
-
 function shutdown(): Promise<void> {
   if (shutdownPromise) return shutdownPromise;
   stopping = true;
-  releasePendingMainJobs();
   setDashboardPublicationNotifier(null);
   const processorStop = processor?.stop();
   const stageStop = startupStageRunner.stop();
@@ -144,10 +111,10 @@ function formatFailure(error: unknown): string {
 }
 
 const startupStages = {
-  historical: registerStartupStage({
-    name: "Historical session reconciliation",
+  "replay-stale": registerStartupStage({
+    name: "Stale session replay",
     async run() {
-      const counts = await reconcileHistoricalSessions((reprocessed) => {
+      const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
       });
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
@@ -165,30 +132,6 @@ const startupStages = {
       console.log("[SessionRepair] Historical session reconciliation complete:", counts);
     },
   }),
-  "stale-laps": mainJobStage("Stale lap re-detection", "stale-laps"),
-  "lmu-identity": registerStartupStage({
-    name: "LMU session identity backfill",
-    async run() {
-      const counts = await backfillLMUSessionIdentity();
-      console.log("[LMU] Session identity backfill result:", counts);
-      return counts;
-    },
-    isComplete: (counts) => counts.unresolved === 0,
-    blockedReason: (counts) => `unresolved=${counts.unresolved}`,
-    onComplete: (counts) => { console.log("[LMU] Session identity backfill complete:", counts); },
-  }),
-  "race-results": registerStartupStage({
-    name: "Race-result backfill",
-    run: () => backfillAllRaceResults(),
-    isComplete: (counts) => counts.errors === 0 && counts.failedGames.length === 0,
-    blockedReason(counts) {
-      console.log("[RaceResults] Backfill incomplete:", counts);
-      return `errors=${counts.errors}, failedGames=${counts.failedGames.map(({ gameId, error }) => `${gameId}: ${error}`).join("; ") || "none"}`;
-    },
-    onComplete: (counts) => { console.log("[RaceResults] Backfill complete:", counts); },
-  }),
-  "stale-race-results": mainJobStage("Stale race-result check", "stale-race-results"),
-  "tyre-compounds": mainJobStage("Tyre compound backfill", "tyre-compounds"),
 } as const;
 
 const startupOrder = STARTUP_QUEUE.map(({ id }) => id) satisfies readonly StartupStageId[];

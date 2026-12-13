@@ -13,7 +13,6 @@ import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
 import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
-import { RaceResultStatus } from "../components/RaceResultStatus";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
 import { UpdateModal } from "../components/UpdateModal";
@@ -214,7 +213,6 @@ function AppShell() {
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
-      <RaceResultStatus compact />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />
       {liveCaptureError && <div role="alert" className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-danger/40 bg-app-surface px-4 py-3 text-sm text-app-danger">
         <p className="min-w-0 whitespace-pre-wrap break-words">{liveCaptureError}</p>

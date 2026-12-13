@@ -89,14 +89,8 @@ export interface TelemetryState {
   versionInfo: VersionInfo | null;
   /** Server-pushed recorded laps for the current session's track+car */
   sessionLaps: LapMeta[];
-  /** Stale race-result notification — null if current or dismissed */
-  staleRaceResults: { sessionCount: number; currentVersion: string } | null;
-  /** Active race-result reconciliation progress */
-  raceResultReprocessProgress: { done: number; total: number } | null;
   /** Server-reported lap re-detection progress; null when no run is shown. */
   reprocessProgress: Omit<LapReprocessProgressNotification, "type"> | null;
-  /** Race-result reconciliation error, if the latest attempt failed */
-  raceResultReprocessError: string | null;
   staleLapDetection: { sessionCount: number; currentVersion: string } | null;
   /** Latest live recording lifecycle per session, retained across reconnects. */
   liveCaptureLifecycles: Record<number, { sessionId: number; gameId: string; captureEpoch: string; phase: "recording" | "finalizing" | "sealed" | "failed"; error?: string }>;
@@ -131,10 +125,7 @@ const initialTelemetryState = {
   updateProgress: null,
   versionInfo: null,
   sessionLaps: [],
-  staleRaceResults: null,
-  raceResultReprocessProgress: null,
   reprocessProgress: null,
-  raceResultReprocessError: null,
   staleLapDetection: null,
   liveCaptureLifecycles: {},
   liveCaptureError: null,
@@ -161,9 +152,6 @@ export interface TelemetryActions extends StoreActionMap {
   setUpdateAvailable: (version: string | null) => void;
   setUpdateProgress: (progress: TelemetryState["updateProgress"]) => void;
   setVersionInfo: (info: VersionInfo) => void;
-  setStaleRaceResults: (data: { sessionCount: number; currentVersion: string } | null) => void;
-  setRaceResultReprocessProgress: (progress: { done: number; total: number } | null) => void;
-  setRaceResultReprocessError: (error: string | null) => void;
   setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
   setReprocessProgress: (progress: TelemetryState["reprocessProgress"]) => void;
   setDevState: (state: unknown) => void;
@@ -214,9 +202,6 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
         : { ...prev, serverStatus: null, udpPps: 0, isRaceOn: false },
     ),
   setUpdateAvailable: (version) => store.setState((prev) => ({ ...prev, updateAvailable: version })),
-  setStaleRaceResults: (data) => store.setState((prev) => ({ ...prev, staleRaceResults: data })),
-  setRaceResultReprocessProgress: (progress) => store.setState((prev) => ({ ...prev, raceResultReprocessProgress: progress })),
-  setRaceResultReprocessError: (error) => store.setState((prev) => ({ ...prev, raceResultReprocessError: error })),
   setLiveCaptureLifecycle: (lifecycle) => store.setState((prev) => {
     const liveCaptureLifecycles = { ...prev.liveCaptureLifecycles, [lifecycle.sessionId]: lifecycle };
     const ids = Object.keys(liveCaptureLifecycles);

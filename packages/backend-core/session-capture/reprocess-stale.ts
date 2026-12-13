@@ -30,7 +30,7 @@ let active: StaleRun | null = null;
 let followUp: Promise<ReprocessStaleSummary> | null = null;
 let manualHold: { promise: Promise<void>; release: () => void } | null = null;
 
-async function isSessionCaptureLive(sessionId: number): Promise<boolean> {
+export async function isSessionCaptureLive(sessionId: number): Promise<boolean> {
   const row = await readDb.select({ status: liveCaptures.status }).from(liveCaptures)
     .where(eq(liveCaptures.sessionId, sessionId)).get();
   return row !== undefined && LIVE_CAPTURE_STATUSES.includes(row.status);

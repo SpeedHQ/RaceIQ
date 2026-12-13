@@ -1,6 +1,6 @@
 ### Features
 
-- Sessions recorded before a lap detection update are now updated automatically when RaceIQ starts, with progress shown in the corner instead of a prompt to confirm. AI reports for updated laps are kept and marked as out of date instead of being deleted.
+- Sessions recorded before a lap detection or race result update are now updated automatically when RaceIQ starts, with progress shown in the corner instead of a prompt to confirm. AI reports for updated laps are kept and marked as out of date instead of being deleted.
 
 ### Fixes
 
@@ -11,9 +11,11 @@
 - Assetto Corsa Competizione lap times now match the time the game reports, instead of up to a few hundredths of a second short.
 - Laps imported from a RaceIQ export keep the sector times they were saved with.
 - Notes, favourites and tune links on a lap are kept when RaceIQ re-detects the laps of a session.
+- Fuel use and tyre wear are no longer lost after RaceIQ re-detects the laps of a session.
 
 ### Internal
 
+- Startup data repair runs as one pass per session, so RaceIQ no longer reads the same recording several times after an update.
 - Translation builds load their plugins from installed packages instead of a CDN and fail when any message is missing, so a network blip can no longer ship a client with blank text.
 - Pull requests whose lockfile changes only follow their own package manifest edits no longer run every CI browser and render check.
 - Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, main-thread stalls, and slow capture flushes and database writes, so unexpected shutdowns and freezes can be traced.

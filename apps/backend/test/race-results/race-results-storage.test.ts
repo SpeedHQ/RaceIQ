@@ -3,10 +3,11 @@ import { eq } from "drizzle-orm";
 import { insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
-import { countStaleRaceResults, getSessionResult, getStaleRaceResultSessionIds, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
+import { getSessionResult, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
 import { getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { initServerGameAdapters } from "../../src/games/init";
-import { RACE_RESULT_PROCESSOR_ID, backfillRaceResults, backfillStaleRaceResults } from "@raceiq/backend-core/race-results/reconcile";
+import { backfillRaceResults } from "@raceiq/backend-core/race-results/reconcile";
+import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 import { evidence, provenance } from "./fixtures";
@@ -111,66 +112,6 @@ describe("persisted race result metadata", () => {
     ]);
   });
 
-  test("counts and lists only results from older processor versions", async () => {
-    const staleSessionId = await insertSession("12", "13", "f1-2025", "race");
-    const resultlessSessionId = await insertSession("12", "13", "f1-2025", "race");
-    const currentSessionId = await insertSession("12", "13", "f1-2025", "race");
-    const input = (sessionId: number, processorVersion: string): SessionResultInput => ({
-      sessionId,
-      processorVersion,
-      sessionType: "race",
-      classification: "finished",
-      outcomeStatus: "confirmed",
-      finishingPosition: 1,
-      qualifyingPosition: null,
-      isPodium: true,
-      isFastestLap: null,
-      pitCount: 0,
-      tyreStrategy: null,
-      fuelStrategy: null,
-      provenance,
-      evidence,
-      reasons: [],
-    });
-    await upsertSessionResult(input(staleSessionId, "race-result-v0"));
-    await upsertSessionResult(input(currentSessionId, RACE_RESULT_PROCESSOR_ID));
-    expect(await countStaleRaceResults(RACE_RESULT_PROCESSOR_ID)).toBeGreaterThanOrEqual(2);
-    const staleIds = await getStaleRaceResultSessionIds(
-      RACE_RESULT_PROCESSOR_ID,
-    );
-    expect(staleIds).toEqual(
-      expect.arrayContaining([staleSessionId, resultlessSessionId]),
-    );
-    expect(staleIds).not.toContain(currentSessionId);
-  });
-
-  test("reconciles stale results through bulk endpoint", async () => {
-    const sessionId = await insertSession("14", "15", "f1-2025", "race");
-    const resultlessSessionId = await insertSession("16", "17", "f1-2025", "race");
-    await upsertSessionResult({
-      sessionId,
-      processorVersion: "race-result-v0",
-      sessionType: "race",
-      classification: "finished",
-      outcomeStatus: "confirmed",
-      finishingPosition: 1,
-      qualifyingPosition: null,
-      isPodium: true,
-      isFastestLap: null,
-      pitCount: 0,
-      tyreStrategy: null,
-      fuelStrategy: null,
-      provenance,
-      evidence,
-      reasons: [],
-    });
-
-    const response = await sessionRoutes.request("/api/race-results/reconcile-stale", { method: "POST" });
-    expect(response.status).toBe(200);
-    expect((await getSessionResult(sessionId, "f1-2025"))?.processorVersion).toBe(RACE_RESULT_PROCESSOR_ID);
-    expect((await getSessionResult(resultlessSessionId, "f1-2025"))?.processorVersion).toBe(RACE_RESULT_PROCESSOR_ID);
-  });
-
   test("backfills historical sessions across registered game adapters", async () => {
     initServerGameAdapters();
     const f1SessionId = await insertSession("1", "1", "f1-2025", "race");
@@ -193,43 +134,6 @@ describe("persisted race result metadata", () => {
     expect(
       (await getSessionResult(accSessionId, "acc"))?.processorVersion,
     ).toBe(RACE_RESULT_PROCESSOR_ID);
-  });
-
-  test("startup backfill skips results from the current processor", async () => {
-    const sessionId = await insertSession("1", "1", "fm-2023", "race");
-    await updateSessionRawFile(sessionId, "current-result-recording.bin", "current");
-    await upsertSessionResult({
-      sessionId,
-      processorVersion: RACE_RESULT_PROCESSOR_ID,
-      sessionType: "race",
-      classification: "finished",
-      outcomeStatus: "confirmed",
-      finishingPosition: 1,
-      qualifyingPosition: null,
-      isPodium: true,
-      isFastestLap: null,
-      pitCount: 0,
-      tyreStrategy: null,
-      fuelStrategy: null,
-      provenance,
-      evidence,
-      reasons: [],
-    });
-
-    const durationScan = spyOn(elapsedDuration, "getRecordedElapsedSeconds").mockResolvedValue(null);
-    try {
-      const report = await backfillStaleRaceResults({
-        gameId: "fm-2023",
-        limit: 1,
-        afterSessionId: sessionId - 1,
-      });
-
-      expect(report.processed).toBe(0);
-      expect(report.results).toEqual([]);
-      expect(durationScan).not.toHaveBeenCalled();
-    } finally {
-      durationScan.mockRestore();
-    }
   });
 
 

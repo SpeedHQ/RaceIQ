@@ -4,7 +4,6 @@ import { client } from "@/lib/rpc";
 import { invalidateDashboardQueries } from "@/hooks/dashboard";
 import { m } from "@/paraglide/messages";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
-import { RaceResultStatus } from "./RaceResultStatus";
 import { Button } from "./ui/button";
 
 function LapDetectorStatus() {
@@ -60,7 +59,6 @@ export function ProcessingMaintenance() {
   return (
     <div className="space-y-4">
       <LapDetectorStatus />
-      <RaceResultStatus />
     </div>
   );
 }

@@ -222,8 +222,13 @@ export async function getLapsForSession(sessionId: number): Promise<Array<{
   return rows.map(r => ({ ...r, isValid: Boolean(r.isValid), isFavorite: Boolean(r.isFavorite) }));
 }
 
-/** Update lap frame index and metadata after reprocessing. */
+export interface LapMetricsValues {
+  fuelPerLap: number | null;
+  tyreWear: number | null;
+  tyreCompound: string;
+}
 
+/** Update lap frame index and metadata after reprocessing. */
 export async function updateLapRawIndex(
   lapId: number,
   rawByteOffset: number | null,
@@ -235,6 +240,7 @@ export async function updateLapRawIndex(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  metrics?: LapMetricsValues,
 ): Promise<void> {
   await withDatabaseWrite(() => db.transaction(async (tx) => {
     const previous = await tx.select({ lapTime: laps.lapTime, isValid: laps.isValid, sectorTimes: laps.sectorTimes })
@@ -248,6 +254,7 @@ export async function updateLapRawIndex(
       sectorTimes: sectors,
       nativeSectorTimes: nativeSectors,
       classification,
+      ...metrics,
       ...versionIdentity,
     }).where(eq(laps.id, lapId));
     if (previous && (previous.lapTime !== lapTime || Boolean(previous.isValid) !== isValid || !sameSectors(previous.sectorTimes, sectors))) {
@@ -275,6 +282,7 @@ export async function replaceLapsForSession(
     nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
+    metrics?: LapMetricsValues;
     /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
     timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
   }>,
@@ -349,11 +357,12 @@ export async function replaceLapsForSession(
         sectorTimes: replacement.sectors,
         nativeSectorTimes: replacement.nativeSectors ?? null,
         classification: replacement.classification,
+        ...replacement.metrics,
         ...replacement.versionIdentity,
       };
       let lapId = replacement.lapId;
       if (lapId !== null) {
-        await tx.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, lapId));
+        await tx.update(laps).set(values).where(eq(laps.id, lapId));
       } else {
         const inserted = await tx.insert(laps).values({
           sessionId,

@@ -6,9 +6,6 @@ import { telemetryStore, type TelemetryState } from "../stores/telemetry";
 type StoryState = {
   lapStale: number | null;
   lapReprocess: TelemetryState["reprocessProgress"];
-  raceStale: number | null;
-  raceProgress: { done: number; total: number } | null;
-  raceError: string | null;
 };
 
 function MaintenanceStory({ state }: { state: StoryState }) {
@@ -16,15 +13,9 @@ function MaintenanceStory({ state }: { state: StoryState }) {
     const store = telemetryStore.get();
     telemetryStore.actions.setStaleLapDetection(state.lapStale == null ? null : { sessionCount: state.lapStale, currentVersion: "lapdetector-v3" });
     telemetryStore.actions.setReprocessProgress(state.lapReprocess);
-    telemetryStore.actions.setStaleRaceResults(state.raceStale == null ? null : { sessionCount: state.raceStale, currentVersion: "race-result-v2" });
-    telemetryStore.actions.setRaceResultReprocessProgress(state.raceProgress);
-    telemetryStore.actions.setRaceResultReprocessError(state.raceError);
     return () => {
       telemetryStore.actions.setStaleLapDetection(null);
       telemetryStore.actions.setReprocessProgress(null);
-      telemetryStore.actions.setStaleRaceResults(null);
-      telemetryStore.actions.setRaceResultReprocessProgress(null);
-      telemetryStore.actions.setRaceResultReprocessError(null);
     };
   }, [state]);
 
@@ -49,23 +40,23 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Current: Story = {
-  args: { state: { lapStale: null, lapReprocess: null, raceStale: null, raceProgress: null, raceError: null } },
+  args: { state: { lapStale: null, lapReprocess: null } },
 };
 
 export const RerunAvailable: Story = {
-  args: { state: { lapStale: 4, lapReprocess: null, raceStale: 2, raceProgress: null, raceError: null } },
+  args: { state: { lapStale: 4, lapReprocess: null } },
 };
 
 export const Running: Story = {
-  args: { state: { lapStale: 4, lapReprocess: { done: 2, total: 4, failed: 0 }, raceStale: 2, raceProgress: { done: 1, total: 2 }, raceError: null } },
+  args: { state: { lapStale: 4, lapReprocess: { done: 2, total: 4, failed: 0 } } },
 };
 
 export const Complete: Story = {
-  args: { state: { lapStale: null, lapReprocess: { done: 4, total: 4, failed: 0 }, raceStale: null, raceProgress: { done: 2, total: 2 }, raceError: null } },
+  args: { state: { lapStale: null, lapReprocess: { done: 4, total: 4, failed: 0 } } },
 };
 
 export const RetryAfterError: Story = {
   args: {
-    state: { lapStale: 4, lapReprocess: { done: 4, total: 4, failed: 4 }, raceStale: 2, raceProgress: null, raceError: "reconciliation failed" },
+    state: { lapStale: 4, lapReprocess: { done: 4, total: 4, failed: 4 } },
   },
 };

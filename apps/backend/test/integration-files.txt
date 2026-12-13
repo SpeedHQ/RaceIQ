@@ -6,6 +6,7 @@ apps/backend/test/db/database-path.test.ts
 apps/backend/test/db/dashboard-queries.test.ts
 apps/backend/test/session-capture/raw-binary-storage.test.ts
 apps/backend/test/session-capture/historical-reconciliation.test.ts
+apps/backend/test/session-capture/single-pass-replay.test.ts
 apps/backend/test/motec/motec-import.test.ts
 apps/backend/test/ai/chat/chat-generations.test.ts
 apps/backend/test/ai/chat/chat-route-context.test.ts

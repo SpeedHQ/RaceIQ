@@ -12,6 +12,10 @@ export interface CaptureLapDetectionOptions {
   /** Called after every `batchSize` frames; returning false stops detection before the lap flush. */
   onFrameBatch?: () => Promise<boolean>;
   batchSize?: number;
+  /** Every frame record, with its byte offset and source ordinal. */
+  onFrame?: (offset: number, ordinal: number) => void;
+  /** Every parsed packet the owned window feeds to the detector; completion context is excluded. */
+  onOwnedPacket?: (packet: TelemetryPacket) => void;
 }
 
 export interface CaptureLapDetection {
@@ -100,6 +104,7 @@ export async function detectCaptureLaps(
     }
     if (record.kind !== "frame") continue;
     const ordinal = sourceOrdinal++;
+    options.onFrame?.(record.offset, ordinal);
     const packet = game.tryParse(record.frame, parserState);
     if (packet) {
       applyFrameTime(packet, record.frameTimeMs);
@@ -111,6 +116,7 @@ export async function detectCaptureLaps(
         }
       } else {
         segmentHasFrames = true;
+        options.onOwnedPacket?.(packet);
         lastOwnedPacket = packet;
         ownedOrdinals.set(record.offset, ordinal);
         await detector.feed(packet, record.offset, ordinal);

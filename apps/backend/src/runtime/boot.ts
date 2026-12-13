@@ -27,7 +27,7 @@ import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./nati
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
-import { runMainStartupJob, startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
+import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { startTray } from "@raceiq/backend-core/runtime/platform/tray";
@@ -174,7 +174,6 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       () => wsManager.notifyDashboardUpdated(),
       (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
       () => wsManager.setStaleSessionsNotification(null),
-      (job) => runMainStartupJob(job),
       options.testDependencies?.workerPort,
     );
   }

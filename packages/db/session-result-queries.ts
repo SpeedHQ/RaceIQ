@@ -52,6 +52,15 @@ export type SessionResultInput = {
   reasons: string[];
 };
 
+export type StoredSessionResult = typeof sessionResults.$inferSelect & {
+  gameId: GameId;
+  outcomeStatus: RaceResultOutcomeStatus;
+  provenance: RaceResultProvenance;
+  evidence: RaceResultEvidence;
+  reasons: string[];
+  events: (typeof pitEvents.$inferSelect)[];
+};
+
 export type PitEventInput = {
   sequence: number;
   eventType?: string;
@@ -157,7 +166,7 @@ export async function replacePitEvents(resultId: number, events: PitEventInput[]
 }
 
 
-export async function getSessionResult(sessionId: number, gameId: GameId) {
+export async function getSessionResult(sessionId: number, gameId: GameId): Promise<StoredSessionResult | null> {
   const row = await readDb
     .select({ result: sessionResults, gameId: sessions.gameId })
     .from(sessionResults)
@@ -206,20 +215,4 @@ export async function getRecentSessionResults(gameId: GameId, limit: number) {
 
     events: eventsByResult.get(row.result.id) ?? [],
   }));
-}
-export async function countStaleRaceResults(currentProcessorVersion: string): Promise<number> {
-  const rows = await readDb.select({ sessionId: sessions.id })
-    .from(sessions)
-    .leftJoin(sessionResults, eq(sessionResults.sessionId, sessions.id))
-    .where(or(isNull(sessionResults.id), ne(sessionResults.processorVersion, currentProcessorVersion)))
-    .all();
-  return rows.length;
-}
-
-export async function getStaleRaceResultSessionIds(currentProcessorVersion: string): Promise<number[]> {
-  const rows = await readDb.select({ sessionId: sessions.id }).from(sessions)
-    .leftJoin(sessionResults, eq(sessionResults.sessionId, sessions.id))
-    .where(or(isNull(sessionResults.id), ne(sessionResults.processorVersion, currentProcessorVersion)))
-    .orderBy(sessions.id).all();
-  return rows.map((row) => row.sessionId);
 }

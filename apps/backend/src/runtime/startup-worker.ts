@@ -7,13 +7,13 @@ import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
 import { holdManualStaleReprocess } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import { createStartupReadiness } from "./startup-readiness";
-import type { MainStartupJobId, StartupQueueJobId } from "./startup-jobs";
+import type { StartupQueueJobId } from "./startup-jobs";
 
-type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "main-job"; job: MainStartupJobId; requestId: number } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
+type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
 export interface StartupWorkerHandle { stop(): Promise<void>; }
 export type StartupWorkerTestEvent = { type: "candidatePrepared" | "transactionOpen" | "beforeCommit" | "afterCommit"; eventId: number; sessionId: number } | { type: "stageEntered"; stage: StartupQueueJobId | "dashboard"; eventId: number } | { type: "workerStopped" | "workerExited"; code?: number };
 
-export function startStartupWorker(notifyDashboardUpdated: () => void, notifyLapReprocessed: (reprocessed: ReprocessResult) => void, clearStaleSessions: () => void, runMainJob: (job: MainStartupJobId) => Promise<void>, workerTestPort?: MessagePort): StartupWorkerHandle {
+export function startStartupWorker(notifyDashboardUpdated: () => void, notifyLapReprocessed: (reprocessed: ReprocessResult) => void, clearStaleSessions: () => void, workerTestPort?: MessagePort): StartupWorkerHandle {
   const runtime = ManagedRuntime.make(Layer.empty);
   const releaseManualReprocess = holdManualStaleReprocess();
   let stopping = false;
@@ -53,13 +53,6 @@ export function startStartupWorker(notifyDashboardUpdated: () => void, notifyLap
       else if (message.type === "lap-reprocessed") { if (!stopping) notifyLapReprocessed(message.reprocessed); }
       else if (message.type === "clear-stale-sessions") { if (!stopping) clearStaleSessions(); }
       else if (message.type === "queue-finished") releaseManualReprocess();
-      else if (message.type === "main-job") {
-        const { requestId } = message;
-        void runMainJob(message.job).then(
-          () => undefined,
-          (error) => console.error(`[StartupWorker] Main-thread job ${message.job} failed:`, error),
-        ).then(() => { if (!exited && !stopping) worker.postMessage({ type: "main-job-done", requestId }); });
-      }
       else if (message.type === "error") console.error(`[StartupWorker] ${message.task} failed: ${message.error}`);
       else if (message.type === "stopped") acknowledged = true;
     });
