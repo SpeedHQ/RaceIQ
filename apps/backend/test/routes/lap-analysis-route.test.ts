@@ -1,6 +1,9 @@
 import { saveCompareAnalysis } from "@raceiq/db/analysis-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq } from "drizzle-orm";
 
 import { db } from "@raceiq/db";
@@ -22,6 +25,10 @@ import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 initGameAdapters();
 
+// Raw files here never exist, but session deletes write LMU opponent-index state beside them, so the folder must be writable.
+const VIRTUAL_RAW_DIR = join(tmpdir(), `raceiq-lap-analysis-route-${process.pid}`);
+afterAll(() => rmSync(VIRTUAL_RAW_DIR, { recursive: true, force: true }));
+
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
   expect(ids).toEqual([...analyseSemanticIds(getGame("f1-2025")), "motion.position-y"]);
@@ -38,7 +45,7 @@ test("semantic replay requests F1 Analyse dependencies", () => {
 describe("GET /api/laps/:id/semantic-telemetry", () => {
   test("returns full F1 Analyse replay with adapter channels", async () => {
     const sessionId = await insertSession("0", "0", "f1-2025");
-    await updateSessionRawFile(sessionId, "/virtual/f1-replay.bin", "test");
+    await updateSessionRawFile(sessionId, join(VIRTUAL_RAW_DIR, "f1-replay.bin"), "test");
     const lapId = await insertLap(sessionId, 1, 80.9, true, 12, 2, null, null, null, null, null);
     cacheSet(lapId, [
       packet("f1-2025", { TimestampMS: 1_000, Speed: 10 }),
@@ -77,7 +84,7 @@ describe("GET /api/laps/:id/semantic-telemetry", () => {
 describe("GET /api/laps/:id/semantic-telemetry?view=track-map", () => {
   test("returns compact iRacing GPS and progress samples", async () => {
     const sessionId = await insertSession("0", "0", "iracing");
-    await updateSessionRawFile(sessionId, "/virtual/iracing-replay.bin", "test");
+    await updateSessionRawFile(sessionId, join(VIRTUAL_RAW_DIR, "iracing-replay.bin"), "test");
     const lapId = await insertLap(sessionId, 1, 80.9, true, 12, 2, null, null, null, null, null);
     cacheSet(lapId, [0.25, 0.75].map((lapDistancePct, index) => packet("iracing", {
       iracing: { lapDistancePct, sessionTick: index + 1 } as TelemetryPacket["iracing"],
@@ -181,7 +188,7 @@ describe("GET /api/laps/compare-line-spread", () => {
 describe("POST /api/laps/aligned-telemetry", () => {
   test("preserves requested order, wheel wear, sectors, and base cache identity", async () => {
     const sessionId = await insertSession("10", "20", "acc");
-    await updateSessionRawFile(sessionId, "/virtual/alignment-capture.bin", "test");
+    await updateSessionRawFile(sessionId, join(VIRTUAL_RAW_DIR, "alignment-capture.bin"), "test");
     const lapA = await insertLap(sessionId, 1, 61, true, 12, 3, null, null, null, [20, 21, 20], null);
     const lapB = await insertLap(sessionId, 2, 60, true, 1_012, 3, null, null, null, [19, 21, 20], null);
     const telemetry = (offset: number) => [0, 1, 2].map((distance, index) => packet("acc", {
@@ -354,7 +361,7 @@ describe("POST /api/laps/:id/analyse", () => {
 
 test.each(["acc", "ac-evo", "fm-2023", "f1-2025", "iracing", "lmu", "ams2"] as const)("%s alignment preserves completed references, valid selection and partial tails", async (gameId) => {
   const sessionId = await insertSession("10", "20", gameId);
-  await updateSessionRawFile(sessionId, "/virtual/alignment-capture.bin", "test");
+  await updateSessionRawFile(sessionId, join(VIRTUAL_RAW_DIR, "alignment-capture.bin"), "test");
   const completed = await insertLap(sessionId, 1, 90, false, 12, 101, null, null, "track limits", null, null);
   const tail = await insertLap(sessionId, 2, 20, false, 1_012, 10, null, null, "incomplete", null, null);
   const valid = await insertLap(sessionId, 3, 89, true, 2_012, 101, null, null, null, null, null);
