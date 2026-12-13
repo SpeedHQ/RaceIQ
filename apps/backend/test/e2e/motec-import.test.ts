@@ -16,7 +16,6 @@ import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
-import { getGame } from "@raceiq/shared/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
@@ -87,8 +86,7 @@ describe("MoTeC real recording", () => {
     expect(packets[0]!.acc?.tireRadius).toEqual([0, 0, 0, 0]);
     expect(packets[0]!.acc?.absVibrations).toBe(0);
     const normalizedPackets = packets.map((packet) => ({ ...packet }));
-    // Production applies the adapter's own coordinate system: ACC is "acc", so only the yaw negation runs, not the standard-xyz X flip.
-    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet, getGame("acc").coordSystem === "standard-xyz");
+    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet);
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     let yawSamples = 0;
     let maxAbsYaw = 0;

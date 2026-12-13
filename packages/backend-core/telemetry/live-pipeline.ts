@@ -785,7 +785,7 @@ export class LiveTelemetryPipeline {
       this.ws.stageDevTelemetry(structuredClone(packet));
     }
 
-    normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+    normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
 
     const rawOrdinal = !this._recordingSession?.directCapture?.hasFailed && Buffer.isBuffer(source)
       ? this._parserSourceFrames.get(source)?.rawOrdinal
@@ -871,7 +871,7 @@ export class LiveTelemetryPipeline {
       }
       const adapter = getServerGame(packet.gameId);
       const telemetryPacket = packet as unknown as TelemetryPacket;
-      normalizeTelemetryPacket(telemetryPacket, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+      normalizeTelemetryPacket(telemetryPacket, adapter.suspensionTravelRangeMm);
       const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
       // Source-less import completion context is stored outside the owned window.
       // Its boundary is one native record beyond the last owned record, not that record's ordinal.
@@ -1039,7 +1039,7 @@ const _dumpProjector = new LiveTelemetryProjector();
 export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
   applyFrameTime(packet, frameTimeMs);
   const adapter = getServerGame(packet.gameId);
-  normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+  normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
   if (wsManager.wantsDevTelemetry) wsManager.stageDevTelemetry(structuredClone(packet));
   const projection = _dumpProjector.project({ packet, receivedAtMs: Date.now() });
   wsManager.broadcast(packet);

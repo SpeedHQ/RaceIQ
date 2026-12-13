@@ -495,7 +495,7 @@ export async function getLmuOpponentLapForExport(
 
 const ORIENTATION_YAW_DERIVATION = {
   id: "lmu.normalizer.orientation-yaw",
-  version: "1",
+  version: "2",
   codeHash: createHash("sha256").update(lmuYawFromOrientationMatrix.toString()).digest("hex"),
 };
 const elapsedLapTime = (scoringTime: number, lapStartTime: number) => scoringTime - lapStartTime;
@@ -531,6 +531,11 @@ function sourceNumber(channel: ResolvedValue<unknown> | undefined): channel is R
     typeof channel.value === "number" && Number.isFinite(channel.value);
 }
 
+/** rFactor 2 world X runs mirrored to the real circuit; opponents join the player's canonical frame, as normalizeLMUSourceFrame does. */
+export function canonicalLmuOpponentX<T extends ResolvedValue<unknown>>(source: T): T {
+  return typeof source.value === "number" ? { ...source, value: -source.value } : source;
+}
+
 export function projectLmuOpponentTelemetry(competitor: LmuCompetitor): ResolvedValue<unknown>[] {
   const channels = competitor.channels;
   const values: ResolvedValue<unknown>[] = [];
@@ -542,7 +547,7 @@ export function projectLmuOpponentTelemetry(competitor: LmuCompetitor): Resolved
     ["race.competitor.lap-distance", "timing.distance-traveled"],
   ] as const) {
     const source = channels[sourceId];
-    if (source) values.push({ ...source, semanticId });
+    if (source) values.push({ ...(sourceId === "motion.competitor.position.x" ? canonicalLmuOpponentX(source) : source), semanticId });
   }
   const orientation = channels["motion.competitor.orientation"];
   if (orientation) {
@@ -556,7 +561,7 @@ export function projectLmuOpponentTelemetry(competitor: LmuCompetitor): Resolved
       : {
           ...orientation,
           semanticId: "motion.yaw",
-          value: yaw,
+          value: -yaw,
           unit: "rad",
           mappingStatus: "derived",
           confidence: orientation.confidence === null ? null : orientation.confidence * 0.9,

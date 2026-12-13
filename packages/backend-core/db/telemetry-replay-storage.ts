@@ -281,7 +281,7 @@ function freshReplayPacket(packet: TelemetryPacket): TelemetryPacket {
 
 
 function normalizeReplayPacket(packet: TelemetryPacket, game: ReplayGame): void {
-  normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
+  normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
 }
 
 type FinishTiming = Pick<TelemetryPacket, "LastLap" | "CurrentLap" | "LapNumber">;

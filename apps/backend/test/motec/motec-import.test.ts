@@ -411,7 +411,7 @@ describe("convertAcEvoMotecToPackets", () => {
   });
   test("preserves smooth ROTY rotation while projecting velocity onto track", () => {
     const packets = capture.packets.map((packet) => ({ ...packet }));
-    for (const packet of packets) normalizeTelemetryPacket(packet, true);
+    for (const packet of packets) normalizeTelemetryPacket(packet);
 
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     let yawSamples = 0;

@@ -5,10 +5,9 @@ import { db, readDb } from "@raceiq/db";
 import { frameBackfills, trackOutlines } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
-import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
-import { getAcEvoLegacyOrdinalTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 
-const BACKFILL_GAMES = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing", "ac-evo"] as const;
+/** AC EVO is absent: its raw world coordinates, Tourist included, already match the canonical frame. */
+const BACKFILL_GAMES = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing"] as const;
 const STORES = ["recorded-outlines", "track-outlines"] as const;
 const STAGING_DIR = ".frame-backfill-staging";
 
@@ -29,19 +28,6 @@ const defaultDeps: FrameBackfillDeps = {
 };
 
 let running: Promise<void> | null = null;
-
-function isTouristCsvName(name: string): boolean {
-  const native = name.match(/^native-([A-Za-z0-9_-]+)-computed-average\.csv$/);
-  if (native) return isAcEvoTouristLayout(parseAcEvoTrackId(Buffer.from(native[1]!, "base64url").toString()));
-  const legacy = name.match(/(?:^|-)(\d+)-computed-average\.csv$/);
-  const track = legacy ? getAcEvoLegacyOrdinalTracks().get(Number(legacy[1])) : undefined;
-  return !!track && isAcEvoTouristLayout({ trackName: track.name, trackConfiguration: track.variant });
-}
-
-/** Only AC EVO Tourist-layout telemetry was X-mirrored; every other ac-evo outline is already canonical. */
-function needsFlip(gameId: string, isTourist: () => boolean): boolean {
-  return gameId !== "ac-evo" || isTourist();
-}
 
 function negateCell(cell: string): string {
   const value = Number(cell);
@@ -92,7 +78,6 @@ async function flipRecordedOutlines(gameId: string, state: BackfillState | null,
     try {
       for (const name of readdirSync(dir)) {
         if (!name.toLowerCase().endsWith(".csv")) continue;
-        if (!needsFlip(gameId, () => isTouristCsvName(name))) continue;
         const flipped = negateCsvX(readFileSync(join(dir, name), "utf8"));
         if (flipped === null) continue;
         mkdirSync(staging, { recursive: true });
@@ -119,10 +104,9 @@ function flipOutlineBlob(blob: Buffer): Buffer {
 
 async function flipTrackOutlines(gameId: string, deps: FrameBackfillDeps): Promise<void> {
   await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const rows = await tx.select({ id: trackOutlines.id, trackId: trackOutlines.trackId, outline: trackOutlines.outline })
+    const rows = await tx.select({ id: trackOutlines.id, outline: trackOutlines.outline })
       .from(trackOutlines).where(eq(trackOutlines.gameId, gameId)).all();
     for (const row of rows) {
-      if (!needsFlip(gameId, () => isAcEvoTouristLayout(parseAcEvoTrackId(row.trackId)))) continue;
       await tx.update(trackOutlines).set({ outline: flipOutlineBlob(row.outline as Buffer) }).where(eq(trackOutlines.id, row.id)).run();
     }
     await tx.insert(frameBackfills).values({ store: "track-outlines", gameId, state: "done", completedAt: deps.now() }).onConflictDoNothing().run();
@@ -146,7 +130,7 @@ async function backfill(deps: FrameBackfillDeps): Promise<void> {
 }
 
 /**
- * One-time X negation of mirrored outline stores (AC EVO: Tourist layouts only), to move pre-canonical
+ * One-time X negation of mirrored outline stores, to move pre-canonical
  * recordings into the canonical frame. Recorded CSVs are staged and marked "staged"
  * before any rename, so an interrupted run resumes without negating twice. Concurrent calls share the run in progress.
  */

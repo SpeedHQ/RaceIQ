@@ -83,7 +83,7 @@ async function replayFullDetector(): Promise<CapturedLap[]> {
     const packet = parseAcEvoBuffers(triplet.physics, triplet.graphics, triplet.staticData, cache, record.frameTimeMs ?? 0);
     if (!packet || context) continue;
     if (!isAcEvoTouristLayout(packet)) throw new Error("Capture frame lost AC EVO tourist source identity");
-    normalizeTelemetryPacket(packet, true);
+    normalizeTelemetryPacket(packet);
     await detector.feed(packet, record.offset);
   }
   await detector.finalizeCurrentSession();

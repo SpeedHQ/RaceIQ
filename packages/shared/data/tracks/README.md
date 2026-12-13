@@ -38,7 +38,7 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
 - All geometry on disk (track SVGs, centerline/raceline CSVs, iRacing track maps, free-roam routes) and all parsed telemetry positions use one canonical frame: plan view with real-world handedness, X right and Z down on screen. Plotting `(x - minX, z - minZ)` with no flip draws the real circuit; right-hand corners curve right.
 - Game quirks are fixed where data enters RaceIQ, never in loaders, projections, or renderers:
   - Extractors in `SpeedHQ/extractions` (`src/games/canonical-frame.ts`, `NATIVE_MIRROR_X`) write canonical geometry. FM 2023, F1 25, LMU, and AMS2 sources are mirrored and are negated once there.
-  - Parsers negate world X (and world yaw) once for games whose raw world is mirrored: FM 2023, LMU, AMS2, and AC EVO Tourist layouts. F1 25 is read raw.
+  - Parsers negate world X (and world yaw) once for games whose raw world is mirrored: FM 2023, LMU and AMS2. F1 25 and AC EVO (Tourist included) are read raw.
 - Data persisted by older versions in the mirrored frame is rewritten once at startup by `packages/backend-core/tracks/frame-backfill.ts`.
 - `apps/backend/test/tracks/geometry-handedness.test.ts` checks recordings against real circuit direction for every game.
 

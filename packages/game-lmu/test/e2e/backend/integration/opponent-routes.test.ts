@@ -159,11 +159,11 @@ describe("opponent lap indexing", () => {
     const competitor = frame(1, 0.5).competitors[0]!;
     const projected = projectLmuOpponentTelemetry(competitor);
     const value = (semanticId: string) => projected.find((entry) => entry.semanticId === semanticId);
-    expect(value("motion.position-x")).toMatchObject({ value: 5, state: "ok" });
+    expect(value("motion.position-x")).toMatchObject({ value: -5, state: "ok" });
     expect(value("motion.position-y")).toMatchObject({ value: 4, state: "ok" });
     expect(value("motion.position-z")).toMatchObject({ value: -10, state: "ok" });
     expect(value("motion.speed")).toMatchObject({ value: 50, state: "ok" });
-    expect(value("motion.yaw")).toMatchObject({ value: Math.PI / 2, state: "ok", mappingStatus: "derived" });
+    expect(value("motion.yaw")).toMatchObject({ value: -Math.PI / 2, state: "ok", mappingStatus: "derived" });
     expect(value("timing.distance-traveled")).toMatchObject({ value: 0.5, state: "ok" });
     expect(value("timing.current-lap")).toMatchObject({ value: 50, state: "ok", mappingStatus: "derived" });
 
@@ -255,7 +255,7 @@ describe("opponent lap indexing", () => {
     expect(replay.map((entry) => (entry.values[0] as ResolvedValue<number>).provenance.sourceObservation?.updateSequence))
       .toEqual([23n, 2n, 1n, 1n]);
     expect(replay.map((entry) => entry.values.find((value) => value.semanticId === "motion.position-x")?.value))
-      .toEqual([3000, 5000, 7000, 9000]);
+      .toEqual([-3000, -5000, -7000, -9000]);
     expect(replay.flatMap((entry) => entry.values).every((value) =>
       !value.limitations.some((limitation) => limitation.includes("unavailable before this frame"))))
       .toBe(true);
@@ -341,9 +341,9 @@ describe("opponent lap indexing", () => {
     const aligned = alignLmuOpponentPositionTraces(playerRows, opponent, { step: 10 });
     if (!aligned || "error" in aligned) throw new Error("Expected distance-aligned position traces");
     const x = aligned.traces.find((trace) => trace.semanticId === "motion.position-x")?.opponent;
-    expect(x?.map((value) => value.value)).toEqual([0, 100, null, 300, 400]);
-    expect(x?.[1]).toMatchObject({ value: 100, state: "ok" });
-    expect(x?.[3]).toMatchObject({ value: 300, state: "ok" });
+    expect(x?.map((value) => value.value)).toEqual([-0, -100, null, -300, -400]);
+    expect(x?.[1]).toMatchObject({ value: -100, state: "ok" });
+    expect(x?.[3]).toMatchObject({ value: -300, state: "ok" });
     expect(x?.[2]).toMatchObject({ value: null, state: "missing" });
   });
 
@@ -359,9 +359,9 @@ describe("opponent lap indexing", () => {
     if (!traces || "error" in traces) throw new Error("Expected paired position traces");
     const x = traces.traces.find((trace) => trace.semanticId === "motion.position-x");
     expect(x?.player[0]).toMatchObject({ state: "ok", mappingStatus: "derived" });
-    expect(x?.player[0]?.value).toBeCloseTo(1, 12);
+    expect(x?.player[0]?.value).toBeCloseTo(-1, 12);
     expect(x?.opponent[0]).toMatchObject({ state: "ok", mappingStatus: "derived" });
-    expect(x?.opponent[0]?.value).toBeCloseTo(1, 12);
+    expect(x?.opponent[0]?.value).toBeCloseTo(-1, 12);
     expect(traces.traces.find((trace) => trace.semanticId === "motion.speed")?.player[0])
       .toMatchObject({ value: 50, unit: "m/s", state: "ok", mappingStatus: "derived" });
 
@@ -391,12 +391,12 @@ describe("opponent lap indexing", () => {
     const aligned = alignLmuOpponentPositionTraces(playerRows, opponent, { step: 40 });
     if (!aligned || "error" in aligned) throw new Error("Expected recorded positions after counter restart");
     expect(aligned.traces.find((trace) => trace.semanticId === "motion.position-x")?.opponent.map((value) => value.value))
-      .toEqual([100, 500, 900]);
+      .toEqual([-100, -500, -900]);
   });
 
   test("preserves capture continuity across repeated scoring observations", () => {
     for (const [duplicateCapture, nextCapture, expectedMiddle] of [
-      [2, 3, 500],
+      [2, 3, -500],
       [3, 4, null],
     ] as const) {
       const interval = indexLmuOpponentLaps([
@@ -412,7 +412,7 @@ describe("opponent lap indexing", () => {
       const aligned = alignLmuOpponentPositionTraces(playerRows, interval, { step: 40 });
       if (!aligned || "error" in aligned) throw new Error("Expected gap-preserving source position trace");
       expect(aligned.traces.find((trace) => trace.semanticId === "motion.position-x")?.opponent.map((value) => value.value))
-        .toEqual([100, expectedMiddle, 900]);
+        .toEqual([-100, expectedMiddle, -900]);
     }
   });
 

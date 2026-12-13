@@ -11,15 +11,22 @@ function withCenterLine(geometry: TrackGeometry): TrackGeometry {
   return { ...geometry, centerLine };
 }
 
+const withCenterLines = new WeakMap<TrackGeometryProvider, TrackGeometryProvider>();
+
 /** The game's geometry provider with a guaranteed centre line, or null when the game ships none. */
 export function getTrackGeometry(gameId: string): TrackGeometryProvider | null {
   const provider = tryGetServerGame(gameId)?.trackGeometry;
   if (!provider) return null;
-  return {
-    ...provider,
-    boundaries(trackId, options) {
-      const geometry = provider.boundaries(trackId, options);
-      return geometry ? withCenterLine(geometry) : null;
-    },
-  };
+  let wrapped = withCenterLines.get(provider);
+  if (!wrapped) {
+    wrapped = {
+      ...provider,
+      boundaries(trackId, options) {
+        const geometry = provider.boundaries(trackId, options);
+        return geometry ? withCenterLine(geometry) : null;
+      },
+    };
+    withCenterLines.set(provider, wrapped);
+  }
+  return wrapped;
 }
