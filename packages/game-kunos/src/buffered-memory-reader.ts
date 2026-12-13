@@ -1,13 +1,12 @@
 /**
- * Buffered Kunos memory reader with realistic update rates.
+ * Buffered Kunos memory reader.
  *
- * Reads each buffer at its native rate:
- * - Physics: 300Hz (every ~3.3ms)
- * - Graphics: 60Hz (every ~16.7ms)
- * - Static: once per session
+ * - Physics: buffered by a 300Hz timer (every ~3.3ms)
+ * - Graphics: read on every TripletAssembler poll
+ * - Static: refreshed on session change or validity polling
  *
- * Buffers are then polled synchronously by TripletAssembler at 100Hz
- * to create deterministic triplets for processing.
+ * TripletAssembler polls the latest buffers at up to 100Hz to create
+ * deterministic triplets for processing.
  */
 
 import type { IRealtimeKunosMemoryReader } from "./memory-reader";
@@ -61,7 +60,6 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
 
   // Poll timers
   private _physicsTimer: ReturnType<typeof setInterval> | null = null; // 300Hz
-  private _graphicsTimer: ReturnType<typeof setInterval> | null = null; // 60Hz
   private _retryTimer: ReturnType<typeof setInterval> | null = null;
 
   private _running = false;
@@ -112,10 +110,6 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
       clearInterval(this._physicsTimer);
       this._physicsTimer = null;
     }
-    if (this._graphicsTimer) {
-      clearInterval(this._graphicsTimer);
-      this._graphicsTimer = null;
-    }
     if (this._retryTimer) {
       clearInterval(this._retryTimer);
       this._retryTimer = null;
@@ -130,6 +124,7 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
     graphics: Buffer | null;
     staticData: Buffer | null;
   } {
+    this._readGraphics();
     return {
       physics: this._physicsBuffer,
       graphics: this._graphicsBuffer,
@@ -228,43 +223,45 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
       }
     }, 1000 / 300);
 
-    // Graphics at 60Hz (every 16.67ms)
-    const sessionIdOffset = this._opts.sessionIdOffset;
-    this._graphicsTimer = setInterval(() => {
-      if (this._graphics) {
-        this._graphicsBuffer = this._readMapped(this._graphics);
+    this._readGraphics();
+  }
 
-        if (sessionIdOffset !== null) {
-          const refreshMs = this._opts.staticRefreshMs;
-          const currentSessionId = this._graphicsBuffer.readInt32LE(sessionIdOffset);
-          if (this._static && (this._lastSessionId !== currentSessionId ||
-              (refreshMs !== undefined && Date.now() - this._lastStaticReadAt >= refreshMs))) {
-            this._staticBuffer = this._readMapped(this._static);
-            this._lastSessionId = currentSessionId;
-            this._lastStaticReadAt = Date.now();
-          }
-        } else if (this._static) {
-          // No stable session id available. The game may attach its shared
-          // memory before populating the static page (e.g. we connect while
-          // it is still in menus), so a single read can capture a zeroed
-          // page. Re-read every tick until staticValid passes, then refresh
-          // periodically to catch track/car changes mid-process.
-          const now = Date.now();
-          const refreshMs = this._opts.staticRefreshMs ?? 1000;
-          if (!this._staticEverValid) {
-            this._staticBuffer = this._readMapped(this._static);
-            this._lastStaticReadAt = now;
-            if (this._opts.staticValid?.(this._staticBuffer) ?? true) {
-              this._staticEverValid = true;
-              console.log(`[${this._opts.logPrefix} Buffered Reader] Static page populated`);
-            }
-          } else if (now - this._lastStaticReadAt >= refreshMs) {
-            this._staticBuffer = this._readMapped(this._static);
-            this._lastStaticReadAt = now;
-          }
-        }
+  // A separate graphics timer beating against the assembler poll left the page up
+  // to two game updates stale and skipped updates; reading it at poll time does not.
+  private _readGraphics(): void {
+    if (!this._graphics) return;
+    this._graphicsBuffer = this._readMapped(this._graphics);
+
+    const sessionIdOffset = this._opts.sessionIdOffset;
+    if (sessionIdOffset !== null) {
+      const refreshMs = this._opts.staticRefreshMs;
+      const currentSessionId = this._graphicsBuffer.readInt32LE(sessionIdOffset);
+      if (this._static && (this._lastSessionId !== currentSessionId ||
+          (refreshMs !== undefined && Date.now() - this._lastStaticReadAt >= refreshMs))) {
+        this._staticBuffer = this._readMapped(this._static);
+        this._lastSessionId = currentSessionId;
+        this._lastStaticReadAt = Date.now();
       }
-    }, 1000 / 60);
+    } else if (this._static) {
+      // No stable session id available. The game may attach its shared
+      // memory before populating the static page (e.g. we connect while
+      // it is still in menus), so a single read can capture a zeroed
+      // page. Re-read every poll until staticValid passes, then refresh
+      // periodically to catch track/car changes mid-process.
+      const now = Date.now();
+      const refreshMs = this._opts.staticRefreshMs ?? 1000;
+      if (!this._staticEverValid) {
+        this._staticBuffer = this._readMapped(this._static);
+        this._lastStaticReadAt = now;
+        if (this._opts.staticValid?.(this._staticBuffer) ?? true) {
+          this._staticEverValid = true;
+          console.log(`[${this._opts.logPrefix} Buffered Reader] Static page populated`);
+        }
+      } else if (now - this._lastStaticReadAt >= refreshMs) {
+        this._staticBuffer = this._readMapped(this._static);
+        this._lastStaticReadAt = now;
+      }
+    }
   }
 
   private _readMapped(mapped: MappedFile): Buffer {
