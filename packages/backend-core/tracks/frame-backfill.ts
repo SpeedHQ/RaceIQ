@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db";
@@ -10,6 +10,7 @@ import { userGameDir } from "@raceiq/shared/racing/tracks/storage/files";
 const BACKFILL_GAMES = ["f1-2025", "fm-2023", "lmu", "ams2", "iracing"] as const;
 const STORES = ["recorded-outlines", "track-outlines"] as const;
 const STAGING_DIR = ".frame-backfill-staging";
+const MANIFEST_FILE = ".frame-backfill-manifest.json";
 
 type BackfillStore = (typeof STORES)[number];
 
@@ -64,32 +65,99 @@ async function setState(store: BackfillStore, gameId: string, state: BackfillSta
     .onConflictDoUpdate({ target: [frameBackfills.store, frameBackfills.gameId], set: { state, completedAt } }).run());
 }
 
-function moveStagedIntoPlace(dir: string, staging: string, deps: FrameBackfillDeps): void {
-  if (!existsSync(staging)) return;
-  for (const name of readdirSync(staging)) deps.renameFile(join(staging, name), join(dir, name));
-  rmSync(staging, { recursive: true, force: true });
+type FileState = "pending" | "staged" | "done";
+
+interface FileEntry { state: FileState; mtimeMs: number; size: number }
+
+interface Manifest { files: Record<string, FileEntry> }
+
+function writeManifest(dir: string, manifest: Manifest): void {
+  const target = join(dir, MANIFEST_FILE);
+  const temp = `${target}.tmp`;
+  writeFileSync(temp, JSON.stringify(manifest));
+  renameSync(temp, target);
+}
+
+function readManifest(dir: string): Manifest | null {
+  const path = join(dir, MANIFEST_FILE);
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf8")) as Manifest;
+}
+
+function removeRunArtifacts(dir: string): void {
+  rmSync(join(dir, STAGING_DIR), { recursive: true, force: true });
+  rmSync(join(dir, MANIFEST_FILE), { force: true });
+  rmSync(join(dir, `${MANIFEST_FILE}.tmp`), { force: true });
+}
+
+function snapshotRecordedOutlines(dir: string): Manifest {
+  const files: Manifest["files"] = {};
+  for (const name of readdirSync(dir)) {
+    if (!name.toLowerCase().endsWith(".csv")) continue;
+    const path = join(dir, name);
+    if (negateCsvX(readFileSync(path, "utf8")) === null) continue;
+    const { mtimeMs, size } = statSync(path);
+    files[name] = { state: "pending", mtimeMs, size };
+  }
+  return { files };
+}
+
+function matchesSnapshot(path: string, entry: FileEntry): boolean {
+  if (!existsSync(path)) return false;
+  const { mtimeMs, size } = statSync(path);
+  return mtimeMs === entry.mtimeMs && size === entry.size;
+}
+
+function advanceFile(dir: string, name: string, manifest: Manifest, deps: FrameBackfillDeps): void {
+  const entry = manifest.files[name]!;
+  const original = join(dir, name);
+  const staged = join(dir, STAGING_DIR, name);
+  const finish = () => {
+    entry.state = "done";
+    writeManifest(dir, manifest);
+  };
+
+  if (entry.state === "pending") {
+    if (!matchesSnapshot(original, entry)) return finish();
+    const flipped = negateCsvX(readFileSync(original, "utf8"));
+    if (flipped === null) return finish();
+    mkdirSync(join(dir, STAGING_DIR), { recursive: true });
+    deps.writeStaged(staged, flipped);
+    entry.state = "staged";
+    writeManifest(dir, manifest);
+  }
+
+  if (!existsSync(staged)) return finish();
+  if (matchesSnapshot(original, entry)) deps.renameFile(staged, original);
+  else rmSync(staged, { force: true });
+  finish();
 }
 
 async function flipRecordedOutlines(gameId: string, state: BackfillState | null, deps: FrameBackfillDeps): Promise<void> {
   const dir = deps.gameDir(gameId);
-  const staging = join(dir, STAGING_DIR);
   if (state === null) {
-    rmSync(staging, { recursive: true, force: true });
-    try {
-      for (const name of readdirSync(dir)) {
-        if (!name.toLowerCase().endsWith(".csv")) continue;
-        const flipped = negateCsvX(readFileSync(join(dir, name), "utf8"));
-        if (flipped === null) continue;
-        mkdirSync(staging, { recursive: true });
-        deps.writeStaged(join(staging, name), flipped);
-      }
-    } catch (error) {
-      rmSync(staging, { recursive: true, force: true });
-      throw error;
-    }
+    removeRunArtifacts(dir);
+    writeManifest(dir, snapshotRecordedOutlines(dir));
     await setState("recorded-outlines", gameId, "staged", deps.now());
   }
-  moveStagedIntoPlace(dir, staging, deps);
+  const manifest = readManifest(dir);
+  let remaining = 0;
+  if (manifest) {
+    for (const name of Object.keys(manifest.files)) {
+      if (manifest.files[name]!.state === "done") continue;
+      try {
+        advanceFile(dir, name, manifest, deps);
+      } catch (error) {
+        remaining++;
+        console.error(`[frame-backfill] recorded-outlines ${gameId} ${name} failed:`, error);
+      }
+    }
+  }
+  if (remaining > 0) {
+    console.error(`[frame-backfill] recorded-outlines ${gameId}: ${remaining} file(s) remain`);
+    throw new Error(`${remaining} recorded outline file(s) unfinished`);
+  }
+  removeRunArtifacts(dir);
   await setState("recorded-outlines", gameId, "done", deps.now());
 }
 

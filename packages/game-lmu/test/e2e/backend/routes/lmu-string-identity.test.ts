@@ -63,7 +63,12 @@ describe("LMU string identity routes", () => {
     const encoded = encodeURIComponent("spa_2023/spawec");
     const catalogResponse = await trackRoutes.request("/api/tracks?gameId=lmu");
     expect(catalogResponse.status).toBe(200);
-    const catalog = await catalogResponse.json() as Array<{ id: string; lapCount: number }>;
+    const catalog = await catalogResponse.json() as Array<{ id: string; lapCount: number; mapUrl?: string }>;
+    const mapUrl = catalog.find((track) => track.id === "spa_2023/spawec")?.mapUrl;
+    expect(mapUrl).toMatch(/^\/api\/lmu-assets\/tracks\/spa_2023\.track\.svg\?v=\w+$/);
+    const mapResponse = await trackRoutes.request(mapUrl!);
+    expect(mapResponse.status).toBe(200);
+    expect(mapResponse.headers.get("content-type")).toBe("image/svg+xml");
 
     const nameResponse = await trackRoutes.request(`/api/track-name/${encoded}?gameId=lmu`);
     expect(nameResponse.status).toBe(200);

@@ -21,6 +21,18 @@ import { computeOutlineLength, resolveTrackOutline } from "./support";
 import { getTrackGeometry } from "./track-geometry";
 import { getIRacingTrack, getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
 
+const lmuMapVersions = new Map<string, string>();
+
+function lmuMapUrl(boundariesSvg: string): string {
+  let version = lmuMapVersions.get(boundariesSvg);
+  if (version === undefined) {
+    const file = resolve(gameAssetsDir("lmu"), boundariesSvg);
+    version = existsSync(file) ? Bun.hash(readFileSync(file)).toString(36) : "missing";
+    lmuMapVersions.set(boundariesSvg, version);
+  }
+  return `/api/lmu-assets/tracks/${encodeURIComponent(boundariesSvg.split("/").pop()!)}?v=${version}`;
+}
+
 
 export const trackCatalogInfoRoutes = new Hono()
   .get("/api/lmu-assets/tracks/:asset", (c) => {
@@ -201,7 +213,7 @@ export const trackCatalogRoutes = new Hono()
             commonTrackName: track.commonTrackName ?? null,
             hasOutline: false,
             hasMap: true,
-            mapUrl: `/api/lmu-assets/tracks/${encodeURIComponent(track.boundariesSvg.split("/").pop()!)}`,
+            mapUrl: lmuMapUrl(track.boundariesSvg),
             outlineSource: "extracted",
             createdAt: null,
             lapCount: lapCounts.get(track.id) ?? 0,

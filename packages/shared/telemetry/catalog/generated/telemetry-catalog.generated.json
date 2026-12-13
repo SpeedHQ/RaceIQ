@@ -11,7 +11,7 @@
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
-      "packages/game-ac-evo/src/parser.ts": "08495c2c9c21ec888d9da1e141e36e147acca5cef9c229bacbd189d2226b2800",
+      "packages/game-ac-evo/src/parser.ts": "cb5088540144031a2fe0e695966c4c4b0bde094557d1c060c03438386b03ebb8",
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "8cdeebf4ef7a0e5050ea0e5318fddcf0930e7c243fb383d45a1712b13a86edc4",
       "packages/game-f1-2025/src/f1-state.ts": "7b417dde279301aa7d735342a8232ff8b36b5153f0a176dad9355646f53e5b7d",
@@ -22,7 +22,7 @@
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "cf2661ad3f0f666f755df42f3873ec60f76ff6e2fb9b9e2363a285f56a9aaa4e"
+    "contentHash": "bebe18c56ac2d79c9c72344a7bf32dd3a8897700978275c64b66d9e16b3921ce"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -26627,15 +26627,11 @@
           "kind": "derived",
           "nativeUnit": "m",
           "sources": [
-            "AC-Evo.Static.track",
-            "AC-Evo.Static.track.size",
-            "AC-Evo.Static.track_configuration",
-            "AC-Evo.Static.track_configuration.size",
             "AC-Evo.Graphics.car_coordinates_base"
           ],
           "freshness": "continuous",
-          "normalization": "carX => worldXSign * graphicsBuf.readFloatLE(coordBase + playerSlot * 12)",
-          "description": "ac-evo maps 5 native source channels into this value.",
+          "normalization": "carX => graphicsBuf.readFloatLE(coordBase + playerSlot * 12)",
+          "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
@@ -26647,14 +26643,10 @@
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
-              "AC-Evo.Static.track",
-              "AC-Evo.Static.track.size",
-              "AC-Evo.Static.track_configuration",
-              "AC-Evo.Static.track_configuration.size",
               "AC-Evo.Graphics.car_coordinates_base"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "fb5113288800dc9eb13bc3c2a9005e03abe025f07c6cccf101a2e33b63d13296"
+            "codeHash": "4c5e5b00e013f8fb9c3a026df3e5646a87be49f174f62e17b318e3b266ccce7a"
           }
         },
         "iracing": {
@@ -28387,15 +28379,11 @@
           "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
-            "AC-Evo.Static.track",
-            "AC-Evo.Static.track.size",
-            "AC-Evo.Static.track_configuration",
-            "AC-Evo.Static.track_configuration.size",
             "AC-Evo.Physics.heading"
           ],
           "freshness": "continuous",
-          "normalization": "-worldXSign * heading",
-          "description": "ac-evo maps 5 native source channels into this value.",
+          "normalization": "-heading",
+          "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
@@ -28407,14 +28395,10 @@
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
-              "AC-Evo.Static.track",
-              "AC-Evo.Static.track.size",
-              "AC-Evo.Static.track_configuration",
-              "AC-Evo.Static.track_configuration.size",
               "AC-Evo.Physics.heading"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "7af32f1ef094e1b5d7d0dbc9a2073d7462fcf3cc104d39abdf738f4654549243"
+            "codeHash": "48a9efbdb5d4d1be8dc700f7282eb0dead751d75b8ad7c697ea5ec8feb390527"
           }
         },
         "iracing": {
