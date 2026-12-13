@@ -18,12 +18,12 @@ export const ALL_DETECTOR_IDS = [
 
 /** The ordered startup data-job queue. Each entry starts only after the previous one finished. */
 export const STARTUP_QUEUE = [
-  { id: "replay-stale", runsOn: "worker" },
+  { id: "replay-stale" },
 ] as const;
 
 export type StartupQueueJobId = (typeof STARTUP_QUEUE)[number]["id"];
 
-export interface StartupJobDependencies {
+interface StartupJobDependencies {
   startCommunityTunesSync?: () => void;
   recoverSessionCaptureSplitJobs?: typeof recoverSessionCaptureSplitJobs;
   initializeStartupSplitMigration?: typeof initializeStartupSplitMigration;

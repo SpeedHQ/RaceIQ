@@ -20,7 +20,6 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { computeRecap } from "@raceiq/backend-core/lap-analysis/recap";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { backfillRaceResults } from "@raceiq/backend-core/race-results/reconcile";
 import { getRaceResultAggregate, getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { recoverDeletedSessions } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -116,7 +115,6 @@ export const createSessionRoutes = (
     if (!result) return c.json({ error: "Session result unavailable", outcomeStatus: "unavailable" as const }, 404);
     return c.json(result);
   })
-  .post("/api/race-results/backfill", zValidator("json", z.object({ gameId: GameIdSchema, limit: z.number().int().min(1).max(100).default(25), afterSessionId: z.number().int().optional() })), async (c) => c.json(await backfillRaceResults(c.req.valid("json"))))
   .get("/api/race-results/summary", zValidator("query", z.object({
     gameId: GameIdSchema,
     carId: z.string().min(1).optional(),

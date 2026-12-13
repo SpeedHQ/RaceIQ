@@ -6,13 +6,10 @@ import { laps } from "@raceiq/db/schema";
 import { getSessionResult, replacePitEvents, upsertSessionResult, type SessionResultInput } from "@raceiq/db/session-result-queries";
 import { getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { initServerGameAdapters } from "../../src/games/init";
-import { backfillRaceResults } from "@raceiq/backend-core/race-results/reconcile";
+import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
-import { createSessionRoutes } from "@raceiq/sessions-page/server";
-import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 import { evidence, provenance } from "./fixtures";
 import * as elapsedDuration from "@raceiq/backend-core/session-capture/elapsed-duration";
-const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
 
 describe("persisted race result metadata", () => {
@@ -112,21 +109,13 @@ describe("persisted race result metadata", () => {
     ]);
   });
 
-  test("backfills historical sessions across registered game adapters", async () => {
+  test("reconciles results across registered game adapters", async () => {
     initServerGameAdapters();
     const f1SessionId = await insertSession("1", "1", "f1-2025", "race");
     const accSessionId = await insertSession("1", "1", "acc", "race");
 
-    await backfillRaceResults({
-      gameId: "f1-2025",
-      limit: 1,
-      afterSessionId: f1SessionId - 1,
-    });
-    await backfillRaceResults({
-      gameId: "acc",
-      limit: 1,
-      afterSessionId: accSessionId - 1,
-    });
+    await reconcileSessionResult(f1SessionId, "f1-2025");
+    await reconcileSessionResult(accSessionId, "acc");
 
     expect(
       (await getSessionResult(f1SessionId, "f1-2025"))?.processorVersion,

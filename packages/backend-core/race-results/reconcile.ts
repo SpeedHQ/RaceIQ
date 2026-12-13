@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getLapById } from "../db/lap-read-queries";
 import { getLapsForSession } from "../db/lap-reprocessing-queries";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { readDb as db } from "@raceiq/db";
 import { sessions } from "@raceiq/db/schema";
 import { updateSession } from "../db/session-queries";
@@ -49,16 +49,6 @@ export interface ReconcileSessionReport {
   status: "enriched" | "unchanged" | "skipped" | "ambiguous" | "error";
   eventCount: number;
   reasons: string[];
-}
-
-export interface BackfillReport {
-  processed: number;
-  enriched: number;
-  unchanged: number;
-  skipped: number;
-  ambiguous: number;
-  errors: number;
-  results: ReconcileSessionReport[];
 }
 
 export async function reconcileSessionResult(sessionId: number, gameId: GameId): Promise<ReconcileSessionReport> {
@@ -201,34 +191,4 @@ export function reconcileSessionResultAfterLap(sessionId: number, gameId: GameId
   return pending;
 }
 
-export async function backfillRaceResults(options: {
-  gameId: GameId;
-  limit: number;
-  afterSessionId?: number;
-}): Promise<BackfillReport> {
-  const limit = Math.max(1, Math.min(100, Math.trunc(options.limit)));
-  // Select metadata only: listing sessions also scans recordings for duration.
-  const candidates = await db
-    .select({ id: sessions.id })
-    .from(sessions)
-    .where(and(
-      eq(sessions.gameId, options.gameId),
-      options.afterSessionId == null ? undefined : gt(sessions.id, options.afterSessionId),
-    ))
-    .orderBy(sessions.id)
-    .all();
-  const selectedSessions = candidates
-    .slice(0, limit);
-  const results: ReconcileSessionReport[] = [];
-  for (const session of selectedSessions) {
-    try {
-      results.push(await reconcileSessionResult(session.id, options.gameId));
-    } catch (error) {
-      results.push({ sessionId: session.id, status: "error", eventCount: 0, reasons: [error instanceof Error ? error.message : "unknown-error"] });
-    }
-  }
-  const counts: Record<ReconcileSessionReport["status"], number> = { enriched: 0, unchanged: 0, skipped: 0, ambiguous: 0, error: 0 };
-  for (const result of results) counts[result.status]++;
-  return { processed: results.length, enriched: counts.enriched, unchanged: counts.unchanged, skipped: counts.skipped, ambiguous: counts.ambiguous, errors: counts.error, results };
-}
 

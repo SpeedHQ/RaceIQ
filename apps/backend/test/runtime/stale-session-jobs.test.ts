@@ -153,7 +153,7 @@ describe("startup stale-session notifications", () => {
     expect(staleSessionsSpy).toHaveBeenCalledWith(null);
   });
   test("startup queue is the single replay-stale worker entry", () => {
-    expect(STARTUP_QUEUE).toEqual([{ id: "replay-stale", runsOn: "worker" }]);
+    expect(STARTUP_QUEUE).toEqual([{ id: "replay-stale" }]);
   });
   test("a manual request during startup waits for the hold instead of running alongside the queue", async () => {
     staleSessionsSpy = spyOn(wsManager, "setStaleSessionsNotification").mockImplementation(() => {});
