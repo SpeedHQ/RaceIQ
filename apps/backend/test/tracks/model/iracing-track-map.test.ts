@@ -9,6 +9,7 @@ import {
   parseIRacingTurnLabels,
 } from "@raceiq/game-iracing/track-map-svg";
 import { getAllIRacingTracks, getIRacingSharedTrackName, getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
+import { iRacingTrackMapPath, parseIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -228,13 +229,12 @@ describe("iRacing official SVG track maps", () => {
   test("bundles offline maps matched to each exact layout URL", () => {
     const tracks = getAllIRacingTracks();
     for (const track of tracks) {
-      const path = resolve(gameCatalogDir("iracing"), "track-maps", `${track.ordinal}.json`);
-      const cached = JSON.parse(readFileSync(path, "utf8"));
-      expect(cached.version).toBe(IRACING_MAP_CACHE_VERSION);
-      expect(cached.mapUrl).toBe(track.mapUrl);
-      expect(cached.points.length).toBeGreaterThanOrEqual(20);
-      expect(Array.isArray(cached.labels)).toBe(true);
-      expect(Array.isArray(cached.pitLines)).toBe(true);
+      const path = iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), track.ordinal);
+      const cached = parseIRacingTrackMap(readFileSync(path, "utf8"));
+      expect(cached?.version).toBe(IRACING_MAP_CACHE_VERSION);
+      expect(cached?.mapUrl).toBe(track.mapUrl);
+      expect(cached?.points.length).toBeGreaterThanOrEqual(20);
+      expect(Array.isArray(cached?.pitLines)).toBe(true);
     }
   });
 

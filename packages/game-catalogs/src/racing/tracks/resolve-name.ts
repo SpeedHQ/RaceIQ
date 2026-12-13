@@ -59,11 +59,6 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
   return undefined;
 }
 
-export function computedAverageFileName(gameId: string, ordinal: number): string {
-  const name = getBundledTrackName(gameId, ordinal);
-  return name ? `${name}-computed-average` : `${ordinal}-computed-average`;
-}
-
 export function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
 }

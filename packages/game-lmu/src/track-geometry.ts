@@ -1,5 +1,4 @@
 import type { TrackGeometryProvider } from "@raceiq/game-sdk/games/types";
-import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { getLMUTrackBoundaries, getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 
@@ -15,7 +14,7 @@ export const lmuTrackGeometry: TrackGeometryProvider = {
       raceLine: boundaries.raceLine,
     };
   },
-  outline: (trackId) => getRecordedOutlineById(trackId, "lmu"),
+  outline: (trackId) => getLMUTrackOutline(trackId),
   raceLine: (trackId) => getLMUTrackBoundaries(trackId)?.raceLine ?? null,
   referenceOutline: (trackId) => getLMUTrackOutline(trackId),
   sectorBoundaries: (trackId) => {

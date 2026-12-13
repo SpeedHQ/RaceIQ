@@ -34,7 +34,7 @@ Starts in parallel with backend B4 using contract-conforming fixtures. Telemetry
 |iRacing lap-fraction maps (`iracing-map`)|No X/Z flip involved; path unchanged|C3, E6|
 |Telemetry overlay on canonical map|Telemetry already canonical (D4); drawn as-is|C3, C8, E6|
 |Replay scenery|Mirrored only by `sceneFlipX` (D5): F1 false, FM true|C6, E7|
-|Old-frame recorded outline served before backfill|Not possible: backfill runs at startup before routes serve|C9, E8|
+|Old-frame recorded outline in DATA_DIR|Never served: outlines come from bundled assets only|C9, E8|
 
 ## Verification
 

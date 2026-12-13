@@ -1,12 +1,6 @@
 import { z } from "zod";
 import { autoTrackSegments } from "@raceiq/shared/racing/tracks/curation/generate";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { getLapSummariesByTrack, getLapById } from "@raceiq/backend-core/db/lap-read-queries";
-import { getTrackOutline as getDbTrackOutline } from "@raceiq/backend-core/db/track-queries";
-import {
-  getRecordedOutlineById,
-  recordLapTraceById,
-} from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { tryGetGame } from "@raceiq/shared/games/registry";
@@ -16,7 +10,6 @@ import { getIRacingTrackCalibration } from "./iracing-calibration";
 import type { IRacingTrackCalibration } from "@raceiq/shared/racing/tracks/geometry/iracing-reference";
 import { alignIRacingAutoSegmentsToTurnLabels, type IRacingPitLine, type IRacingMapLabel, type IRacingSvgTrackMap } from "@raceiq/game-iracing/track-map-svg";
 import { getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
-import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { TrackOutlineDetails } from "@raceiq/game-sdk/games/types";
 import { getTrackGeometry } from "./track-geometry";
 
@@ -83,7 +76,7 @@ interface ResolvedTrackOutline {
   points: { x: number; z: number }[];
   labels: IRacingMapLabel[];
   recorded: boolean;
-  source: "shared" | "official-svg" | "generated" | "bundled" | "recorded" | "free-roam-route" | "none";
+  source: "shared" | "official-svg" | "bundled" | "free-roam-route" | "none";
   pitLines: IRacingPitLine[];
   closed: boolean;
   projection?: TrackProjectionGeometry | null;
@@ -124,7 +117,7 @@ function outlineFromDetails(details: TrackOutlineDetails): ResolvedTrackOutline 
     points: details.points,
     labels: [],
     pitLines: [],
-    recorded: details.recorded,
+    recorded: false,
     source: details.source,
     closed: details.closed,
   };
@@ -132,7 +125,7 @@ function outlineFromDetails(details: TrackOutlineDetails): ResolvedTrackOutline 
 
 /**
  * Resolve one renderable outline in quality order: the game's published map, its own outline
- * resolution, the provider outline, the stored outline, then a trace regenerated from laps.
+ * resolution, then the provider outline.
  */
 export async function resolveTrackOutline(
   trackId: string,
@@ -165,50 +158,6 @@ export async function resolveTrackOutline(
       source: "bundled",
       closed: true,
     };
-  }
-
-  const dbOutline = await getDbTrackOutline(trackId, gameId as GameId);
-  if (dbOutline) {
-    return {
-      points: dbOutline,
-      labels: [],
-      pitLines: [],
-      recorded: true,
-      source: "recorded",
-      closed: true,
-    };
-  }
-
-  if (geometry?.backfillsOutlineFromLaps) {
-    const laps = await getLapSummariesByTrack(trackId, gameId as GameId);
-    for (const lap of laps) {
-      if (!lap.isValid) continue;
-      const saved = await getLapById(lap.lapId);
-      if (!saved?.telemetry || saved.telemetry.length < 50) continue;
-      const path = lapPath(saved.telemetry);
-      const trace = path.x.map((x, index) => ({
-        x,
-        z: path.z[index],
-      }));
-      recordLapTraceById(
-        trackId,
-        trace,
-        trace[0] ?? null,
-        saved.telemetry[0]?.Yaw ?? null,
-        gameId,
-      );
-      const generated = getRecordedOutlineById(trackId, gameId);
-      if (generated) {
-        return {
-          points: generated,
-          labels: [],
-          pitLines: [],
-          recorded: true,
-          source: "generated",
-          closed: true,
-        };
-      }
-    }
   }
 
   return null;

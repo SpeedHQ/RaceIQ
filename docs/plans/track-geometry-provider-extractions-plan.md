@@ -20,7 +20,7 @@ Out: RaceIQ loaders/providers ([backend plan](track-geometry-provider-backend-pl
 |LMU|`src/games/lmu/export-raceiq.ts`, `extract-assets.ts`|`source-frame.ts`, `verify-world-geometry.ts`|`packages/game-lmu/assets/tracks/`|
 |AMS2|`src/games/ams2/export-raceiq.ts`, `extract-track.ts`|—|`packages/game-ams2/assets/tracks/`|
 
-iRacing has no exporter here; its official outline and recorded outlines are handled in RaceIQ (backend plan B2).
+iRacing has no exporter here; its official outline is handled in RaceIQ (backend plan B2).
 
 ## Tasks
 
@@ -42,7 +42,7 @@ iRacing has no exporter here; its official outline and recorded outlines are han
 |`data-heights`|Y unaffected by X mirror|C2|
 |FM Suzuka stub member|Unchanged; still reported as stub|C4|
 |F1 25 source JSON inherited RaceIQ's old `-posX`|`export:f1-2025` negates X back to raw F1 world (canonical); F1 `nativeMirrorX` describes the source JSON, not the game|C2, C8|
-|FM 2023 raw world mirrored (game quirk)|`export:fm-2023` negates X; matches FM parser fix (backend B10)|C2, C8|
+|FM 2023 raw world mirrored, axis varies per track (game quirk)|`export:fm-2023` mirrors via `toCanonicalFm(points, ordinal)` (`FM_X_MIRROR_ORDINALS`); matches FM parser `fmMirrorsX` (backend B10)|C2, C8|
 |Scene transforms (`scene-transform.ts`)|Scenery stays native; do not apply X1|C6|
 
 ## Verification

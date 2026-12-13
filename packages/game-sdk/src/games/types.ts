@@ -114,8 +114,7 @@ export interface TrackRouteSegments {
 export interface TrackOutlineDetails {
   points: Point[];
   closed: boolean;
-  source: "recorded" | "generated" | "free-roam-route" | "none";
-  recorded: boolean;
+  source: "free-roam-route" | "none";
 }
 
 export interface TrackOutlineMap {
@@ -157,6 +156,4 @@ export interface TrackGeometryProvider {
   outlineDetails?(trackId: string, options?: { routeId?: string }): TrackOutlineDetails | null | undefined;
   /** Published map asset (labels, pit lines, ribbon edges) resolved asynchronously. */
   map?(trackId: string): Promise<TrackOutlineMap | null>;
-  /** True when a missing outline can be regenerated from stored lap telemetry. */
-  readonly backfillsOutlineFromLaps?: boolean;
 }

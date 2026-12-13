@@ -15,14 +15,14 @@
       "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
       "packages/game-ams2/src/normalizer.ts": "692b12aac8b9bb69cceb51ec8f4b7114c7182da2d60c1c99cce86776369ad188",
       "packages/game-f1-2025/src/f1-state.ts": "7b417dde279301aa7d735342a8232ff8b36b5153f0a176dad9355646f53e5b7d",
-      "packages/game-fm-2023/src/parser.ts": "82684db186d2db3d18d4a24e4d4b02ed0d458c04b7b1468939442f736dae0724",
+      "packages/game-fm-2023/src/parser.ts": "c47db468d33a4530d4b6d939481a1336c91797a88dd2f425d6c793a500fec62e",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "2ab717ab9dba978a5886ba5c2f68fc12966a0e75065132cdf95ee22518aac54e",
       "packages/game-lmu/src/normalizer.ts": "a5276d51628f137692be579b7b6964f6b737bc14a23a35f547724e7d4e793999",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
       "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
     },
-    "contentHash": "42da41c4da9c7362722ad02b5befe2fc4842a0056db3102a72a2bfbbf4780527"
+    "contentHash": "7325cecf8f58a40a73cacc6df98b4de55d7009c149342c8f124d3f23f7f423f3"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -26558,13 +26558,13 @@
       ],
       "games": {
         "fm-2023": {
-          "kind": "derived",
+          "kind": "normalized",
           "nativeUnit": "m",
           "sources": [
             "ForzaDataOut.PositionX"
           ],
           "freshness": "continuous",
-          "normalization": "-buf.readFloatLE(232)",
+          "normalization": "mirrorX ? -buf.readFloatLE(232) : buf.readFloatLE(232)",
           "description": "fm-2023 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -26572,15 +26572,15 @@
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "fm-2023:motion.position-x:derived",
+            "kind": "conversion",
+            "id": "fm-2023:motion.position-x:normalized",
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
               "ForzaDataOut.PositionX"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "eeac37fa8ea59737bb87bba8d8737e3931f242a49b443c7241ba6d1ed4a73b74"
+            "codeHash": "e01d0f0785f2ce97451bd6f1db53afc51ae4890103f994dccfde37a363201ee3"
           }
         },
         "f1-2025": {
@@ -26862,18 +26862,30 @@
       ],
       "games": {
         "fm-2023": {
-          "kind": "direct",
+          "kind": "normalized",
           "nativeUnit": "m",
           "sources": [
             "ForzaDataOut.PositionZ"
           ],
           "freshness": "continuous",
+          "normalization": "mirrorX ? buf.readFloatLE(240) : -buf.readFloatLE(240)",
           "description": "fm-2023 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-fm-2023/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "fm-2023:motion.position-z:normalized",
+            "version": "0.26.2",
+            "deterministic": true,
+            "declaredInputs": [
+              "ForzaDataOut.PositionZ"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "491831fc34829bf3d313de09931b8ad80e701b7f9596e4d0e230efe0e3aee9ab"
+          }
         },
         "f1-2025": {
           "kind": "direct",
@@ -28321,13 +28333,13 @@
       ],
       "games": {
         "fm-2023": {
-          "kind": "derived",
+          "kind": "normalized",
           "nativeUnit": "rad",
           "sources": [
             "ForzaDataOut.Yaw"
           ],
           "freshness": "continuous",
-          "normalization": "-buf.readFloatLE(56)",
+          "normalization": "mirrorX ? -yaw : Math.atan2(Math.sin(yaw), -Math.cos(yaw))",
           "description": "fm-2023 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -28335,15 +28347,15 @@
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "fm-2023:motion.yaw:derived",
+            "kind": "conversion",
+            "id": "fm-2023:motion.yaw:normalized",
             "version": "0.26.2",
             "deterministic": true,
             "declaredInputs": [
               "ForzaDataOut.Yaw"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "58f3de1bf0daf083f8418d79437a3fe401d15bfdedf227d8feede09c9bf578a0"
+            "codeHash": "7c6574c32576801d105a6ec599c45b0037cd0e2f3da56e3d3c7c447eb321e1d6"
           }
         },
         "f1-2025": {

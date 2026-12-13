@@ -2,157 +2,15 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { zValidator } from "@hono/zod-validator";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
-import { getLaps, getLapMetaById, getLapById, getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
-import {
-  deleteRecordedOutlineById,
-  getStartYaw,
-  recordLapTraceById,
-} from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import {
-  filterLapOutliers,
-  normalizeToFixedPoints,
-  averageOutlines,
-  smoothOutline,
-} from "@raceiq/game-sdk/lap-detection/detector";
+import { getLaps, getLapById, getLapSummariesByTrack } from "@raceiq/backend-core/db/lap-read-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { getTrackGeometry } from "./track-geometry";
 import {
   recordingProcessingHttpError,
-  requireGameId,
   resolveTrackOutline,
 } from "./support";
-
-export const trackRecomputeOutlineRoutes = new Hono()
-
-  // POST /api/tracks/:trackId/recompute-outline — rebuild outline from stored laps
-  .post("/api/tracks/:trackId/recompute-outline",
-    zValidator("param", TrackIdParamSchema),
-    async (c) => {
-      const { trackId } = c.req.valid("param");
-
-      // Check for ?lapId= query param to use a single lap directly
-      const lapIdParam = new URL(c.req.url).searchParams.get("lapId");
-
-      if (lapIdParam) {
-        // Single lap mode — use its telemetry directly as the outline
-        const lapId = parseInt(lapIdParam, 10);
-        const lapMeta = await getLapMetaById(lapId);
-        if (!lapMeta) {
-          return c.json({ error: `Lap ${lapId} not found` }, 404);
-        }
-        const processingFailure = recordingProcessingHttpError([lapMeta.processing]);
-        if (processingFailure) {
-          requireGameId(c);
-          return c.json(processingFailure.body, processingFailure.status);
-        }
-
-        const lapData = await getLapById(lapId, lapMeta.processing);
-        if (!lapData?.telemetry) {
-          return c.json({ error: `Lap ${lapId} not found` }, 404);
-        }
-
-        const raw: { x: number; z: number }[] = [];
-        for (const p of lapData.telemetry) {
-          if (p.PositionX === 0 && p.PositionZ === 0) continue;
-          raw.push({ x: p.PositionX, z: p.PositionZ });
-        }
-        if (raw.length < 50) {
-          return c.json({ error: "Not enough telemetry data" }, 400);
-        }
-
-        // Light smoothing to clean up noise while preserving shape
-        const outline = smoothOutline(raw, 5);
-        const recomputeGameId = requireGameId(c);
-
-        recordLapTraceById(trackId, outline, null, null, recomputeGameId);
-        return c.json({
-          success: true,
-          lapsUsed: 1,
-          lapId,
-          points: outline.length,
-          message: `Saved outline from lap ${lapId} (${outline.length} points)`,
-        });
-      }
-
-      // Multi-lap mode — average best laps
-      const outlineGameId = c.req.query("gameId") as GameId | undefined;
-      const allLaps = (await getLaps(outlineGameId)).filter(
-        (l) => l.trackId === trackId && l.lapTime > 0
-      );
-      if (allLaps.length === 0) {
-        return c.json({ error: "No laps found for this track" }, 404);
-      }
-
-      const sortedLaps = [...allLaps].sort((a, b) => a.lapTime - b.lapTime);
-      const bestLaps = sortedLaps.slice(0, 10);
-      const processingFailure = recordingProcessingHttpError(bestLaps.map((lap) => lap.processing));
-      if (processingFailure) {
-        requireGameId(c);
-        return c.json(processingFailure.body, processingFailure.status);
-      }
-
-      const rawLaps: { x: number; z: number; speed: number }[][] = [];
-      const startPositions: { x: number; z: number }[] = [];
-
-      for (const lapMeta of bestLaps) {
-        const lapData = await getLapById(lapMeta.id, lapMeta.processing);
-        if (!lapData?.telemetry || lapData.telemetry.length < 50) continue;
-
-        let raw: { x: number; z: number; speed: number }[] = [];
-        for (const p of lapData.telemetry) {
-          if (p.PositionX === 0 && p.PositionZ === 0) continue;
-          raw.push({ x: p.PositionX, z: p.PositionZ, speed: (p.Speed ?? 0) * 2.23694 });
-        }
-        raw = filterLapOutliers(raw);
-        if (raw.length < 50) continue;
-
-        rawLaps.push(raw);
-        const last = raw[raw.length - 1];
-        startPositions.push({ x: last.x, z: last.z });
-      }
-
-      // Normalize all laps to the same point count (max raw count) for averaging
-      const maxPoints = Math.max(...rawLaps.map(l => l.length));
-      const normalized = rawLaps.map(l =>
-        l.length === maxPoints ? l : normalizeToFixedPoints(l, maxPoints)
-      );
-
-      if (normalized.length === 0) {
-        return c.json({ error: "No usable telemetry data" }, 400);
-      }
-
-      const averaged = averageOutlines(normalized);
-      let outline = smoothOutline(smoothOutline(averaged, 9), 7);
-
-      if (startPositions.length > 0) {
-        let sx = 0, sz = 0;
-        for (const p of startPositions) { sx += p.x; sz += p.z; }
-        const avgStart = { x: sx / startPositions.length, z: sz / startPositions.length };
-
-        let bestIdx = 0, bestDist = Infinity;
-        for (let i = 0; i < outline.length; i++) {
-          const dx = outline[i].x - avgStart.x;
-          const dz = outline[i].z - avgStart.z;
-          const d = dx * dx + dz * dz;
-          if (d < bestDist) { bestDist = d; bestIdx = i; }
-        }
-        if (bestIdx > 0) {
-          outline = [...outline.slice(bestIdx), ...outline.slice(0, bestIdx)];
-        }
-      }
-      const recomputeGameId = requireGameId(c);
-
-      recordLapTraceById(trackId, outline, null, null, recomputeGameId);
-      return c.json({
-        success: true,
-        lapsUsed: normalized.length,
-        points: outline.length,
-        message: `Recomputed outline from ${normalized.length} laps (${outline.length} points)`,
-      });
-    }
-  );
 
 export const trackLapSectorRoutes = new Hono()
 
@@ -219,27 +77,13 @@ export const trackOutlineRoutes = new Hono()
       }
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId, routeId) : null;
       if (resolved) {
-        const startYaw = geometry?.map || routeId ? null : getStartYaw(trackId, gameId!);
         const altitude = geometry?.altitude?.(trackId) ?? null;
         return c.json({
           ...resolved,
-          startYaw,
           ...(altitude && { altitude }),
         });
       }
 
       return unavailable();
-    }
-  )
-
-  // DELETE /api/track-outline/:trackId — delete recorded outline for a track
-  .delete("/api/track-outline/:trackId",
-    zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema),
-    (c) => {
-      const { trackId } = c.req.valid("param");
-
-      const deleted = deleteRecordedOutlineById(trackId, requireGameId(c));
-      return c.json({ success: true, hadRecorded: deleted });
     }
   );

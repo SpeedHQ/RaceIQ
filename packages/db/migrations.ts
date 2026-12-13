@@ -2289,15 +2289,10 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 91,
-    name: "track frame backfill markers",
+    name: "drop recorded outline tables",
     sql: [
-      `CREATE TABLE IF NOT EXISTS frame_backfills (
-        store TEXT NOT NULL,
-        game_id TEXT NOT NULL,
-        state TEXT NOT NULL,
-        completed_at INTEGER NOT NULL,
-        PRIMARY KEY (store, game_id)
-      )`,
+      `DROP TABLE IF EXISTS frame_backfills`,
+      `DROP TABLE IF EXISTS track_outlines`,
     ],
   },
 ];

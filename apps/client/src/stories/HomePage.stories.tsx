@@ -233,7 +233,7 @@ function createQueryClient() {
   queryClient.setQueryData(["dashboard-cars", GAME_ID], [{ id: recap.carId }]);
   queryClient.setQueryData(["car-name", recap.carId, GAME_ID], recap.carName);
   queryClient.setQueryData(["track-name", TRACK_ID, GAME_ID], "Hakone Club");
-  queryClient.setQueryData(["track-outline", TRACK_ID, GAME_ID], { points: HAKONE_CLUB_OUTLINE, source: "storybook", startYaw: null });
+  queryClient.setQueryData(["track-outline", TRACK_ID, GAME_ID], { points: HAKONE_CLUB_OUTLINE, source: "storybook" });
   const sectorBoundaries = { s1End: 1 / 3, s2End: 2 / 3, trackLength: HAKONE_CLUB_TRACK_LENGTH };
   queryClient.setQueryData(["track-sector-boundaries", TRACK_ID, GAME_ID], sectorBoundaries);
   queryClient.setQueryData(["track-sector-boundaries", 42, GAME_ID], sectorBoundaries);

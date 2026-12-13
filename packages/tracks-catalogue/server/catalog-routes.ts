@@ -6,7 +6,6 @@ import { resolve } from "node:path";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { getLapCountsByTrack } from "@raceiq/backend-core/db/track-queries";
 import { countTimeAttackRuns } from "@raceiq/db/time-attack-queries";
-import { hasRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -14,6 +13,7 @@ import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalog
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { AC_EVO_FREE_ROAM_MAPS, getAcEvoTracks, getAcEvoTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getLMUTrack, getLMUTrackByAssetName, lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
+import { getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
@@ -228,10 +228,10 @@ export const trackCatalogRoutes = new Hono()
           lengthKm: 0,
           category: "discovered",
           commonTrackName: null,
-          hasOutline: hasRecordedOutlineById(track.trackId, "lmu"),
-          hasMap: hasRecordedOutlineById(track.trackId, "lmu"),
+          hasOutline: getLMUTrackOutline(track.trackId) != null,
+          hasMap: getLMUTrackOutline(track.trackId) != null,
           mapUrl: null,
-          outlineSource: "generated",
+          outlineSource: getLMUTrackOutline(track.trackId) ? "extracted" : null,
           createdAt: track.createdAt,
           lapCount: lapCounts.get(track.trackId) ?? 0,
         }));
@@ -250,13 +250,12 @@ export const trackCatalogRoutes = new Hono()
         }
         const tracks = [...identities.values()].map(track => {
           const catalogTrack = getAMS2CatalogTrack(track.trackId);
-          const recorded = hasRecordedOutlineById(track.trackId, "ams2");
           const extracted = getTrackGeometry("ams2")?.boundaries(track.trackId) != null;
-          const hasOutline = recorded || extracted;
+          const hasOutline = extracted;
           return {id: track.trackId, name: getAMS2DisplayTrackName(track.trackId), location: "", country: "", variant: catalogTrack?.variant ?? "",
             lengthKm: (getAMS2TrackLength(track.trackId) ?? catalogTrack?.lengthM ?? getTrackLengthMeters("ams2", track.trackId) ?? 0) / 1000,
             category: "", hasOutline, hasMap: hasOutline, mapUrl: null,
-            outlineSource: extracted ? "extracted" : recorded ? "generated" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
+            outlineSource: extracted ? "extracted" : null, commonTrackName: getAMS2SharedTrackName(track.trackId) ?? null,
             createdAt: track.createdAt, lapCount: counts.get(track.trackId) ?? 0};
         });
         return c.json(tracks.sort((a, b) => a.name.localeCompare(b.name)));
@@ -268,13 +267,8 @@ export const trackCatalogRoutes = new Hono()
           catalogTracks.map((track) => String(track.ordinal)),
         );
         const catalogEntries = catalogTracks.map((info) => {
-          const hasGenerated = hasRecordedOutlineById(
-            String(info.ordinal),
-            "iracing",
-          );
           const hasOfficialSvg = !!info.mapUrl;
-          const hasOutline =
-            hasOfficialSvg || hasGenerated;
+          const hasOutline = hasOfficialSvg;
           return {
             id: String(info.ordinal),
             name: info.name,
@@ -300,11 +294,7 @@ export const trackCatalogRoutes = new Hono()
             mapUrl: info.mapUrl
               ? `/api/iracing-assets/tracks/${info.ordinal}`
               : null,
-            outlineSource: hasOfficialSvg
-              ? "official-svg"
-              : hasGenerated
-                ? "generated"
-                : null,
+            outlineSource: hasOfficialSvg ? "official-svg" : null,
             commonTrackName: info.commonTrackName || null,
             createdAt: null,
             lapCount: lapCounts.get(String(info.ordinal)) ?? 0,

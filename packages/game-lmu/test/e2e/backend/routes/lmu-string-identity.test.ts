@@ -18,7 +18,6 @@ import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
-import { deleteRecordedOutlineById, recordLapTraceById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 
 registerGame(lmuAdapter);
 registerServerGame(lmuServerAdapter);
@@ -270,7 +269,7 @@ describe("LMU string identity routes", () => {
     expect(afterRoute.totalDistanceMeters - beforeRoute.totalDistanceMeters).toBe(19_420);
   });
 
-  test("sector boundaries match generated track metadata and fall back only when unavailable", async () => {
+  test("sector boundaries match generated track metadata", async () => {
     for (const track of tracksJson.tracks) {
       const response = await trackRoutes.request(`/api/track-sector-boundaries/${encodeURIComponent(track.id)}?gameId=lmu`);
       expect(response.status).toBe(200);
@@ -280,30 +279,13 @@ describe("LMU string identity routes", () => {
         trackLength: track.lengthKm * 1_000,
       });
     }
-    const unknownId = "unknown-native-track";
-    const circle = Array.from({ length: 200 }, (_, index) => {
-      const angle = (index / 200) * 2 * Math.PI;
-      return { x: 100 * Math.cos(angle), z: 100 * Math.sin(angle) };
-    });
-    recordLapTraceById(unknownId, circle, null, null, "lmu");
-    try {
-      const unknown = await trackRoutes.request(`/api/track-sector-boundaries/${unknownId}?gameId=lmu`);
-      expect(unknown.status).toBe(200);
-      const body = await unknown.json() as { s1End: number; s2End: number; trackLength: number };
-      expect(body.trackLength).toBeCloseTo(2 * Math.PI * 100, -1);
-      expect(body.s1End).toBeLessThan(body.s2End);
-    } finally {
-      deleteRecordedOutlineById(unknownId, "lmu");
-    }
   });
 });
 
 describe("processing-gated track reads", () => {
   test("queued laps block every telemetry-backed track route", async () => {
-    const { lapId } = await createProcessingLap("queued");
+    await createProcessingLap("queued");
     const requests = [
-      await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" }),
-      await trackRoutes.request("/api/tracks/20/recompute-outline?gameId=acc", { method: "POST" }),
       await trackRoutes.request("/api/tracks/20/lap-sectors?gameId=acc"),
     ];
     for (const response of requests) {
@@ -313,8 +295,8 @@ describe("processing-gated track reads", () => {
   });
 
   test("failed selected laps return safe processing errors", async () => {
-    const { lapId } = await createProcessingLap("failed");
-    const response = await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" });
+    await createProcessingLap("failed");
+    const response = await trackRoutes.request("/api/tracks/20/lap-sectors?gameId=acc");
     expect(response.status).toBe(422);
     const body = await response.json() as { code: string; error: string };
     expect(body.code).toBe("RECORDING_PROCESSING_FAILED");

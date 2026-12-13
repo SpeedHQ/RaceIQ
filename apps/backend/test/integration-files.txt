@@ -96,8 +96,8 @@ apps/backend/test/telemetry/line-spread-cache.test.ts
 apps/backend/test/telemetry/pipeline-live-issues.test.ts
 apps/backend/test/tracks/discovered-cars.test.ts
 apps/backend/test/tracks/discovered-tracks.test.ts
-apps/backend/test/tracks/frame-backfill.test.ts
 apps/backend/test/tracks/geometry-handedness.test.ts
+apps/backend/test/tracks/geometry-rotation.test.ts
 apps/backend/test/tracks/guides/track-guides-coverage.test.ts
 apps/backend/test/tracks/lap-route-game-id.test.ts
 apps/backend/test/tracks/model/ac-evo-free-roam-catalog.test.ts

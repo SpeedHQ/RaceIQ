@@ -1,5 +1,4 @@
 import { recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
-import { runFrameBackfill } from "@raceiq/backend-core/tracks/frame-backfill";
 import { startCommunityTunesSync } from "@raceiq/backend-core/tunes/community-sync";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
@@ -25,7 +24,6 @@ export const STARTUP_QUEUE = [
 export type StartupQueueJobId = (typeof STARTUP_QUEUE)[number]["id"];
 
 interface StartupJobDependencies {
-  runFrameBackfill?: typeof runFrameBackfill;
   startCommunityTunesSync?: () => void;
   recoverSessionCaptureSplitJobs?: typeof recoverSessionCaptureSplitJobs;
   initializeStartupSplitMigration?: typeof initializeStartupSplitMigration;
@@ -33,7 +31,6 @@ interface StartupJobDependencies {
 }
 
 export async function startSyncAndSplitJobs(dependencies: StartupJobDependencies = {}): Promise<void> {
-  await (dependencies.runFrameBackfill ?? runFrameBackfill)();
   (dependencies.startCommunityTunesSync ?? startCommunityTunesSync)();
   try {
     // General Playwright fixtures retain raw captures; dedicated migration coverage omits this flag.
