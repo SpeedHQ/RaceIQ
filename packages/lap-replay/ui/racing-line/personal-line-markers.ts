@@ -16,6 +16,13 @@ export function personalLineMarkers(
   const seconds = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const distance = (metres: number) => String(Math.round(metres));
   const speed = (value: number) => String(Math.round(units.speed(value)));
+  const apexOffset = (delta: number | null | undefined) => {
+    if (delta == null) return null;
+    const change = speed(Math.abs(delta));
+    if (change === "0") return m.racing_line_banner_apex_on_target();
+    const input = { speed: `${change} ${units.speedLabel}` };
+    return delta > 0 ? m.racing_line_banner_apex_faster(input) : m.racing_line_banner_apex_slower(input);
+  };
   const time = (delta: number | null | undefined) => {
     if (delta == null) return null;
     const formatted = seconds.format(Math.abs(delta));
@@ -43,12 +50,21 @@ export function personalLineMarkers(
         },
       },
       {
+        at: corner.apexAt,
+        kind: "throttle-on",
+        banner: {
+          heading: m.racing_line_banner_throttle_on({ index: corner.index, distance: distance(corner.apexAt) }).toLocaleUpperCase(locale),
+          value: m.racing_line_banner_apex({ speed: `${speed(corner.apexSpeed)} ${units.speedLabel}` }),
+          detail: apexOffset(lap?.apexSpeedDelta),
+        },
+      },
+      {
         at: corner.fullThrottleAt,
         kind: "throttle",
         banner: {
           heading: m.racing_line_banner_throttle({ index: corner.index, distance: distance(corner.fullThrottleAt) }).toLocaleUpperCase(locale),
-          value: m.racing_line_banner_apex({ speed: `${speed(corner.apexSpeed)} ${units.speedLabel}` }),
-          detail: detail(offset(lap?.fullThrottleDelta, m.racing_line_banner_throttle_later, m.racing_line_banner_throttle_earlier, m.racing_line_banner_throttle_on_target), lost),
+          value: offset(lap?.fullThrottleDelta, m.racing_line_banner_throttle_later, m.racing_line_banner_throttle_earlier, m.racing_line_banner_throttle_on_target) ?? m.racing_line_banner_flat_out(),
+          detail: lost,
         },
       },
     ];

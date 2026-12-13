@@ -75,10 +75,15 @@ export function resolveAccRecordedLapValidity(
   return packets[packets.length - (hasTrigger ? 2 : 1)]?.acc?.isValidLap ?? null;
 }
 
-/** LMU timing fallback preserves the legacy short-buffer rejection. */
+/**
+ * LMU publishes the new `LastLap` some time after the line, so the first packet of the next lap
+ * can still carry the previous lap's time. With a full buffer, an unchanged value is stale and the
+ * native lap timer peak is used instead.
+ */
 export function resolveLMULapTime(packets: readonly TelemetryPacket[], firstPacket: TelemetryPacket): number {
-  if (firstPacket.LastLap > 0) return firstPacket.LastLap;
-  if (packets.length <= 30) return 0;
+  const reported = firstPacket.LastLap;
+  if (packets.length <= 30) return reported > 0 ? reported : 0;
+  if (reported > 0 && reported !== packets.at(-1)!.LastLap) return reported;
   return packets.reduce((peak, packet) => Math.max(peak, packet.CurrentLap), 0);
 }
 

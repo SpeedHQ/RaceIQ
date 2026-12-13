@@ -43,7 +43,7 @@ describe("LMU multi-lap dump", () => {
       { lapNumber: 4, lapTime: 133.14650390625002, classification: "out_lap", isValid: true, invalidReason: null },
       { lapNumber: 5, lapTime: 95.47928710937504, classification: "pace", isValid: true, invalidReason: null },
       { lapNumber: 6, lapTime: 85.16931640624989, classification: "pace", isValid: true, invalidReason: null },
-      { lapNumber: 7, lapTime: 85.161865234375, classification: "in_lap", isValid: false, invalidReason: "telemetry lap time mismatch" },
+      { lapNumber: 7, lapTime: 87.55745117187507, classification: "in_lap", isValid: true, invalidReason: null },
       { lapNumber: 8, lapTime: 14.863720703125182, classification: null, isValid: false, invalidReason: "incomplete" },
     ]);
 

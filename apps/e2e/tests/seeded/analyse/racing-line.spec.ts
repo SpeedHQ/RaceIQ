@@ -72,7 +72,7 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
     });
   }
   await expect(canvas).toHaveAttribute("data-native-view-visible", "true");
-  await expect(canvas).toHaveAttribute("data-personal-line-banner", /^(brake|throttle)$/);
+  await expect(canvas).toHaveAttribute("data-personal-line-banner", /^(brake|throttle-on|throttle)$/);
 
   const telemetryToggle = page.locator('[data-panel-toggle="replay-telemetry-panel"]');
   if ((await telemetryToggle.getAttribute("aria-pressed")) !== "true") await telemetryToggle.click();
@@ -120,7 +120,7 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
   await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: BUILD_TIMEOUT });
   expect(await panel.locator("[data-corner-index]").count()).toBe(9);
-  const lastBrakeCell = await panel.locator("[data-corner-index]").last().locator("td").nth(1).innerText();
+  const lastBrakeCell = await panel.locator("[data-corner-index]").last().locator('[data-corner-metric="brake"] dd').nth(1).innerText();
   expect(Number(lastBrakeCell.match(/\d+/)?.[0]), "brake point shown in metres").toBeGreaterThan(1000);
   const cornerLimits = (await panel.locator("[data-corner-index]").first().locator("[data-corner-limits]").innerText()).match(/\d+\.\d+/g)?.map(Number) ?? [];
   expect(cornerLimits, "cornering and braking g used at the first corner").toHaveLength(2);

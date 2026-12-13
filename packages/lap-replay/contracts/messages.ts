@@ -96,7 +96,7 @@ export interface ReplayMessages {
   racing_line_col_limits: () => string;
   racing_line_grip_limit_legend: () => string;
   racing_line_profile_title: () => string;
-  racing_line_profile_peak: (input: { g: string; speed: string; unit: string }) => string;
+  racing_line_profile_peak_speed: (input: { speed: string; unit: string }) => string;
   racing_line_profile_top_speed: () => string;
   racing_line_profile_slip_knee: () => string;
   racing_line_profile_laps: () => string;
@@ -115,6 +115,11 @@ export interface ReplayMessages {
   racing_line_banner_brake: (input: { index: number; distance: string }) => string;
   racing_line_banner_throttle: (input: { index: number; distance: string }) => string;
   racing_line_banner_apex: (input: { speed: string }) => string;
+  racing_line_banner_throttle_on: (input: { index: number; distance: string }) => string;
+  racing_line_banner_apex_faster: (input: { speed: string }) => string;
+  racing_line_banner_apex_slower: (input: { speed: string }) => string;
+  racing_line_banner_apex_on_target: () => string;
+  racing_line_banner_flat_out: () => string;
   racing_line_banner_brake_later: (input: { distance: string }) => string;
   racing_line_banner_brake_earlier: (input: { distance: string }) => string;
   racing_line_banner_brake_on_target: () => string;

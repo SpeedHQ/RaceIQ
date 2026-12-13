@@ -16,7 +16,7 @@ interface PersonalLineBanner {
 }
 export interface PersonalLineMarker {
   at: number;
-  kind: "brake" | "throttle";
+  kind: "brake" | "throttle-on" | "throttle";
   banner: PersonalLineBanner;
 }
 export interface PersonalLineScene {

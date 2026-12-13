@@ -22,6 +22,12 @@ describe("LMU lap policy", () => {
     expect(LMU_LAP_DETECTOR_POLICY.classifyPitCycle(completeLap(), 1)).toBeNull();
   });
 
+  test("ignores a LastLap that has not yet updated at the line", () => {
+    const lap = [...completeLap(), packet({ CurrentLap: 87.2, LastLap: 76.1, DistanceTraveled: 120 })];
+    expect(LMU_LAP_DETECTOR_POLICY.resolveLapTime(lap, packet({ CurrentLap: 0, LastLap: 76.1 }))).toBe(87.2);
+    expect(LMU_LAP_DETECTOR_POLICY.resolveLapTime(lap, packet({ CurrentLap: 0, LastLap: 87.19 }))).toBe(87.19);
+  });
+
   test("treats a pit-started opening segment as incomplete rather than in-lap", () => {
     const packets = completeLap().map((item, index) => ({ ...item, lmu: { inPits: index < 4 || index > 26 } } as TelemetryPacket));
     expect(LMU_LAP_DETECTOR_POLICY.classifyPitCycle(packets, 0)).toBeNull();

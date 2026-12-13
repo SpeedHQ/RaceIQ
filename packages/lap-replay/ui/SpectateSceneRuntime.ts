@@ -38,8 +38,8 @@ import type { PersonalLineMarker, PersonalLineScene, SpectateSceneFetch } from "
 
 const PERSONAL_PHASE_INDEX = { brake: 0, corner: 1, throttle: 2, full: 3 } as const;
 const PERSONAL_PHASE_COLORS = [0xef4444, 0xf59e0b, 0x22c55e, 0x38bdf8].map((hex) => new THREE.Color(hex));
-const MARKER_ACCENTS = { brake: "#ef4444", throttle: "#22c55e" } as const;
-const MARKER_COLORS = { brake: new THREE.Color(MARKER_ACCENTS.brake), throttle: new THREE.Color(MARKER_ACCENTS.throttle) } as const;
+const MARKER_ACCENTS = { brake: "#ef4444", "throttle-on": "#facc15", throttle: "#22c55e" } as const;
+const MARKER_COLORS = { brake: new THREE.Color(MARKER_ACCENTS.brake), "throttle-on": new THREE.Color(MARKER_ACCENTS["throttle-on"]), throttle: new THREE.Color(MARKER_ACCENTS.throttle) } as const;
 const MARKER_RING_COLOR = new THREE.Color(0xffffff);
 const MARKER_SCALE = 3;
 const MARKER_RING_SCALE = 4.2;
@@ -51,10 +51,13 @@ const ELEVATION_SAMPLE_LIMIT = 2000;
 interface PersonalLineSpecial { offset: number; scale: number; color: THREE.Color }
 interface PlacedPersonalMarker extends PersonalLineMarker { index: number; position: THREE.Vector3 }
 interface BannerLayout { width: number; height: number; anchorX: number; anchorY: number }
+interface PersonalBannerSlot { sprite: THREE.Sprite; stem: number; marker: PlacedPersonalMarker | null; left: boolean; layout: BannerLayout }
 const BANNER_TEXTURE_SCALE = 2;
-const BANNER_PADDING = 16;
+const BANNER_PADDING = 12;
 const BANNER_GLOW = 14;
-const BANNER_STEM = 64;
+const BANNER_STEM = 56;
+/** Extra stem for the full-throttle banner shown with its throttle-on banner, so the two boxes stack instead of overlapping. */
+const BANNER_STACK = 80;
 const CAR_SEARCH_WINDOW = 80;
 const CAR_RESCAN_DISTANCE = 30;
 interface PersonalLineData {
@@ -71,24 +74,24 @@ interface BannerFonts { heading: string; value: string; detail: string }
 interface BannerGeometry {
   boxWidth: number; boxHeight: number; width: number; height: number;
   left: number; top: number; dotY: number; stemX: number; stemLine: number;
-  onLeft: boolean; below: boolean;
+  onLeft: boolean;
 }
 function measureBannerText(context: OffscreenCanvasRenderingContext2D, font: string, text: string, spacing = "0px"): number {
   context.font = font;
   context.letterSpacing = spacing;
   return context.measureText(text).width;
 }
-function bannerGeometry(textWidth: number, hasDetail: boolean, onLeft: boolean, below: boolean): BannerGeometry {
+function bannerGeometry(textWidth: number, hasDetail: boolean, onLeft: boolean, stem: number): BannerGeometry {
   const boxWidth = Math.ceil(textWidth) + BANNER_PADDING * 2;
-  const boxHeight = hasDetail ? 96 : 72;
+  const boxHeight = hasDetail ? 72 : 54;
   const width = BANNER_GLOW + boxWidth + 1;
-  const height = 1 + boxHeight + BANNER_STEM + BANNER_GLOW;
+  const height = 1 + boxHeight + stem + BANNER_GLOW;
   const left = onLeft ? 1 : BANNER_GLOW;
   const stemX = onLeft ? left + boxWidth : left;
   return {
-    boxWidth, boxHeight, width, height, left, stemX, onLeft, below,
-    top: below ? BANNER_GLOW + BANNER_STEM : 1,
-    dotY: below ? BANNER_GLOW : height - BANNER_GLOW,
+    boxWidth, boxHeight, width, height, left, stemX, onLeft,
+    top: 1,
+    dotY: height - BANNER_GLOW,
     stemLine: onLeft ? stemX - 0.75 : stemX + 0.75,
   };
 }
@@ -107,7 +110,7 @@ function drawBannerBox(context: OffscreenCanvasRenderingContext2D, g: BannerGeom
   context.strokeStyle = accent;
   context.lineWidth = 1.5;
   context.beginPath();
-  context.moveTo(g.stemLine, g.below ? g.top : g.top + g.boxHeight);
+  context.moveTo(g.stemLine, g.top + g.boxHeight);
   context.lineTo(g.stemLine, g.dotY);
   context.stroke();
   const glow = context.createRadialGradient(g.stemX, g.dotY, 0, g.stemX, g.dotY, BANNER_GLOW);
@@ -129,15 +132,15 @@ function drawBannerText(context: OffscreenCanvasRenderingContext2D, g: BannerGeo
   context.font = fonts.heading;
   context.letterSpacing = "2px";
   context.fillStyle = accent;
-  context.fillText(banner.heading, textLeft, g.top + 26);
+  context.fillText(banner.heading, textLeft, g.top + 20);
   context.font = fonts.value;
   context.letterSpacing = "0px";
   context.fillStyle = color("--app-text");
-  context.fillText(banner.value, textLeft, g.top + 58);
+  context.fillText(banner.value, textLeft, g.top + 42);
   if (banner.detail) {
     context.font = fonts.detail;
     context.fillStyle = color("--app-text-muted");
-    context.fillText(banner.detail, textLeft, g.top + 84);
+    context.fillText(banner.detail, textLeft, g.top + 62);
   }
 }
 function nearestLineIndex(distance: readonly number[], at: number): number {
@@ -371,11 +374,7 @@ export class SpectateSceneRuntime {
   private personalLineSpecials: PersonalLineSpecial[] = [];
   private personalLineMarkers: PlacedPersonalMarker[] = [];
   private personalLineCarIndex = -1;
-  private personalBannerMarker: PlacedPersonalMarker | null = null;
-  private personalBannerLeft = false;
-  private personalBannerBelow = false;
-  private personalBannerLayout: BannerLayout = { width: 1, height: 1, anchorX: 0, anchorY: 0 };
-  private personalBanner = this.createPersonalBanner();
+  private personalBanners: PersonalBannerSlot[] = [this.createPersonalBanner(BANNER_STEM), this.createPersonalBanner(BANNER_STEM + BANNER_STACK)];
   setPersonalLine(enabled: boolean) {
     this.personalLineEnabled = enabled;
   }
@@ -418,7 +417,7 @@ export class SpectateSceneRuntime {
       specials.push({ offset, scale: MARKER_RING_SCALE, color: MARKER_RING_COLOR }, { offset, scale: MARKER_SCALE, color: MARKER_COLORS[marker.kind] });
       specialPositions.push(positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!);
       markers.push({ ...marker, index, position: new THREE.Vector3().fromArray(positions, index * 3) });
-      if (marker.kind === "brake") data.brakeMarkers++; else data.throttleMarkers++;
+      if (marker.kind === "brake") data.brakeMarkers++; else if (marker.kind === "throttle") data.throttleMarkers++;
     }
     markers.sort((a, b) => a.index - b.index);
   }
@@ -455,9 +454,11 @@ export class SpectateSceneRuntime {
     this.personalLineSpecials = specials;
     this.personalLineMarkers = markers;
     this.personalLineCarIndex = -1;
-    this.personalBannerMarker = null;
-    this.personalBanner.visible = false;
-    if (!this.personalBanner.parent) this.overlayWindow.add(this.personalBanner);
+    for (const slot of this.personalBanners) {
+      slot.marker = null;
+      slot.sprite.visible = false;
+      if (!slot.sprite.parent) this.overlayWindow.add(slot.sprite);
+    }
     const previous = this.personalLineMesh;
     previous.removeFromParent();
     previous.dispose();
@@ -529,66 +530,69 @@ export class SpectateSceneRuntime {
     return best;
   }
   private hidePersonalBanner() {
-    if (this.personalBanner) this.personalBanner.visible = false;
+    for (const slot of this.personalBanners ?? []) slot.sprite.visible = false;
     this.canvas.dataset.personalLineBanner = "";
   }
-  /** One banner, on the next brake or throttle marker ahead of the car, so the view never fills with labels. */
+  /** The next brake or throttle marker ahead of the car; a throttle-on marker also shows the full-throttle marker after it. */
   private updatePersonalBanner() {
     const car = this.groups[0];
-    if (!this.personalLineMarkers.length || !car.visible) {
+    const markers = this.personalLineMarkers;
+    if (!markers.length || !car.visible) {
       this.hidePersonalBanner();
       return;
     }
     const carIndex = this.nearestPersonalLineIndex(car.position);
-    const next = this.personalLineMarkers.find((marker) => marker.index > carIndex) ?? this.personalLineMarkers[0]!;
-    this.syncPersonalBannerSide(next, this.positionScratch.copy(next.position).project(this.camera));
-    const depth = this.dotOffset.copy(next.position).sub(this.camera.position).dot(this.dotView);
-    if (depth <= this.camera.near) {
-      this.hidePersonalBanner();
-      return;
+    const first = Math.max(0, markers.findIndex((marker) => marker.index > carIndex));
+    const next = markers[first]!;
+    const after = markers[(first + 1) % markers.length]!;
+    const shown = next.kind === "throttle-on" && after.kind === "throttle" && after !== next ? [next, after] : [next];
+    let kind = "";
+    this.personalBanners.forEach((slot, i) => {
+      const marker = shown[i];
+      slot.sprite.visible = marker !== undefined && this.showPersonalBanner(slot, marker);
+      if (slot.sprite.visible && !kind) kind = marker!.kind;
+    });
+    this.canvas.dataset.personalLineBanner = kind;
+  }
+  private showPersonalBanner(slot: PersonalBannerSlot, marker: PlacedPersonalMarker): boolean {
+    const depth = this.dotOffset.copy(marker.position).sub(this.camera.position).dot(this.dotView);
+    if (depth <= this.camera.near) return false;
+    const screen = this.positionScratch.copy(marker.position).project(this.camera);
+    const left = slot.left ? screen.x > 0.1 : screen.x > 0.3;
+    if (marker !== slot.marker || left !== slot.left) {
+      slot.marker = marker;
+      slot.left = left;
+      this.paintPersonalBanner(slot);
     }
-    this.placePersonalBanner(next, depth);
-  }
-  private syncPersonalBannerSide(next: PlacedPersonalMarker, screen: THREE.Vector3) {
-    const left = this.personalBannerLeft ? screen.x > 0.1 : screen.x > 0.3;
-    const below = this.personalBannerBelow ? screen.y > 0 : screen.y > 0.2;
-    if (next === this.personalBannerMarker && left === this.personalBannerLeft && below === this.personalBannerBelow) return;
-    this.personalBannerMarker = next;
-    this.personalBannerLeft = left;
-    this.personalBannerBelow = below;
-    this.paintPersonalBanner(next);
-  }
-  private placePersonalBanner(next: PlacedPersonalMarker, depth: number) {
-    const banner = this.personalBanner;
     const worldPerPixel = depth * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) / Math.max(1, this.canvas.clientHeight);
-    const layout = this.personalBannerLayout;
-    banner.position.copy(next.position);
-    banner.scale.set(layout.width * worldPerPixel, layout.height * worldPerPixel, 1);
-    banner.center.set(layout.anchorX / layout.width, layout.anchorY / layout.height);
-    banner.visible = true;
-    this.canvas.dataset.personalLineBanner = next.kind;
+    const { sprite, layout } = slot;
+    sprite.position.copy(marker.position);
+    sprite.scale.set(layout.width * worldPerPixel, layout.height * worldPerPixel, 1);
+    sprite.center.set(layout.anchorX / layout.width, layout.anchorY / layout.height);
+    return true;
   }
-  private createPersonalBanner() {
+  private createPersonalBanner(stem: number): PersonalBannerSlot {
     const texture = new THREE.CanvasTexture(new OffscreenCanvas(1, 1));
     texture.colorSpace = THREE.SRGBColorSpace;
-    const banner = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
-    banner.renderOrder = 3;
-    banner.frustumCulled = false;
-    banner.visible = false;
-    return banner;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
+    sprite.renderOrder = 3;
+    sprite.frustumCulled = false;
+    sprite.visible = false;
+    return { sprite, stem, marker: null, left: false, layout: { width: 1, height: 1, anchorX: 0, anchorY: 0 } };
   }
-  private paintPersonalBanner(marker: PersonalLineMarker) {
+  private paintPersonalBanner(slot: PersonalBannerSlot) {
+    const marker = slot.marker!;
     const canvas = new OffscreenCanvas(1, 1);
     const context = canvas.getContext("2d")!;
     const accent = MARKER_ACCENTS[marker.kind];
     const { heading, value, detail } = marker.banner;
     const fonts: BannerFonts = {
-      heading: resolveCssFont("500 13px var(--font-mono)"),
-      value: resolveCssFont("500 26px var(--font-mono)"),
-      detail: resolveCssFont("400 13px var(--font-sans)"),
+      heading: resolveCssFont("500 11px var(--font-mono)"),
+      value: resolveCssFont("500 18px var(--font-mono)"),
+      detail: resolveCssFont("400 12px var(--font-sans)"),
     };
     const textWidth = Math.max(measureBannerText(context, fonts.heading, heading, "2px"), measureBannerText(context, fonts.value, value), detail ? measureBannerText(context, fonts.detail, detail) : 0);
-    const geometry = bannerGeometry(textWidth, Boolean(detail), this.personalBannerLeft, this.personalBannerBelow);
+    const geometry = bannerGeometry(textWidth, Boolean(detail), slot.left, slot.stem);
     canvas.width = Math.ceil(geometry.width * BANNER_TEXTURE_SCALE);
     canvas.height = Math.ceil(geometry.height * BANNER_TEXTURE_SCALE);
     context.setTransform(BANNER_TEXTURE_SCALE, 0, 0, BANNER_TEXTURE_SCALE, 0, 0);
@@ -597,10 +601,10 @@ export class SpectateSceneRuntime {
     drawBannerText(context, geometry, marker.banner, fonts, accent);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const material = this.personalBanner.material;
+    const material = slot.sprite.material;
     material.map?.dispose();
     material.map = texture;
-    this.personalBannerLayout = { width: geometry.width, height: geometry.height, anchorX: geometry.stemX, anchorY: geometry.height - geometry.dotY };
+    slot.layout = { width: geometry.width, height: geometry.height, anchorX: geometry.stemX, anchorY: geometry.height - geometry.dotY };
   }
   private linePools: [RibbonPool, RibbonPool] = [createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.inputOpacity }), createRibbonPool({ depthTest: false, opacity: SCENE_PRESENTATION.inputOpacity })];
   private centerLinePool: RibbonPool = createRibbonPool({ depthTest: false, opacity: 1 });
@@ -906,7 +910,7 @@ export class SpectateSceneRuntime {
     if (this.disposed) return;
     this.updateLightColors();
     this.repaintMarkers();
-    if (this.personalBannerMarker) this.paintPersonalBanner(this.personalBannerMarker);
+    for (const slot of this.personalBanners) if (slot.marker) this.paintPersonalBanner(slot);
     for (const slot of this.slots) slot.body?.refreshTheme();
     this.evoScene?.stream?.refreshTheme();
     this.tireInfoGeneration++;
@@ -2649,8 +2653,10 @@ export class SpectateSceneRuntime {
     this.personalLineMesh.geometry.dispose();
     this.personalLineMesh.dispose();
     this.personalLineMesh.material.dispose();
-    this.personalBanner.material.map?.dispose();
-    this.personalBanner.material.dispose();
+    for (const { sprite } of this.personalBanners) {
+      sprite.material.map?.dispose();
+      sprite.material.dispose();
+    }
     for (const line of this.estimatedLines) {
       line.geometry.dispose();
       line.material.dispose();

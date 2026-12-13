@@ -41,9 +41,18 @@ type ToolbarTooltipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "childr
   children: ReactNode;
 };
 function ToolbarTooltip({ tooltip, side = "right", children, ...buttonProps }: ToolbarTooltipProps) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   return (
-    <Tooltip>
-      <TooltipTrigger render={<button {...buttonProps} />}>{children}</TooltipTrigger>
+    <Tooltip
+      open={open}
+      onOpenChange={(next, details) => {
+        // Toggling a scene mode moves focus away from the button; keep the label up while the pointer is still on it.
+        if (!next && details.reason === "trigger-focus" && button.current?.matches(":hover")) return;
+        setOpen(next);
+      }}
+    >
+      <TooltipTrigger closeOnClick={false} render={<button ref={button} {...buttonProps} />}>{children}</TooltipTrigger>
       <TooltipContent role="tooltip" side={side}>{tooltip}</TooltipContent>
     </Tooltip>
   );

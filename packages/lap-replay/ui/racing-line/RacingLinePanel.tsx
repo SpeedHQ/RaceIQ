@@ -37,7 +37,7 @@ export function RacingLinePanel({ pair, controller, segments }: { pair: ReplaySe
             segmentLabel={(key) => labels.get(key) ?? null} onSeekDistance={(distance) => controller.seekDistance(distance)} />
         </TabsContent>
         <TabsContent value="grip">
-          <GripEnvelopePanel gameId={pair.gameId} trackId={trackId} carId={carId} />
+          <GripEnvelopePanel gameId={pair.gameId} trackId={trackId} carId={carId} controller={controller} />
         </TabsContent>
       </Tabs>
     </div>
