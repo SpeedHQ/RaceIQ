@@ -232,6 +232,41 @@ function quadraticValue({ n, hessian, linear }: BoxQp, x: Float64Array) {
 // Projected Newton (Bertsekas): stations at a bound whose gradient pushes outward stay
 // pinned, the rest take a Newton step on the cyclic banded factor, and an Armijo
 // search along the projected path keeps every step a strict descent so it converges.
+function stationarityOf({ n, x, lower, upper, gradient, diagonalMean }: BoxQp) {
+  let stationarity = 0;
+  for (let i = 0; i < n; i++) stationarity = Math.max(stationarity, Math.abs(Math.min(upper[i], Math.max(lower[i], x[i] - gradient[i] / diagonalMean)) - x[i]));
+  return stationarity;
+}
+
+function pinActiveBounds({ n, x, lower, upper, gradient, state, rhs }: BoxQp, slack: number) {
+  for (let i = 0; i < n; i++) {
+    const atLower = x[i] <= lower[i] + slack && gradient[i] > 0;
+    const atUpper = x[i] >= upper[i] - slack && gradient[i] < 0;
+    state[i] = atLower ? -1 : atUpper ? 1 : 0;
+    rhs[i] = state[i] === 0 ? -gradient[i] : 0;
+  }
+}
+
+function projectStep({ n, x, lower, upper, gradient }: BoxQp, step: Float64Array, alpha: number, trial: Float64Array) {
+  let expected = 0;
+  for (let i = 0; i < n; i++) {
+    trial[i] = Math.min(upper[i], Math.max(lower[i], x[i] + alpha * step[i]));
+    expected += gradient[i] * (x[i] - trial[i]);
+  }
+  return expected;
+}
+
+function armijoSearch(qp: BoxQp, step: Float64Array, trial: Float64Array) {
+  const base = quadraticValue(qp, qp.x);
+  for (let alpha = 1, k = 0; k < 40; k++, alpha /= 2) {
+    const expected = projectStep(qp, step, alpha, trial);
+    if (base - quadraticValue(qp, trial) >= 1e-4 * expected) return;
+  }
+}
+
+// Projected Newton (Bertsekas): stations at a bound whose gradient pushes outward stay
+// pinned, the rest take a Newton step on the cyclic banded factor, and an Armijo
+// search along the projected path keeps every step a strict descent so it converges.
 function solveBoxQp(qp: BoxQp) {
   const { n, x, lower, upper, gradient, state, rhs, diagonalMean } = qp;
   const step = new Float64Array(n), trial = new Float64Array(n);
@@ -239,27 +274,12 @@ function solveBoxQp(qp: BoxQp) {
   let iterations = 0;
   for (; iterations < 200; iterations++) {
     fillGradient(qp);
-    let stationarity = 0;
-    for (let i = 0; i < n; i++) stationarity = Math.max(stationarity, Math.abs(Math.min(upper[i], Math.max(lower[i], x[i] - gradient[i] / diagonalMean)) - x[i]));
+    const stationarity = stationarityOf(qp);
     if (stationarity < 1e-9) break;
-    const slack = Math.min(1e-3, stationarity);
-    for (let i = 0; i < n; i++) {
-      const atLower = x[i] <= lower[i] + slack && gradient[i] > 0;
-      const atUpper = x[i] >= upper[i] - slack && gradient[i] < 0;
-      state[i] = atLower ? -1 : atUpper ? 1 : 0;
-      rhs[i] = state[i] === 0 ? -gradient[i] : 0;
-    }
+    pinActiveBounds(qp, Math.min(1e-3, stationarity));
     new CyclicPentaCholesky(n, (i, j) => reducedEntry(qp, i, j)).solve(rhs, step);
     for (let i = 0; i < n; i++) if (state[i] !== 0) step[i] = -gradient[i] / diagonalMean;
-    const base = quadraticValue(qp, x);
-    for (let alpha = 1, k = 0; k < 40; k++, alpha /= 2) {
-      let expected = 0;
-      for (let i = 0; i < n; i++) {
-        trial[i] = Math.min(upper[i], Math.max(lower[i], x[i] + alpha * step[i]));
-        expected += gradient[i] * (x[i] - trial[i]);
-      }
-      if (base - quadraticValue(qp, trial) >= 1e-4 * expected) break;
-    }
+    armijoSearch(qp, step, trial);
     x.set(trial);
   }
   return iterations;

@@ -100,19 +100,27 @@ function spreadHeldDistance(samples: SpectateSample[]): void {
     const anchor = samples[start]!, sample = samples[next]!;
     if (sample.run !== anchor.run || !Number.isFinite(anchor.distance)) { start = next; continue; }
     if (sample.distance === anchor.distance) continue;
-    if (next - start > 1 && Number.isFinite(sample.distance)) {
-      const path = [0];
-      for (let i = start + 1; i <= next; i++) {
-        const a = spectateSamplePosition(samples[i - 1]!), b = spectateSamplePosition(samples[i]!);
-        path.push(path.at(-1)! + (a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
-      }
-      const total = path.at(-1)!, span = sample.distance - anchor.distance, duration = sample.time - anchor.time;
-      for (let i = start + 1; i < next; i++) {
-        const fraction = total > 0 ? path[i - start]! / total : (samples[i]!.time - anchor.time) / duration;
-        samples[i] = { ...samples[i]!, distance: anchor.distance + span * fraction };
-      }
-    }
+    if (next - start > 1 && Number.isFinite(sample.distance)) spreadSpan(samples, start, next);
     start = next;
+  }
+}
+
+function drivenPath(samples: SpectateSample[], start: number, end: number): number[] {
+  const path = [0];
+  for (let i = start + 1; i <= end; i++) {
+    const a = spectateSamplePosition(samples[i - 1]!), b = spectateSamplePosition(samples[i]!);
+    path.push(path.at(-1)! + (a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
+  }
+  return path;
+}
+
+function spreadSpan(samples: SpectateSample[], start: number, next: number): void {
+  const anchor = samples[start]!, sample = samples[next]!;
+  const path = drivenPath(samples, start, next);
+  const total = path.at(-1)!, span = sample.distance - anchor.distance, duration = sample.time - anchor.time;
+  for (let i = start + 1; i < next; i++) {
+    const fraction = total > 0 ? path[i - start]! / total : (samples[i]!.time - anchor.time) / duration;
+    samples[i] = { ...samples[i]!, distance: anchor.distance + span * fraction };
   }
 }
 

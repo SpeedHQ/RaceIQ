@@ -51,32 +51,35 @@ function marker(className: string, point: [number, number] | null): string {
   return point ? `<circle class="${className}" cx="${point[0].toFixed(3)}" cy="${point[1].toFixed(3)}" r="1"/>` : "";
 }
 
-function renderSvg(line: PersonalRacingLine): string {
-  const metadata = line.status === "ready" ? { ...line, line: { ...line.line, points: [] } } : line;
-  const body: string[] = [];
-  let viewBox = "0 0 1 1";
-  if (line.status === "ready" && line.line.points.length) {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const [x, y] of line.line.points) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
-    viewBox = [minX - VIEWBOX_PADDING, minY - VIEWBOX_PADDING, maxX - minX + 2 * VIEWBOX_PADDING, maxY - minY + 2 * VIEWBOX_PADDING].map((n) => n.toFixed(3)).join(" ");
-    const d = line.line.points.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x.toFixed(3)} ${y.toFixed(3)}`).join(" ");
-    body.push(`<path class="personal-racing-line" d="${d}" fill="none"/>`);
-    for (const corner of line.corners) {
-      body.push(marker("brake-point", pointAtDistance(line.line, corner.brakeAt)));
-      body.push(marker("throttle-point", pointAtDistance(line.line, corner.fullThrottleAt)));
-    }
+function viewBoxOf(points: ReadyLine["line"]["points"]): string {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of points) {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
   }
-  const markup = body.filter(Boolean).join("\n  ");
+  return [minX - VIEWBOX_PADDING, minY - VIEWBOX_PADDING, maxX - minX + 2 * VIEWBOX_PADDING, maxY - minY + 2 * VIEWBOX_PADDING].map((n) => n.toFixed(3)).join(" ");
+}
+
+function lineBody(line: ReadyLine): string[] {
+  const d = line.line.points.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x.toFixed(3)} ${y.toFixed(3)}`).join(" ");
+  const markers = line.corners.flatMap((corner) => [
+    marker("brake-point", pointAtDistance(line.line, corner.brakeAt)),
+    marker("throttle-point", pointAtDistance(line.line, corner.fullThrottleAt)),
+  ]);
+  return [`<path class="personal-racing-line" d="${d}" fill="none"/>`, ...markers];
+}
+
+function renderSvg(line: PersonalRacingLine): string {
+  const ready = line.status === "ready" && line.line.points.length > 0 ? line : null;
+  const metadata = line.status === "ready" ? { ...line, line: { ...line.line, points: [] } } : line;
+  const markup = ready ? lineBody(ready).filter(Boolean).join("\n  ") : "";
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${ready ? viewBoxOf(ready.line.points) : "0 0 1 1"}">`,
     `  <metadata id="${METADATA_ID}">${escapeXml(JSON.stringify(metadata))}</metadata>`,
     markup ? `  ${markup}` : "",
     "</svg>",
