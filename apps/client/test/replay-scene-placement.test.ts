@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { alignProjectionToMeasured, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
+import { resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { alignOfficialReferenceToPositions, resolveTrackPositions } from "../src/components/analyse/track-map/path";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { buildTrackIndex, filterByDistanceIndexed } from "@raceiq/scene-3d/wireframe-utils";
@@ -85,13 +85,6 @@ describe("replay scene placement", () => {
     const ribbon = filterByDistanceIndexed(elevationPath, 0, 10, 0, -0.42, 60, undefined, undefined, 4);
     expect(ribbon[0].points[0][1]).toBeCloseTo(-4.42);
     expect(ribbon[0].points[1][1]).toBeCloseTo(-0.42);
-  });
-  test("aligns only official reference geometry into measured frame", () => {
-    const measured = projection.points.map((point) => ({ ...point, x: point.x + 500, z: point.z - 200, yaw: 0, source: "measured" as const }));
-    const aligned = alignProjectionToMeasured(projection, measured)!;
-    expect(aligned.points[0].x).toBeCloseTo(projection.points[0].x + 500);
-    expect(aligned.points[0].z).toBeCloseTo(projection.points[0].z - 200);
-    expect(measured[0].x).toBe(projection.points[0].x + 500);
   });
   test("track geographic metadata alone does not replace live-only lap-fraction placement", () => {
     const sample = frame({

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
+import { expect, test, type Locator } from "@playwright/test";
+import { compareQuery, getDistinctPair, selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
 import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
 
@@ -168,7 +168,7 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await page.goto(url);
   const direction = page.getByRole("switch", { name: "Follow car A direction", exact: true });
   const trails = page.locator("[data-tire-trail-mode]");
-  const line = page.getByRole("switch", { name: "Racing line", exact: true });
+  const line = page.locator("[data-racing-line-mode]");
   const position = page.getByRole("switch", { name: "Lock cars to same track position", exact: true });
   const overviewToggle = page.getByRole("switch", { name: "Circuit overview", exact: true });
   const overview = page.getByRole("region", { name: "Circuit overview", exact: true });
@@ -178,19 +178,19 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   await expect(overview).toHaveCount(0);
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
   await direction.click();
   await trails.click();
   await expect(line).toBeEnabled();
-  await line.click();
+  await selectRacingLineMode(line, "track");
   await position.click();
   const expectSaved = async () => {
     await expect(overviewToggle).not.toBeChecked();
     await expect(overview).toHaveCount(0);
     await expect(direction).toBeChecked();
     await expect(trails).toHaveAttribute("data-tire-trail-mode", "short");
-    await expect(line).toBeChecked();
+    await expect(line).toHaveAttribute("data-racing-line-mode", "track");
     await expect(position).not.toBeChecked();
     await expect(page.locator("[data-spectate-playback]")).toHaveAttribute("data-position-lock", "false");
   };
@@ -205,47 +205,45 @@ test("Spectate remembers vertical toolbar toggles across view changes and reload
   const noLinePair = await getDistinctPair(request, "fm-2023");
   await page.goto(`/fm23/compare?${compareQuery(noLinePair)}&view=spectate&forceWebGL=true`);
   await expect(line).toBeEnabled();
-  await expect(line).toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "track");
   await expect(line.locator("svg")).toHaveCSS("opacity", "0.4");
-  await line.click();
-  await expect(line).not.toBeChecked();
+  await selectRacingLineMode(line, "off");
   await page.reload();
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
+  await selectRacingLineMode(line, "track");
   await expect(line.locator("svg")).toHaveCSS("opacity", "0.4");
-  await line.click();
-  await expect(line).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath("spectate-unavailable-racing-line.png"), animations: "disabled" });
   await page.goto(url);
   await expectSaved();
   await direction.click();
   await trails.click();
   await trails.click();
-  await line.click();
+  await selectRacingLineMode(line, "off");
   await position.click();
   await overviewToggle.focus();
   await page.keyboard.press("Enter");
   await expect(overview).toBeVisible();
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line"))).toBe("false");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("spectate-racing-line-mode"))).toBe("off");
   await page.reload();
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
   await page.evaluate(() => {
-    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line", "spectate-position-lock", "spectate-track-overview"]) {
+    for (const key of ["spectate-direction-lock", "spectate-tire-trail-mode", "spectate-racing-line-mode", "spectate-position-lock", "spectate-track-overview"]) {
       localStorage.setItem(key, "invalid");
     }
   });
   await page.reload();
   await expect(direction).not.toBeChecked();
   await expect(trails).toHaveAttribute("data-tire-trail-mode", "off");
-  await expect(line).not.toBeChecked();
+  await expect(line).toHaveAttribute("data-racing-line-mode", "off");
   await expect(position).toBeChecked();
   await expect(overviewToggle).toBeChecked();
   await expect(overview).toBeVisible();
@@ -569,7 +567,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
     await expect(scene.getByRole("switch", { name: single ? "Follow" : "Follow car A direction", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.getByRole("switch", { name: "Tire Info", exact: true })).toHaveAttribute("aria-checked", "true");
     await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
-    await expect(scene.getByRole("switch", { name: "Racing line", exact: true })).toHaveAttribute("aria-checked", "true");
+    await expect(scene.locator("[data-racing-line-mode]")).toHaveAttribute("data-racing-line-mode", "track");
     await expect(page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
   };
@@ -582,7 +580,7 @@ test("3D toggle preferences persist across reloads and Replay/Spectate navigatio
   await scene.getByRole("switch", { name: "Tire Info", exact: true }).click();
   await scene.locator("[data-tire-trail-mode]").click();
   await expect(scene.locator("[data-tire-trail-mode]")).toHaveAttribute("data-tire-trail-mode", "short");
-  await scene.getByRole("switch", { name: "Racing line", exact: true }).click();
+  await selectRacingLineMode(scene.locator("[data-racing-line-mode]"), "track");
   await page.getByRole("toolbar", { name: "Focus mode", exact: true }).getByRole("button", { name: "Speed", exact: true }).click();
   await expect(canvas).toHaveAttribute("data-focus-mode", "speed");
   await page.reload();

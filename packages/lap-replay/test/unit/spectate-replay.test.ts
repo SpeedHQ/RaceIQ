@@ -233,6 +233,26 @@ test("single replay uses native progress and frame seeks without a comparison la
     expect(controller.sample(0.5).b).toBeNull();
   } finally { controller.dispose(); }
 });
+test("single replay spreads a slow-refresh lap distance along the driven path", () => {
+  const x = (index: number) => 0.05 * index * index;
+  const prepared = prepareSpectateLap({
+    lapId: 1,
+    requestedSemanticIds: ["motion.position-x", "motion.position-z", "timing.distance-traveled"],
+    envelopes: Array.from({ length: 21 }, (_, index) => ({
+      sequence: index,
+      simulator: "lmu" as const,
+      observedAt: { domain: "session", milliseconds: index * 10 },
+      receivedAt: { domain: "session", milliseconds: index * 10 },
+      values: [
+        { semanticId: "motion.position-x", value: x(index) },
+        { semanticId: "motion.position-z", value: 0 },
+        { semanticId: "timing.distance-traveled", value: 100 + x(index - (index % 5)) },
+      ],
+    })),
+  });
+  expect(prepared.hasProgress).toBe(true);
+  prepared.samples.forEach((sample, index) => expect(sample.distance).toBeCloseTo(x(index), 6));
+});
 
 test("opponent replay keeps native partial-lap distance and never aligns uncovered progress", () => {
   const player = recordedLap(1, (time) => 500 + time * 20).replay;
@@ -1231,4 +1251,28 @@ test("iRacing interpolates short capture stalls but preserves long gaps and othe
   }
   expect(sampleLap(prepareSpectateLap(recording("iracing", 0.3)), 0.15, false)).toBeNull();
   expect(sampleLap(prepareSpectateLap(recording("fm-2023", 0.15)), 0.075, false)).toBeNull();
+});
+
+test("AC EVO laps opening past the line replay on the game's lap clock from the line crossing", () => {
+  // Brands Hatch GP capture: the first frame crossed the line but still reads the
+  // previous lap's clock; the reset frame reports that lap as 92.421 s.
+  const frames: Array<[clock: number, lastLap: number, x: number]> = [[92.446, 101.358, -133.22], [0.052, 92.421, -131.64], [0.307, 92.421, -116.67]];
+  const replay: SemanticLapTelemetry = {
+    lapId: 1, requestedSemanticIds: [],
+    envelopes: frames.map(([clock, lastLap, x], index) => ({
+      sequence: index, simulator: "ac-evo",
+      observedAt: { domain: "wall-clock", milliseconds: 0 }, receivedAt: { domain: "wall-clock", milliseconds: 0 },
+      values: [
+        { semanticId: "timing.current-lap", value: clock },
+        { semanticId: "timing.last-lap", value: lastLap },
+        { semanticId: "motion.position-x", value: x },
+        { semanticId: "motion.position-z", value: -392 },
+        { semanticId: "motion.yaw", value: -0.4 },
+      ],
+    })),
+  };
+  const lap = prepareSpectateLap(replay);
+  expect(lap.samples.map(sample => sample.time)).toEqual([0, 0.025, 0.052, 0.307].map(time => expect.closeTo(time, 6)));
+  expect(lap.samples.slice(0, 2).map(sample => sample.values["motion.position-x"])).toEqual([-133.22, -133.22]);
+  expect(lap.duration).toBeCloseTo(0.307, 6);
 });

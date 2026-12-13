@@ -1,7 +1,8 @@
-import { expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "@raceiq/e2e-support/support/responsive/cases";
 import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 // Responsive screenshot tests.
 //
 // Runs against seeded webServer with isolated DATA_DIR. Screenshot workflows
@@ -14,6 +15,45 @@ import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
 // Output: apps/e2e/screenshots/mobile/<viewport>/<page>.png (gitignored).
 
 const SCREENSHOT_DIR = process.env.RACEIQ_SCREENSHOT_DIR ?? "./screenshots/mobile";
+// CI captures the base revision with these tests; features new to this branch are absent there.
+const BASELINE_CAPTURE = process.env.RACEIQ_SCREENSHOT_BASELINE === "1";
+const RACING_LINE_TIMEOUT = 90_000;
+const ACC_BRANDS_HATCH_TRACK_ID = "2";
+
+async function accBrandsHatchLap(request: APIRequestContext): Promise<LapMeta> {
+  const response = await request.get("/api/laps?gameId=acc");
+  expect(response.ok(), "ACC laps response").toBe(true);
+  const laps = (await response.json()) as LapMeta[];
+  const lap = laps.find((candidate) => String(candidate.trackId) === ACC_BRANDS_HATCH_TRACK_ID && candidate.isValid && candidate.lapTime > 10);
+  if (!lap) throw new Error(`Missing valid seeded ACC Brands Hatch lap (trackId ${ACC_BRANDS_HATCH_TRACK_ID})`);
+  return lap;
+}
+
+async function expectBranchFeature(locator: Locator) {
+  if (BASELINE_CAPTURE) {
+    const present = await locator.waitFor({ state: "visible", timeout: 30_000 }).then(() => true, () => false);
+    test.skip(!present, "Feature absent on base revision");
+  }
+  await expect(locator).toBeVisible({ timeout: 30_000 });
+}
+
+async function openReplayRacingLine(page: Page, tab: "corners" | "grip") {
+  const personalLine = page.locator("[data-racing-line-mode]");
+  await expectBranchFeature(personalLine);
+  for (let step = 0; step < 4 && (await personalLine.getAttribute("data-racing-line-mode")) !== "personal"; step++) await personalLine.click();
+  await expect(personalLine).toHaveAttribute("data-racing-line-mode", "personal");
+  const toggle = page.locator('[data-panel-toggle="replay-racing-line-panel"]');
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+  const panel = page.locator("#replay-racing-line-panel");
+  await expect(panel.getByTestId("racing-line-panel")).toBeVisible();
+  if (tab === "grip") {
+    await panel.getByRole("tab").nth(1).click();
+    await expect(panel.getByTestId("grip-envelope")).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+  } else {
+    await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+  }
+  await panel.scrollIntoViewIfNeeded();
+}
 
 async function dismissTransientNotification(page: Page) {
   await page.addStyleTag({
@@ -57,6 +97,12 @@ async function waitForScreenshotData(page: Page, name: string) {
     await expect(workspace.getByText(/^1–\d+ of \d+ · page 1\/\d+$/)).toBeVisible();
   } else if (name.endsWith("-tracks")) {
     await expect(workspace.getByTestId(/^track-card-/).first()).toBeVisible();
+    // Cards fetch outlines only once scrolled into view, so only on-screen cards must finish.
+    await expect.poll(() => workspace.locator('[data-outline="loading"]').evaluateAll((cards) =>
+      cards.filter((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight && rect.right > 0 && rect.left < window.innerWidth;
+      }).length), { timeout: 30_000 }).toBe(0);
   } else if (name === "fm23-cars") {
     await expect(workspace.getByRole("checkbox").first()).toBeVisible();
   } else if (name === "fm23-track-detail") {
@@ -123,11 +169,16 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       if (screenshotCase.mobileOnly && viewport.width >= 768) continue;
 
       test(screenshotCase.name, async ({ page: p, request }) => {
+        const racingLineReplay = screenshotCase.kind === "replay-racing-line-corners" || screenshotCase.kind === "replay-racing-line-grip";
+        if (racingLineReplay || screenshotCase.kind === "track-racing-line-generated") test.setTimeout(180_000);
         const replayGame = screenshotCase.kind === "analyse-actions" ? "fm-2023" : screenshotCase.kind === "analyse-data-panel-loaded" ? "f1-2025" : null;
         const replayPrefix = screenshotCase.kind === "analyse-actions" ? "fm23" : "f125";
-        const target = replayGame ? await getSeededLapTarget(request, replayGame) : null;
-        const path = target ? `/${replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
-        await p.goto(path, { waitUntil: replayGame ? "domcontentloaded" : "networkidle" });
+        const target = replayGame ? await getSeededLapTarget(request, replayGame) : racingLineReplay ? await accBrandsHatchLap(request) : null;
+        const path = target ? `/${racingLineReplay ? "acc" : replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
+        await p.goto(path, { waitUntil: target ? "domcontentloaded" : "networkidle" });
+        if (target) {
+          await expect(p.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
+        }
         if (replayGame) {
           await expect(p.getByRole("button", { name: "Actions", exact: true })).toBeVisible();
           const notice = p.getByRole("dialog").filter({ has: p.getByRole("heading", { name: "Historical lap classification" }) });
@@ -159,6 +210,14 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
           await expect(p.getByRole("menu")).toBeVisible();
         } else if (screenshotCase.kind === "analyse-data-panel-loaded") {
           // The loaded panel itself is the screenshot target.
+        } else if (racingLineReplay) {
+          await openReplayRacingLine(p, screenshotCase.kind === "replay-racing-line-grip" ? "grip" : "corners");
+        } else if (screenshotCase.kind === "track-racing-line-generated") {
+          const generated = p.locator('[data-track-racing-line-source="generated"]');
+          await expectBranchFeature(generated);
+          await generated.click();
+          await expect(generated).toHaveAttribute("aria-pressed", "true");
+          await expect(p.locator("[data-responsive-workspace]").getByText("Brands Hatch").first()).toBeVisible();
         } else {
           await p.getByRole("button", { name: "Export / Import" }).click();
           await expect(p.getByRole("menu")).toBeVisible();

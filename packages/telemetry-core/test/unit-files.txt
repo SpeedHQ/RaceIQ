@@ -1,3 +1,4 @@
+packages/telemetry-core/test/processor/kunos-engine.test.ts
 packages/telemetry-core/test/processor/ordinal-engine.test.ts
 packages/telemetry-core/test/telemetry/live-projector.test.ts
 packages/telemetry-core/test/telemetry/live-semantics.test.ts

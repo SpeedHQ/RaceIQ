@@ -56,6 +56,7 @@
     "bench:direct-compare": "bun apps/backend/test/benchmarks/direct-recorder-compare.ts",
     "tracks:segments": "bun packages/tooling-data/src/tracks/generate-track-segments.ts",
     "tracks:coverage": "bun packages/tooling-data/src/tracks/track-coverage.ts",
+    "tracks:racing-line-bench": "bun packages/tooling-data/src/tracks/racing-line-bench.ts",
     "telemetry:sector-ordinal-map": "bun packages/telemetry-core/scripts/generate-sector-ordinal-map.ts",
     "telemetry:sector-ordinal-map:check": "bun packages/telemetry-core/scripts/generate-sector-ordinal-map.ts --check",
     "laps:export": "bun apps/backend/scripts/data/export-laps.ts",
@@ -89,7 +90,8 @@
     "render:demo": "ffmpeg -y -framerate 60 -i /tmp/raceiq-demo-frames/frame-%06d.jpg -vf scale=1280:720 -c:v libx264 -pix_fmt yuv420p -crf 30 assets/demo-render.mp4 && ffmpeg -y -framerate 60 -i /tmp/raceiq-demo-frames/frame-%06d.jpg -vf scale=1280:720 -c:v libvpx-vp9 -crf 32 -b:v 0 assets/demo-render.webm",
     "lighthouse": "lighthouse http://raceiq.localhost:1355/ --only-categories=accessibility,performance,best-practices --chrome-flags=\"--headless=new --no-sandbox --disable-gpu\" --output=html --output-path=./lighthouse-report.html && echo 'Report: lighthouse-report.html'",
     "prepare": "effect-tsgo patch --typescript --no-oxlint",
-    "desktop:build": "bun packages/tooling/desktop/build.ts"
+    "desktop:build": "bun packages/tooling/desktop/build.ts",
+    "tracks:racelines": "bun packages/tooling-data/src/tracks/generate-racelines.ts"
   },
   "devDependencies": {
     "@effect/tsgo": "0.73.4",

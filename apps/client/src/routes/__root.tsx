@@ -13,9 +13,9 @@ import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
 import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
-import { RaceResultStatus } from "../components/RaceResultStatus";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
-import { StaleLapReprocessing } from "../components/StaleLapReprocessing";
+import { LapReprocessProgress } from "../components/LapReprocessProgress";
+import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "../components/ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
@@ -208,13 +208,14 @@ function AppShell() {
           </div>
         )}
 
-        {(showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
+        {updateState?.desktop
+          ? (showUpdateModal || updateProgress) && updateState.latest && <DesktopUpdateDialog version={updateState.latest} currentVersion={updateState.current} release={updateState.desktopRelease} onClose={() => setShowUpdateModal(false)} />
+          : (showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
-      <StaleLapReprocessing />
+      <LapReprocessProgress />
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
-      <RaceResultStatus compact />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />
       {liveCaptureError && <div role="alert" className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-danger/40 bg-app-surface px-4 py-3 text-sm text-app-danger">
         <p className="min-w-0 whitespace-pre-wrap break-words">{liveCaptureError}</p>

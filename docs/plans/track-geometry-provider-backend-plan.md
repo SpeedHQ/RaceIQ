@@ -18,7 +18,7 @@ Out: raw capture rewrite (re-parsed on read), client rendering (UI plan).
 - RaceIQ-side writers: `packages/game-catalogs/src/racing/tracks/recording/outlines.ts`, iRacing outline sources. Game extractors live in `SpeedHQ/extractions` (fm-2023, f1-2025, acc, ac-evo, lmu, ams2 exporters) and are owned by the [extractions plan](track-geometry-provider-extractions-plan.md).
 - Parsers: `packages/game-f1-2025/src/f1-state.ts:898`; `packages/game-fm-2023/src/parser.ts:131`, `packages/game-fm-2023/src/game-parser.ts:17`.
 - `sceneFlipX`: `packages/game-f1-2025-metadata/src/index.ts:38`.
-- Backfill: new `packages/backend-core/tracks/frame-backfill.ts`, wired in `apps/backend/src/runtime/startup-jobs.ts` (pattern: `packages/backend-core/lap-analysis/tyre-compound-backfill.ts`); marker table via migration v88 in `packages/db/migrations.ts` + `packages/db/schema.ts`.
+- Backfill: new `packages/backend-core/tracks/frame-backfill.ts`, wired in `apps/backend/src/runtime/startup-jobs.ts` (pattern: `packages/backend-core/lap-analysis/tyre-compound-backfill.ts`); marker table via migration v91 in `packages/db/migrations.ts` + `packages/db/schema.ts`.
 - Committed derived assets: `packages/shared/data/tracks/verified.json`. The per-game `{f1-2025,fm-2023}/*-centerline.csv` files are deleted; their centerlines come from each `.track.svg` `center-line` path.
 - Tests and track data README.
 
@@ -35,7 +35,7 @@ Out: raw capture rewrite (re-parsed on read), client rendering (UI plan).
 - **B9. Docs:** track data README frame section; `docs/architecture/overview.md` geometry + parser frame boundary; `UNRELEASED.md` fix (mirrored track maps; existing F1/FM outlines corrected on upgrade).
 - **B10. Parser frame fix:** F1 drops `-m.posX`; FM negates X in both parser entry points. Any other F1/FM position-derived field (velocity X, yaw/heading sign, `WorldPosition`-style channels) checked for the same convention and kept consistent with positions.
 - **B11. Scenery flag:** F1 `sceneFlipX` → `false`; FM stays `true`; verify with E7.
-- **B12. Backfill (D6):** migration v88 adds `frame_backfills(store TEXT, game_id TEXT, completed_at INTEGER, PRIMARY KEY(store, game_id))`. Startup job, per `(store, gameId)` for `f1-2025` and `fm-2023`: if no marker, negate X in every recorded-outline CSV under `userGameDir(gameId)` and every `track_outlines` row for that game, write each file atomically (temp + rename) and rows in one transaction, then insert the marker. Runs before any outline read; skips games without data but still records the marker.
+- **B12. Backfill (D6):** migration v91 adds `frame_backfills(store TEXT, game_id TEXT, completed_at INTEGER, PRIMARY KEY(store, game_id))`. Startup job, per `(store, gameId)` for `f1-2025` and `fm-2023`: if no marker, negate X in every recorded-outline CSV under `userGameDir(gameId)` and every `track_outlines` row for that game, write each file atomically (temp + rename) and rows in one transaction, then insert the marker. Runs before any outline read; skips games without data but still records the marker.
 
 Order: B1 → (B2→B3 per source ∥ B4→B5 per game ∥ B10→B11 ∥ B12) → B6 → B7 → B8/B9. B5 workers need only B4 types. B10 and B12 must ship in the same release.
 

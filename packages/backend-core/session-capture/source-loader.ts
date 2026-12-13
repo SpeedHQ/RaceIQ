@@ -582,6 +582,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
           skipped++;
           continue;
         }
+        countSourceFrameScanned();
         if (prefix.frameTimeMs === undefined) yield { kind: "frame", offset: frameOffset, endOffset: offset, frame };
         else yield { kind: "frame", offset: frameOffset, endOffset: offset, frame, frameTimeMs: prefix.frameTimeMs };
       }

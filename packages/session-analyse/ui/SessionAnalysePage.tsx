@@ -4,10 +4,11 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import { parseAnalyseLapIds } from "@raceiq/session-analyse/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useReviewLaps } from "./queries";
 import { SessionReviewDashboard } from "./SessionReviewDashboard";
 import { showsNoValidLaps } from "./lap-selection";
+import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 
 export function SessionProcessingShell({
   processing,
@@ -53,6 +54,7 @@ export function SessionProcessingShell({
 export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { gameId: GameId; trackId?: string; carId?: string; sessionId?: number }) {
   const { m, Button, IRacingIncidentReport, useSessions, useSessionLaps, useTrackName, useResolveNames, useCarName, getGameRoute } = useSessionAnalyseHost();
   const navigate = useNavigate();
+  const [lapPickerOpen, setLapPickerOpen] = useState(false);
   const search = useSearch({ strict: false }) as { laps?: string; view?: string; tab?: string };
   const { data: sessions = [], isLoading: sessionsLoading, isError: sessionsError, refetch: refreshSessions } = useSessions();
   const selectedSession = sessionId == null ? undefined : sessions.find((session) => session.id === sessionId);
@@ -147,12 +149,32 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
     return (
       <div className={gameId === "iracing" ? "flex min-h-full flex-col" : "flex h-full flex-col items-center justify-center gap-3 p-8 text-center"}>
         <div className={gameId === "iracing" ? "flex flex-col items-center justify-center gap-3 p-8 text-center" : "contents"}>
-          <p role="status" className="text-sm text-app-text-muted">{m.review_no_valid_laps()}</p>
-          <Button variant="app-outline" size="app-sm" onClick={backToSession}>
-            {m.review_back_to_sessions()}
-          </Button>
+          <div role="status" className="flex max-w-md flex-col gap-1">
+            <p className="text-sm font-medium text-app-text">{m.review_no_valid_laps()}</p>
+            {reviewLaps.length > 0 && <p className="text-sm text-app-text-muted">{m.review_no_valid_laps_hint()}</p>}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {reviewLaps.length > 0 && (
+              <Button variant="app-primary" size="app-sm" onClick={() => setLapPickerOpen(true)}>
+                {m.review_choose_laps_title()}
+              </Button>
+            )}
+            <Button variant="app-outline" size="app-sm" onClick={backToSession}>
+              {m.review_back_to_sessions()}
+            </Button>
+          </div>
         </div>
         {gameId === "iracing" && <IRacingIncidentReport sessionId={sessionId} />}
+        <SessionLapSelectionDialog
+          open={lapPickerOpen}
+          onOpenChange={setLapPickerOpen}
+          laps={reviewLaps}
+          selectedLapIds={[]}
+          primaryLapId={0}
+          onApply={({ lapIds, primaryLapId }) =>
+            void navigate({ search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: primaryLapId }) } as never)
+          }
+        />
       </div>
     );
   }

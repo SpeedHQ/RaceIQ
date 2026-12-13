@@ -62,6 +62,7 @@ export interface SessionAnalyseMessages {
   review_no_stored_telemetry: () => string;
   review_no_telemetry: () => string;
   review_no_valid_laps: () => string;
+  review_no_valid_laps_hint: () => string;
   review_opening_session: () => string;
   review_overview: () => string;
   review_post_lap: () => string;

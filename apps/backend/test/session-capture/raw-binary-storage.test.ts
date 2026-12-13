@@ -18,6 +18,9 @@ import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { countStaleSessions, getStaleSessions } from "@raceiq/backend-core/db/session-queries";
+import { upsertSessionResult } from "@raceiq/db/session-result-queries";
+import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
+import { evidence, provenance } from "../race-results/fixtures";
 import { createSessionRoutes } from "@raceiq/sessions-page/server";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
 import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
@@ -324,7 +327,7 @@ describe("countStaleSessions", () => {
     return id;
   }
 
-  test("getStaleSessions returns only raw sessions with stale detector versions", async () => {
+  test("getStaleSessions returns raw sessions with a stale detector version or race-result processor", async () => {
     const baselineCount = await countStaleSessions(detectorId, ["fm-2023"]);
     const baselineIds = await getStaleSessions(detectorId, ["fm-2023"]);
     const baselineSet = new Set(baselineIds);
@@ -341,6 +344,12 @@ describe("countStaleSessions", () => {
     const staleRawNullVersion = await insertSession(staleNullPath, null);
     const missingRaw = await insertSession(join(tmpDir, "missing.bin"), "lapdetector_v0");
     const currentVersion = await insertSession(currentPath, detectorId);
+    await upsertSessionResult({
+      sessionId: currentVersion, processorVersion: RACE_RESULT_PROCESSOR_ID, sessionType: "race", classification: "finished",
+      outcomeStatus: "confirmed", finishingPosition: 1, qualifyingPosition: null, isPodium: true, isFastestLap: null, pitCount: 0,
+      tyreStrategy: null, fuelStrategy: null, provenance, evidence, reasons: [],
+    });
+    const currentDetectorWithoutResult = await insertSession(currentPath, detectorId);
     const noRaw = await insertSession(null, null);
     const unsupportedGame = await insertSession(unsupportedPath, "lapdetector_v0", "lmu");
     const legacyCapture = await insertSession(unsupportedPath, "lapdetector_v0", "fm-2023", null);
@@ -349,8 +358,9 @@ describe("countStaleSessions", () => {
     const allIds = await getStaleSessions(detectorId, ["fm-2023"]);
     const insertedIdsOnly = allIds.filter((id) => !baselineSet.has(id));
 
-    expect(insertedIdsOnly).toHaveLength(3);
-    expect(await countStaleSessions(detectorId, ["fm-2023"])).toBe(baselineCount + 3);
+    expect(insertedIdsOnly).toHaveLength(4);
+    expect(await countStaleSessions(detectorId, ["fm-2023"])).toBe(baselineCount + 4);
+    expect(insertedIdsOnly).toContain(currentDetectorWithoutResult);
     expect(insertedIdsOnly).toContain(staleRawOldVersion);
     expect(insertedIdsOnly).toContain(staleRawNullVersion);
     expect(insertedIdsOnly).toContain(motecCapture);
