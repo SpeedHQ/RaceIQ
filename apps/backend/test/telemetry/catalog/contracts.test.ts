@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   assertDirectToSimplifiedCompatibilityReviews,
@@ -8,6 +9,13 @@ import {
   KNOWN_GAME_IDS,
   TELEMETRY_CATALOG,
 } from "../../support/telemetry/catalog";
+
+const { sourceHashes } = JSON.parse(
+  readFileSync(
+    new URL("../../../../../packages/shared/telemetry/catalog/generated/telemetry-catalog.provenance.json", import.meta.url),
+    "utf8",
+  ),
+) as { generatorSourceHash: string; sourceHashes: Record<string, string> };
 
 describe("semantic telemetry catalog contracts", () => {
   test("enforces resolver-ready value and mapping compatibility contracts", () => {
@@ -62,9 +70,7 @@ describe("semantic telemetry catalog contracts", () => {
           "artifact",
           "origin",
         ]);
-        expect(
-          TELEMETRY_CATALOG.metadata.sourceHashes[mapping.provenance.artifact],
-        ).toMatch(/^[a-f0-9]{64}$/);
+        expect(sourceHashes[mapping.provenance.artifact]).toMatch(/^[a-f0-9]{64}$/);
         expect(Array.isArray(mapping.limitations)).toBe(true);
         if (mapping.kind === "direct") {
           expect(mapping.nativeUnit).toBe(variable.canonicalUnit);
@@ -97,7 +103,7 @@ describe("semantic telemetry catalog contracts", () => {
         mapping.kind === "unavailable" ? [] : [mapping.provenance.artifact],
       ),
     );
-    expect(Object.keys(TELEMETRY_CATALOG.metadata.sourceHashes).sort()).toEqual(
+    expect(Object.keys(sourceHashes).sort()).toEqual(
       [...new Set(mappingArtifacts)].sort(),
     );
     const setupProjection =

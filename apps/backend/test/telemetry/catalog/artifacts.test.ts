@@ -66,9 +66,6 @@ describe("semantic telemetry catalog artifacts", () => {
         name: "RaceIQ telemetry-catalog generator",
       },
     });
-    expect(TELEMETRY_CATALOG.metadata.generator.sourceHash).toMatch(
-      /^[a-f0-9]{64}$/,
-    );
     expect(TELEMETRY_CATALOG.metadata.contentHash).toMatch(/^[a-f0-9]{64}$/);
 
     const first = await buildTelemetryCatalogArtifacts();
@@ -80,6 +77,7 @@ describe("semantic telemetry catalog artifacts", () => {
       ),
     ).toEqual([
       "telemetry/catalog/generated/telemetry-catalog.generated.json",
+      "telemetry/catalog/generated/telemetry-catalog.provenance.json",
       "telemetry/catalog/generated/telemetry-catalog.generated.ts",
       "telemetry/catalog/generated/telemetry-catalog.types.ts",
       "telemetry/catalog/generated/TELEMETRY_CATALOG.md",

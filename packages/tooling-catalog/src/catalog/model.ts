@@ -160,10 +160,13 @@ interface CatalogMetadata {
   schemaVersion: string;
   generator: {
     name: string;
-    sourceHash: string;
   };
-  sourceHashes: Record<string, string>;
   contentHash: string;
+}
+
+interface CatalogProvenance {
+  generatorSourceHash: string;
+  sourceHashes: Record<string, string>;
 }
 
 export interface BuiltTelemetryCatalog {
@@ -264,6 +267,10 @@ const OUTPUT_PATH = resolve(
   GENERATED_OUTPUT_DIRECTORY,
   "telemetry-catalog.generated.json",
 );
+const OUTPUT_PROVENANCE_PATH = resolve(
+  GENERATED_OUTPUT_DIRECTORY,
+  "telemetry-catalog.provenance.json",
+);
 const OUTPUT_TS_PATH = resolve(
   GENERATED_OUTPUT_DIRECTORY,
   "telemetry-catalog.generated.ts",
@@ -309,6 +316,7 @@ export {
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
   OUTPUT_PATH,
+  OUTPUT_PROVENANCE_PATH,
   OUTPUT_TS_PATH,
   OUTPUT_TYPES_PATH,
   OUTPUT_MARKDOWN_PATH,
@@ -340,6 +348,7 @@ export type {
   CatalogGroup,
   CatalogVariable,
   CatalogMetadata,
+  CatalogProvenance,
   FieldInfo,
   ExtensionFieldSet,
   SemanticDefinition,

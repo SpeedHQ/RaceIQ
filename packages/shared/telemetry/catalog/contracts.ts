@@ -145,9 +145,7 @@ export interface TelemetryCatalogMetadata {
   schemaVersion: string;
   generator: {
     name: string;
-    sourceHash: string;
   };
-  sourceHashes: Readonly<Record<string, string>>;
   contentHash: string;
 }
 
