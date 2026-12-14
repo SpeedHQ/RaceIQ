@@ -30,11 +30,7 @@ export interface MinCurvatureOptions {
   costs?: LineCosts;
 }
 
-/**
- * Costs driven by the previous pass's speed profile. Grip use is v²|κ| / lateral(v):
- * 1 mid-corner at the limit, near 0 on a straight.
- */
-export interface LineCosts {
+interface LineCostsBase {
   /** Car whose speed profile drives the costs. */
   limits: VehicleLimits;
   /** Bend cost scales with speed to this power; 4 charges lateral acceleration squared (v²κ)². */
@@ -47,11 +43,23 @@ export interface LineCosts {
   exitGain?: number;
 }
 
+/**
+ * Costs driven by the previous pass's speed profile. Grip use is v²|κ| / lateral(v):
+ * 1 mid-corner at the limit, near 0 on a straight.
+ * exitGainAt, when present, takes precedence over exitGain.
+ */
+export type LineCosts = LineCostsBase | (LineCostsBase & {
+  /** Per-station gain from lap-distance fraction in [0, 1). */
+  exitGainAt: (fraction: number) => number;
+});
+
 interface StationProfile {
   speed: Float64Array;
   gripUse: Float64Array;
   /** Metres of rising speed ahead of the station. */
   accelerationAhead: Float64Array;
+  /** Distance fraction along the line, in [0, 1]. */
+  fraction: Float64Array;
 }
 
 export interface StraightPenalty {
@@ -112,7 +120,12 @@ function restation(left: Point[], right: Point[], guide: Point[], spacing: numbe
   const outLeft: Point[] = [];
   const outRight: Point[] = [];
   const warmStart = new Float64Array(count);
-  const stationProfile: StationProfile | undefined = profile && { speed: new Float64Array(count), gripUse: new Float64Array(count), accelerationAhead: new Float64Array(count) };
+  const stationProfile: StationProfile | undefined = profile && {
+    speed: new Float64Array(count),
+    gripUse: new Float64Array(count),
+    accelerationAhead: new Float64Array(count),
+    fraction: new Float64Array(count),
+  };
   let segment = 0;
   for (let k = 0; k < count; k++) {
     const s = Math.min(k * step, length);
@@ -122,7 +135,10 @@ function restation(left: Point[], right: Point[], guide: Point[], spacing: numbe
     outLeft.push(lerp(left[segment], left[next], t));
     outRight.push(lerp(right[segment], right[next], t));
     warmStart[k] = fractions[segment] + (fractions[next] - fractions[segment]) * t;
-    if (stationProfile) fillStationProfile(profile, stationProfile, segment, next, t, k);
+    if (stationProfile) {
+      fillStationProfile(profile, stationProfile, segment, next, t, k);
+      stationProfile.fraction[k] = length > 0 ? s / length : 0;
+    }
   }
   return { left: outLeft, right: outRight, warmStart, profile: stationProfile };
 }
@@ -565,14 +581,19 @@ function stationProfile(line: Point[], limits: VehicleLimits): StationProfile {
     const step = j === 0 ? length - along[i] : along[j] - along[i];
     accelerationAhead[i] = speed[j] > speed[i] ? step + accelerationAhead[j] : 0;
   }
-  return { speed, gripUse, accelerationAhead };
+  return { speed, gripUse, accelerationAhead, fraction: along.map((d) => (length > 0 ? d / length : 0)) };
 }
 
 // Speed weights are normalised to mean 1 so the straight penalty and solver ridge keep their scale.
-function bendWeights({ speed, gripUse, accelerationAhead }: StationProfile, { speedExponent = 0, exitGain = 0 }: LineCosts) {
+function bendWeights({ speed, gripUse, accelerationAhead, fraction }: StationProfile, costs: LineCosts) {
+  const { speedExponent = 0, exitGain = 0 } = costs;
+  const exitGainAt = "exitGainAt" in costs ? costs.exitGainAt : undefined;
   const weights = speed.map((v) => v ** speedExponent);
   const mean = weights.reduce((sum, w) => sum + w, 0) / weights.length;
-  return weights.map((w, i) => (w / mean) * (1 + (exitGain * gripUse[i] * accelerationAhead[i]) / 1000));
+  const gains = new Float64Array(weights.length);
+  for (let i = 0; i < gains.length; i++) gains[i] = exitGainAt ? exitGainAt(fraction[i]) : exitGain;
+  for (let i = 0; i < weights.length; i++) weights[i] = (weights[i] / mean) * (1 + (gains[i] * gripUse[i] * accelerationAhead[i]) / 1000);
+  return weights;
 }
 
 // Squared step |P_{i+1} − P_i|² with P_i = R_i + x_i d_i, optionally scaled by the grip
