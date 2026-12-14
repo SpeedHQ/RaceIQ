@@ -15,6 +15,9 @@
     "@raceiq/experiments": "workspace:*",
     "@raceiq/runtime-config": "workspace:*"
   },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
+  },
   "exports": {
     "./data/create-recording-fixture": "./src/data/create-recording-fixture.ts",
     "./data/dump-source-frames": "./src/data/dump-source-frames.ts",

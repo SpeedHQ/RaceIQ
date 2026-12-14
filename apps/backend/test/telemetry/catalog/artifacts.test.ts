@@ -64,7 +64,6 @@ describe("semantic telemetry catalog artifacts", () => {
       contentHash: TELEMETRY_CATALOG_HASH,
       generator: {
         name: "RaceIQ telemetry-catalog generator",
-        version: TELEMETRY_CATALOG_VERSION,
       },
     });
     expect(TELEMETRY_CATALOG.metadata.generator.sourceHash).toMatch(

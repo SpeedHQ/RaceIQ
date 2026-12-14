@@ -128,7 +128,6 @@
     "@raceiq/capture-downsampling": "workspace:*",
     "effect": "4.1.5",
     "@raceiq/game-catalogs": "workspace:*",
-    "@raceiq/game-fm-2023-metadata": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",

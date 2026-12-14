@@ -41,7 +41,6 @@
     "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
     "@playwright/test": "1.65.1",
-    "@raceiq/telemetry-core": "workspace:*",
     "@types/react-dom": "^19.3.0"
   },
   "raceiq": {

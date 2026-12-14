@@ -49,8 +49,7 @@
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
-    "@playwright/test": "1.65.1",
-    "@raceiq/telemetry-core": "workspace:*"
+    "@playwright/test": "1.65.1"
   },
   "raceiq": {
     "testPreloads": {

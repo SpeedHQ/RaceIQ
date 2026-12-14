@@ -42,7 +42,7 @@ function renderCatalogMarkdown(catalog: BuiltTelemetryCatalog): string {
     "",
     `- Catalog version: \`${catalog.metadata.catalogVersion}\``,
     `- Schema version: \`${catalog.metadata.schemaVersion}\``,
-    `- Generator: \`${catalog.metadata.generator.name}@${catalog.metadata.generator.version}\``,
+    `- Generator: \`${catalog.metadata.generator.name}\``,
     `- Generator source SHA-256: \`${catalog.metadata.generator.sourceHash}\``,
     `- Content SHA-256: \`${catalog.metadata.contentHash}\``,
     "",

@@ -31,6 +31,15 @@ export interface ServerGameRuntimePolicy {
   createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
 }
 
+export interface CarSetupRange { min: number; max: number; step: number }
+export interface FixedSetupRange { status: "fixed" }
+export type SetupRange = CarSetupRange | FixedSetupRange | null;
+
+/** Game-owned per-car setup ranges, addressed by slug or display name. */
+export interface SetupRangeProvider {
+  forCar(carModel: string): Record<string, SetupRange> | null;
+}
+
 /** Server-only extensions for game adapters — parsing, AI prompts. */
 export interface ServerGameAdapter extends GameAdapter {
   /** Runtime policy knobs for server-side packet processors. */
@@ -100,6 +109,9 @@ export interface ServerGameAdapter extends GameAdapter {
    * (e.g. f1-2025, whose setups only exist as telemetry snapshots).
    */
   getSetupsDirCandidates?(home: string): string[];
+
+  /** Game-owned per-car setup ranges narrowing the shared rule table; omitted when the game ships none. */
+  setupRanges?: SetupRangeProvider;
 
   /** Game-owned track geometry; omitted when the game ships none. */
   trackGeometry?: TrackGeometryProvider;

@@ -38,6 +38,7 @@
     "testOwner": false
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   }
 }

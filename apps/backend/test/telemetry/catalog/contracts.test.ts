@@ -7,7 +7,6 @@ import {
   isTelemetryEnumValue,
   KNOWN_GAME_IDS,
   TELEMETRY_CATALOG,
-  TELEMETRY_CATALOG_VERSION,
 } from "../../support/telemetry/catalog";
 
 describe("semantic telemetry catalog contracts", () => {
@@ -75,7 +74,7 @@ describe("semantic telemetry catalog contracts", () => {
         expect(mapping.normalization?.length).toBeGreaterThan(0);
         expect(mapping.execution).toMatchObject({
           deterministic: true,
-          version: TELEMETRY_CATALOG_VERSION,
+          version: "1",
         });
         expect(mapping.execution?.declaredInputs.length).toBeGreaterThan(0);
         expect(mapping.execution?.codeHash).toMatch(/^[a-f0-9]{64}$/);

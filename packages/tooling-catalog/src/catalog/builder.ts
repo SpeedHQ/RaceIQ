@@ -8,7 +8,6 @@ import {
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
   IRACING_SESSION_INFO_SOURCE_FILES,
-  PACKAGE_VERSION,
   PARSER_FILES,
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
@@ -726,11 +725,10 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   );
 
   const metadataWithoutHash: Omit<CatalogMetadata, "contentHash"> = {
-    catalogVersion: PACKAGE_VERSION,
+    catalogVersion: CATALOG_SCHEMA_VERSION,
     schemaVersion: CATALOG_SCHEMA_VERSION,
     generator: {
       name: GENERATOR_NAME,
-      version: PACKAGE_VERSION,
       sourceHash: generatorSourceHash,
     },
     sourceHashes,

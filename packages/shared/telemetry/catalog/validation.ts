@@ -61,7 +61,6 @@ export function assertTelemetryCatalogComplete(
     !metadata.catalogVersion ||
     !metadata.schemaVersion ||
     !metadata.generator.name ||
-    !metadata.generator.version ||
     !/^[a-f0-9]{64}$/.test(metadata.generator.sourceHash) ||
     !metadata.sourceHashes ||
     Object.keys(metadata.sourceHashes).length === 0 ||

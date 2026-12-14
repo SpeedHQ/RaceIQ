@@ -21,6 +21,7 @@
     "@raceiq/game-sdk": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/backend-core": "workspace:*"

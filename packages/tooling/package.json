@@ -25,6 +25,9 @@
     "@playwright/test": "1.65.1",
     "@raceiq/runtime-config": "workspace:*"
   },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
+  },
   "raceiq": {
     "testPreloads": {
       "nonUnit": [

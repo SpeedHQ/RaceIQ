@@ -22,7 +22,6 @@
     "lucide-react": "^1.80.0",
     "zod": "^4.6.7",
     "@raceiq/shared": "workspace:*",
-    "@raceiq/analysis-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
@@ -37,9 +36,7 @@
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
-    "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
-    "@playwright/test": "1.65.1",
-    "@raceiq/telemetry-core": "workspace:*"
+    "@playwright/test": "1.65.1"
   }
 }

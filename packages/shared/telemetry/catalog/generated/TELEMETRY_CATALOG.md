@@ -4,11 +4,11 @@
 
 ## Manifest
 
-- Catalog version: `0.26.2`
+- Catalog version: `v7`
 - Schema version: `v7`
-- Generator: `RaceIQ telemetry-catalog generator@0.26.2`
-- Generator source SHA-256: `8dd1498624efd1f41c3c6ca4264ddb9228efc79346746a914019e4928213be4e`
-- Content SHA-256: `7325cecf8f58a40a73cacc6df98b4de55d7009c149342c8f124d3f23f7f423f3`
+- Generator: `RaceIQ telemetry-catalog generator`
+- Generator source SHA-256: `084b51c942d6a96a8f39312e6769d9f5038af80e8555ad73ff0f913fee8422b9`
+- Content SHA-256: `cdf3d36e9f014e9dc279a65761b1a6c2514b5d07c80a96c896f219e6653bbf00`
 
 ## Coverage
 

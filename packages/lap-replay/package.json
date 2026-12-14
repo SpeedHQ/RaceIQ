@@ -60,6 +60,7 @@
   "devDependencies": {
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
