@@ -210,7 +210,6 @@
         "@raceiq/shared": "workspace:*",
       },
       "devDependencies": {
-        "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
       },
@@ -355,7 +354,6 @@
       "name": "@raceiq/db",
       "dependencies": {
         "@libsql/client": "^0.18.0",
-        "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -434,6 +432,7 @@
         "@raceiq/telemetry-core": "workspace:*",
       },
       "devDependencies": {
+        "@raceiq/analysis-core": "workspace:*",
         "@raceiq/backend-core": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/test-fixtures": "workspace:*",
