@@ -19,21 +19,3 @@ export async function openAnalyseLap(page: Page, target: Pick<SeededLap, "sessio
   await page.goto(`/${prefix}/sessions/${target.sessionId}/replay/${target.id}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
 }
-
-export async function findNoTelemetryLap(request: APIRequestContext): Promise<LapMeta | undefined> {
-  const rows = await gameRows<LapMeta>(request, "laps");
-  for (const row of rows.filter((candidate) => !candidate.isValid)) {
-    const response = await request.get(`/api/laps/${row.id}`, {
-      headers: { "X-Game-Id": "fm-2023" },
-    });
-    if (!response.ok()) continue;
-    const payload = (await response.json()) as {
-      telemetry?: unknown[];
-      parseError?: string;
-    };
-    if (!payload.parseError && payload.telemetry?.length === 0) {
-      return row;
-    }
-  }
-  return undefined;
-}

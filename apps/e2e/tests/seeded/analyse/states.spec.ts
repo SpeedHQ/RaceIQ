@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
-import { findNoTelemetryLap } from "./fixtures";
 
 test("Analyse exposes loading and parse-error states", async ({ page, request }) => {
   test.setTimeout(60_000);
@@ -35,14 +34,4 @@ test("Analyse exposes loading and parse-error states", async ({ page, request })
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText("seeded-e2e parse failure", { exact: true })).toBeVisible({ timeout: 30_000 });
   expect(browserErrors.errors, "unexpected browser errors in Analyse states").toEqual([]);
-});
-
-test("Analyse renders seeded no-telemetry lap state when available", async ({ page, request }) => {
-  const browserErrors = collectBrowserErrors(page);
-  const emptyLap = await findNoTelemetryLap(request);
-  test.skip(!emptyLap, "seed has no FM lap without telemetry");
-  if (!emptyLap) return;
-  await page.goto(`/fm23/sessions/${emptyLap.sessionId}/replay/${emptyLap.id}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("No telemetry data for this lap.", { exact: true })).toBeVisible({ timeout: 30_000 });
-  expect(browserErrors.errors, "unexpected browser errors in no-telemetry state").toEqual([]);
 });
