@@ -51,8 +51,12 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function plan(changed: string[], previousText?: (path: string) => string | undefined) {
-  return planTestSelection(root, changed, buildImportGraph(root), previousText);
+function plan(
+  changed: string[],
+  previousText?: (path: string) => string | undefined,
+  currentText?: (path: string) => string | undefined,
+) {
+  return planTestSelection(root, changed, buildImportGraph(root), previousText, currentText);
 }
 
 describe("planTestSelection", () => {
@@ -110,6 +114,18 @@ describe("planTestSelection", () => {
     expect(plan(["tsconfig.base.json"]).disabled).toContain("tsconfig.base.json");
     expect(plan(["packages/tooling/test/run-suite.ts"]).disabled).toBeDefined();
     expect(plan(["bun.lock"]).disabled).toBeDefined();
+  });
+
+  test("workspace-only bun.lock change does not disable selection", () => {
+    const lock = (workspace: string) => `{\n  "workspaces": {\n${workspace}\n  },\n  "packages": {\n    "x": ["x@1"]\n  }\n}\n`;
+    const result = plan(["bun.lock", "packages/lib-b/src/util.ts"], () => lock("a"), () => lock("b"));
+    expect(result.disabled).toBeUndefined();
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/b.test.ts"] });
+  });
+
+  test("bun.lock packages change disables selection", () => {
+    const lock = (pkg: string) => `{\n  "workspaces": {},\n  "packages": {\n    "x": ["${pkg}"]\n  }\n}\n`;
+    expect(plan(["bun.lock"], () => lock("x@1"), () => lock("x@2")).disabled).toBe("global input changed: bun.lock (npm packages)");
   });
 
   test("mocking tests rerun on any owner change while other tests keep closure selection", () => {

@@ -105,7 +105,10 @@ try {
           if (!base) return undefined;
           const shown = Bun.spawnSync(["git", "show", `${base}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
           return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
-        }));
+        }, affectedRange.headExplicit ? (path) => {
+          const shown = Bun.spawnSync(["git", "show", `${affectedRange!.head}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+          return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
+        } : undefined));
         const selectionPath = resolve(generatedDir, "test-selection.json");
         writeFileSync(selectionPath, serialized);
         env.RACEIQ_TEST_SELECTION = selectionPath;

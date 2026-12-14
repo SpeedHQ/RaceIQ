@@ -35,7 +35,6 @@ const GLOBAL_INPUTS = new Set([
   "tsconfig.base.json",
   ".env.development",
   "turbo.json",
-  "bun.lock",
   ...["run-suite", "run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
 ]);
 
@@ -261,10 +260,30 @@ export function planTestSelection(
   changedFiles: string[],
   graph: ImportGraph = buildImportGraph(root),
   previousText?: (repoPath: string) => string | undefined,
+  currentText?: (repoPath: string) => string | undefined,
 ): SelectionPlan {
   const changed = new Set(changedFiles.map((file) => file.replaceAll("\\", "/")));
   for (const file of changed) {
     if (isGlobalInput(file)) return { owners: {}, disabled: `global input changed: ${file}` };
+  }
+  if (changed.has("bun.lock")) {
+    const before = previousText?.("bun.lock");
+    let after = currentText?.("bun.lock");
+    if (!currentText) {
+      try {
+        after = readFileSync(resolve(root, "bun.lock"), "utf8");
+      } catch {
+        after = undefined;
+      }
+    }
+    if (before === undefined || after === undefined) return { owners: {}, disabled: "global input changed: bun.lock" };
+    const packagesSection = (text: string): string => {
+      const start = text.search(/^  "packages": \{/m);
+      return start < 0 ? text : text.slice(start).replaceAll("\r\n", "\n");
+    };
+    if (packagesSection(before) !== packagesSection(after)) {
+      return { owners: {}, disabled: "global input changed: bun.lock (npm packages)" };
+    }
   }
   const importedTargets = new Set<string>();
   for (const targets of graph.edges.values()) for (const target of targets) importedTargets.add(target);
