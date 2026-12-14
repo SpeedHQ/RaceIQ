@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { LapAnalyse } from "@/components/analyse/LapAnalyse";
 import { TireGrid } from "@/components/telemetry/TireGrid";
-import { CORNERS, CornerBars, IssuePill, METRICS, SectorDetailView, SectorMap, TrackFocusView, bandColor, buildSectorRanges, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue, tuneMetricsFor } from "@raceiq/setups/ui";
+import { CORNERS, CoachingTrackMap, CoachingTraceChart, CornerBars, IssuePill, METRICS, SectorDetailView, SectorMap, TrackFocusView, bandColor, buildSectorRanges, metricDisplayValue, sectorIndexForTelemetryIndex, tuneMetricValue, tuneMetricsFor } from "@raceiq/setups/ui";
 import { IRacingIncidentReport } from "@/components/iracing/IRacingIncidentReport";
 import { useSessions } from "@/hooks/session-queries";
 import { useSessionLaps } from "@/hooks/laps";
@@ -27,7 +27,7 @@ import { m } from "@/paraglide/messages";
 
 const sessionAnalyseHost: SessionAnalyseHost = {
   m, Button, Badge, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  SearchSelect, LapAnalyse, IRacingIncidentReport, TireGrid, SectorDetailView, SectorMap, TrackFocusView, IssuePill, CornerBars,
+  SearchSelect, LapAnalyse, IRacingIncidentReport, TireGrid, SectorDetailView, SectorMap, TrackFocusView, CoachingTrackMap, CoachingTraceChart, IssuePill, CornerBars,
   CORNERS, METRICS, bandColor, buildSectorRanges, sectorIndexForTelemetryIndex, metricDisplayValue, tuneMetricValue, tuneMetricsFor,
   useGameId, useSessions, useSessionLaps, useAlignedTelemetry, useLapIssues, useTirePressureOptimal, useUnits, usePersonalRacingLine, useLapRacingLines,
   useCarName, useTrackName, useResolveNames, getGameRoute, formatLapTime,

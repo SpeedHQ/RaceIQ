@@ -330,7 +330,7 @@ async function reviewableAccLaps(request: import("@playwright/test").APIRequestC
   throw new Error(`ACC seed needs a session with ${count} reviewable laps`);
 }
 
-test("Session Analyse racing line tab compares each selected lap against the personal racing line", async ({ page, request }) => {
+test("Session Analyse Coaching view maps the personal racing line and compares each selected lap against it", async ({ page, request }) => {
   test.setTimeout(120_000);
   const selected = await reviewableAccLaps(request, 2);
   const byLapNumber = [...selected].sort((a, b) => a.lapNumber - b.lapNumber);
@@ -347,9 +347,9 @@ test("Session Analyse racing line tab compares each selected lap against the per
   await dialog.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  await page.getByRole("button", { name: "Analyse", exact: true }).click();
-  await page.getByTestId("track-tab-racing-line").click();
-  expect(new URL(page.url()).searchParams.get("tab")).toBe("racing-line");
+  await page.getByRole("button", { name: "Coaching", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("coaching");
+  await expect(page.getByTestId("coaching-view")).toBeVisible();
 
   const trend = page.getByTestId("racing-line-trend");
   const status = page.getByTestId("racing-line-trend-status");
@@ -367,6 +367,34 @@ test("Session Analyse racing line tab compares each selected lap against the per
   expect(await rowIds(corners.first())).toEqual(byLapNumber.map((lap) => String(lap.id)));
   expect(await rowIds(corners.last())).toEqual(byLapNumber.map((lap) => String(lap.id)));
 
+  const map = page.getByTestId("racing-line-map");
+  await expect(map).toBeVisible();
+
+  const mapSvg = page.getByTestId("coaching-track-map").locator("svg").first();
+  const baseViewBox = await mapSvg.getAttribute("viewBox");
+  const chartLane = page.getByTestId("coaching-trace-chart").locator("[data-track-telemetry-lane]").first();
+  await expect(chartLane).toBeVisible();
+  const laneBox = await chartLane.boundingBox();
+  expect(laneBox).not.toBeNull();
+  await page.mouse.move(laneBox!.x + laneBox!.width * 0.45, laneBox!.y + laneBox!.height / 2);
+  await expect(page.getByTestId("coaching-track-map").getByTestId("track-map-cursor")).toBeVisible();
+  await expect(page.getByTestId("coaching-trace-readout")).not.toHaveText(/Hover/);
+  await expect.poll(async () => mapSvg.getAttribute("viewBox")).not.toBe(baseViewBox);
+
+  const cornerCount = await corners.count();
+  for (let position = 0; position < cornerCount; position++) {
+    const corner = await corners.nth(position).getAttribute("data-corner");
+    const markers = map.locator(`[data-corner="${corner}"]:is([data-kind="brake"], [data-kind="apex"], [data-kind="full-throttle"])`);
+    await expect.poll(async () => [...new Set(await markers.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-kind"))))].sort()).toEqual(["apex", "brake", "full-throttle"]);
+  }
+  const firstCorner = await corners.first().getAttribute("data-corner");
+  const mapGroup = map.locator(`[data-corner="${firstCorner}"][data-selected]`);
+  await expect(mapGroup).toHaveCount(0);
+  await corners.first().getByTestId("racing-line-trend-corner-header").click();
+  await expect(mapGroup).toHaveCount(1);
+  await corners.first().getByTestId("racing-line-trend-corner-header").click();
+  await expect(mapGroup).toHaveCount(0);
+
   await selectionButton.click();
   await dialog.getByRole("checkbox", { name: `Display Lap ${second.lapNumber}`, exact: true }).uncheck();
   await dialog.getByRole("button", { name: "Apply", exact: true }).click();
@@ -375,7 +403,7 @@ test("Session Analyse racing line tab compares each selected lap against the per
   await expect(page.getByTestId("racing-line-trend")).toBeVisible();
 });
 
-test("Session Analyse offers no racing line tab for iRacing", async ({ page, request }) => {
+test("Session Analyse offers no Coaching view for iRacing", async ({ page, request }) => {
   const response = await request.get("/api/laps?gameId=iracing");
   expect(response.ok()).toBe(true);
   const sessionId = ((await response.json()) as LapMeta[]).find((lap) => lap.source === "ibt")?.sessionId;
@@ -383,5 +411,5 @@ test("Session Analyse offers no racing line tab for iRacing", async ({ page, req
   await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Analyse", exact: true }).click();
   await expect(page.getByTestId("track-tab-consistency")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("track-tab-racing-line")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Coaching", exact: true })).toHaveCount(0);
 });

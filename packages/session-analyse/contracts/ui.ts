@@ -1,4 +1,4 @@
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import type { ComponentProps, ComponentType } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -11,6 +11,8 @@ import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consiste
 import type { BrakeTempThresholds } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { TuneReviewTrackTab } from "./search";
 import type { LapRacingLineComparison, PersonalRacingLine } from "./racing-line";
+import type { CoachingTraceLabels, CoachingTracePrimary, RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
+import type { GeneratedLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { SessionAnalyseMessages } from "./messages";
 
 export type MetricKey = "tireSurfaceTemp" | "tireCoreTemp" | "tireCarcassTemp" | "brakeTemp" | "pressure" | "wear";
@@ -55,8 +57,9 @@ export interface SessionAnalyseHost {
   TrackFocusView: ComponentType<{
     gameId: GameId; alignedSet: AlignedLapSet | undefined; lapIds: readonly number[]; trackId?: string; primaryLapId: number;
     experimentId?: number | null; activeTab?: TuneReviewTrackTab; lineSpreadOverride?: LineSpreadTrace | null; onActiveTabChange?: (tab: TuneReviewTrackTab) => void;
-    extraTabs?: readonly { key: TuneReviewTrackTab; label: string }[]; renderExtraTab?: (tab: TuneReviewTrackTab) => ReactNode;
   }>;
+  CoachingTrackMap: ComponentType<{ gameId: GameId; alignedSet: AlignedLapSet | undefined; trackId?: string; primaryLapId: number; overlay: RacingLineMapOverlay; cursorFrac?: number | null; onCursorFrac?: (frac: number | null) => void }>;
+  CoachingTraceChart: ComponentType<{ line: GeneratedLine; predictedLapTime: number; primary: CoachingTracePrimary | null; labels: CoachingTraceLabels; cursorFrac?: number | null; onCursorFrac?: (frac: number | null) => void }>;
   IssuePill: ComponentType<{ issue: TuneIssue; onHover?: (fraction: number | null) => void }>;
   CornerBars: ComponentType<{ ranges: Record<CornerKey, Range>; domain: [number, number]; metric: MetricDef; cursor?: Partial<Record<CornerKey, number>>; tempLabel?: string; temperatureUnit?: "C" | "F" }>;
   CORNERS: readonly CornerKey[];
