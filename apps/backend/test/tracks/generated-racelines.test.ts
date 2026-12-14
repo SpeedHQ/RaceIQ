@@ -50,8 +50,8 @@ test("every corridor has a stored line in its SVG, and each game's first corrido
     if (sampledGames.has(corridor.gameId)) continue;
     sampledGames.add(corridor.gameId);
     const solved = minimumCurvatureLine(corridor.leftEdge, corridor.rightEdge, { margin: 1.2, closed: corridor.closed }).points;
-    // The iterative solve drifts ~1e-4 m between CPU architectures; a real edge change moves the line far more than a centimetre.
-    if (maxDeviation(line, solved) > 0.01) stale.push(`${corridor.gameId}/${corridor.key}`);
+    // The reweighted solve amplifies last-bit CPU differences to ~1 cm (a 1e-12 m edge nudge moves Monza by 1.1 cm); a real edge change moves the line by metres.
+    if (maxDeviation(line, solved) > 0.1) stale.push(`${corridor.gameId}/${corridor.key}`);
   }
   expect(sampledGames.size).toBe(6);
   expect(checked).toBeGreaterThan(400);
