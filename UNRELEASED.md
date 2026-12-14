@@ -29,7 +29,7 @@
 
 ### Internal
 
-- Affected test runs select fewer packages: settings, sessions and setups no longer depend on the full lap replay package, and replay contracts live in a small `@raceiq/lap-replay-contracts` package.
+- Affected test runs select fewer packages: settings, sessions and setups no longer depend on the full lap replay package, replay contracts live in a small `@raceiq/lap-replay-contracts` package, and root `package.json` edits rerun only tooling tests.
 - Bundled iRacing track maps are stored as `.track.svg` files instead of JSON, matching other games' track assets.
 - RaceIQ racing lines are stored in each track's SVG (and AC EVO free-roam routes in the map SVG) instead of separate JSON files; personal racing lines are written to SVG files in the data folder, with the database keeping only the file location and the laps each line was built from.
 - UI screenshot captures moved out of the E2E suite into `apps/e2e/ui-screenshots/`, and PR screenshot comparisons now include the racing-line replay panels and RaceIQ racing line on track detail.
