@@ -5,17 +5,15 @@ import type { Point } from "../../contracts/types";
 export interface ParsedTrackOutline {
   points: Point[] | null;
   pitLines: PitLine[];
-  flipX: boolean;
-  flipZ: boolean;
 }
 
-export const NO_TRACK_OUTLINE: ParsedTrackOutline = { points: null, pitLines: [], flipX: false, flipZ: false };
+export const NO_TRACK_OUTLINE: ParsedTrackOutline = { points: null, pitLines: [] };
 
 /** Accepts the bare point array or the object form; anything else means no outline. */
 export function parseTrackOutline(data: TrackOutline | null | undefined): ParsedTrackOutline {
-  if (Array.isArray(data)) return { points: data, pitLines: [], flipX: false, flipZ: false };
+  if (Array.isArray(data)) return { points: data, pitLines: [] };
   if (data?.points && Array.isArray(data.points)) {
-    return { points: data.points, pitLines: Array.isArray(data.pitLines) ? data.pitLines : [], flipX: data.flipX ?? false, flipZ: data.flipZ ?? false };
+    return { points: data.points, pitLines: Array.isArray(data.pitLines) ? data.pitLines : [] };
   }
   return NO_TRACK_OUTLINE;
 }

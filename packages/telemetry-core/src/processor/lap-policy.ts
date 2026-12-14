@@ -1,5 +1,6 @@
 import { classifyLMUPitCycle, resolveLMULapTime, resolveLMUInvalidReason } from "./kunos-policy";
 import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapResetResult } from "./boundaries";
 export interface LapDetectorPolicy {
@@ -53,8 +54,11 @@ export function assessLapRecording(
   const lapDistance = last.DistanceTraveled - first.DistanceTraveled;
   if (lapDistance < 100) return { valid: false, reason: "telemetry distance too short" };
 
+  // Frames carried past the line still read the previous lap's clock.
   let peakTelemetryLapTime = -Infinity;
-  for (const packet of packets) peakTelemetryLapTime = Math.max(peakTelemetryLapTime, packet.CurrentLap);
+  for (let index = carriedLapFrames(packets)?.count ?? 0; index < packets.length; index++) {
+    peakTelemetryLapTime = Math.max(peakTelemetryLapTime, packets[index]!.CurrentLap);
+  }
   if (peakTelemetryLapTime > 0 && Math.abs(peakTelemetryLapTime - lapTime) > 2) {
     return { valid: false, reason: "telemetry lap time mismatch" };
   }

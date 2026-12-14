@@ -287,10 +287,10 @@ Failures must report game, recording, selected lap segment, semantic or packet f
 ### Responsive app screenshots
 
 ```sh
-cd playwright && E2E_SERVER_MODE=dev PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bunx playwright test --project=mobile-screenshots
+cd apps/e2e && E2E_SERVER_MODE=dev PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bunx playwright test --config=responsive-screenshots.config.ts
 ```
 
-Artifacts land under `apps/e2e/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
+Specs live in `apps/e2e/ui-screenshots/`, separate from E2E `tests/`. Cases are listed in `packages/e2e-support/src/support/responsive/cases.ts`. Artifacts land under `apps/e2e/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
 
 ### Storybook snapshots
 

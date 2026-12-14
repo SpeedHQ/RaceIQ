@@ -22,9 +22,6 @@ import { loadTrackFacts } from "@raceiq/shared/racing/tracks/storage/meta";
 import { generateSegmentSvg } from "@raceiq/test-support/tracks/segment-svg";
 import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
-// Required before rendering: generateSegmentSvg resolves the game's coordinate
-// system through the game registry, which is populated by side-effect
-// registration.
 initGameAdapters();
 
 const OUTPUT_DIR = resolve(ROOT_DIR, "packages/test-fixtures/e2e/output/track-segments");
@@ -52,7 +49,6 @@ describe("track segment visualizations", () => {
           null,
           `${facts.name} — ${a.gameId}`,
           resolve(OUTPUT_DIR, `${slug}-${a.gameId}.svg`),
-          a.gameId,
         );
       });
     }
@@ -87,7 +83,6 @@ describe("auto-detected segment visualizations (uncurated tracks)", () => {
         null,
         `${slug} — ${gameId} (auto, uncurated)`,
         resolve(AUTO_OUTPUT_DIR, `${slug}-${gameId}.svg`),
-        gameId,
       );
     });
   }

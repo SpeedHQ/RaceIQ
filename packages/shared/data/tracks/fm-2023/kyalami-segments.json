@@ -32,16 +32,16 @@
     {
       "key": "t4",
       "startFrac": 0.3023,
-      "endFrac": 0.4052
+      "endFrac": 0.405
     },
     {
       "key": "t5",
-      "startFrac": 0.4052,
-      "endFrac": 0.4672
+      "startFrac": 0.405,
+      "endFrac": 0.4675
     },
     {
       "key": "t6",
-      "startFrac": 0.4672,
+      "startFrac": 0.4675,
       "endFrac": 0.5118
     },
     {

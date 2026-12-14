@@ -1,7 +1,6 @@
 import { supportsPositionDependentSceneFeature } from "../lib/wireframe-capabilities";
 import { tryGetGame } from "@raceiq/shared/games/registry"
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities"
-import { flipBoundaries, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { ChevronDownIcon } from "lucide-react";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordGpuSnapshot } from "@/lib/crash-diagnostics";
@@ -117,10 +116,6 @@ export const CarWireframe = React.memo(function CarWireframe({
   }), [storedToggles, hideControls, toggleOverrides]);
   const [viewPreset, setViewPreset] = useState<ViewPreset>("3/4");
 
-  const flippedBoundaries = useMemo(() => {
-    if (!boundaries) return null;
-    return needsTrackFlip(gameId) ? flipBoundaries(boundaries) : boundaries;
-  }, [boundaries, gameId]);
   const sceneProjection = useMemo(() => trackProjection?.calibration ? calibratedProjection(trackProjection) : trackProjection, [trackProjection]);
   const poses = useMemo(() => resolveScenePoses(gameId, telemetry, sceneProjection), [gameId, telemetry, sceneProjection]);
   const measuredPath = useMemo(() => poses.some((pose) => pose?.source === "measured")
@@ -129,10 +124,9 @@ export const CarWireframe = React.memo(function CarWireframe({
   const derivedTrack = gameId === "iracing" && poses.some((pose) => pose?.source === "lap-fraction");
   const measuredTrack = gameId === "iracing" && poses.some((pose) => pose?.source === "measured");
   const fixedBoundaries = useMemo(() => fixedIRacingBoundaries(trackProjection), [trackProjection]);
-  const iracingBoundaries = useMemo(() => fixedBoundaries && needsTrackFlip(gameId) ? flipBoundaries(fixedBoundaries) : fixedBoundaries, [fixedBoundaries, gameId]);
   const sceneBoundaries = measuredTrack
-    ? trackProjection?.calibration ? iracingBoundaries : null
-    : derivedTrack ? iracingBoundaries : flippedBoundaries;
+    ? trackProjection?.calibration ? fixedBoundaries : null
+    : derivedTrack ? fixedBoundaries : boundaries ?? null;
   const [placementSource, setPlacementSource] = useState<"native" | "lap-fraction" | "measured" | null>(null);
   useEffect(() => {
     let animationFrame: number;
@@ -158,7 +152,7 @@ export const CarWireframe = React.memo(function CarWireframe({
     { key: "trails" as const, label: m.carwire_trails(), available: positionAvailable("trails") },
     { key: "inputs" as const, label: m.carwire_inputs(), available: positionAvailable("inputs") },
     { key: "track" as const, label: m.carwire_track(), available: positionAvailable("track") },
-    { key: "racingLine" as const, label: m.overlay_racing_line(), available: positionAvailable("racingLine") && ((measuredPath?.length ?? 0) > 1 || (Array.isArray(flippedBoundaries?.raceLine) && flippedBoundaries.raceLine.length > 1)) },
+    { key: "racingLine" as const, label: m.overlay_racing_line(), available: positionAvailable("racingLine") && ((measuredPath?.length ?? 0) > 1 || (Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1)) },
     { key: "grid" as const, label: m.carwire_grid(), available: true },
     { key: "wheelInfo" as const, label: m.carwire_tire_info(), available: true },
   ]

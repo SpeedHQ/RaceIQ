@@ -12,7 +12,6 @@ export function TrackDebugPanel({
   trackId,
   outline,
   mapUrl,
-  flipX = false,
   displaySectors,
   sectorBounds,
   editingSegments,
@@ -25,7 +24,6 @@ export function TrackDebugPanel({
   trackId: string;
   outline: Point[] | null;
   mapUrl?: string | null;
-  flipX?: boolean;
   displaySectors?: TrackSectors | null;
   sectorBounds?: { s1End: number; s2End: number } | null;
   editingSegments?: boolean;
@@ -63,7 +61,6 @@ export function TrackDebugPanel({
         <TrackDebugCanvas
           outline={outline}
           boundaries={boundaries}
-          flipX={flipX}
           displaySectors={displaySectors}
           sectorBounds={sectorBounds}
           editingSegments={editingSegments}

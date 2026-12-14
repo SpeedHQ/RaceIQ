@@ -66,7 +66,7 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     ? insight.route?.routeName ?? resolveTrackDisplayName(insight.gameId, { trackIdentity: identity }, trackNames)
     : carName;
   const trackIdentity = kind === "track" && !unavailable ? identity : undefined;
-  const { data: outlineData } = useTrackOutline(trackIdentity, contextGameId, insight?.route?.routeId);
+  const { data: outlineData, isLoading: outlineLoading } = useTrackOutline(trackIdentity, contextGameId, insight?.route?.routeId);
   const track = useMemo(() => {
     const points = (Array.isArray(outlineData) ? outlineData : outlineData?.points ?? [])
       .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.z));
@@ -83,7 +83,6 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
     return {
       points: points.map((point) => `${point.x},${point.z}`).join(" "),
       viewBox: `${minX - padding} ${minZ - padding} ${maxX - minX + padding * 2} ${maxZ - minZ + padding * 2}`,
-      transform: !Array.isArray(outlineData) && outlineData?.flipX ? `translate(${minX + maxX},0) scale(-1,1)` : undefined,
     };
   }, [outlineData]);
   const matchedCar = useDashboardCar(contextGameId, identity, kind === "car" && !!insight && !unavailable);
@@ -100,14 +99,14 @@ function FavouritePanel({ title, insight, kind, trackNames, carNames, gameId, lo
   const trackHref = kind === "track" && !unavailable && insight && trackKey != null
     ? trackRoutePath(insight.gameId, trackKey, insight.route ? `${insight.route.kind}/${insight.route.routeId}` : undefined)
     : null;
-  return <section aria-busy={loading || sessionsLoading} aria-labelledby={`insights-favourite-${kind}-title`} onClick={trackHref ? (event) => { if ((event.target as HTMLElement).closest("button,a")) return; void navigate({ to: trackHref as never }); } : undefined} onKeyDown={trackHref ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void navigate({ to: trackHref as never }); } } : undefined} role={trackHref ? "link" : undefined} tabIndex={trackHref ? 0 : undefined} className={`dashboard-hover-panel favourite-panel @container/favourite relative isolate flex h-[320px] min-w-0 flex-col rounded-xl border border-app-border bg-app-surface-alt/30 p-4 @3xl/workspace:h-auto @3xl/workspace:min-h-0 @3xl/workspace:p-3 ${trackHref ? "cursor-pointer" : ""} ${trackHref ? "focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}>
+  return <section aria-busy={loading || sessionsLoading || outlineLoading} aria-labelledby={`insights-favourite-${kind}-title`} onClick={trackHref ? (event) => { if ((event.target as HTMLElement).closest("button,a")) return; void navigate({ to: trackHref as never }); } : undefined} onKeyDown={trackHref ? (event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void navigate({ to: trackHref as never }); } } : undefined} role={trackHref ? "link" : undefined} tabIndex={trackHref ? 0 : undefined} className={`dashboard-hover-panel favourite-panel @container/favourite relative isolate flex h-[320px] min-w-0 flex-col rounded-xl border border-app-border bg-app-surface-alt/30 p-4 @3xl/workspace:h-auto @3xl/workspace:min-h-0 @3xl/workspace:p-3 ${trackHref ? "cursor-pointer" : ""} ${trackHref ? "focus-visible:outline-2 focus-visible:outline-app-accent" : ""}`}>
     <div className="flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <div className="flex items-center gap-1"><h2 id={`insights-favourite-${kind}-title`} className="text-app-heading font-semibold text-app-text">{title}</h2><InsightInfo label={title} content={m.home_insights_favourite_note()} /></div>
       <span title={contextGameId ? game?.displayName ?? contextGameId : undefined} className="shrink-0 rounded border border-app-accent/30 bg-app-accent/10 px-2 py-0.5 text-app-label font-semibold uppercase text-app-accent"><Skeleton loading={masked}>{unavailable ? "—" : contextGameId ?? "—"}</Skeleton></span>
     </div>
     <div className="mt-3 min-h-0 flex-1 @3xl/workspace:mt-2">
       <div className="relative">
-        {kind === "track" && !unavailable && track && <svg viewBox={track.viewBox} aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-20 w-28 text-app-text @min-[440px]/favourite:h-full @min-[440px]/favourite:w-[28%]"><polyline points={track.points} transform={track.transform} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
+        {kind === "track" && !unavailable && track && <svg viewBox={track.viewBox} aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-20 w-28 text-app-text @min-[440px]/favourite:h-full @min-[440px]/favourite:w-[28%]"><polyline points={track.points} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" /></svg>}
         {kind === "car" && !unavailable && carImageUrl && <img key={carImageUrl} src={carImageUrl} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.style.display = "none"; }} className={car?.studioImage
           ? `pointer-events-none absolute right-0 top-0 h-full w-1/2 opacity-70 @min-[360px]/favourite:opacity-100 @min-[440px]/favourite:w-[40%] ${STUDIO_CAR_IMAGE_CLASS}`
           : "pointer-events-none absolute -right-3 -top-3 h-28 w-2/3 object-contain object-right opacity-70 [mask-image:linear-gradient(to_right,transparent,black_35%)] @min-[360px]/favourite:opacity-100 @min-[440px]/favourite:right-0 @min-[440px]/favourite:top-0 @min-[440px]/favourite:h-full! @min-[440px]/favourite:w-[28%] @3xl/workspace:top-0! @3xl/workspace:h-10"} />}

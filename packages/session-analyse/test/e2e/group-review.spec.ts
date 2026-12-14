@@ -2,7 +2,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 const REVIEW_GAMES = SEEDED_GAME_CASES.filter((game) => game.gameId === "acc" || game.gameId === "ac-evo");
 
@@ -94,7 +94,7 @@ for (const game of REVIEW_GAMES.filter((game) => game.gameId === "acc")) {
 
 for (const game of REVIEW_GAMES) {
   test(`Analyse lap header returns to session review for ${game.gameId}`, async ({ page, request }) => {
-    const target = await getSeededLapTarget(request, game.gameId);
+    const target = await getSeededLapMeta(request, game.gameId);
     const lapsResponse = await request.get(`/api/laps?gameId=${game.gameId}`);
     expect(lapsResponse.ok()).toBe(true);
     const targetLap = ((await lapsResponse.json()) as LapMeta[]).find((lap) => lap.id === target.id);

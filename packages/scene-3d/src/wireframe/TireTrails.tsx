@@ -120,8 +120,8 @@ type FullTrailSample = Pick<SemanticAnalysisFrame, "values"> & { time: number; r
 /** Bake world-space wheel tracks once from recorded motion, independent of playback. */
 export function createFullTireTrail(
   scene: THREE.Scene, model: CarModelEnrichment, samples: readonly FullTrailSample[],
-  { gameId, origin, flipX, elevations, maximumGap, contactDrop = CONTACT_DROP_M }: {
-    gameId: GameId; origin: { x: number; y: number; z: number }; flipX: boolean;
+  { gameId, origin, elevations, maximumGap, contactDrop = CONTACT_DROP_M }: {
+    gameId: GameId; origin: { x: number; y: number; z: number };
     elevations: readonly number[] | null; maximumGap: number;
     /** Road depth below the recorded position, in metres, for games without wheel contact geometry. */
     contactDrop?: number;
@@ -162,7 +162,7 @@ export function createFullTireTrail(
       } else {
         point.set(x + s * mount[0] + c * mount[1], baseY - contactDrop + mount[0] * grade, z + c * mount[0] - s * mount[1]);
       }
-      point.x = (flipX ? -point.x : point.x) - origin.x;
+      point.x -= origin.x;
       point.z -= origin.z;
     }
     if (connected && previousSample) {

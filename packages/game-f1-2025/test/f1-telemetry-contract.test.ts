@@ -282,7 +282,7 @@ describe("F1 telemetry contract", () => {
         if (++replayedLapFrames === lap.rawFrameCount) break;
       }
 
-      expect(endpoint?.PositionX).toBe(-10);
+      expect(endpoint?.PositionX).toBe(10);
       expect(endpoint?.Speed).toBeCloseTo(110 / 3.6);
       expect(endpoint?.f1?.motionEx?.frontWheelsAngle).toBe(10);
     } finally {

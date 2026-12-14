@@ -380,7 +380,7 @@
       ],
       "inputs": [
         "responsive-screenshots.config.ts",
-        "tests/responsive/**",
+        "ui-screenshots/responsive.spec.ts",
         "$TURBO_ROOT$/packages/tooling/ci/workflow-ops.ts",
         "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts"
       ]

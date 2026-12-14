@@ -38,7 +38,7 @@ const GAME_ORDER: GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo"];
  * Centerline basename → track slug.
  *
  * Forza embeds the in-game track ordinal in the filename
- * (`brands-hatch-860-centerline.csv`), and that ordinal is not part of the slug
+ * (`brands-hatch-860.track.svg`), and that ordinal is not part of the slug
  * the meta roster is keyed by. Every other game names the file after the slug.
  */
 export function canonicalSlug(gameId: GameId, centerlineSlug: string): string {

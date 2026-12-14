@@ -122,7 +122,25 @@ export function TrackDetail({
     staleTime: 5 * 60 * 1000,
   });
 
-  const { points: outline, pitLines, flipX, flipZ } = useMemo(() => parseTrackOutline(outlineData), [outlineData]);
+  const { points: outline, pitLines } = useMemo(() => parseTrackOutline(outlineData), [outlineData]);
+
+  const { data: boundaries } = useQuery({
+    queryKey: ["track-boundaries", trackKey, gameId ?? null],
+    queryFn: () => operations.boundaries(trackKey, gid).catch(() => null),
+    enabled: !!gameId && !!outlineData,
+    staleTime: 5 * 60 * 1000,
+  });
+  const [racingLineMode, setRacingLineModeState] = useState<"off" | "game" | "generated">(() => {
+    const stored = typeof localStorage === "undefined" ? null : localStorage.getItem("track-detail-racing-line");
+    return stored === "off" || stored === "generated" ? stored : "game";
+  });
+  const setRacingLineMode = (mode: "off" | "game" | "generated") => {
+    setRacingLineModeState(mode);
+    localStorage.setItem("track-detail-racing-line", mode);
+  };
+  const hasRacingLine = (boundaries?.raceLine?.length ?? 0) > 1;
+  const hasRacingLineChoice = boundaries?.raceLineSource === "game" && (boundaries.generatedRaceLine?.length ?? 0) > 1;
+  const racingLine = racingLineMode === "off" ? null : racingLineMode === "generated" ? (boundaries?.generatedRaceLine ?? boundaries?.raceLine ?? null) : (boundaries?.raceLine ?? null);
 
   useEffect(() => {
     setSectors(sectorData ?? null);
@@ -153,8 +171,8 @@ export function TrackDetail({
     // While editing, every turn of a complex gets its own label so the row
     // being edited is identifiable on the map; otherwise the complex is
     // labelled once under its group name.
-    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, flipX, flipZ, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines });
-  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, flipX, flipZ, editing, hoveredSegments, hoveredSector]);
+    drawTrack(canvasRef.current, outline, true, { sectors: showSectors ? null : displaySectors, zoom, pan, sectorOverride, perSegmentLabels: editing, highlightedSegments: previewSegment, highlightedSector: previewSector, pitLines, racingLine });
+  }, [outline, pitLines, displaySectors, zoom, pan, editingSectors, editS1, editS2, mapDisplayMode, sectorBounds, activeTab, editing, hoveredSegments, hoveredSector, racingLine]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -243,7 +261,6 @@ export function TrackDetail({
               trackId={track.id}
               outline={outline}
               mapUrl={track.mapUrl}
-              flipX={flipX}
               displaySectors={displaySectors}
               sectorBounds={editingSectors ? { s1End: editS1 / 100, s2End: editS2 / 100 } : sectorBounds}
               editingSegments={editing}
@@ -305,6 +322,10 @@ export function TrackDetail({
                   setMapDisplayMode={setMapDisplayMode}
                   corners={corners}
                   straights={straights}
+                  racingLineMode={racingLineMode}
+                  setRacingLineMode={setRacingLineMode}
+                  hasRacingLine={hasRacingLine}
+                  hasRacingLineChoice={hasRacingLineChoice}
                 />
                 {activeTab === "info" && (
                   <div className="min-w-0 @3xl/workspace:min-h-0 @3xl/workspace:overflow-auto">

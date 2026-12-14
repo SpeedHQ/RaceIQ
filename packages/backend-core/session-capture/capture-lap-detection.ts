@@ -12,6 +12,10 @@ export interface CaptureLapDetectionOptions {
   /** Called after every `batchSize` frames; returning false stops detection before the lap flush. */
   onFrameBatch?: () => Promise<boolean>;
   batchSize?: number;
+  /** Every frame record, with its byte offset and source ordinal. */
+  onFrame?: (offset: number, ordinal: number) => void;
+  /** Every parsed packet the owned window feeds to the detector; completion context is excluded. */
+  onOwnedPacket?: (packet: TelemetryPacket) => void;
 }
 
 export interface CaptureLapDetection {
@@ -21,6 +25,20 @@ export interface CaptureLapDetection {
    * replay stored those laps with that closing frame included, so their row counts one more frame.
    */
   ownedCloseLaps: ReadonlySet<CapturedLap>;
+}
+
+function hasOrdinal(ordinals: ReadonlyMap<number, number>, target: number): boolean {
+  for (const owned of ordinals.values()) {
+    if (owned === target) return true;
+  }
+  return false;
+}
+
+function dropOrdinalsBefore(ordinals: Map<number, number>, startOrdinal: number): void {
+  for (const [offset, owned] of ordinals) {
+    if (owned >= startOrdinal) break;
+    ordinals.delete(offset);
+  }
 }
 
 /**
@@ -44,19 +62,33 @@ export async function detectCaptureLaps(
   // Owned frame ordinals by byte offset since the last emitted lap start; later laps never start earlier.
   const ownedOrdinals = new Map<number, number>();
   const ownedCloseLaps = new Set<CapturedLap>();
+  let checkedLaps = 0;
+  // A lap can be emitted after its closing frame (Kunos waits for the reported lap time).
+  const recordClosedLaps = () => {
+    if (db.laps.length === checkedLaps) return;
+    for (const lap of db.laps.slice(checkedLaps)) {
+      const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
+      if (startOrdinal === undefined) continue;
+      if (hasOrdinal(ownedOrdinals, startOrdinal + lap.rawFrameCount)) ownedCloseLaps.add(lap);
+      dropOrdinalsBefore(ownedOrdinals, startOrdinal);
+    }
+    checkedLaps = db.laps.length;
+  };
   for await (const record of iterateSessionCaptureRecordsFromSource(source, {
     strict: true,
     ...(options.allowLegacyFullFrames ? { allowLegacyFullFrames: true } : {}),
   })) {
     if (record.kind === "segment-boundary") {
       // Imports start a fresh detector per segment while retaining the same
-      // session. A boundary discards the previous detector's partial lap.
+      // session. The boundary flushes the previous detector exactly as import does.
+      await detector.flushIncompleteLap?.();
       detector = game.createLapDetector({ db, bypassPacketRateFilter: true, logger });
       detector.expectCompleteLapStart?.();
       parserState = game.createParserState?.() ?? null;
       segmentHasFrames = false;
       inContext = false;
       lastOwnedPacket = null;
+      recordClosedLaps();
       ownedOrdinals.clear();
       continue;
     }
@@ -80,6 +112,7 @@ export async function detectCaptureLaps(
     }
     if (record.kind !== "frame") continue;
     const ordinal = sourceOrdinal++;
+    options.onFrame?.(record.offset, ordinal);
     const packet = game.tryParse(record.frame, parserState);
     if (packet) {
       applyFrameTime(packet, record.frameTimeMs);
@@ -91,23 +124,16 @@ export async function detectCaptureLaps(
         }
       } else {
         segmentHasFrames = true;
+        options.onOwnedPacket?.(packet);
         lastOwnedPacket = packet;
         ownedOrdinals.set(record.offset, ordinal);
-        const lapCount = db.laps.length;
         await detector.feed(packet, record.offset, ordinal);
-        for (const lap of db.laps.slice(lapCount)) {
-          const startOrdinal = lap.rawByteOffset === null ? undefined : ownedOrdinals.get(lap.rawByteOffset);
-          if (startOrdinal === undefined) continue;
-          if (startOrdinal + lap.rawFrameCount === ordinal) ownedCloseLaps.add(lap);
-          for (const [offset, owned] of ownedOrdinals) {
-            if (owned >= startOrdinal) break;
-            ownedOrdinals.delete(offset);
-          }
-        }
+        recordClosedLaps();
       }
     }
     if (options.onFrameBatch && sourceOrdinal % batchSize === 0 && !(await options.onFrameBatch())) return null;
   }
   await detector.flushIncompleteLap?.();
+  recordClosedLaps();
   return { detectorId: detector.detectorId, ownedCloseLaps };
 }

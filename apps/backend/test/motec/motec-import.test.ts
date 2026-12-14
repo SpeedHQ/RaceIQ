@@ -24,7 +24,7 @@ import { db } from "@raceiq/db";
 import { laps as lapsTable, sessions, tunes } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { getAcEvoTrackByName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { acEvoTrackGeometry } from "@raceiq/game-ac-evo/track-geometry";
 import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld";
 const MOTEC_ARCHIVE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
@@ -240,7 +240,7 @@ describe("deadReckonPath", () => {
 describe("alignPathToTrack", () => {
   test("fits each lap window with its own similarity transform", () => {
     const trackId = getAcEvoTrackByName("Spa-Francorchamps", "GP")!.id;
-    const outline = getTrackOutlineById(trackId, "ac-evo")!;
+    const outline = acEvoTrackGeometry.outline(trackId)!;
     const sourceOutline = outline.slice(0, -1);
     const transforms = [
       { scale: 1.35, rotation: 0.22, tx: 400, tz: -250 },
@@ -411,7 +411,7 @@ describe("convertAcEvoMotecToPackets", () => {
   });
   test("preserves smooth ROTY rotation while projecting velocity onto track", () => {
     const packets = capture.packets.map((packet) => ({ ...packet }));
-    for (const packet of packets) normalizeTelemetryPacket(packet, true);
+    for (const packet of packets) normalizeTelemetryPacket(packet);
 
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     let yawSamples = 0;

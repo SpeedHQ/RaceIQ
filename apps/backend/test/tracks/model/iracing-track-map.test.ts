@@ -9,6 +9,7 @@ import {
   parseIRacingTurnLabels,
 } from "@raceiq/game-iracing/track-map-svg";
 import { getAllIRacingTracks, getIRacingSharedTrackName, getIRacingTrack } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
+import { iRacingTrackMapPath, parseIRacingTrackMap } from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -82,7 +83,7 @@ describe("iRacing official SVG track maps", () => {
     );
 
     expect(map!.startFinishAligned).toBe(true);
-    expect(Math.abs(map!.points[0].x + 50)).toBeLessThan(8);
+    expect(Math.abs(map!.points[0].x - 50)).toBeLessThan(8);
     expect(map!.points[0].z).toBeLessThan(10);
     expect(map!.forwardDirectionKnown).toBe(true);
     expect(map!.labels.map((label) => label.text)).toEqual([
@@ -101,13 +102,13 @@ describe("iRacing official SVG track maps", () => {
     expect((edges.leftEdge[0].z + edges.rightEdge[0].z) / 2).toBeCloseTo(map!.points[0].z);
     const forward = { x: map!.points[1].x - map!.points[0].x, z: map!.points[1].z - map!.points[0].z };
     const left = { x: edges.leftEdge[0].x - map!.points[0].x, z: edges.leftEdge[0].z - map!.points[0].z };
-    expect(-forward.z * left.x + forward.x * left.z).toBeGreaterThan(0);
+    expect(-forward.z * left.x + forward.x * left.z).toBeLessThan(0);
   });
 
   test("recognizes symbol-based official start-finish markers without treating direction arrows as markers", () => {
     const map = parseIRacingActiveSvg(activeSvg, symbolStartFinishSvg, turnsSvg)!;
     expect(map.startFinishAligned).toBe(true);
-    expect(Math.abs(map.points[0].x + 50)).toBeLessThan(8);
+    expect(Math.abs(map.points[0].x - 50)).toBeLessThan(8);
     expect(map.points[0].z).toBeLessThan(10);
     const directionOnlySvg = symbolStartFinishSvg.replace(/<symbol id="Start_Finish_Line"[\s\S]*?<\/symbol>\s*/, "").replace(/<use width="10" height="70"[\s\S]*?<\/use>\s*/, "");
     expect(parseIRacingActiveSvg(activeSvg, directionOnlySvg, turnsSvg)?.startFinishAligned).toBe(false);
@@ -119,7 +120,7 @@ describe("iRacing official SVG track maps", () => {
     expect(computeOutlineLength(projection.points)).toBeCloseTo(getIRacingTrack(18)!.lengthKm * 1000, 5);
     expect(projection.points.at(-1)).toEqual(projection.points[0]);
     expect(map.points[0]).toEqual(sourceStart);
-    expect(projection.points[0].x).toBeLessThan(0);
+    expect(projection.points[0].x).toBeGreaterThan(0);
     expect(await resolveIRacingProjection("99", map)).toBeNull();
     expect(await resolveIRacingProjection("18", { ...map, startFinishAligned: false })).toBeNull();
     expect(await resolveIRacingProjection("18", { ...map, forwardDirectionKnown: false })).toBeNull();
@@ -152,7 +153,7 @@ describe("iRacing official SVG track maps", () => {
       const point = map.points[index], next = map.points[(index + 1) % map.points.length];
       area += point.x * next.z - next.x * point.z;
     }
-    const reversed = orientIRacingOvalMap(map, area > 0 ? "right" : "left");
+    const reversed = orientIRacingOvalMap(map, area > 0 ? "left" : "right");
     expect(reversed.points[0]).toEqual(map.points[0]);
     expect(reversed.points[1]).toEqual(map.points.at(-1)!);
     expect(reversed.ribbonEdges!.leftEdge[0]).toEqual(map.ribbonEdges!.rightEdge[0]);
@@ -162,7 +163,7 @@ describe("iRacing official SVG track maps", () => {
   test("reads matrix-positioned official turn names", () => {
     expect(parseIRacingTurnLabels(turnsSvg)).toContainEqual({
       text: "Main Straight",
-      x: -50,
+      x: 50,
       z: 106,
     });
   });
@@ -219,7 +220,7 @@ describe("iRacing official SVG track maps", () => {
   test("reconstructs centerline from dashed pit-road markers", () => {
     expect(parseIRacingPitRoadSvg(pitRoadSvg)).toEqual([{
       kind: "pit-road",
-      points: [{ x: -15, z: 22.5 }, { x: -35, z: 42.5 }],
+      points: [{ x: 15, z: 22.5 }, { x: 35, z: 42.5 }],
     }]);
     expect(parseIRacingActiveSvg(activeSvg, startFinishSvg, turnsSvg, pitRoadSvg)?.pitLines)
       .toEqual(parseIRacingPitRoadSvg(pitRoadSvg));
@@ -228,13 +229,12 @@ describe("iRacing official SVG track maps", () => {
   test("bundles offline maps matched to each exact layout URL", () => {
     const tracks = getAllIRacingTracks();
     for (const track of tracks) {
-      const path = resolve(gameCatalogDir("iracing"), "track-maps", `${track.ordinal}.json`);
-      const cached = JSON.parse(readFileSync(path, "utf8"));
-      expect(cached.version).toBe(IRACING_MAP_CACHE_VERSION);
-      expect(cached.mapUrl).toBe(track.mapUrl);
-      expect(cached.points.length).toBeGreaterThanOrEqual(20);
-      expect(Array.isArray(cached.labels)).toBe(true);
-      expect(Array.isArray(cached.pitLines)).toBe(true);
+      const path = iRacingTrackMapPath(resolve(gameCatalogDir("iracing"), "track-maps"), track.ordinal);
+      const cached = parseIRacingTrackMap(readFileSync(path, "utf8"));
+      expect(cached?.version).toBe(IRACING_MAP_CACHE_VERSION);
+      expect(cached?.mapUrl).toBe(track.mapUrl);
+      expect(cached?.points.length).toBeGreaterThanOrEqual(20);
+      expect(Array.isArray(cached?.pitLines)).toBe(true);
     }
   });
 
@@ -258,8 +258,8 @@ describe("iRacing official SVG track maps", () => {
       forwardDirectionKnown: false,
       ribbonEdges: null,
     };
-    expect(orientIRacingOvalMap(map, "left").points).toEqual(map.points);
-    expect(orientIRacingOvalMap(map, "right").points).toEqual([map.points[0], map.points[3], map.points[2], map.points[1]]);
+    expect(orientIRacingOvalMap(map, "right").points).toEqual(map.points);
+    expect(orientIRacingOvalMap(map, "left").points).toEqual([map.points[0], map.points[3], map.points[2], map.points[1]]);
     expect(orientIRacingOvalMap(map, "right").pitLines).toEqual(map.pitLines);
     expect(orientIRacingOvalMap(map, "left").forwardDirectionKnown).toBe(true);
   });

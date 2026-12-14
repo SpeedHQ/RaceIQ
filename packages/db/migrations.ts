@@ -2238,6 +2238,63 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX IF NOT EXISTS time_attack_runs_route ON time_attack_runs(map, route_id)`,
     ],
   },
+  {
+    version: 88,
+    name: "keep re-detected AI reports as stale",
+    sql: [
+      `ALTER TABLE lap_analyses ADD COLUMN stale_reason TEXT`,
+      `ALTER TABLE compare_analyses ADD COLUMN stale_reason TEXT`,
+    ],
+  },
+  {
+    version: 89,
+    name: "racing line cache",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS racing_line_cache (
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        lap_set_hash TEXT NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, track_id, car_id)
+      )`,
+    ],
+  },
+  {
+    version: 90,
+    name: "racing line svg files",
+    sql: [
+      `DROP TABLE IF EXISTS racing_line_cache`,
+      `CREATE TABLE racing_line_cache (
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        lap_set_hash TEXT NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        file_path TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, track_id, car_id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS racing_line_laps (
+        lap_id INTEGER NOT NULL REFERENCES laps(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        PRIMARY KEY (lap_id, game_id, track_id, car_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_racing_line_laps_line ON racing_line_laps (game_id, track_id, car_id)`,
+    ],
+  },
+  {
+    version: 91,
+    name: "drop recorded outline tables",
+    sql: [
+      `DROP TABLE IF EXISTS frame_backfills`,
+      `DROP TABLE IF EXISTS track_outlines`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

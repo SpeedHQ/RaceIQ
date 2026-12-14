@@ -70,6 +70,7 @@
     "./racing/sessions/session-type": "./racing/sessions/session-type.ts",
     "./racing/lap-classification": "./racing/lap-classification.ts",
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
+    "./racing/laps/lap-reprocess": "./racing/laps/lap-reprocess.ts",
     "./racing/laps/tyre-compound": "./racing/laps/tyre-compound.ts",
     "./racing/sessions/types": "./racing/sessions/types.ts",
     "./racing/setups/ac-evo-content": "./racing/setups/ac-evo-content.ts",
@@ -80,7 +81,6 @@
     "./racing/setups/catalog/concepts": "./racing/setups/catalog/concepts.ts",
     "./racing/setups/catalog/groups": "./racing/setups/catalog/groups.ts",
     "./racing/setups/catalog/parser-source-mappings": "./racing/setups/catalog/parser-source-mappings.ts",
-    "./racing/tracks/coords": "./racing/tracks/coords.ts",
     "./racing/tracks/facts": "./racing/tracks/facts.ts",
     "./racing/tracks/geometry": "./racing/tracks/geometry.ts",
     "./racing/tracks/guide/data": "./racing/tracks/guide/data.ts",
@@ -112,9 +112,10 @@
     "./racing/tracks/catalogs/kunos": "./racing/tracks/catalogs/kunos.ts",
     "./racing/tuning/issues": "./racing/tuning/issues.ts",
     "./racing/tuning/types": "./racing/tuning/types.ts",
-    "./data/tracks/fm-2023/*.csv": "./data/tracks/fm-2023/*.csv",
     "./data/tunes/f1-25/f1laps/*/setups.json": "./data/tunes/f1-25/f1laps/*/setups.json",
-    "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts"
+    "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
+    "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
+    "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

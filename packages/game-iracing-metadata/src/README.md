@@ -71,8 +71,11 @@ do not depend on browser access to iRacing's static CDN. The map URLs in
 `tracks.csv` remain source references; runtime responses use bundled asset paths.
 
 Parsed centerlines, turn labels, pit-road lines, and merge lines are bundled in
-`packages/game-iracing-metadata/src/track-maps`. Runtime prefers these versioned
-JSON files before network fetches and upgrades incomplete caches. Refresh them:
+`packages/game-iracing-metadata/src/track-maps` as `<ordinal>.track.svg` files
+(`center-line`, optional `track-limit left`/`right`, `pit-lines` group, and
+`turn-labels` group; version and map URL on the root `data-*` attributes).
+Runtime prefers these versioned files before network fetches and upgrades
+incomplete caches. Refresh them:
 
 ```powershell
 bun run iracing:track-maps:seed

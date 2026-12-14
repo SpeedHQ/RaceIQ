@@ -1,6 +1,5 @@
 import { calibratedProjection, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { flipBoundaries, flipPoints, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { useIRacingTrackMapTelemetry } from "@/hooks/laps";
 import type { AlignedTrace } from "@raceiq/shared/racing/comparison/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -84,7 +83,6 @@ export function CompareTrackMap({
   }, [trackId, gameId]);
 
   // iRacing geometry stays fixed; measured GPS uses the persisted calibration origin only.
-  const flip = needsTrackFlip(gameId);
   const fixedProjection = useMemo(() => gameId === "iracing" && trackProjection?.calibration ? calibratedProjection(trackProjection) : null, [gameId, trackProjection]);
   const measuredMapPaths = useMemo(
     () => gameId === "iracing"
@@ -94,20 +92,16 @@ export function CompareTrackMap({
   );
   const hasMeasuredMapPath = measuredMapPaths.some((path) => path !== null);
   const displayOutline = useMemo(() => gameId === "iracing"
-    ? fixedProjection ? (flip ? flipPoints(fixedProjection.points) : fixedProjection.points) : hasMeasuredMapPath ? [] : (flip ? flipPoints(outline) : outline)
-    : flip ? flipPoints(outline) : outline, [gameId, fixedProjection, flip, hasMeasuredMapPath, outline]);
+    ? fixedProjection ? fixedProjection.points : hasMeasuredMapPath ? [] : outline
+    : outline, [gameId, fixedProjection, hasMeasuredMapPath, outline]);
   const sourceBoundaries = gameId === "iracing"
     ? fixedProjection ? fixedProjection.boundaries : hasMeasuredMapPath ? null : outlineBounds
     : boundaries ?? outlineBounds;
-  const displayBoundaries = useMemo(() => {
-    if (!flip || !sourceBoundaries) return sourceBoundaries;
-    return flipBoundaries(sourceBoundaries);
-  }, [sourceBoundaries, flip]);
+  const displayBoundaries = sourceBoundaries;
 
-  const { alignedOutline, alignedBoundaries, telXFn, trackRange } = useMemo(() => {
+  const { alignedOutline, alignedBoundaries, trackRange } = useMemo(() => {
     const outline = displayOutline;
     const boundaries = displayBoundaries;
-    const identity = (x: number) => x;
 
     const computeRange = (pts: Point[]) => {
       let minX = Infinity,
@@ -127,7 +121,6 @@ export function CompareTrackMap({
       return {
         alignedOutline: outline,
         alignedBoundaries: boundaries,
-        telXFn: identity,
         trackRange: computeRange(outline.length ? outline : measuredPoints),
       };
     }
@@ -138,7 +131,7 @@ export function CompareTrackMap({
       if ((traces.positionXA[i] ?? 0) !== 0 || (traces.positionZA[i] ?? 0) !== 0) telPts.push({ x: traces.positionXA[i], z: traces.positionZA[i] });
     }
     if (telPts.length < 20 || outline.length < 10) {
-      return { alignedOutline: outline, alignedBoundaries: boundaries, telXFn: identity, trackRange: computeRange(outline) };
+      return { alignedOutline: outline, alignedBoundaries: boundaries, trackRange: computeRange(outline) };
     }
 
     // Check bounding box overlap between outline and telemetry
@@ -167,8 +160,6 @@ export function CompareTrackMap({
       oRangeZ = oMaxZ - oMinZ;
     const tRangeX = tMaxX - tMinX,
       tRangeZ = tMaxZ - tMinZ;
-    const oCx = (oMinX + oMaxX) / 2;
-    const tCx = (tMinX + tMaxX) / 2;
 
     // Check if bounding boxes overlap (with some tolerance)
     const overlapX = Math.max(0, Math.min(oMaxX, tMaxX) - Math.max(oMinX, tMinX));
@@ -177,13 +168,8 @@ export function CompareTrackMap({
     const overlapRatioZ = overlapZ / Math.max(oRangeZ, tRangeZ, 1);
     const overlaps = overlapRatioX > 0.3 && overlapRatioZ > 0.3;
 
-    // Also check if just X-flip fixes it (old F1 laps)
     if (overlaps) {
-      // Check X sign flip
-      if (oCx !== 0 && Math.sign(tCx) !== Math.sign(oCx) && Math.abs(tCx) > 50) {
-        return { alignedOutline: outline, alignedBoundaries: boundaries, telXFn: (x: number) => -x, trackRange: computeRange(outline) };
-      }
-      return { alignedOutline: outline, alignedBoundaries: boundaries, telXFn: identity, trackRange: computeRange(outline) };
+      return { alignedOutline: outline, alignedBoundaries: boundaries, trackRange: computeRange(outline) };
     }
 
     // No overlap — need full Procrustes alignment.
@@ -297,15 +283,15 @@ export function CompareTrackMap({
       };
     }
 
-    return { alignedOutline: newOutline, alignedBoundaries: newBoundaries, telXFn: identity, trackRange: computeRange(newOutline) };
+    return { alignedOutline: newOutline, alignedBoundaries: newBoundaries, trackRange: computeRange(newOutline) };
   }, [displayOutline, traces, displayBoundaries, gameId, measuredMapPaths]);
   const mapTraces = useMemo(() => {
     if (gameId !== "iracing") return traces;
     const measuredA = measuredMapPaths[0];
     const measuredB = measuredMapPaths[1];
     const projected = projectIRacingDistanceToOutline(traces.distance, alignedOutline);
-    const pathA = measuredA ? measuredA.map((point) => point && flip ? { ...point, x: -point.x } : point) : projected;
-    const pathB = measuredB ? measuredB.map((point) => point && flip ? { ...point, x: -point.x } : point) : projected;
+    const pathA = measuredA ?? projected;
+    const pathB = measuredB ?? projected;
     const xs = (path: typeof pathA) => path ? path.map((point) => point?.x ?? Number.NaN) : traces.distance.map(() => Number.NaN);
     const zs = (path: typeof pathA) => path ? path.map((point) => point?.z ?? Number.NaN) : traces.distance.map(() => Number.NaN);
     return {
@@ -315,7 +301,7 @@ export function CompareTrackMap({
       positionXB: xs(pathB),
       positionZB: zs(pathB),
     };
-  }, [gameId, measuredMapPaths, traces, alignedOutline, flip]);
+  }, [gameId, measuredMapPaths, traces, alignedOutline]);
   const hasDrawableMap = alignedOutline.length >= 2 || (gameId === "iracing" && hasMeasuredMapPath);
 
 
@@ -340,11 +326,11 @@ export function CompareTrackMap({
             ? segments
                 .map((s) => {
                   const idx = Math.round(s.startFrac * (mapTraces.distance.length - 1));
-                  return { x: telXFn(mapTraces.positionXA[idx] ?? 0), z: mapTraces.positionZA[idx] ?? 0, type: s.type, label: s.name };
+                  return { x: mapTraces.positionXA[idx] ?? 0, z: mapTraces.positionZA[idx] ?? 0, type: s.type, label: s.name };
                 })
                 .filter((sp) => Number.isFinite(sp.x) && Number.isFinite(sp.z) && (sp.x !== 0 || sp.z !== 0))
             : undefined;
-        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, null, segPts, false, alignedBoundaries, telXFn, false, false, gameId === "iracing");
+        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, null, segPts, false, alignedBoundaries, false, false, gameId === "iracing");
       }
     }
 
@@ -361,8 +347,8 @@ export function CompareTrackMap({
       const ctx = getSemanticCanvasContext(zc);
       if (ctx) {
         ctx.scale(dpr, dpr);
-        const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, telXFn, alignedOutline, gameId === "iracing") : null;
-        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, zoom, undefined, followCarRef.current, alignedBoundaries, telXFn, true, true, gameId === "iracing", gameId === "iracing");
+        const zoom = hd != null ? computeZoom(mapTraces, hd, trackRange, alignedOutline, gameId === "iracing") : null;
+        drawTrackCanvas(ctx, rect.width, rect.height, alignedOutline, mapTraces, hd, zoom, undefined, followCarRef.current, alignedBoundaries, true, true, gameId === "iracing", gameId === "iracing");
 
         if (hd != null) {
           const index = findTraceIndexAtDistance(mapTraces.distance, hd);
@@ -392,7 +378,7 @@ export function CompareTrackMap({
         prevActiveSegRef.current = activeIdx;
       }
     }
-  }, [alignedOutline, mapTraces, hoveredDistanceRef, segments, alignedBoundaries, telXFn, trackRange, gameId, hasDrawableMap]);
+  }, [alignedOutline, mapTraces, hoveredDistanceRef, segments, alignedBoundaries, trackRange, gameId, hasDrawableMap]);
   const redrawFrameRef = useRef<number | null>(null);
   const scheduleDraw = useCallback(() => {
     if (redrawFrameRef.current != null) return;

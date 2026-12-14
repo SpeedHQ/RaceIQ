@@ -3,7 +3,8 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { createWebServers } from "./config/web-servers";
 
 export default defineConfig({
-  testDir: "tests/marketing",
+  testDir: "ui-screenshots",
+  testMatch: "marketing.spec.ts",
   outputDir: "./test-results/marketing-screenshots",
   workers: 1,
   retries: process.env.CI ? 1 : 0,

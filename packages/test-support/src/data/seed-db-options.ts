@@ -10,7 +10,7 @@ export const FIXTURES: Record<GameId, string[]> = {
   "fm-2023": [sparse("fm-2023-2026-04-09T21-55-03-186Z"), sparse("fm-2023-with-pitting")],
   "f1-2025": [sparse("f1-2025-2026-04-22T11-42-43-029Z")],
   acc: [sparse("acc-2026-04-23T16-42-16-158Z")],
-  "ac-evo": [sparse("session-ac-evo-mid-2026-04-21T20-24-34-810Z")],
+  "ac-evo": [sparse("session-ac-evo-mid-2026-04-21T20-24-34-810Z"), sparse("ac-evo-eifel-restart-2026-12-12")],
   iracing: [
     sparse("iracing-road-america-gt3"),
     "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",

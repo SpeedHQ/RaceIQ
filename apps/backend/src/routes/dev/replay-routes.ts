@@ -281,7 +281,7 @@ export const replayRoutes = new Hono()
       const packet = sourcePackets[sourceIndex]!;
       const publish = sourceIndex === nextPublishedSourceIndex(published, sampleCount, sourcePackets.length);
       if (publish) wsManager.stageDevTelemetry(structuredClone(packet));
-      normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
+      normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
       const sectors = sectorTracker.feed(packet);
       const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
       const markers = inputMarkers.feed(packet, sectors);

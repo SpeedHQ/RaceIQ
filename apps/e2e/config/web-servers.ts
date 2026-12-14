@@ -46,6 +46,9 @@ function baseServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, 
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
     RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
     RACEIQ_FEATURE_GAME_OVERLAYS: "true",
+    RACEIQ_DISABLE_INSTALL_DISCOVERY: "1",
+    // Marketing screenshots render real scenery only from an explicitly named install.
+    ...(runtime.screenshotOnly ? {} : { F1_25_DIR: "", AC_EVO_KSPKG: "" }),
     ...devServerEnv(runtime, ports),
   };
 }

@@ -41,7 +41,7 @@ export const PUBLIC_DIR = IS_COMPILED
  * DATA_DIR overrides every writable path, including generated track data.
  * Compiled: %APPDATA%/RaceIQ (Windows) or ./data
  * Dev: ./data
- * Used for: database, settings, logs, extracted tracks, recorded outlines, curbs.
+ * Used for: database, settings, logs, extracted tracks, curbs.
  */
 export const USER_DATA_DIR = process.env.DATA_DIR ? resolve(process.env.DATA_DIR) : IS_COMPILED
   ? join(process.env.APPDATA ?? homedir(), "RaceIQ")

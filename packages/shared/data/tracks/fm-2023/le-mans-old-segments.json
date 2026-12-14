@@ -8,111 +8,111 @@
     {
       "key": "s20",
       "startFrac": 0,
-      "endFrac": 0.0335
+      "endFrac": 0.0334
     },
     {
       "key": "t1",
-      "startFrac": 0.0335,
-      "endFrac": 0.0558
+      "startFrac": 0.0334,
+      "endFrac": 0.0561
     },
     {
       "key": "t2",
-      "startFrac": 0.0558,
-      "endFrac": 0.0644
+      "startFrac": 0.0561,
+      "endFrac": 0.0645
     },
     {
       "key": "t3",
-      "startFrac": 0.0644,
-      "endFrac": 0.0774
+      "startFrac": 0.0645,
+      "endFrac": 0.0769
     },
     {
       "key": "t4",
-      "startFrac": 0.0774,
-      "endFrac": 0.1014
+      "startFrac": 0.0769,
+      "endFrac": 0.1016
     },
     {
       "key": "t5",
-      "startFrac": 0.1014,
+      "startFrac": 0.1016,
       "endFrac": 0.1137
     },
     {
       "key": "t6",
       "startFrac": 0.1137,
-      "endFrac": 0.1298
+      "endFrac": 0.1313
     },
     {
       "key": "t7",
-      "startFrac": 0.1298,
-      "endFrac": 0.1486
+      "startFrac": 0.1313,
+      "endFrac": 0.1502
     },
     {
       "key": "s7",
-      "startFrac": 0.1486,
+      "startFrac": 0.1502,
       "endFrac": 0.554
     },
     {
       "key": "t8",
       "startFrac": 0.554,
-      "endFrac": 0.5729
+      "endFrac": 0.5726
     },
     {
       "key": "s8",
-      "startFrac": 0.5729,
-      "endFrac": 0.6946
+      "startFrac": 0.5726,
+      "endFrac": 0.694
     },
     {
       "key": "t9",
-      "startFrac": 0.6946,
-      "endFrac": 0.7138
+      "startFrac": 0.694,
+      "endFrac": 0.714
     },
     {
       "key": "t10",
-      "startFrac": 0.7138,
-      "endFrac": 0.7337
+      "startFrac": 0.714,
+      "endFrac": 0.7336
     },
     {
       "key": "t11",
-      "startFrac": 0.7337,
+      "startFrac": 0.7336,
       "endFrac": 0.7516
     },
     {
       "key": "s11",
       "startFrac": 0.7516,
-      "endFrac": 0.8255
+      "endFrac": 0.8299
     },
     {
       "key": "t12",
-      "startFrac": 0.8255,
-      "endFrac": 0.8567
+      "startFrac": 0.8299,
+      "endFrac": 0.8563
     },
     {
       "key": "t13",
-      "startFrac": 0.8567,
-      "endFrac": 0.8724
+      "startFrac": 0.8563,
+      "endFrac": 0.8719
     },
     {
       "key": "t14",
-      "startFrac": 0.8724,
-      "endFrac": 0.8849
+      "startFrac": 0.8719,
+      "endFrac": 0.8853
     },
     {
       "key": "t15",
-      "startFrac": 0.8849,
-      "endFrac": 0.9069
+      "startFrac": 0.8853,
+      "endFrac": 0.9068
     },
     {
       "key": "t16",
-      "startFrac": 0.9069,
-      "endFrac": 0.9219
+      "startFrac": 0.9068,
+      "endFrac": 0.9229
     },
     {
       "key": "s16",
-      "startFrac": 0.9219,
-      "endFrac": 0.9612
+      "startFrac": 0.9229,
+      "endFrac": 0.9605
     },
     {
       "key": "t17",
-      "startFrac": 0.9612,
+      "startFrac": 0.9605,
       "endFrac": 0.9746
     },
     {
@@ -123,11 +123,11 @@
     {
       "key": "t19",
       "startFrac": 0.9808,
-      "endFrac": 0.9856
+      "endFrac": 0.9854
     },
     {
       "key": "t20",
-      "startFrac": 0.9856,
+      "startFrac": 0.9854,
       "endFrac": 1
     }
   ]

@@ -14,7 +14,13 @@ import { udpListener } from "@raceiq/backend/test-support/udp-listener";
 import { hasDirectLocalAiAccess, isTrustedLocalRequest } from "@raceiq/backend/test-support/http-access";
 import tracksJson from "@raceiq/game-lmu-metadata/tracks.json" with { type: "json" };
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { registerGame } from "@raceiq/shared/games/registry";
+import { lmuServerAdapter } from "@raceiq/game-lmu";
+import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 
+registerGame(lmuAdapter);
+registerServerGame(lmuServerAdapter);
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
 const sessionIds: number[] = [];
@@ -57,7 +63,12 @@ describe("LMU string identity routes", () => {
     const encoded = encodeURIComponent("spa_2023/spawec");
     const catalogResponse = await trackRoutes.request("/api/tracks?gameId=lmu");
     expect(catalogResponse.status).toBe(200);
-    const catalog = await catalogResponse.json() as Array<{ id: string; lapCount: number }>;
+    const catalog = await catalogResponse.json() as Array<{ id: string; lapCount: number; mapUrl?: string }>;
+    const mapUrl = catalog.find((track) => track.id === "spa_2023/spawec")?.mapUrl;
+    expect(mapUrl).toMatch(/^\/api\/lmu-assets\/tracks\/spa_2023\.track\.svg\?v=\w+$/);
+    const mapResponse = await trackRoutes.request(mapUrl!);
+    expect(mapResponse.status).toBe(200);
+    expect(mapResponse.headers.get("content-type")).toBe("image/svg+xml");
 
     const nameResponse = await trackRoutes.request(`/api/track-name/${encoded}?gameId=lmu`);
     expect(nameResponse.status).toBe(200);
@@ -66,7 +77,7 @@ describe("LMU string identity routes", () => {
     const boundaryResponse = await trackRoutes.request(`/api/track-boundaries/${encoded}?gameId=lmu`);
     expect(boundaryResponse.status).toBe(200);
     const boundaries = await boundaryResponse.json() as { leftEdge: unknown[]; rightEdge: unknown[]; centerLine: unknown[]; coordSystem: string };
-    expect(boundaries.coordSystem).toBe("lmu");
+    expect(boundaries.coordSystem).toBe("lmu-world");
     expect(boundaries.leftEdge.length).toBeGreaterThan(10);
     expect(boundaries.rightEdge.length).toBeGreaterThan(10);
     expect(boundaries.centerLine.length).toBeGreaterThan(10);
@@ -76,14 +87,6 @@ describe("LMU string identity routes", () => {
     const outline = await outlineResponse.json() as { points: unknown[]; source: string };
     expect(outline.source).toBe("extracted");
     expect(outline.points.length).toBeGreaterThan(10);
-  });
-
-  test("rotates LMU catalogue outlines to match the inline SVG map", async () => {
-    const response = await trackRoutes.request(`/api/track-outline/${encodeURIComponent("spa_2023/spaelms")}?gameId=lmu`);
-    expect(response.status).toBe(200);
-    const outline = await response.json() as { flipX: boolean; flipZ: boolean };
-    // InlineTrackMap draws LMU SVGs with scale(1 -1); the canvas must use the same orientation.
-    expect(outline).toMatchObject({ flipX: true, flipZ: true });
   });
 
   test("uses common Spa corner definitions and starting percentages for LMU", async () => {
@@ -266,7 +269,7 @@ describe("LMU string identity routes", () => {
     expect(afterRoute.totalDistanceMeters - beforeRoute.totalDistanceMeters).toBe(19_420);
   });
 
-  test("sector boundaries match generated track metadata and fall back only when unavailable", async () => {
+  test("sector boundaries match generated track metadata", async () => {
     for (const track of tracksJson.tracks) {
       const response = await trackRoutes.request(`/api/track-sector-boundaries/${encodeURIComponent(track.id)}?gameId=lmu`);
       expect(response.status).toBe(200);
@@ -276,18 +279,13 @@ describe("LMU string identity routes", () => {
         trackLength: track.lengthKm * 1_000,
       });
     }
-    const unknown = await trackRoutes.request("/api/track-sector-boundaries/unknown-native-track?gameId=lmu");
-    expect(unknown.status).toBe(200);
-    expect(await unknown.json()).toEqual({ s1End: 1 / 3, s2End: 2 / 3, trackLength: 0 });
   });
 });
 
 describe("processing-gated track reads", () => {
   test("queued laps block every telemetry-backed track route", async () => {
-    const { lapId } = await createProcessingLap("queued");
+    await createProcessingLap("queued");
     const requests = [
-      await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" }),
-      await trackRoutes.request("/api/tracks/20/recompute-outline?gameId=acc", { method: "POST" }),
       await trackRoutes.request("/api/tracks/20/lap-sectors?gameId=acc"),
     ];
     for (const response of requests) {
@@ -297,8 +295,8 @@ describe("processing-gated track reads", () => {
   });
 
   test("failed selected laps return safe processing errors", async () => {
-    const { lapId } = await createProcessingLap("failed");
-    const response = await trackRoutes.request(`/api/tracks/20/recompute-outline?lapId=${lapId}&gameId=acc`, { method: "POST" });
+    await createProcessingLap("failed");
+    const response = await trackRoutes.request("/api/tracks/20/lap-sectors?gameId=acc");
     expect(response.status).toBe(422);
     const body = await response.json() as { code: string; error: string };
     expect(body.code).toBe("RECORDING_PROCESSING_FAILED");

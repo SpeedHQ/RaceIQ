@@ -34,16 +34,6 @@ export const KNOWN_ALIGNMENT_GAPS = new Set<string>(["watkins-glen/fm-2023"]);
  * `slug/gameId` pairs that align, but too loosely to persist (cost >= 1), so the
  * committed geometry stays whatever the migration produced from that game's own
  * data.
- *
- * `nordschleife` folded three games onto one slug, but its curated name list was
- * authored against ACC's centerline: 60 corners, starting at the ACC start line.
- * Forza's Nordschleife is the same tarmac digitised into 69 corners from a
- * different lap origin (rotation offset 88) in a mirrored frame, so the list
- * cannot place itself on it. Forza's committed geometry came from Forza's own
- * legacy segmentation and is correct; only regeneration can't reproduce it.
- *
- * TODO(follow-up PR): reconcile packages/shared/data/tracks/meta/nordschleife.json to the
- * 69-corner segmentation and delete this.
  */
-export const KNOWN_FUZZY_ALIGNMENTS = new Set(["nordschleife/fm-2023"]);
+export const KNOWN_FUZZY_ALIGNMENTS = new Set<string>();
 

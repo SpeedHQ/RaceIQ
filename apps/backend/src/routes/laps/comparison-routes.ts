@@ -66,6 +66,7 @@ export const comparisonRoutes = new Hono()
         return c.json({
           analysis: cached.analysis,
           cached: true,
+          ...(cached.staleReason ? { outdated: true, staleReason: cached.staleReason } : {}),
           usage: {
             inputTokens: cached.inputTokens,
             outputTokens: cached.outputTokens,

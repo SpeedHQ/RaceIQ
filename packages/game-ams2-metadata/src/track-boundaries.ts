@@ -48,28 +48,49 @@ export function parseAMS2TrackSvg(svg: string): TrackBoundary | null {
   return leftEdge && rightEdge && centerLine ? { leftEdge, rightEdge, centerLine, pitLane: null } : null;
 }
 
-/** SVG road-corridor references in the same native X/Z space as telemetry. */
-export function getAMS2TrackBoundaries(ordinal: number): TrackBoundary | null {
+function layoutCatalog(): LayoutEntry[] | null {
+  if (catalog) return catalog;
+  const content = readDataFile(resolve(gameAssetsDir("ams2"), "tracks.json"));
+  if (!content) return null;
+  const data = JSON.parse(content);
+  if (data.schemaVersion !== 1 || !Array.isArray(data.tracks) || !data.tracks.every((entry: LayoutEntry) => typeof entry.layout === "string" && typeof entry.trackSvg === "string" && /^tracks\/[a-z0-9-]+\.track\.svg$/.test(entry.trackSvg) && Number.isFinite(entry.lengthM) && entry.lengthM > 0)) return null;
+  catalog = data.tracks as LayoutEntry[];
+  return catalog;
+}
+
+/** Every layout the bundled SVG catalogue ships, whether or not a track ordinal maps to it yet. */
+export function getAMS2Layouts(): string[] {
+  try { return layoutCatalog()?.map(entry => entry.layout) ?? []; } catch { return []; }
+}
+
+/** The SVG layout a track ordinal's edges come from. */
+export function getAMS2TrackLayout(ordinal: number): string | null {
   try {
-    const root = gameAssetsDir("ams2");
-    if (!catalog) {
-      const content = readDataFile(resolve(root, "tracks.json"));
-      if (!content) return null;
-      const data = JSON.parse(content);
-      if (data.schemaVersion !== 1 || !Array.isArray(data.tracks) || !data.tracks.every((entry: LayoutEntry) => typeof entry.layout === "string" && typeof entry.trackSvg === "string" && /^tracks\/[a-z0-9-]+\.track\.svg$/.test(entry.trackSvg) && Number.isFinite(entry.lengthM) && entry.lengthM > 0)) return null;
-      catalog = data.tracks;
-    }
+    const entries = layoutCatalog();
     const name = getAMS2DiscoveredTrackName(ordinal) ?? getAMS2CatalogTrack(String(ordinal))?.geometryLayout;
-    if (!name) return null;
-    const match = matchAMS2Layout(name, getAMS2TrackLength(ordinal), catalog!);
-    if (!match) return null;
-    const cached = geometryCache.get(match.layout);
+    if (!entries || !name) return null;
+    return matchAMS2Layout(name, getAMS2TrackLength(ordinal), entries)?.layout ?? null;
+  } catch { return null; }
+}
+
+/** SVG road-corridor references for one catalogue layout, in native X/Z telemetry space. */
+export function getAMS2LayoutBoundaries(layout: string): TrackBoundary | null {
+  try {
+    const cached = geometryCache.get(layout);
     if (cached) return structuredClone(cached);
-    const content = readDataFile(resolve(root, match.trackSvg));
+    const match = layoutCatalog()?.find(entry => entry.layout === layout);
+    if (!match) return null;
+    const content = readDataFile(resolve(gameAssetsDir("ams2"), match.trackSvg));
     if (!content) return null;
     const result = parseAMS2TrackSvg(content);
     if (!result) return null;
-    geometryCache.set(match.layout, result);
+    geometryCache.set(layout, result);
     return structuredClone(result);
   } catch { return null; }
+}
+
+/** SVG road-corridor references in the same native X/Z space as telemetry. */
+export function getAMS2TrackBoundaries(ordinal: number): TrackBoundary | null {
+  const layout = getAMS2TrackLayout(ordinal);
+  return layout ? getAMS2LayoutBoundaries(layout) : null;
 }
