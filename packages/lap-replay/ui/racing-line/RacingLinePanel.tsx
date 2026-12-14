@@ -1,7 +1,7 @@
 import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 import { useMemo, useState } from "react";
-import type { ReplaySession, SpectateController, SpectateSegment } from "../../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { Tabs, TabsContent, TabsList, TabsTrigger, useMessages } from "../host";
 import { CornerTargetsPanel } from "./CornerTargetsPanel";
 import { GripEnvelopePanel } from "./GripEnvelopePanel";

@@ -35,7 +35,7 @@
     "ai": "7.0.181",
     "uplot": "^1.6.32",
     "@raceiq/session-analyse": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/experiments": "workspace:*",

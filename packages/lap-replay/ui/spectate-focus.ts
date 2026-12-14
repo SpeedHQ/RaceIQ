@@ -4,7 +4,7 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { spectateSamplePosition } from "./spectate-replay";
-import type { ReplaySession, SpectateSample } from "../contracts/spectate";
+import type { ReplaySession, SpectateSample } from "@raceiq/lap-replay-contracts";
 
 const energyChannels = {
   battery: { id: "fuel.battery-charge-fraction", maximum: 1 },

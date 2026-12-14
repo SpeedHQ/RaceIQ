@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { LmuLiveContextWire, LmuObservationWire, LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
-import { createSemanticReplayEncoder, decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../contracts";
-import type { SemanticLapTelemetry, SemanticReplayFrame } from "../../contracts";
+import { createSemanticReplayEncoder, decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
+import type { SemanticLapTelemetry, SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
 
 function resolved(semanticId: string, value: unknown, unit: string | null): LmuResolvedValueWire {
   return {

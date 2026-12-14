@@ -6,7 +6,7 @@ import { cursorSample, envelopeFrame } from "./spectate-data-frame";
 import { AnalyseDataContent } from "./host"
 import { SpectateLapTabs } from "./SpectateLapTabs";
 import { useMessages } from "./host"
-import type { SpectateController, ReplaySession } from "../contracts/spectate";
+import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 
 export function SpectateDataPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) { const m = useMessages(); const [side, setSide] = useState<"a" | "b">("a");
 const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);

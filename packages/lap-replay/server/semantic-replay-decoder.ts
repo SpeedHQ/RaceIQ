@@ -14,9 +14,9 @@ import { canonicalizeTelemetryScalar, canonicalTelemetryValue } from "@raceiq/te
 import { createLmuContextEncoder, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { SuspensionStops, SemanticLapTelemetry } from "../contracts/replay";
+import type { SuspensionStops, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
+import { createSemanticReplayEncoder, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import type { SceneDecoder } from "./scene-engine/scene-decoder";
 
 interface ReplayCapture { path: string; artifact?: SessionCaptureSource["artifact"] }

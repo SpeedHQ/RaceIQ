@@ -26,7 +26,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { replayRoutes } from "@raceiq/lap-replay/server";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
 import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";

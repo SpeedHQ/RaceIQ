@@ -3,7 +3,7 @@ import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insi
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps"
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
-import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
+import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { resetPanelLayouts } from "../../support/panel-layouts";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));

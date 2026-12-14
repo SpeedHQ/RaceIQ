@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  MAX_CORNER_ACTIONS,
-  parseCornerActions,
-  resolveCornerKey,
-  resolveTurnReference,
-  splitCornerActionSpans,
-  type TurnIdentity,
-} from "@raceiq/lap-replay/contracts";
+import { MAX_CORNER_ACTIONS, parseCornerActions, resolveCornerKey, resolveTurnReference, splitCornerActionSpans, type TurnIdentity } from "@raceiq/lap-replay-contracts";
 
 const turn = (number: number, name?: string, aliases?: string[]): TurnIdentity => ({
   key: `turn:${number}`,

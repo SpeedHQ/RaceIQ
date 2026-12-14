@@ -1,6 +1,6 @@
 import { useMessages } from "./host"
 import { useMemo, useSyncExternalStore } from "react";
-import type { SpectateController, ReplaySession, SpectateSegment } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
 import type { CornerFocusController } from "./corner-focus-react";
 import { spectateSamplePosition } from "./spectate-replay";

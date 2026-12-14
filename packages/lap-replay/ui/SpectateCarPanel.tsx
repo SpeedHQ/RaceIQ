@@ -4,7 +4,7 @@ import { useMessages } from "./host"
 import { TireDiagram } from "./host"
 import { cursorSample, envelopeFrame } from "./spectate-data-frame";
 import { useEstimatedSlipAngles } from "./use-estimated-slip-angles";
-import type { SpectateController, ReplaySession, SpectateReading } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateReading } from "@raceiq/lap-replay-contracts";
 
 
 function CarLayoutSide({ pair, lap, carId, source, reading }: { pair: ReplaySession; lap: ReplaySession["a"]; carId: string | undefined; source: SemanticAnalysisFrame["source"]; reading: SpectateReading | null }) {

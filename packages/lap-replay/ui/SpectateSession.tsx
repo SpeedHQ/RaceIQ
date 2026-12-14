@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
 import { loadCarBodyModel } from "@raceiq/scene-3d/wireframe/CarBody";
-import type { OpponentLapReference, OpponentLapSummary } from "../contracts/opponents";
+import type { OpponentLapReference, OpponentLapSummary } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useReplayHost } from "./host";
 import { useLapSemanticTelemetry } from "./host"
@@ -14,7 +14,7 @@ import { Button } from "./host"
 import { LoadingIndicator } from "./host"
 import { SpectateView } from "./SpectateView";
 import { useCornerFocus } from "./corner-focus-react";
-import type { SpectateController, ReplaySession, SpectateLap, SpectateSegment } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
 
 /** Focused controls own Space; the replay shortcut only drives empty surfaces. */
 const INTERACTIVE_SPACE_TARGETS = 'button, a[href], [role="button"], [role="link"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';

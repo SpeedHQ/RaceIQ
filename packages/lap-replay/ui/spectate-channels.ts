@@ -4,7 +4,7 @@ import { resolveBalance, resolveGripDemand } from "@raceiq/analysis-core/racing/
 import { suspensionCompressionBias } from "@raceiq/analysis-core/racing/analysis/laps/physics/vehicle";
 import { getGame } from "@raceiq/shared/games/registry";
 import { isTelemetryVariableId, getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
-import type { ReplaySession, SpectateReading, SpectateSample } from "../contracts/spectate";
+import type { ReplaySession, SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts";
 
 export interface SpectateChannel {
   id: string;

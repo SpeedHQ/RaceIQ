@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { distanceRangeToTimeRange } from "../../ui/corner-focus-band";
-import type { SpectateLap, SpectateSample } from "../../contracts";
+import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 
 function lap(samples: SpectateSample[], motionSamples?: SpectateSample[]): SpectateLap {
   return {

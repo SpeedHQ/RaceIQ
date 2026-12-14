@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { availableSpectateFocusModes, buildSpectateFocus, focusRuns, inputChannelFraction, inputFocusColor } from "../../ui/spectate-focus"
-import type { SpectateLap, SpectatePair, SpectateSample } from "../../contracts/spectate"
+import type { SpectateLap, SpectatePair, SpectateSample } from "@raceiq/lap-replay-contracts"
 
 initGameAdapters();
 

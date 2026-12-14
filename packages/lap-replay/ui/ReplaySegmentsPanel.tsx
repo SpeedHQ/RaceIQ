@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import type { SpectateController, SpectateLap, SpectateSegment } from "../contracts/spectate";
+import type { SpectateController, SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { AnalyseSegmentList } from "./AnalyseSegmentList";
 
 export function ReplaySegmentsPanel({ lap, controller, segments }: {

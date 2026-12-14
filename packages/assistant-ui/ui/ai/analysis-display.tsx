@@ -1,7 +1,7 @@
 import { AlertTriangle, CircleDot, Download, Gauge, Lightbulb, RefreshCw, Sliders, Trash2, Zap } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Button } from "../host-components";
-import { parseCornerActions, type CornerAction } from "@raceiq/lap-replay/contracts";
+import { parseCornerActions, type CornerAction } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "./CornerActionText";
 
