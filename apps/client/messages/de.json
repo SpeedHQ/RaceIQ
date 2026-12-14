@@ -3327,5 +3327,13 @@
   "damage_brake": "Bremse",
   "damage_fault": "Defekt",
   "racing_line_grip_summary": "Grip-Hüllkurve: {saturated} Geschwindigkeitsbereiche am Limit, {demonstrated} noch nicht am Limit, Spitze {peak} g",
-  "racing_line_error": "Deine Ideallinie konnte nicht geladen werden. Versuche es später erneut."
+  "racing_line_error": "Deine Ideallinie konnte nicht geladen werden. Versuche es später erneut.",
+  "racing_line_trend_tab": "Ideallinie",
+  "racing_line_trend_summary_title": "Linienabweichung pro Runde",
+  "racing_line_trend_lap": "Runde {lap}",
+  "racing_line_trend_offset_median": "Mittlere Abweichung (m)",
+  "racing_line_trend_offset_p95": "95. Perzentil (m)",
+  "racing_line_trend_excursions": "Abstecher neben die Strecke",
+  "racing_line_trend_time_delta": "Zeit Δ (s)",
+  "racing_line_trend_over_laps": "Runde für Runde"
 }

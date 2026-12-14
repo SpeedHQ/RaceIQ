@@ -19,6 +19,8 @@ import { tireSnapshotFromAlignedTrace } from "./tire-snapshot";
 import { semanticTuneSamplesFromAlignedTrace, wheelValue, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildOpenLapContext } from "./open-lap-context";
 import type { TuneReviewTrackTab } from "../contracts/search";
+import { RACING_LINE_GAMES } from "../contracts/racing-line";
+import { RacingLineTrendPanel } from "./RacingLineTrendPanel";
 interface TuneReviewDashboardProps {
   gameId: GameId;
   trackName?: string;
@@ -84,7 +86,9 @@ export function SessionReviewDashboard({
   const focusLap = displayedLaps.find((l) => l.id === selectedLapId) ?? primaryLap;
   const view = search.view ?? "overview";
   const isTrackView = view === "track" || view === "analyse";
-  const tab = search.tab ?? "consistency";
+  const racingLineSupported = (RACING_LINE_GAMES as readonly string[]).includes(gameId);
+  const tab = search.tab === "racing-line" && !racingLineSupported ? "consistency" : (search.tab ?? "consistency");
+  const racingLineTabs = useMemo(() => (racingLineSupported ? [{ key: "racing-line" as const, label: m.racing_line_trend_tab() }] : []), [racingLineSupported, m]);
   const bestLap = useMemo(() => validLaps.reduce<LapMeta | null>((best, lap) => (best == null || lap.lapTime < best.lapTime ? lap : best), null), [validLaps]);
   const lapOptions = useMemo(() => [...(isTrackView ? [{ value: "all", label: bestLap ? m.review_primary_lap_label({ lap: bestLap.lapNumber }) : m.review_primary_lap_label({ lap: "—" }) }] : []), ...evaluationLaps.map((l) => ({ value: String(l.id), label: m.review_lap_time_label({ lap: l.lapNumber, time: formatLapTime(l.lapTime) }) }))], [bestLap, isTrackView, evaluationLaps]);
   const setFocus = useCallback((id: number) => { void navigate({ search: (previous: Record<string, unknown>) => ({ ...previous, lap: id }) } as never); }, [navigate]);
@@ -408,6 +412,16 @@ export function SessionReviewDashboard({
             activeTab={tab}
             lineSpreadOverride={sessionSpread.data ?? lineSpread}
             onActiveTabChange={setTrackTab}
+            extraTabs={racingLineTabs}
+            renderExtraTab={() => (
+              <RacingLineTrendPanel
+                gameId={gameId}
+                trackId={focusLap.trackId}
+                carId={focusLap.carId}
+                laps={displayedLaps}
+                primaryLapId={primaryLapId}
+              />
+            )}
           />
         ) : sectorIndex != null ? (
           <SectorDetailView gameId={gameId} telemetry={telemetry} sectorTimes={sectorTimes} sectorIndex={sectorIndex} trackId={focusLap.trackId} issues={issueGroups.bySector[sectorIndex]} />

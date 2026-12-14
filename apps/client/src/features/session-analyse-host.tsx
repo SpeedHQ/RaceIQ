@@ -18,6 +18,7 @@ import { useLapIssues } from "@/hooks/tunes";
 import { useCarName, useResolveNames, useTirePressureOptimal } from "@/hooks/catalog-queries";
 import { useTrackName } from "@/hooks/track-queries";
 import { useUnits } from "@/hooks/useUnits";
+import { useLapRacingLines, usePersonalRacingLine } from "@/hooks/racing-line";
 import { getGameRoute, useGameId } from "@/stores/game";
 import { client } from "@/lib/rpc";
 import { rpcJson } from "@/lib/rpc-json";
@@ -28,7 +29,7 @@ const sessionAnalyseHost: SessionAnalyseHost = {
   m, Button, Badge, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   SearchSelect, LapAnalyse, IRacingIncidentReport, TireGrid, SectorDetailView, SectorMap, TrackFocusView, IssuePill, CornerBars,
   CORNERS, METRICS, bandColor, buildSectorRanges, sectorIndexForTelemetryIndex, metricDisplayValue, tuneMetricValue, tuneMetricsFor,
-  useGameId, useSessions, useSessionLaps, useAlignedTelemetry, useLapIssues, useTirePressureOptimal, useUnits,
+  useGameId, useSessions, useSessionLaps, useAlignedTelemetry, useLapIssues, useTirePressureOptimal, useUnits, usePersonalRacingLine, useLapRacingLines,
   useCarName, useTrackName, useResolveNames, getGameRoute, formatLapTime,
   fetchReviewLaps: async (gameId, trackId, carId, limit) => rpcJson<LapMeta[]>(await client.api.laps.review.$get({ query: { gameId, trackId, carId, limit: String(limit) } })),
   fetchSessionLineSpread: async (gameId, sessionId, lapIds) => rpcJson<LineSpreadTrace>(await client.api.laps["review-line-spread"].$get({ query: { gameId, sessionId: String(sessionId), lapIds: lapIds.join(",") } })),

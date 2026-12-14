@@ -316,3 +316,72 @@ test("Session Analyse rejects malformed selections and reports missing sessions"
   await page.getByRole("button", { name: "Back to Sessions", exact: true }).click();
   await expect(page).toHaveURL(/\/acc\/sessions\/?$/);
 });
+
+async function reviewableAccLaps(request: import("@playwright/test").APIRequestContext, count: number): Promise<LapMeta[]> {
+  const response = await request.get("/api/laps?gameId=acc");
+  expect(response.ok()).toBe(true);
+  const laps = await response.json() as LapMeta[];
+  for (const sessionId of new Set(laps.map((lap) => lap.sessionId))) {
+    const review = await request.get(`/api/laps/review?gameId=acc&sessionId=${sessionId}&limit=5`);
+    expect(review.ok()).toBe(true);
+    const candidates = await review.json() as LapMeta[];
+    if (candidates.length >= count) return candidates.slice(0, count);
+  }
+  throw new Error(`ACC seed needs a session with ${count} reviewable laps`);
+}
+
+test("Session Analyse racing line tab compares each selected lap against the personal racing line", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const selected = await reviewableAccLaps(request, 2);
+  const byLapNumber = [...selected].sort((a, b) => a.lapNumber - b.lapNumber);
+  const [first, second] = selected as [LapMeta, LapMeta];
+  await page.goto(`/acc/sessions/${first.sessionId}/analyse`, { waitUntil: "domcontentloaded" });
+  const selectionButton = page.getByRole("button", { name: /^Laps: \d+ · Primary: Lap / });
+  await expect(selectionButton).toBeVisible();
+  await selectionButton.click();
+  const dialog = page.getByRole("dialog", { name: "Choose laps to display" });
+  for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.uncheck();
+  await dialog.getByRole("checkbox", { name: `Display Lap ${first.lapNumber}`, exact: true }).check();
+  await dialog.getByRole("checkbox", { name: `Display Lap ${second.lapNumber}`, exact: true }).check();
+  await dialog.getByRole("radio", { name: `Primary Lap ${first.lapNumber}`, exact: true }).check();
+  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: "Analyse", exact: true }).click();
+  await page.getByTestId("track-tab-racing-line").click();
+  expect(new URL(page.url()).searchParams.get("tab")).toBe("racing-line");
+
+  const trend = page.getByTestId("racing-line-trend");
+  const status = page.getByTestId("racing-line-trend-status");
+  await expect(trend.or(status)).toBeVisible({ timeout: 90_000 });
+  if (await status.isVisible()) {
+    test.info().annotations.push({ type: "racing-line", description: `seeded line not ready: ${await status.getAttribute("data-status")}` });
+    await expect(status).not.toHaveText("");
+    return;
+  }
+
+  const corners = page.getByTestId("racing-line-trend-corner");
+  expect(await corners.count()).toBeGreaterThan(0);
+  const rowIds = (corner: ReturnType<typeof corners.first>) => corner.getByTestId("racing-line-trend-lap-row").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-lap-id")));
+  await expect(corners.first().getByTestId("racing-line-trend-target")).toBeVisible();
+  expect(await rowIds(corners.first())).toEqual(byLapNumber.map((lap) => String(lap.id)));
+  expect(await rowIds(corners.last())).toEqual(byLapNumber.map((lap) => String(lap.id)));
+
+  await selectionButton.click();
+  await dialog.getByRole("checkbox", { name: `Display Lap ${second.lapNumber}`, exact: true }).uncheck();
+  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => rowIds(corners.first())).toEqual([String(first.id)]);
+  await expect(page.getByTestId("racing-line-trend")).toBeVisible();
+});
+
+test("Session Analyse offers no racing line tab for iRacing", async ({ page, request }) => {
+  const response = await request.get("/api/laps?gameId=iracing");
+  expect(response.ok()).toBe(true);
+  const sessionId = ((await response.json()) as LapMeta[]).find((lap) => lap.source === "ibt")?.sessionId;
+  if (sessionId == null) throw new Error("Seed is missing the Navarra IBT session");
+  await page.goto(`/iracing/sessions/${sessionId}/analyse`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Analyse", exact: true }).click();
+  await expect(page.getByTestId("track-tab-consistency")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("track-tab-racing-line")).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
   RACING_LINE_GAMES,
   type LapRacingLineComparison,
@@ -27,13 +27,21 @@ export function usePersonalRacingLine(gameId: GameId, trackId: string | undefine
   });
 }
 
-export function useLapRacingLine(gameId: GameId, lapId: number | undefined, personalLapSetHash?: string): UseQueryResult<LapRacingLineComparison> {
-  return useQuery({
+function lapRacingLineOptions(gameId: GameId, lapId: number | undefined, personalLapSetHash: string | undefined) {
+  return {
     queryKey: ["lap-racing-line", gameId, lapId, personalLapSetHash],
     queryFn: async () => rpcJson<LapRacingLineComparison>(await client.api.laps[":id"]["racing-line"].$get({ param: { id: String(lapId!) } }, { headers: { "X-Game-Id": gameId } })),
     enabled: isRacingLineGame(gameId) && lapId !== undefined,
-    refetchInterval: (query) => pollWhileComputing(query.state.data),
+    refetchInterval: (query: { state: { data: LapRacingLineComparison | undefined } }) => pollWhileComputing(query.state.data),
     refetchIntervalInBackground: false,
-    staleTime: (query) => (query.state.data?.status === "ready" && query.state.data.basisLapSetHash === personalLapSetHash ? Infinity : 0),
-  });
+    staleTime: (query: { state: { data: LapRacingLineComparison | undefined } }) => (query.state.data?.status === "ready" && query.state.data.basisLapSetHash === personalLapSetHash ? Infinity : 0),
+  };
+}
+
+export function useLapRacingLine(gameId: GameId, lapId: number | undefined, personalLapSetHash?: string): UseQueryResult<LapRacingLineComparison> {
+  return useQuery(lapRacingLineOptions(gameId, lapId, personalLapSetHash));
+}
+
+export function useLapRacingLines(gameId: GameId, lapIds: readonly number[], personalLapSetHash?: string): UseQueryResult<LapRacingLineComparison>[] {
+  return useQueries({ queries: lapIds.map((lapId) => lapRacingLineOptions(gameId, lapId, personalLapSetHash)) });
 }

@@ -3324,5 +3324,13 @@
   "damage_brake": "刹车",
   "damage_fault": "故障",
   "racing_line_grip_summary": "抓地力包络：{saturated} 个速度区间已到极限，{demonstrated} 个尚未到极限，峰值 {peak} g",
-  "racing_line_error": "无法加载你的赛车线。请稍后重试。"
+  "racing_line_error": "无法加载你的赛车线。请稍后重试。",
+  "racing_line_trend_tab": "赛车线",
+  "racing_line_trend_summary_title": "每圈赛车线偏差",
+  "racing_line_trend_lap": "第 {lap} 圈",
+  "racing_line_trend_offset_median": "偏差中位数 (米)",
+  "racing_line_trend_offset_p95": "第 95 百分位 (米)",
+  "racing_line_trend_excursions": "冲出赛道次数",
+  "racing_line_trend_time_delta": "时间 Δ (秒)",
+  "racing_line_trend_over_laps": "逐圈变化"
 }

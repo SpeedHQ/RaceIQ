@@ -3324,5 +3324,13 @@
   "damage_brake": "Travão",
   "damage_fault": "Avaria",
   "racing_line_grip_summary": "Envelope de aderência: {saturated} intervalos de velocidade no limite, {demonstrated} ainda não no limite, pico de {peak} g",
-  "racing_line_error": "Não foi possível carregar a sua linha de corrida. Tente novamente mais tarde."
+  "racing_line_error": "Não foi possível carregar a sua linha de corrida. Tente novamente mais tarde.",
+  "racing_line_trend_tab": "Linha de corrida",
+  "racing_line_trend_summary_title": "Desvio da linha por volta",
+  "racing_line_trend_lap": "Volta {lap}",
+  "racing_line_trend_offset_median": "Desvio mediano (m)",
+  "racing_line_trend_offset_p95": "Percentil 95 (m)",
+  "racing_line_trend_excursions": "Saídas de pista",
+  "racing_line_trend_time_delta": "Tempo Δ (s)",
+  "racing_line_trend_over_laps": "Volta a volta"
 }

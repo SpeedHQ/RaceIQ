@@ -3324,5 +3324,13 @@
   "damage_brake": "Frein",
   "damage_fault": "Panne",
   "racing_line_grip_summary": "Enveloppe d'adhérence : {saturated} plages de vitesse à la limite, {demonstrated} pas encore à la limite, pic de {peak} g",
-  "racing_line_error": "Impossible de charger ta ligne de course. Réessaie plus tard."
+  "racing_line_error": "Impossible de charger ta ligne de course. Réessaie plus tard.",
+  "racing_line_trend_tab": "Trajectoire",
+  "racing_line_trend_summary_title": "Écart de trajectoire par tour",
+  "racing_line_trend_lap": "Tour {lap}",
+  "racing_line_trend_offset_median": "Écart médian (m)",
+  "racing_line_trend_offset_p95": "95e centile (m)",
+  "racing_line_trend_excursions": "Sorties de piste",
+  "racing_line_trend_time_delta": "Temps Δ (s)",
+  "racing_line_trend_over_laps": "Tour par tour"
 }

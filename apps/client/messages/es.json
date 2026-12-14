@@ -3324,5 +3324,13 @@
   "damage_brake": "Freno",
   "damage_fault": "Avería",
   "racing_line_grip_summary": "Envolvente de agarre: {saturated} rangos de velocidad al límite, {demonstrated} aún no al límite, pico de {peak} g",
-  "racing_line_error": "No se pudo cargar tu línea de carrera. Inténtalo de nuevo más tarde."
+  "racing_line_error": "No se pudo cargar tu línea de carrera. Inténtalo de nuevo más tarde.",
+  "racing_line_trend_tab": "Línea de carrera",
+  "racing_line_trend_summary_title": "Desviación de línea por vuelta",
+  "racing_line_trend_lap": "Vuelta {lap}",
+  "racing_line_trend_offset_median": "Desviación mediana (m)",
+  "racing_line_trend_offset_p95": "Percentil 95 (m)",
+  "racing_line_trend_excursions": "Salidas de pista",
+  "racing_line_trend_time_delta": "Tiempo Δ (s)",
+  "racing_line_trend_over_laps": "Vuelta a vuelta"
 }

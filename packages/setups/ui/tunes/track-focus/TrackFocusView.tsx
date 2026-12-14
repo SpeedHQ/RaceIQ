@@ -1,5 +1,5 @@
 import { useMeasuredWidth } from "./use-measured-width";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Settings2 } from "lucide-react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { AlignedLapSet, AlignedLapTrace, WheelAverages } from "@raceiq/analysis-core/racing/laps/alignment/types";
@@ -65,7 +65,9 @@ function alignedToLapTrace(t: AlignedLapTrace): TrackFocusTrace {
 
 
 const TABS = ["consistency", "braking", "throttle", "dynamics", "fuel", "suspension"] as const;
-const TAB_LABELS: Record<TuneReviewTrackTab, string> = {
+export interface TrackFocusExtraTab { key: TuneReviewTrackTab; label: string }
+
+const TAB_LABELS: Record<Exclude<TuneReviewTrackTab, "racing-line">, string> = {
   consistency: "Consistency",
   braking: "Braking",
   throttle: "Throttle",
@@ -86,6 +88,8 @@ export function TrackFocusView({
   lineSpreadOverride,
   activeTab,
   onActiveTabChange,
+  extraTabs,
+  renderExtraTab,
 }: TrackFocusViewProps) {
   const { useLapInsights, useLapIssues, useLineSpread, useTrackBoundaries, useTrackCorners, useTrackSectorBoundaries } = useSetupsHost();
   const zoom = useAlignedTelemetryZoom(lapIds, alignedSet);
@@ -158,6 +162,8 @@ export function TrackFocusView({
       gameId={gameId}
       activeTab={activeTab}
       onActiveTabChange={onActiveTabChange}
+      extraTabs={extraTabs}
+      renderExtraTab={renderExtraTab}
       baseTraces={baseTraces}
       nominalSpanMeters={alignedSet?.nominalSpanMeters ?? 0}
       visibleLaneRange={visibleLaneRange}
@@ -177,6 +183,8 @@ export interface TrackFocusViewProps {
   lineSpreadOverride?: LineSpreadTrace | null;
   activeTab?: TuneReviewTrackTab;
   onActiveTabChange?: (tab: TuneReviewTrackTab) => void;
+  extraTabs?: readonly TrackFocusExtraTab[];
+  renderExtraTab?: (tab: TuneReviewTrackTab) => ReactNode;
 }
 
 /** Presentational Track Focus view — no data fetching, so it can be driven
@@ -199,6 +207,8 @@ export interface TrackFocusViewInnerProps {
   nominalSpanMeters: number;
   activeTab?: TuneReviewTrackTab;
   onActiveTabChange?: (tab: TuneReviewTrackTab) => void;
+  extraTabs?: readonly TrackFocusExtraTab[];
+  renderExtraTab?: (tab: TuneReviewTrackTab) => ReactNode;
   visibleLaneRange?: { start: number; end: number } | null;
   selectLaneRange?: (startFrac: number, endFrac: number) => void;
   onZoomOut?: () => void;
@@ -218,6 +228,8 @@ export function TrackFocusViewInner({
   metaSectors,
   activeTab: controlledActiveTab,
   onActiveTabChange,
+  extraTabs = [],
+  renderExtraTab,
   visibleLaneRange = null,
   nominalSpanMeters,
   selectLaneRange,
@@ -231,6 +243,7 @@ export function TrackFocusViewInner({
   const [localActiveTab, setLocalActiveTab] = useState<TuneReviewTrackTab>("consistency");
   const [tooltipMode, setTooltipMode] = useState<TooltipDisplayMode>("per-lap");
   const activeTab = controlledActiveTab ?? localActiveTab;
+  const extraActive = extraTabs.some((tab) => tab.key === activeTab);
   useEffect(() => {
     setZoomActive(false);
   }, [activeTab]);
@@ -459,18 +472,19 @@ export function TrackFocusViewInner({
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-none flex-wrap items-center gap-1 bg-app-bg pt-4 @5xl/workspace:sticky @5xl/workspace:top-[2.8125rem] @5xl/workspace:z-20">
-            {TABS.map((t) => (
+            {[...TABS.map((t) => ({ key: t as TuneReviewTrackTab, label: TAB_LABELS[t] })), ...extraTabs].map(({ key, label }) => (
               <Button
-                key={t}
+                key={key}
                 variant="app-ghost"
                 size="app-sm"
-                onClick={() => setActiveTab(t)}
-                className={`!border text-xs ${activeTab === t ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
+                onClick={() => setActiveTab(key)}
+                data-testid={`track-tab-${key}`}
+                className={`!border text-xs ${activeTab === key ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
               >
-                {TAB_LABELS[t]}
+                {label}
               </Button>
             ))}
-            {activeTab !== "consistency" && <div className="ml-auto flex items-center gap-1 pl-2 text-app-caption text-app-text-muted">
+            {activeTab !== "consistency" && !extraActive && <div className="ml-auto flex items-center gap-1 pl-2 text-app-caption text-app-text-muted">
               <span className="hidden @md/workspace:inline">Tooltip:</span>
               <ToggleGroup03
                 ariaLabel="Tooltip display"
@@ -488,11 +502,13 @@ export function TrackFocusViewInner({
 
           {/* Lane content participates in the page scroll. */}
           <div className="min-w-0" onMouseLeave={() => setZoomActive(false)}>
-            <div className="bg-app-bg/95 @5xl/workspace:sticky @5xl/workspace:top-[5.1875rem] @5xl/workspace:z-10">
-              <TrackZoomHint />
-              <TurnMarkers corners={effectiveCorners.corners} cornerFracs={effectiveCorners.fracs} cursorFrac={cursorFrac} nominalSpanMeters={nominalSpanMeters} visibleRange={visibleLaneRange} />
-              <IssueMarkers issues={issues} onCursorFrac={setCursorFrac} />
-            </div>
+            {extraActive ? renderExtraTab?.(activeTab) : (
+              <div className="bg-app-bg/95 @5xl/workspace:sticky @5xl/workspace:top-[5.1875rem] @5xl/workspace:z-10">
+                <TrackZoomHint />
+                <TurnMarkers corners={effectiveCorners.corners} cornerFracs={effectiveCorners.fracs} cursorFrac={cursorFrac} nominalSpanMeters={nominalSpanMeters} visibleRange={visibleLaneRange} />
+                <IssueMarkers issues={issues} onCursorFrac={setCursorFrac} />
+              </div>
+            )}
             {activeTab === "consistency" && (
               <>
                 <ConsistencyLanes

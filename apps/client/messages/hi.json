@@ -3324,5 +3324,13 @@
   "damage_brake": "ब्रेक",
   "damage_fault": "खराबी",
   "racing_line_grip_summary": "ग्रिप एनवेलप: {saturated} गति सीमाएँ लिमिट पर, {demonstrated} अभी लिमिट पर नहीं, अधिकतम {peak} g",
-  "racing_line_error": "आपकी रेसिंग लाइन लोड नहीं हो सकी। बाद में फिर कोशिश करें।"
+  "racing_line_error": "आपकी रेसिंग लाइन लोड नहीं हो सकी। बाद में फिर कोशिश करें।",
+  "racing_line_trend_tab": "रेसिंग लाइन",
+  "racing_line_trend_summary_title": "प्रति लैप लाइन विचलन",
+  "racing_line_trend_lap": "लैप {lap}",
+  "racing_line_trend_offset_median": "माध्यिका विचलन (मी)",
+  "racing_line_trend_offset_p95": "95वाँ पर्सेंटाइल (मी)",
+  "racing_line_trend_excursions": "ट्रैक से बाहर के क्षण",
+  "racing_line_trend_time_delta": "समय Δ (से)",
+  "racing_line_trend_over_laps": "लैप दर लैप"
 }

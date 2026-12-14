@@ -3324,5 +3324,13 @@
   "damage_brake": "Jarru",
   "damage_fault": "Vika",
   "racing_line_grip_summary": "Pitokäyrä: {saturated} nopeusaluetta rajalla, {demonstrated} ei vielä rajalla, huippu {peak} g",
-  "racing_line_error": "Ajolinjaasi ei voitu ladata. Yritä myöhemmin uudelleen."
+  "racing_line_error": "Ajolinjaasi ei voitu ladata. Yritä myöhemmin uudelleen.",
+  "racing_line_trend_tab": "Ajolinja",
+  "racing_line_trend_summary_title": "Linjapoikkeama kierroksittain",
+  "racing_line_trend_lap": "Kierros {lap}",
+  "racing_line_trend_offset_median": "Mediaanipoikkeama (m)",
+  "racing_line_trend_offset_p95": "95. persentiili (m)",
+  "racing_line_trend_excursions": "Radalta ulosajot",
+  "racing_line_trend_time_delta": "Aika Δ (s)",
+  "racing_line_trend_over_laps": "Kierros kierrokselta"
 }

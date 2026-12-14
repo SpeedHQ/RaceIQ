@@ -3324,5 +3324,13 @@
   "damage_brake": "Freno",
   "damage_fault": "Guasto",
   "racing_line_grip_summary": "Inviluppo di aderenza: {saturated} intervalli di velocità al limite, {demonstrated} non ancora al limite, picco {peak} g",
-  "racing_line_error": "Impossibile caricare la tua traiettoria. Riprova più tardi."
+  "racing_line_error": "Impossibile caricare la tua traiettoria. Riprova più tardi.",
+  "racing_line_trend_tab": "Traiettoria",
+  "racing_line_trend_summary_title": "Scostamento dalla traiettoria per giro",
+  "racing_line_trend_lap": "Giro {lap}",
+  "racing_line_trend_offset_median": "Scostamento mediano (m)",
+  "racing_line_trend_offset_p95": "95º percentile (m)",
+  "racing_line_trend_excursions": "Uscite di pista",
+  "racing_line_trend_time_delta": "Tempo Δ (s)",
+  "racing_line_trend_over_laps": "Giro per giro"
 }

@@ -3324,5 +3324,13 @@
   "damage_brake": "Rem",
   "damage_fault": "Storing",
   "racing_line_grip_summary": "Gripenvelop: {saturated} snelheidsbereiken op de limiet, {demonstrated} nog niet op de limiet, piek {peak} g",
-  "racing_line_error": "Je racelijn kon niet worden geladen. Probeer het later opnieuw."
+  "racing_line_error": "Je racelijn kon niet worden geladen. Probeer het later opnieuw.",
+  "racing_line_trend_tab": "Racelijn",
+  "racing_line_trend_summary_title": "Lijnafwijking per ronde",
+  "racing_line_trend_lap": "Ronde {lap}",
+  "racing_line_trend_offset_median": "Mediane afwijking (m)",
+  "racing_line_trend_offset_p95": "95e percentiel (m)",
+  "racing_line_trend_excursions": "Momenten naast de baan",
+  "racing_line_trend_time_delta": "Tijd Δ (s)",
+  "racing_line_trend_over_laps": "Ronde voor ronde"
 }

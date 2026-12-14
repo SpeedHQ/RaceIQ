@@ -1,6 +1,6 @@
 import { parseOptionalIdentityKey, parseOptionalNumber } from "@raceiq/frontend-pure/route-search";
 
-export type TuneReviewTrackTab = "consistency" | "braking" | "throttle" | "dynamics" | "fuel" | "suspension";
+export type TuneReviewTrackTab = "consistency" | "braking" | "throttle" | "dynamics" | "fuel" | "suspension" | "racing-line";
 
 export type AnalyseSearch = {
   session?: number;
@@ -28,7 +28,7 @@ export function parseAnalyseLapIds(value: string | undefined): number[] | null |
 
 export function validateAnalyseSearch(search: Record<string, unknown>): AnalyseSearch {
   const requestedTab = search.tab ?? search.trackTab;
-  const tab = requestedTab === "consistency" || requestedTab === "braking" || requestedTab === "throttle" || requestedTab === "dynamics" || requestedTab === "fuel" || requestedTab === "suspension" ? requestedTab : undefined;
+  const tab = requestedTab === "consistency" || requestedTab === "braking" || requestedTab === "throttle" || requestedTab === "dynamics" || requestedTab === "fuel" || requestedTab === "suspension" || requestedTab === "racing-line" ? requestedTab : undefined;
   return {
     session: parseOptionalNumber(search.session),
     track: parseOptionalIdentityKey(search.track),

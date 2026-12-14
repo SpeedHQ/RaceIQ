@@ -3324,5 +3324,13 @@
   "damage_brake": "Гальмо",
   "damage_fault": "Несправність",
   "racing_line_grip_summary": "Огинаюча зчеплення: діапазонів швидкості на межі: {saturated}, ще не на межі: {demonstrated}, пік {peak} g",
-  "racing_line_error": "Не вдалося завантажити вашу траєкторію. Спробуйте пізніше."
+  "racing_line_error": "Не вдалося завантажити вашу траєкторію. Спробуйте пізніше.",
+  "racing_line_trend_tab": "Траєкторія",
+  "racing_line_trend_summary_title": "Відхилення від траєкторії по колах",
+  "racing_line_trend_lap": "Коло {lap}",
+  "racing_line_trend_offset_median": "Медіанне відхилення (м)",
+  "racing_line_trend_offset_p95": "95-й перцентиль (м)",
+  "racing_line_trend_excursions": "Виїзди за межі траси",
+  "racing_line_trend_time_delta": "Час Δ (с)",
+  "racing_line_trend_over_laps": "Коло за колом"
 }

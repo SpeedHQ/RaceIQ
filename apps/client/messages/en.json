@@ -3327,5 +3327,13 @@
   "damage_brake": "Brake",
   "damage_fault": "Fault",
   "racing_line_grip_summary": "Grip envelope: {saturated} speed ranges at the limit, {demonstrated} not at the limit yet, peak {peak} g",
-  "racing_line_error": "Could not load your racing line. Try again later."
+  "racing_line_error": "Could not load your racing line. Try again later.",
+  "racing_line_trend_tab": "Racing line",
+  "racing_line_trend_summary_title": "Line offset by lap",
+  "racing_line_trend_lap": "Lap {lap}",
+  "racing_line_trend_offset_median": "Median offset (m)",
+  "racing_line_trend_offset_p95": "95th percentile (m)",
+  "racing_line_trend_excursions": "Off-track moments",
+  "racing_line_trend_time_delta": "Time Δ (s)",
+  "racing_line_trend_over_laps": "Lap by lap"
 }
