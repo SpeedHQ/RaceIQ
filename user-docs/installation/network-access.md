@@ -14,6 +14,8 @@ When the dashboard is reachable from other devices, anyone who can open it can r
 
 To sign in, enter the password. There is no username. You stay signed in for up to 30 days. Changing the password signs out every device.
 
+Stream overlay widgets don't need the password. Anyone who can reach RaceIQ can view live telemetry, your session list and session recaps, and track maps through them. See [Stream overlays in OBS](../guides/streaming-overlays.md#if-you-use-a-dashboard-password).
+
 ## Open the dashboard on a phone, tablet or another PC
 
 1. Open **Settings → Access & security**.

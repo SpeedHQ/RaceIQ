@@ -6,23 +6,23 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator",
       "version": "0.26.2",
-      "sourceHash": "8dd1498624efd1f41c3c6ca4264ddb9228efc79346746a914019e4928213be4e"
+      "sourceHash": "575011a17854a7cf705f70add03d1a229d312bf520c83c30a32eb3cbd8cc93a1"
     },
     "sourceHashes": {
       "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
       "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
       "packages/game-ac-evo/src/parser.ts": "84268e52a1c2251218a8a868db24694d33a48993d4cc21c7a9925cf5b42907b3",
-      "packages/game-acc/src/parser.ts": "76cfe93f0d016b1b49394be057a239a6ca7824f9b186341d082cbe91d9ccf2e8",
+      "packages/game-acc/src/parser.ts": "588dd40d4e34835146211b2d4cc7e3702bda680d1fe433e1df5261d8c2b28fc0",
       "packages/game-ams2/src/normalizer.ts": "692b12aac8b9bb69cceb51ec8f4b7114c7182da2d60c1c99cce86776369ad188",
-      "packages/game-f1-2025/src/f1-state.ts": "7b417dde279301aa7d735342a8232ff8b36b5153f0a176dad9355646f53e5b7d",
+      "packages/game-f1-2025/src/f1-state.ts": "5b9d8e71caea1dd52906b9da1de1ec083ba7580ca5f47148cb8466fe5d963efc",
       "packages/game-fm-2023/src/parser.ts": "c47db468d33a4530d4b6d939481a1336c91797a88dd2f425d6c793a500fec62e",
       "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
       "packages/game-iracing/src/normalizer.ts": "2ab717ab9dba978a5886ba5c2f68fc12966a0e75065132cdf95ee22518aac54e",
       "packages/game-lmu/src/normalizer.ts": "a5276d51628f137692be579b7b6964f6b737bc14a23a35f547724e7d4e793999",
       "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
-      "packages/tooling-catalog/src/catalog/derived-projections.ts": "6d878cc39729fcc96ff88b3d06266893bc396584d60a050cd3990d4f50aa9378"
+      "packages/tooling-catalog/src/catalog/derived-projections.ts": "5036d7416e6ee1c68b18d6016bfedb8a84646068286d869cfd9c55a8fae69c4c"
     },
-    "contentHash": "7325cecf8f58a40a73cacc6df98b4de55d7009c149342c8f124d3f23f7f423f3"
+    "contentHash": "faad5454adedab52c948fbd6b60c0cf04e84e94f3a0f889a32c24dfe363c244b"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -749,6 +749,7 @@
         "timing.competitor.gap-to-leader",
         "timing.competitor.lap-fraction",
         "timing.competitor.last-lap-time",
+        "timing.competitor.relative-gap",
         "timing.competitor.total-time",
         "timing.sector.competitor-best",
         "timing.sector.competitor-last"
@@ -54331,6 +54332,117 @@
       "limitations": []
     },
     {
+      "id": "timing.competitor.relative-gap",
+      "label": "Competitor gap relative to player",
+      "description": "Signed seconds along the track from the player to each competitor; negative means the competitor is ahead. Null for the pace car and for cars not in the world or off track.",
+      "parentId": "race.competitor.timing",
+      "canonicalUnit": "s",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "Forza provides no competitor timing."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "F1 25 reports native competitor gaps; no on-track relative gap is derived."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "ACC provides no competitor timing."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "AC Evo provides no competitor timing."
+        },
+        "iracing": {
+          "kind": "derived",
+          "nativeUnit": "s",
+          "sources": [
+            "iRacing.CarIdxEstTime",
+            "iRacing.CarIdxLapDistPct",
+            "iRacing.CarIdxTrackSurface",
+            "iRacing.SessionInfo.DriverInfo.Drivers[].CarIsPaceCar",
+            "iRacing.SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime",
+            "iRacing.PlayerCarIdx"
+          ],
+          "freshness": "continuous",
+          "normalization": "-(CarIdxEstTime[i] - CarIdxEstTime[player]), wrapped by the player's class estimated lap time when the lap-fraction difference exceeds 0.5; null for pace car and cars with track location <= 0",
+          "description": "RaceIQ derives the signed on-track time gap to each car from native estimated lap-position time; negative means ahead of the player.",
+          "provenance": {
+            "origin": "yaml",
+            "artifact": "packages/game-iracing-metadata/src/session-info/catalog.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "iracing:timing.competitor.relative-gap:derived",
+            "version": "0.26.2",
+            "deterministic": true,
+            "declaredInputs": [
+              "iRacing.CarIdxEstTime",
+              "iRacing.CarIdxLapDistPct",
+              "iRacing.CarIdxTrackSurface",
+              "iRacing.SessionInfo.DriverInfo.Drivers[].CarIsPaceCar",
+              "iRacing.SessionInfo.DriverInfo.Drivers[].CarClassEstLapTime",
+              "iRacing.PlayerCarIdx"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "38f9077dbaa7508caab2707269e1dc4fa144c461b01a3113ad3d1761f2b5814e"
+          }
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "AMS2 provides no competitor timing."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "LMU provides no competitor timing."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "time"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0,
+        "max": 64
+      },
+      "ordering": [
+        "competitor-index:numeric-ascending"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "competitor-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0,
+              "max": 64
+            },
+            "ordering": "numeric-ascending"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "time"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
       "id": "timing.competitor.total-time",
       "label": "Competitor session time",
       "description": "Elapsed or classified session time for each competitor.",
@@ -62066,7 +62178,7 @@
     {
       "id": "timing.session-time-left-ms",
       "label": "Session Time Left Ms",
-      "description": "Session Time Left Ms source value reported by ac-evo in ms.",
+      "description": "F1 Session packet sessionTimeLeft (native u16 whole seconds) multiplied by 1000 by the parser.",
       "parentId": "timing",
       "canonicalUnit": "ms",
       "shape": "scalar",
@@ -62077,19 +62189,38 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "ms",
+          "sources": [
+            "f1.sessionTimeLeftMs"
+          ],
+          "freshness": "session-update",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
         },
         "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "ms",
+          "sources": [
+            "acc.sessionTimeLeftMs"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
         },
         "ac-evo": {
           "kind": "direct",
           "nativeUnit": "ms",
           "sources": [
+            "acc.sessionTimeLeftMs",
             "acc.acEvo.sessionTimeLeftMs"
           ],
           "freshness": "continuous",
@@ -62650,14 +62781,24 @@
           "limitations": []
         },
         "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.totalLaps"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
         },
         "ac-evo": {
           "kind": "direct",
           "nativeUnit": "count",
           "sources": [
+            "acc.totalLaps",
             "acc.acEvo.sessionTotalLaps"
           ],
           "freshness": "continuous",
@@ -76286,6 +76427,18 @@
         "retention": "exact"
       },
       {
+        "path": "f1.sessionTimeLeftMs",
+        "label": "Session Time Left Ms",
+        "unit": "ms",
+        "dataType": "number",
+        "count": 1,
+        "description": "F1 Session packet sessionTimeLeft (native u16 whole seconds) multiplied by 1000 by the parser.",
+        "semanticId": "timing.session-time-left-ms",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "f1.sessionType",
         "label": "Session Type",
         "unit": "text",
@@ -79216,6 +79369,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.sessionTimeLeftMs",
+        "label": "Session Time Left Ms",
+        "unit": "ms",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "ACC native Graphics.sessionTimeLeft float milliseconds; negative or non-finite is unavailable.",
+        "semanticId": "timing.session-time-left-ms",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.sessionType",
         "label": "Session Type",
         "unit": "text",
@@ -79379,6 +79544,18 @@
         "count": 1,
         "description": "Tire radius in metres, FL/FR/RL/RR.",
         "semanticId": "tires.tire-radius",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.totalLaps",
+        "label": "Total Laps",
+        "unit": "count",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "ACC native Graphics.numberOfLaps session lap count; non-positive is unavailable.",
+        "semanticId": "timing.total-laps",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -82362,6 +82539,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.sessionTimeLeftMs",
+        "label": "Session Time Left Ms",
+        "unit": "ms",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "ACC native Graphics.sessionTimeLeft float milliseconds; negative or non-finite is unavailable.",
+        "semanticId": "timing.session-time-left-ms",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.sessionType",
         "label": "Session Type",
         "unit": "text",
@@ -82525,6 +82714,18 @@
         "count": 1,
         "description": "AC Evo v0.6 parser emits zero tire radii because static page does not provide them.",
         "semanticId": "tires.tire-radius",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.totalLaps",
+        "label": "Total Laps",
+        "unit": "count",
+        "dataType": "number | null",
+        "count": 1,
+        "description": "ACC native Graphics.numberOfLaps session lap count; non-positive is unavailable.",
+        "semanticId": "timing.total-laps",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -98337,7 +98538,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 869,
+    "semanticVariables": 870,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -98349,31 +98550,31 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 303,
+        "total": 304,
         "packet": 120,
-        "extension": 183,
+        "extension": 184,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 303
+        "recorded": 304
       },
       "acc": {
-        "total": 206,
+        "total": 208,
         "packet": 125,
-        "extension": 48,
+        "extension": 50,
         "sdk": 0,
         "yaml": 0,
         "setup": 33,
-        "recorded": 173
+        "recorded": 175
       },
       "ac-evo": {
-        "total": 262,
+        "total": 264,
         "packet": 127,
-        "extension": 103,
+        "extension": 105,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 230
+        "recorded": 232
       },
       "iracing": {
         "total": 957,

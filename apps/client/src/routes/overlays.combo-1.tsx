@@ -23,6 +23,6 @@ function ComboDash1Route() {
   return <ComboDash view={view} sectors={sectors} pit={pit} unitSystem={unitSystem} tireHealthThresholds={game?.tireHealthThresholds} />;
 }
 
-export const Route = createFileRoute("/portable/combo-1")({
+export const Route = createFileRoute("/overlays/combo-1")({
   component: ComboDash1Route,
 });

@@ -11,4 +11,14 @@ describe("streaming config", () => {
     expect(buildOverlayUrl("https://raceiq.local:8443", { widget: "timing", unit: "imperial" }))
       .toBe("https://raceiq.local:8443/overlay?widget=timing&unit=imperial");
   });
+  it("parses opacity within 0.2..1 and defaults to full", () => {
+    expect(parseOverlayConfig({ widget: "fuel", opacity: "0.5" })).toEqual({ widget: "fuel", unit: "metric", opacity: 0.5 });
+    expect(parseOverlayConfig({ opacity: 0.2 }).opacity).toBe(0.2);
+    for (const bad of ["0.1", "1.5", "abc", "", "NaN", undefined, 0, 1, "1"]) expect(parseOverlayConfig({ opacity: bad }).opacity).toBeUndefined();
+  });
+  it("emits opacity only when set and not 1", () => {
+    expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", host: "window", opacity: 0.5 }))
+      .toBe("http://x/overlay?widget=fuel&unit=metric&host=window&opacity=0.5");
+    expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", opacity: 1 })).toBe("http://x/overlay?widget=fuel&unit=metric");
+  });
 });

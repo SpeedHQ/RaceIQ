@@ -13,7 +13,10 @@ use tauri_plugin_dialog::DialogExt;
 #[derive(Default)]
 pub struct Backend {
     child: Mutex<Option<Child>>,
+    // Carries update and overlay messages to the backend; dropping it (EOF) requests shutdown.
     stdin: Mutex<Option<ChildStdin>>,
+    // Validated origin from this run's `raceiq-ready` record.
+    origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
 }
@@ -77,31 +80,43 @@ enum BackendMessage {
     UpdateCheck,
 }
 
-fn legacy_data_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    let root = if cfg!(windows) {
-        app.path().data_dir()
-    } else {
-        app.path().home_dir()
-    };
-    Ok(root.map_err(|error| error.to_string())?.join("RaceIQ"))
-}
 
+#[cfg_attr(windows, allow(unused_variables))]
 fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    let legacy = legacy_data_directory(app)?;
+    // Windows shares the standalone server's data directory.
+    #[cfg(windows)]
+    let default = std::env::var_os("APPDATA")
+        .map(|value| PathBuf::from(value).join("RaceIQ"))
+        .ok_or("APPDATA is not set")?;
+    #[cfg(not(windows))]
+    let default = {
+        let legacy = app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join("RaceIQ");
+        if legacy.join("app.db").exists() {
+            legacy
+        } else {
+            app.path()
+                .app_data_dir()
+                .map_err(|error| error.to_string())?
+                .join("RaceIQ")
+        }
+    };
     let path = match std::env::var_os("RACEIQ_DESKTOP_DATA_DIR") {
         Some(value) => PathBuf::from(value),
-        None if legacy.join("app.db").exists() => legacy,
-        None => app
-            .path()
-            .app_data_dir()
-            .map_err(|error| error.to_string())?
-            .join("RaceIQ"),
+        None => default,
     };
     if !path.is_absolute() {
         return Err("RaceIQ data directory must be absolute".into());
     }
     std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
     Ok(path)
+}
+
+pub fn origin(app: &AppHandle) -> Option<Url> {
+    app.state::<Backend>().origin.lock().ok()?.clone()
 }
 
 pub fn start(app: &AppHandle) -> Result<Url, String> {
@@ -112,8 +127,8 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .map_err(|error| error.to_string())?
         .join("backend");
     // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let backend_name = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
-    let resources = if cfg!(debug_assertions) && !resources.join(backend_name).exists() {
+    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
     } else {
         resources
@@ -129,7 +144,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut command = Command::new(resources.join(backend_name));
+    let mut command = Command::new(resources.join(executable));
     command
         .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
@@ -143,6 +158,12 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Overlay windows are Windows-only; without this flag the backend reports `unsupported`.
+    if cfg!(windows) {
+        command.env("RACEIQ_DESKTOP_OVERLAYS", "1");
+    } else {
+        command.env_remove("RACEIQ_DESKTOP_OVERLAYS");
+    }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     let mut child = command
@@ -155,22 +176,37 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     drop(owned_child);
     *state.stdin.lock().map_err(|_| "Backend lock poisoned")? = Some(stdin);
     let (send, receive) = mpsc::channel();
-    let handle = app.clone();
+    let reader_app = app.clone();
     std::thread::spawn(move || {
+        let mut ready_seen = false;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            eprintln!("{line}");
             match serde_json::from_str::<BackendMessage>(&line) {
                 Ok(BackendMessage::Ready {
                     protocol_version,
                     url,
                 }) => {
+                    // Overlay windows take their origin only from this validated record.
+                    if protocol_version == 1 {
+                        if let Ok(url) = validate_url(&url) {
+                            if let Ok(mut origin) = reader_app.state::<Backend>().origin.lock() {
+                                *origin = Some(url);
+                            }
+                        }
+                    }
+                    ready_seen = true;
                     let _ = send.send((protocol_version, url));
                 }
                 Ok(BackendMessage::UpdateInstall {
                     protocol_version,
                     version,
-                }) => crate::updater::install_requested(&handle, protocol_version, version),
-                Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&handle),
+                }) => crate::updater::install_requested(&reader_app, protocol_version, version),
+                Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&reader_app),
+                Err(_) if ready_seen && line.starts_with('{') => {
+                    if let Some(record) = crate::overlay::parse_record(&line) {
+                        crate::overlay::handle_record(&reader_app, record);
+                        continue;
+                    }
+                }
                 Err(_) => {}
             }
         }
@@ -204,7 +240,7 @@ pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> 
         .map_err(|error| error.to_string())
 }
 
-fn validate_url(value: &str) -> Result<Url, String> {
+pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
     let url = Url::parse(value).map_err(|error| error.to_string())?;
     if url.scheme() != "http"
         || url.host_str() != Some("127.0.0.1")
@@ -232,6 +268,7 @@ pub fn monitor(app: &AppHandle) {
                 .and_then(|child| child.try_wait().ok().flatten())
         });
         if let Some(status) = exited {
+            crate::overlay::close_all(app);
             report_failure(app, &format!("Telemetry backend stopped unexpectedly ({status}). Restart RaceIQ; your saved recordings remain in its data directory."));
             return;
         }

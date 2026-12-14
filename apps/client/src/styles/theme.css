@@ -92,6 +92,11 @@
   --status-danger-hover: var(--color-red-400);
   --status-info: #22d3ee;
   --status-unavailable: #7b7b7b;
+  --flag-black: #000000;
+  --flag-white: #ffffff;
+  --flag-orange: #f97316;
+  --flag-edge: #ffffff99;
+  --overlay-scrim: #00000066;
 
   /* Ordered telemetry scale. Runtime code selects a level, never a hue. */
   --severity-nominal: #34d399;
@@ -465,6 +470,11 @@
   --color-status-danger-hover: var(--status-danger-hover);
   --color-status-info: var(--status-info);
   --color-status-unavailable: var(--status-unavailable);
+  --color-flag-black: var(--flag-black);
+  --color-flag-white: var(--flag-white);
+  --color-flag-orange: var(--flag-orange);
+  --color-flag-edge: var(--flag-edge);
+  --color-overlay-scrim: var(--overlay-scrim);
   --color-comparison-lap-a: var(--comparison-lap-a);
   --color-comparison-lap-b: var(--comparison-lap-b);
 

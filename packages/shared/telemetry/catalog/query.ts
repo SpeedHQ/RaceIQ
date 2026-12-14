@@ -16,6 +16,12 @@ export const variablesById = new Map<string, TelemetryVariableDefinition>(
   TELEMETRY_CATALOG.variables.map((variable) => [variable.id, variable]),
 );
 
+/** True when the catalog maps the semantic for this game to a real source channel. */
+export function isSemanticMappedForGame(semanticId: string, gameId: string): boolean {
+  const link = (variablesById.get(semanticId)?.games as Record<string, { kind: string } | undefined> | undefined)?.[gameId];
+  return link !== undefined && link.kind !== "unavailable";
+}
+
 export function isTelemetryVariableId(
   value: string,
 ): value is TelemetryVariableId {
