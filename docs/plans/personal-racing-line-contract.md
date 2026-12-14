@@ -13,7 +13,12 @@ Spike evidence (seeded fixtures, not committed): ACC Brands Hatch fits a saturat
 ## Identity and scope
 
 - Key: `(gameId, trackId, carId)`. `gameId` travels in the `X-Game-Id` header. Profiles are not part of the key, matching the existing Analyse lap queries.
-- Basis laps: the fastest 10 laps for the key from `selectCleanLaps`, plus laps invalidated only for track limits (D1). Out-laps, in-laps, incomplete laps and pit laps are never used. Within every basis lap, frames with wheels outside the track (D4) are excluded from the envelope fit and from R3.
+- Basis laps: laps for the key from `selectCleanLaps`, plus laps invalidated only for track limits (D1). Out-laps, in-laps, incomplete laps and pit laps are never used. Within every basis lap, frames with wheels outside the track (D4) are excluded from the envelope fit and from R3.
+- Basis scope: the first of these that keeps at least 2 laps after the pace cut (R6) sets `basis.scope`:
+  1. `tune`: laps stamped with the tune currently assigned to the game, car and track.
+  2. `setup`: laps that carry the same recorded game setup as the newest lap with one.
+  3. `car`: every eligible lap for the key, whatever its tune or setup.
+- The fastest 10 laps left in the chosen scope are the basis. Fewer than 2 in the `car` scope returns `insufficient-data/too-few-laps`.
 - Coordinates: track map coordinates exactly as `getTrackBoundariesById` returns them for the game. These are the same space as telemetry `PositionX`/`PositionZ`.
 - Units: SI on the wire (m, m/s, m/s², s). The client formats them for display.
 
@@ -50,6 +55,7 @@ Header `X-Game-Id`. Returns `PersonalRacingLine`, discriminated by `status`:
 | `entrySpeed`, `apexSpeed` | `number` | m/s. |
 | `apexLateral` | `number` | Cornering limit the speed profile used at `apexSpeed`, m/s². |
 | `entryBraking` | `number` | Braking limit the speed profile used at `entrySpeed`, m/s². |
+| `confidence` | `"high" \| "low"` | `low` when fewer than 2 basis laps pass the corner (target brake point to target full-throttle point) with no off-track or pit frame, or when the second-fastest such pass beats the line's time there by more than the larger of 0.05 s and 2%. A single slow or single fast pass never changes it. |
 
 `envelope`:
 
@@ -69,7 +75,7 @@ Header `X-Game-Id`. Returns `PersonalRacingLine`, discriminated by `status`:
 | `spacing` | `number` | Distance between solver stations, m. |
 | `frames` | `{ used: number, offTrack: number }` | Basis-lap frames used by the envelope fit, and frames excluded for wheels off track. |
 
-`basis`: `{ lapIds: number[], lapSetHash: string, algorithmVersion: number, computedAt: string }`.
+`basis`: `{ lapIds: number[], lapSetHash: string, algorithmVersion: number, computedAt: string, scope: "tune" | "setup" | "car" }`. `lapSetHash` covers the scope as well as the laps.
 
 ### `GET /api/laps/:id/racing-line`
 
@@ -102,6 +108,8 @@ Expected non-results are never errors; they are statuses.
 - R3: `coordinate-mismatch` is returned when the median offset from the generated line, across all basis laps, exceeds 8 m.
 - R4: a new basis-eligible lap for the key changes `lapSetHash`. The next request returns `computing` until the recompute finishes. The previous line is never served under the new hash.
 - R5: `algorithmVersion` bumps invalidate every cached line.
+- R6: a lap slower than 107% of the reference lap of its scope is never a basis lap. The reference is the fastest clean lap in the scope; when that lap is itself more than 7% slower than the fastest eligible lap, or no lap is clean, the fastest eligible lap is the reference. A lap that R6 rejects does not change `lapSetHash`.
+- R7: `predictedLapTime` is never above the predicted time of the track-map default line for the same limits.
 
 ## Example
 
@@ -126,4 +134,7 @@ Expected non-results are never errors; they are statuses.
 - IC2: `GET /api/laps/:id/racing-line` for a basis lap returns one `corners[]` entry per line corner, with deltas consistent with the stated sign convention.
 - IC3: an unsupported game returns `unavailable/unsupported-game`. A key with too few laps returns `insufficient-data/too-few-laps`.
 - IC4: importing an additional eligible lap moves the next response to `computing` and then `ready` with a new `lapSetHash`.
+- IC6: adding a lap more than 7% slower than the reference leaves the response `ready` with the same `lapSetHash` and `lapIds`.
+- IC7: assigning a tune and stamping two on-pace laps with it moves the response to `computing` and then `ready` with `basis.scope` `tune` and a new `lapSetHash`; with one stamped lap the scope stays `car`.
+- IC8: every `corners[]` entry of a ready line carries `confidence`.
 - IC5: the Analyse track map, speed chart and corner table for the open lap render from these two responses alone.

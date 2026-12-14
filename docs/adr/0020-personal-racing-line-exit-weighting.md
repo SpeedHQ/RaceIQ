@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by [0021](0021-personal-racing-line-lap-time-pick.md)
 ---
 # Solve personal racing lines with exit weighting from the car's grip envelope
 
