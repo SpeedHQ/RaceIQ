@@ -29,7 +29,6 @@
     "./write-coordination": "./write-coordination.ts"
   },
   "dependencies": {
-    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/shared": "workspace:*",

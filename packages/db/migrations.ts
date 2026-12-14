@@ -14,7 +14,7 @@
  *   1. Edit packages/db/schema.ts
  *   2. Add a new { version, name, sql } entry below with the next version number
  */
-import { cars as acEvoCars, tracks as acEvoTracks } from "@raceiq/game-ac-evo-metadata/parser-data";
+import { acEvoCarSeedSql, acEvoTrackSeedSql } from "./migration-data/ac-evo-catalog-seed";
 
 const dashboardProjectionRecoverySql = [
   `CREATE TEMP TABLE dashboard_projection_repair_needed (needed INTEGER NOT NULL)`,
@@ -234,19 +234,9 @@ const dashboardMonthlyRollupSql = [
 ];
 
 
-const sqlText = (value: string): string => `'${value.replaceAll("'", "''")}'`;
-const sourceName = (value: string): string => value.trim().normalize("NFC").toLowerCase();
 const acEvoCatalogSeedSql = [
-  `INSERT OR IGNORE INTO discovered_cars (game_id, ordinal, name, model, source_key) VALUES ${
-    acEvoCars.map((car) =>
-      `('ac-evo', ${car.id}, ${sqlText(car.name)}, ${sqlText(car.model)}, ${sqlText(JSON.stringify([sourceName(car.name)]))})`
-    ).join(",\n")
-  }`,
-  `INSERT OR IGNORE INTO discovered_tracks (game_id, ordinal, name, source_key, track_name, track_configuration) VALUES ${
-    acEvoTracks.map((track) =>
-      `('ac-evo', ${track.id}, ${sqlText(track.name)}, ${sqlText(JSON.stringify([sourceName(track.name), sourceName(track.variant)]))}, ${sqlText(track.name)}, ${sqlText(track.variant)})`
-    ).join(",\n")
-  }`,
+  acEvoCarSeedSql,
+  acEvoTrackSeedSql,
   `INSERT OR IGNORE INTO discovered_tracks (game_id, ordinal, name, source_key, track_name, track_configuration)
    SELECT 'ac-evo', MAX(100000, COALESCE(MAX(ordinal), 99999) + 1), 'Nurburgring - Touristenfahrten',
      json_array('nurburgring', 'touristenfahrten'), 'Nurburgring', 'Touristenfahrten'

@@ -10,8 +10,9 @@ import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconc
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
-import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 
