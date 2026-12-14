@@ -1,4 +1,5 @@
 import { slipBalanceDeg } from "../../analysis/laps/physics/vehicle";
+import { lapClockSeconds } from "../lap-clock";
 import { clamp } from "@raceiq/shared/core/numbers";
 import { hasWorldPositions, lapPath } from "@raceiq/shared/racing/tracks/path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -130,7 +131,7 @@ function align(input: AlignmentLapInput, distances: ArrayLike<number>, grid: Arr
   const posX = src.map((x, i) => Number.isFinite(x.PositionX) && Number.isFinite(x.PositionZ) && (x.PositionX !== 0 || x.PositionZ !== 0) ? x.PositionX : path.x[i]);
   const posZ = src.map((x, i) => Number.isFinite(x.PositionX) && Number.isFinite(x.PositionZ) && (x.PositionX !== 0 || x.PositionZ !== 0) ? x.PositionZ : path.z[i]);
   const fields = { speedMps: src.map(x => x.Speed), throttle: src.map(x => clamp(x.Accel > 1 ? x.Accel / 255 : x.Accel, 0, 1)), brake: src.map(x => clamp(x.Brake > 1 ? x.Brake / 255 : x.Brake, 0, 1)), steer: src.map(x => clamp(x.Steer / 128, -1, 1)), rpm: src.map(x => x.CurrentEngineRpm), positionX: posX, positionZ: posZ, yaw: src.map(x => x.Yaw), fuel: src.map(x => x.Fuel) };
-  let times = src.map(x => x.CurrentLap);
+  let times = Array.from(lapClockSeconds(src));
   if ((times.at(-1)! - times[0]!) < 1) { times = [0]; let prev = first.TimestampMS; for (let i = 1; i < src.length; i++) { let dt = src[i]!.TimestampMS - prev; if (dt < 0) dt += U32; times[i] = times[i - 1]! + dt / 1000; prev = src[i]!.TimestampMS; } } else { const t = times[0]!; times = times.map(x => x - t); }
   const out = { lapId: input.lapId, lapNumber: input.lapNumber, lapTime: input.lapTime, isValid: input.isValid, frac: new Float32Array(n), sourceIndices: new Uint32Array(n), speedMps: new Float32Array(n), throttle: new Float32Array(n), brake: new Float32Array(n), steer: new Float32Array(n), rpm: new Float32Array(n), gear: new Uint8Array(n), positionX: new Float32Array(n), positionZ: new Float32Array(n), yaw: new Float32Array(n), elapsedTimeS: new Float32Array(n), fuel: new Float32Array(n) } as AlignedLapTrace;
   for (let j = 0, si = 0; j < n; j++) { while (si < d.length - 1 && d[si + 1]! <= grid[j]!) si++; const lo = grid[j]! <= d[0]! ? 0 : si, hi = grid[j]! >= d[d.length - 1]! ? d.length - 1 : Math.min(d.length - 1, si + 1), t = hi === lo ? 0 : clamp((grid[j]! - d[lo]!) / (d[hi]! - d[lo]!), 0, 1); out.sourceIndices[j] = t < .5 ? lo : hi; out.frac[j] = allSpan ? grid[j]! / allSpan : 0; for (const k of Object.keys(fields)) (out[k as keyof typeof fields] as Float32Array)[j] = interp(fields[k as keyof typeof fields], lo, hi, t); out.elapsedTimeS[j] = interp(times, lo, hi, t); out.gear[j] = Math.max(0, Math.round(src[t < .5 ? lo : hi]!.Gear)); }

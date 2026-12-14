@@ -3,7 +3,6 @@ import {
 	text,
 	integer,
 	real,
-	blob,
 	index,
 	unique,
 	uniqueIndex,
@@ -344,21 +343,6 @@ export const tuneAssignments = sqliteTable(
 	}),
 );
 
-export const trackOutlines = sqliteTable(
-	"track_outlines",
-	{
-		id: integer("id").primaryKey({ autoIncrement: true }),
-		trackId: text("track_id").notNull(),
-		gameId: text("game_id").notNull(),
-		outline: blob("outline", { mode: "buffer" }).notNull(), // gzip'd JSON array of {x,z,speed}
-		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
-	},
-	(table) => ({
-		trackIdx: index("idx_outlines_track").on(table.trackId),
-		trackGameUnique: uniqueIndex("idx_outlines_identity").on(table.trackId, table.gameId).where(sql`${table.trackId} != ''`),
-	}),
-);
-
 export const trackCorners = sqliteTable(
 	"track_corners",
 	{
@@ -390,6 +374,7 @@ export const lapAnalyses = sqliteTable(
 		costUsd: real("cost_usd").notNull().default(0),
 		durationMs: integer("duration_ms").notNull().default(0),
 		model: text("model").notNull().default(""),
+		staleReason: text("stale_reason"),
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 	},
 	(table) => [unique().on(table.lapId)],
@@ -413,6 +398,34 @@ export const lineSpreadCache = sqliteTable(
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 	},
 	(table) => [primaryKey({ columns: [table.experimentId, table.lapSetHash] })],
+);
+
+export const racingLineCache = sqliteTable(
+	"racing_line_cache",
+	{
+		gameId: text("game_id").notNull(),
+		trackId: text("track_id").notNull(),
+		carId: text("car_id").notNull(),
+		lapSetHash: text("lap_set_hash").notNull(),
+		algorithmVersion: integer("algorithm_version").notNull(),
+		filePath: text("file_path").notNull(),
+		computedAt: text("computed_at").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.gameId, table.trackId, table.carId] })],
+);
+
+export const racingLineLaps = sqliteTable(
+	"racing_line_laps",
+	{
+		lapId: integer("lap_id").notNull().references(() => laps.id, { onDelete: "cascade" }),
+		gameId: text("game_id").notNull(),
+		trackId: text("track_id").notNull(),
+		carId: text("car_id").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.lapId, table.gameId, table.trackId, table.carId] }),
+		index("idx_racing_line_laps_line").on(table.gameId, table.trackId, table.carId),
+	],
 );
 
 /**
@@ -632,6 +645,7 @@ export const compareAnalyses = sqliteTable(
 		costUsd: real("cost_usd").notNull().default(0),
 		durationMs: integer("duration_ms").notNull().default(0),
 		model: text("model").notNull().default(""),
+		staleReason: text("stale_reason"),
 		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
 	},
 	(table) => [unique().on(table.lapAId, table.lapBId, table.kind)],

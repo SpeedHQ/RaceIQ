@@ -45,6 +45,9 @@ import { FreeRoamRouteScene as FreeRoamRouteSceneView } from "@raceiq/lap-replay
 interface RoadChartRpc {
   "evo-scene": { "road-chart": { $get: (args: { query: { map: string } }) => Promise<Response> } };
 }
+interface GameInstallRpc {
+  "game-installs": { ":game": { $get: (args: { param: { game: string } }) => Promise<Response> } };
+}
 
 const operations: TracksCatalogueOperations = {
   f125Tracks: () => client.api["f1-25"].tracks.$get().then((r) => r.json() as unknown as F125TrackCounts[]),
@@ -79,9 +82,6 @@ const operations: TracksCatalogueOperations = {
   boundaries: (id, gameId) => client.api["track-boundaries"][":trackId"]
     .$get({ param: { trackId: encodeURIComponent(id) }, query: { gameId: gameId ?? undefined } })
     .then((r) => r.ok ? (r.json() as unknown as TrackBoundaries) : null),
-  calibrationComparison: (id) => client.api["track-calibration"][":trackId"].comparison
-    .$get({ param: { trackId: encodeURIComponent(id) } })
-    .then((r) => r.ok ? r.json() : null),
   freeRoamRoutes: (map, kind) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"]
     .$get({ param: { map, kind } })
     .then((r) => r.json() as Promise<TimeAttackRoutesResponse>),
@@ -92,6 +92,9 @@ const operations: TracksCatalogueOperations = {
   roadChartIndex: (map) => (client.api.replay as unknown as RoadChartRpc)["evo-scene"]["road-chart"]
     .$get({ query: { map } })
     .then((r) => r.ok ? (r.json() as unknown as RoadChartIndex) : Promise.reject(new Error(`HTTP ${r.status}`))),
+  evoSceneAvailable: () => (client.api.replay as unknown as GameInstallRpc)["game-installs"][":game"]
+    .$get({ param: { game: "ac-evo" } })
+    .then(async (r) => r.ok && (await r.json() as { detected: boolean }).detected),
 };
 
 function useCatalogueNavigate(): CatalogueNavigate {

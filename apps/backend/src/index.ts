@@ -1,4 +1,5 @@
 process.title = "RaceIQ";
+import "./runtime/acquire-data-dir-lock";
 
 import { captureConsole } from "@raceiq/backend-core/runtime/logger";
 import { closeDb } from "@raceiq/db";

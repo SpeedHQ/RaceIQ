@@ -19,7 +19,9 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
   const sessionLaps = useTelemetryStore((s) => s.sessionLaps);
   const sectors = useTelemetryStore((s) => s.sectors);
   const pit = useTelemetryStore((s) => s.pit);
-  const { data: trackName } = useTrackName(view?.identity.trackId);
+  const { data: circuitName } = useTrackName(view?.identity.trackId);
+  const runRoute = useTelemetryStore((s) => s.telemetryFrame?.context.runRoute);
+  const trackName = runRoute ? `${runRoute.mapName} · ${runRoute.routeName}` : circuitName;
   const { data: carName } = useCarName(view?.identity.carId);
   const pressureOptimal = useTirePressureOptimal(gameId, view?.identity.carId);
 

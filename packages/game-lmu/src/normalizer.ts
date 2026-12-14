@@ -267,7 +267,6 @@ export function normalizeLMUSourceFrame(
     y: -orientation[1].z,
     z: -orientation[2].z,
   };
-  const yaw = Math.atan2(forward.x, forward.z);
   const pitch = Math.asin(clamp(forward.y, -1, 1));
   const roll = Math.atan2(-orientation[1].x, orientation[1].y);
   const wheels = Object.fromEntries(
@@ -536,7 +535,8 @@ export function normalizeLMUSourceFrame(
     AngularVelocityX: localRotation.x,
     AngularVelocityY: localRotation.y,
     AngularVelocityZ: localRotation.z,
-    Yaw: yaw,
+    // LMU world frame is a half turn from canonical (x = east, z = south); position and yaw are rotated once here so all consumers see the canonical frame.
+    Yaw: Math.atan2(forward.x, -forward.z),
     Pitch: pitch,
     Roll: roll,
     NormSuspensionTravelFL: 0,
@@ -668,7 +668,7 @@ export function normalizeLMUSourceFrame(
     Torque: extensionAvailable("engineTorque") ? engineTorque : NaN,
     PositionX: position.x,
     PositionY: position.y,
-    PositionZ: position.z,
+    PositionZ: -position.z,
     Speed: Math.hypot(
       localVelocity.x,
       localVelocity.y,

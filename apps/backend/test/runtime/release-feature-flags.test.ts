@@ -6,12 +6,13 @@ import { developmentReleaseFeatures } from "@raceiq/tooling-release/release/deve
 function loadReleaseEnvironment(path: string) {
   const env = { ...process.env };
   delete env.RACEIQ_FEATURE_F1_EXPERIMENTS;
+  delete env.RACEIQ_FEATURE_GAME_OVERLAYS;
   const result = Bun.spawnSync({
     cmd: [
       "bun",
       `--env-file=${path}`,
       "-e",
-      "process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS }))",
+      "process.stdout.write(JSON.stringify({ RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS, RACEIQ_FEATURE_GAME_OVERLAYS: process.env.RACEIQ_FEATURE_GAME_OVERLAYS }))",
     ],
     cwd: ROOT_DIR,
     env,
@@ -22,22 +23,30 @@ function loadReleaseEnvironment(path: string) {
 
 describe("release feature flags", () => {
   test("loads F1 experiments enabled from the committed development environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toEqual({ f1Experiments: true });
+    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.development"))).toEqual({ f1Experiments: true, gameOverlays: true });
   });
 
   test("loads F1 experiments disabled from the committed production environment", () => {
-    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({ f1Experiments: false });
+    expect(releaseFeatureFlags(loadReleaseEnvironment(".env.production"))).toEqual({ f1Experiments: false, gameOverlays: false });
   });
 
   test("loads development flags for direct Bun tools", () => {
-    expect(developmentReleaseFeatures).toEqual({ f1Experiments: true });
+    expect(developmentReleaseFeatures).toEqual({ f1Experiments: true, gameOverlays: true });
   });
 
   test("defaults a missing flag to disabled", () => {
-    expect(releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: undefined })).toEqual({ f1Experiments: false });
+    expect(releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: undefined, RACEIQ_FEATURE_GAME_OVERLAYS: undefined })).toEqual({ f1Experiments: false, gameOverlays: false });
   });
 
   test("rejects a malformed flag with the variable name", () => {
-    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: "yes" })).toThrow("RACEIQ_FEATURE_F1_EXPERIMENTS");
+    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: "yes", RACEIQ_FEATURE_GAME_OVERLAYS: undefined })).toThrow("RACEIQ_FEATURE_F1_EXPERIMENTS");
+  });
+
+  test("rejects a malformed game overlays flag with the variable name", () => {
+    expect(() => releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: undefined, RACEIQ_FEATURE_GAME_OVERLAYS: "1" })).toThrow("RACEIQ_FEATURE_GAME_OVERLAYS");
+  });
+
+  test("enables game overlays independently of F1 experiments", () => {
+    expect(releaseFeatureFlags({ RACEIQ_FEATURE_F1_EXPERIMENTS: "false", RACEIQ_FEATURE_GAME_OVERLAYS: "true" })).toEqual({ f1Experiments: false, gameOverlays: true });
   });
 });

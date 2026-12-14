@@ -63,9 +63,9 @@ export interface TrackBoundaries {
   centerLine?: Point[];
   pitLane: Point[] | null;
   coordSystem: string;
-}
-
-export interface TrackCalibration {
-  calibrated: boolean;
-  pointsCollected: number;
+  /** Game line when the game ships one, else the generated line. */
+  raceLine?: Point[] | null;
+  /** Minimum-curvature line solved from the edges. */
+  generatedRaceLine?: Point[] | null;
+  raceLineSource?: "game" | "generated" | null;
 }

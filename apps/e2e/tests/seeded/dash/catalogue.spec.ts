@@ -34,7 +34,7 @@ test("dashboard catalogue selects detected interfaces but shares only active lis
     });
   });
 
-  await page.goto("/portable", { waitUntil: "domcontentloaded" });
+  await page.goto("/overlays/dashboards", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
   const servingStatus = page.locator('p[role="status"][data-network-state]');
   const lanAddress = page.getByRole("combobox", { name: "Local network address" });
@@ -51,7 +51,7 @@ test("dashboard catalogue selects detected interfaces but shares only active lis
   await lanAddress.click();
   await page.getByRole("option", { name: "Other active LAN — 192.0.2.17", exact: true }).click();
   await expect(servingStatus).toContainText("192.0.2.17");
-  await expect(page.getByRole("img", { name: /QR code for http:\/\/192\.0\.2\.17:\d+\/portable\/combo-/ })).toHaveCount(2);
+  await expect(page.getByRole("img", { name: /QR code for http:\/\/192\.0\.2\.17:\d+\/overlays\/combo-/ })).toHaveCount(2);
 
   authFixture = { ...authFixture, activeHosts: ["127.0.0.1"] };
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -80,34 +80,34 @@ test("dashboard catalogue selects detected interfaces but shares only active lis
 test("dashboard catalogue links select each combination and survive reload", async ({ page }) => {
   test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
-  await page.goto("/portable", { waitUntil: "domcontentloaded" });
+  await page.goto("/overlays/dashboards", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Race HUD" })).toHaveAttribute("href", "/portable/combo-1");
-  await expect(page.getByRole("link", { name: /Lap Times & Pace/ })).toHaveAttribute("href", "/portable/combo-2");
+  await expect(page.getByRole("link", { name: "Race HUD" })).toHaveAttribute("href", "/overlays/combo-1");
+  await expect(page.getByRole("link", { name: /Lap Times & Pace/ })).toHaveAttribute("href", "/overlays/combo-2");
 
   await page.getByRole("link", { name: "Race HUD" }).click();
-  await expect(page).toHaveURL(/\/portable\/combo-1$/);
+  await expect(page).toHaveURL(/\/overlays\/combo-1$/);
   await expect(page.getByRole("heading", { name: /"?Dashboards"?/ }))
     .not.toBeVisible({ timeout: 1_000 })
     .catch(() => void 0);
   await expect(page.getByText(/KM\/H|MPH/)).toBeVisible({ timeout: 20_000 });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/portable\/combo-1$/);
+  await expect(page).toHaveURL(/\/overlays\/combo-1$/);
   await expect(page.getByText("Waiting for lap data…", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for tire data…", { exact: true })).toBeVisible();
 
-  await page.goto("/portable");
+  await page.goto("/overlays/dashboards");
   await page.getByRole("link", { name: /Lap Times & Pace/ }).click();
-  await expect(page).toHaveURL(/\/portable\/combo-2$/);
+  await expect(page).toHaveURL(/\/overlays\/combo-2$/);
   await expect(page.getByRole("heading", { name: /"?Dashboards"?/ }))
     .not.toBeVisible({ timeout: 1_000 })
     .catch(() => void 0);
   await expect(page.getByText("Complete a lap to see lap times", { exact: true })).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/portable\/combo-2$/);
+  await expect(page).toHaveURL(/\/overlays\/combo-2$/);
   await expect(page.getByText("Complete a lap to see lap times", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for track…", { exact: true })).toBeVisible();
-  await page.goto("/portable");
+  await page.goto("/overlays/dashboards");
   await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
 
   expect(browserErrors.errors, "unexpected browser errors in dashboard selection flow").toEqual([]);

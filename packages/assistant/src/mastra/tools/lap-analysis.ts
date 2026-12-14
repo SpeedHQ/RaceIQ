@@ -119,11 +119,13 @@ export function getLapAnalysisToolFor(
             error: parsed.error,
           };
         }
-        if (!isCurrentLapReport(parsed.analysis as { evidenceVersion?: string })) {
+        if (row.staleReason || !isCurrentLapReport(parsed.analysis as { evidenceVersion?: string })) {
           return {
             available: false,
             lapId,
-            readable: `The saved analysis for lap ${lapId} was generated from older lap evidence. Do not make lap-specific claims from it.`,
+            readable: row.staleReason === "lap-redetected"
+              ? `The saved analysis for lap ${lapId} was generated before the lap was re-detected. Do not make lap-specific claims from it.`
+              : `The saved analysis for lap ${lapId} was generated from older lap evidence. Do not make lap-specific claims from it.`,
             model: row.model,
             error: "Cached analysis is outdated",
           };

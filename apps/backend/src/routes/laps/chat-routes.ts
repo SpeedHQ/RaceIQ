@@ -152,7 +152,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
       telemetry: lap.telemetry,
     }, undefined, linkedTune);
     const cached = await loadAnalysis(id);
-    let analysisJson = cached?.analysis;
+    let analysisJson = cached?.staleReason ? undefined : cached?.analysis;
     if (analysisJson) {
       const sanitized = sanitizeAnalystOutput(analysisJson, setupContext, { requireMatchingProvenance: true });
       analysisJson = sanitized.success && isCurrentLapReport(sanitized.data) ? JSON.stringify(sanitized.data) : undefined;

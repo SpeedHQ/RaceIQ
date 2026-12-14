@@ -10,7 +10,7 @@ RaceIQ is free, open-source telemetry software for sim racing. It runs on Window
 
 You can reopen the dashboard any time from the RaceIQ icon in the system tray.
 
-Step-by-step guides: [Windows](installation/windows.md), [Docker on Linux](installation/docker.md).
+Step-by-step guides: [Windows](installation/windows.md), [Linux](installation/linux.md), [Docker on Linux](installation/docker.md).
 
 ## 2. Connect your sim
 

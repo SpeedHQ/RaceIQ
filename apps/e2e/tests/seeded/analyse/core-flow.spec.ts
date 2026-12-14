@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { assertLapSelectors, exercise3dGuide, exerciseAiSetup, exerciseDynamicsTooltip, exerciseInsightsAndMap, exercisePlaybackControls } from "./controls";
 import { gameRows, getAlternateSeededLap, openAnalyseLap } from "./fixtures";
 
@@ -12,7 +12,7 @@ test("Analyse supports selection, playback, and notes", async ({ page, request }
   await page.addInitScript(() => {
     (window as unknown as Record<string, unknown>).__recording = true;
   });
-  const initialLap = await getSeededLapTarget(request, "fm-2023");
+  const initialLap = await getSeededLapMeta(request, "fm-2023");
   const alternateSeededLap = await getAlternateSeededLap(request, initialLap);
 
   await openAnalyseLap(page, initialLap);

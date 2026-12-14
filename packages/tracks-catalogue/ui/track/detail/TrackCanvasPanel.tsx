@@ -20,11 +20,15 @@ interface TrackCanvasPanelProps {
   setMapDisplayMode: Dispatch<SetStateAction<"segments" | "sectors">>;
   corners: TrackSectors["segments"];
   straights: TrackSectors["segments"];
+  racingLineMode: "off" | "game" | "generated";
+  setRacingLineMode: (mode: "off" | "game" | "generated") => void;
+  hasRacingLine: boolean;
+  hasRacingLineChoice: boolean;
 }
 
 export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
   const { Button, m, parseUtcTimestamp } = useTracksCatalogueHost();
-  const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights } = props;
+  const { track, outline, canvasRef, dragging, pan, setPan, zoom, setZoom, sectorBounds, displaySectors, mapDisplayMode, setMapDisplayMode, corners, straights, racingLineMode, setRacingLineMode, hasRacingLine, hasRacingLineChoice } = props;
   return (
     <div className="relative h-[260px] min-w-0 shrink-0 rounded-lg border border-app-border bg-app-bg @3xl/workspace:min-h-0 @3xl/workspace:h-auto @3xl/workspace:flex-1">
       {outline ? (
@@ -96,6 +100,40 @@ export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
               >
                 {mapDisplayMode === "sectors" ? m.overlay_sectors() : m.overlay_segments()}
               </Button>
+            </>
+          )}
+          {hasRacingLine && (
+            <>
+              <div className="h-px" />
+              <Button
+                type="button"
+                data-track-racing-line-toggle
+                aria-pressed={racingLineMode !== "off"}
+                onClick={() => setRacingLineMode(racingLineMode === "off" ? "game" : "off")}
+                className={`px-1.5 py-1 text-app-micro font-mono rounded border transition-colors ${
+                  racingLineMode !== "off" ? "map-sectors-active" : "bg-app-surface-alt/80 border-app-border-input text-app-text-secondary hover:text-app-text"
+                }`}
+              >
+                {m.trackdetail_racing_line()}
+              </Button>
+              {hasRacingLineChoice && racingLineMode !== "off" && (
+                <div className="flex flex-col items-end gap-1">
+                  {(["game", "generated"] as const).map((source) => (
+                    <Button
+                      key={source}
+                      type="button"
+                      data-track-racing-line-source={source}
+                      aria-pressed={racingLineMode === source}
+                      onClick={() => setRacingLineMode(source)}
+                      className={`px-1.5 py-1 text-app-micro font-mono rounded border transition-colors ${
+                        racingLineMode === source ? "map-sectors-active" : "bg-app-surface-alt/80 border-app-border-input text-app-text-secondary hover:text-app-text"
+                      }`}
+                    >
+                      {source === "game" ? m.trackdetail_racing_line_game() : m.trackdetail_racing_line_generated()}
+                    </Button>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>

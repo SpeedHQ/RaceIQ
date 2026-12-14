@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./lap-detector": "./src/lap-detector.ts",
     "./motec": "./src/motec.ts",
     "./parser": "./src/parser.ts",
@@ -14,6 +15,7 @@
     "./test-support/recordings": "./test/support/recordings.ts"
   },
   "dependencies": {
+    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/game-acc-metadata": "workspace:*",

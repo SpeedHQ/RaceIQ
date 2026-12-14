@@ -8,6 +8,11 @@
     "./test-support/segment-list": "./ui/AnalyseSegmentList.tsx",
     "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
+    "./server/aligned-lap-set-job": "./server/aligned-lap-set-job.ts",
+    "./server/racing-line-job": "./server/racing-line-job.ts",
+    "./server/scene-engine/server-adapters": "./server/scene-engine/server-adapters.ts",
+    "./server/scene-engine/decode-pool": "./server/scene-engine/decode-pool.ts",
+    "./server/scene-engine/decoders": "./server/scene-engine/decoders.ts",
     "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",
     "./test-support/opponents": "./server/opponent-routes.ts",
@@ -24,6 +29,7 @@
     "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3164 PW_SEEDED_E2E_CLIENT_PORT=4164 PW_SEEDED_E2E_UDP_PORT=15364 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-lap-replay RACEIQ_FEATURE_F1_EXPERIMENTS=true bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=lap-replay --project=lap-replay-webgpu --output=test-results/lap-replay"
   },
   "dependencies": {
+    "@raceiq/game-catalogs": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
@@ -36,6 +42,13 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-fm-2023": "workspace:*",
+    "@raceiq/game-f1-2025": "workspace:*",
+    "@raceiq/game-acc": "workspace:*",
+    "@raceiq/game-iracing": "workspace:*",
+    "@raceiq/game-ams2": "workspace:*",
+    "@raceiq/game-lmu": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
@@ -50,7 +63,6 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@playwright/test": "1.65.1",
-    "@raceiq/game-catalogs": "workspace:*",
     "sharp": "^0.35.5"
   },
   "raceiq": {

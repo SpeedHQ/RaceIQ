@@ -8,8 +8,8 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 
   for (const game of SEEDED_GAME_CASES) {
     await expect(page.locator(`a[data-game-brand="${game.gameId}"]`)).toHaveAttribute("href", `/${game.prefix}`);
@@ -83,6 +83,16 @@ for (const game of SEEDED_GAME_CASES) {
       expect(recap.bestLapSec, `${game.gameId} no-valid-lap recap time`).toBeNull();
     }
 
+    const latestRun = latestSession!.run;
+    if (latestRun) {
+      const latestRunAction = page.getByRole("link", { name: `Replay: ${latestRun.routeName}`, exact: true });
+      await expect(latestRunAction).toBeVisible();
+      await latestRunAction.click();
+      await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${latestRun.lapId}(?:\\?|$)`));
+      await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
+      expect(browserErrors.errors, `unexpected browser errors on ${game.prefix} dashboard`).toEqual([]);
+      return;
+    }
     const latestSessionAction = page.getByRole("link", { name: new RegExp(`Analyse Session: ${latestSession!.track.name ?? ""}`) });
     await expect(latestSessionAction).toBeVisible();
     await latestSessionAction.click();

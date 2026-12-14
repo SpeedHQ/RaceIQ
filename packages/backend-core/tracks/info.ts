@@ -2,13 +2,13 @@ import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { TrackFacts } from "@raceiq/shared/racing/tracks/facts";
 import type { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 import type { TrackSectors } from "@raceiq/shared/racing/tracks/sectors";
-import { getTrackLengthMetersById, getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import {
   loadLabelledSegments,
   loadTrackFacts,
   loadTrackGeometry,
 } from "@raceiq/shared/racing/tracks/storage/meta";
 import { resolveTrackName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
+import { outlineLengthMeters } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 
 interface Point {
@@ -34,6 +34,11 @@ interface TrackInfo {
   readonly outline: Point[] | null;
   /** Lap length in metres, or null when no outline exists. Lazy, same cost as `outline`. */
   readonly lengthMeters: number | null;
+}
+
+/** Lap length in metres summed along the game's provider outline; null when it has none. */
+export function getTrackLengthMeters(gameId: string, trackId: string, sharedName?: string): number | null {
+  return outlineLengthMeters(tryGetServerGame(gameId)?.trackGeometry?.outline(trackId, { sharedName }));
 }
 
 /**
@@ -62,10 +67,10 @@ export function resolveTrack(gameId: string | undefined, trackId: string | null 
     segments,
     sectors,
     get outline() {
-      return gameId && id != null ? getTrackOutlineById(id, gameId, slug) : null;
+      return gameId && id != null ? tryGetServerGame(gameId)?.trackGeometry?.outline(id, { sharedName: slug }) ?? null : null;
     },
     get lengthMeters() {
-      return gameId && id != null ? getTrackLengthMetersById(id, gameId, slug) : null;
+      return gameId && id != null ? getTrackLengthMeters(gameId, id, slug) : null;
     },
   };
 }

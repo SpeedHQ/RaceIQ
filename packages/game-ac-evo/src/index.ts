@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { acEvoTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
@@ -7,6 +8,7 @@ import { getAcEvoTrackName, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-
 import { LapDetectorAcEvo } from "./lap-detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
+import { createLiveRunRouteTracker } from "./time-attack";
 import { acEvoParser } from "./game-parser";
 import {
   captureAcEvoParserCheckpoint,
@@ -47,6 +49,7 @@ AC EVO-SPECIFIC RULES:
 
 export const acEvoServerAdapter: ServerGameAdapter = {
   ...acEvoAdapter,
+  trackGeometry: acEvoTrackGeometry,
   runtime: {
     pit: {
       seedFuelFromHistory: true,
@@ -54,6 +57,7 @@ export const acEvoServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: true,
+    createLiveRunRouteTracker,
   },
   processNames: ["AssettoCorsaEVO.exe"],
   getSetupsDirCandidates(home: string): string[] {

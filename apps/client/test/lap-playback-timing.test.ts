@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { hasTelemetryGap } from "@raceiq/lap-replay/ui";
+import { telemetryGapThreshold } from "../src/components/analyse/AnalyseTelemetryChart";
 
 describe("Replay telemetry gaps", () => {
   test("does not mark floating-point 10 Hz samples as gaps", () => {

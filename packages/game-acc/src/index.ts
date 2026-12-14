@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { accTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
@@ -44,6 +45,8 @@ ACC-SPECIFIC RULES:
 export const accServerAdapter: ServerGameAdapter = {
   parserStateIsFrameLocal: true,
   ...accAdapter,
+
+  trackGeometry: accTrackGeometry,
 
   runtime: {
     pit: {

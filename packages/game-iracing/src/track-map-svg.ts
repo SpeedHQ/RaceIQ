@@ -204,7 +204,7 @@ export function parseIRacingPitRoadSvg(svg: string): IRacingPitLine[] {
   const contours = pitPathContours(svg);
   return connectPitLineKinds((["pit-road", "merge-line"] as const).flatMap((kind) =>
     connectPitMarkers(contours[kind].map(pitMarker)).map((points) => ({
-      kind, points: points.map((point) => ({ x: -point.x, z: point.y })),
+      kind, points: points.map((point) => ({ x: point.x, z: point.y })),
     })),
   ));
 }
@@ -829,7 +829,7 @@ export function parseIRacingTurnLabels(svg: string): IRacingMapLabel[] {
         ? translation[1]
         : yMatch ? numberTokens(yMatch[2])[0] : Number.NaN;
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      labels.push({ text, x: -x, z: y });
+      labels.push({ text, x, z: y });
     }
   }
   return labels;
@@ -888,7 +888,7 @@ export function parseIRacingActiveSvg(
     .filter((label) => /^\d+$/.test(label.text))
     .sort((a, b) => Number(a.text) - Number(b.text))
     .slice(0, 2)
-    .map((label) => ({ x: -label.x, y: label.z }));
+    .map((label) => ({ x: label.x, y: label.z }));
   const turn1Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[0]]) : -1;
   const turn2Index = numericLabels.length === 2 ? nearestPointIndex(centerline, [numericLabels[1]]) : -1;
   const forwardDirectionKnown = turn1Index >= 0 && turn2Index >= 0 && turn1Index !== turn2Index;
@@ -909,12 +909,12 @@ export function parseIRacingActiveSvg(
     for (let index = 0; index < centerline.length; index++) {
       const previous = centerline[(index + centerline.length - 1) % centerline.length];
       const next = centerline[(index + 1) % centerline.length];
-      // X is mirrored below; positive means the first edge is on the driver's left.
+      // Positive means the first edge is on the driver's left.
       firstSide += (firstEdge[index].x - centerline[index].x) * (next.y - previous.y)
         - (firstEdge[index].y - centerline[index].y) * (next.x - previous.x);
     }
     if (Number.isFinite(firstSide) && firstSide !== 0) {
-      const mapPoint = (point: SvgPoint): IRacingMapPoint => ({ x: -point.x, z: point.y });
+      const mapPoint = (point: SvgPoint): IRacingMapPoint => ({ x: point.x, z: point.y });
       ribbonEdges = {
         leftEdge: (firstSide > 0 ? firstEdge : secondEdge).map(mapPoint),
         rightEdge: (firstSide > 0 ? secondEdge : firstEdge).map(mapPoint),
@@ -923,9 +923,7 @@ export function parseIRacingActiveSvg(
   }
 
   return {
-    // RaceIQ's canvases mirror X when converting world coordinates to screen
-    // pixels. Negating SVG X here preserves iRacing's published orientation.
-    points: centerline.map((point) => ({ x: -point.x, z: point.y })),
+    points: centerline.map((point) => ({ x: point.x, z: point.y })),
     labels: rawLabels,
     pitLines: pitRoadSvg ? parseIRacingPitRoadSvg(pitRoadSvg) : [],
     startFinishAligned,

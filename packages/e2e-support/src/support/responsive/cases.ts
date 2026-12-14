@@ -118,6 +118,27 @@ export const RESPONSIVE_INTERACTION_CASES: readonly ResponsiveInteractionCase[] 
     kind: "analyse-actions",
     mobileOnly: false,
   },
+  {
+    name: "acc-track-racing-line-generated",
+    path: "/acc/tracks/2",
+    kind: "track-racing-line-generated",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
+  {
+    name: "acc-replay-racing-line-corners",
+    path: "/acc/sessions/analyse",
+    kind: "replay-racing-line-corners",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
+  {
+    name: "acc-replay-racing-line-grip",
+    path: "/acc/sessions/analyse",
+    kind: "replay-racing-line-grip",
+    mobileOnly: false,
+    viewports: DESKTOP_ONLY,
+  },
 ] as const;
 
 

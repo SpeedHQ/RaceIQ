@@ -7,81 +7,81 @@
     {
       "key": "s14",
       "startFrac": 0,
-      "endFrac": 0.1274
+      "endFrac": 0.1275
     },
     {
       "key": "t1",
-      "startFrac": 0.1274,
-      "endFrac": 0.182
+      "startFrac": 0.1275,
+      "endFrac": 0.1819
     },
     {
       "key": "t2",
-      "startFrac": 0.182,
-      "endFrac": 0.2084
+      "startFrac": 0.1819,
+      "endFrac": 0.2073
     },
     {
       "key": "t3-4",
-      "startFrac": 0.2084,
-      "endFrac": 0.3023
+      "startFrac": 0.2073,
+      "endFrac": 0.3076
     },
     {
       "key": "t5",
-      "startFrac": 0.3023,
-      "endFrac": 0.3302
+      "startFrac": 0.3076,
+      "endFrac": 0.3308
     },
     {
       "key": "t6",
-      "startFrac": 0.3302,
-      "endFrac": 0.3649
+      "startFrac": 0.3308,
+      "endFrac": 0.3581
     },
     {
       "key": "s6",
-      "startFrac": 0.3649,
-      "endFrac": 0.4933
+      "startFrac": 0.3581,
+      "endFrac": 0.4882
     },
     {
       "key": "t7",
-      "startFrac": 0.4933,
-      "endFrac": 0.5499
+      "startFrac": 0.4882,
+      "endFrac": 0.5509
     },
     {
       "key": "t8",
-      "startFrac": 0.5499,
-      "endFrac": 0.5828
+      "startFrac": 0.5509,
+      "endFrac": 0.5825
     },
     {
       "key": "t9",
-      "startFrac": 0.5828,
-      "endFrac": 0.6072
+      "startFrac": 0.5825,
+      "endFrac": 0.6087
     },
     {
       "key": "t10",
-      "startFrac": 0.6072,
-      "endFrac": 0.6646
+      "startFrac": 0.6087,
+      "endFrac": 0.6658
     },
     {
       "key": "t11",
-      "startFrac": 0.6646,
-      "endFrac": 0.7684
+      "startFrac": 0.6658,
+      "endFrac": 0.754
     },
     {
       "key": "t12",
-      "startFrac": 0.7684,
-      "endFrac": 0.809
+      "startFrac": 0.754,
+      "endFrac": 0.8089
     },
     {
       "key": "t13",
-      "startFrac": 0.809,
-      "endFrac": 0.8478
+      "startFrac": 0.8089,
+      "endFrac": 0.8503
     },
     {
       "key": "t14",
-      "startFrac": 0.8478,
-      "endFrac": 0.9467
+      "startFrac": 0.8503,
+      "endFrac": 0.9519
     },
     {
       "key": "s14",
-      "startFrac": 0.9467,
+      "startFrac": 0.9519,
       "endFrac": 1
     }
   ]

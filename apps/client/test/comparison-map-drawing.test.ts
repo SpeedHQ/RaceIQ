@@ -77,7 +77,7 @@ function drawLapAMoveCount(breakAtInvalidPositions: boolean): number {
   traces.positionXB = [1, 2, 3, 4];
   traces.positionZB = [1, 2, 3, 4];
   const { ctx, strokes } = makeContext();
-  drawTrackCanvas(ctx, 400, 200, [], traces, null, null, undefined, false, null, undefined, true, false, breakAtInvalidPositions);
+  drawTrackCanvas(ctx, 400, 200, [], traces, null, null, undefined, false, null, true, false, breakAtInvalidPositions);
   return strokes.find(({ color }) => color === "var(--comparison-lap-a)")!.moveCount;
 }
 
@@ -95,13 +95,13 @@ test("measured paths without an outline use finite bounds for overview and follo
   traces.positionXB = [11, 21];
   traces.positionZB = [31, 41];
   const overview = makeContext();
-  drawTrackCanvas(overview.ctx, 400, 300, [], traces, 10, null, undefined, false, null, undefined, false, false, true);
+  drawTrackCanvas(overview.ctx, 400, 300, [], traces, 10, null, undefined, false, null, false, false, true);
   const paths = overview.strokes.filter(({ color }) => color === "var(--comparison-lap-a)" || color === "var(--comparison-lap-b)");
   expect(paths).toHaveLength(2);
   expect(paths.find(({ color }) => color === "var(--comparison-lap-a)")?.points).toHaveLength(2);
   expect(paths.flatMap(({ points }) => points.flat()).every(Number.isFinite)).toBe(true);
   const follow = makeContext();
-  drawTrackCanvas(follow.ctx, 400, 300, [], traces, 10, { centerX: 20.5, centerZ: 40.5, range: 10 }, undefined, true, null, undefined, true, true, true, true);
+  drawTrackCanvas(follow.ctx, 400, 300, [], traces, 10, { centerX: 20.5, centerZ: 40.5, range: 10 }, undefined, true, null, true, true, true, true);
   expect(follow.rotations).toHaveLength(1);
   expect(follow.strokes.flatMap(({ points }) => points.flat()).every(Number.isFinite)).toBe(true);
 });
@@ -123,7 +123,6 @@ test("overview can suppress static segment markers while keeping start marker", 
     [{ x: 5, z: 5, type: "corner", label: "Turn 1" }],
     false,
     null,
-    (x) => x,
     false,
     false,
   );
@@ -149,7 +148,6 @@ test("overview shows one white hover dot at the current distance", () => {
     undefined,
     false,
     null,
-    (x) => x,
     false,
     false,
   );
@@ -176,7 +174,6 @@ test("zoomed view keeps both lap hover dots", () => {
     undefined,
     false,
     null,
-    (x) => x,
     false,
     false,
   );
@@ -202,7 +199,6 @@ test("zoomed overlapping lap hover dots share one position", () => {
     undefined,
     false,
     null,
-    (x) => x,
     false,
     false,
   );
@@ -212,10 +208,10 @@ test("zoomed overlapping lap hover dots share one position", () => {
   expect(dots[0]?.slice(0, 2)).toEqual(dots[1]?.slice(0, 2));
 });
 
-function drawDirections(traces: AlignedTrace, follow = false, telX = (x: number) => x, distance = 10) {
+function drawDirections(traces: AlignedTrace, follow = false, distance = 10) {
   const result = makeContext();
   drawTrackCanvas(result.ctx, 400, 300, [], traces, distance,
-    { centerX: 2, centerZ: 1, range: 20 }, undefined, follow, null, telX, true, false, true, true);
+    { centerX: 2, centerZ: 1, range: 20 }, undefined, follow, null, true, false, true, true);
   return result;
 }
 
@@ -244,7 +240,6 @@ test("iRacing follow camera points path direction up, including mirrored coordin
   traces.positionXA = [3, 2, 1];
   traces.positionZA = [1, 1, 1];
   expect(drawDirections(traces, true).rotations[0]).toBeCloseTo(-Math.PI / 2);
-  expect(drawDirections(traces, true, (x) => -x).rotations[0]).toBeCloseTo(-3 * Math.PI / 2);
 });
 
 test("iRacing stationary or isolated positions retain dots without invented directions", () => {
@@ -266,7 +261,7 @@ test("iRacing direction handles repeated samples and one-sided lap endpoints", (
   traces.positionXA = [3, 2, 2];
   traces.positionZA = [1, 1, 1];
   for (const distance of [0, 10, 20]) {
-    const { strokes } = drawDirections(traces, false, (x) => x, distance);
+    const { strokes } = drawDirections(traces, false, distance);
     const a = strokes.filter((s) => s.color === "var(--comparison-lap-a)").at(-1)!;
     expect(a.points[1][0]).toBeGreaterThan(a.points[0][0]);
   }

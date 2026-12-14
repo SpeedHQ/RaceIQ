@@ -92,6 +92,8 @@
     "@raceiq/settings": "workspace:*"
   },
   "devDependencies": {
+    "@inlang/plugin-m-function-matcher": "2.2.12",
+    "@inlang/plugin-message-format": "4.4.3",
     "@playwright/test": "1.65.1",
     "@storybook/react": "11.0.3",
     "@types/node": "^26.6.10",
@@ -116,6 +118,7 @@
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/tooling-ui": "workspace:*",
     "@raceiq/tooling-data": "workspace:*",
-    "@storybook/tanstack-react": "11.0.3"
+    "@storybook/tanstack-react": "11.0.3",
+    "@raceiq/game-fm-2023": "workspace:*"
   }
 }

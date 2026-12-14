@@ -3,7 +3,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
-import { projectOverlayData } from "../src/lib/streaming-data";
+import { convertPressure, projectOverlayData } from "../src/lib/streaming-data";
 import type { OverlayConfig } from "../src/lib/streaming-config";
 
 initGameAdapters();
@@ -153,6 +153,52 @@ describe("streaming data", () => {
     });
     expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, sectorCount: 0 } } as never)).sectors).toBeUndefined();
     expect(project(schema, makeFrame(schema, [50], { sectors: { ...sectors, currentSector: 9 } } as never)).sectors?.current).toBe(0);
+  });
+
+  it("lays out up to eight sectors and distinguishes waiting from unsupported", () => {
+    const schema = makeSchema(["motion.speed"], "acc");
+    const eight = { sectorCount: 8, currentSector: 7, currentTimes: [], lastTimes: [], bestTimes: [] };
+    const projected = project(schema, makeFrame(schema, [50], { sectors: eight } as never));
+    expect(projected.sectorsDataStatus).toBe("available");
+    expect(projected.sectors?.count).toBe(8);
+    const nine = project(schema, makeFrame(schema, [50], { sectors: { ...eight, sectorCount: 9 } } as never));
+    expect(nine.sectors).toBeUndefined();
+    expect(nine.sectorsDataStatus).toBe("unsupported");
+    expect(project(schema, makeFrame(schema, [50])).sectorsDataStatus).toBe("waiting");
+  });
+
+  it("converts tyre pressure from its declared unit and keeps each temperature band separate", () => {
+    const ids = ["tires.tire-pressure", "tire.temperature.surface.representative", "tire.temperature.core", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right"];
+    const schema = makeSchema(ids, "acc", { "tires.tire-pressure": "kPa", "tire.temperature.surface.representative": "°C", "tire.temperature.core": "°C", "tire.temperature.carcass.left": "°C", "tire.temperature.carcass.middle": "°C", "tire.temperature.carcass.right": "°C" });
+    const values = [[172.4, 172.4, 200, 200], [80, 81, 82, 83], [90, 91, 92, 93], [70, 71, 72, 73], [71, 72, 73, 74], [72, 73, 74, 75]];
+    const metric = project(schema, makeFrame(schema, values));
+    expect(metric.tiresDataStatus).toBe("available");
+    expect(metric.tires?.wheels.fl).toMatchObject({ tempC: 80, coreTempC: 90, carcassBandsC: [70, 71, 72], pressure: { value: 172.4, unit: "kPa" } });
+    expect(metric.tires?.wheels.fl.carcassTempC).toBeUndefined();
+    const imperial = project(schema, makeFrame(schema, values), 0, "imperial");
+    expect(imperial.tires?.wheels.fl.pressure?.unit).toBe("psi");
+    expect(imperial.tires?.wheels.fl.pressure?.value).toBeCloseTo(25.0, 1);
+    const unknownUnit = makeSchema(["tires.tire-pressure"], "acc", { "tires.tire-pressure": "mystery" });
+    const unknown = project(unknownUnit, makeFrame(unknownUnit, [[1, 1, 1, 1]]));
+    expect(unknown.tires).toBeUndefined();
+    expect(unknown.tiresDataStatus).toBe("waiting");
+    const none = makeSchema(["motion.speed"], "acc");
+    expect(project(none, makeFrame(none, [1])).tiresDataStatus).toBe("unsupported");
+    expect(convertPressure(2, "bar", "kPa")).toBe(200);
+    expect(convertPressure(100, "kPa", "psi")).toBeCloseTo(14.504, 3);
+    expect(convertPressure(30, "psi", "psi")).toBe(30);
+    expect(convertPressure(1, undefined, "kPa")).toBeUndefined();
+  });
+
+  it("projects fuel capacity only when its channel declares litres and marks missing fuel unsupported", () => {
+    const acc = makeSchema(["fuel.fuel", "fuel.fuel-capacity"], "acc", { "fuel.fuel-capacity": "L" });
+    expect(project(acc, makeFrame(acc, [30, 60])).fuel).toMatchObject({ amount: 30, unit: "L", capacityL: 60, fillRatio: 0.5 });
+    const f1 = makeSchema(["fuel.fuel", "fuel.fuel-capacity"], "f1-2025", { "fuel.fuel-capacity": "L" });
+    expect(project(f1, makeFrame(f1, [0.5, 110])).fuel).toMatchObject({ amount: 50, unit: "%", capacityL: 110 });
+    const undeclared = makeSchema(["fuel.fuel", "fuel.fuel-capacity"], "acc");
+    expect(project(undeclared, makeFrame(undeclared, [30, 60])).fuel?.capacityL).toBeUndefined();
+    const none = makeSchema(["motion.speed"], "acc");
+    expect(project(none, makeFrame(none, [1])).fuelDataStatus).toBe("unsupported");
   });
 
   it("projects fuel with pit estimates and g-force from native acceleration", () => {

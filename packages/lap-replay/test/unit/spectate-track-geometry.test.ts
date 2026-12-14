@@ -162,7 +162,7 @@ test("F1 interpolates car elevation through held motion packets but preserves an
 test("track dashes retain 6/1 metre alpha masking across uneven samples, duplicates and corners", () => {
   const runtime = geometry("lmu", center);
   const edge = [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 16 }];
-  runtime.setOutline(null, { leftEdge: edge, rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu" });
+  runtime.setOutline(null, { leftEdge: edge, rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu-world" });
   expect(runtime.edgeRuns).toHaveLength(1);
   expect(runtime.edgeRuns[0]!.map(p => [p.x + origin.x, p.z + origin.z, p.alpha])).toEqual([
     [0, 0, 1], [2, 0, 1], [4, 0, 1], [4, 2, 1], [4, 2, 0],
@@ -172,7 +172,7 @@ test("track dashes retain 6/1 metre alpha masking across uneven samples, duplica
   const long = geometry("lmu", center);
   long.setOutline(null, {
     leftEdge: Array.from({ length: 5001 }, (_, x) => ({ x, z: 0 })),
-    rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu",
+    rightEdge: [], centerLine: [], pitLane: null, coordSystem: "lmu-world",
   });
   // Unit rendering has no DOM to resolve the scene's CSS color tokens.
   for (const run of long.edgeRuns) for (const point of run) point.color = 0xffffff;
@@ -218,19 +218,19 @@ test("near-plane crossings retain CPU clipping and use visible-span meshes", () 
 });
 
 const cases = [
-  ["fm-2023", "forza", false],
-  ["f1-2025", "f1-2025", false],
-  ["acc", "acc", false],
-  ["ac-evo", "acc", false],
-  ["lmu", "lmu", false],
-  ["ams2", "ams2-world", false],
+  ["fm-2023", "forza"],
+  ["f1-2025", "f1-2025"],
+  ["acc", "acc"],
+  ["ac-evo", "ac-evo"],
+  ["lmu", "lmu-world"],
+  ["ams2", "ams2-world"],
 ] as const;
 
-for (const [gameId, coordSystem, flip] of cases) {
+for (const [gameId, coordSystem] of cases) {
   for (const partial of [false, true]) {
     test(`${gameId} preserves world boundaries for ${partial ? "partial" : "off-center"} laps`, () => {
       // A tighter, shifted racing line must never shrink or reposition the circuit.
-      const driven = center.map(p => ({ x: (flip ? -p.x : p.x) * 0.9 + 3, z: p.z * 0.9 }));
+      const driven = center.map(p => ({ x: p.x * 0.9 + 3, z: p.z * 0.9 }));
       const runtime = geometry(gameId, partial ? driven.slice(0, 2) : driven);
       const boundaries: TrackMapBoundaries = {
         leftEdge, rightEdge, centerLine: partial ? [] : center,
@@ -238,7 +238,7 @@ for (const [gameId, coordSystem, flip] of cases) {
         additionalSections: [{ leftEdge: leftEdge.slice(0, 3), rightEdge: rightEdge.slice(0, 3) }],
       };
       runtime.setOutline(null, boundaries);
-      const expected = (points: Point[]) => points.map(p => ({ x: (flip ? -p.x : p.x) - origin.x, z: p.z - origin.z }));
+      const expected = (points: Point[]) => points.map(p => ({ x: p.x - origin.x, z: p.z - origin.z }));
       expectOnPaths(runtime.edgeRuns, [
         expected(leftEdge), expected(rightEdge), expected(leftEdge.slice(0, 3)), expected(rightEdge.slice(0, 3)),
       ]);
@@ -273,7 +273,7 @@ test("fallback outline stays solid while recorded car lines retain true run gaps
 test("unregistered geometry retains validated coordinate fitting", () => {
   const runtime = geometry("fm-2023", center.map(p => ({ x: p.x + 3, z: p.z })));
   const raw = (points: Point[]) => points.map(p => ({ x: p.x * 10, z: p.z * 10 }));
-  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "tumftm" });
+  runtime.setOutline(null, { leftEdge: raw(leftEdge), rightEdge: raw(rightEdge), centerLine: raw(center), pitLane: null, raceLine: null, coordSystem: "unregistered" });
   expect(runtime.edgeRuns[0][0].x).toBeCloseTo(leftEdge[0].x + 3 - origin.x, 6);
   expect(runtime.edgeRuns[0][0].z).toBeCloseTo(leftEdge[0].z - origin.z, 6);
 });

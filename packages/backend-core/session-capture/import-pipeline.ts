@@ -15,7 +15,7 @@ import { applyFrameTime } from "./frame-time";
 import { DirectSessionRecorderAdapter } from "./direct-recorder";
 import { LiveTelemetryPipeline } from "../telemetry/live-pipeline";
 import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { NullWsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { NullWsAdapter, type InsertLapParams, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { reconcileSessionResult } from "../race-results/reconcile";
 import { getAMS2DiscoveredCarName, getAMS2DiscoveredTrackName } from "@raceiq/game-ams2-metadata/index";
 import { registerDiscoveredCar } from "@raceiq/db/discovered-cars";
@@ -113,24 +113,9 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     this._continueSession = true;
   }
 
-  insertLap(
-    sessionId: number,
-    lapNumber: number,
-    lapTime: number,
-    isValid: boolean,
-    rawByteOffset: number | null,
-    rawFrameCount: number,
-    profileId: number | null,
-    tuneId: number | null,
-    invalidReason: string | null,
-    sectors: number[] | null,
-    classification: LapClassification | null,
-    versionIdentity?: TelemetryVersionIdentity,
-    nativeSectors?: number[] | null,
-  ): Promise<number> {
-    const pending = super.insertLap(
-      sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors
-    ).then((id) => {
+  insertLap(...args: InsertLapParams): Promise<number> {
+    const [sessionId, lapNumber, lapTime, isValid, , , , , , , classification] = args;
+    const pending = super.insertLap(...args).then((id) => {
       const meta = this._sessionMeta.get(sessionId);
       this.laps.push({
         lapId: id,

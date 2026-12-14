@@ -37,6 +37,7 @@
     "./recordings/session-frames": "./src/recordings/session-frames.ts",
     "./recordings/udp": "./src/recordings/udp.ts",
     "./telemetry/catalog-e2e": "./src/telemetry/catalog-e2e.ts",
+    "./tracks/handedness": "./src/tracks/handedness.ts",
     "./tracks/known-gaps": "./src/tracks/known-gaps.ts",
     "./tracks/segment-svg": "./src/tracks/segment-svg.ts",
     "./tracks/track-guides": "./src/tracks/track-guides.ts"

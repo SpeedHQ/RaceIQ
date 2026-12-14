@@ -108,6 +108,9 @@ export function initDb(): Promise<void> {
 await client.execute("PRAGMA busy_timeout = 5000");
 // Enable WAL mode for better concurrent read/write performance
 await client.execute("PRAGMA journal_mode = WAL");
+// SQLite runs on the main thread; FULL flushes the WAL to disk on every commit, which
+// stalls telemetry ingest on Windows. WAL + NORMAL stays corruption-safe and only syncs at checkpoints.
+await client.execute("PRAGMA synchronous = NORMAL");
 await client.execute("PRAGMA foreign_keys = ON");
 if (readClient !== client) {
   await readClient.execute("PRAGMA busy_timeout = 5000");

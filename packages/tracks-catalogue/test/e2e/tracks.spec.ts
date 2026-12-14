@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
@@ -7,6 +7,20 @@ import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/suppor
 
 import type { TrackLap } from "../../contracts/laps";
 import type { TimeAttackRouteResponse } from "../../contracts/time-attack";
+
+const ONE_PIXEL_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+
+/**
+ * STUBBED DATA: CI has no AC EVO install, so the install check, satellite photo and road chart answer as if the
+ * game's files were available.
+ */
+async function stubEvoSceneFilesAvailable(page: Page) {
+  await page.route("**/api/replay/game-installs/ac-evo", (route) => route.fulfill({ json: { directory: "/stub/ac-evo", source: "manual", detected: true } }));
+  await page.route("**/api/replay/evo-scene/satellite?*", (route) => route.fulfill({ contentType: "image/png", body: ONE_PIXEL_PNG }));
+  await page.route("**/api/replay/evo-scene/road-chart?*", (route) => new URL(route.request().url()).searchParams.has("level")
+    ? route.fulfill({ contentType: "image/png", body: ONE_PIXEL_PNG })
+    : route.fulfill({ json: { tileM: 512, tilePx: 1024, levels: { 0: [[0, 0]] } } }));
+}
 
 type TrackCapability = {
   guides: readonly string[];
@@ -197,6 +211,7 @@ test("track lap deletion uses imported disposable data and cleans imported sessi
 
 test("AC EVO Eifel free roam opens an explorable road map", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
+  await stubEvoSceneFilesAvailable(page);
   // STUBBED DATA: the catalogue as the real backend returns it, except the Eifel card reports one saved run.
   // The server-side count from real saved runs is covered by apps/backend/test/runtime/ac-evo-time-attack.test.ts.
   await page.route(/\/api\/tracks(\?.*)?$/, async (route) => {
@@ -321,19 +336,22 @@ async function stubTimeAttackRuns(page: import("@playwright/test").Page, routeId
 
 test("AC EVO Eifel time attack lists every route, un-stubbed", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
+  await stubEvoSceneFilesAvailable(page);
   // The Tracks page's Time Attack tab lists every route as a card (TA-1).
   await page.goto("/ac-evo/tracks/time-attack", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tab", { name: "Time Attack", selected: true })).toBeVisible({ timeout: 20_000 });
 
-  // Real backend, empty database: all 11 routes without runs, each with its outline and no best time (TA-2).
+  // Real backend: all 11 routes, each with its outline, its seeded run count and no valid best time (TA-2).
+  const summaries = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string; name: string; runCount: number }[] };
   const cards = page.locator('[data-testid^="free-roam-route-ta_"]');
   await expect(cards).toHaveCount(11);
   await expect(cards.getByText(/^Best /)).toHaveCount(0);
-  await expect(cards.getByText("0 recordings")).toHaveCount(11);
+  for (const route of summaries.routes) {
+    await expect(page.getByTestId(`free-roam-route-${route.id}`).getByText(`${route.runCount} ${route.runCount === 1 ? "recording" : "recordings"}`, { exact: true })).toBeVisible();
+  }
   // The outline fills the card's map area rather than shrinking to an icon.
   expect((await cards.first().getByTestId("time-attack-route-outline").boundingBox())!.height).toBeGreaterThan(100);
-  const summaries = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string; name: string }[] };
-  const first = summaries.routes[0]!;
+  const first = summaries.routes.find((route) => route.runCount === 0)!;
 
   // The free-roam map page is a map only: no Time Attack tab.
   await page.goto(`/ac-evo/tracks/${EIFEL_TRACK_ID}`, { waitUntil: "domcontentloaded" });
@@ -477,7 +495,7 @@ test("AC EVO Eifel route 3D view draws the route's road edges without the game's
   expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
   expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
   expect(boundaries.centerLine).toEqual(detail.route.path);
-  expect(boundaries.coordSystem).toBe("acc");
+  expect(boundaries.coordSystem).toBe("ac-evo");
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
 });

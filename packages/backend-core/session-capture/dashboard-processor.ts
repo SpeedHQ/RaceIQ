@@ -1,7 +1,7 @@
 import { access, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { TrackConditionsAccumulator, type TrackConditions } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -230,7 +230,7 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   const finalStat = await stat(source.rawFile).catch(() => null);
   if (!finalStat || finalStat.size !== initialStat.size || finalStat.mtimeMs !== initialStat.mtimeMs) throw new Error("Capture changed during dashboard processing");
   const revision = `${fingerprint}:${DASHBOARD_PROCESSOR_VERSION}`;
-  const trackLengthMeters = layout?.trackLengthM ?? reportedTrackLengthM ?? getTrackLengthMetersById(source.trackId, source.gameId);
+  const trackLengthMeters = layout?.trackLengthM ?? reportedTrackLengthM ?? getTrackLengthMeters(source.gameId, source.trackId);
   const trackKey = dashboardTrackIdentity(source.gameId, session.track_id);
   const sectorLayout = layout && layout.starts.length <= 16
     ? { status: "available" as const, key: `${trackKey}:${layout.starts.join(",")}`, sectorCount: layout.starts.length, starts: layout.starts }

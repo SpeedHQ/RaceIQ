@@ -1,4 +1,5 @@
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
+import { iracingTrackGeometry } from "./track-geometry";
 import { getIRacingSharedTrackName,
 getIRacingTrackName,
 getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
@@ -14,6 +15,7 @@ import {
 } from "./normalizer";
 
 import { iterateIbtSource } from "./ibt-source";
+import { buildIRacingLiveNativeValues } from "./live-native-values";
 const IRACING_SYSTEM_PROMPT = `You are an expert iRacing driver coach and race engineer.
 
 Analyze the supplied lap telemetry and give specific, data-grounded advice.
@@ -28,6 +30,8 @@ Do not invent setup values or track landmarks that are absent from the input.`;
 
 export const iracingServerAdapter: ServerGameAdapter = {
   ...iracingAdapter,
+
+  trackGeometry: iracingTrackGeometry,
 
   runtime: {
     pit: {
@@ -62,6 +66,9 @@ export const iracingServerAdapter: ServerGameAdapter = {
   },
   tryParseLapIndex(buf, state) {
     return iracingParser.tryParseLapIndex(buf, state as never);
+  },
+  liveNativeValues(state) {
+    return buildIRacingLiveNativeValues(state as IRacingParserState);
   },
   primeParserState(buf, state) {
     iracingParser.primeParserState(buf, state as never);

@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
+import { z } from "zod";
 import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { getCorners, saveCorners } from "@raceiq/backend-core/db/track-queries";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackGeometry } from "./track-geometry";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import {
   loadTrackFacts,
@@ -135,14 +136,8 @@ export const trackSectorBoundaryRoutes = new Hono()
     async (c) => {
       const { trackId } = c.req.valid("param");
       const gameId = c.req.query("gameId");
-      if (gameId === "lmu") {
-        const track = getLMUTrack(trackId);
-        return c.json({
-          s1End: track?.sectorFractions?.[0] ?? 1 / 3,
-          s2End: track?.sectorFractions?.[1] ?? 2 / 3,
-          trackLength: (track?.lengthKm ?? 0) * 1_000,
-        });
-      }
+      const publishedSectors = gameId ? getTrackGeometry(gameId)?.sectorBoundaries?.(trackId) : undefined;
+      if (publishedSectors) return c.json(publishedSectors);
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
       if (resolved?.closed === false) {
         return c.json({ s1End: 1 / 3, s2End: 2 / 3, trackLength: computeOutlineLength(resolved.points) });
@@ -150,7 +145,7 @@ export const trackSectorBoundaryRoutes = new Hono()
       const sharedName = getSharedTrackName(trackId, gameId);
       const sectors = (sharedName && gameId ? loadTrackSectorsFor(sharedName, gameId) : undefined)
         ?? resolveTrack(gameId, trackId).sectors;
-      const outline = gameId ? getTrackOutlineById(trackId, gameId, sharedName) : null;
+      const outline = gameId ? getTrackGeometry(gameId)?.outline(trackId, { sharedName }) ?? null : null;
       const trackLength = computeOutlineLength(outline);
       return c.json({ ...sectors, trackLength });
     }
@@ -252,13 +247,17 @@ export const trackSegmentRoutes = new Hono()
     }
   )
 
-  // GET /api/track-sectors/:trackId — returns user-edited, named, or auto-detected segments.
+  // GET /api/track-sectors/:trackId — returns user-edited, named, or auto-detected segments. On an AC EVO
+  // free-roam map, `routeId` selects one Time Attack or sprint race route: its generated corners and straights.
   .get("/api/track-sectors/:trackId",
     zValidator("param", TrackIdParamSchema),
-    zValidator("query", GameIdQuerySchema),
+    zValidator("query", GameIdQuerySchema.extend({ routeId: z.string().min(1).optional() })),
     async (c) => {
       const { trackId } = c.req.valid("param");
+      const { routeId } = c.req.valid("query");
       const gameId = c.req.query("gameId");
+      const routeSegments = gameId ? getTrackGeometry(gameId)?.routeSegments?.(trackId, routeId) : undefined;
+      if (routeSegments) return c.json(routeSegments);
       const { segments, totalDist, source } = await resolveTrackSegments(trackId, gameId);
       if (source === "none") return c.json({ segments: [] });
 
