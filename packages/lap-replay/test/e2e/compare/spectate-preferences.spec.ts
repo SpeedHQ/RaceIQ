@@ -1,7 +1,50 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair, selectRacingLineMode } from "@raceiq/e2e-support/compare/interaction-helpers"
 import { getSeededLaps } from "@raceiq/e2e-support/compare/helpers";
 import { cleanDisposable, importDisposableLap } from "@raceiq/e2e-support/support/session-fixtures";
+
+const fakeF1SceneBase = "/api/replay/f1-scene/resources/00000000-0000-4000-8000-000000000000";
+const heldF1SceneMesh = `${fakeF1SceneBase}/mesh/0`;
+
+function scenePacket(header: object, ...arrays: (Float32Array | Uint32Array)[]) {
+  const json = new TextEncoder().encode(JSON.stringify(header));
+  const offset = 4 + Math.ceil(json.length / 4) * 4;
+  const data = new Uint8Array(offset + arrays.reduce((size, array) => size + array.byteLength, 0));
+  new DataView(data.buffer).setUint32(0, json.length, true);
+  data.set(json, 4);
+  let cursor = offset;
+  for (const array of arrays) {
+    data.set(new Uint8Array(array.buffer), cursor);
+    cursor += array.byteLength;
+  }
+  return Buffer.from(data.buffer);
+}
+
+/** Serves a two-mesh F1 venue in place of the installed game; mesh 0 waits for `release`. */
+async function fakeF1Scenery(page: Page, release: Promise<void>) {
+  const triangle = scenePacket(
+    { positions: [0, 9], indices: [36, 3], groups: [{ material: 0, start: 0, count: 3 }] },
+    new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), new Uint32Array([0, 1, 2]),
+  );
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const base = Buffer.alloc(144);
+  for (const mesh of [0, 1]) {
+    base.writeUInt32LE(mesh, mesh * 72);
+    base.writeUInt32LE(1, mesh * 72 + 4);
+    identity.forEach((value, i) => base.writeFloatLE(value, mesh * 72 + 8 + i * 4));
+  }
+  await page.route("**/api/replay/f1-scene/venue?*", route => route.fulfill({
+    json: { cellSize: 100, cells: ["base"], roadBounds: [-1, -1, -1, 1, 1, 1], placements: 2, meshCount: 2, resourceBase: fakeF1SceneBase },
+  }));
+  await page.route(`**${fakeF1SceneBase}/**`, async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === `${fakeF1SceneBase}/cell/base`) return route.fulfill({ contentType: "application/octet-stream", body: base });
+    if (path === `${fakeF1SceneBase}/material/0`) return route.fulfill({ contentType: "application/octet-stream", body: scenePacket({ doubleSide: true }) });
+    if (path === heldF1SceneMesh) await release;
+    if (/\/mesh\/[01]$/.test(path)) return route.fulfill({ contentType: "application/octet-stream", body: triangle });
+    return route.fulfill({ status: 404, json: { error: "F1 scene generation not found" } });
+  });
+}
 
 test("Spectate panel headers stay aligned and remember opened panels", async ({ page, request }) => {
   test.setTimeout(60_000);
@@ -395,12 +438,37 @@ test("Spectate categories filter channels and browser remembers the selected tim
   await expect(page.locator("[data-battery-mode-a]")).toHaveCount(0);
 });
 
-for (const view of ["Replay", "Spectate"] as const) {
-  test(`${view} starts selected scenery before lap telemetry finishes`, async ({ page, request, baseURL }) => {
-    const pair = await getDistinctPair(request, "f1-2025");
-    const path = view === "Spectate" ? `/f125/compare?${compareQuery(pair)}&view=spectate`
-      : `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
-    await page.addInitScript(() => localStorage.setItem("spectate-scenery", "true"));
+test("F1 scenery stays off unless selected, then starts before lap telemetry in Replay and Spectate", async ({ context, request, baseURL }) => {
+  const laps = await getSeededLaps(request, "f1-2025");
+  const lapA = laps.find(lap => lap.isValid)!;
+  const lapB = laps.find(lap => lap.id !== lapA.id && lap.trackId === lapA.trackId && lap.carId === lapA.carId);
+  expect(lapB, "second seeded F1 lap on the same track and car").toBeDefined();
+  const pair = { lapA, lapB: lapB! };
+  const replayPath = `/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}`;
+  const pageAt = async (path: string, scenery: boolean) => {
+    const page = await context.newPage();
+    await page.addInitScript(on => localStorage.setItem("spectate-scenery", String(on)), scenery);
+    await page.route("**/api/replay/f1-scene/car.glb", route => route.fulfill({ status: 404, json: { error: "F1 25 McLaren not installed" } }));
+    const url = new URL(path, baseURL);
+    url.hostname = "127.0.0.1";
+    url.searchParams.set("forceWebGL", "true");
+    return { page, href: url.href };
+  };
+
+  await test.step("Replay requests no installed scenery when scenery was not selected", async () => {
+    const { page, href } = await pageAt(replayPath, false);
+    const requests: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
+    });
+    await page.goto(href);
+    await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
+    expect(requests).toEqual([]);
+    await page.close();
+  });
+
+  for (const [view, path] of [["Replay", replayPath], ["Spectate", `/f125/compare?${compareQuery(pair)}&view=spectate`]] as const) await test.step(`${view} starts selected scenery before lap telemetry finishes`, async () => {
+    const { page, href } = await pageAt(path, true);
     const gate = Promise.withResolvers<void>();
     await page.route("**/api/laps/*/semantic-telemetry*", async route => {
       await gate.promise;
@@ -409,13 +477,7 @@ for (const view of ["Replay", "Spectate"] as const) {
     const counts = { venue: 0, base: 0 };
     const meshes = new Map<string, number>();
     const stalled = Promise.withResolvers<void>();
-    let heldMesh: string | undefined;
-    await page.route("**/f1-scene/resources/*/mesh/*", async route => {
-      const path = new URL(route.request().url()).pathname;
-      heldMesh ??= path;
-      if (path === heldMesh) await stalled.promise;
-      await route.continue();
-    });
+    await fakeF1Scenery(page, stalled.promise);
     page.on("request", req => {
       const url = new URL(req.url());
       if (url.pathname === "/api/replay/f1-scene/venue") counts.venue++;
@@ -428,47 +490,25 @@ for (const view of ["Replay", "Spectate"] as const) {
       const url = new URL(res.url());
       return url.pathname === "/api/replay/f1-scene/venue" && url.searchParams.get("trackId") === pair.lapA.trackId;
     });
-    let installed = false;
-    let firstMesh: string | undefined;
     try {
-      const url = new URL(path, baseURL);
-      url.hostname = "127.0.0.1";
-      url.searchParams.set("forceWebGL", "true");
-      await page.goto(url.href, { waitUntil: "domcontentloaded" });
-      const response = await venue;
-      installed = response.ok();
-      if (process.env.F1_25_DIR) expect(response.status()).toBe(200);
-      if (installed) {
-        await expect.poll(() => meshes.size).toBeGreaterThan(0);
-        firstMesh = meshes.keys().next().value;
-      }
+      await page.goto(href, { waitUntil: "domcontentloaded" });
+      expect((await venue).ok()).toBe(true);
+      await expect.poll(() => meshes.has(heldF1SceneMesh)).toBe(true);
     } finally {
       gate.resolve();
     }
     try {
       await expect(page.locator("[data-spectate-scene], [data-replay-scene]").first()).toBeVisible();
-      if (installed) {
-        const canvas = page.locator("canvas[data-evo-scene-visible=true]");
-        await expect(canvas).toBeVisible({ timeout: 45_000 });
-        await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
-        expect(counts).toEqual({ venue: 1, base: 1 });
-        expect(meshes.get(firstMesh!)).toBe(1);
-      }
+      const canvas = page.locator("canvas[data-evo-scene-visible=true]");
+      await expect(canvas).toBeVisible({ timeout: 45_000 });
+      await expect(canvas).not.toHaveAttribute("data-evo-scene-resident-cells", /(?:^| )base(?: |$)/);
+      expect(counts).toEqual({ venue: 1, base: 1 });
+      expect(meshes.get(heldF1SceneMesh)).toBe(1);
     } finally {
       stalled.resolve();
     }
+    await page.close();
   });
-}
-
-test("Replay requests no installed scenery when scenery was not selected", async ({ page, request }) => {
-  const pair = await getDistinctPair(request, "f1-2025");
-  const requests: string[] = [];
-  page.on("request", req => {
-    if (new URL(req.url()).pathname.startsWith("/api/replay/f1-scene/venue")) requests.push(req.url());
-  });
-  await page.goto(`/f125/sessions/${pair.lapA.sessionId}/replay/${pair.lapA.id}?forceWebGL=true`);
-  await expect(page.locator("[data-replay-scene] canvas[data-renderer-backend]")).toBeVisible({ timeout: 30_000 });
-  expect(requests).toEqual([]);
 });
 
 test("F1 Spectate displays recorded string enum modes and keeps locked B motion registered", async ({ page, request }, testInfo) => {
