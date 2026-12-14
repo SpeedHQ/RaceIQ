@@ -26,9 +26,15 @@ beforeAll(() => {
   write("packages/lib-b/src/util.ts", "export const util = 2;\n");
   write("packages/lib-b/src/unused.ts", "export const unused = 3;\n");
   write("packages/lib-b/src/data.json", "{}\n");
+  write("packages/lib-b/src/loaded.ts", "import data from \"./imported.json\";\nexport const loaded = data;\n");
+  write("packages/lib-b/src/imported.json", "{}\n");
+  write("packages/owner/test/c.test.ts", "import { loaded } from \"@fx/lib-b/loaded\";\nexport const value = loaded;\n");
+  write("packages/owner/test/d.test.ts", "export const path = \"fixtures/ref-me.txt\";\n");
+  write("packages/owner/test/fixtures/ref-me.txt", "x\n");
+  write("packages/owner/test/fixtures/orphan.txt", "x\n");
 
   write("packages/owner/package.json", ownerPackage("@fx/owner"));
-  write("packages/owner/test/unit-files.txt", "packages/owner/test/a.test.ts\npackages/owner/test/b.test.ts\n");
+  write("packages/owner/test/unit-files.txt", "packages/owner/test/a.test.ts\npackages/owner/test/b.test.ts\npackages/owner/test/c.test.ts\npackages/owner/test/d.test.ts\n");
   write("packages/owner/test/a.test.ts", "import { helper } from \"@fx/lib-a\";\nexport const value = helper;\n");
   write("packages/owner/test/b.test.ts", "import { util } from \"@fx/lib-b/util\";\nexport const value = util;\n");
 
@@ -45,8 +51,8 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function plan(changed: string[]) {
-  return planTestSelection(root, changed, buildImportGraph(root));
+function plan(changed: string[], previousText?: (path: string) => string | undefined) {
+  return planTestSelection(root, changed, buildImportGraph(root), previousText);
 }
 
 describe("planTestSelection", () => {
@@ -68,20 +74,36 @@ describe("planTestSelection", () => {
     expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
   });
 
-  test("changed non-TS file inside the owner runs the whole owner", () => {
-    const result = plan(["packages/owner/test/data.json"]);
+  test("changed unreferenced non-TS file inside the owner runs the whole owner", () => {
+    const result = plan(["packages/owner/test/fixtures/orphan.txt"]);
     expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
     expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
   });
 
-  test("changed non-TS file in a touched workspace runs the whole owner", () => {
+  test("changed unreferenced non-TS file in a touched workspace runs the whole owner", () => {
     const result = plan(["packages/lib-b/src/data.json"]);
     expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
   });
 
-  test("changed suite manifest runs the whole suite", () => {
-    const result = plan(["packages/owner/test/unit-files.txt"]);
-    expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
+  test("imported JSON selects by closure only", () => {
+    const result = plan(["packages/lib-b/src/imported.json"]);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/c.test.ts"] });
+  });
+
+  test("un-imported fixture selects tests that reference its basename", () => {
+    const result = plan(["packages/owner/test/fixtures/ref-me.txt"]);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/d.test.ts"] });
+  });
+
+  test("changed manifest without history runs the whole suite", () => {
+    expect(plan(["packages/owner/test/unit-files.txt"]).owners["@fx/owner"]?.unit?.mode).toBe("all");
+    expect(plan(["packages/owner/test/unit-files.txt"], () => undefined).owners["@fx/owner"]?.unit?.mode).toBe("all");
+  });
+
+  test("manifest with history selects only newly listed entries", () => {
+    const previous = "packages/owner/test/a.test.ts\npackages/owner/test/b.test.ts\npackages/owner/test/c.test.ts\n";
+    const result = plan(["packages/owner/test/unit-files.txt"], () => previous);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/d.test.ts"] });
   });
 
   test("global input disables file-level selection", () => {

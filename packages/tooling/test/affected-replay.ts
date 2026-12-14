@@ -118,7 +118,10 @@ for (const hash of hashes) {
   ];
 
   const changedFiles = lines(run(["git", "diff", "--name-only", parent, hash]));
-  const plan = planTestSelection(root, changedFiles, graph);
+  const plan = planTestSelection(root, changedFiles, graph, (path) => {
+    const shown = Bun.spawnSync(["git", "show", `${parent}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
+  });
 
   let ownerLevel = 0;
   let fileLevel = 0;

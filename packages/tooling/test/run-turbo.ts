@@ -100,7 +100,12 @@ try {
     try {
       const changed = changedFilesForRange(affectedRange);
       if (changed) {
-        const serialized = JSON.stringify(planTestSelection(root, changed, buildImportGraph(root)));
+        const serialized = JSON.stringify(planTestSelection(root, changed, buildImportGraph(root), (path) => {
+          const base = gitLines("merge-base", affectedRange!.base, affectedRange!.head)?.[0];
+          if (!base) return undefined;
+          const shown = Bun.spawnSync(["git", "show", `${base}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+          return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
+        }));
         const selectionPath = resolve(generatedDir, "test-selection.json");
         writeFileSync(selectionPath, serialized);
         env.RACEIQ_TEST_SELECTION = selectionPath;

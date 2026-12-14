@@ -178,10 +178,11 @@ export function buildImportGraph(root: string): ImportGraph {
     for (const { path: specifier, kind } of imports) {
       if (kind === "import-rule" || kind === "url-token") continue;
       let target: string | null | undefined;
+      const bare = specifier.split("?")[0]!;
       if (specifier.startsWith(".")) {
-        target = resolveFile(root, posix.normalize(posix.join(posix.dirname(file), specifier))) ?? null;
+        target = resolveFile(root, posix.normalize(posix.join(posix.dirname(file), bare))) ?? null;
       } else if (specifier.startsWith("@/")) {
-        target = resolveFile(root, `${CLIENT_SOURCE}/${specifier.slice(2)}`) ?? null;
+        target = resolveFile(root, `${CLIENT_SOURCE}/${bare.slice(2)}`) ?? null;
       } else if (specifier.startsWith("node:") || specifier.startsWith("bun:") || specifier.startsWith("#")) {
         continue;
       } else {
@@ -243,12 +244,34 @@ function workspaceOf(workspaces: Workspace[], path: string): string | undefined 
   return best;
 }
 
-export function planTestSelection(root: string, changedFiles: string[], graph: ImportGraph = buildImportGraph(root)): SelectionPlan {
+const DIRECTORY_SCAN = /readdirSync|readdir\(|new Bun\.Glob|Glob\(/;
+const STRUCTURAL = /(^|\/)(package\.json|tsconfig[^/]*\.json|bunfig[^/]*\.toml)$/;
+
+function manifestEntries(text: string): Set<string> {
+  const entries = new Set<string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line && !line.startsWith("#")) entries.add(line.replaceAll("\\", "/"));
+  }
+  return entries;
+}
+
+export function planTestSelection(
+  root: string,
+  changedFiles: string[],
+  graph: ImportGraph = buildImportGraph(root),
+  previousText?: (repoPath: string) => string | undefined,
+): SelectionPlan {
   const changed = new Set(changedFiles.map((file) => file.replaceAll("\\", "/")));
   for (const file of changed) {
     if (isGlobalInput(file)) return { owners: {}, disabled: `global input changed: ${file}` };
   }
-  const changedNonSource = [...changed].filter(isNonSource);
+  const importedTargets = new Set<string>();
+  for (const targets of graph.edges.values()) for (const target of targets) importedTargets.add(target);
+  const isSuiteManifest = (file: string) => SUITES.some((suite) => file.endsWith(`/${suite}-files.txt`));
+  const changedNonSource = [...changed].filter(
+    (file) => isNonSource(file) && !importedTargets.has(file) && !isSuiteManifest(file),
+  );
   const workspaces = loadWorkspaces(root);
   const texts = new Map<string, string>();
   const textOf = (file: string): string => {
@@ -310,28 +333,66 @@ export function planTestSelection(root: string, changedFiles: string[], graph: I
       continue;
     }
 
-    const anyAffected = [...affectedBySuite.values()].some((tests) => tests.length > 0);
+    const referencing = (test: string, suite: Suite, file: string): boolean => {
+      const base = posix.basename(file);
+      const parent = posix.basename(posix.dirname(file));
+      for (const member of closures.get(`${suite}:${test}`)!) {
+        if (!SOURCE_EXTENSIONS.test(member)) continue;
+        const text = textOf(member);
+        if (text.includes(base) || (text.includes(parent) && DIRECTORY_SCAN.test(text))) return true;
+      }
+      return false;
+    };
     let ownerReason: string | undefined;
     const ownerPrefix = `${owner.root}/`;
-    const ownerNonSource = changedNonSource.find((file) => file.startsWith(ownerPrefix));
-    if (ownerNonSource) ownerReason = `non-TS file changed in owner: ${ownerNonSource}`;
-    ownerReason ??= (() => {
-      const hit = changedNonSource.find((file) => {
-        const workspace = workspaceOf(workspaces, file);
-        return workspace !== undefined && touchedWorkspaces.has(workspace);
-      });
-      return hit ? `non-TS file changed in a touched workspace: ${hit}` : undefined;
-    })();
-    if (!ownerReason) {
-      const fixture = changedNonSource.find((file) => file.startsWith("packages/test-fixtures/"));
-      if (fixture && [...touched].some((file) => SOURCE_EXTENSIONS.test(file) && textOf(file).includes("test-fixtures"))) {
-        ownerReason = `test fixture changed: ${fixture}`;
+    const fixtureTouched = [...touched].some((file) => SOURCE_EXTENSIONS.test(file) && textOf(file).includes("test-fixtures"));
+    const relevant = changedNonSource.filter((file) => {
+      if (file.startsWith(ownerPrefix)) return true;
+      const workspace = workspaceOf(workspaces, file);
+      if (workspace !== undefined && touchedWorkspaces.has(workspace)) return true;
+      return file.startsWith("packages/test-fixtures/") && fixtureTouched;
+    });
+    const referenced = new Map<Suite, Set<string>>();
+    for (const file of relevant) {
+      if (STRUCTURAL.test(file)) {
+        ownerReason = `non-TS file changed: ${file}`;
+        break;
+      }
+      let matched = false;
+      for (const { suite, tests } of suites) {
+        for (const test of tests) {
+          if (!referencing(test, suite, file)) continue;
+          matched = true;
+          if (!referenced.has(suite)) referenced.set(suite, new Set());
+          referenced.get(suite)!.add(test);
+        }
+      }
+      if (!matched) {
+        ownerReason = `non-TS file changed with no referencing test: ${file}`;
+        break;
       }
     }
-
+    const addedBySuite = new Map<Suite, string[]>();
+    const manifestAll = new Map<Suite, string>();
     for (const { suite, tests } of suites) {
       const manifest = `${ownerTestRoot(owner).replaceAll("\\", "/")}/${suite}-files.txt`;
-      if (changed.has(manifest)) {
+      if (!changed.has(manifest)) continue;
+      const previous = previousText?.(manifest);
+      if (previous === undefined) manifestAll.set(suite, manifest);
+      else {
+        const before = manifestEntries(previous);
+        addedBySuite.set(suite, tests.filter((test) => !before.has(test)));
+      }
+    }
+    for (const { suite } of suites) {
+      const extra = [...(referenced.get(suite) ?? []), ...(addedBySuite.get(suite) ?? [])];
+      affectedBySuite.set(suite, [...new Set([...affectedBySuite.get(suite)!, ...extra])]);
+    }
+    const anyAffected = [...affectedBySuite.values()].some((tests) => tests.length > 0);
+
+    for (const { suite, tests } of suites) {
+      const manifest = manifestAll.get(suite);
+      if (manifest) {
         suiteSelection[suite] = { mode: "all", reason: `suite manifest changed: ${manifest}` };
         continue;
       }
