@@ -26,6 +26,7 @@ const jsonGetFixtures: Record<string, unknown> = {
   "/api/acc/cars/42/class": { class: "GT3" },
   "/api/acc/cars": [{ model: "huracan_gt3_evo2", name: "Huracan GT3" }],
   "/api/overlays/host": { state: "running", editing: true },
+  "/api/overlays/presets": { presets: [] },
   "/api/sessions": [],
   "/api/track-outline/7": { points: overlayTrackOutline, closed: true, recorded: true },
   "/api/track-boundaries/7": null,
