@@ -6,7 +6,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { getLapMetaForProfileScope, getLapsByIds } from "../db/lap-read-queries";
 import { resolveLapSegments } from "../lap-analysis/insights";
-import type { RacingLineBuildInput } from "./build-worker";
+import type { RacingLineBuildInput } from "./solve";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const BASIS_LAP_CAP = 10;
@@ -36,11 +36,11 @@ export function lapSetHash(laps: readonly LapMeta[]): string {
   return createHash("sha1").update(rows.join("|")).digest("hex").slice(0, 16);
 }
 
-/** Everything the solve needs, decoded on the main thread; or the final non-ready result when the key cannot be solved. */
-export async function loadRacingLineBuildInput(gameId: GameId, trackId: string, basis: readonly LapMeta[], hash: string): Promise<RacingLineBuildInput | PersonalRacingLine> {
+/** Everything the solve needs; or the final non-ready result when the key cannot be solved. */
+export async function loadRacingLineBuildInput(gameId: GameId, trackId: string, lapIds: readonly number[], hash: string): Promise<RacingLineBuildInput | PersonalRacingLine> {
   const tooFew: PersonalRacingLine = { status: "insufficient-data", reason: "too-few-laps" };
-  if (basis.length < MIN_BASIS_LAPS) return tooFew;
-  const loaded = (await getLapsByIds(basis.map((lap) => lap.id))).filter((lap) => lap.telemetry.length >= MIN_FRAMES);
+  if (lapIds.length < MIN_BASIS_LAPS) return tooFew;
+  const loaded = (await getLapsByIds([...lapIds])).filter((lap) => lap.telemetry.length >= MIN_FRAMES);
   if (loaded.length < MIN_BASIS_LAPS) return tooFew;
   const boundary = tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
   if (!boundary) return { status: "unavailable", reason: "no-track-boundaries" };

@@ -21,7 +21,7 @@ import {
 import { forwardStations } from "@raceiq/shared/racing/tracks/racing-line";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { compareLapToLine, type ReadyRacingLine } from "@raceiq/backend-core/racing-line/compare";
-import { solveRacingLine } from "@raceiq/backend-core/racing-line/build-worker";
+import { solveRacingLine } from "@raceiq/backend-core/racing-line/solve";
 import {
   fetchRacingLine,
   getLapRacingLine,

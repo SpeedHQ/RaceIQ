@@ -13,13 +13,16 @@ import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-captur
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { lapSetHash, loadRacingLineBuildInput, selectBasisLaps } from "@raceiq/backend-core/racing-line/build";
-import type { RacingLineBuildInput } from "@raceiq/backend-core/racing-line/build-worker";
+import type { RacingLineBuildInput } from "@raceiq/backend-core/racing-line/solve";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import { initServerGameAdapters } from "../../src/games/init";
 import { seedCaptureFrames } from "./seed-capture";
 
 initGameAdapters();
 initServerGameAdapters();
+setRacingLineBuildRunner(buildRacingLineOnPool);
 
 const SESSIONS_DIR = "packages/test-fixtures/artifacts/sessions";
 
@@ -130,7 +133,7 @@ export async function pollRacingLine(
 
 export async function racingLineBuildInput(gameId: GameId, trackId: string, carId: string): Promise<RacingLineBuildInput> {
   const basis = await selectBasisLaps(gameId, trackId, carId);
-  const input = await loadRacingLineBuildInput(gameId, trackId, basis, lapSetHash(basis));
+  const input = await loadRacingLineBuildInput(gameId, trackId, basis.map((lap) => lap.id), lapSetHash(basis));
   if (!("lapIds" in input)) throw new Error(`no build input: ${JSON.stringify(input)}`);
   return input;
 }

@@ -9,6 +9,7 @@
     "./spectate-scene-worker": "./ui/spectate-scene-worker.ts",
     "./server": "./server/index.ts",
     "./server/aligned-lap-set-job": "./server/aligned-lap-set-job.ts",
+    "./server/racing-line-job": "./server/racing-line-job.ts",
     "./server/scene-engine/server-adapters": "./server/scene-engine/server-adapters.ts",
     "./server/scene-engine/decode-pool": "./server/scene-engine/decode-pool.ts",
     "./server/scene-engine/decoders": "./server/scene-engine/decoders.ts",

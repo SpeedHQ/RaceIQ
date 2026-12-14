@@ -41,6 +41,8 @@ import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/c
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { startEventLoopMonitor } from "./event-loop-monitor";
+import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 export interface BootOptions {
   httpPort?: number;
@@ -65,6 +67,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const upgradingAccess = !isFirstRun();
   initGameAdapters();
   initServerGameAdapters();
+  setRacingLineBuildRunner(buildRacingLineOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
   // `tasklist` every second per server saturates CPU when many lanes run in parallel.
   if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();

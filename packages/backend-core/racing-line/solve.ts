@@ -1,8 +1,6 @@
-import { parentPort } from "node:worker_threads";
 import { frameDt } from "@raceiq/analysis-core/racing/analysis/laps/frame-time";
 import { envelopeInsufficiency, envelopeLimits, fitGripEnvelope, type GripLapInput } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
 import { fittingMask, wheelsOutside } from "@raceiq/analysis-core/racing/analysis/laps/track-excursions";
-import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -143,14 +141,3 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
   });
 }
 
-if (parentPort) {
-  initGameAdapters();
-  const port = parentPort;
-  port.on("message", (input: RacingLineBuildInput) => {
-    try {
-      port.postMessage({ result: solveRacingLine(input) });
-    } catch (error) {
-      port.postMessage({ error: error instanceof Error ? error.message : String(error) });
-    }
-  });
-}

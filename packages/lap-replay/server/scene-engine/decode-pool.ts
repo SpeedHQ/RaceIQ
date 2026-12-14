@@ -8,14 +8,18 @@ export type DecodeRequest = { seq: number; decoder: string; input: unknown } | {
 export type DecodeReply = { seq: number; result?: object };
 
 
+/** Long background jobs get their own worker so they never queue ahead of requests a page is waiting on. */
+export type DecodeLane = "interactive" | "background";
+
 interface DecodeWorker {
   worker: Worker;
+  lane: DecodeLane;
   pending: Map<number, ReturnType<typeof Promise.withResolvers<object>>>;
 }
 
 // The viewer requests up to six assets at once. Each worker may hold its own archive handle and file table,
 // and the main server and scene worker keep a core each.
-const maxWorkers = Math.max(1, Math.min(4, availableParallelism() - 2));
+const maxWorkers: Record<DecodeLane, number> = { interactive: Math.max(1, Math.min(4, availableParallelism() - 2)), background: 1 };
 const pool: DecodeWorker[] = [];
 let seq = 0;
 let inlineDecoders: Record<string, SceneDecoder<any, object>> | null = null;
@@ -32,10 +36,10 @@ export function runDecodeJobsInline(decoders: Record<string, SceneDecoder<any, o
   inlineDecoders = decoders;
 }
 
-function start(): DecodeWorker {
+function start(lane: DecodeLane): DecodeWorker {
   const compiled = import.meta.dir.startsWith("/$bunfs") || import.meta.dir.includes("~BUN");
   const worker = new Worker(compiled ? "./packages/lap-replay/server/scene-engine/decode-worker.ts" : new URL("./decode-worker.ts", import.meta.url));
-  const entry: DecodeWorker = { worker, pending: new Map() };
+  const entry: DecodeWorker = { worker, lane, pending: new Map() };
   function closed(reason: Error) {
     const index = pool.indexOf(entry);
     if (index !== -1) pool.splice(index, 1);
@@ -57,17 +61,22 @@ function start(): DecodeWorker {
   return entry;
 }
 
-/** The least busy worker; a new one starts only while every running worker is busy. */
-function idlest(): DecodeWorker {
+/** The lane's least busy worker; a new one starts only while every running worker of the lane is busy. */
+function idlest(lane: DecodeLane): DecodeWorker {
   let best: DecodeWorker | undefined;
-  for (const entry of pool) if (!best || entry.pending.size < best.pending.size) best = entry;
-  return best && (!best.pending.size || pool.length >= maxWorkers) ? best : start();
+  let running = 0;
+  for (const entry of pool) {
+    if (entry.lane !== lane) continue;
+    running++;
+    if (!best || entry.pending.size < best.pending.size) best = entry;
+  }
+  return best && (!best.pending.size || running >= maxWorkers[lane]) ? best : start(lane);
 }
 
 /** Run one registered decoder on the worker pool; workers start on demand. Rejects when the decoder throws. */
-export function decodeOnPool<Input, Result extends object>(decoder: string, input: Input): Promise<Result> {
+export function decodeOnPool<Input, Result extends object>(decoder: string, input: Input, lane: DecodeLane = "interactive"): Promise<Result> {
   if (inlineDecoders) return Promise.resolve(inlineDecoders[decoder]!.decode(input)) as Promise<Result>;
-  const { worker, pending } = idlest();
+  const { worker, pending } = idlest(lane);
   worker.ref();
   const result = Promise.withResolvers<object>();
   worker.postMessage({ seq: ++seq, decoder, input } satisfies DecodeRequest);
