@@ -255,6 +255,84 @@ function manifestEntries(text: string): Set<string> {
   return entries;
 }
 
+type LockImpact = { disabled: string } | { workspaces: Set<string> };
+
+interface LockFile {
+  workspaces?: Record<string, Partial<Record<string, Record<string, string>>>>;
+  packages?: Record<string, unknown[]>;
+}
+
+const LOCK_DEPENDENCY_GROUPS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+const LOCK_PACKAGE_GROUPS = ["dependencies", "optionalDependencies", "peerDependencies"];
+
+function parseLock(text: string): LockFile | undefined {
+  try {
+    return JSON.parse(text.replace(/,(\s*[}\]])/g, "$1")) as LockFile;
+  } catch {
+    return undefined;
+  }
+}
+
+function lockPackageName(key: string, entry: unknown[] | undefined): string {
+  const id = entry?.[0];
+  if (typeof id === "string") {
+    const at = id.lastIndexOf("@");
+    if (at > 0) return id.slice(0, at);
+  }
+  return key;
+}
+
+function lockImpact(beforeText: string, afterText: string): LockImpact {
+  const packagesSection = (text: string): string => {
+    const start = text.search(/^  "packages": \{/m);
+    return start < 0 ? text : text.slice(start).replaceAll("\r\n", "\n");
+  };
+  if (packagesSection(beforeText) === packagesSection(afterText)) return { workspaces: new Set() };
+  const before = parseLock(beforeText);
+  const after = parseLock(afterText);
+  const fail = { disabled: "global input changed: bun.lock (npm packages)" };
+  if (!before?.packages || !after?.packages || !after.workspaces) return fail;
+  const dependents = new Map<string, Set<string>>();
+  const changedNames = new Set<string>();
+  for (const lock of [before, after]) {
+    for (const [key, entry] of Object.entries(lock.packages!)) {
+      const name = lockPackageName(key, entry);
+      const deps = entry[2];
+      if (deps && typeof deps === "object") {
+        for (const group of LOCK_PACKAGE_GROUPS) {
+          for (const dependency of Object.keys((deps as Record<string, Record<string, string>>)[group] ?? {})) {
+            if (!dependents.has(dependency)) dependents.set(dependency, new Set());
+            dependents.get(dependency)!.add(name);
+          }
+        }
+      }
+    }
+  }
+  for (const key of new Set([...Object.keys(before.packages), ...Object.keys(after.packages)])) {
+    if (JSON.stringify(before.packages[key]) !== JSON.stringify(after.packages[key])) {
+      changedNames.add(lockPackageName(key, after.packages[key] ?? before.packages[key]));
+    }
+  }
+  const affected = new Set(changedNames);
+  const queue = [...changedNames];
+  for (let next = queue.pop(); next !== undefined; next = queue.pop()) {
+    for (const parent of dependents.get(next) ?? []) {
+      if (!affected.has(parent)) {
+        affected.add(parent);
+        queue.push(parent);
+      }
+    }
+  }
+  const workspaces = new Set<string>();
+  for (const [dir, workspace] of Object.entries(after.workspaces)) {
+    const declared = LOCK_DEPENDENCY_GROUPS.some((group) => Object.keys(workspace[group] ?? {}).some((name) => affected.has(name)));
+    if (!declared) continue;
+    if (dir === "") return { disabled: "global input changed: bun.lock (root dependency)" };
+    workspaces.add(dir);
+  }
+  return { workspaces };
+}
+
 export function planTestSelection(
   root: string,
   changedFiles: string[],
@@ -266,6 +344,7 @@ export function planTestSelection(
   for (const file of changed) {
     if (isGlobalInput(file)) return { owners: {}, disabled: `global input changed: ${file}` };
   }
+  let lockWorkspaces = new Set<string>();
   if (changed.has("bun.lock")) {
     const before = previousText?.("bun.lock");
     let after = currentText?.("bun.lock");
@@ -277,21 +356,35 @@ export function planTestSelection(
       }
     }
     if (before === undefined || after === undefined) return { owners: {}, disabled: "global input changed: bun.lock" };
-    const packagesSection = (text: string): string => {
-      const start = text.search(/^  "packages": \{/m);
-      return start < 0 ? text : text.slice(start).replaceAll("\r\n", "\n");
-    };
-    if (packagesSection(before) !== packagesSection(after)) {
-      return { owners: {}, disabled: "global input changed: bun.lock (npm packages)" };
+    const impact = lockImpact(before, after);
+    if ("disabled" in impact) return { owners: {}, disabled: impact.disabled };
+    lockWorkspaces = impact.workspaces;
+  }
+
+  const importedTargets = new Set<string>();
+  const dependentsOf = new Map<string, string[]>();
+  for (const [source, targets] of graph.edges) {
+    for (const target of targets) {
+      importedTargets.add(target);
+      const list = dependentsOf.get(target);
+      if (list) list.push(source);
+      else dependentsOf.set(target, [source]);
     }
   }
-  const importedTargets = new Set<string>();
-  for (const targets of graph.edges.values()) for (const target of targets) importedTargets.add(target);
-  const isSuiteManifest = (file: string) => SUITES.some((suite) => file.endsWith(`/${suite}-files.txt`));
-  const changedNonSource = [...changed].filter(
-    (file) => isNonSource(file) && !importedTargets.has(file) && !isSuiteManifest(file),
-  );
+  const affectedFiles = new Set<string>();
+  const pending = [...changed];
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if (affectedFiles.has(next)) continue;
+    affectedFiles.add(next);
+    for (const dependent of dependentsOf.get(next) ?? []) if (!affectedFiles.has(dependent)) pending.push(dependent);
+  }
+
   const workspaces = loadWorkspaces(root);
+  const workspaceCache = new Map<string, string | undefined>();
+  const workspaceFor = (file: string): string | undefined => {
+    if (!workspaceCache.has(file)) workspaceCache.set(file, workspaceOf(workspaces, file));
+    return workspaceCache.get(file);
+  };
   const texts = new Map<string, string>();
   const textOf = (file: string): string => {
     let text = texts.get(file);
@@ -305,6 +398,32 @@ export function planTestSelection(
     }
     return text;
   };
+  const sourceFiles = [...graph.edges.keys()];
+  const referrerCache = new Map<string, Set<string>>();
+  const referrersOf = (file: string): Set<string> => {
+    let hits = referrerCache.get(file);
+    if (hits) return hits;
+    hits = new Set();
+    const base = posix.basename(file);
+    const workspace = workspaceFor(file);
+    const segments = posix.dirname(file).split("/");
+    const from = workspace ? workspace.split("/").length - 1 : 0;
+    const ancestors = segments.slice(from);
+    for (const source of sourceFiles) {
+      const text = textOf(source);
+      if (text.includes(base) || (DIRECTORY_SCAN.test(text) && ancestors.some((name) => text.includes(name)))) hits.add(source);
+    }
+    referrerCache.set(file, hits);
+    return hits;
+  };
+  const isSuiteManifest = (file: string) => SUITES.some((suite) => file.endsWith(`/${suite}-files.txt`));
+  const changedNonSource = [...changed].filter(
+    (file) =>
+      isNonSource(file) && !importedTargets.has(file) && !isSuiteManifest(file) &&
+      (STRUCTURAL.test(file) || referrersOf(file).size > 0),
+  );
+  let fixtureReferrers: string[] | undefined;
+  const unresolvedFiles = [...graph.unresolved.keys()];
   const plan: SelectionPlan = { owners: {} };
 
   for (const owner of discoverTestOwners(root)) {
@@ -323,67 +442,116 @@ export function planTestSelection(
       continue;
     }
 
-    const closures = new Map<string, Set<string>>();
-    const touched = new Set<string>();
-    const touchedWorkspaces = new Set<string>();
+    const preloadsBySuite = new Map<Suite, string[]>();
     let preloadFailure: string | undefined;
-    const affectedBySuite = new Map<Suite, string[]>();
-    for (const { suite, tests } of suites) {
+    for (const { suite } of suites) {
       const preloads = preloadRoots(root, workspaces, owner, suite);
       if (!preloads) {
         preloadFailure = `${owner.name}: preload could not be resolved`;
         break;
       }
-      const affected: string[] = [];
-      for (const test of tests) {
-        const closure = closureOf(graph, [test, ...preloads]);
-        closures.set(`${suite}:${test}`, closure);
-        for (const file of closure) {
-          touched.add(file);
-          const workspace = workspaceOf(workspaces, file);
-          if (workspace) touchedWorkspaces.add(workspace);
-        }
-        if ([...closure].some((file) => changed.has(file))) affected.push(test);
-      }
-      affectedBySuite.set(suite, affected);
+      preloadsBySuite.set(suite, preloads);
     }
     if (preloadFailure) {
       for (const { suite } of suites) suiteSelection[suite] = { mode: "all", reason: preloadFailure };
       continue;
     }
 
-    const referencing = (test: string, suite: Suite, file: string): boolean => {
-      const base = posix.basename(file);
-      const parent = posix.basename(posix.dirname(file));
-      for (const member of closures.get(`${suite}:${test}`)!) {
-        if (!SOURCE_EXTENSIONS.test(member)) continue;
-        const text = textOf(member);
-        if (text.includes(base) || (text.includes(parent) && DIRECTORY_SCAN.test(text))) return true;
+    const closureCache = new Map<string, Set<string>>();
+    const closureFor = (suite: Suite, test: string): Set<string> => {
+      const key = `${suite}:${test}`;
+      let closure = closureCache.get(key);
+      if (!closure) {
+        closure = closureOf(graph, [test, ...preloadsBySuite.get(suite)!]);
+        closureCache.set(key, closure);
       }
-      return false;
+      return closure;
     };
+    const workspaceCacheByTest = new Map<string, Set<string>>();
+    const closureWorkspaces = (suite: Suite, test: string): Set<string> => {
+      const key = `${suite}:${test}`;
+      let set = workspaceCacheByTest.get(key);
+      if (!set) {
+        set = new Set();
+        for (const file of closureFor(suite, test)) {
+          const workspace = workspaceFor(file);
+          if (workspace) set.add(workspace);
+        }
+        workspaceCacheByTest.set(key, set);
+      }
+      return set;
+    };
+    const affectedBySuite = new Map<Suite, string[]>();
+    for (const { suite, tests } of suites) {
+      const preloads = preloadsBySuite.get(suite)!;
+      const preloadHit = preloads.some((file) => affectedFiles.has(file));
+      affectedBySuite.set(suite, tests.filter((test) => preloadHit || affectedFiles.has(test)));
+    }
+
+    const referenced = new Map<Suite, Set<string>>();
+    const addReferenced = (suite: Suite, test: string): void => {
+      if (!referenced.has(suite)) referenced.set(suite, new Set());
+      referenced.get(suite)!.add(test);
+    };
+    const selectByWorkspace = (workspace: string): void => {
+      for (const { suite, tests } of suites) {
+        for (const test of tests) if (closureWorkspaces(suite, test).has(workspace)) addReferenced(suite, test);
+      }
+    };
+
     let ownerReason: string | undefined;
     const ownerPrefix = `${owner.root}/`;
-    const fixtureTouched = [...touched].some((file) => SOURCE_EXTENSIONS.test(file) && textOf(file).includes("test-fixtures"));
-    const relevant = changedNonSource.filter((file) => {
+    if (lockWorkspaces.has(owner.root)) ownerReason = `bun.lock dependency changed for ${owner.root}`;
+    if (!ownerReason) for (const workspace of lockWorkspaces) selectByWorkspace(workspace);
+
+    let touchedWorkspaces: Set<string> | undefined;
+    let fixtureTouched: boolean | undefined;
+    const relevant = ownerReason ? [] : changedNonSource.filter((file) => {
       if (file.startsWith(ownerPrefix)) return true;
-      const workspace = workspaceOf(workspaces, file);
-      if (workspace !== undefined && touchedWorkspaces.has(workspace)) return true;
-      return file.startsWith("packages/test-fixtures/") && fixtureTouched;
+      const workspace = workspaceFor(file);
+      if (workspace !== undefined) {
+        if (!touchedWorkspaces) {
+          touchedWorkspaces = new Set();
+          for (const { suite, tests } of suites) for (const test of tests) for (const w of closureWorkspaces(suite, test)) touchedWorkspaces.add(w);
+        }
+        if (touchedWorkspaces.has(workspace)) return true;
+      }
+      if (!file.startsWith("packages/test-fixtures/")) return false;
+      if (fixtureTouched === undefined) {
+        fixtureReferrers ??= sourceFiles.filter((source) => textOf(source).includes("test-fixtures"));
+        fixtureTouched = suites.some(({ suite, tests }) =>
+          tests.some((test) => {
+            const closure = closureFor(suite, test);
+            return fixtureReferrers!.some((referrer) => closure.has(referrer));
+          }));
+      }
+      return fixtureTouched;
     });
-    const referenced = new Map<Suite, Set<string>>();
     for (const file of relevant) {
       if (STRUCTURAL.test(file)) {
-        ownerReason = `non-TS file changed: ${file}`;
-        break;
+        const workspace = workspaceFor(file);
+        if (workspace === undefined || workspace === owner.root) {
+          ownerReason = `non-TS file changed: ${file}`;
+          break;
+        }
+        selectByWorkspace(workspace);
+        continue;
       }
+      const hits = referrersOf(file);
       let matched = false;
       for (const { suite, tests } of suites) {
         for (const test of tests) {
-          if (!referencing(test, suite, file)) continue;
+          const closure = closureFor(suite, test);
+          let reaches = false;
+          for (const hit of hits) {
+            if (closure.has(hit)) {
+              reaches = true;
+              break;
+            }
+          }
+          if (!reaches) continue;
           matched = true;
-          if (!referenced.has(suite)) referenced.set(suite, new Set());
-          referenced.get(suite)!.add(test);
+          addReferenced(suite, test);
         }
       }
       if (!matched) {
@@ -420,12 +588,17 @@ export function planTestSelection(
         continue;
       }
       // Mocked specifiers are invisible to the import scan, so mocking tests rerun on any owner change.
-      const selected = anyAffected
-        ? [...new Set([...affectedBySuite.get(suite)!, ...tests.filter((test) => textOf(test).includes("mock.module("))])]
-        : affectedBySuite.get(suite)!;
-      const unresolvedFile = selected
-        .flatMap((test) => [...closures.get(`${suite}:${test}`)!])
-        .find((file) => graph.unresolved.has(file));
+      const selected = new Set(
+        anyAffected
+          ? [...affectedBySuite.get(suite)!, ...tests.filter((test) => textOf(test).includes("mock.module("))]
+          : affectedBySuite.get(suite)!,
+      );
+      let unresolvedFile: string | undefined;
+      for (const test of selected) {
+        const closure = closureFor(suite, test);
+        unresolvedFile = unresolvedFiles.find((file) => closure.has(file));
+        if (unresolvedFile) break;
+      }
       if (unresolvedFile) {
         suiteSelection[suite] = {
           mode: "all",
@@ -433,7 +606,7 @@ export function planTestSelection(
         };
         continue;
       }
-      suiteSelection[suite] = { mode: "files", files: tests.filter((test) => selected.includes(test)) };
+      suiteSelection[suite] = { mode: "files", files: tests.filter((test) => selected.has(test)) };
     }
   }
   return plan;

@@ -32,6 +32,8 @@ beforeAll(() => {
   write("packages/owner/test/d.test.ts", "export const path = \"fixtures/ref-me.txt\";\n");
   write("packages/owner/test/fixtures/ref-me.txt", "x\n");
   write("packages/owner/test/fixtures/orphan.txt", "x\n");
+  write("packages/owner/test/fixtures/inert.txt", "x\n");
+  write("packages/lib-b/src/stray.ts", "export const names = [\"orphan.txt\", \"data.json\"];\n");
 
   write("packages/owner/package.json", ownerPackage("@fx/owner"));
   write("packages/owner/test/unit-files.txt", "packages/owner/test/a.test.ts\npackages/owner/test/b.test.ts\npackages/owner/test/c.test.ts\npackages/owner/test/d.test.ts\n");
@@ -84,6 +86,11 @@ describe("planTestSelection", () => {
     expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
   });
 
+  test("changed non-TS file nothing mentions is inert", () => {
+    const result = plan(["packages/owner/test/fixtures/inert.txt"]);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: [] });
+  });
+
   test("changed unreferenced non-TS file in a touched workspace runs the whole owner", () => {
     const result = plan(["packages/lib-b/src/data.json"]);
     expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
@@ -97,6 +104,12 @@ describe("planTestSelection", () => {
   test("un-imported fixture selects tests that reference its basename", () => {
     const result = plan(["packages/owner/test/fixtures/ref-me.txt"]);
     expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/d.test.ts"] });
+  });
+
+  test("dependency workspace package.json selects only tests reaching it; owner package.json selects all", () => {
+    const dependency = plan(["packages/lib-a/package.json"]);
+    expect(dependency.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/a.test.ts"] });
+    expect(plan(["packages/owner/package.json"]).owners["@fx/owner"]?.unit?.mode).toBe("all");
   });
 
   test("changed manifest without history runs the whole suite", () => {
@@ -123,9 +136,20 @@ describe("planTestSelection", () => {
     expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/b.test.ts"] });
   });
 
-  test("bun.lock packages change disables selection", () => {
-    const lock = (pkg: string) => `{\n  "workspaces": {},\n  "packages": {\n    "x": ["${pkg}"]\n  }\n}\n`;
-    expect(plan(["bun.lock"], () => lock("x@1"), () => lock("x@2")).disabled).toBe("global input changed: bun.lock (npm packages)");
+  test("npm bump declared only by one workspace selects only tests reaching it", () => {
+    const lock = (version: string, rootDependency = false) =>
+      JSON.stringify({
+        workspaces: {
+          "": { name: "root", ...(rootDependency ? { dependencies: { x: "1" } } : {}) },
+          "packages/lib-a": { name: "@fx/lib-a", dependencies: { x: "1" } },
+        },
+        packages: { x: [`x@${version}`, "", {}, "hash"] },
+      });
+    const result = plan(["bun.lock"], () => lock("1"), () => lock("2"));
+    expect(result.disabled).toBeUndefined();
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/a.test.ts"] });
+    const root = plan(["bun.lock"], () => lock("1", true), () => lock("2", true));
+    expect(root.disabled).toBe("global input changed: bun.lock (root dependency)");
   });
 
   test("mocking tests rerun on any owner change while other tests keep closure selection", () => {
