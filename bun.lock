@@ -475,16 +475,26 @@
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
       },
-      "devDependencies": {
-        "@raceiq/backend-core": "workspace:*",
-        "@raceiq/game-catalogs": "workspace:*",
-        "@raceiq/test-support": "workspace:*",
-      },
     },
     "packages/game-ams2-metadata": {
       "name": "@raceiq/game-ams2-metadata",
       "dependencies": {
         "@raceiq/shared": "workspace:*",
+      },
+    },
+    "packages/game-ams2/test": {
+      "name": "@raceiq/game-ams2-tests",
+      "devDependencies": {
+        "@raceiq/backend-core": "workspace:*",
+        "@raceiq/capture-formats": "workspace:*",
+        "@raceiq/game-ams2": "workspace:*",
+        "@raceiq/game-ams2-metadata": "workspace:*",
+        "@raceiq/game-catalogs": "workspace:*",
+        "@raceiq/game-sdk": "workspace:*",
+        "@raceiq/race-strategy": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
+        "@raceiq/test-support": "workspace:*",
       },
     },
     "packages/game-catalogs": {
@@ -1761,6 +1771,8 @@
     "@raceiq/game-ams2": ["@raceiq/game-ams2@workspace:packages/game-ams2"],
 
     "@raceiq/game-ams2-metadata": ["@raceiq/game-ams2-metadata@workspace:packages/game-ams2-metadata"],
+
+    "@raceiq/game-ams2-tests": ["@raceiq/game-ams2-tests@workspace:packages/game-ams2/test"],
 
     "@raceiq/game-catalogs": ["@raceiq/game-catalogs@workspace:packages/game-catalogs"],
 

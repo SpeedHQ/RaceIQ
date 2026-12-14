@@ -8,7 +8,8 @@
     "packages/tooling/test/selection",
     "apps/*",
     "packages/*",
-    "packages/game-lmu/test"
+    "packages/game-lmu/test",
+    "packages/game-ams2/test"
   ],
   "scripts": {
     "dev": "bun packages/tooling/dev/dev.ts",

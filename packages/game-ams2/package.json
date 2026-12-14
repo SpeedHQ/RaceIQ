@@ -8,7 +8,13 @@
     "./source": "./src/source.ts",
     "./frame": "./src/frame.ts",
     "./game-parser": "./src/game-parser.ts",
-    "./lap-policy": "./src/lap-policy.ts"
+    "./lap-policy": "./src/lap-policy.ts",
+    "./layout": "./src/layout.ts",
+    "./normalizer": "./src/normalizer.ts",
+    "./lap-timing": "./src/lap-timing.ts",
+    "./lap-validity": "./src/lap-validity.ts",
+    "./test-support/memory-reader": "./src/memory-reader.ts",
+    "./test-support/recorder": "./src/recorder.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
@@ -18,27 +24,15 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/game-sdk": "workspace:*"
   },
-  "devDependencies": {
-    "@raceiq/test-support": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
-    "@raceiq/backend-core": "workspace:*"
-  },
   "scripts": {
     "lint": "oxlint .",
     "typecheck": "bunx tsc --project tsconfig.json --noEmit",
-    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-ams2",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-ams2",
-    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-ams2",
-    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-ams2"
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-ams2-tests",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-ams2-tests",
+    "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-ams2-tests",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-ams2-tests"
   },
   "raceiq": {
-    "testPreloads": {
-      "all": [
-        "@raceiq/test-support/data/preload-recording-fixtures"
-      ],
-      "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
-      ]
-    }
+    "testOwner": false
   }
 }

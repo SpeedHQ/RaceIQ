@@ -6,18 +6,20 @@ import { gzipSync } from "node:zlib";
 import { AMS2_DUMP_MAGIC, readAMS2DumpFrames, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { detectGameIdFromBuffer, importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
-import { AMS2TelemetrySource } from "../src/source";
-import { AMS2DumpRecorder } from "../src/recorder";
-import { AMS2SharedMemoryReader } from "../src/memory-reader";
-import { encodeAMS2Frame, decodeAMS2Frame } from "../src/frame";
-import { ams2ServerAdapter } from "../src/index";
-import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "../src/layout";
+import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
+import { AMS2DumpRecorder } from "@raceiq/game-ams2/test-support/recorder";
+import { AMS2SharedMemoryReader } from "@raceiq/game-ams2/test-support/memory-reader";
+import { encodeAMS2Frame, decodeAMS2Frame } from "@raceiq/game-ams2/frame";
+import { ams2ServerAdapter } from "@raceiq/game-ams2";
+import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE, PARTICIPANT_OFFSET as P } from "@raceiq/game-ams2/layout";
 
+registerRaceStrategyFeature();
 registerServerGame(ams2ServerAdapter);
 registerGame(ams2ServerAdapter);
 
