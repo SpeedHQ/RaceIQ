@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
-import { getSeededLapMeta, getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { exerciseCrossGameControls } from "./controls";
 import { openAnalyseLap } from "./fixtures";
 
@@ -88,7 +88,7 @@ test("F1 MoTeC import searches team cars and tracks without a setup picker", asy
 
 test("Replay shows line similarity only with a track racing line", async ({ page, request }) => {
   for (const [gameId, prefix, withoutLine] of [["fm-2023", "fm23", false], ["ac-evo", "ac-evo", false], ["fm-2023", "fm23", true]] as const) {
-    const target = await getSeededLapTarget(request, gameId);
+    const target = await getSeededLapMeta(request, gameId);
     const response = await request.get(`/api/track-boundaries/${encodeURIComponent(target.trackId)}?gameId=${gameId}`);
     expect(response.ok()).toBe(true);
     const boundaries = await response.json() as { raceLine?: unknown[] } | null;
@@ -120,7 +120,7 @@ test("Replay shows line similarity only with a track racing line", async ({ page
 
 test("Replay cycles tire trail modes and remembers full-lap trails", async ({ page, request }, testInfo) => {
   await page.addInitScript(() => localStorage.setItem("spectate-focus-mode", "ers"));
-  await openAnalyseLap(page, await getSeededLapTarget(request, "fm-2023"), "fm23");
+  await openAnalyseLap(page, await getSeededLapMeta(request, "fm-2023"), "fm23");
   const scene = page.locator("[data-replay-scene]");
   const canvas = scene.locator("canvas[data-renderer-backend]");
   const trails = scene.locator("[data-tire-trail-mode]");

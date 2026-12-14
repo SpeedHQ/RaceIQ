@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { findNoTelemetryLap } from "./fixtures";
 
 test("Analyse exposes loading and parse-error states", async ({ page, request }) => {
   test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
-  const target = await getSeededLapTarget(request, "fm-2023");
+  const target = await getSeededLapMeta(request, "fm-2023");
   let releaseLoading!: () => void;
   const loadingGate = new Promise<void>((resolve) => {
     releaseLoading = resolve;

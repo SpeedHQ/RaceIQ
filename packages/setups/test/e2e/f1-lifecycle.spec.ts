@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { ExperimentSchema, ImportLapsResponseSchema } from "./schemas";
 
 test("F1 experiment creates, switches focus, imports laps, uses history, and archives", async ({ page, request }) => {
   page.setDefaultTimeout(10_000);
   test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
-  const seededLap = await getSeededLapTarget(request, "f1-2025");
+  const seededLap = await getSeededLapMeta(request, "f1-2025");
   const trackResponse = await request.get(`/api/track-name/${encodeURIComponent(seededLap.trackId)}?gameId=f1-2025`);
   const carResponse = await request.get(`/api/car-name/${encodeURIComponent(seededLap.carId)}?gameId=f1-2025`);
   expect(trackResponse.ok()).toBe(true);

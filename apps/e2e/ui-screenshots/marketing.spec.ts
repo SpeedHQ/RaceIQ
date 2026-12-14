@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import type { DashboardResponse } from "@raceiq/shared/racing/sessions/dashboard";
 import { writeFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -38,7 +38,7 @@ for (const page of PAGES) {
       throw new Error("No F1 seeded lap pair for compare screenshot");
     }
     const target = page.name === "lap-analytics"
-      ? await getSeededLapTarget(p.request, "f1-2025")
+      ? await getSeededLapMeta(p.request, "f1-2025")
       : null;
     const path = comparePair
       ? `/f125/compare?${new URLSearchParams({
