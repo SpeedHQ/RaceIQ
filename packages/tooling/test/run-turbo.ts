@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { buildImportGraph, planTestSelection } from "./import-graph";
 import { discoverTestOwners } from "./owners";
 import { generateTurboInputs } from "./turbo-inputs";
 
@@ -30,6 +31,7 @@ if (args[0] === "test:e2e:recordings" && !args.some((arg) => arg === "--concurre
   const fallback = process.env.CI ? 2 : Math.min(4, Math.max(1, Math.floor(availableParallelism() / 4)));
   args.push(`--concurrency=${configured ?? fallback}`);
 }
+let affectedRange: { base: string; head: string; headExplicit: boolean } | undefined;
 if (args.includes("--affected")) {
   const refs = [env.TURBO_SCM_BASE, env.TURBO_SCM_HEAD];
   const explicit = refs.some((ref) => ref !== undefined);
@@ -55,7 +57,29 @@ if (args.includes("--affected")) {
     args = args.filter((arg) => arg !== "--affected");
     delete env.TURBO_SCM_BASE;
     delete env.TURBO_SCM_HEAD;
+  } else {
+    affectedRange = { base: base!, head: head!, headExplicit: refs[1] !== undefined };
   }
+}
+
+function gitLines(...gitArgs: string[]): string[] | undefined {
+  const result = Bun.spawnSync(["git", ...gitArgs], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  if (result.exitCode !== 0) return undefined;
+  return result.stdout.toString().split(/\r?\n/).filter(Boolean);
+}
+
+function changedFilesForRange(range: { base: string; head: string; headExplicit: boolean }): string[] | undefined {
+  const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
+  if (!mergeBase) return undefined;
+  const sources = [gitLines("diff", "--name-only", "--no-renames", mergeBase, range.head)];
+  if (!range.headExplicit) {
+    sources.push(
+      gitLines("diff", "--name-only", "--no-renames", "HEAD"),
+      gitLines("ls-files", "--others", "--exclude-standard"),
+    );
+  }
+  if (sources.some((source) => source === undefined)) return undefined;
+  return [...new Set(sources.flatMap((source) => source!).map((file) => file.replaceAll("\\", "/")))];
 }
 
 const firstOption = args.findIndex((arg) => arg.startsWith("-"));
@@ -67,13 +91,27 @@ if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith
   }
 }
 
-const needsSuiteInputs = tasks.some((task) =>
-  ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings"].includes(task));
+const SUITE_TASKS = ["test", "test:unit", "test:tooling", "test:integration", "test:e2e:recordings"];
+const needsSuiteInputs = tasks.some((task) => SUITE_TASKS.includes(task) && task !== "test");
 let generatedDir: string | undefined;
 try {
-  if (needsSuiteInputs) {
+  if (needsSuiteInputs || affectedRange) generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
+  if (affectedRange && generatedDir && tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task))) {
+    try {
+      const changed = changedFilesForRange(affectedRange);
+      if (changed) {
+        const serialized = JSON.stringify(planTestSelection(root, changed, buildImportGraph(root)));
+        const selectionPath = resolve(generatedDir, "test-selection.json");
+        writeFileSync(selectionPath, serialized);
+        env.RACEIQ_TEST_SELECTION = selectionPath;
+        env.RACEIQ_TEST_SELECTION_DIGEST = new Bun.CryptoHasher("sha256").update(serialized).digest("hex");
+      }
+    } catch (error) {
+      console.error(`File-level test selection unavailable; running full owners. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (needsSuiteInputs && generatedDir) {
     const config = generateTurboInputs(root);
-    generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
     const path = resolve(generatedDir, "turbo.json");
     writeFileSync(path, config);
     args.push(`--root-turbo-json=${path}`);

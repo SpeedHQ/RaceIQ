@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, resolve } from "node:path";
+import { buildImportGraph, planTestSelection } from "../import-graph";
+
+let root: string;
+
+function write(path: string, content: string): void {
+  const absolute = resolve(root, path);
+  mkdirSync(dirname(absolute), { recursive: true });
+  writeFileSync(absolute, content);
+}
+
+function ownerPackage(name: string): string {
+  return JSON.stringify({ name, raceiq: {} });
+}
+
+beforeAll(() => {
+  root = mkdtempSync(resolve(tmpdir(), "raceiq-file-selection-"));
+  write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+  write("packages/lib-a/package.json", JSON.stringify({ name: "@fx/lib-a", exports: { ".": "./src/index.ts" } }));
+  write("packages/lib-a/src/index.ts", "export { helper } from \"./helper\";\n");
+  write("packages/lib-a/src/helper.ts", "export const helper = 1;\n");
+  write("packages/lib-b/package.json", JSON.stringify({ name: "@fx/lib-b", exports: { "./*": "./src/*.ts" } }));
+  write("packages/lib-b/src/util.ts", "export const util = 2;\n");
+  write("packages/lib-b/src/unused.ts", "export const unused = 3;\n");
+  write("packages/lib-b/src/data.json", "{}\n");
+
+  write("packages/owner/package.json", ownerPackage("@fx/owner"));
+  write("packages/owner/test/unit-files.txt", "packages/owner/test/a.test.ts\npackages/owner/test/b.test.ts\n");
+  write("packages/owner/test/a.test.ts", "import { helper } from \"@fx/lib-a\";\nexport const value = helper;\n");
+  write("packages/owner/test/b.test.ts", "import { util } from \"@fx/lib-b/util\";\nexport const value = util;\n");
+
+  write("packages/mocker/package.json", ownerPackage("@fx/mocker"));
+  write("packages/mocker/test/unit-files.txt", "packages/mocker/test/m.test.ts\npackages/mocker/test/n.test.ts\n");
+  write(
+    "packages/mocker/test/m.test.ts",
+    "import { mock } from \"bun:test\";\nimport { helper } from \"@fx/lib-a\";\n" + "mock" + ".module(\"./x\", () => ({}));\nexport const value = helper;\n",
+  );
+  write("packages/mocker/test/n.test.ts", "export const value = 1;\n");
+});
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+function plan(changed: string[]) {
+  return planTestSelection(root, changed, buildImportGraph(root));
+}
+
+describe("planTestSelection", () => {
+  test("changed source selects only dependent tests", () => {
+    const result = plan(["packages/lib-b/src/util.ts"]);
+    expect(result.disabled).toBeUndefined();
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/b.test.ts"] });
+    expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
+  });
+
+  test("transitive change reaches the test through re-exports", () => {
+    const result = plan(["packages/lib-a/src/helper.ts"]);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/a.test.ts"] });
+  });
+
+  test("unrelated change selects no files", () => {
+    const result = plan(["packages/lib-b/src/unused.ts"]);
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: [] });
+    expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
+  });
+
+  test("changed non-TS file inside the owner runs the whole owner", () => {
+    const result = plan(["packages/owner/test/data.json"]);
+    expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
+    expect(result.owners["@fx/mocker"]?.unit).toEqual({ mode: "files", files: [] });
+  });
+
+  test("changed non-TS file in a touched workspace runs the whole owner", () => {
+    const result = plan(["packages/lib-b/src/data.json"]);
+    expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
+  });
+
+  test("changed suite manifest runs the whole suite", () => {
+    const result = plan(["packages/owner/test/unit-files.txt"]);
+    expect(result.owners["@fx/owner"]?.unit?.mode).toBe("all");
+  });
+
+  test("global input disables file-level selection", () => {
+    expect(plan(["tsconfig.base.json"]).disabled).toContain("tsconfig.base.json");
+    expect(plan(["packages/tooling/test/run-suite.ts"]).disabled).toBeDefined();
+    expect(plan(["bun.lock"]).disabled).toBeDefined();
+  });
+
+  test("owner using mock.module runs everything once any closure file changes", () => {
+    const result = plan(["packages/lib-a/src/helper.ts"]);
+    expect(result.owners["@fx/mocker"]?.unit?.mode).toBe("all");
+  });
+});

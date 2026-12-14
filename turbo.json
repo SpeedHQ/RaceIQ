@@ -237,8 +237,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },
@@ -265,8 +267,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -293,8 +297,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -321,8 +327,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -349,8 +357,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },

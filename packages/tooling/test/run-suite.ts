@@ -1,8 +1,9 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { checkTestShards } from "./check-shards";
+import type { SelectionPlan } from "./import-graph";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
 const args = process.argv.slice(2);
 const requested = args[0];
@@ -76,8 +77,37 @@ async function prefixLines(stream: ReadableStream<Uint8Array>, target: NodeJS.Wr
   if (pending) target.write(`${label} ${pending}\n`);
 }
 
+function loadSelectionPlan(): SelectionPlan | undefined {
+  const path = process.env.RACEIQ_TEST_SELECTION;
+  if (!path) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as SelectionPlan;
+  } catch {
+    console.error(`RACEIQ_TEST_SELECTION unreadable (${path}); running full suites.`);
+    return undefined;
+  }
+}
+
+const selectionPlan = loadSelectionPlan();
+
+function selectFiles(owner: (typeof owners)[number], suite: Suite, files: string[]): string[] {
+  if (!selectionPlan) return files;
+  const label = `[${owner.name}] ${suite}`;
+  const selection = selectionPlan.disabled ? undefined : selectionPlan.owners[owner.name]?.[suite];
+  if (!selection || selection.mode === "all") {
+    const reason = selectionPlan.disabled ?? (selection ? selection.reason : "no selection for owner");
+    console.log(`${label}: selected ${files.length}/${files.length} files (${reason})`);
+    return files;
+  }
+  const wanted = new Set(selection.files);
+  const selected = files.filter((file) => wanted.has(file));
+  console.log(`${label}: selected ${selected.length}/${files.length} files (import closure)`);
+  return selected;
+}
+
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
-  const paths = readSuiteFiles(root, owner, suite).map((file) => resolve(root, file));
+  const paths = selectFiles(owner, suite, readSuiteFiles(root, owner, suite)).map((file) => resolve(root, file));
+  if (paths.length === 0) return 0;
   const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
   if (shardCount === 1) return runFiles(owner, suite, paths);
   // A shared queue balances shards without knowing file durations; a few files take most of the time.

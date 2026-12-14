@@ -88,6 +88,8 @@ Estimates are from the simulation; each phase records its measured result.
 
 ## A4: file-level test selection
 
+Status: implemented. `run-turbo.ts` builds a selection plan (`import-graph.ts`) from the affected SCM range and exports `RACEIQ_TEST_SELECTION` (path to the plan JSON, pass-through env) and `RACEIQ_TEST_SELECTION_DIGEST` (sha256 of the plan JSON, part of the Turbo cache key). `run-suite.ts` filters each owner/suite when `RACEIQ_TEST_SELECTION` is set; without it every suite runs in full.
+
 ### Scope
 
 - Extend `packages/tooling/test/run-suite.ts` (and the affected path in `run-turbo.ts`) so that, inside an owner Turbo already selected, only test files whose runtime import closure contains a changed file run.
