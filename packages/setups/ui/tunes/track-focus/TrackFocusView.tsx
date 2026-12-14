@@ -12,6 +12,7 @@ import type { TuneReviewTrackTab } from "@raceiq/session-analyse/contracts";
 import { trackFractionRange } from "./aligned-telemetry-fidelity";
 
 import { extractEdges, type Pt, type SectorTimesLite } from "../track-map-geometry";
+import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { BalanceLanes } from "./BalanceLanes";
 import { ConsistencyLanes } from "./ConsistencyLanes";
 import { SegmentLedger } from "./SegmentLedger";
@@ -124,6 +125,15 @@ export function TrackFocusView({
     const e = extractEdges(bounds);
     if (!e) return null;
     if (gameId !== "lmu" || !focusTelemetry) return e;
+    const positions = focusTelemetry.flatMap((sample) => (sample.positionM && Number.isFinite(sample.positionM.x) && Number.isFinite(sample.positionM.z) ? [{ x: sample.positionM.x, z: sample.positionM.z }] : []));
+    const centerLine: Pt[] | undefined = bounds?.centerLine;
+    if (centerLine && centerLine.length >= 20 && positions.length >= 20) {
+      const alignment = computeAlignment(centerLine, positions);
+      if (alignment) {
+        const align = (points: Pt[]) => points.map((point) => applyAlignment(point, alignment));
+        return { left: align(e.left), right: align(e.right) };
+      }
+    }
     const firstPosition = focusTelemetry.find((sample) => sample.positionM)?.positionM;
     const firstLeft = e.left[0];
     const firstRight = e.right[0];
