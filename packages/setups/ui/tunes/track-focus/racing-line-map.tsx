@@ -95,25 +95,139 @@ const KIND_COLOR: Record<MarkerKind, string> = {
   "lap-full-throttle": "var(--status-success)",
 };
 
+const isLapKind = (kind: MarkerKind) => kind === "lap-brake" || kind === "lap-full-throttle";
+
+function markerAppearance(kind: MarkerKind, selected: boolean, unit: number) {
+  const color = KIND_COLOR[kind];
+  if (isLapKind(kind)) return { fill: "var(--app-bg)", fillOpacity: 0.35, stroke: color, strokeWidth: 1.4 * unit };
+  return { fill: color, fillOpacity: 1, stroke: "var(--app-bg)", strokeWidth: (selected ? 1.2 : 0.8) * unit };
+}
+
+function markerPoints(kind: MarkerKind, at: XY, s: number) {
+  const down = kind === "brake" || kind === "lap-brake";
+  if (down) return `${at.x - s},${at.y - s} ${at.x + s},${at.y - s} ${at.x},${at.y + s}`;
+  return `${at.x - s},${at.y + s} ${at.x + s},${at.y + s} ${at.x},${at.y - s}`;
+}
+
 function Marker({ kind, corner, at, unit, selected }: { kind: MarkerKind; corner: number; at: XY; unit: number; selected: boolean }) {
   const s = (selected ? 4.2 : 3.2) * unit;
-  const color = KIND_COLOR[kind];
-  const hollow = kind === "lap-brake" || kind === "lap-full-throttle";
   const common = {
-    fill: hollow ? "var(--app-bg)" : color,
-    fillOpacity: hollow ? 0.35 : 1,
-    stroke: hollow ? color : "var(--app-bg)",
-    strokeWidth: (hollow ? 1.4 : selected ? 1.2 : 0.8) * unit,
+    ...markerAppearance(kind, selected, unit),
     "data-testid": "racing-line-map-marker",
     "data-corner": corner,
     "data-kind": kind,
   };
   if (kind === "apex") return <circle cx={at.x} cy={at.y} r={s} {...common} />;
-  const down = kind === "brake" || kind === "lap-brake";
-  const points = down
-    ? `${at.x - s},${at.y - s} ${at.x + s},${at.y - s} ${at.x},${at.y + s}`
-    : `${at.x - s},${at.y + s} ${at.x + s},${at.y + s} ${at.x},${at.y - s}`;
-  return <polygon points={points} {...common} />;
+  return <polygon points={markerPoints(kind, at, s)} {...common} />;
+}
+
+interface CornerPositions {
+  selected: boolean;
+  dimmed: boolean;
+  brake: XY | null;
+  apex: XY | null;
+  full: XY | null;
+  lapBrake: XY | null;
+  lapFull: XY | null;
+}
+
+function lapCornerFor(primaryLap: RacingLineMapOverlay["primaryLap"], index: number) {
+  return primaryLap?.find((corner) => corner.index === index) ?? null;
+}
+
+function lapPointAt(line: GeneratedLine, projected: readonly XY[], distance: number | null | undefined) {
+  return distance != null ? pointAtDistance(line, projected, distance) : null;
+}
+
+function cornerPositions(line: GeneratedLine, projected: readonly XY[], target: CornerTarget, primaryLap: RacingLineMapOverlay["primaryLap"], selectedCorner: number | null): CornerPositions {
+  const selected = selectedCorner === target.index;
+  const lap = lapCornerFor(primaryLap, target.index);
+  return {
+    selected,
+    dimmed: selectedCorner != null && !selected,
+    brake: pointAtDistance(line, projected, target.brakeAt),
+    apex: pointAtDistance(line, projected, target.apexAt),
+    full: pointAtDistance(line, projected, target.fullThrottleAt),
+    lapBrake: lapPointAt(line, projected, lap?.brakeAt),
+    lapFull: lapPointAt(line, projected, lap?.fullThrottleAt),
+  };
+}
+
+function CornerLabel({ target, apex, selected, unit, cornerLabel, formatSpeed }: {
+  target: CornerTarget;
+  apex: XY;
+  selected: boolean;
+  unit: number;
+  cornerLabel: RacingLineMapOverlay["cornerLabel"];
+  formatSpeed: RacingLineMapOverlay["formatSpeed"];
+}) {
+  return (
+    <text
+      x={apex.x + 5 * unit}
+      y={apex.y - 5 * unit}
+      fontSize={(selected ? 9 : 7.5) * unit}
+      fontWeight={selected ? 700 : 500}
+      fill="var(--app-text)"
+      stroke="var(--app-bg)"
+      strokeWidth={2.2 * unit}
+      paintOrder="stroke"
+      data-testid="racing-line-map-label"
+      data-corner={target.index}
+    >
+      {cornerLabel(target)} · {formatSpeed(target.apexSpeed)}
+    </text>
+  );
+}
+
+function TargetMarkers({ positions, target, unit, cornerLabel, formatSpeed }: {
+  positions: CornerPositions;
+  target: CornerTarget;
+  unit: number;
+  cornerLabel: RacingLineMapOverlay["cornerLabel"];
+  formatSpeed: RacingLineMapOverlay["formatSpeed"];
+}) {
+  const { selected, lapBrake, lapFull, brake, full, apex } = positions;
+  return (
+    <>
+      {lapBrake && <Marker kind="lap-brake" corner={target.index} at={lapBrake} unit={unit} selected={selected} />}
+      {lapFull && <Marker kind="lap-full-throttle" corner={target.index} at={lapFull} unit={unit} selected={selected} />}
+      {brake && <Marker kind="brake" corner={target.index} at={brake} unit={unit} selected={selected} />}
+      {full && <Marker kind="full-throttle" corner={target.index} at={full} unit={unit} selected={selected} />}
+      {apex && (
+        <>
+          <Marker kind="apex" corner={target.index} at={apex} unit={unit} selected={selected} />
+          <CornerLabel target={target} apex={apex} selected={selected} unit={unit} cornerLabel={cornerLabel} formatSpeed={formatSpeed} />
+        </>
+      )}
+    </>
+  );
+}
+
+function selectTarget(event: React.MouseEvent, index: number, selectedCorner: number | null, onSelectCorner: RacingLineMapOverlay["onSelectCorner"]) {
+  event.stopPropagation();
+  onSelectCorner(selectedCorner === index ? null : index);
+}
+
+function CornerTargetGroup({ line, projected, target, overlay, selectedCorner, unit }: {
+  line: GeneratedLine;
+  projected: readonly XY[];
+  target: CornerTarget;
+  overlay: RacingLineMapOverlay;
+  selectedCorner: number | null;
+  unit: number;
+}) {
+  const positions = cornerPositions(line, projected, target, overlay.primaryLap, selectedCorner);
+  return (
+    <g
+      data-corner={target.index}
+      data-selected={positions.selected ? "true" : undefined}
+      opacity={positions.dimmed ? 0.45 : 1}
+      style={{ cursor: "pointer" }}
+      onClick={(event) => selectTarget(event, target.index, selectedCorner, overlay.onSelectCorner)}
+    >
+      <TargetMarkers positions={positions} target={target} unit={unit} cornerLabel={overlay.cornerLabel} formatSpeed={overlay.formatSpeed} />
+    </g>
+  );
 }
 
 export function RacingLineMapLayer({
@@ -125,62 +239,17 @@ export function RacingLineMapLayer({
   projected: readonly XY[];
   unit: number;
 }) {
-  const { line, targets, primaryLap, selectedCorner, onSelectCorner, cornerLabel, formatSpeed } = overlay;
+  const { line, targets, selectedCorner } = overlay;
   const runs = phaseRuns(line, projected);
-  const select = (index: number) => (event: React.MouseEvent) => {
-    event.stopPropagation();
-    onSelectCorner(selectedCorner === index ? null : index);
-  };
   return (
     <g data-testid="racing-line-map">
       {/* Thin phase-colored underlay: the primary lap's driven path is the figure, the suggested line sits beneath it. */}
       {runs.map((run, index) => (
         <polyline key={`${index}-${run.color}`} points={run.points} fill="none" stroke={run.color} strokeWidth={1.1 * unit} strokeOpacity={0.85} strokeLinecap="round" strokeLinejoin="round" />
       ))}
-      {targets.map((target) => {
-        const selected = selectedCorner === target.index;
-        const dimmed = selectedCorner != null && !selected;
-        const brake = pointAtDistance(line, projected, target.brakeAt);
-        const apex = pointAtDistance(line, projected, target.apexAt);
-        const full = pointAtDistance(line, projected, target.fullThrottleAt);
-        const lap = primaryLap?.find((corner) => corner.index === target.index) ?? null;
-        const lapBrake = lap?.brakeAt != null ? pointAtDistance(line, projected, lap.brakeAt) : null;
-        const lapFull = lap?.fullThrottleAt != null ? pointAtDistance(line, projected, lap.fullThrottleAt) : null;
-        return (
-          <g
-            key={target.index}
-            data-corner={target.index}
-            data-selected={selected ? "true" : undefined}
-            opacity={dimmed ? 0.45 : 1}
-            style={{ cursor: "pointer" }}
-            onClick={select(target.index)}
-          >
-            {lapBrake && <Marker kind="lap-brake" corner={target.index} at={lapBrake} unit={unit} selected={selected} />}
-            {lapFull && <Marker kind="lap-full-throttle" corner={target.index} at={lapFull} unit={unit} selected={selected} />}
-            {brake && <Marker kind="brake" corner={target.index} at={brake} unit={unit} selected={selected} />}
-            {full && <Marker kind="full-throttle" corner={target.index} at={full} unit={unit} selected={selected} />}
-            {apex && (
-              <>
-                <Marker kind="apex" corner={target.index} at={apex} unit={unit} selected={selected} />
-                <text
-                  x={apex.x + 5 * unit}
-                  y={apex.y - 5 * unit}
-                  fontSize={(selected ? 9 : 7.5) * unit}
-                  fontWeight={selected ? 700 : 500}
-                  fill="var(--app-text)"
-                  stroke="var(--app-bg)"
-                  strokeWidth={2.2 * unit}
-                  paintOrder="stroke"
-                  data-testid="racing-line-map-label"
-                  data-corner={target.index}
-                >
-                  {cornerLabel(target)} · {formatSpeed(target.apexSpeed)}
-                </text>
-              </>
-            )}
-          </g>
-        );
-      })}
+      {targets.map((target) => (
+        <CornerTargetGroup key={target.index} line={line} projected={projected} target={target} overlay={overlay} selectedCorner={selectedCorner} unit={unit} />
+      ))}
     </g>
   );
 }

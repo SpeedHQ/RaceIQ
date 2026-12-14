@@ -10,7 +10,7 @@ Solve the personal line with the "Exit weighting 0.5" approach:
 - Use the straight-road sideways-travel penalty, but leave the first 75 m after a corner exit and the last 25 m before a corner entry unpenalised.
 - Add speed-profile costs from the grip envelope fitted to the driver's laps, with `exitGain` 0.5. A corner's bend cost grows with how close the car is to its grip limit there and how many metres of acceleration follow. Corners that lead onto long straights therefore favour the exit.
 
-The approach presets live in `packages/backend-core/racing-line/approaches.ts`, and the personal-line solve uses `PERSONAL_LINE_APPROACH`. The other presets stay available for the comparison report (`apps/backend/scripts/data/racing-line-report.ts`, built by `packages/backend-core/racing-line/report.ts`) and for future re-evaluation. Bundled track-map racing lines have no car, so they keep the solver's pure minimum-curvature defaults and are not regenerated.
+The approach presets live in `packages/backend-core/racing-line/approaches.ts`, and the personal-line solve uses `PERSONAL_LINE_APPROACH`. The other presets stay available for the comparison report (`bun run tracks:racing-line-report`, built by `packages/backend-core/racing-line/report.ts`) and for future re-evaluation. Bundled track-map racing lines have no car, so they keep the solver's pure minimum-curvature defaults and are not regenerated.
 
 ## Evidence
 

@@ -35,27 +35,45 @@ const geometries: Record<string, { raceLine(id: string): Point[] | null }> = {
   acc: accTrackGeometry, "ac-evo": acEvoTrackGeometry, "fm-2023": forzaTrackGeometry, "f1-2025": f1TrackGeometry, lmu: lmuTrackGeometry,
 };
 
+const mod = (value: number, length: number) => ((value % length) + length) % length;
+
+function searchRange(hint: number, count: number) {
+  return hint < 0 ? { from: 0, to: count - 1 } : { from: hint - 40, to: hint + 40 };
+}
+
+function segmentIntersection(origin: Point, dx: number, dz: number, a: Point, b: Point) {
+  const ex = b.x - a.x, ez = b.z - a.z, den = dx * ez - dz * ex;
+  if (Math.abs(den) < 1e-9) return null;
+  const rx = a.x - origin.x, rz = a.z - origin.z;
+  const t = (rx * ez - rz * ex) / den;
+  const u = (rx * dz - rz * dx) / den;
+  if (Math.abs(u - 0.5) > 0.5 + 1e-6) return null;
+  return t;
+}
+
+function nearestSegmentHit(right: Point, mx: number, mz: number, dx: number, dz: number, game: Point[], from: number, to: number) {
+  const count = game.length;
+  let best = Infinity, bestT = 0.5, bestIndex = -1;
+  for (let k = from; k <= to; k++) {
+    const t = segmentIntersection(right, dx, dz, game[mod(k, count)], game[mod(k + 1, count)]);
+    if (t === null) continue;
+    const d = Math.hypot(right.x + t * dx - mx, right.z + t * dz - mz);
+    if (d < best) { best = d; bestT = t; bestIndex = k; }
+  }
+  return { best, bestT, bestIndex };
+}
+
 function gameFractions(left: Point[], right: Point[], game: Point[]) {
-  const n = left.length, m = game.length, out = new Float64Array(n);
+  const n = left.length, count = game.length, out = new Float64Array(n);
   let hint = -1;
   for (let i = 0; i < n; i++) {
     const mx = (left[i].x + right[i].x) / 2, mz = (left[i].z + right[i].z) / 2;
     const dx = left[i].x - right[i].x, dz = left[i].z - right[i].z;
-    let best = Infinity, bt = 0.5, bi = hint;
-    const from = hint < 0 ? 0 : hint - 40, to = hint < 0 ? m - 1 : hint + 40;
-    for (let k = from; k <= to; k++) {
-      const a = game[((k % m) + m) % m], b = game[(((k + 1) % m) + m) % m];
-      const ex = b.x - a.x, ez = b.z - a.z, den = dx * ez - dz * ex;
-      if (Math.abs(den) < 1e-9) continue;
-      const rx = a.x - right[i].x, rz = a.z - right[i].z;
-      const t = (rx * ez - rz * ex) / den, u = (rx * dz - rz * dx) / den;
-      if (u < -1e-6 || u > 1 + 1e-6) continue;
-      const d = Math.hypot(right[i].x + t * dx - mx, right[i].z + t * dz - mz);
-      if (d < best) { best = d; bt = t; bi = k; }
-    }
-    if (best === Infinity && hint >= 0) { i--; hint = -1; continue; }
-    hint = ((bi % m) + m) % m;
-    out[i] = bt;
+    const { from, to } = searchRange(hint, count);
+    const hit = nearestSegmentHit(right[i], mx, mz, dx, dz, game, from, to);
+    if (hit.best === Infinity && hint >= 0) { i--; hint = -1; continue; }
+    hint = mod(hit.bestIndex, count);
+    out[i] = hit.bestT;
   }
   return out;
 }
@@ -73,14 +91,16 @@ function straightFlags(left: Point[], right: Point[]) {
   });
 }
 
+const sideOf = (fraction: number) => (fraction < 0.3 ? -1 : fraction > 0.7 ? 1 : 0);
+
 function crossings(f: Float64Array) {
   const events: { at: number; dir: number }[] = [];
   let side = 0;
   for (let i = 0; i < f.length; i++) {
-    const s = f[i] < 0.3 ? -1 : f[i] > 0.7 ? 1 : 0;
-    if (s === 0) continue;
-    if (side !== 0 && s !== side) events.push({ at: i, dir: s });
-    side = s;
+    const current = sideOf(f[i]);
+    if (current === 0) continue;
+    if (side * current < 0) events.push({ at: i, dir: current });
+    side = current;
   }
   return events;
 }
@@ -99,48 +119,168 @@ interface Fit { recall: number; precision: number; meanAbs: number; wrongSide: n
 type CostAxes = Required<Omit<LineCosts, "limits">>;
 const NO_COSTS: CostAxes = { speedExponent: 0, lengthWeight: 0, lengthWhereGripSpare: false, exitGain: 0 };
 
+interface CorridorFit {
+  lapTime: number;
+  absSum: number;
+  absN: number;
+  totalGame: number;
+  matched: number;
+  extra: number;
+  wrong: number;
+  straightM: number;
+  wrongRuns: number;
+}
+
+type CrossingEvent = { at: number; dir: number };
+
+const nearPosition = (a: number, b: number, n: number) => Math.min(Math.abs(a - b), n - Math.abs(a - b)) < 40;
+
+function hasCrossingMatch(event: CrossingEvent, others: readonly CrossingEvent[], n: number) {
+  for (const other of others) {
+    if (other.dir === event.dir && nearPosition(other.at, event.at, n)) return true;
+  }
+  return false;
+}
+
+function crossingMatchCount(events: readonly CrossingEvent[], others: readonly CrossingEvent[], n: number) {
+  let count = 0;
+  for (const event of events) if (hasCrossingMatch(event, others, n)) count++;
+  return count;
+}
+
+function crossingStats(game: Float64Array, generated: Float64Array) {
+  const n = generated.length, gameEvents = crossings(game), generatedEvents = crossings(generated);
+  const matched = crossingMatchCount(gameEvents, generatedEvents, n);
+  return { totalGame: gameEvents.length, matched, extra: generatedEvents.length - crossingMatchCount(generatedEvents, gameEvents, n) };
+}
+
+function outsideCount(g: Float64Array) {
+  let outside = 0;
+  for (const fraction of g) if (!(fraction > -0.15 && fraction < 1.15)) outside++;
+  return outside;
+}
+
+function meanAbsGap(g: Float64Array, generated: Float64Array, left: Point[], right: Point[]) {
+  let sum = 0;
+  for (let i = 0; i < generated.length; i++) {
+    const width = Math.hypot(left[i].x - right[i].x, left[i].z - right[i].z);
+    sum += Math.abs(g[i] - generated[i]) * width;
+  }
+  return sum;
+}
+
+function straightStart(straight: readonly boolean[]) {
+  let start = 0;
+  while (start < straight.length && straight[start]) start++;
+  return start;
+}
+
+function straightRunStarts(straight: readonly boolean[]) {
+  const n = straight.length, start = straightStart(straight), starts: number[] = [];
+  for (let k = 1; k <= n; k++) {
+    const index = (start + k) % n;
+    if (!straight[index] || straight[(index - 1 + n) % n]) continue;
+    starts.push(index);
+  }
+  return starts;
+}
+
+function straightRunLength(straight: readonly boolean[], start: number) {
+  const n = straight.length;
+  let length = 0;
+  while (length < n && straight[(start + length) % n]) length++;
+  return length;
+}
+
+function straightWrongWeight(generated: Float64Array, game: Float64Array, start: number, length: number) {
+  const n = generated.length;
+  let weight = 0;
+  for (let offset = 0; offset < length; offset++) {
+    const index = (start + offset) % n;
+    if ((generated[index] - 0.5) * (game[index] - 0.5) < 0 && Math.abs(generated[index] - game[index]) > 0.35) weight += 3;
+  }
+  return weight;
+}
+
+function straightWrongSide(left: Point[], right: Point[], generated: Float64Array, game: Float64Array) {
+  const straight = straightFlags(left, right);
+  let wrong = 0, straightM = 0, wrongRuns = 0;
+  for (const start of straightRunStarts(straight)) {
+    const length = straightRunLength(straight, start);
+    if (length * 3 < 200) continue;
+    const weight = straightWrongWeight(generated, game, start, length);
+    wrong += weight;
+    straightM += length * 3;
+    if (weight > 60) wrongRuns++;
+  }
+  return { wrong, straightM, wrongRuns };
+}
+
+function corridorFit(corridor: Corridor, straightPenalty: StraightPenalty, costs: ReturnType<typeof lineCosts>): CorridorFit | null {
+  const { leftEdge, rightEdge, game } = corridor;
+  const line = minimumCurvatureLine(leftEdge, rightEdge, { margin: 1.2, closed: true, straightPenalty, costs });
+  const g = gameFractions(line.left, line.right, game), c = line.fractions, n = c.length;
+  if (outsideCount(g) > n * 0.05) return null;
+  const crossingsFit = crossingStats(g, c), straightFit = straightWrongSide(line.left, line.right, c, g);
+  return {
+    lapTime: speedProfile(line.points).lapTime,
+    absSum: meanAbsGap(g, c, line.left, line.right),
+    absN: n,
+    totalGame: crossingsFit.totalGame,
+    matched: crossingsFit.matched,
+    extra: crossingsFit.extra,
+    ...straightFit,
+  };
+}
+
+function lineCosts(axes: CostAxes) {
+  const active = Math.max(axes.speedExponent, axes.lengthWeight, axes.exitGain) > 0;
+  return active ? { limits: GT3_LIMITS, ...axes } : undefined;
+}
+
+function emptyFit(): CorridorFit {
+  return { lapTime: 0, absSum: 0, absN: 0, totalGame: 0, matched: 0, extra: 0, wrong: 0, straightM: 0, wrongRuns: 0 };
+}
+
+function addFit(totals: CorridorFit, fit: CorridorFit): CorridorFit {
+  return {
+    lapTime: totals.lapTime + fit.lapTime,
+    absSum: totals.absSum + fit.absSum,
+    absN: totals.absN + fit.absN,
+    totalGame: totals.totalGame + fit.totalGame,
+    matched: totals.matched + fit.matched,
+    extra: totals.extra + fit.extra,
+    wrong: totals.wrong + fit.wrong,
+    straightM: totals.straightM + fit.straightM,
+    wrongRuns: totals.wrongRuns + fit.wrongRuns,
+  };
+}
+
+function fitResult(totals: CorridorFit): Fit {
+  const recall = totals.matched / totals.totalGame, precision = totals.matched / (totals.matched + totals.extra);
+  const wrongSide = totals.wrong / totals.straightM;
+  return {
+    recall,
+    precision,
+    meanAbs: totals.absSum / totals.absN,
+    wrongSide,
+    wrongRuns: totals.wrongRuns,
+    lapTime: totals.lapTime,
+    score: (2 * recall * precision) / (recall + precision) - wrongSide,
+  };
+}
+
 // One number to rank settings by: crossing F1 minus the share of long straight driven on
 // the wrong half of the road, so both missed crossings and straight-line drift cost.
 function evaluate(straightPenalty: StraightPenalty, axes: CostAxes): Fit {
-  const active = axes.speedExponent > 0 || axes.lengthWeight > 0 || axes.exitGain > 0;
-  const costs = active ? { limits: GT3_LIMITS, ...axes } : undefined;
-  let totalGame = 0, matched = 0, extra = 0, absSum = 0, absN = 0, lapTime = 0;
-  let wrong = 0, straightM = 0, wrongRuns = 0;
-  for (const { leftEdge, rightEdge, game } of corridors) {
-    const line = minimumCurvatureLine(leftEdge, rightEdge, { margin: 1.2, closed: true, straightPenalty, costs });
-    const g = gameFractions(line.left, line.right, game), c = line.fractions, n = c.length;
-    let outside = 0;
-    for (let i = 0; i < n; i++) if (!(g[i] > -0.15 && g[i] < 1.15)) outside++;
-    if (outside > n * 0.05) continue;
-    lapTime += speedProfile(line.points).lapTime;
-    const width = (i: number) => Math.hypot(line.left[i].x - line.right[i].x, line.left[i].z - line.right[i].z);
-    for (let i = 0; i < n; i++) absSum += Math.abs(g[i] - c[i]) * width(i);
-    absN += n;
-    const near = (a: number, b: number) => Math.min(Math.abs(a - b), n - Math.abs(a - b));
-    const ge = crossings(g), ce = crossings(c);
-    totalGame += ge.length;
-    matched += ge.filter((e) => ce.some((x) => x.dir === e.dir && near(x.at, e.at) < 40)).length;
-    extra += ce.filter((x) => !ge.some((e) => e.dir === x.dir && near(x.at, e.at) < 40)).length;
-    const straight = straightFlags(line.left, line.right);
-    let start = 0;
-    while (start < n && straight[start]) start++;
-    for (let k = 1; k <= n; k++) {
-      const i0 = (start + k) % n;
-      if (!straight[i0] || straight[(i0 - 1 + n) % n]) continue;
-      let len = 0;
-      while (straight[(i0 + len) % n] && len < n) len++;
-      if (len * 3 < 200) continue;
-      let w = 0;
-      for (let o = 0; o < len; o++) {
-        const i = (i0 + o) % n;
-        if ((c[i] - 0.5) * (g[i] - 0.5) < 0 && Math.abs(c[i] - g[i]) > 0.35) w += 3;
-      }
-      wrong += w; straightM += len * 3;
-      if (w > 60) wrongRuns++;
-    }
+  const costs = lineCosts(axes);
+  let totals = emptyFit();
+  for (const corridor of corridors) {
+    const fit = corridorFit(corridor, straightPenalty, costs);
+    if (!fit) continue;
+    totals = addFit(totals, fit);
   }
-  const recall = matched / totalGame, precision = matched / (matched + extra), wrongSide = wrong / straightM;
-  return { recall, precision, meanAbs: absSum / absN, wrongSide, wrongRuns, lapTime, score: (2 * recall * precision) / (recall + precision) - wrongSide };
+  return fitResult(totals);
 }
 
 const row = (p: StraightPenalty, a: CostAxes, f: Fit) =>

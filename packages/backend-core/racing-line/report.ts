@@ -68,46 +68,88 @@ interface LapTrace {
   events: LapEvent[];
 }
 
+const phaseOf = (p: TelemetryPacket) => (p.Brake > BRAKE_ON ? 1 : p.Accel >= FULL_THROTTLE ? 2 : 0);
+
+function lapStart(packets: readonly TelemetryPacket[]) {
+  const first = packets.find((p) => Number.isFinite(p.DistanceTraveled));
+  return first?.DistanceTraveled ?? 0;
+}
+
+const shouldSample = (current: number, lastPhase: number, at: number, lastAt: number) => current !== lastPhase || at - lastAt >= LAP_SAMPLE_METRES;
+
+function sampleLap(packets: readonly TelemetryPacket[], start: number) {
+  const path: number[] = [], phase: number[] = [], dist: number[] = [], speed: number[] = [];
+  let lastAt = -Infinity, lastPhase = -1;
+  for (const p of packets) {
+    const at = r1(p.DistanceTraveled - start);
+    if (!Number.isFinite(at)) continue;
+    const current = phaseOf(p);
+    if (!shouldSample(current, lastPhase, at, lastAt)) continue;
+    path.push(r1(p.PositionX), r1(p.PositionZ));
+    phase.push(current);
+    dist.push(at);
+    speed.push(r1(p.Speed));
+    lastAt = at;
+    lastPhase = current;
+  }
+  return { path, phase, dist, speed };
+}
+
+const lapEvent = (type: LapEvent["type"], p: TelemetryPacket, start: number): LapEvent => ({
+  type, x: r1(p.PositionX), z: r1(p.PositionZ), v: r1(p.Speed), at: r1(p.DistanceTraveled - start),
+});
+
+interface EventState {
+  braking: boolean;
+  awaitingThrottle: boolean;
+  apex: TelemetryPacket | undefined;
+}
+
+function startBrake(state: EventState, brakeOn: boolean, p: TelemetryPacket, start: number, events: LapEvent[]) {
+  if (!brakeOn) return;
+  if (state.braking) return;
+  if (state.awaitingThrottle) return;
+  events.push(lapEvent("brake", p, start));
+  state.awaitingThrottle = true;
+  state.apex = p;
+}
+
+function updateApex(state: EventState, p: TelemetryPacket) {
+  if (!state.awaitingThrottle) return;
+  const apex = state.apex;
+  if (apex && p.Speed < apex.Speed) state.apex = p;
+}
+
+const throttleComplete = (brakeOn: boolean, p: TelemetryPacket) => !brakeOn && p.Accel >= FULL_THROTTLE;
+
+function finishThrottle(state: EventState, brakeOn: boolean, p: TelemetryPacket, start: number, events: LapEvent[]) {
+  if (!state.awaitingThrottle) return;
+  if (!throttleComplete(brakeOn, p)) return;
+  if (state.apex) events.push(lapEvent("apex", state.apex, start));
+  events.push(lapEvent("throttle", p, start));
+  state.awaitingThrottle = false;
+  state.apex = undefined;
+}
+
+function lapEvents(packets: readonly TelemetryPacket[], start: number) {
+  const events: LapEvent[] = [];
+  const state: EventState = { braking: false, awaitingThrottle: false, apex: undefined };
+  for (const p of packets) {
+    if (!Number.isFinite(r1(p.DistanceTraveled - start))) continue;
+    const brakeOn = p.Brake > BRAKE_ON;
+    startBrake(state, brakeOn, p, start, events);
+    state.braking = brakeOn;
+    updateApex(state, p);
+    finishThrottle(state, brakeOn, p, start, events);
+  }
+  return events;
+}
+
 function lapTrace(lap: LapWithTelemetry): LapTrace {
   const packets = lap.telemetry;
-  const path: number[] = [], phase: number[] = [], dist: number[] = [], speed: number[] = [];
-  const events: LapEvent[] = [];
-  const phaseOf = (p: TelemetryPacket) => (p.Brake > BRAKE_ON ? 1 : p.Accel >= FULL_THROTTLE ? 2 : 0);
-  const start = packets.find((p) => Number.isFinite(p.DistanceTraveled))?.DistanceTraveled ?? 0;
-  const lapDistance = (p: TelemetryPacket) => r1(p.DistanceTraveled - start);
-  const event = (type: LapEvent["type"], p: TelemetryPacket): LapEvent => ({ type, x: r1(p.PositionX), z: r1(p.PositionZ), v: r1(p.Speed), at: lapDistance(p) });
-  let lastAt = -Infinity, lastPhase = -1;
-  let braking = false, awaitingThrottle = false, apex: TelemetryPacket | undefined;
-  for (let i = 0; i < packets.length; i++) {
-    const p = packets[i];
-    const current = phaseOf(p);
-    const at = lapDistance(p);
-    if (!Number.isFinite(at)) continue;
-    if (current !== lastPhase || at - lastAt >= LAP_SAMPLE_METRES) {
-      path.push(r1(p.PositionX), r1(p.PositionZ));
-      phase.push(current);
-      dist.push(at);
-      speed.push(r1(p.Speed));
-      lastAt = at; lastPhase = current;
-    }
-    const brakeOn = p.Brake > BRAKE_ON;
-    if (brakeOn && !braking && !awaitingThrottle) {
-      events.push(event("brake", p));
-      awaitingThrottle = true;
-      apex = p;
-    }
-    braking = brakeOn;
-    if (awaitingThrottle) {
-      if (apex && p.Speed < apex.Speed) apex = p;
-      if (!brakeOn && p.Accel >= FULL_THROTTLE) {
-        if (apex) events.push(event("apex", apex));
-        events.push(event("throttle", p));
-        awaitingThrottle = false;
-        apex = undefined;
-      }
-    }
-  }
-  return { id: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, carId: lap.carId, path, phase, dist, speed, events };
+  const start = lapStart(packets);
+  const sampled = sampleLap(packets, start);
+  return { id: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, carId: lap.carId, ...sampled, events: lapEvents(packets, start) };
 }
 
 function referenceLap(traces: readonly LapTrace[]) {
@@ -118,12 +160,15 @@ function referenceLap(traces: readonly LapTrace[]) {
   return (valid.length ? valid : complete).reduce((best, trace) => (trace.lapTime < best.lapTime ? trace : best));
 }
 
+const isCornerStart = (events: readonly LapEvent[], i: number) => events[i].type === "brake" && events[i + 1].type === "apex" && events[i + 2].type === "throttle";
+
 function lapAsApproach(trace: LapTrace) {
   const event = ({ x, z, v, at }: LapEvent) => ({ x, z, v, at });
   const corners = [];
   for (let i = 0; i + 2 < trace.events.length; i++) {
+    if (!isCornerStart(trace.events, i)) continue;
     const [brake, apex, throttle] = trace.events.slice(i, i + 3);
-    if (brake.type === "brake" && apex.type === "apex" && throttle.type === "throttle") corners.push({ brake: event(brake), apex: event(apex), throttle: event(throttle) });
+    corners.push({ brake: event(brake), apex: event(apex), throttle: event(throttle) });
   }
   return {
     name: `Fastest lap ${trace.lapNumber} #${trace.id}`,
@@ -154,17 +199,26 @@ function solvedTrack(label: string, laps: readonly LapWithTelemetry[], gameId: L
   return { hasPositions: true, limitsSource: `speeds from ${source}`, leftEdge: flat(left), rightEdge: flat(right), approaches, laps: laps.map(lapTrace) };
 }
 
+const trackBoundary = (gameId: LapWithTelemetry["gameId"], trackId: string) => tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
+
+function trackBody(label: string, laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], boundary: ReturnType<typeof trackBoundary>) {
+  if (!boundary) return lapsOnlyTrack(label, "no track edges", laps);
+  const gap = Math.hypot(boundary.leftEdge[0].x - boundary.leftEdge.at(-1)!.x, boundary.leftEdge[0].z - boundary.leftEdge.at(-1)!.z);
+  if (gap > OPEN_ROUTE_GAP_METRES) return lapsOnlyTrack(label, `open route, ${gap.toFixed(0)} m gap`, laps);
+  return solvedTrack(label, laps, gameId, boundary.leftEdge, boundary.rightEdge, boundary.pitLane);
+}
+
+function trackLabel(gameId: LapWithTelemetry["gameId"], trackId: string) {
+  const game = tryGetGame(gameId);
+  const shortName = game?.shortName ?? gameId;
+  const trackName = game?.getTrackName(trackId) ?? trackId;
+  return `${shortName} — ${trackName} (${trackId})`;
+}
+
 function buildTrack(gameId: LapWithTelemetry["gameId"], trackId: string, laps: readonly LapWithTelemetry[]) {
   const label = `${gameId} / ${trackId}`;
-  const boundary = tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
-  const gap = boundary ? Math.hypot(boundary.leftEdge[0].x - boundary.leftEdge.at(-1)!.x, boundary.leftEdge[0].z - boundary.leftEdge.at(-1)!.z) : 0;
-  const body = !boundary
-    ? lapsOnlyTrack(label, "no track edges", laps)
-    : gap > OPEN_ROUTE_GAP_METRES
-      ? lapsOnlyTrack(label, `open route, ${gap.toFixed(0)} m gap`, laps)
-      : solvedTrack(label, laps, gameId, boundary.leftEdge, boundary.rightEdge, boundary.pitLane);
-  const game = tryGetGame(gameId);
-  return { key: `${gameId}|${trackId}`, label: `${game?.shortName ?? gameId} — ${game?.getTrackName(trackId) ?? trackId} (${trackId})`, ...body };
+  const boundary = trackBoundary(gameId, trackId);
+  return { key: `${gameId}|${trackId}`, label: trackLabel(gameId, trackId), ...trackBody(label, laps, gameId, boundary) };
 }
 
 export async function buildRacingLineReport(laps: readonly LapWithTelemetry[]): Promise<string> {

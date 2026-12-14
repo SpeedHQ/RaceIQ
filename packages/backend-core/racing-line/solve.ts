@@ -59,27 +59,28 @@ function segmentKeyAt(segments: readonly NamedSegment[], fraction: number): stri
   return cornerKey([chosen.number!, ...(chosen.covers ?? [])]);
 }
 
-export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine {
-  const corridor = { leftEdge: input.leftEdge, rightEdge: input.rightEdge, pitLane: input.pitLane };
+interface KeptLap {
+  packets: TelemetryPacket[];
+  exclude: Uint8Array;
+  pit: Uint8Array;
+}
+
+function prepareTelemetry(telemetry: TelemetryPacket[][], corridor: Parameters<typeof wheelsOutside>[1]) {
   const inputs: GripLapInput[] = [];
-  const kept: { packets: TelemetryPacket[]; exclude: Uint8Array; pit: Uint8Array }[] = [];
-  for (const packets of input.telemetry) {
+  const kept: KeptLap[] = [];
+  let frames = 0, offTrack = 0;
+  for (const packets of telemetry) {
     const wheels = wheelsOutside(packets, corridor);
     const exclude = fittingMask(wheels, frameDt(packets));
     inputs.push({ packets, exclude });
     kept.push({ packets, exclude, pit: wheels.pit });
+    frames += exclude.length;
+    for (const flag of exclude) offTrack += flag;
   }
+  return { inputs, kept, used: frames - offTrack, offTrack };
+}
 
-  const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
-  const fitted = fitGripEnvelope(inputs, input.gameId);
-  const missing = envelopeInsufficiency(fitted);
-  const limits = missing ? null : envelopeLimits(fitted);
-  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, {
-    spacing,
-    margin: CAR_MARGIN,
-    ...(limits ? PERSONAL_LINE_APPROACH.options(limits) : {}),
-  });
-  const linePoints = solved.points.map((p) => [p.x, p.z] as const);
+function collectOffsets(kept: readonly KeptLap[], linePoints: readonly (readonly [number, number])[]) {
   const offsets: number[] = [];
   for (const lap of kept) {
     const projection = projectOntoLine(lap.packets, linePoints);
@@ -87,17 +88,11 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
       if (!lap.pit[i] && Number.isFinite(projection.offset[i])) offsets.push(projection.offset[i]);
     }
   }
-  if (offsetPercentile(offsets, 0.5) > COORDINATE_MISMATCH_METRES) return { status: "unavailable", reason: "coordinate-mismatch" };
+  return offsets;
+}
 
-  const envelope = GripEnvelopeSchema.parse(fitted);
-  if (missing) return { status: "insufficient-data", reason: missing, envelope };
-  if (!limits) return { status: "insufficient-data", reason: "no-drive", envelope };
-
-  const profile = speedProfile(solved.points, limits);
-  const targets = cornerTargets(profile, limits);
-  const phase = linePhases(profile, targets);
-
-  const corners: CornerTarget[] = targets.map((target, index) => ({
+function cornerTargetsFor(targets: ReturnType<typeof cornerTargets>, profile: ReturnType<typeof speedProfile>, input: RacingLineBuildInput, limits: Parameters<typeof cornerTargets>[1]): CornerTarget[] {
+  return targets.map((target, index) => ({
     index: index + 1,
     segmentKey: segmentKeyAt(input.segments, target.apexAt / profile.length),
     brakeAt: round(target.brakeAt, 1),
@@ -108,11 +103,33 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
     apexLateral: round(limits.lateral(target.apexSpeed), 2),
     entryBraking: round(limits.braking(target.entrySpeed), 2),
   }));
-  let frames = 0, offTrack = 0;
-  for (const { exclude } of kept) {
-    frames += exclude.length;
-    for (const flag of exclude) offTrack += flag;
-  }
+}
+
+export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine {
+  const corridor = { leftEdge: input.leftEdge, rightEdge: input.rightEdge, pitLane: input.pitLane };
+  const prepared = prepareTelemetry(input.telemetry, corridor);
+
+  const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
+  const fitted = fitGripEnvelope(prepared.inputs, input.gameId);
+  const missing = envelopeInsufficiency(fitted);
+  const limits = missing ? null : envelopeLimits(fitted);
+  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, {
+    spacing,
+    margin: CAR_MARGIN,
+    ...(limits ? PERSONAL_LINE_APPROACH.options(limits) : {}),
+  });
+  const linePoints = solved.points.map((p) => [p.x, p.z] as const);
+  const offsets = collectOffsets(prepared.kept, linePoints);
+  if (offsetPercentile(offsets, 0.5) > COORDINATE_MISMATCH_METRES) return { status: "unavailable", reason: "coordinate-mismatch" };
+
+  const envelope = GripEnvelopeSchema.parse(fitted);
+  if (missing) return { status: "insufficient-data", reason: missing, envelope };
+  if (!limits) return { status: "insufficient-data", reason: "no-drive", envelope };
+
+  const profile = speedProfile(solved.points, limits);
+  const targets = cornerTargets(profile, limits);
+  const phase = linePhases(profile, targets);
+  const corners = cornerTargetsFor(targets, profile, input, limits);
 
   return PersonalRacingLineSchema.parse({
     status: "ready",
@@ -134,7 +151,7 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
       })),
       margin: CAR_MARGIN,
       spacing,
-      frames: { used: frames - offTrack, offTrack },
+      frames: { used: prepared.used, offTrack: prepared.offTrack },
     },
     predictedLapTime: round(profile.lapTime, 3),
     basis: {

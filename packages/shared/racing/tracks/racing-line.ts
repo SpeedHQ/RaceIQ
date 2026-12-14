@@ -84,11 +84,28 @@ function openLoop(points: Point[]): Point[] {
   return points.length > 1 && distance(points[0], points[points.length - 1]) < 1e-6 ? points.slice(0, -1) : points;
 }
 
+function cumulativeLengths(guide: Point[], segments: number, n: number) {
+  const cumulative = new Float64Array(segments + 1);
+  for (let i = 0; i < segments; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
+  return cumulative;
+}
+
+function stationFraction(cumulative: Float64Array, segment: number, s: number) {
+  const span = cumulative[segment + 1] - cumulative[segment];
+  return span > 0 ? Math.min(1, (s - cumulative[segment]) / span) : 0;
+}
+
+function fillStationProfile(profile: StationProfile | undefined, out: StationProfile, segment: number, next: number, t: number, k: number) {
+  if (!profile) return;
+  for (const key of ["speed", "gripUse", "accelerationAhead"] as const) {
+    out[key][k] = profile[key][segment] + (profile[key][next] - profile[key][segment]) * t;
+  }
+}
+
 function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array, profile: StationProfile | undefined, closed: boolean) {
   const n = guide.length;
   const segments = closed ? n : n - 1;
-  const cumulative = new Float64Array(segments + 1);
-  for (let i = 0; i < segments; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
+  const cumulative = cumulativeLengths(guide, segments, n);
   const length = cumulative[segments];
   const count = Math.max(8, Math.round(length / spacing)) + (closed ? 0 : 1);
   const step = length / (closed ? count : count - 1);
@@ -100,17 +117,12 @@ function restation(left: Point[], right: Point[], guide: Point[], spacing: numbe
   for (let k = 0; k < count; k++) {
     const s = Math.min(k * step, length);
     while (segment < segments - 1 && cumulative[segment + 1] < s) segment++;
-    const span = cumulative[segment + 1] - cumulative[segment];
-    const t = span > 0 ? Math.min(1, (s - cumulative[segment]) / span) : 0;
+    const t = stationFraction(cumulative, segment, s);
     const next = (segment + 1) % n;
     outLeft.push(lerp(left[segment], left[next], t));
     outRight.push(lerp(right[segment], right[next], t));
     warmStart[k] = fractions[segment] + (fractions[next] - fractions[segment]) * t;
-    if (profile && stationProfile) {
-      for (const key of ["speed", "gripUse", "accelerationAhead"] as const) {
-        stationProfile[key][k] = profile[key][segment] + (profile[key][next] - profile[key][segment]) * t;
-      }
-    }
+    if (stationProfile) fillStationProfile(profile, stationProfile, segment, next, t, k);
   }
   return { left: outLeft, right: outRight, warmStart, profile: stationProfile };
 }
@@ -433,6 +445,27 @@ function straightStations(left: Point[], right: Point[], closed: boolean) {
   });
 }
 
+function straightRunEnd(straight: readonly boolean[], first: number, start: number, n: number) {
+  let end = start + 1;
+  while (end < n && straight[(first + end) % n]) end++;
+  return end;
+}
+
+function distanceRun(mid: (index: number) => Point, start: number, end: number) {
+  const along = new Float64Array(end - start);
+  for (let m = start + 1; m < end; m++) along[m - start] = along[m - start - 1] + distance(mid(m - 1), mid(m));
+  return along;
+}
+
+function penaliseStraightRun(penalised: boolean[], first: number, n: number, start: number, end: number, minLength: number, skipAfterExit: number, skipBeforeEntry: number, mid: (index: number) => Point) {
+  const along = distanceRun(mid, start, end);
+  const length = along[end - start - 1];
+  if (length < minLength) return;
+  for (let m = start; m < end; m++) {
+    if (along[m - start] >= skipAfterExit && length - along[m - start] >= skipBeforeEntry) penalised[(first + m) % n] = true;
+  }
+}
+
 function penalisedStraights(left: Point[], right: Point[], closed: boolean, { minLength, skipAfterExit, skipBeforeEntry }: StraightPenalty) {
   const n = left.length;
   const straight = straightStations(left, right, closed);
@@ -442,16 +475,8 @@ function penalisedStraights(left: Point[], right: Point[], closed: boolean, { mi
   const mid = (k: number) => lerp(right[(first + k) % n], left[(first + k) % n], 0.5);
   for (let k = 0; k < n;) {
     if (!straight[(first + k) % n]) { k++; continue; }
-    let end = k + 1;
-    while (end < n && straight[(first + end) % n]) end++;
-    const along = new Float64Array(end - k);
-    for (let m = k + 1; m < end; m++) along[m - k] = along[m - k - 1] + distance(mid(m - 1), mid(m));
-    const length = along[end - k - 1];
-    if (length >= minLength) {
-      for (let m = k; m < end; m++) {
-        if (along[m - k] >= skipAfterExit && length - along[m - k] >= skipBeforeEntry) penalised[(first + m) % n] = true;
-      }
-    }
+    const end = straightRunEnd(straight, first, k, n);
+    penaliseStraightRun(penalised, first, n, k, end, minLength, skipAfterExit, skipBeforeEntry, mid);
     k = end;
   }
   return penalised;
@@ -479,13 +504,36 @@ function addStraightLateralPenalty(hessian: Float64Array, linear: Float64Array, 
   }
 }
 
+function rawStationIndex(k: number, rawCount: number, closed: boolean) {
+  return closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k));
+}
+
+function refineClearance(qp: BoxQp, x: Float64Array, lower: Float64Array, upper: Float64Array, right: Point[], left: Point[], dx: Float64Array, dz: Float64Array, margin: number, rightProbe: ReturnType<typeof edgeProbe>, leftProbe: ReturnType<typeof edgeProbe>, roadLower: Float64Array, roadUpper: Float64Array) {
+  let iterations = 0;
+  for (let round = 0; round < 12; round++) {
+    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper)) break;
+    clampToBox(x, lower, upper);
+    iterations += solveBoxQp(qp);
+  }
+  return iterations;
+}
+
+function bendWeightsFor(profile: StationProfile | undefined, costs: LineCosts | undefined) {
+  return profile && costs ? bendWeights(profile, costs) : undefined;
+}
+
+function addLengthCostWhenRequested(hessian: Float64Array, linear: Float64Array, right: Point[], dx: Float64Array, dz: Float64Array, closed: boolean, profile: StationProfile | undefined, costs: LineCosts | undefined) {
+  if (!costs?.lengthWeight) return;
+  addLengthCost(hessian, linear, right, dx, dz, closed, costs.lengthWeight, costs.lengthWhereGripSpare ? profile?.gripUse : undefined);
+}
+
 function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, profile: StationProfile | undefined, costs: LineCosts | undefined, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean, penalty: StraightPenalty) {
   const n = left.length;
   const { dx, dz, lower, upper } = stationBounds(left, right, margin, closed);
-  const { hessian, linear } = normalEquations(right, dx, dz, profile && costs && bendWeights(profile, costs), closed);
+  const { hessian, linear } = normalEquations(right, dx, dz, bendWeightsFor(profile, costs), closed);
   const roadLower = lower.slice(), roadUpper = upper.slice();
   addStraightLateralPenalty(hessian, linear, left, right, dx, dz, warmStart, closed, penalty);
-  if (costs?.lengthWeight) addLengthCost(hessian, linear, right, dx, dz, closed, costs.lengthWeight, costs.lengthWhereGripSpare ? profile?.gripUse : undefined);
+  addLengthCostWhenRequested(hessian, linear, right, dx, dz, closed, profile, costs);
 
   let diagonalMean = 0;
   for (let i = 0; i < n; i++) diagonalMean += hessian[i * 5 + 2] / n;
@@ -497,17 +545,13 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   };
 
   const rawCount = rawLeft.length;
-  const wrap = (k: number) => (closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k)));
+  const wrap = (k: number) => rawStationIndex(k, rawCount, closed);
   const leftProbe = edgeProbe(rawLeft, left, wrap, rawCount, closed);
   const rightProbe = edgeProbe(rawRight, right, wrap, rawCount, closed);
   // The per-station slack assumes a straight edge; tighten any station whose true
   // distance to an edge polyline still falls short and re-solve from the last answer.
   let iterations = solveBoxQp(qp);
-  for (let round = 0; enforceClearance && round < 12; round++) {
-    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper)) break;
-    clampToBox(x, lower, upper);
-    iterations += solveBoxQp(qp);
-  }
+  if (enforceClearance) iterations += refineClearance(qp, x, lower, upper, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper);
   return { fractions: x, lower: roadLower, upper: roadUpper, iterations };
 }
 

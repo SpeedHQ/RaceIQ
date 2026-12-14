@@ -59,6 +59,7 @@
     "tracks:coverage": "bun packages/tooling-data/src/tracks/track-coverage.ts",
     "tracks:racing-line-bench": "bun packages/tooling-data/src/tracks/racing-line-bench.ts",
     "tracks:racing-line-compare": "bun packages/tooling-data/src/tracks/racing-line-game-compare.ts",
+    "tracks:racing-line-report": "bun apps/backend/scripts/data/racing-line-report.ts",
     "telemetry:sector-ordinal-map": "bun packages/telemetry-core/scripts/generate-sector-ordinal-map.ts",
     "telemetry:sector-ordinal-map:check": "bun packages/telemetry-core/scripts/generate-sector-ordinal-map.ts --check",
     "laps:export": "bun apps/backend/scripts/data/export-laps.ts",
