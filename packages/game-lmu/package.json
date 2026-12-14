@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./import-duckdb": "./src/import-duckdb.ts",
     "./normalizer": "./src/normalizer.ts",
     "./source": "./src/source.ts",
@@ -17,6 +18,7 @@
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {
+    "@raceiq/game-catalogs": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",

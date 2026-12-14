@@ -1,4 +1,3 @@
-import { flipPoints, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { useMeasuredWidth } from "./use-measured-width";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Settings2 } from "lucide-react";
@@ -120,16 +119,15 @@ export function TrackFocusView({
   const edges = useMemo(() => {
     const e = extractEdges(bounds);
     if (!e) return null;
-    const oriented = needsTrackFlip(gameId) ? { left: flipPoints(e.left), right: flipPoints(e.right) } : e;
-    if (gameId !== "lmu" || !focusTelemetry) return oriented;
+    if (gameId !== "lmu" || !focusTelemetry) return e;
     const firstPosition = focusTelemetry.find((sample) => sample.positionM)?.positionM;
-    const firstLeft = oriented.left[0];
-    const firstRight = oriented.right[0];
-    if (!firstPosition || !firstLeft || !firstRight) return oriented;
+    const firstLeft = e.left[0];
+    const firstRight = e.right[0];
+    if (!firstPosition || !firstLeft || !firstRight) return e;
     const dx = firstPosition.x - (firstLeft.x + firstRight.x) / 2;
     const dz = firstPosition.z - (firstLeft.z + firstRight.z) / 2;
     const translate = (points: Pt[]) => points.map((point) => ({ x: point.x + dx, z: point.z + dz }));
-    return { left: translate(oriented.left), right: translate(oriented.right) };
+    return { left: translate(e.left), right: translate(e.right) };
   }, [bounds, focusTelemetry, gameId]);
   const metaSectors = useMemo(() => {
     const s1End = sectorBoundaries?.s1End;

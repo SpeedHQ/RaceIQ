@@ -61,6 +61,7 @@ apps/backend/test/experiments/arms/stats-guardrails.test.ts
 apps/backend/test/experiments/arms/stream-degradation.test.ts
 apps/backend/test/experiments/arms/stream-equivalence.test.ts
 apps/backend/test/experiments/arms/stream-memory-budget.test.ts
+apps/backend/test/games/shared/decode-worker-adapters.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/games/shared/release-game-registration.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts
@@ -79,6 +80,7 @@ apps/backend/test/lap-analysis/lap-path.test.ts
 apps/backend/test/lap-analysis/lap-target.test.ts
 apps/backend/test/lap-analysis/persist-lap-metrics.test.ts
 apps/backend/test/lap-analysis/racing-line-overshoot.test.ts
+apps/backend/test/racing-line/racing-line-solve.test.ts
 apps/backend/test/lap-analysis/rapid-pressure-loss.test.ts
 apps/backend/test/lap-analysis/recap/consistency-personal-best.test.ts
 apps/backend/test/lap-analysis/recap/core-pace.test.ts
@@ -89,9 +91,11 @@ apps/backend/test/lap-analysis/segments/segment-alignment.test.ts
 apps/backend/test/lap-analysis/segments/segment-label.test.ts
 apps/backend/test/lap-analysis/tire-temperature-insights.test.ts
 apps/backend/test/laps/archive-detection.test.ts
+apps/backend/test/live-strategy/input-markers.test.ts
 apps/backend/test/live-strategy/sector-tracker.test.ts
 apps/backend/test/motec/import-staging.test.ts
 apps/backend/test/motec/motec-viz.test.ts
+apps/backend/test/overlays/host-channel.test.ts
 apps/backend/test/race-results/race-results-authority.test.ts
 apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts

@@ -108,8 +108,6 @@ export interface GameAdapter {
   /** Coordinate system used for track maps */
   coordSystem: string;
 
-  /** World X runs opposite the replay scene / overview X, so scenes mirror X for this game. */
-  sceneFlipX: boolean;
 
   /** Lap sectors are the telemetry-supplied layout (getNativeSectorLayout) rather than RaceIQ geometry. */
   nativeSectors: boolean;

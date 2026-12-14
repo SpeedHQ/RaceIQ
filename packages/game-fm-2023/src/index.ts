@@ -1,4 +1,5 @@
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { forzaTrackGeometry } from "./track-geometry";
 import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
 import { fmCarCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
@@ -35,6 +36,8 @@ RULES:
 export const forzaServerAdapter: ServerGameAdapter = {
 	parserStateIsFrameLocal: true,
 	...forzaAdapter,
+
+	trackGeometry: forzaTrackGeometry,
 
 	runtime: {
 		pit: {

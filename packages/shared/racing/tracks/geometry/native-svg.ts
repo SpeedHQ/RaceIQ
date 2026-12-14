@@ -5,14 +5,12 @@ import type { Point, TrackBoundary } from "./types";
 
 export type SvgPoint = { x: number; y: number };
 
-function findPathData(svg: string, className: string): string | undefined {
+function findPathData(svg: string, className: string, routeId: string | null = null): string | undefined {
   const paths = [...svg.matchAll(/<path\b([^>]*?)\bd="([^"]*)"([^>]*)>/gs)];
-  return paths.find(([_, before, , after]) =>
-    `${before} ${after}`
-      .match(/\bclass="([^"]*)"/)?.[1]
-      .split(/\s+/)
-      .includes(className),
-  )?.[2];
+  return paths.find(([_, before, , after]) => {
+    const attributes = `${before} ${after}`;
+    return attributes.match(/\bclass="([^"]*)"/)?.[1].split(/\s+/).includes(className) && (routeId === null || attributes.match(/\bdata-route="([^"]*)"/)?.[1] === routeId);
+  })?.[2];
 }
 
 function sampleCubic(p0: SvgPoint, p1: SvgPoint, p2: SvgPoint, p3: SvgPoint): SvgPoint[] {
@@ -59,8 +57,8 @@ function applyPathCommand(state: PathState, readPoint: () => SvgPoint): boolean 
   return false;
 }
 
-export function parseSvgPath(svg: string, className: string): SvgPoint[] | null {
-  const tokens = findPathData(svg, className)?.match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g);
+export function parseSvgPath(svg: string, className: string, routeId: string | null = null): SvgPoint[] | null {
+  const tokens = findPathData(svg, className, routeId)?.match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g);
   if (!tokens) return null;
   const state: PathState = { points: [], current: { x: 0, y: 0 }, start: null, command: "" };
   let i = 0;
@@ -195,4 +193,18 @@ export function loadNativeSvgAltitude(gameId: string, slug: string): number[] | 
 /** Optional `racing-line` path from the native SVG; null when the asset carries none. */
 export function loadNativeSvgRaceLine(gameId: string, slug: string): Point[] | null {
   return loadNativeSvgTrack(gameId, slug)?.raceLine ?? null;
+}
+
+const generatedLineCache = new Map<string, Point[] | null>();
+
+/** Optional `raceiq-racing-line` path in any track or free-roam map SVG; `routeId` selects a path by `data-route`. */
+export function loadGeneratedRaceLine(file: string, routeId: string | null = null): Point[] | null {
+  const key = `${file}#${routeId ?? ""}`;
+  const cached = generatedLineCache.get(key);
+  if (cached !== undefined) return cached;
+  const svg = readDataFile(file);
+  const path = svg ? parseSvgPath(svg, "raceiq-racing-line", routeId) : null;
+  const line = path ? toPoints(path) : null;
+  generatedLineCache.set(key, line);
+  return line;
 }

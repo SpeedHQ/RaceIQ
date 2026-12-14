@@ -70,6 +70,10 @@ export interface KunosExtendedData {
   // Race state
   /** ACC session mode; absent for imports without game-reported session context. */
   sessionType?: string;
+  /** ACC Graphics.sessionTimeLeft native f32 milliseconds; null when negative or non-finite. */
+  sessionTimeLeftMs?: number | null;
+  /** ACC Graphics.numberOfLaps native session lap count; null when not positive. */
+  totalLaps?: number | null;
   /** ACC native penalty enum code; absent for sources without this field. */
   penalty?: number;
   /** Stable kebab-case ACC penalty label, or "unknown" for unmapped codes. */
@@ -119,6 +123,8 @@ export interface AcEvoExtendedData {
   physicsPacketId: number;
   graphicsPacketId: number;
   acEvoVersion: string;
+  /** Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line. */
+  normalizedCarPosition: number;
 
   // Session context (STATIC_EVO)
   sessionType: string;          // "time_attack" | "race" | "hot_stint" | "cruise" | "unknown"

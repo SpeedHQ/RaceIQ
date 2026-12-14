@@ -6,16 +6,10 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
  */
 export function normalizeTelemetryPacket(
   packet: TelemetryPacket,
-  standardXyz: boolean,
   suspensionRange?: SuspensionTravelRangeMm,
 ): void {
   // Native ACC X/Z matches its track geometry; physics heading turns toward negative X.
   if (packet.gameId === "acc") packet.Yaw = -packet.Yaw;
-  if (standardXyz) {
-    packet.PositionX = -packet.PositionX;
-    packet.VelocityX = -packet.VelocityX;
-    packet.AccelerationX = -packet.AccelerationX;
-  }
   fillNormSuspension(packet, suspensionRange);
 }
 

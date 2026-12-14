@@ -7,11 +7,38 @@ import { liveSemanticIds } from "./live/semantics";
 import type { LiveRunRoute, LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
 import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
-export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
+export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; }
+type StateMap = Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error">;
+type FreshnessMap = Record<number, "stale" | "unknown">;
+
+function observedMilliseconds(gameId: GameId, input: LiveProjectionInput): number {
+  const nativeTimestamp = gameId === "lmu" ? lmuTelemetryTimestamp(input.packet) : undefined;
+  if (nativeTimestamp?.domain === "session") return nativeTimestamp.milliseconds;
+  const lmuFrameTime = gameId === "lmu" ? input.packet.lmuContext?.key.frameTime : undefined;
+  if (lmuFrameTime?.domain === "session") return lmuFrameTime.milliseconds;
+  return Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+}
+
+function collectStatesAndFreshness(resolved: readonly ResolvedValue<unknown>[]): { states: StateMap; freshness: FreshnessMap } {
+  const states: StateMap = {};
+  const freshness: FreshnessMap = {};
+  resolved.forEach((value, index) => {
+    if (value.state !== "ok") states[index] = value.state;
+    if (value.freshness !== "fresh") freshness[index] = value.freshness;
+  });
+  return { states, freshness };
+}
+
+function limitationList(limitations: unknown): string[] {
+  if (Array.isArray(limitations)) return limitations.filter((limitation): limitation is string => typeof limitation === "string");
+  return typeof limitations === "string" ? [limitations] : [];
+}
+
 const hash = (parts: readonly string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 const f1SessionSourceTimestamp: SourceTimestampReader<TelemetryPacket> = (packet, sourceChannel) => {
   if (sourceChannel !== "f1.trackLength") return undefined;
@@ -25,17 +52,6 @@ const f1SessionSourceTimestamp: SourceTimestampReader<TelemetryPacket> = (packet
 function sourceTimestampReader(gameId: GameId): SourceTimestampReader<TelemetryPacket> | undefined {
   if (gameId === "lmu") return lmuSourceTimestamp;
   return gameId === "f1-2025" ? f1SessionSourceTimestamp : undefined;
-}
-
-/** Prefers LMU's native session clock, then the packet timestamp, then receipt time. */
-function observedMilliseconds(gameId: GameId, input: LiveProjectionInput): number {
-  if (gameId === "lmu") {
-    const nativeTimestamp = lmuTelemetryTimestamp(input.packet);
-    if (nativeTimestamp?.domain === "session") return nativeTimestamp.milliseconds;
-    const frameTime = input.packet.lmuContext?.key.frameTime;
-    if (frameTime?.domain === "session") return frameTime.milliseconds;
-  }
-  return Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
 }
 
 export class LiveTelemetryProjector {
@@ -58,18 +74,13 @@ export class LiveTelemetryProjector {
     const native = input.nativeValues ? ({ packet: input.packet, nativeValues: input.nativeValues } as unknown as TelemetryPacket) : input.packet;
     this.view = resolver.createFrameView(native, observation, this.view, sourceTimestampReader(gameId));
     const resolved = this.view.resolveMany(liveSemanticIds(gameId).map((id) => resolver.slot(id))) as readonly ResolvedValue<unknown>[];
-    const states: Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error"> = {};
-    const freshness: Record<number, "stale" | "unknown"> = {};
-    resolved.forEach((value, index) => {
-      if (value.state !== "ok") states[index] = value.state;
-      if (value.freshness !== "fresh") freshness[index] = value.freshness;
-    });
+    const { states, freshness } = collectStatesAndFreshness(resolved);
     if (this.sequence < 0) {
       const ids = liveSemanticIds(gameId);
       const { definitions: _oldDefinitions, ...schemaMeta } = this.schema!;
-      this.schema = encodeLiveSchema(resolved.map((value, index) => ({ semanticId: ids[index], unit: value.unit, mappingStatus: value.mappingStatus, schemaVersion: value.schemaVersion, limitations: Array.isArray(value.limitations) ? value.limitations.filter((limitation): limitation is string => typeof limitation === "string") : typeof value.limitations === "string" ? [value.limitations] : [] })), schemaMeta);
+      this.schema = encodeLiveSchema(resolved.map((value, index) => ({ semanticId: ids[index], unit: value.unit, mappingStatus: value.mappingStatus, schemaVersion: value.schemaVersion, limitations: limitationList(value.limitations) })), schemaMeta);
     }
-    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence: this.sequence + 1, observedAt: { domain: timestampDomain, milliseconds: observedMs }, receivedAtMs: input.receivedAtMs, values: resolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
+    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence: this.sequence + 1, observedAt: { domain: timestampDomain, milliseconds: observedMs }, receivedAtMs: input.receivedAtMs, values: resolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
     this.sequence += 1;
     return this.sequence === 0 ? { schema: this.schema, frame } : { frame };
   }

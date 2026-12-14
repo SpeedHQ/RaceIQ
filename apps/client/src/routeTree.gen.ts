@@ -47,9 +47,12 @@ import { Route as IracingLiveRouteImport } from './routes/iracing/live'
 import { Route as LiveIndexRouteImport } from './routes/live.index'
 import { Route as LivePitRouteImport } from './routes/live.pit'
 import { Route as LmuIndexRouteImport } from './routes/lmu/index'
-import { Route as PortableIndexRouteImport } from './routes/portable.index'
-import { Route as PortableCombo1RouteImport } from './routes/portable.combo-1'
-import { Route as PortableCombo2RouteImport } from './routes/portable.combo-2'
+import { Route as OverlaysIndexRouteImport } from './routes/overlays.index'
+import { Route as OverlaysCombo1RouteImport } from './routes/overlays.combo-1'
+import { Route as OverlaysCombo2RouteImport } from './routes/overlays.combo-2'
+import { Route as OverlaysDashboardsRouteImport } from './routes/overlays.dashboards'
+import { Route as OverlaysGameRouteImport } from './routes/overlays.game'
+import { Route as OverlaysStreamingRouteImport } from './routes/overlays.streaming'
 import { Route as GameidExperimentsIndexRouteImport } from './routes/$gameid/experiments.index'
 import { Route as GameidExperimentsExperimentIdRouteImport } from './routes/$gameid/experiments.$experimentId'
 import { Route as GameidSessionsIndexRouteImport } from './routes/$gameid/sessions.index'
@@ -272,19 +275,34 @@ const LmuIndexRoute = LmuIndexRouteImport.update({
   path: '/',
   getParentRoute: () => LmuRoute,
 } as any)
-const PortableIndexRoute = PortableIndexRouteImport.update({
-  id: '/portable/',
-  path: '/portable/',
+const OverlaysIndexRoute = OverlaysIndexRouteImport.update({
+  id: '/overlays/',
+  path: '/overlays/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PortableCombo1Route = PortableCombo1RouteImport.update({
-  id: '/portable/combo-1',
-  path: '/portable/combo-1',
+const OverlaysCombo1Route = OverlaysCombo1RouteImport.update({
+  id: '/overlays/combo-1',
+  path: '/overlays/combo-1',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PortableCombo2Route = PortableCombo2RouteImport.update({
-  id: '/portable/combo-2',
-  path: '/portable/combo-2',
+const OverlaysCombo2Route = OverlaysCombo2RouteImport.update({
+  id: '/overlays/combo-2',
+  path: '/overlays/combo-2',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverlaysDashboardsRoute = OverlaysDashboardsRouteImport.update({
+  id: '/overlays/dashboards',
+  path: '/overlays/dashboards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverlaysGameRoute = OverlaysGameRouteImport.update({
+  id: '/overlays/game',
+  path: '/overlays/game',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OverlaysStreamingRoute = OverlaysStreamingRouteImport.update({
+  id: '/overlays/streaming',
+  path: '/overlays/streaming',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GameidExperimentsIndexRoute = GameidExperimentsIndexRouteImport.update({
@@ -483,8 +501,11 @@ export interface FileRoutesByFullPath {
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
-  '/portable/combo-1': typeof PortableCombo1Route
-  '/portable/combo-2': typeof PortableCombo2Route
+  '/overlays/combo-1': typeof OverlaysCombo1Route
+  '/overlays/combo-2': typeof OverlaysCombo2Route
+  '/overlays/dashboards': typeof OverlaysDashboardsRoute
+  '/overlays/game': typeof OverlaysGameRoute
+  '/overlays/streaming': typeof OverlaysStreamingRoute
   '/ac-evo/': typeof AcEvoIndexRoute
   '/acc/': typeof AccIndexRoute
   '/ams2/': typeof Ams2IndexRoute
@@ -493,7 +514,7 @@ export interface FileRoutesByFullPath {
   '/iracing/': typeof IracingIndexRoute
   '/live/': typeof LiveIndexRoute
   '/lmu/': typeof LmuIndexRoute
-  '/portable/': typeof PortableIndexRoute
+  '/overlays/': typeof OverlaysIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/ac-evo/setups/import': typeof AcEvoSetupsImportRoute
@@ -541,8 +562,11 @@ export interface FileRoutesByTo {
   '/$gameid/tracks': typeof GameidTracksListIndexRoute
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
-  '/portable/combo-1': typeof PortableCombo1Route
-  '/portable/combo-2': typeof PortableCombo2Route
+  '/overlays/combo-1': typeof OverlaysCombo1Route
+  '/overlays/combo-2': typeof OverlaysCombo2Route
+  '/overlays/dashboards': typeof OverlaysDashboardsRoute
+  '/overlays/game': typeof OverlaysGameRoute
+  '/overlays/streaming': typeof OverlaysStreamingRoute
   '/ac-evo': typeof AcEvoIndexRoute
   '/acc': typeof AccIndexRoute
   '/ams2': typeof Ams2IndexRoute
@@ -551,7 +575,7 @@ export interface FileRoutesByTo {
   '/iracing': typeof IracingIndexRoute
   '/live': typeof LiveIndexRoute
   '/lmu': typeof LmuIndexRoute
-  '/portable': typeof PortableIndexRoute
+  '/overlays': typeof OverlaysIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/ac-evo/setups/import': typeof AcEvoSetupsImportRoute
@@ -614,8 +638,11 @@ export interface FileRoutesById {
   '/fm23/setups': typeof Fm23SetupsRouteWithChildren
   '/iracing/live': typeof IracingLiveRoute
   '/live/pit': typeof LivePitRoute
-  '/portable/combo-1': typeof PortableCombo1Route
-  '/portable/combo-2': typeof PortableCombo2Route
+  '/overlays/combo-1': typeof OverlaysCombo1Route
+  '/overlays/combo-2': typeof OverlaysCombo2Route
+  '/overlays/dashboards': typeof OverlaysDashboardsRoute
+  '/overlays/game': typeof OverlaysGameRoute
+  '/overlays/streaming': typeof OverlaysStreamingRoute
   '/ac-evo/': typeof AcEvoIndexRoute
   '/acc/': typeof AccIndexRoute
   '/ams2/': typeof Ams2IndexRoute
@@ -624,7 +651,7 @@ export interface FileRoutesById {
   '/iracing/': typeof IracingIndexRoute
   '/live/': typeof LiveIndexRoute
   '/lmu/': typeof LmuIndexRoute
-  '/portable/': typeof PortableIndexRoute
+  '/overlays/': typeof OverlaysIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/$gameid/tracks/_list': typeof GameidTracksListRouteWithChildren
@@ -690,8 +717,11 @@ export interface FileRouteTypes {
     | '/fm23/setups'
     | '/iracing/live'
     | '/live/pit'
-    | '/portable/combo-1'
-    | '/portable/combo-2'
+    | '/overlays/combo-1'
+    | '/overlays/combo-2'
+    | '/overlays/dashboards'
+    | '/overlays/game'
+    | '/overlays/streaming'
     | '/ac-evo/'
     | '/acc/'
     | '/ams2/'
@@ -700,7 +730,7 @@ export interface FileRouteTypes {
     | '/iracing/'
     | '/live/'
     | '/lmu/'
-    | '/portable/'
+    | '/overlays/'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/ac-evo/setups/import'
@@ -748,8 +778,11 @@ export interface FileRouteTypes {
     | '/$gameid/tracks'
     | '/iracing/live'
     | '/live/pit'
-    | '/portable/combo-1'
-    | '/portable/combo-2'
+    | '/overlays/combo-1'
+    | '/overlays/combo-2'
+    | '/overlays/dashboards'
+    | '/overlays/game'
+    | '/overlays/streaming'
     | '/ac-evo'
     | '/acc'
     | '/ams2'
@@ -758,7 +791,7 @@ export interface FileRouteTypes {
     | '/iracing'
     | '/live'
     | '/lmu'
-    | '/portable'
+    | '/overlays'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/ac-evo/setups/import'
@@ -820,8 +853,11 @@ export interface FileRouteTypes {
     | '/fm23/setups'
     | '/iracing/live'
     | '/live/pit'
-    | '/portable/combo-1'
-    | '/portable/combo-2'
+    | '/overlays/combo-1'
+    | '/overlays/combo-2'
+    | '/overlays/dashboards'
+    | '/overlays/game'
+    | '/overlays/streaming'
     | '/ac-evo/'
     | '/acc/'
     | '/ams2/'
@@ -830,7 +866,7 @@ export interface FileRouteTypes {
     | '/iracing/'
     | '/live/'
     | '/lmu/'
-    | '/portable/'
+    | '/overlays/'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/$gameid/tracks/_list'
@@ -879,9 +915,12 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OverlayRoute: typeof OverlayRoute
-  PortableCombo1Route: typeof PortableCombo1Route
-  PortableCombo2Route: typeof PortableCombo2Route
-  PortableIndexRoute: typeof PortableIndexRoute
+  OverlaysCombo1Route: typeof OverlaysCombo1Route
+  OverlaysCombo2Route: typeof OverlaysCombo2Route
+  OverlaysDashboardsRoute: typeof OverlaysDashboardsRoute
+  OverlaysGameRoute: typeof OverlaysGameRoute
+  OverlaysStreamingRoute: typeof OverlaysStreamingRoute
+  OverlaysIndexRoute: typeof OverlaysIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1152,25 +1191,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LmuIndexRouteImport
       parentRoute: typeof LmuRoute
     }
-    '/portable/': {
-      id: '/portable/'
-      path: '/portable'
-      fullPath: '/portable/'
-      preLoaderRoute: typeof PortableIndexRouteImport
+    '/overlays/': {
+      id: '/overlays/'
+      path: '/overlays'
+      fullPath: '/overlays/'
+      preLoaderRoute: typeof OverlaysIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/portable/combo-1': {
-      id: '/portable/combo-1'
-      path: '/portable/combo-1'
-      fullPath: '/portable/combo-1'
-      preLoaderRoute: typeof PortableCombo1RouteImport
+    '/overlays/combo-1': {
+      id: '/overlays/combo-1'
+      path: '/overlays/combo-1'
+      fullPath: '/overlays/combo-1'
+      preLoaderRoute: typeof OverlaysCombo1RouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/portable/combo-2': {
-      id: '/portable/combo-2'
-      path: '/portable/combo-2'
-      fullPath: '/portable/combo-2'
-      preLoaderRoute: typeof PortableCombo2RouteImport
+    '/overlays/combo-2': {
+      id: '/overlays/combo-2'
+      path: '/overlays/combo-2'
+      fullPath: '/overlays/combo-2'
+      preLoaderRoute: typeof OverlaysCombo2RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/overlays/dashboards': {
+      id: '/overlays/dashboards'
+      path: '/overlays/dashboards'
+      fullPath: '/overlays/dashboards'
+      preLoaderRoute: typeof OverlaysDashboardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/overlays/game': {
+      id: '/overlays/game'
+      path: '/overlays/game'
+      fullPath: '/overlays/game'
+      preLoaderRoute: typeof OverlaysGameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/overlays/streaming': {
+      id: '/overlays/streaming'
+      path: '/overlays/streaming'
+      fullPath: '/overlays/streaming'
+      preLoaderRoute: typeof OverlaysStreamingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$gameid/experiments/': {
@@ -1685,9 +1745,12 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OverlayRoute: OverlayRoute,
-  PortableCombo1Route: PortableCombo1Route,
-  PortableCombo2Route: PortableCombo2Route,
-  PortableIndexRoute: PortableIndexRoute,
+  OverlaysCombo1Route: OverlaysCombo1Route,
+  OverlaysCombo2Route: OverlaysCombo2Route,
+  OverlaysDashboardsRoute: OverlaysDashboardsRoute,
+  OverlaysGameRoute: OverlaysGameRoute,
+  OverlaysStreamingRoute: OverlaysStreamingRoute,
+  OverlaysIndexRoute: OverlaysIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

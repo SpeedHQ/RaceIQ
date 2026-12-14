@@ -279,8 +279,8 @@ export function startUpdateCheckSchedule(): void {
 }
 
 /** Listens for update messages from the native desktop host on stdin; `onHostClosed` fires when the host closes stdin. */
-export function startDesktopUpdateChannel(onHostClosed: () => void): void {
-  desktopChannel?.listen(process.stdin, applyDesktopStatus, onHostClosed);
+export function startDesktopUpdateChannel(onHostClosed: () => void, onHostMessage?: (message: unknown) => void): void {
+  desktopChannel?.listen(process.stdin, applyDesktopStatus, onHostClosed, onHostMessage);
 }
 
 /** Downloads the Inno Setup installer and runs it silently. Inno handles process kill, file swap, registry update, and relaunch. */

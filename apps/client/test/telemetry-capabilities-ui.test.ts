@@ -31,6 +31,7 @@ import { SurfaceConditions } from "../src/components/telemetry/SurfaceConditions
 import { TelemetryCharts } from "../src/components/telemetry/TelemetryCharts";
 import { TireDiagram } from "../src/components/telemetry/TireDiagram";
 import { LiveTrackConditions } from "@raceiq/setups/ui";
+import { SetupsHostProvider } from "../src/features/setups-host";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -697,7 +698,7 @@ describe("telemetry capability UI", () => {
     const chartsMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TelemetryCharts, { view: iracingView })));
     const pitMarkup = renderToStaticMarkup(createElement(PitEstimate, { view: iracingView, pit }));
     const tireMarkup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(TireDiagram, { view: iracingView })));
-    const weatherMarkup = renderToStaticMarkup(createElement(LiveTrackConditions, { view: null }));
+    const weatherMarkup = renderToStaticMarkup(createElement(SetupsHostProvider, null, createElement(LiveTrackConditions, { view: null })));
 
     expect(renderToStaticMarkup(createElement(PowerTorque, { view: iracingView }))).toContain("flex justify-center gap-2");
     expect(weatherMarkup).toBe("");

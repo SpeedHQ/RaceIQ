@@ -58,6 +58,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     needs: compute-version
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
 
@@ -134,6 +136,41 @@ jobs:
         env:
           SKIP_TESTS: ${{ inputs.skip_tests }}
         run: bun packages/tooling/ci/workflow-ops.ts release-summary
+
+      # RaceIQ Desktop is a separate Windows release. It wraps the same server build, so it runs
+      # after the standalone artifacts above are uploaded (its build regenerates dist/).
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Windows desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+
+      - name: Stage desktop installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p desktop-release
+          installers=(apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ] || [ ! -f "${installers[0]}" ]; then
+            echo "Expected exactly one NSIS installer, found: ${installers[*]}" >&2
+            exit 1
+          fi
+          if [ ! -f "${installers[0]}.sig" ]; then
+            echo "Missing updater signature ${installers[0]}.sig; set TAURI_SIGNING_PRIVATE_KEY" >&2
+            exit 1
+          fi
+          cp "${installers[0]}" desktop-release/raceiq-desktop-windows-x64-setup.exe
+          cp "${installers[0]}.sig" desktop-release/raceiq-desktop-windows-x64-setup.exe.sig
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup
+          path: |
+            desktop-release/raceiq-desktop-windows-x64-setup.exe
+            desktop-release/raceiq-desktop-windows-x64-setup.exe.sig
+          if-no-files-found: error
 
   build-linux:
     if: github.event_name == 'workflow_dispatch'
@@ -325,6 +362,7 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-setup/RaceIQ-Setup-v${{ needs.compute-version.outputs.version }}.exe
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup/raceiq-desktop-windows-x64-setup.exe
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
             artifacts/latest.json

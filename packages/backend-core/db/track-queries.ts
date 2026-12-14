@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { laps, sessions, trackCorners, trackOutlines } from "@raceiq/db/schema";
+import { laps, sessions, trackCorners } from "@raceiq/db/schema";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { Corner } from "../lap-analysis/corners"
 
@@ -75,24 +75,3 @@ export async function saveCorners(
       .run());
   }
 }
-
-/**
- * Find the first lap for a given track (to use for auto-detection).
- * Returns the lap ID or null if no laps exist for this track.
- */
-
-export async function getTrackOutline(
-  trackId: string,
-  gameId: GameId
-): Promise<{ x: number; z: number; speed: number }[] | null> {
-  const row = await readDb.select({ outline: trackOutlines.outline })
-    .from(trackOutlines)
-    .where(and(eq(trackOutlines.trackId, trackId), eq(trackOutlines.gameId, gameId)))
-    .get();
-
-  if (!row) return null;
-  const outlineBuf = row.outline as Buffer;
-  const decompressed = Bun.gunzipSync(outlineBuf.buffer.slice(outlineBuf.byteOffset, outlineBuf.byteOffset + outlineBuf.byteLength) as ArrayBuffer);
-  return JSON.parse(new TextDecoder().decode(decompressed));
-}
-

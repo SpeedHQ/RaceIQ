@@ -11,6 +11,7 @@
     "./motec": "./src/motec.ts",
     "./parser": "./src/parser.ts",
     "./game-parser": "./src/game-parser.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./shared-memory": "./src/shared-memory.ts",
     "./utils": "./src/utils.ts",
     "./test-support/recordings": "./test/support/recordings.ts"

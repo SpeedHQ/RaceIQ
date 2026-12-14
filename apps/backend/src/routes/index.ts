@@ -34,6 +34,9 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
+import { overlaysLayoutRoutes } from "./overlays-layout-routes";
+import { overlaysPresetsRoutes } from "./overlays-presets-routes";
+import { overlaysHostRoutes } from "./overlays-host-routes";
 
 import { racePlanRoutes } from "@raceiq/race-strategy/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
@@ -63,6 +66,9 @@ const app = new Hono()
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
   .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }))
+  .route("/", overlaysLayoutRoutes)
+  .route("/", overlaysPresetsRoutes)
+  .route("/", overlaysHostRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)
   .route("/", chatsRoutes)

@@ -46,8 +46,11 @@ export function createDesktopUpdateChannel(output: Writable, broadcast: (progres
       return install.promise;
     },
 
-    /** `onStatus` applies each host check result before waiting `requestCheck` callers resolve. */
-    listen(input: Readable, onStatus: (status: DesktopUpdateStatus) => void, onClose?: () => void) {
+    /**
+     * `onStatus` applies each host check result before waiting `requestCheck` callers resolve.
+     * `onMessage` receives every other JSON object the host writes, such as overlay messages.
+     */
+    listen(input: Readable, onStatus: (status: DesktopUpdateStatus) => void, onClose?: () => void, onMessage?: (message: unknown) => void) {
       const lines = createInterface({ input });
       lines.on("close", () => onClose?.());
       lines.on("line", (line) => {
@@ -72,6 +75,8 @@ export function createDesktopUpdateChannel(output: Writable, broadcast: (progres
           } else {
             broadcast({ type: "update-progress", stage: "downloading", percent: message.percent ?? 0 });
           }
+        } else {
+          onMessage?.(message);
         }
       });
     },

@@ -38,10 +38,12 @@ describe("HTTP listener access controls", () => {
     try {
       const base = `http://127.0.0.1:${server.port}`;
       expect(server.hostname).toBe("0.0.0.0");
-      for (const path of ["/", "/api/settings", "/studio-api", "/ws"]) {
+      for (const path of ["/", "/api/settings", "/studio-api"]) {
         expect((await fetch(`${base}${path}`)).status).toBe(401);
         expect((await fetch(`${base}${path}`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       }
+      // `/ws` is a public overlay read; origin checks still apply.
+      expect((await fetch(`${base}/ws`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       expect(calls).toBe(0);
       const headers = { authorization: `Basic ${Buffer.from(`raceiq:${password}`).toString("base64")}` };
       expect((await fetch(`${base}/api/status`, { headers })).status).toBe(200);

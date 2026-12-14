@@ -1,4 +1,5 @@
 import { slipBalanceDeg } from "../../analysis/laps/physics/vehicle";
+import { lapClockSeconds } from "../lap-clock";
 import { clamp } from "@raceiq/shared/core/numbers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapTrace, TireAverages, TireTraces } from "./types";
@@ -67,13 +68,14 @@ export function downsampleLap(lapId: number, lapNumber: number, isValid: boolean
   // TimestampMS with wall-clock Date.now() at parse time, which collapses to
   // near-zero spans for imported/replayed sessions. Fall back to unwrapping
   // TimestampMS (u32, wrap-corrected) when CurrentLap is unreliable.
-  const lapProgression = telemetry[telemetry.length - 1].CurrentLap - telemetry[0].CurrentLap;
+  const lapClock = lapClockSeconds(telemetry);
+  const lapProgression = lapClock[lapClock.length - 1]! - lapClock[0]!;
   const useCurrentLap = lapProgression >= 1;
   const tsMs: number[] = new Array(telemetry.length);
   tsMs[0] = 0;
   if (useCurrentLap) {
-    const t0 = telemetry[0].CurrentLap;
-    for (let i = 1; i < telemetry.length; i++) tsMs[i] = (telemetry[i].CurrentLap - t0) * 1000;
+    const t0 = lapClock[0]!;
+    for (let i = 1; i < telemetry.length; i++) tsMs[i] = (lapClock[i]! - t0) * 1000;
   } else {
     let prevRaw = telemetry[0].TimestampMS;
     for (let i = 1; i < telemetry.length; i++) {

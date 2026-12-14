@@ -6,7 +6,6 @@ import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/ty
 type TrackDebugCanvasProps = {
   outline: Point[] | null;
   boundaries: TrackBoundaries | null;
-  flipX: boolean;
   displaySectors?: TrackSectors | null;
   sectorBounds?: { s1End: number; s2End: number } | null;
   editingSegments?: boolean;
@@ -20,7 +19,6 @@ type TrackDebugCanvasProps = {
 export function TrackDebugCanvas({
   outline,
   boundaries,
-  flipX,
   displaySectors,
   sectorBounds,
   editingSegments,
@@ -128,7 +126,7 @@ export function TrackDebugCanvas({
     const offsetZ = (h - rangeZ * scale) / 2 + pan.z;
 
     function toCanvas(x: number, z: number): [number, number] {
-      return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+      return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
     }
 
     // Draw boundary fill (hidden when editing segments/sectors)
@@ -350,7 +348,7 @@ export function TrackDebugCanvas({
       ctx.fillRect(340, legendY - 5, 14, 2);
       ctx.fillText(m.trackdebugpanel_pit_lane(), 358, legendY);
     }
-  }, [outline, boundaries, zoom, pan, flipX, displaySectors, sectorBounds, overlayMode, editingSegments, editingSectors]);
+  }, [outline, boundaries, zoom, pan, displaySectors, sectorBounds, overlayMode, editingSegments, editingSectors]);
 
   return (
     <div className="bg-app-bg rounded-lg border border-app-border relative h-[320px] min-h-0 @5xl/workspace:h-auto">

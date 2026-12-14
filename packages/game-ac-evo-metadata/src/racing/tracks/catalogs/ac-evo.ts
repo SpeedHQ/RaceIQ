@@ -43,7 +43,7 @@ function getTracks(): Map<number, KunosTrack> {
   return tracks;
 }
 
-/** Legacy ordinal-keyed catalog rows, used to migrate pre-native recorded outline filenames. */
+/** Legacy ordinal-keyed catalog rows. */
 export function getAcEvoLegacyOrdinalTracks(): Map<number, KunosTrack> {
   return getTracks();
 }

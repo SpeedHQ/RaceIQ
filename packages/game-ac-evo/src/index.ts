@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { acEvoTrackGeometry } from "./track-geometry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
@@ -48,6 +49,7 @@ AC EVO-SPECIFIC RULES:
 
 export const acEvoServerAdapter: ServerGameAdapter = {
   ...acEvoAdapter,
+  trackGeometry: acEvoTrackGeometry,
   runtime: {
     pit: {
       seedFuelFromHistory: true,

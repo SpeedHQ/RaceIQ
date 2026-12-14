@@ -230,10 +230,10 @@ describe("saved race plan persistence", () => {
       await migrationClient.execute("CREATE TABLE active_race_plan (id INTEGER PRIMARY KEY CHECK(id=1), plan_id TEXT REFERENCES race_plans(id) ON DELETE SET NULL)");
       await migrationClient.execute("INSERT INTO race_plans VALUES ('legacy-plan','fm-2023','old-car','old-track',NULL,'x','x','{}')");
       await migrationClient.execute("INSERT INTO active_race_plan VALUES (1,'legacy-plan')");
-      await migrationClient.execute({ sql: "INSERT INTO schema_migrations(version,name) VALUES(88,?)", args: ["persist saved race plans"] });
-      const version88 = migrations.find(({ version }) => version === 88)!;
-      const version90 = migrations.find(({ version }) => version === 90)!;
-      expect(await runMigrations(migrationClient, 90, [version88, version90])).toBe(1);
+      await migrationClient.execute({ sql: "INSERT INTO schema_migrations(version,name) VALUES(92,?)", args: ["persist saved race plans"] });
+      const version92 = migrations.find(({ version }) => version === 92)!;
+      const version94 = migrations.find(({ version }) => version === 94)!;
+      expect(await runMigrations(migrationClient, 94, [version92, version94])).toBe(1);
       expect(await migrationClient.execute("SELECT game_id,car_id,track_id,plan_id FROM active_race_plans")).toMatchObject({
         rows: [{ game_id: "fm-2023", car_id: "old-car", track_id: "old-track", plan_id: "legacy-plan" }],
       });

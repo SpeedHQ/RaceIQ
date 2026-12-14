@@ -276,7 +276,7 @@ describe("affected verification selector", () => {
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
         "apps/e2e/tests/tunes/fm23.spec.ts",
-        "apps/e2e/tests/responsive/mobile-screenshots.spec.ts",
+        "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/client/.storybook/main.ts",
@@ -351,6 +351,24 @@ describe("affected verification selector", () => {
       const browserWork = ({ browserMatrix, responsive, storybook, build }: Record<string, unknown>) => ({ browserMatrix, responsive, storybook, build });
       expect(browserWork(withLockfile)).toEqual(browserWork(manifestOnly));
       expect(withLockfile.desktop).toBe(true);
+    });
+
+    scenario("test and typecheck script edits do not select desktop verification", () => {
+      const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
+      const original = readFileSync(manifestPath, "utf8");
+      const cases: [Record<string, string>, boolean][] = [
+        [{ test: "bun test", "test:unit": "bun test", typecheck: "tsc" }, false],
+        [{ build: "bun build" }, true],
+      ];
+      for (const [scripts, desktop] of cases) {
+        const manifest = JSON.parse(original);
+        manifest.scripts = { ...manifest.scripts, ...scripts };
+        const selected = selectChanges(
+          () => writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)),
+          () => writeFileSync(manifestPath, original),
+        );
+        expect(selected.desktop).toBe(desktop);
+      }
     });
 
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {

@@ -1,4 +1,5 @@
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { f1TrackGeometry } from "./track-geometry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
@@ -58,6 +59,8 @@ DRS:
 
 export const f1ServerAdapter = {
   ...f1Adapter,
+
+  trackGeometry: f1TrackGeometry,
 
   runtime: {
     pit: {

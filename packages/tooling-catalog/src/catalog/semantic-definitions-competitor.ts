@@ -347,6 +347,13 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
     canonicalUnit: "s",
     shape: "structured",
   },
+  "timing.competitor.relative-gap": {
+    label: "Competitor gap relative to player",
+    description: "Signed seconds along the track from the player to each competitor; negative means the competitor is ahead. Null for the pace car and for cars not in the world or off track.",
+    parentId: "race.competitor.timing",
+    canonicalUnit: "s",
+    shape: "structured",
+  },
   "weather.wind-speed": {
     label: "Current wind speed",
     description: "Current ambient wind speed.",

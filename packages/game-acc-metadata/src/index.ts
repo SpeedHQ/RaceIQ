@@ -32,7 +32,6 @@ export const accAdapter: GameAdapter = {
     },
   },
   coordSystem: "acc",
-  sceneFlipX: false,
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,

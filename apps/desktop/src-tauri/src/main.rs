@@ -1,7 +1,12 @@
+#![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
+
 mod backend;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod navigation;
+mod overlay;
 mod shutdown;
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
+#[cfg_attr(windows, allow(dead_code))]
 mod startup;
 #[cfg(target_os = "macos")]
 mod titlebar;
@@ -53,6 +58,29 @@ fn set_login_startup(app: &tauri::AppHandle, enabled: bool) -> Result<(), String
     Ok(())
 }
 
+#[cfg(windows)]
+fn set_login_startup(_app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
+    use winreg::RegKey;
+    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey_with_flags(
+            r"Software\Microsoft\Windows\CurrentVersion\Run",
+            KEY_SET_VALUE,
+        )
+        .map_err(|error| error.to_string())?;
+    if enabled {
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        key.set_value(startup::RUN_VALUE_NAME, &startup::run_command(&executable))
+            .map_err(|error| error.to_string())
+    } else {
+        match key.delete_value(startup::RUN_VALUE_NAME) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+}
+
 fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let show = MenuItem::with_id(app, "show", "Open RaceIQ", true, None::<&str>)?;
     let keep_open = MenuItem::with_id(
@@ -88,7 +116,7 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     )?;
     let quit = MenuItem::with_id(app, "quit", "Quit RaceIQ", true, None::<&str>)?;
     let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&show, &keep_open, &close_app];
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     items.extend([&startup as &dyn IsMenuItem<tauri::Wry>, &no_startup]);
     items.extend([&check_updates as &dyn IsMenuItem<tauri::Wry>, &quit]);
     let menu = Menu::with_items(app, &items)?;
@@ -124,14 +152,14 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             }
             "startup" =>
             {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 if let Err(error) = set_login_startup(app, true) {
                     eprintln!("Unable to enable app startup: {error}");
                 }
             }
             "no-startup" =>
             {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 if let Err(error) = set_login_startup(app, false) {
                     eprintln!("Unable to disable app startup: {error}");
                 }
@@ -142,6 +170,20 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         })
         .build(app)?;
     Ok(())
+}
+
+#[cfg(windows)]
+fn register_overlay_hotkey(app: &tauri::AppHandle) {
+    use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO);
+    // Another application may hold the hotkey; overlays still run and edit mode stays on the dashboard.
+    if let Err(error) = app.global_shortcut().on_shortcut(shortcut, |app, _, event| {
+        if event.state() == ShortcutState::Pressed {
+            overlay::toggle_editing(app);
+        }
+    }) {
+        eprintln!("RaceIQ overlay: could not register Ctrl+Shift+O: {error}");
+    }
 }
 
 fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -170,12 +212,19 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    // On Windows the app menu would become a menu bar on every window, overlays included.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .menu(navigation::app_menu)
+        .on_menu_event(navigation::handle_menu_event);
+    builder
         .manage(backend::Backend::default())
+        .manage(overlay::Overlay::default())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(updater::UpdateState::default())
         .manage(navigation::Home::default())
-        .menu(navigation::app_menu)
-        .on_menu_event(navigation::handle_menu_event)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -191,6 +240,10 @@ fn main() {
             );
             create_main_window(app.handle())?;
             add_tray(app.handle())?;
+            #[cfg(windows)]
+            register_overlay_hotkey(app.handle());
+            #[cfg(windows)]
+            overlay::watch_focus(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {
@@ -210,7 +263,7 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            if let (WindowEvent::CloseRequested { api, .. }, "main") = (event, window.label()) {
                 api.prevent_close();
                 if window.app_handle().state::<backend::Backend>().keep_running_when_closed.load(Ordering::SeqCst) {
                     let _ = window.hide();
@@ -219,7 +272,7 @@ fn main() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("Unable to initialize RaceIQ's native window")
         .run(|app, event| {
             if let RunEvent::ExitRequested { api, code, .. } = event {
@@ -232,6 +285,8 @@ fn main() {
                         let handle = app.clone();
                         std::thread::spawn(move || {
                             let mut exit_code = code.unwrap_or(0);
+                            // Overlays close before the graceful backend drain starts.
+                            overlay::close_all(&handle);
                             if let Err(error) = backend::stop(&handle) {
                                 exit_code = 1;
                                 handle.dialog().message(format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."))

@@ -4,7 +4,7 @@ import { getAcEvoFreeRoamRoutes, getAllAcEvoFreeRoamRoutes } from "@raceiq/game-
 import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { groundResponse } from "./evo-scene/ground-tile";
-import { decodeOnPool } from "./scene-engine/decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
 import { evoCarBumpstops, evoCarGlb } from "./evo-scene/car-glb";
@@ -75,7 +75,7 @@ function evoVenue(
   return {
     resources: ground ? {
       directory: resources.directory,
-      resource: (kind, id) => kind === "ground" ? groundResponse(ground, id, async (x, z) => (await decodeOnPool("evo-ground-tile", { archive: path, map: ground.map, x, z })).png) : resources.resource(kind, id),
+      resource: (kind, id) => kind === "ground" ? groundResponse(ground, id, async (x, z) => (await decodeSceneOnPool("evo-ground-tile", { archive: path, map: ground.map, x, z })).png) : resources.resource(kind, id),
     } : resources,
     manifest: { lines, ground: ground && groundDirectory(ground), routes },
   };
@@ -108,7 +108,7 @@ export const evoSceneRoutes = new Hono()
     const install = venues.requireInstall();
     if (install instanceof Response) return install;
     try {
-      const { png } = await decodeOnPool("evo-satellite", { archive: install.path, map: map.key, rect: { minX, minZ, maxX, maxZ } });
+      const { png } = await decodeSceneOnPool("evo-satellite", { archive: install.path, map: map.key, rect: { minX, minZ, maxX, maxZ } });
       return png
         ? new Response(png, { headers: { ...sceneHeaders, "Cache-Control": "private, max-age=3600", "Content-Type": "image/png" } })
         : sceneError(404, "EVO satellite image not found");

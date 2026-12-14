@@ -5,7 +5,7 @@ import type { IndexedVenue } from "./evo-scene/world";
 import { groundTilePng } from "./evo-scene/ground-tile";
 import { satellitePng, type WorldRect } from "./evo-scene/satellite";
 import { evoArchivePath, openEvoSceneArchive, type EvoSceneArchive } from "./evo-scene-install";
-import type { SceneDecoder } from "./scene-engine/decoders";
+import type { SceneDecoder } from "./scene-engine/scene-decoder";
 import { packetBlob, packetContent, packetHeaders, sceneError, type PacketContent, type SceneResources } from "./scene-engine/packet";
 
 const cellId = /^(?:base|-?(?:0|[1-9]\d*),-?(?:0|[1-9]\d*))$/;

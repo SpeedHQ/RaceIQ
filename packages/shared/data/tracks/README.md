@@ -25,7 +25,8 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
 - **centerline/raceline CSV**:
   - header `x,z`, one point per row.
 - **track SVG** (`packages/game-<id>/assets/tracks/<slug>.track.svg`):
-  - `track-limit left`/`right`, `center-line`, optional `racing-line`, `pit-lane`, `start-finish` paths; x = game X, y = game Z, metres.
+  - `track-limit left`/`right`, `center-line`, optional `racing-line`, `pit-lane`, `start-finish` paths; x = canonical X, y = canonical Z, metres (see [Coordinate frame](#coordinate-frame)).
+  - `raceiq-racing-line`: minimum-curvature line written by `bun run tracks:racelines` (hidden by default); never edit by hand. AC Evo free-roam `free-roam/<mapKey>.map.svg` holds one per route, tagged `data-route="<routeId>"`.
   - Optional `data-heights` on any path: game Y per `d` vertex, space-separated (same convention as AC Evo track SVGs); `NaN` marks a vertex without a source height.
 - **detect hints**:
   - `{ [slug]: { [turnNumber]: { spans?, optional? } } }`.
@@ -33,6 +34,13 @@ Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<
   - `{ id, locale, character, sources, corners[], priorityCorners }`.
 - **verified ledger**:
   - `{ path: { hash, date, by?, note? } }` keyed by repository-relative asset path.
+
+## Coordinate frame
+- All geometry on disk (track SVGs, centerline/raceline CSVs, iRacing track maps, free-roam routes) and all parsed telemetry positions use one canonical frame: plan view with real-world handedness, X right and Z down on screen. Plotting `(x - minX, z - minZ)` with no flip draws the real circuit; right-hand corners curve right.
+- Game quirks are fixed where data enters RaceIQ, never in loaders, projections, or renderers:
+  - Extractors in `SpeedHQ/extractions` (`src/games/canonical-frame.ts`, `NATIVE_MIRROR_X`) write canonical geometry. FM 2023, F1 25, LMU, and AMS2 sources are mirrored and are negated once there.
+  - Parsers negate world X (and world yaw) once for games whose raw world is mirrored: FM 2023, LMU and AMS2. F1 25 and AC EVO (Tourist included) are read raw.
+- `apps/backend/test/tracks/geometry-handedness.test.ts` checks recordings against real circuit direction for every game.
 
 ## Sources of truth
 - `meta/<slug>.json` is authoritative for physical track identity, corner numbering/names, groups, and named straights. Its `source` field must cite the real-world claim.

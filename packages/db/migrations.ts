@@ -2240,6 +2240,63 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 88,
+    name: "keep re-detected AI reports as stale",
+    sql: [
+      `ALTER TABLE lap_analyses ADD COLUMN stale_reason TEXT`,
+      `ALTER TABLE compare_analyses ADD COLUMN stale_reason TEXT`,
+    ],
+  },
+  {
+    version: 89,
+    name: "racing line cache",
+    sql: [
+      `CREATE TABLE IF NOT EXISTS racing_line_cache (
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        lap_set_hash TEXT NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, track_id, car_id)
+      )`,
+    ],
+  },
+  {
+    version: 90,
+    name: "racing line svg files",
+    sql: [
+      `DROP TABLE IF EXISTS racing_line_cache`,
+      `CREATE TABLE racing_line_cache (
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        lap_set_hash TEXT NOT NULL,
+        algorithm_version INTEGER NOT NULL,
+        file_path TEXT NOT NULL,
+        computed_at TEXT NOT NULL,
+        PRIMARY KEY (game_id, track_id, car_id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS racing_line_laps (
+        lap_id INTEGER NOT NULL REFERENCES laps(id) ON DELETE CASCADE,
+        game_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        PRIMARY KEY (lap_id, game_id, track_id, car_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_racing_line_laps_line ON racing_line_laps (game_id, track_id, car_id)`,
+    ],
+  },
+  {
+    version: 91,
+    name: "drop recorded outline tables",
+    sql: [
+      `DROP TABLE IF EXISTS frame_backfills`,
+      `DROP TABLE IF EXISTS track_outlines`,
+    ],
+  },
+  {
+    version: 92,
     name: "persist saved race plans",
     sql: [
       `CREATE TABLE race_plans (
@@ -2256,7 +2313,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 89,
+    version: 93,
     name: "persist durable stint strategy evidence and ordering",
     sql: [
       `CREATE TABLE strategy_stints (
@@ -2340,7 +2397,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 90,
+    version: 94,
     name: "pin race plans by combo",
     sql: [
       `CREATE TABLE active_race_plans (
@@ -2356,7 +2413,7 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
     ],
   },
   {
-    version: 91,
+    version: 95,
     name: "mark failed strategy backfill attempts",
     sql: [
       `ALTER TABLE strategy_session_state ADD COLUMN backfill_failed_version TEXT`,

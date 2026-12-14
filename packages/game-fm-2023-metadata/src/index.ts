@@ -33,7 +33,7 @@ export const forzaAdapter: GameAdapter = {
     },
   },
   coordSystem: "forza",
-  sceneFlipX: true,
+ 
   nativeSectors: false,
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,

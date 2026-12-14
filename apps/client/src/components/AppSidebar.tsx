@@ -1,5 +1,6 @@
 import { Select } from "@base-ui/react/select";
 import { getAllGames } from "@raceiq/shared/games/registry"
+import type { GameAdapter } from "@raceiq/shared/games/types";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Binary,
@@ -11,6 +12,7 @@ import {
   History,
   GitCompareArrows,
   House,
+  Layers,
   LayoutDashboard,
   type LucideIcon,
   Map as MapIcon,
@@ -22,17 +24,21 @@ import {
   Settings2,
   SlidersHorizontal,
   UserRound,
+  Video,
+  MonitorPlay,
   X,
 } from "lucide-react";
 import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/paraglide/messages";
+import { useOverlayHost } from "@/hooks/useOverlayHost";
+import { clientReleaseFeatures } from "@/lib/release-features";
 import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
 import { ConnectionStatus } from "./ConnectionStatus";
 
-export interface AppSidebarProps {
+interface AppSidebarProps {
   collapsed: boolean;
   connected: boolean;
   forzaReceiving: boolean;
@@ -142,30 +148,33 @@ const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {
   lmu: "/lmu-logo.svg",
 };
 
-export function AppSidebar({
-  collapsed,
-  connected,
-  forzaReceiving,
-  hiddenGames,
-  mobile,
-  onClose,
-  onCollapsedChange,
-  onOpenSettings,
-  onShowUpdate,
-  packetsPerSec,
-  updateAvailable,
-  updateVersion,
-}: AppSidebarProps): ReactElement {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const [gameSelectOpen, setGameSelectOpen] = useState(false);
+function OverlayNavLinks({ collapsed, onClose }: { collapsed: boolean; onClose?: () => void }) {
+  const overlayHostState = useOverlayHost().status?.state;
+  const gameOverlaySupported = clientReleaseFeatures.gameOverlays && overlayHostState !== undefined && overlayHostState !== "unsupported";
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-2" aria-label={m.nav_overlays()}>
+      <SidebarLink collapsed={collapsed} icon={LayoutDashboard} label={m.dash_page_title()} to="/overlays/dashboards" onClick={onClose} />
+      <SidebarLink collapsed={collapsed} icon={Video} label={m.streaming_nav_label()} to="/overlays/streaming" onClick={onClose} />
+      {gameOverlaySupported && <SidebarLink collapsed={collapsed} icon={MonitorPlay} label={m.nav_game_overlay()} to="/overlays/game" onClick={onClose} />}
+    </div>
+  );
+}
+
+function GameTriggerIcon({ gameId }: { gameId: string }) {
+  const logoSrc = GAME_LOGO_SRC[gameId];
+  if (!logoSrc) return <Gamepad2 className="size-4 shrink-0 text-app-accent" />;
+  return (
+    <span
+      aria-hidden="true"
+      className="h-4 w-5 shrink-0 bg-app-accent [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
+      style={{ maskImage: `url(${logoSrc})`, WebkitMaskImage: `url(${logoSrc})` }}
+    />
+  );
+}
+
+function useHoverSelect(showCollapsed: boolean) {
+  const [open, setOpen] = useState(false);
   const closeTimer = useRef<number | null>(null);
-  const activeGame = getAllGames().find((game) => isGameContextPath(location.pathname, [game.routePrefix]));
-  const showGameLinks = location.pathname === "/" || location.pathname === "/live" || location.pathname.startsWith("/live/");
-  const visibleGames = getAllGames().filter((game) => !hiddenGames.includes(game.id) || game.id === activeGame?.id);
-  const selectItems = useMemo(() => visibleGames.map((game) => ({ value: game.id, label: game.displayName })), [visibleGames]);
-  const visibleFeatures = activeGame ? FEATURE_LINKS.filter((feature) => !feature.feature || supportsGameFeature(activeGame.routePrefix, feature.feature)) : [];
-  const showCollapsed = !mobile && collapsed;
 
   useEffect(
     () => () => {
@@ -184,14 +193,114 @@ export function AppSidebar({
   const scheduleClose = (event: React.PointerEvent<HTMLElement>) => {
     if (!showCollapsed || event.pointerType !== "mouse") return;
     cancelScheduledClose();
-    closeTimer.current = window.setTimeout(() => setGameSelectOpen(false), 150);
+    closeTimer.current = window.setTimeout(() => setOpen(false), 150);
   };
 
   const openOnHover = (event: React.PointerEvent<HTMLElement>) => {
     if (!showCollapsed || event.pointerType !== "mouse") return;
     cancelScheduledClose();
-    setGameSelectOpen(true);
+    setOpen(true);
   };
+
+  return { open, setOpen, scheduleClose, openOnHover };
+}
+
+type SidebarGame = GameAdapter;
+type GameSelectorHandlers = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onValueChange: (gameId: string | null) => void;
+  openOnHover: (event: React.PointerEvent<HTMLElement>) => void;
+  scheduleClose: (event: React.PointerEvent<HTMLElement>) => void;
+  onClose?: () => void;
+};
+
+function GameSelector({ activeGame, visibleGames, selectItems, showCollapsed, open: gameSelectOpen, onOpenChange: setGameSelectOpen, onValueChange: handleGameChange, openOnHover, scheduleClose, onClose }: GameSelectorHandlers & {
+  activeGame: SidebarGame;
+  visibleGames: readonly SidebarGame[];
+  selectItems: { value: string; label: string }[];
+  showCollapsed: boolean;
+}) {
+  return (
+      <div className="border-b border-app-border py-2">
+        <div className={`flex px-2 ${showCollapsed ? "flex-col items-stretch gap-1" : "items-center gap-1"}`}>
+          <Link
+            to="/"
+            onClick={onClose}
+            aria-label={m.nav_home()}
+            className={`flex min-h-9 min-w-0 items-center gap-2 border-l-2 border-transparent px-1 text-xs font-semibold text-app-text-muted transition-colors hover:bg-app-surface-hover hover:text-app-text-secondary ${
+              showCollapsed ? "size-9 justify-center px-0" : "flex-1"
+            }`}
+          >
+            <House className="size-4 shrink-0" />
+            <span className={showCollapsed ? "sr-only" : "truncate"}>{m.nav_home()}</span>
+          </Link>
+          <Select.Root<string> items={selectItems} value={activeGame.id} open={gameSelectOpen} onOpenChange={setGameSelectOpen} onValueChange={handleGameChange} modal={false}>
+            <Select.Trigger
+              aria-label={m.label_games()}
+              onPointerEnter={openOnHover}
+              onPointerLeave={scheduleClose}
+              className={`flex min-h-9 min-w-0 items-center gap-2 rounded border border-app-border-input bg-app-surface px-2 text-xs font-semibold text-app-text transition-colors hover:border-app-accent focus-visible:border-app-accent focus-visible:outline-none ${
+                showCollapsed ? "size-9 justify-center px-0" : "max-w-[11rem] flex-1"
+              }`}
+            >
+              <GameTriggerIcon gameId={activeGame.id} />
+              <Select.Value className={showCollapsed ? "sr-only" : "truncate"} placeholder={m.label_games()} />
+            </Select.Trigger>
+            <Select.Portal>
+              <Select.Positioner className="z-50" alignItemWithTrigger={false} side={showCollapsed ? "right" : "bottom"} align="start" sideOffset={8} collisionPadding={8}>
+                <Select.Popup
+                  onPointerEnter={openOnHover}
+                  onPointerLeave={scheduleClose}
+                  className="z-50 min-w-52 overflow-hidden rounded border border-app-border bg-app-surface p-1 text-app-text"
+                >
+                  <Select.List>
+                    {visibleGames.map((game) => (
+                      <Select.Item
+                        key={game.id}
+                        value={game.id}
+                        className="flex cursor-default items-center justify-between gap-3 rounded px-2 py-2 text-sm outline-none data-highlighted:bg-app-surface-alt data-selected:text-app-accent"
+                      >
+                        <Select.ItemText>{game.displayName}</Select.ItemText>
+                        <Select.ItemIndicator>
+                          <Check className="size-4" />
+                        </Select.ItemIndicator>
+                      </Select.Item>
+                    ))}
+                  </Select.List>
+                </Select.Popup>
+              </Select.Positioner>
+            </Select.Portal>
+          </Select.Root>
+        </div>
+      </div>
+  );
+}
+
+export function AppSidebar({
+  collapsed,
+  connected,
+  forzaReceiving,
+  hiddenGames,
+  mobile,
+  onClose,
+  onCollapsedChange,
+  onOpenSettings,
+  onShowUpdate,
+  packetsPerSec,
+  updateAvailable,
+  updateVersion,
+}: AppSidebarProps): ReactElement {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeGame = getAllGames().find((game) => isGameContextPath(location.pathname, [game.routePrefix]));
+  const showGameLinks = location.pathname === "/" || location.pathname === "/live" || location.pathname.startsWith("/live/");
+  const visibleGames = getAllGames().filter((game) => !hiddenGames.includes(game.id) || game.id === activeGame?.id);
+  const selectItems = useMemo(() => visibleGames.map((game) => ({ value: game.id, label: game.displayName })), [visibleGames]);
+  const visibleFeatures = activeGame ? FEATURE_LINKS.filter((feature) => !feature.feature || supportsGameFeature(activeGame.routePrefix, feature.feature)) : [];
+  const showCollapsed = !mobile && collapsed;
+  const showOverlayLinks = location.pathname === "/overlays" || location.pathname.startsWith("/overlays/");
+  const { open: gameSelectOpen, setOpen: setGameSelectOpen, scheduleClose, openOnHover } = useHoverSelect(showCollapsed);
 
   const handleGameChange = (gameId: string | null) => {
     if (gameId === null) return;
@@ -237,66 +346,8 @@ export function AppSidebar({
           )}
         </div>
         {activeGame ? (
-          <div className="border-b border-app-border py-2">
-            <div className={`flex px-2 ${showCollapsed ? "flex-col items-stretch gap-1" : "items-center gap-1"}`}>
-              <Link
-                to="/"
-                onClick={onClose}
-                aria-label={m.nav_home()}
-                className={`flex min-h-9 min-w-0 items-center gap-2 border-l-2 border-transparent px-1 text-xs font-semibold text-app-text-muted transition-colors hover:bg-app-surface-hover hover:text-app-text-secondary ${
-                  showCollapsed ? "size-9 justify-center px-0" : "flex-1"
-                }`}
-              >
-                <House className="size-4 shrink-0" />
-                <span className={showCollapsed ? "sr-only" : "truncate"}>{m.nav_home()}</span>
-              </Link>
-              <Select.Root<string> items={selectItems} value={activeGame.id} open={gameSelectOpen} onOpenChange={setGameSelectOpen} onValueChange={handleGameChange} modal={false}>
-                <Select.Trigger
-                  aria-label={m.label_games()}
-                  onPointerEnter={openOnHover}
-                  onPointerLeave={scheduleClose}
-                  className={`flex min-h-9 min-w-0 items-center gap-2 rounded border border-app-border-input bg-app-surface px-2 text-xs font-semibold text-app-text transition-colors hover:border-app-accent focus-visible:border-app-accent focus-visible:outline-none ${
-                    showCollapsed ? "size-9 justify-center px-0" : "max-w-[11rem] flex-1"
-                  }`}
-                >
-                  {GAME_LOGO_SRC[activeGame.id] ? (
-                    <span
-                      aria-hidden="true"
-                      className="h-4 w-5 shrink-0 bg-app-accent [mask-position:center] [mask-repeat:no-repeat] [mask-size:contain]"
-                      style={{ maskImage: `url(${GAME_LOGO_SRC[activeGame.id]})`, WebkitMaskImage: `url(${GAME_LOGO_SRC[activeGame.id]})` }}
-                    />
-                  ) : (
-                    <Gamepad2 className="size-4 shrink-0 text-app-accent" />
-                  )}
-                  <Select.Value className={showCollapsed ? "sr-only" : "truncate"} placeholder={m.label_games()} />
-                </Select.Trigger>
-                <Select.Portal>
-                  <Select.Positioner className="z-50" alignItemWithTrigger={false} side={showCollapsed ? "right" : "bottom"} align="start" sideOffset={8} collisionPadding={8}>
-                    <Select.Popup
-                      onPointerEnter={openOnHover}
-                      onPointerLeave={scheduleClose}
-                      className="z-50 min-w-52 overflow-hidden rounded border border-app-border bg-app-surface p-1 text-app-text"
-                    >
-                      <Select.List>
-                        {visibleGames.map((game) => (
-                          <Select.Item
-                            key={game.id}
-                            value={game.id}
-                            className="flex cursor-default items-center justify-between gap-3 rounded px-2 py-2 text-sm outline-none data-highlighted:bg-app-surface-alt data-selected:text-app-accent"
-                          >
-                            <Select.ItemText>{game.displayName}</Select.ItemText>
-                            <Select.ItemIndicator>
-                              <Check className="size-4" />
-                            </Select.ItemIndicator>
-                          </Select.Item>
-                        ))}
-                      </Select.List>
-                    </Select.Popup>
-                  </Select.Positioner>
-                </Select.Portal>
-              </Select.Root>
-            </div>
-          </div>
+          <GameSelector activeGame={activeGame} visibleGames={visibleGames} selectItems={selectItems} showCollapsed={showCollapsed} open={gameSelectOpen}
+            onOpenChange={setGameSelectOpen} onValueChange={handleGameChange} openOnHover={openOnHover} scheduleClose={scheduleClose} onClose={onClose} />
         ) : (
           <>
             <div className="border-b border-app-border py-2">
@@ -309,6 +360,7 @@ export function AppSidebar({
                 ))}
               </div>
             )}
+            {showOverlayLinks && <OverlayNavLinks collapsed={showCollapsed} onClose={onClose} />}
           </>
         )}
 
@@ -334,7 +386,7 @@ export function AppSidebar({
             <Settings2 className="size-4" />
             <span className={showCollapsed ? "sr-only" : "truncate"}>{m.nav_settings()}</span>
           </SidebarAction>
-          <SidebarLink collapsed={showCollapsed} icon={LayoutDashboard} label={m.nav_portable()} to="/portable" onClick={onClose} />
+          <SidebarLink collapsed={showCollapsed} icon={Layers} label={m.nav_overlays()} to="/overlays" onClick={onClose} />
           <ConnectionStatus connected={connected} packetsPerSec={packetsPerSec} forzaReceiving={forzaReceiving} collapsed={showCollapsed} />
         </div>
       </nav>

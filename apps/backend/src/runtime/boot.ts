@@ -26,8 +26,9 @@ import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
+import { handleOverlayHostMessage, startOverlayHostChannel } from "../overlays/host-channel";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
-import { startMaintenanceJobs, startSyncAndStaleSessionJobs } from "./startup-jobs";
+import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { startTray } from "@raceiq/backend-core/runtime/platform/tray";
@@ -42,6 +43,8 @@ import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/c
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
 import { startEventLoopMonitor } from "./event-loop-monitor";
+import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
+import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 export interface BootOptions {
   httpPort?: number;
@@ -66,6 +69,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const upgradingAccess = !isFirstRun();
   initGameAdapters();
   initServerGameAdapters();
+  setRacingLineBuildRunner(buildRacingLineOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
   // `tasklist` every second per server saturates CPU when many lanes run in parallel.
   if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
@@ -136,7 +140,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     await mountStudioServer(app);
   }
 
-  if (!dumpMode) await startSyncAndStaleSessionJobs();
+  if (!dumpMode) await startSyncAndSplitJobs();
   const httpServer = startHttpServer({
     app,
     port: httpPort,
@@ -215,8 +219,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"));
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), handleOverlayHostMessage);
   }
+  startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });
 
   return { httpServer, httpPort: boundHttpPort, udpPort };

@@ -96,6 +96,16 @@ for (const game of SEEDED_GAME_CASES) {
       expect(recap.bestLapSec, `${game.gameId} no-valid-lap recap time`).toBeNull();
     }
 
+    const latestRun = latestSession!.run;
+    if (latestRun) {
+      const latestRunAction = page.getByRole("link", { name: `Replay: ${latestRun.routeName}`, exact: true });
+      await expect(latestRunAction).toBeVisible();
+      await latestRunAction.click();
+      await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${latestRun.lapId}(?:\\?|$)`));
+      await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
+      expect(browserErrors.errors, `unexpected browser errors on ${game.prefix} dashboard`).toEqual([]);
+      return;
+    }
     const latestSessionAction = page.getByRole("link", { name: new RegExp(`Analyse Session: ${latestSession!.track.name ?? ""}`) });
     await expect(latestSessionAction).toBeVisible();
     await latestSessionAction.click();

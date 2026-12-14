@@ -1,7 +1,7 @@
 import { createHash, type Hash } from "node:crypto";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { dashboardTrackIdentity } from "@raceiq/shared/racing/sessions/dashboard";
 import { TrackConditionsAccumulator } from "../ai/track-conditions";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
@@ -75,7 +75,7 @@ export class DashboardCaptureObservation {
     this.finishSegment();
     if (this.packetCount === 0) this.timingKnown = false;
     const conditions = this.weather.result();
-    const trackLengthMeters = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMetersById(this.trackId ?? "", this.gameId);
+    const trackLengthMeters = this.layout?.trackLengthM ?? this.reportedTrackLengthM ?? getTrackLengthMeters(this.gameId, this.trackId ?? "");
     const trackKey = dashboardTrackIdentity(this.gameId, this.trackId);
     const starts = this.layout?.starts ?? null;
     const weatherRevision = conditions ? createHash("sha256").update(JSON.stringify(conditions)).digest("hex") : null;

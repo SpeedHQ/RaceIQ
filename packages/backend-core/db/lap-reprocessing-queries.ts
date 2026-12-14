@@ -13,6 +13,22 @@ import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
+
+const LAP_REDETECTED: AnalysisStaleReason = "lap-redetected";
+
+const sameSectors = (a: readonly number[] | null, b: readonly number[] | null) =>
+  JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+const storedSectors = (value: unknown): number[] | null =>
+  value == null ? null : JSON.parse(String(value)) as number[] | null;
+
+async function markAnalysesStale(transaction: Transaction, ids: readonly number[]) {
+  if (ids.length === 0) return;
+  await executeTransactionStatement(transaction, db.update(lapAnalyses).set({ staleReason: LAP_REDETECTED }).where(inArray(lapAnalyses.lapId, ids)));
+  await executeTransactionStatement(transaction, db.update(compareAnalyses).set({ staleReason: LAP_REDETECTED })
+    .where(or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids))));
+}
 
 type DownsampleLapIndex = {
   lapId: number;
@@ -208,8 +224,13 @@ export async function getLapsForSession(sessionId: number): Promise<Array<{
   return rows.map(r => ({ ...r, isValid: Boolean(r.isValid), isFavorite: Boolean(r.isFavorite) }));
 }
 
-/** Update lap frame index and metadata after reprocessing. */
+export interface LapMetricsValues {
+  fuelPerLap: number | null;
+  tyreWear: number | null;
+  tyreCompound: string;
+}
 
+/** Update lap frame index and metadata after reprocessing. */
 export async function updateLapRawIndex(
   lapId: number,
   rawByteOffset: number | null,
@@ -221,8 +242,10 @@ export async function updateLapRawIndex(
   classification: LapClassification | null,
   versionIdentity: TelemetryVersionIdentity | undefined,
   nativeSectors: number[] | null,
+  metrics: LapMetricsValues | undefined,
   transaction: Transaction,
 ): Promise<void> {
+  const previous = (await transaction.execute({ sql: "SELECT lap_time, is_valid, sector_times FROM laps WHERE id = ?", args: [lapId] })).rows[0];
   await executeTransactionStatement(transaction, db.update(laps).set({
     rawByteOffset,
     rawFrameCount,
@@ -232,8 +255,12 @@ export async function updateLapRawIndex(
     sectorTimes: sectors,
     nativeSectorTimes: nativeSectors,
     classification,
+    ...metrics,
     ...versionIdentity,
   }).where(eq(laps.id, lapId)));
+  if (previous && (Number(previous.lap_time) !== lapTime || Boolean(previous.is_valid) !== isValid || !sameSectors(storedSectors(previous.sector_times), sectors))) {
+    await markAnalysesStale(transaction, [lapId]);
+  }
 }
 
 /** Reconcile rows within the caller's transaction; return post-commit cache invalidation. */
@@ -254,6 +281,7 @@ export async function replaceLapsForSession(
     nativeSectors?: number[] | null;
     classification: LapClassification | null;
     versionIdentity?: TelemetryVersionIdentity;
+    metrics?: LapMetricsValues;
     /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
     timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
   }>,
@@ -262,13 +290,14 @@ export async function replaceLapsForSession(
 ): Promise<() => void> {
   const matchedIds = new Set(replacements.flatMap(({ lapId }) => lapId === null ? [] : [lapId]));
   const result = await transaction.execute({
-    sql: "SELECT id, lap_number, raw_byte_offset, raw_frame_count FROM laps WHERE session_id = ?",
+    sql: "SELECT id, lap_number, raw_byte_offset, raw_frame_count, lap_time, is_valid, sector_times FROM laps WHERE session_id = ?",
     args: [sessionId],
   });
   const rows = result.rows.map((row) => ({
     id: Number(row.id), lapNumber: Number(row.lap_number),
     rawByteOffset: row.raw_byte_offset == null ? null : Number(row.raw_byte_offset),
     rawFrameCount: row.raw_frame_count == null ? null : Number(row.raw_frame_count),
+    lapTime: Number(row.lap_time), isValid: Boolean(row.is_valid), sectorTimes: storedSectors(row.sector_times),
   }));
   const ownershipChanged = Boolean(sessionIdentity) || rows.length !== replacements.length || replacements.some((replacement) => {
     const previous = replacement.lapId === null ? undefined : rows.find(({ id }) => id === replacement.lapId);
@@ -277,6 +306,13 @@ export async function replaceLapsForSession(
   });
   const deleted = rows.map(({ id }) => id).filter((id) => !matchedIds.has(id));
   const invalidated = [...matchedIds];
+  const changedIds = replacements.flatMap((replacement) => {
+    const previous = rows.find(({ id }) => id === replacement.lapId);
+    return previous && (Boolean(sessionIdentity) || previous.lapNumber !== replacement.lapNumber ||
+      previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount ||
+      previous.lapTime !== replacement.lapTime || previous.isValid !== replacement.isValid ||
+      !sameSectors(previous.sectorTimes, replacement.sectors)) ? [previous.id] : [];
+  });
   if (ownershipChanged) {
     await executeTransactionStatement(transaction, db.delete(liveCaptureMembers).where(inArray(liveCaptureMembers.lapId, rows.map(({ id }) => id))));
     await executeTransactionStatement(transaction, db.update(sessions).set({ captureLayoutVersion: null, captureManifestFile: null, captureArchiveFile: null }).where(eq(sessions.id, sessionId)));
@@ -295,13 +331,14 @@ export async function replaceLapsForSession(
   const invalidate = async (ids: readonly number[]) => {
     for (const id of ids) {
       await executeTransactionStatement(transaction, db.delete(lapMetrics).where(eq(lapMetrics.lapId, id)));
-      await executeTransactionStatement(transaction, db.delete(lapAnalyses).where(eq(lapAnalyses.lapId, id)));
     }
-    if (ids.length > 0) {
+    if (deleted.length > 0) {
+      await executeTransactionStatement(transaction, db.delete(lapAnalyses).where(inArray(lapAnalyses.lapId, deleted)));
       await executeTransactionStatement(transaction, db.delete(compareAnalyses).where(
-        or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids)),
+        or(inArray(compareAnalyses.lapAId, deleted), inArray(compareAnalyses.lapBId, deleted)),
       ));
     }
+    await markAnalysesStale(transaction, changedIds);
   };
   const affectedExperiments = await transaction.execute({
     sql: "SELECT DISTINCT experiment_id FROM laps WHERE session_id = ? AND experiment_id IS NOT NULL",
@@ -323,11 +360,12 @@ export async function replaceLapsForSession(
       sectorTimes: replacement.sectors,
       nativeSectorTimes: replacement.nativeSectors ?? null,
       classification: replacement.classification,
+      ...replacement.metrics,
       ...replacement.versionIdentity,
     };
     let lapId = replacement.lapId;
     if (lapId !== null) {
-      await executeTransactionStatement(transaction, db.update(laps).set({ ...values, fuelPerLap: null, tyreWear: null, tyreCompound: null }).where(eq(laps.id, lapId)));
+      await executeTransactionStatement(transaction, db.update(laps).set(values).where(eq(laps.id, lapId)));
     } else {
       const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
         sessionId,
