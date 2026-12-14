@@ -1,3 +1,4 @@
+import { loadNativeSvgBoundary } from "@raceiq/shared/racing/tracks/geometry/native-svg";
 import { loadAccSvgBoundaryByName } from "@raceiq/shared/racing/tracks/geometry/acc-svg";
 import { loadAcEvoCenterLineByName, loadAcEvoRaceLineByName } from "@raceiq/shared/racing/tracks/geometry/ac-evo-svg";
 import { readFileSync } from "node:fs";
@@ -58,13 +59,12 @@ export function getBundledTrackName(gameId: string, ordinal: number): string | u
   return undefined;
 }
 
-export function computedAverageFileName(gameId: string, ordinal: number): string {
-  const name = getBundledTrackName(gameId, ordinal);
-  return name ? `${name}-computed-average` : `${ordinal}-computed-average`;
-}
-
 export function bundledTrackDir(gameId: string): string {
   return resolve(SHARED_DIR, "tracks", gameId);
+}
+
+function isNativeSvgGame(gameId: string): boolean {
+  return gameId === "fm-2023" || gameId === "f1-2025";
 }
 
 const bundledPointCache = new Map<string, TrackPoint[] | null>();
@@ -79,6 +79,12 @@ export function loadBundledPointCsvByName(
   if (cached !== undefined) return cached;
   if (gameId === "acc" && suffix === "centerline") {
     const result = loadAccSvgBoundaryByName(name)?.centerLine ?? null;
+    bundledPointCache.set(key, result);
+    return result;
+  }
+  if (suffix === "centerline" && isNativeSvgGame(gameId)) {
+    const points = loadNativeSvgBoundary(gameId, name)?.centerLine;
+    const result = points && points.length > 10 ? points : null;
     bundledPointCache.set(key, result);
     return result;
   }
@@ -112,6 +118,36 @@ function acEvoNativeLine(name: string, gameId: string, suffix: "centerline" | "r
   return loadAcEvoCenterLineByName(name) ?? loadAccSvgBoundaryByName(name)?.centerLine ?? null;
 }
 
+function atLeastElevenPoints(points: TrackPoint[] | null | undefined): TrackPoint[] | null {
+  return points && points.length > 10 ? points : null;
+}
+
+function svgCenterLine(name: string, gameId: string): TrackPoint[] | null | undefined {
+  if (gameId === "acc") return atLeastElevenPoints(loadAccSvgBoundaryByName(name)?.centerLine);
+  if (isNativeSvgGame(gameId)) return atLeastElevenPoints(loadNativeSvgBoundary(gameId, name)?.centerLine);
+  return undefined;
+}
+
+function parsePointCsv(content: string | null): TrackPoint[] | null {
+  if (!content) return null;
+  return atLeastElevenPoints(content
+    .split(/\r?\n/)
+    .slice(1)
+    .filter(Boolean)
+    .map((line) => {
+      const [x, z] = line.split(",").map(Number);
+      return { x, z };
+    }));
+}
+
+function loadBundledLine(name: string, gameId: string, suffix: "centerline" | "raceline"): TrackPoint[] | null {
+  const svg = suffix === "centerline" ? svgCenterLine(name, gameId) : undefined;
+  if (svg !== undefined) return svg;
+  const native = acEvoNativeLine(name, gameId, suffix);
+  if (native !== undefined) return native;
+  return parsePointCsv(readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`)));
+}
+
 export function loadBundledPointCsv(
   ordinal: number,
   gameId: string,
@@ -122,42 +158,7 @@ export function loadBundledPointCsv(
   if (cached !== undefined) return cached;
 
   const name = getBundledTrackName(gameId, ordinal);
-  if (!name) {
-    bundledPointCache.set(key, null);
-    return null;
-  }
-
-  if (gameId === "acc" && suffix === "centerline") {
-    const points = loadAccSvgBoundaryByName(name)?.centerLine;
-    const result = points && points.length > 10 ? points : null;
-    bundledPointCache.set(key, result);
-    return result;
-  }
-  const native = acEvoNativeLine(name, gameId, suffix);
-  if (native !== undefined) {
-    bundledPointCache.set(key, native);
-    return native;
-  }
-  const content = readDataFile(resolve(bundledTrackDir(gameId === "ac-evo" ? "acc" : gameId), `${name}-${suffix}.csv`));
-  if (!content) {
-    bundledPointCache.set(key, null);
-    return null;
-  }
-
-  try {
-    const points = content
-      .split(/\r?\n/)
-      .slice(1)
-      .filter(Boolean)
-      .map((line) => {
-        const [x, z] = line.split(",").map(Number);
-        return { x, z };
-      });
-    const result = points.length > 10 ? points : null;
-    bundledPointCache.set(key, result);
-    return result;
-  } catch {
-    bundledPointCache.set(key, null);
-    return null;
-  }
+  const result = name ? loadBundledLine(name, gameId, suffix) : null;
+  bundledPointCache.set(key, result);
+  return result;
 }

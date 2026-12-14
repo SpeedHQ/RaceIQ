@@ -3,7 +3,6 @@ import {
 	text,
 	integer,
 	real,
-	blob,
 	index,
 	unique,
 	uniqueIndex,
@@ -341,21 +340,6 @@ export const tuneAssignments = sqliteTable(
 	(table) => ({
 		gameCarTrackUnique: uniqueIndex("idx_assignments_identity").on(table.gameId, table.carId, table.trackId).where(sql`${table.carId} != '' AND ${table.trackId} != ''`),
 		tuneIdx: index("idx_assignments_tune").on(table.tuneId),
-	}),
-);
-
-export const trackOutlines = sqliteTable(
-	"track_outlines",
-	{
-		id: integer("id").primaryKey({ autoIncrement: true }),
-		trackId: text("track_id").notNull(),
-		gameId: text("game_id").notNull(),
-		outline: blob("outline", { mode: "buffer" }).notNull(), // gzip'd JSON array of {x,z,speed}
-		createdAt: text("created_at").notNull().default(sql`(datetime('now'))`),
-	},
-	(table) => ({
-		trackIdx: index("idx_outlines_track").on(table.trackId),
-		trackGameUnique: uniqueIndex("idx_outlines_identity").on(table.trackId, table.gameId).where(sql`${table.trackId} != ''`),
 	}),
 );
 

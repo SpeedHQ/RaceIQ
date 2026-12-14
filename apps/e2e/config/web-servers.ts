@@ -31,7 +31,10 @@ function serverLaunch(runtime: E2ERuntime, ports: ServerPorts, seeded: boolean, 
     PW_ACCESS_MODE: ports === runtime.freshInstall ? "pending" : "disabled",
     RACEIQ_SETUP_HOME: resolve(ports.dataDir, "setup-home"),
     RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
+    RACEIQ_DISABLE_INSTALL_DISCOVERY: "1",
   };
+  // Marketing screenshots render real scenery only from an explicitly named install.
+  if (!runtime.screenshotOnly) Object.assign(env, { F1_25_DIR: "", AC_EVO_KSPKG: "" });
   if (runtime.devServer) {
     env.CLIENT_PORT = ports.clientPort;
     if (runtime.appRoot) env.RACEIQ_APP_ROOT = runtime.appRoot;

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { selectableProjects, seededKindProjects, seededProjects, webgpuProject } from "./ci/e2e-project-inventory";
+import { independentProjects, selectableProjects, seededKindProjects, seededProjects, webgpuProject } from "./ci/e2e-project-inventory";
 import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
 import { seededDatabase } from "./test/seeded-database";
 
@@ -11,6 +11,8 @@ const affected = rawArgs.includes("--affected");
 const force = rawArgs.includes("--force");
 const args = rawArgs.filter((arg) => arg !== "--affected" && arg !== "--force");
 const ci = Boolean(process.env.CI);
+const requestedProjects = args.filter((arg) => arg.startsWith("--project=")).map((arg) => arg.slice("--project=".length));
+const requestedWorkers = args.find((arg) => arg.startsWith("--workers="))?.slice("--workers=".length);
 if (affected && kind !== "e2e") throw new Error("--affected applies only to the e2e kind");
 if (force && !affected) throw new Error("--force applies only with --affected");
 const flags = {
@@ -53,10 +55,16 @@ function runScreenshots(): number {
   });
 }
 
+function serverSetFor(names: readonly string[]): string {
+  if (names.every((name) => (seededProjects as readonly string[]).includes(name) || name === webgpuProject)) return "seeded";
+  const independent = independentProjects.find(({ project }) => project === names[0]);
+  return independent && names.every((name) => name === independent.project) ? independent.serverSet : "all";
+}
+
 function serverSet(affectedRun: { run: ProjectHash[] } | undefined): string {
-  if (!affectedRun) return kind === "e2e" ? "all" : kind!;
-  const seededOnly = affectedRun.run.every((entry) => (seededProjects as readonly string[]).includes(entry.project) || entry.project === webgpuProject);
-  return seededOnly ? "seeded" : "all";
+  if (affectedRun) return serverSetFor(affectedRun.run.map((entry) => entry.project));
+  if (requestedProjects.length > 0) return serverSetFor(requestedProjects);
+  return kind === "e2e" ? "all" : kind!;
 }
 
 function runPlaywright(affectedRun: { run: ProjectHash[] } | undefined): number {
@@ -67,10 +75,12 @@ function runPlaywright(affectedRun: { run: ProjectHash[] } | undefined): number 
     mkdirSync(receiptDirectory(root), { recursive: true });
     rmSync(resultsFile, { force: true });
   }
-  const projectFlags = affectedRun ? projectArgs(affectedRun.run.map((entry) => entry.project)) : projects[kind!]!;
+  const projectFlags = affectedRun
+    ? projectArgs(affectedRun.run.map((entry) => entry.project))
+    : requestedProjects.length > 0 ? projects[kind!]!.filter((arg) => !arg.startsWith("--project=")) : projects[kind!]!;
   const reporter = recordingRun ? ["--reporter=list,./support/receipt-reporter.ts"] : [];
   const exitCode = run(["bunx", "turbo", "run", "test", "--filter=raceiq-e2e", "--only", "--", ...projectFlags, ...reporter, ...args], {
-    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: serverSet(affectedRun), ...(recordingRun ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
+    E2E_SERVER_MODE: "compiled", PW_SERVER_SET: serverSet(affectedRun), ...(requestedWorkers ? { PW_WORKERS: requestedWorkers } : {}), ...(recordingRun ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
   });
   if (recordingRun && existsSync(resultsFile)) recordReceipts(root, recordingRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
   return exitCode;

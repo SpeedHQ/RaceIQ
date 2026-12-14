@@ -16,6 +16,8 @@ export interface EvoSceneArchive {
   close(): void;
 }
 
+export const discoversHostInstalls = process.env.RACEIQ_DISABLE_INSTALL_DISCOVERY !== "1";
+
 export function isLocalAbsolute(path: string): boolean {
   return !path.includes("\0") && (process.platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path));
 }
@@ -55,6 +57,7 @@ function steamLibraries(root: string): string[] {
 }
 
 export function* steamGameDirectories(name: string) {
+  if (!discoversHostInstalls) return;
   for (const root of steamRoots()) {
     for (const library of new Set([root, ...steamLibraries(root)])) {
       yield join(library, "steamapps", "common", name);
@@ -73,7 +76,7 @@ export function findEvoSceneArchive(explicit: string | undefined): string | unde
     const path = join(directory, "content.kspkg");
     if (archiveIdentity(path)) return path;
   }
-  const discovered = process.platform === "win32" ? findContentKspkg() : null;
+  const discovered = process.platform === "win32" && discoversHostInstalls ? findContentKspkg() : null;
   return discovered && archiveIdentity(discovered) ? discovered : undefined;
 }
 

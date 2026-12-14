@@ -6,11 +6,14 @@ import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalog
 import { getAMS2LayoutBoundaries, getAMS2Layouts, getAMS2TrackLayout } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { ams2TrackCatalog } from "@raceiq/game-ams2-metadata/index";
 import { lmuTrackCatalog } from "@raceiq/game-lmu-metadata/catalog";
-import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import type { TrackGeometryProvider } from "@raceiq/game-sdk/games/types";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
+import { acEvoTrackGeometry } from "@raceiq/game-ac-evo/track-geometry";
+import { forzaTrackGeometry } from "@raceiq/game-fm-2023/track-geometry";
+import { f1TrackGeometry } from "@raceiq/game-f1-2025/track-geometry";
+import { lmuTrackGeometry } from "@raceiq/game-lmu/track-geometry";
 import { acEvoFreeRoamRacelineKey, ams2LayoutRacelineKey, generatedRacelineSource, type GeneratedRacelineSource } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
 import { isAcEvoTouristLayout, parseAcEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
-import { getTrackRacelineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
 export interface RacingLineCorridor {
@@ -28,23 +31,23 @@ export interface RacingLineCorridor {
   hasNativeLine: boolean;
 }
 
-const trackIds: Record<string, () => string[]> = {
-  acc: () => [...getAccTracks().keys()].map(String),
-  "ac-evo": () => [...getAcEvoTracks().keys()],
-  "fm-2023": () => [...fmTrackCatalog.keys()].map(String),
-  "f1-2025": () => [...getF1Tracks().keys()].map(String),
-  lmu: () => lmuTrackCatalog.map((track) => track.id),
+const catalogs: Record<string, { ids: () => string[]; geometry: TrackGeometryProvider }> = {
+  acc: { ids: () => [...getAccTracks().keys()].map(String), geometry: accTrackGeometry },
+  "ac-evo": { ids: () => [...getAcEvoTracks().keys()], geometry: acEvoTrackGeometry },
+  "fm-2023": { ids: () => [...fmTrackCatalog.keys()].map(String), geometry: forzaTrackGeometry },
+  "f1-2025": { ids: () => [...getF1Tracks().keys()].map(String), geometry: f1TrackGeometry },
+  lmu: { ids: () => lmuTrackCatalog.map((track) => track.id), geometry: lmuTrackGeometry },
 };
 
 const pairedEdges = (leftEdge: Point[], rightEdge: Point[]) => leftEdge.length >= 10 && leftEdge.length === rightEdge.length;
 
 function* catalogCorridors(): Generator<RacingLineCorridor> {
-  for (const [gameId, ids] of Object.entries(trackIds)) {
+  for (const [gameId, { ids, geometry }] of Object.entries(catalogs)) {
     for (const trackId of ids()) {
       if (gameId === "ac-evo" && isAcEvoTouristLayout(parseAcEvoTrackId(trackId))) continue;
-      const boundary = getTrackBoundariesById(trackId, gameId);
+      const boundary = geometry.boundaries(trackId);
       if (!boundary || !pairedEdges(boundary.leftEdge, boundary.rightEdge)) continue;
-      const hasNativeLine = gameId === "lmu" ? !!getLMUTrackBoundaries(trackId)?.raceLine?.length : !!getTrackRacelineById(trackId, gameId);
+      const hasNativeLine = !!geometry.raceLine(trackId)?.length;
       yield { gameId, key: trackId, source: generatedRacelineSource(gameId, trackId), trackId, leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, closed: true, hasNativeLine };
     }
   }

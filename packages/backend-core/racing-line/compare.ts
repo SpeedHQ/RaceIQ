@@ -1,4 +1,4 @@
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { frameDt } from "@raceiq/analysis-core/racing/analysis/laps/frame-time";
 import { trackExcursions, wheelsOutside } from "@raceiq/analysis-core/racing/analysis/laps/track-excursions";
 import type { LapCornerComparison, LapExcursion, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
@@ -133,7 +133,7 @@ export function compareLapToLine(
   const projection = projectOntoLine(packets, points);
   const distance = Array.from(projection.station, (station) => stationDistance[station]);
 
-  const boundary = getTrackBoundariesById(lap.trackId, lap.gameId);
+  const boundary = tryGetServerGame(lap.gameId)?.trackGeometry?.boundaries(lap.trackId);
   const wheels = wheelsOutside(packets as TelemetryPacket[], { leftEdge: boundary?.leftEdge ?? [], rightEdge: boundary?.rightEdge ?? [], pitLane: boundary?.pitLane ?? null });
   const dt = frameDt(packets as TelemetryPacket[]);
   const elapsed = new Float64Array(packets.length);

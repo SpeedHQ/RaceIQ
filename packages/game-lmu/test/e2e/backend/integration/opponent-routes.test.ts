@@ -161,9 +161,10 @@ describe("opponent lap indexing", () => {
     const value = (semanticId: string) => projected.find((entry) => entry.semanticId === semanticId);
     expect(value("motion.position-x")).toMatchObject({ value: 5, state: "ok" });
     expect(value("motion.position-y")).toMatchObject({ value: 4, state: "ok" });
-    expect(value("motion.position-z")).toMatchObject({ value: -10, state: "ok" });
+    expect(value("motion.position-z")).toMatchObject({ value: 10, state: "ok" });
     expect(value("motion.speed")).toMatchObject({ value: 50, state: "ok" });
-    expect(value("motion.yaw")).toMatchObject({ value: Math.PI / 2, state: "ok", mappingStatus: "derived" });
+    expect(value("motion.yaw")).toMatchObject({ state: "ok", mappingStatus: "derived" });
+    expect(value("motion.yaw")?.value).toBeCloseTo(Math.PI / 2, 12);
     expect(value("timing.distance-traveled")).toMatchObject({ value: 0.5, state: "ok" });
     expect(value("timing.current-lap")).toMatchObject({ value: 50, state: "ok", mappingStatus: "derived" });
 

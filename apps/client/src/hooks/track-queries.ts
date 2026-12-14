@@ -72,11 +72,11 @@ export function useTrackOutline(trackId: string | undefined, gameIdOverride?: Ga
     queryKey: [...queryKeys.trackOutline(trackId!), gameId ?? null, ...(routeId ? [routeId] : [])],
     queryFn: async () => {
       if (!resolvedTrackId || !gameId) return null;
-      const res = await trackIdRoutes["track-outline"][":trackId"].$get({ param: { trackId: encodeURIComponent(resolvedTrackId) }, query: { gameId, routeId } });
-      if (res.status === 404) return null;
-      return rpcJson<{ points?: { x: number; z: number }[]; projection?: TrackProjection | null; ribbonEdges?: { leftEdge: { x: number; z: number }[]; rightEdge: { x: number; z: number }[] } | null; labels?: { text: string; x: number; z: number }[]; flipX?: boolean; recorded?: boolean; source?: string; pitLines?: PitLine[]; closed?: boolean } | { x: number; z: number }[]>(
+      const res = await trackIdRoutes["track-outline"][":trackId"].$get({ param: { trackId: encodeURIComponent(resolvedTrackId) }, query: { gameId, routeId, optional: "1" } });
+      const outline = await rpcJson<{ points?: { x: number; z: number }[]; projection?: TrackProjection | null; ribbonEdges?: { leftEdge: { x: number; z: number }[]; rightEdge: { x: number; z: number }[] } | null; labels?: { text: string; x: number; z: number }[]; recorded?: boolean; source?: string; pitLines?: PitLine[]; closed?: boolean } | { x: number; z: number }[]>(
         res,
       );
+      return !Array.isArray(outline) && outline.source === "unavailable" ? null : outline;
     },
     enabled: !!resolvedTrackId && !!gameId,
   });

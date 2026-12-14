@@ -8,8 +8,20 @@ import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalog
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
 import { getAcEvoTracks } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { acEvoTrackGeometry } from "@raceiq/game-ac-evo/track-geometry";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
+import { f1TrackGeometry } from "@raceiq/game-f1-2025/track-geometry";
+import { forzaTrackGeometry } from "@raceiq/game-fm-2023/track-geometry";
+import { iracingTrackGeometry } from "@raceiq/game-iracing/track-geometry";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+
+const OUTLINE_PROVIDERS: Partial<Record<GameId, { outline(trackId: string, options?: { sharedName?: string }): Point[] | null }>> = {
+  "fm-2023": forzaTrackGeometry,
+  "f1-2025": f1TrackGeometry,
+  acc: accTrackGeometry,
+  "ac-evo": acEvoTrackGeometry,
+  iracing: iracingTrackGeometry,
+};
 
 const GAME_META: Record<GameId, { label: string; tag: string }> = {
   "fm-2023": { label: "Forza Motorsport", tag: "FM" },
@@ -86,7 +98,7 @@ function outlineDataUrl(points: Point[]): string {
 function record(gameId: GameId, trackId: string, info: { name: string; location: string; country: string; variant: string; lengthKm: number; category?: string; commonTrackName?: string; mapUrl?: string }): MarketingTrackRecord {
   const meta = GAME_META[gameId];
   const key = `${gameId}:${trackId}`;
-  const outline = getTrackOutlineById(trackId, gameId, info.commonTrackName);
+  const outline = OUTLINE_PROVIDERS[gameId]?.outline(trackId, { sharedName: info.commonTrackName }) ?? null;
   const iracingMap = gameId === "iracing" && info.mapUrl ? resolve(ROOT_DIR, "packages/game-iracing/assets/iracing-track-maps", `${trackId}.svg`) : null;
   const mapSrc = outline ? outlineDataUrl(outline)
     : iracingMap && existsSync(iracingMap)

@@ -111,7 +111,7 @@ test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false
       : accParser.tryParseLapIndex(frame, null, second * 1000);
     if (!parsed) throw new Error("Invalid ACC fixture");
     const telemetry = parsed as TelemetryPacket;
-    normalizeTelemetryPacket(telemetry, true);
+    normalizeTelemetryPacket(telemetry);
     await detector.feed(telemetry, second * 100);
   }
   expect(db.inserted).toHaveLength(reset ? 1 : 2);

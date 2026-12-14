@@ -61,6 +61,7 @@ apps/backend/test/experiments/arms/stats-guardrails.test.ts
 apps/backend/test/experiments/arms/stream-degradation.test.ts
 apps/backend/test/experiments/arms/stream-equivalence.test.ts
 apps/backend/test/experiments/arms/stream-memory-budget.test.ts
+apps/backend/test/games/shared/decode-worker-adapters.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/games/shared/release-game-registration.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts
@@ -79,6 +80,7 @@ apps/backend/test/lap-analysis/lap-path.test.ts
 apps/backend/test/lap-analysis/lap-target.test.ts
 apps/backend/test/lap-analysis/persist-lap-metrics.test.ts
 apps/backend/test/lap-analysis/racing-line-overshoot.test.ts
+apps/backend/test/racing-line/racing-line-solve.test.ts
 apps/backend/test/lap-analysis/rapid-pressure-loss.test.ts
 apps/backend/test/lap-analysis/recap/consistency-personal-best.test.ts
 apps/backend/test/lap-analysis/recap/core-pace.test.ts

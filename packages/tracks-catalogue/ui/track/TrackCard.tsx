@@ -125,7 +125,7 @@ export function TrackCard({
   const cardRef = useRef<HTMLButtonElement>(null);
   const [outlineVisible, setOutlineVisible] = useState(false);
   const [parsedOutline, setParsedOutline] = useState<ParsedTrackOutline | null>(null);
-  const { points: outline, pitLines, flipX, flipZ } = parsedOutline ?? NO_TRACK_OUTLINE;
+  const { points: outline, pitLines } = parsedOutline ?? NO_TRACK_OUTLINE;
 
   useEffect(() => {
     if (!track.hasOutline || !cardRef.current) return;
@@ -141,8 +141,8 @@ export function TrackCard({
 
   useEffect(() => {
     if (!outline || !canvasRef.current) return;
-    drawTrack(canvasRef.current, outline, false, { flipX, flipZ, pitLines });
-  }, [outline, flipX, flipZ, pitLines]);
+    drawTrack(canvasRef.current, outline, false, { pitLines });
+  }, [outline, pitLines]);
 
   const map = !outline && !track.mapUrl ? undefined : <TrackThumbnail track={track} gameId={gameId} hasOutline={Boolean(outline)} canvasRef={canvasRef} />;
 

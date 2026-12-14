@@ -1,19 +1,32 @@
-import { Worker } from "node:worker_threads";
+import { Effect } from "effect";
 import { getRacingLineCache, putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
-import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { invalidateLapInsights } from "../lap-analysis/metrics-store";
 import { log } from "../runtime/logger";
-import { lapSetHash, loadRacingLineBuildInput, selectBasisLaps } from "./build";
-import type { RacingLineBuildInput } from "./build-worker";
+import { lapSetHash, selectBasisLaps } from "./build";
 import { racingLineRelativePath, writeRacingLineSvg } from "./svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const FAILURE_COOLDOWN_MS = 30_000;
-const WORKER_TIMEOUT_MS = 60_000;
+const BUILD_TIMEOUT_MS = 60_000;
 
-type WorkerReply = { result: PersonalRacingLine } | { error: string };
+/** Lap ids of the basis set and its hash; the runner loads and solves them off the main thread. */
+export interface RacingLineBuildJob {
+  gameId: GameId;
+  trackId: string;
+  lapIds: number[];
+  lapSetHash: string;
+}
+
+export type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
+
+let runBuild: RacingLineBuildRunner | undefined;
+
+/** The server composes the runner because decoding laps needs every game's server adapter, which this package cannot import. */
+export function setRacingLineBuildRunner(runner: RacingLineBuildRunner): void {
+  runBuild = runner;
+}
 
 const queued = new Set<string>();
 const failedAt = new Map<string, number>();
@@ -21,34 +34,19 @@ let tail: Promise<void> = Promise.resolve();
 
 const jobKey = (gameId: string, trackId: string, carId: string) => JSON.stringify([gameId, trackId, carId]);
 
-function solveInWorker(input: RacingLineBuildInput): Promise<PersonalRacingLine> {
-  return new Promise((resolve, reject) => {
-    // Bun resolves embedded entrypoint names directly; file URLs fail on compiled Windows builds.
-    const current = new Worker(IS_COMPILED ? "./packages/backend-core/racing-line/build-worker.ts" : new URL("./build-worker", import.meta.url));
-    let settled = false;
-    const timer = setTimeout(() => finish(() => reject(new Error(`Racing line worker timed out after ${WORKER_TIMEOUT_MS} ms`))), WORKER_TIMEOUT_MS);
-    const finish = (settle: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      void current.terminate();
-      settle();
-    };
-    current.on("message", (reply: WorkerReply) => {
-      finish(() => ("error" in reply ? reject(new Error(reply.error)) : resolve(reply.result)));
-    });
-    current.on("error", (error) => finish(() => reject(error instanceof Error ? error : new Error(String(error)))));
-    current.on("exit", (code) => finish(() => reject(new Error(`Racing line worker exited (${code})`))));
-    current.postMessage(input);
-  });
+function build(job: RacingLineBuildJob): Promise<PersonalRacingLine> {
+  const runner = runBuild;
+  if (!runner) return Promise.reject(new Error("Racing line build runner is not configured"));
+  return Effect.runPromise(Effect.tryPromise(() => runner(job)).pipe(
+    Effect.timeoutOrElse({ duration: BUILD_TIMEOUT_MS, orElse: () => Effect.fail(new Error(`Racing line build timed out after ${BUILD_TIMEOUT_MS} ms`)) }),
+  ));
 }
 
 async function runJob(key: string, gameId: GameId, trackId: string, carId: string): Promise<void> {
   try {
     const basis = await selectBasisLaps(gameId, trackId, carId);
     const hash = lapSetHash(basis);
-    const prepared = await loadRacingLineBuildInput(gameId, trackId, basis, hash);
-    const payload = "status" in prepared ? prepared : await solveInWorker(prepared);
+    const payload = await build({ gameId, trackId, lapIds: basis.map((lap) => lap.id), lapSetHash: hash });
     const previous = await getRacingLineCache(gameId, trackId, carId);
     const filePath = racingLineRelativePath(gameId, trackId, carId);
     await writeRacingLineSvg(filePath, payload);

@@ -7,7 +7,7 @@
  * can be as low as 1 lap/run while confidence still accrues across runs.
  *
  * No fs access here — this stays a pure, unit-testable helper. The
- * track-length lookup (`getTrackLengthMeters`, `packages/shared/racing/tracks/recording/outlines.ts`) is
+ * track-length lookup (`getTrackLengthMeters`, `packages/backend-core/tracks/info.ts`) is
  * fs-backed and stays server-only; callers pass in a plain number.
  */
 

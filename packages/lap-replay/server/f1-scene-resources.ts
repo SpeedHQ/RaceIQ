@@ -1,6 +1,6 @@
 import { loadF1SceneGeometry, type F1SceneGeometry } from "./f1-scene-geometry";
 import { loadF1SceneTextures, type F1SceneTexture } from "./f1-scene-texture";
-import type { SceneDecoder } from "./scene-engine/decoders";
+import type { SceneDecoder } from "./scene-engine/scene-decoder";
 import { packet, packetHeaders as headers, sceneError, type SceneResources } from "./scene-engine/packet";
 
 type Bounds = [number, number, number, number, number, number];

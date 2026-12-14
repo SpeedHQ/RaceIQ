@@ -17,7 +17,7 @@ import { enableLaunchOnLogin, disableLaunchOnLogin, getLaunchOnLoginExeDir, isDe
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getTrackLengthMeters } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 
@@ -484,7 +484,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     for (const { gameId: trackGameId, trackId, count } of stats.lapsByTrack) {
       const trackLen = trackGameId === "lmu" && typeof trackId === "string"
         ? (getLMUTrack(trackId)?.lengthKm ?? 0) * 1_000
-        : typeof trackId === "number" ? getTrackLengthMeters(trackId, trackGameId) : null;
+        : typeof trackId === "number" ? getTrackLengthMeters(trackGameId, String(trackId)) : null;
       if (trackLen !== null) {
         totalDistanceMeters += trackLen * count;
       }

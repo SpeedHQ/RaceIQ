@@ -2287,6 +2287,14 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX IF NOT EXISTS idx_racing_line_laps_line ON racing_line_laps (game_id, track_id, car_id)`,
     ],
   },
+  {
+    version: 91,
+    name: "drop recorded outline tables",
+    sql: [
+      `DROP TABLE IF EXISTS frame_backfills`,
+      `DROP TABLE IF EXISTS track_outlines`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

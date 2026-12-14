@@ -804,7 +804,7 @@ export class F1StateAccumulator {
       AccelerationY: m.gForceY * 9.81,
       AccelerationZ: m.gForceZ * 9.81,
 
-      VelocityX: -m.velX,
+      VelocityX: m.velX,
       VelocityY: m.velY,
       VelocityZ: m.velZ,
 
@@ -812,7 +812,7 @@ export class F1StateAccumulator {
       AngularVelocityY: mx?.angularVelocityY ?? 0,
       AngularVelocityZ: mx?.angularVelocityZ ?? 0,
 
-      Yaw: -m.yaw, // negate to match Forza display convention
+      Yaw: m.yaw,
       Pitch: m.pitch,
       Roll: m.roll,
 
@@ -894,8 +894,7 @@ export class F1StateAccumulator {
       DrivetrainType: 2, // AWD (hybrid with MGU-K)
       NumCylinders: 6, // V6 turbo hybrid
 
-      // Negate X to match Forza's coordinate convention (and flipped extracted outlines)
-      PositionX: -m.posX,
+      PositionX: m.posX,
       PositionY: m.posY,
       PositionZ: m.posZ,
 

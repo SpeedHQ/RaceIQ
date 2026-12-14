@@ -1,7 +1,7 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 import { mockLiveScreenshotTelemetry } from "@raceiq/e2e-support/support/responsive/live-screenshot";
 import { RESPONSIVE_INTERACTION_CASES, RESPONSIVE_PAGES, RESPONSIVE_VIEWPORTS } from "@raceiq/e2e-support/support/responsive/cases";
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 // Responsive screenshot tests.
 //
@@ -173,7 +173,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
         if (racingLineReplay || screenshotCase.kind === "track-racing-line-generated") test.setTimeout(180_000);
         const replayGame = screenshotCase.kind === "analyse-actions" ? "fm-2023" : screenshotCase.kind === "analyse-data-panel-loaded" ? "f1-2025" : null;
         const replayPrefix = screenshotCase.kind === "analyse-actions" ? "fm23" : "f125";
-        const target = replayGame ? await getSeededLapTarget(request, replayGame) : racingLineReplay ? await accBrandsHatchLap(request) : null;
+        const target = replayGame ? await getSeededLapMeta(request, replayGame) : racingLineReplay ? await accBrandsHatchLap(request) : null;
         const path = target ? `/${racingLineReplay ? "acc" : replayPrefix}/sessions/${target.sessionId}/replay/${target.id}` : screenshotCase.path;
         await p.goto(path, { waitUntil: target ? "domcontentloaded" : "networkidle" });
         if (target) {

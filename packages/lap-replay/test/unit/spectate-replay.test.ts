@@ -1037,9 +1037,9 @@ describe("iRacing Spectate scene geometry", () => {
     try {
       controller.seekFrame("a", 1);
       expect(controller.getSnapshot().a?.frame).toBe(replay.envelopes[1]);
-      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(11.132, 2);
+      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(-11.132, 2);
       controller.seekFrame("a", 2);
-      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(22.264, 2);
+      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(-22.264, 2);
       controller.seekFrame("a", 3);
       expect(controller.getSnapshot().a?.pose).toBeNull();
     } finally { controller.dispose(); }
@@ -1062,18 +1062,18 @@ describe("iRacing Spectate scene geometry", () => {
     const native = prepareSpectateLap(replay, comparison, "a");
     const [placed] = placeIRacingSpectateLaps([native, native], projection);
     expect(placed.samples.every(sample => spectateSamplePosition(sample) !== null)).toBe(true);
-    expect(sampleLap(placed, 0.05, false)?.pose).toMatchObject({ source: "measured", z: expect.closeTo(11.1, 0) });
+    expect(sampleLap(placed, 0.05, false)?.pose).toMatchObject({ source: "measured", z: expect.closeTo(-11.1, 0) });
   });
   test("measured laps share one origin and missing GPS never snaps onto the reference", () => {
     const row = (latitude: number) => ({ "motion.latitude": latitude, "motion.longitude": -2, "motion.yaw-north": 0.4, "timing.lap-fraction": 0.5 });
     const a = prepareSpectateLap(recording([row(53), row(53.0001), row(53.0002)]), comparison, "a");
     const b = prepareSpectateLap(recording([row(53.0001), { "timing.lap-fraction": 0.5 }, row(53.0003)]), comparison, "b");
     const [placedA, placedB] = placeIRacingSpectateLaps([a, b], projection);
-    expect(sampleLap(placedA, 0, false)?.pose).toMatchObject({ x: 0, y: 0, z: 0, yaw: -0.4 });
-    expect(sampleLap(placedB, 0, false)?.pose?.z).toBeCloseTo(11.132, 2);
+    expect(sampleLap(placedA, 0, false)?.pose).toMatchObject({ x: 0, y: 0, z: expect.closeTo(0, 6), yaw: expect.closeTo(Math.PI - 0.4, 6) });
+    expect(sampleLap(placedB, 0, false)?.pose?.z).toBeCloseTo(-11.132, 2);
     expect(sampleLap(placedB, 0.05, false)?.pose).toBeNull();
     expect(sampleLap(placedB, 0.025, false)?.pose).toBeNull();
-    expect(sampleLap(placedB, 0.1, false)?.pose?.z).toBeCloseTo(33.396, 2);
+    expect(sampleLap(placedB, 0.1, false)?.pose?.z).toBeCloseTo(-33.396, 2);
   });
   test("uncalibrated mixed comparison never overlays projection-only lap on measured GPS", () => {
     const measuredRows = projection.points.map((point) => ({
@@ -1084,7 +1084,7 @@ describe("iRacing Spectate scene geometry", () => {
     const measured = prepareSpectateLap(recording(measuredRows), comparison, "a");
     const live = prepareSpectateLap(recording([0, 0.125, 0.25].map((fraction) => ({ "timing.lap-fraction": fraction }))), comparison, "b");
     const [a, b] = placeIRacingSpectateLaps([measured, live], projection);
-    expect(a.samples[1].scenePose).toMatchObject({ source: "measured", x: 0, z: expect.closeTo(100, 3) });
+    expect(a.samples[1].scenePose).toMatchObject({ source: "measured", x: 0, z: expect.closeTo(-100, 3) });
     expect(b.samples.every((sample) => sample.scenePose === null)).toBe(true);
     expect(b.samples[1].values["motion.position-x"]).toBeUndefined();
     expect(measured.samples[1].scenePose).toBeUndefined();
@@ -1096,11 +1096,11 @@ describe("iRacing Spectate scene geometry", () => {
     const start = sampleLap(placed, 0, false)!.pose!;
     const middle = sampleLap(placed, 0.05, false)!.pose!;
     const end = sampleLap(placed, 0.1, false)!.pose!;
-    // Replay draws maxX - x: increasing source X must move left on both maps.
-    expect(middle.x).toBe(-50);
+    // Canonical frame: increasing source X moves right; no replay mirror.
+    expect(middle.x).toBe(50);
     expect(middle.z).toBe(100);
-    expect(end.x).toBe(-100);
-    expect(Math.sin(middle.yaw)).toBeCloseTo(-1);
+    expect(end.x).toBe(100);
+    expect(Math.sin(middle.yaw)).toBeCloseTo(1);
     const dx = end.x - start.x, dz = end.z - start.z;
     expect((Math.sin(middle.yaw) * dx + Math.cos(middle.yaw) * dz) / Math.hypot(dx, dz)).toBeCloseTo(1);
     expect(native.samples[1].scenePose).toBeUndefined();
@@ -1129,7 +1129,7 @@ describe("iRacing Spectate scene geometry", () => {
     const first = fixedIRacingBoundaries(calibrated)!;
     const second = fixedIRacingBoundaries(calibrated)!;
     expect(first).toEqual(second);
-    expect(first.centerLine[0]).toEqual({ x: -300, z: -20 });
+    expect(first.centerLine[0]).toEqual({ x: 300, z: -20 });
     expect(first.vertexHeightsM).toEqual([0, 4, 8, 4, 0]);
     const lap = (lat: number, trackLat: number) => prepareSpectateLap(recording([
       { "motion.latitude": lat, "motion.longitude": -1, "identity.track.latitude": trackLat, "identity.track.longitude": -1 },
@@ -1140,12 +1140,12 @@ describe("iRacing Spectate scene geometry", () => {
     const [reversedB, reversedA] = placeIRacingSpectateLaps([b, a], calibrated);
     expect(placedA.samples[0]!.scenePose).toEqual(reversedA.samples[0]!.scenePose);
     expect(placedB.samples[0]!.scenePose).toEqual(reversedB.samples[0]!.scenePose);
-    expect(placedA.samples[0]!.scenePose?.z).toBeCloseTo(11.132, 2);
-    expect(placedB.samples[0]!.scenePose?.z).toBeCloseTo(22.264, 2);
+    expect(placedA.samples[0]!.scenePose?.z).toBeCloseTo(-11.132, 2);
+    expect(placedB.samples[0]!.scenePose?.z).toBeCloseTo(-22.264, 2);
     const live = prepareSpectateLap(recording([0, 0.125, 0.25].map(fraction => ({ "timing.lap-fraction": fraction }))), comparison, "b");
     const [measuredSide, projectedSide] = placeIRacingSpectateLaps([a, live], calibrated);
     expect(measuredSide.samples[0]!.scenePose).toEqual(placedA.samples[0]!.scenePose);
-    expect(projectedSide.samples[1]!.scenePose).toMatchObject({ source: "lap-fraction", x: -300, z: 30 });
+    expect(projectedSide.samples[1]!.scenePose).toMatchObject({ source: "lap-fraction", x: 300, z: 30 });
     expect(projectedSide.samples[1]!.values["motion.position-x"]).toBeUndefined();
     expect(fixedIRacingBoundaries(projection, true)).toBeNull();
   });

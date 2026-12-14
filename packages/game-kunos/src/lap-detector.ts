@@ -1,8 +1,6 @@
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import { acEvoSessionTypeFromName } from "@raceiq/capture-formats/ac-evo/structs";
 import { isPaceLap, type LapClassification } from "@raceiq/shared/racing/lap-classification";
-import { lapPath } from "@raceiq/shared/racing/tracks/path";
-import { recordOpenLapTraceById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import type { DetectorOwnershipState, DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -147,11 +145,6 @@ export class KunosLapDetector implements ILapDetector {
         const reason = this.classifyCarReset(packets) ?? this.classifyTrackLimits(packets);
         if (reason) { isValid = false; invalidReason = reason; }
       }
-    }
-    const trackIdentity = session.trackId;
-    if (isValid && openRoute && !this.isRoadNetwork(packets[0]!)) {
-      const path = lapPath(packets);
-      recordOpenLapTraceById(trackIdentity, path.x.map((x, index) => ({ x, z: path.z[index] })), session.gameId);
     }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStageAt, valid: isValid, reason: invalidReason });
     traceStageAt = performance.now();

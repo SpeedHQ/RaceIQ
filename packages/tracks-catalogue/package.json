@@ -6,6 +6,7 @@
     "./tailwind.css": "./tailwind.css",
     "./ui": "./ui/index.ts",
     "./server": "./server/index.ts",
+    "./server/track-geometry": "./server/track-geometry.ts",
     "./contracts": "./contracts/index.ts"
   },
   "scripts": {

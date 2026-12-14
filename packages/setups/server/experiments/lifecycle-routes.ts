@@ -8,7 +8,7 @@ import { createExperiment, getExperiment, listExperimentFocusEvents, listExperim
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { getLapsForExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 import { recordAction } from "@raceiq/db/experiment-action-queries";
-import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { suggestLapTarget } from "@raceiq/shared/racing/experiments/stint-target";
 import { ExperimentFocusSchema } from "@raceiq/shared/racing/experiments/focus";
 
@@ -161,7 +161,7 @@ export const experimentDetailRoutes = new Hono()
         if (!l.isValid || l.lapTime <= 0) return best;
         return best == null || l.lapTime < best ? l.lapTime : best;
       }, null);
-      const trackLengthM = row.trackId ? getTrackLengthMetersById(row.trackId, row.gameId) : null;
+      const trackLengthM = row.trackId ? getTrackLengthMeters(row.gameId, row.trackId) : null;
       const lapTarget = suggestLapTarget(bestLap, trackLengthM);
 
       return c.json({ ...row, lapTarget });

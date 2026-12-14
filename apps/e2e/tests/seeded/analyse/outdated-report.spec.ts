@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
-import { getSeededLapTarget, type SeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta, type SeededLap } from "@raceiq/e2e-support/support/seeded/laps";
 
 test.describe.configure({ mode: "serial" });
 
@@ -105,7 +105,7 @@ async function seedRedetectedReport(request: APIRequestContext, lapId: number): 
 }
 
 // `?ai=1` opens the AI panel on load; the panel's open state is otherwise kept in a cookie.
-async function openAiPanel(page: Page, lap: SeededLapTarget): Promise<void> {
+async function openAiPanel(page: Page, lap: SeededLap): Promise<void> {
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}?ai=1`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 30_000 });
 }
@@ -114,11 +114,11 @@ const outdatedNotice = (scope: Page | Locator) => scope.getByRole("status").filt
 const summaryRow = (page: Page) => page.getByRole("button", { name: /Analysis complete/ });
 
 let fixture: ModelFixture;
-let lap: SeededLapTarget;
+let lap: SeededLap;
 let originalAi: { aiProvider: unknown; aiModel: unknown; localEndpoint: unknown };
 
 test.beforeAll(async ({ request }) => {
-  lap = await getSeededLapTarget(request, "fm-2023");
+  lap = await getSeededLapMeta(request, "fm-2023");
   fixture = await startModelFixture();
   const settings = await (await request.get("/api/settings")).json() as Record<string, unknown>;
   originalAi = { aiProvider: settings.aiProvider, aiModel: settings.aiModel, localEndpoint: settings.localEndpoint };

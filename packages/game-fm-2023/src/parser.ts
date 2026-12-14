@@ -1,3 +1,4 @@
+import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 /**
@@ -25,6 +26,8 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
     return null;
   }
 
+  const mirrorX = fmMirrorsX(buf.length >= 331 ? buf.readInt32LE(327) : null);
+  const yaw = buf.readFloatLE(56);
   const packet: TelemetryPacket = {
     gameId: "fm-2023",
     IsRaceOn: isRaceOn,
@@ -51,7 +54,8 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
     AngularVelocityZ: buf.readFloatLE(52),
 
     // Orientation
-    Yaw: buf.readFloatLE(56),
+    // Forza's world is a mirror of canonical, across Z on most tracks and across X on a few (fmMirrorsX); position and yaw are mirrored once here so all consumers see the canonical frame.
+    Yaw: mirrorX ? -yaw : Math.atan2(Math.sin(yaw), -Math.cos(yaw)),
     Pitch: buf.readFloatLE(60),
     Roll: buf.readFloatLE(64),
 
@@ -128,9 +132,9 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
     // === Dash extension (offset 232+) ===
 
     // Position (world space)
-    PositionX: buf.readFloatLE(232),
+    PositionX: mirrorX ? -buf.readFloatLE(232) : buf.readFloatLE(232),
     PositionY: buf.readFloatLE(236),
-    PositionZ: buf.readFloatLE(240),
+    PositionZ: mirrorX ? buf.readFloatLE(240) : -buf.readFloatLE(240),
 
     // Speed, power, torque
     Speed: buf.readFloatLE(244),

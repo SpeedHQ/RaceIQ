@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { AnalystOutputSchema } from "@raceiq/game-sdk/ai/output-schema";
 
-import { getSeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 import { getAlternateSeededLap, openAnalyseLap } from "./fixtures";
 
 const runQwenE2E = process.env.LM_STUDIO_E2E === "1" && !process.env.CI;
@@ -36,7 +36,7 @@ test("Analyse calls Qwen through frontend and returns structured output", async 
   test.skip(!runQwenE2E, "LM_STUDIO_E2E=1 and CI unset required");
   test.setTimeout(260_000);
   const original = await configureQwen(request);
-  const lap = await getSeededLapTarget(request, "fm-2023");
+  const lap = await getSeededLapMeta(request, "fm-2023");
   try {
     await request.delete(`/api/laps/${lap.id}/analyse`);
     await openAnalyseLap(page, lap);
@@ -59,7 +59,7 @@ test("Analyse lap chat calls Qwen through frontend", async ({ page, request }) =
   test.skip(!runQwenE2E, "LM_STUDIO_E2E=1 and CI unset required");
   test.setTimeout(320_000);
   const original = await configureQwen(request);
-  const lap = await getSeededLapTarget(request, "fm-2023");
+  const lap = await getSeededLapMeta(request, "fm-2023");
   try {
     expect((await request.delete(`/api/laps/${lap.id}/chat`)).ok()).toBe(true);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}?ai=1`, { waitUntil: "domcontentloaded" });
@@ -92,7 +92,7 @@ test("Compare chat calls Qwen through frontend", async ({ page, request }) => {
   test.skip(!runQwenE2E, "LM_STUDIO_E2E=1 and CI unset required");
   test.setTimeout(260_000);
   const original = await configureQwen(request);
-  const lap = await getSeededLapTarget(request, "fm-2023");
+  const lap = await getSeededLapMeta(request, "fm-2023");
   const alternate = await getAlternateSeededLap(request, lap);
   try {
     for (const id of [lap.id, alternate.id]) {

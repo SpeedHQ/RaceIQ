@@ -1,8 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { RACING_LINE_SEMANTIC_ID, TRACK_BOUNDARY_SEMANTIC_ID, type LapAnalysisContext, type RacingLineReference, type TrackBoundaryReference } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { generatedRacelineKey, getGeneratedRaceline } from "@raceiq/game-catalogs/racing/tracks/geometry/generated-raceline";
-import { getLMUTrackBoundaries } from "@raceiq/game-lmu-metadata/track-boundaries";
 import { getBundledTrackName, loadBundledPointCsvByName } from "@raceiq/game-catalogs/racing/tracks/resolve-name";
 import { loadLabelledSegments } from "@raceiq/shared/racing/tracks/storage/meta";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
@@ -29,7 +27,7 @@ const TRACK_BOUNDARY_GAMES: Partial<Record<GameId, true>> = { "acc": true, "ac-e
 export function resolveTrackBoundaryReference(gameId: GameId, trackId: string | null | undefined): TrackBoundaryReference {
   if (!TRACK_BOUNDARY_GAMES[gameId]) return { semanticId: TRACK_BOUNDARY_SEMANTIC_ID, source: "unavailable", reason: "unverified-game" };
   if (!trackId) return { semanticId: TRACK_BOUNDARY_SEMANTIC_ID, source: "unavailable", reason: "missing-track-identity" };
-  const boundary = getTrackBoundariesById(trackId, gameId);
+  const boundary = tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
   return boundary
     ? { semanticId: TRACK_BOUNDARY_SEMANTIC_ID, source: "track-data", corridor: { leftEdge: boundary.leftEdge, rightEdge: boundary.rightEdge, pitLane: boundary.pitLane } }
     : { semanticId: TRACK_BOUNDARY_SEMANTIC_ID, source: "unavailable", reason: "missing-track-data" };
@@ -57,7 +55,7 @@ export async function loadGeneratedRacingLineReference(gameId: GameId, trackId: 
 /** The committed minimum-curvature line on the edges the app serves for this track. */
 export function resolveMinimumCurvatureRacingLineReference(gameId: GameId, trackId: string | null | undefined): RacingLineReference {
   if (!trackId) return { semanticId: RACING_LINE_SEMANTIC_ID, source: "unavailable", reason: "missing-track-identity" };
-  const boundary = !(RACING_LINE_GAMES as readonly string[]).includes(gameId) ? null : gameId === "lmu" ? getLMUTrackBoundaries(trackId) : getTrackBoundariesById(trackId, gameId);
+  const boundary = !(RACING_LINE_GAMES as readonly string[]).includes(gameId) ? null : tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
   const key = boundary && generatedRacelineKey(gameId, trackId);
   const points = boundary && key ? getGeneratedRaceline(gameId, key) : null;
   return points && points.length >= 20

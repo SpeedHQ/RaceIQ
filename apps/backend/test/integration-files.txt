@@ -96,6 +96,8 @@ apps/backend/test/telemetry/line-spread-cache.test.ts
 apps/backend/test/telemetry/pipeline-live-issues.test.ts
 apps/backend/test/tracks/discovered-cars.test.ts
 apps/backend/test/tracks/discovered-tracks.test.ts
+apps/backend/test/tracks/geometry-handedness.test.ts
+apps/backend/test/tracks/geometry-rotation.test.ts
 apps/backend/test/tracks/guides/track-guides-coverage.test.ts
 apps/backend/test/tracks/lap-route-game-id.test.ts
 apps/backend/test/tracks/model/ac-evo-free-roam-catalog.test.ts
@@ -116,6 +118,5 @@ apps/backend/test/session-capture/direct-recording-ingress.test.ts
 apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
-apps/backend/test/racing-line/racing-line-games.test.ts
 apps/backend/test/racing-line/racing-line-routes.test.ts
 apps/backend/test/runtime/udp-listener-failure.test.ts
