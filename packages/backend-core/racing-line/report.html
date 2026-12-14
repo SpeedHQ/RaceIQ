@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RaceIQ racing-line approaches</title>
+<style>
+  :root { color-scheme: dark; --bg: #111418; --panel: #191d23; --border: #2c323b; --fg: #e6e9ee; --muted: #8a93a0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--fg); display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+  aside { background: var(--panel); border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; }
+  main { display: grid; grid-template-rows: minmax(300px, 62vh) 1fr; min-width: 0; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 16px 0 6px; }
+  select, button { background: #232831; color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; font: inherit; }
+  select { width: 100%; }
+  label.item { display: grid; grid-template-columns: 16px 14px 1fr auto; gap: 6px; align-items: center; padding: 3px 0; cursor: pointer; }
+  label.item small { grid-column: 3 / 5; color: var(--muted); margin-top: -3px; }
+  .swatch { width: 14px; height: 4px; border-radius: 2px; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  #mapWrap { position: relative; border-bottom: 1px solid var(--border); }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; }
+  svg.dragging { cursor: grabbing; }
+  #legend { position: absolute; left: 8px; bottom: 8px; background: #191d23cc; padding: 6px 8px; border-radius: 4px; font-size: 12px; }
+  #tableWrap { overflow: auto; padding: 8px 12px; }
+  table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 3px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--bg); font-weight: 600; }
+  th.group { text-align: center; border-left: 1px solid var(--border); }
+  td.first { border-left: 1px solid var(--border); }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #ffffff0d; }
+  .later { color: #ff9f5a; } .earlier { color: #6cb6ff; } .none { color: #555d68; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Racing-line approaches</h1>
+  <div class="muted" id="generated"></div>
+  <h2>Track</h2>
+  <select id="track"></select>
+  <div class="muted" id="limits" style="margin-top:4px"></div>
+  <h2>Approaches</h2>
+  <div id="approaches"></div>
+  <h2>Recorded laps</h2>
+  <div id="laps"></div>
+  <h2>Reference for deltas</h2>
+  <select id="reference"></select>
+  <h2>Show</h2>
+  <div class="row">
+    <label><input type="checkbox" id="showBrake" checked> Brake</label>
+    <label><input type="checkbox" id="showApex" checked> Apex</label>
+    <label><input type="checkbox" id="showThrottle" checked> Full throttle</label>
+  </div>
+  <div class="row" style="margin-top:4px">
+    <label><input type="checkbox" id="lapInputs" checked> Colour laps by pedal</label>
+    <label><input type="checkbox" id="flip" checked> Flip Z</label>
+  </div>
+  <div class="row" style="margin-top:8px"><button id="reset">Reset zoom</button></div>
+  <p class="muted">Scroll to zoom, drag to pan, click a table row to zoom to the corner. Deltas are metres along the reference line; positive = later than reference. Events match within ±150 m.</p>
+</aside>
+<main>
+  <div id="mapWrap">
+    <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div id="legend">■ brake &nbsp; ● apex &nbsp; ▲ full throttle &nbsp;·&nbsp; filled = approach, hollow = lap &nbsp;·&nbsp; lap pedal: <span style="color:#ff5a5a">brake</span> / <span style="color:#4cd37a">full throttle</span> / <span style="color:#d9c45a">partial/coast</span></div>
+  </div>
+  <div id="tableWrap"><table id="corners"></table></div>
+</main>
+<script>
+const DATA = __REPORT_DATA__;
+const APPROACH_COLOURS = ["#9aa3ad", "#ffffff", "#c792ea", "#ffcb6b", "#f78c6c", "#89ddff", "#c3e88d", "#ff5370"];
+const LAP_COLOURS = ["#ff6ec7", "#7df9ff", "#ffd166", "#a0e426", "#b388ff", "#ff8a65", "#4dd0e1", "#e57373"];
+const PHASE_COLOURS = ["#d9c45a", "#ff5a5a", "#4cd37a"];
+const MATCH_WINDOW = 150;
+const $ = (id) => document.getElementById(id);
+const svg = $("map");
+const state = { track: null, approaches: new Set([1, 3]), laps: new Set(), reference: 0, view: null };
+
+$("generated").textContent = `Generated ${new Date(DATA.generatedAt).toLocaleString()}`;
+for (const [i, t] of DATA.tracks.entries()) $("track").add(new Option(t.label, i));
+$("track").onchange = () => selectTrack(Number($("track").value));
+$("reference").onchange = () => { state.reference = Number($("reference").value); renderTable(); };
+for (const id of ["showBrake", "showApex", "showThrottle", "lapInputs"]) $(id).onchange = renderMap;
+$("flip").onchange = () => { state.view = null; render(); };
+$("reset").onclick = () => { state.view = null; renderMap(); };
+
+const kmh = (v) => (v * 3.6).toFixed(0);
+const fmtTime = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, "0")}` : s.toFixed(3));
+const zSign = () => (!state.track.hasPositions || $("flip").checked ? -1 : 1);
+const pairs = (flat) => { const out = []; for (let i = 0; i < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; };
+const pathD = (pts) => pts.map(([x, z], i) => `${i ? "L" : "M"}${x} ${z * zSign()}`).join("");
+
+function selectTrack(index) {
+  const track = DATA.tracks[index];
+  state.track = track;
+  state.laps = new Set(track.laps.map((_, i) => i));
+  state.view = null;
+  const solved = track.approaches.length > 3;
+  state.approaches = new Set(solved ? [1, DATA.defaultReference] : [0]);
+  state.reference = solved ? DATA.defaultReference : 0;
+  if (!track._display) {
+    track._display = true;
+    if (track.hasPositions) {
+      for (const a of track.approaches) { a._pts = pairs(a.points); a._corners = a.corners; }
+      for (const l of track.laps) { l._pts = pairs(l.path); l._events = l.events; }
+    } else {
+      const maxDist = Math.max(...track.laps.map((l) => l.dist.at(-1) ?? 0));
+      const maxKmh = Math.max(...track.laps.flatMap((l) => l.speed)) * 3.6;
+      track._yScale = (0.35 * maxDist) / maxKmh;
+      const at = (d, v) => [d, v * 3.6 * track._yScale];
+      const place = (e) => ({ ...e, x: e.at, z: e.v * 3.6 * track._yScale });
+      for (const a of track.approaches) { a._pts = a.along.map((d, i) => at(d, a.speed[i])); a._corners = a.corners.map((c) => ({ brake: place(c.brake), apex: place(c.apex), throttle: place(c.throttle) })); }
+      for (const l of track.laps) { l._pts = l.dist.map((d, i) => at(d, l.speed[i])); l._events = l.events.map(place); }
+    }
+  }
+  track._left ??= pairs(track.leftEdge);
+  track._right ??= pairs(track.rightEdge);
+  $("limits").textContent = `${track.limitsSource[0].toUpperCase()}${track.limitsSource.slice(1)}.`;
+  const best = Math.min(...track.approaches.map((a) => a.lapTime));
+  $("approaches").innerHTML = track.approaches.map((a, i) => `
+    <label class="item" title="${a.description}">
+      <input type="checkbox" data-approach="${i}" ${state.approaches.has(i) ? "checked" : ""}>
+      <span class="swatch" style="background:${APPROACH_COLOURS[i]}"></span>
+      <span>${a.name}</span><span>${fmtTime(a.lapTime)}${a.lapTime === best ? " ★" : ""}</span>
+      <small>${a.description} · ${a.corners.length} corners</small>
+    </label>`).join("");
+  $("laps").innerHTML = track.laps.length ? track.laps.map((l, i) => `
+    <label class="item">
+      <input type="checkbox" data-lap="${i}" checked>
+      <span class="swatch" style="background:${LAP_COLOURS[i % LAP_COLOURS.length]}"></span>
+      <span>Lap ${l.lapNumber} <span class="muted">#${l.id}${l.isValid ? "" : " · invalid"}</span></span><span>${fmtTime(l.lapTime)}</span>
+      <small>${l.carId ?? ""} · ${l.events.filter((e) => e.type === "brake").length} brake zones</small>
+    </label>`).join("") : `<div class="muted">No laps</div>`;
+  for (const box of document.querySelectorAll("[data-approach]")) box.onchange = () => { toggle(state.approaches, Number(box.dataset.approach), box.checked); render(); };
+  for (const box of document.querySelectorAll("[data-lap]")) box.onchange = () => { toggle(state.laps, Number(box.dataset.lap), box.checked); render(); };
+  $("reference").innerHTML = track.approaches.map((a, i) => `<option value="${i}" ${i === state.reference ? "selected" : ""}>${a.name}</option>`).join("");
+  render();
+}
+
+function toggle(set, value, on) { on ? set.add(value) : set.delete(value); }
+function render() { renderMap(); renderTable(); }
+
+function fullView() {
+  const edges = [...state.track._left, ...state.track._right];
+  const pts = edges.length ? edges : [...state.track.laps.flatMap((l) => l._pts), [0, 0]];
+  const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1] * zSign());
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const pad = 0.04 * Math.max(maxX - minX, maxZ - minZ);
+  const axis = edges.length ? 0 : 0.06 * (maxX - minX);
+  return [minX - pad - axis, minZ - pad, maxX - minX + 2 * pad + axis, maxZ - minZ + 2 * pad];
+}
+
+function unitsPerPixel() {
+  const box = svg.getBoundingClientRect();
+  return Math.max(state.view[2] / box.width, state.view[3] / box.height);
+}
+
+function marker(type, x, z, size, fill, stroke, title) {
+  const y = z * zSign();
+  const t = `<title>${title}</title>`;
+  if (type === "brake") return `<rect x="${x - size}" y="${y - size}" width="${2 * size}" height="${2 * size}" fill="${fill}" stroke="${stroke}" stroke-width="${size / 3}">${t}</rect>`;
+  if (type === "apex") return `<circle cx="${x}" cy="${y}" r="${size}" fill="${fill}" stroke="${stroke}" stroke-width="${size / 3}">${t}</circle>`;
+  return `<path d="M${x} ${y - 1.3 * size}L${x + 1.2 * size} ${y + size}L${x - 1.2 * size} ${y + size}Z" fill="${fill}" stroke="${stroke}" stroke-width="${size / 3}">${t}</path>`;
+}
+
+function shown(type) {
+  return { brake: $("showBrake").checked, apex: $("showApex").checked, throttle: $("showThrottle").checked }[type];
+}
+
+function renderMap() {
+  const track = state.track;
+  state.view ??= fullView();
+  svg.setAttribute("viewBox", state.view.join(" "));
+  const u = unitsPerPixel();
+  const size = 4 * u;
+  const parts = [];
+  const edge = (pts) => `<path d="${pathD(pts)}Z" fill="none" stroke="#4a525e" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+  if (track._left.length) parts.push(edge(track._left), edge(track._right));
+  if (!track.hasPositions) parts.push(chartGrid(track, u));
+
+  for (const i of state.laps) {
+    const lap = track.laps[i];
+    const colour = LAP_COLOURS[i % LAP_COLOURS.length];
+    if ($("lapInputs").checked) {
+      let start = 0;
+      for (let k = 1; k <= lap._pts.length; k++) {
+        if (k === lap._pts.length || lap.phase[k] !== lap.phase[start]) {
+          parts.push(`<path d="${pathD(lap._pts.slice(start, k + 1))}" fill="none" stroke="${PHASE_COLOURS[lap.phase[start]]}" stroke-width="1.5" opacity=".85" vector-effect="non-scaling-stroke"/>`);
+          start = k;
+        }
+      }
+    } else {
+      parts.push(`<path d="${pathD(lap._pts)}" fill="none" stroke="${colour}" stroke-width="1.5" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`);
+    }
+  }
+
+  for (const i of state.approaches) {
+    const a = track.approaches[i];
+    parts.push(`<path d="${pathD(a._pts)}${track._left.length ? "Z" : ""}" fill="none" stroke="${APPROACH_COLOURS[i]}" stroke-width="2.5" opacity=".75" vector-effect="non-scaling-stroke"><title>${a.name} · ${fmtTime(a.lapTime)}</title></path>`);
+  }
+  for (const i of state.approaches) {
+    const a = track.approaches[i];
+    a._corners.forEach((c, n) => {
+      for (const type of ["brake", "apex", "throttle"]) {
+        if (!shown(type)) continue;
+        const p = c[type];
+        parts.push(marker(type, p.x, p.z, size, APPROACH_COLOURS[i], "#000", `${a.name} · corner ${n + 1} ${type} @ ${p.at.toFixed(0)} m · ${kmh(p.v)} km/h`));
+      }
+    });
+  }
+  for (const i of state.laps) {
+    const lap = track.laps[i];
+    for (const e of lap._events) {
+      if (!shown(e.type)) continue;
+      parts.push(marker(e.type, e.x, e.z, size * 0.9, "none", LAP_COLOURS[i % LAP_COLOURS.length], `Lap ${lap.lapNumber} (#${lap.id}) ${e.type} · ${kmh(e.v)} km/h`));
+    }
+  }
+  svg.innerHTML = parts.join("");
+}
+
+function chartGrid(track, u) {
+  const maxDist = Math.max(...track.laps.map((l) => l.dist.at(-1) ?? 0));
+  const maxKmh = Math.max(...track.laps.flatMap((l) => l.speed)) * 3.6;
+  const y = (kmh) => -kmh * track._yScale;
+  const font = 11 * u;
+  const lines = [];
+  for (let kmh = 0; kmh <= maxKmh + 50; kmh += 50) {
+    lines.push(`<line x1="0" x2="${maxDist}" y1="${y(kmh)}" y2="${y(kmh)}" stroke="#2c323b" vector-effect="non-scaling-stroke"/><text x="${-4 * u}" y="${y(kmh) + font / 3}" fill="#8a93a0" font-size="${font}" text-anchor="end">${kmh} km/h</text>`);
+  }
+  for (let d = 0; d <= maxDist; d += 500) {
+    lines.push(`<line x1="${d}" x2="${d}" y1="0" y2="${y(maxKmh + 50)}" stroke="#2c323b" vector-effect="non-scaling-stroke"/><text x="${d}" y="${font * 1.4}" fill="#8a93a0" font-size="${font}" text-anchor="middle">${d} m</text>`);
+  }
+  return lines.join("");
+}
+
+function nearestAlong(reference, x, z) {
+  let best = Infinity, index = 0;
+  for (let i = 0; i < reference._pts.length; i++) {
+    const d = (reference._pts[i][0] - x) ** 2 + (reference._pts[i][1] - z) ** 2;
+    if (d < best) { best = d; index = i; }
+  }
+  return reference.along[index];
+}
+
+function signedGap(at, target, length) {
+  let d = at - target;
+  if (d > length / 2) d -= length;
+  if (d < -length / 2) d += length;
+  return d;
+}
+
+function closest(reference, candidates, target) {
+  let best;
+  for (const c of candidates) {
+    const d = signedGap(c.at, target, reference.length);
+    if (Math.abs(d) <= MATCH_WINDOW && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, v: c.v };
+  }
+  return best;
+}
+
+function deltaCell(match, first) {
+  const cls = first ? "first " : "";
+  if (!match) return `<td class="${cls}none">—</td>`;
+  const d = Math.round(match.d) || 0;
+  const tone = Math.abs(d) < 3 ? "" : d > 0 ? "later" : "earlier";
+  return `<td class="${cls}${tone}">${d > 0 ? "+" : ""}${d}</td>`;
+}
+
+function renderTable() {
+  const track = state.track;
+  const reference = track.approaches[state.reference];
+  const others = [...state.approaches].filter((i) => i !== state.reference).sort((a, b) => a - b);
+  const laps = [...state.laps].sort((a, b) => a - b);
+  const projected = (events) => (track.hasPositions ? events.map((e) => ({ ...e, at: nearestAlong(reference, e.x, e.z) })) : events);
+  const sources = [
+    ...others.map((i) => ({ label: track.approaches[i].name, colour: APPROACH_COLOURS[i], events: projected(track.approaches[i].corners.flatMap((c) => ["brake", "apex", "throttle"].map((type) => ({ type, ...c[type] })))) })),
+    ...laps.map((i) => ({ label: `Lap ${track.laps[i].lapNumber} #${track.laps[i].id}`, colour: LAP_COLOURS[i % LAP_COLOURS.length], events: projected(track.laps[i].events) })),
+  ];
+  const head1 = `<tr><th colspan="5" style="text-align:left">${reference.name} · ${fmtTime(reference.lapTime)}</th>${sources.map((s) => `<th colspan="3" class="group" style="color:${s.colour}">${s.label}</th>`).join("")}</tr>`;
+  const head2 = `<tr><th>#</th><th>Brake @ m</th><th>Entry km/h</th><th>Apex km/h</th><th>Throttle @ m</th>${sources.map(() => `<th class="group">Δ brake</th><th>Apex km/h</th><th>Δ throttle</th>`).join("")}</tr>`;
+  const rows = reference.corners.map((c, n) => {
+    const cells = sources.map((s) => {
+      const brake = closest(reference, s.events.filter((e) => e.type === "brake"), c.brake.at);
+      const apex = closest(reference, s.events.filter((e) => e.type === "apex"), c.apex.at);
+      const throttle = closest(reference, s.events.filter((e) => e.type === "throttle"), c.throttle.at);
+      return `${deltaCell(brake, true)}<td>${apex ? kmh(apex.v) : `<span class="none">—</span>`}</td>${deltaCell(throttle)}`;
+    }).join("");
+    return `<tr data-corner="${n}"><td>${n + 1}</td><td>${c.brake.at.toFixed(0)}</td><td>${kmh(c.brake.v)}</td><td>${kmh(c.apex.v)}</td><td>${c.throttle.at.toFixed(0)}</td>${cells}</tr>`;
+  }).join("");
+  $("corners").innerHTML = `<thead>${head1}${head2}</thead><tbody>${rows}</tbody>`;
+  for (const row of $("corners").querySelectorAll("tr[data-corner]")) row.onclick = () => zoomToCorner(reference._corners[Number(row.dataset.corner)]);
+}
+
+function zoomToCorner(c) {
+  const pts = [c.brake, c.apex, c.throttle];
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.z * zSign());
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const span = Math.max(maxX - minX, maxY - minY, 80) * 1.4;
+  state.view = [(minX + maxX) / 2 - span / 2, (minY + maxY) / 2 - span / 2, span, span];
+  renderMap();
+}
+
+svg.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const box = svg.getBoundingClientRect();
+  const u = unitsPerPixel();
+  const [x, y, w, h] = state.view;
+  const cx = x + w / 2 + (event.clientX - box.left - box.width / 2) * u;
+  const cy = y + h / 2 + (event.clientY - box.top - box.height / 2) * u;
+  const scale = Math.exp(event.deltaY * 0.0015);
+  state.view = [cx - (cx - x) * scale, cy - (cy - y) * scale, w * scale, h * scale];
+  renderMap();
+}, { passive: false });
+
+let drag = null;
+svg.addEventListener("pointerdown", (event) => { drag = { x: event.clientX, y: event.clientY, view: state.view.slice() }; svg.classList.add("dragging"); svg.setPointerCapture(event.pointerId); });
+svg.addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  const u = unitsPerPixel();
+  state.view = [drag.view[0] - (event.clientX - drag.x) * u, drag.view[1] - (event.clientY - drag.y) * u, drag.view[2], drag.view[3]];
+  svg.setAttribute("viewBox", state.view.join(" "));
+});
+svg.addEventListener("pointerup", () => { drag = null; svg.classList.remove("dragging"); renderMap(); });
+window.addEventListener("resize", renderMap);
+
+if (DATA.tracks.length) selectTrack(0);
+else document.body.innerHTML = "<p style='padding:20px'>No recorded laps with track boundaries.</p>";
+</script>
+</body>
+</html>

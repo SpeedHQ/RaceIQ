@@ -13,6 +13,7 @@ import {
   type PersonalRacingLine,
 } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { PERSONAL_LINE_APPROACH } from "./approaches";
 import { offsetPercentile, projectOntoLine } from "./compare";
 
 export interface RacingLineBuildInput {
@@ -70,7 +71,14 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
   }
 
   const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
-  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, { spacing, margin: CAR_MARGIN });
+  const fitted = fitGripEnvelope(inputs, input.gameId);
+  const missing = envelopeInsufficiency(fitted);
+  const limits = missing ? null : envelopeLimits(fitted);
+  const solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, {
+    spacing,
+    margin: CAR_MARGIN,
+    ...(limits ? PERSONAL_LINE_APPROACH.options(limits) : {}),
+  });
   const linePoints = solved.points.map((p) => [p.x, p.z] as const);
   const offsets: number[] = [];
   for (const lap of kept) {
@@ -81,11 +89,8 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
   }
   if (offsetPercentile(offsets, 0.5) > COORDINATE_MISMATCH_METRES) return { status: "unavailable", reason: "coordinate-mismatch" };
 
-  const fitted = fitGripEnvelope(inputs, input.gameId);
   const envelope = GripEnvelopeSchema.parse(fitted);
-  const missing = envelopeInsufficiency(fitted);
   if (missing) return { status: "insufficient-data", reason: missing, envelope };
-  const limits = envelopeLimits(fitted);
   if (!limits) return { status: "insufficient-data", reason: "no-drive", envelope };
 
   const profile = speedProfile(solved.points, limits);

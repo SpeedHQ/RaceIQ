@@ -38,6 +38,7 @@
 - Startup data repair runs as one pass per session, so RaceIQ no longer reads the same recording several times after an update.
 - Track geometry for every game loads through one per-game provider, and all track assets and parsed positions share one real-world coordinate frame, so no code path mirrors coordinates; a test replays every committed recording fixture and fails if any lands mirrored on its track. F1 and Forza centerlines now come from the track SVGs instead of separate CSV files.
 - Translation builds load their plugins from installed packages instead of a CDN and fail when any message is missing, so a network blip can no longer ship a client with blank text.
+- Personal racing lines use exit-weighted costs from the car's grip envelope. A racing-line report and the `tracks:racing-line-compare` command compare solver approaches against recorded laps and game-supplied lines.
 - Pull requests whose lockfile changes only follow their own package manifest edits no longer run every CI browser and render check.
 - Diagnostics downloads now include `crash.log` and `launcher.log`, and the server log records every process exit code, main-thread stalls, and slow capture flushes and database writes, so unexpected shutdowns and freezes can be traced.
 - Session capture files are now written and flushed on a worker thread so disk flushes can't stall live telemetry.
