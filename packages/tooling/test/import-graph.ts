@@ -38,10 +38,10 @@ const BUILTIN_MODULES = new Set(builtinModules);
 const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
 const NPM_SPECIFIER = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(\/|$)/i;
 
-const GLOBAL_INPUTS = new Set([
-  "tsconfig.base.json",
-  ...["run-suite", "run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
-]);
+const TEST_RUNNER_INPUTS = new Set(
+  ["run-suite", "run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
+);
+const GLOBAL_INPUTS = new Set(["tsconfig.base.json", ...TEST_RUNNER_INPUTS]);
 
 function isFile(root: string, path: string): boolean {
   try {
@@ -568,8 +568,14 @@ export function planTestSelection(
   currentText?: (repoPath: string) => string | undefined,
 ): SelectionPlan {
   const changed = new Set(changedFiles.map((file) => file.replaceAll("\\", "/")));
+  // Runner changes can only mis-skip tests when product files change in the same diff.
+  const toolingOnly = [...changed].every(
+    (path) => path.startsWith("packages/tooling/") || path.endsWith(".md") || path === "package.json" || path === "turbo.json",
+  );
   for (const file of changed) {
-    if (isGlobalInput(file)) return { owners: {}, disabled: `global input changed: ${file}` };
+    if (!isGlobalInput(file)) continue;
+    if (toolingOnly && TEST_RUNNER_INPUTS.has(file)) continue;
+    return { owners: {}, disabled: `global input changed: ${file}` };
   }
   const afterText = (path: string): string | undefined => (currentText ? currentText(path) : readDisk(root, path));
   if (changed.has("turbo.json") && turboTestConfigChanged(previousText?.("turbo.json"), afterText("turbo.json"), true)) {

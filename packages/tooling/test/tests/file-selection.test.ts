@@ -164,8 +164,14 @@ describe("planTestSelection", () => {
 
   test("global input disables file-level selection", () => {
     expect(plan(["tsconfig.base.json"]).disabled).toContain("tsconfig.base.json");
-    expect(plan(["packages/tooling/test/run-suite.ts"]).disabled).toBeDefined();
+    expect(plan(["packages/tooling/test/run-suite.ts", "packages/lib-b/src/util.ts"]).disabled).toContain("run-suite.ts");
     expect(plan(["bun.lock"]).disabled).toBeDefined();
+  });
+
+  test("test runner change without product changes keeps file-level selection", () => {
+    const result = plan(["packages/tooling/test/run-suite.ts", "README.md"]);
+    expect(result.disabled).toBeUndefined();
+    expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: [] });
   });
 
   test("workspace-only bun.lock change does not disable selection", () => {
