@@ -155,7 +155,8 @@ export function buildImportGraph(root: string): ImportGraph {
   const workspaces = loadWorkspaces(root);
   const files: string[] = [];
   for (const top of ["apps", "packages"]) walk(root, top, files);
-  const transpiler = new Bun.Transpiler({ loader: "tsx" });
+  const tsx = new Bun.Transpiler({ loader: "tsx" });
+  const ts = new Bun.Transpiler({ loader: "ts" });
   const edges = new Map<string, string[]>();
   const unresolved = new Map<string, string[]>();
   for (const file of files) {
@@ -166,7 +167,7 @@ export function buildImportGraph(root: string): ImportGraph {
     }
     let imports: Array<{ path: string; kind: string }>;
     try {
-      imports = transpiler.scanImports(text);
+      imports = (file.endsWith(".tsx") ? tsx : ts).scanImports(text);
     } catch {
       unresolved.set(file, ["<unparseable source>"]);
       edges.set(file, []);
@@ -327,10 +328,6 @@ export function planTestSelection(root: string, changedFiles: string[], graph: I
         ownerReason = `test fixture changed: ${fixture}`;
       }
     }
-    if (!ownerReason && anyAffected) {
-      const mocked = suites.flatMap(({ tests }) => tests).find((test) => textOf(test).includes("mock.module("));
-      if (mocked) ownerReason = `mock.module used in ${mocked}`;
-    }
 
     for (const { suite, tests } of suites) {
       const manifest = `${ownerTestRoot(owner).replaceAll("\\", "/")}/${suite}-files.txt`;
@@ -342,7 +339,10 @@ export function planTestSelection(root: string, changedFiles: string[], graph: I
         suiteSelection[suite] = { mode: "all", reason: ownerReason };
         continue;
       }
-      const selected = affectedBySuite.get(suite)!;
+      // Mocked specifiers are invisible to the import scan, so mocking tests rerun on any owner change.
+      const selected = anyAffected
+        ? [...new Set([...affectedBySuite.get(suite)!, ...tests.filter((test) => textOf(test).includes("mock.module("))])]
+        : affectedBySuite.get(suite)!;
       const unresolvedFile = selected
         .flatMap((test) => [...closures.get(`${suite}:${test}`)!])
         .find((file) => graph.unresolved.has(file));

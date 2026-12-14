@@ -90,8 +90,14 @@ describe("planTestSelection", () => {
     expect(plan(["bun.lock"]).disabled).toBeDefined();
   });
 
-  test("owner using mock.module runs everything once any closure file changes", () => {
-    const result = plan(["packages/lib-a/src/helper.ts"]);
-    expect(result.owners["@fx/mocker"]?.unit?.mode).toBe("all");
+  test("mocking tests rerun on any owner change while other tests keep closure selection", () => {
+    expect(plan(["packages/lib-a/src/helper.ts"]).owners["@fx/mocker"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/mocker/test/m.test.ts"],
+    });
+    expect(plan(["packages/mocker/test/n.test.ts"]).owners["@fx/mocker"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/mocker/test/m.test.ts", "packages/mocker/test/n.test.ts"],
+    });
   });
 });
