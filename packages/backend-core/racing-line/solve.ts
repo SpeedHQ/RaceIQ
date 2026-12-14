@@ -10,6 +10,7 @@ import {
   linePhases,
   minimumCurvatureLine,
   speedProfile,
+  type CornerTargets,
   type MinCurvatureLine,
   type MinCurvatureOptions,
   type SpeedProfile,
@@ -24,7 +25,7 @@ import {
 } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { PERSONAL_LINE_CANDIDATES, type RacingLineApproach } from "./approaches";
-import { offsetPercentile, projectOntoLine } from "./compare";
+import { offsetPercentile, projectOntoLine, type LineProjection } from "./compare";
 
 export interface RacingLineBuildInput {
   gameId: GameId;
@@ -45,6 +46,23 @@ const CAR_MARGIN = 1.2;
 const CORNER_GAIN_TRIALS = [0, 0.5, 1, 2] as const;
 const MIN_LAP_TIME_IMPROVEMENT = 0.005;
 const MAX_EXIT_GAIN_SOLVES = 40;
+
+export const CONFIDENCE_MIN_CLEAN_PASSES = 2;
+export const CONFIDENCE_ABSOLUTE_TOLERANCE_SECONDS = 0.05;
+export const CONFIDENCE_RELATIVE_TOLERANCE = 0.02;
+
+export type CornerConfidence = NonNullable<CornerTarget["confidence"]>;
+
+export interface ZonePassFrame {
+  distance: number;
+  elapsed: number;
+  masked: boolean;
+}
+
+export interface ZonePass {
+  clean: boolean;
+  time: number | null;
+}
 
 interface CandidateSolution {
   approach: RacingLineApproach;
@@ -194,10 +212,11 @@ function prepareTelemetry(telemetry: TelemetryPacket[][], corridor: Parameters<t
   return { inputs, kept, used: frames - offTrack, offTrack };
 }
 
-function collectOffsets(kept: readonly KeptLap[], linePoints: readonly (readonly [number, number])[]) {
+function collectOffsets(kept: readonly KeptLap[], projections: readonly LineProjection[]) {
   const offsets: number[] = [];
-  for (const lap of kept) {
-    const projection = projectOntoLine(lap.packets, linePoints);
+  for (let lapIndex = 0; lapIndex < kept.length; lapIndex++) {
+    const lap = kept[lapIndex]!;
+    const projection = projections[lapIndex]!;
     for (let i = 0; i < projection.offset.length; i++) {
       if (!lap.pit[i] && Number.isFinite(projection.offset[i])) offsets.push(projection.offset[i]);
     }
@@ -205,7 +224,178 @@ function collectOffsets(kept: readonly KeptLap[], linePoints: readonly (readonly
   return offsets;
 }
 
-function cornerTargetsFor(targets: ReturnType<typeof cornerTargets>, profile: ReturnType<typeof speedProfile>, input: RacingLineBuildInput, limits: Parameters<typeof cornerTargets>[1]): CornerTarget[] {
+function wrapDistance(value: number, length: number): number {
+  const wrapped = value % length;
+  return wrapped < 0 ? wrapped + length : wrapped;
+}
+
+export function zoneProfileTime(
+  profile: Pick<SpeedProfile, "distance" | "speed" | "length">,
+  start: number,
+  end: number,
+): number {
+  const n = profile.distance.length;
+  if (n < 2 || !(profile.length > 0)) return 0;
+  const distance = new Float64Array(n + 1);
+  const time = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) distance[i] = profile.distance[i]!;
+  distance[n] = profile.length;
+  for (let i = 1; i < n; i++) {
+    const span = distance[i]! - distance[i - 1]!;
+    time[i] = time[i - 1]! + span / Math.max(1, (profile.speed[i]! + profile.speed[i - 1]!) / 2);
+  }
+  time[n] = time[n - 1]! + (distance[n]! - distance[n - 1]!) / Math.max(1, (profile.speed[0]! + profile.speed[n - 1]!) / 2);
+
+  const timeAt = (raw: number): number => {
+    const at = wrapDistance(raw, profile.length);
+    let low = 0;
+    let high = n;
+    while (low + 1 < high) {
+      const mid = (low + high) >> 1;
+      if (distance[mid]! <= at) low = mid;
+      else high = mid;
+    }
+    const span = distance[low + 1]! - distance[low]!;
+    return span > 0 ? time[low]! + ((time[low + 1]! - time[low]!) * (at - distance[low]!)) / span : time[low]!;
+  };
+
+  const zoneStart = wrapDistance(start, profile.length);
+  const zoneEnd = wrapDistance(end, profile.length);
+  const zoneLength = zoneEnd > zoneStart ? zoneEnd - zoneStart : zoneEnd < zoneStart ? profile.length - zoneStart + zoneEnd : 0;
+  if (!(zoneLength > 0)) return 0;
+  if (zoneStart + zoneLength < profile.length) return timeAt(zoneStart + zoneLength) - timeAt(zoneStart);
+  return time[n]! - timeAt(zoneStart) + timeAt(zoneStart + zoneLength - profile.length);
+}
+
+export function measureZonePass(
+  frames: readonly ZonePassFrame[],
+  lineLength: number,
+  lapPeriod: number,
+  zoneStart: number,
+  zoneEnd: number,
+): ZonePass | null {
+  const n = frames.length;
+  if (n < 2 || !(lineLength > 0) || !(lapPeriod > 0)) return null;
+  const start = wrapDistance(zoneStart, lineLength);
+  const end = wrapDistance(zoneEnd, lineLength);
+  const zoneLength = end > start ? end - start : end < start ? lineLength - start + end : 0;
+  if (!(zoneLength > 0)) return null;
+  const inZone = (raw: number): boolean => {
+    const distance = wrapDistance(raw, lineLength);
+    return end > start ? distance >= start && distance <= end : distance >= start || distance <= end;
+  };
+  for (const frame of frames) {
+    if (frame.masked && inZone(frame.distance)) return { clean: false, time: null };
+  }
+
+  const path = new Float64Array(n);
+  let previousRaw = wrapDistance(frames[0]!.distance, lineLength);
+  let position = previousRaw;
+  path[0] = position;
+  for (let i = 1; i < n; i++) {
+    const raw = wrapDistance(frames[i]!.distance, lineLength);
+    let step = raw - previousRaw;
+    if (step > lineLength / 2) step -= lineLength;
+    else if (step < -lineLength / 2) step += lineLength;
+    if (step > 0) position += step;
+    path[i] = position;
+    previousRaw = raw;
+  }
+
+  const firstPosition = path[0]!;
+  const lastPosition = path[n - 1]!;
+  const firstElapsed = frames[0]!.elapsed;
+  const lastElapsed = frames[n - 1]!.elapsed;
+  const timeWithinCycle = (at: number): number => {
+    if (at <= firstPosition) {
+      const previousPosition = lastPosition - lineLength;
+      const previousTime = lastElapsed - lapPeriod;
+      const span = firstPosition - previousPosition;
+      return span > 0 ? previousTime + ((firstElapsed - previousTime) * (at - previousPosition)) / span : firstElapsed;
+    }
+    if (at >= lastPosition) {
+      const nextPosition = firstPosition + lineLength;
+      const nextTime = firstElapsed + lapPeriod;
+      const span = nextPosition - lastPosition;
+      return span > 0 ? lastElapsed + ((nextTime - lastElapsed) * (at - lastPosition)) / span : lastElapsed;
+    }
+    let low = 0;
+    let high = n - 1;
+    while (low + 1 < high) {
+      const mid = (low + high) >> 1;
+      if (path[mid]! <= at) low = mid;
+      else high = mid;
+    }
+    const span = path[high]! - path[low]!;
+    if (!(span > 0)) return frames[low]!.elapsed;
+    return frames[low]!.elapsed + ((frames[high]!.elapsed - frames[low]!.elapsed) * (at - path[low]!)) / span;
+  };
+
+  const timeAt = (unwrapped: number): number => {
+    let cycles = Math.floor((unwrapped - firstPosition) / lineLength);
+    let within = unwrapped - cycles * lineLength;
+    if (within < firstPosition) {
+      within += lineLength;
+      cycles--;
+    } else if (within >= firstPosition + lineLength) {
+      within -= lineLength;
+      cycles++;
+    }
+    return timeWithinCycle(within) + cycles * lapPeriod;
+  };
+
+  let startPosition = start;
+  while (startPosition < firstPosition) startPosition += lineLength;
+  while (startPosition - lineLength >= firstPosition) startPosition -= lineLength;
+  const endPosition = startPosition + zoneLength;
+  const time = timeAt(endPosition) - timeAt(startPosition);
+  return { clean: true, time: Number.isFinite(time) && time > 0 ? time : null };
+}
+
+export function cornerConfidence(cleanPassTimes: readonly number[], modelTime: number): CornerConfidence {
+  if (cleanPassTimes.length < CONFIDENCE_MIN_CLEAN_PASSES) return "low";
+  const sorted = [...cleanPassTimes].sort((a, b) => a - b);
+  const secondFastest = sorted[1]!;
+  const tolerance = Math.max(CONFIDENCE_ABSOLUTE_TOLERANCE_SECONDS, CONFIDENCE_RELATIVE_TOLERANCE * modelTime);
+  return modelTime - secondFastest > tolerance ? "low" : "high";
+}
+
+function lapZoneTrace(lap: KeptLap, projection: LineProjection, profile: SpeedProfile): { frames: ZonePassFrame[]; period: number } {
+  const n = lap.packets.length;
+  const frames = new Array<ZonePassFrame>(n);
+  if (n === 0) return { frames, period: 0 };
+  const dt = frameDt(lap.packets);
+  let elapsed = 0;
+  for (let i = 0; i < n; i++) {
+    if (i > 0) elapsed += dt[i - 1]!;
+    frames[i] = {
+      distance: profile.distance[projection.station[i]!]!,
+      elapsed,
+      masked: lap.exclude[i] !== 0 || lap.pit[i] !== 0,
+    };
+  }
+  return { frames, period: elapsed + dt[n - 1]! };
+}
+
+function cornerConfidences(
+  targets: readonly CornerTargets[],
+  profile: SpeedProfile,
+  kept: readonly KeptLap[],
+  projections: readonly LineProjection[],
+): CornerConfidence[] {
+  const traces = kept.map((lap, index) => lapZoneTrace(lap, projections[index]!, profile));
+  return targets.map((target) => {
+    const cleanPasses: number[] = [];
+    const modelTime = zoneProfileTime(profile, target.brakeAt, target.fullThrottleAt);
+    for (const trace of traces) {
+      const pass = measureZonePass(trace.frames, profile.length, trace.period, target.brakeAt, target.fullThrottleAt);
+      if (pass?.clean && pass.time !== null) cleanPasses.push(pass.time);
+    }
+    return cornerConfidence(cleanPasses, modelTime);
+  });
+}
+
+function cornerTargetsFor(targets: readonly CornerTargets[], profile: SpeedProfile, input: RacingLineBuildInput, limits: VehicleLimits, confidence: readonly CornerConfidence[]): CornerTarget[] {
   return targets.map((target, index) => ({
     index: index + 1,
     segmentKey: segmentKeyAt(input.segments, target.apexAt / profile.length),
@@ -216,15 +406,20 @@ function cornerTargetsFor(targets: ReturnType<typeof cornerTargets>, profile: Re
     apexSpeed: round(target.apexSpeed, 2),
     apexLateral: round(limits.lateral(target.apexSpeed), 2),
     entryBraking: round(limits.braking(target.entrySpeed), 2),
+    confidence: confidence[index]!,
   }));
 }
 
+/** The envelope exactly as the personal line fits it: off-track and pit frames masked out of every basis lap. */
+export function fitBasisEnvelope(input: Pick<RacingLineBuildInput, "gameId" | "telemetry" | "leftEdge" | "rightEdge" | "pitLane">) {
+  const prepared = prepareTelemetry(input.telemetry, { leftEdge: input.leftEdge, rightEdge: input.rightEdge, pitLane: input.pitLane });
+  return { prepared, fitted: fitGripEnvelope(prepared.inputs, input.gameId) };
+}
+
 export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine {
-  const corridor = { leftEdge: input.leftEdge, rightEdge: input.rightEdge, pitLane: input.pitLane };
-  const prepared = prepareTelemetry(input.telemetry, corridor);
+  const { prepared, fitted } = fitBasisEnvelope(input);
 
   const spacing = polylineLength(input.leftEdge) / 3 > LONG_TRACK_STATIONS ? 5 : 3;
-  const fitted = fitGripEnvelope(prepared.inputs, input.gameId);
   const missing = envelopeInsufficiency(fitted);
   const limits = missing ? null : envelopeLimits(fitted);
   let solved: MinCurvatureLine;
@@ -238,7 +433,8 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
     solved = minimumCurvatureLine(input.leftEdge, input.rightEdge, { spacing, margin: CAR_MARGIN });
   }
   const linePoints = solved.points.map((p) => [p.x, p.z] as const);
-  const offsets = collectOffsets(prepared.kept, linePoints);
+  const projections = prepared.kept.map((lap) => projectOntoLine(lap.packets, linePoints));
+  const offsets = collectOffsets(prepared.kept, projections);
   if (offsetPercentile(offsets, 0.5) > COORDINATE_MISMATCH_METRES) return { status: "unavailable", reason: "coordinate-mismatch" };
 
   const envelope = GripEnvelopeSchema.parse(fitted);
@@ -246,7 +442,8 @@ export function solveRacingLine(input: RacingLineBuildInput): PersonalRacingLine
   if (!limits || !profile) return { status: "insufficient-data", reason: "no-drive", envelope };
   const targets = cornerTargets(profile, limits);
   const phase = linePhases(profile, targets);
-  const corners = cornerTargetsFor(targets, profile, input, limits);
+  const confidence = cornerConfidences(targets, profile, prepared.kept, projections);
+  const corners = cornerTargetsFor(targets, profile, input, limits, confidence);
 
   return PersonalRacingLineSchema.parse({
     status: "ready",

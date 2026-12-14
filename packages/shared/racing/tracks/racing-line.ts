@@ -697,7 +697,8 @@ export interface SpeedProfile {
 /**
  * Quasi-steady-state speed profile on a closed line with a friction ellipse.
  * Curvature uses a ±`stencil` metre chord so sample jitter on recorded or
- * hand-traced lines does not read as kinks.
+ * hand-traced lines does not read as kinks. Forward acceleration is limited by
+ * the smaller of engine drive and spare longitudinal tyre grip.
  */
 export function speedProfile(line: Point[], limits: VehicleLimits = GT3_LIMITS, stencil = 6): SpeedProfile {
   const points = openLoop(line);
@@ -723,7 +724,9 @@ export function speedProfile(line: Point[], limits: VehicleLimits = GT3_LIMITS, 
   const remaining = (v: number, i: number) => Math.sqrt(Math.max(0, 1 - ((v * v * Math.abs(curvature[i])) / limits.lateral(v)) ** 2));
   for (let k = 0; k < 2 * n; k++) {
     const i = (start + k) % n, j = (i + 1) % n;
-    speed[j] = Math.min(speed[j], Math.sqrt(speed[i] ** 2 + 2 * step[i] * limits.drive(speed[i]) * remaining(speed[i], i)));
+    const v = speed[i];
+    const acceleration = Math.min(limits.drive(v), limits.braking(v) * remaining(v, i));
+    speed[j] = Math.min(speed[j], Math.sqrt(v ** 2 + 2 * step[i] * acceleration));
   }
   for (let k = 0; k < 2 * n; k++) {
     const j = (start - k + 2 * n) % n, i = (j - 1 + n) % n;

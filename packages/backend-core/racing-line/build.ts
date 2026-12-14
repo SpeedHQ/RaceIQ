@@ -34,10 +34,14 @@ interface EvaluatedBasisLap<T extends BasisLap> extends EvaluableLap {
 
 function paceCut<T extends BasisLap>(entries: readonly EvaluatedBasisLap<T>[]): EvaluatedBasisLap<T>[] {
   if (entries.length === 0) return [];
-  const clean = entries.filter((entry) => entry.lap.isValid === true);
-  const referencePool = clean.length > 0 ? clean : entries;
-  let reference = Infinity;
-  for (const entry of referencePool) reference = Math.min(reference, entry.lapTime);
+  let fastest = Infinity;
+  let fastestClean = Infinity;
+  for (const entry of entries) {
+    fastest = Math.min(fastest, entry.lapTime);
+    if (entry.lap.isValid === true) fastestClean = Math.min(fastestClean, entry.lapTime);
+  }
+  // A clean lap off the pace of the track-limits laps is a slow lap, not a reference: it would admit every lap up to 7% behind it.
+  const reference = fastestClean <= fastest * BASIS_PACE_CUTOFF ? fastestClean : fastest;
   const cutoff = reference * BASIS_PACE_CUTOFF;
   return entries.filter((entry) => entry.lapTime <= cutoff);
 }

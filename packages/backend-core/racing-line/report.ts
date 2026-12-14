@@ -1,14 +1,17 @@
 import { resolve } from "node:path";
-import { frameDt } from "@raceiq/analysis-core/racing/analysis/laps/frame-time";
-import { envelopeInsufficiency, envelopeLimits, fitGripEnvelope } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
-import { fittingMask, wheelsOutside } from "@raceiq/analysis-core/racing/analysis/laps/track-excursions";
-import type { LapWithTelemetry } from "@raceiq/backend-core/db/lap-read-queries";
+import { envelopeInsufficiency, envelopeLimits } from "@raceiq/analysis-core/racing/analysis/laps/grip-envelope";
+import { getLapMetaForProfileScope, type LapWithTelemetry } from "@raceiq/backend-core/db/lap-read-queries";
+import { getTuneAssignment } from "@raceiq/db/tune-queries";
 import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
+import type { TrackGeometry } from "@raceiq/game-sdk/games/types";
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { cornerTargets, GT3_LIMITS, minimumCurvatureLine, speedProfile, type VehicleLimits } from "@raceiq/shared/racing/tracks/racing-line";
+import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { PERSONAL_LINE_APPROACH, RACING_LINE_APPROACHES, type RacingLineApproach } from "./approaches";
+import { chooseBasisLaps, lapSetHash, racingLineBuildInputFromLaps } from "./build";
+import { fitBasisEnvelope, solveRacingLine } from "./solve";
 
 const OPEN_ROUTE_GAP_METRES = 50;
 const BRAKE_ON = 0.1 * 255;
@@ -24,14 +27,66 @@ function polylineLength(points: readonly Point[]) {
   return total;
 }
 
-function trackLimits(laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], corridor: Parameters<typeof wheelsOutside>[1]) {
-  const inputs = laps.map((lap) => ({ packets: lap.telemetry, exclude: fittingMask(wheelsOutside(lap.telemetry, corridor), frameDt(lap.telemetry)) }));
-  const envelope = fitGripEnvelope(inputs, gameId);
-  const limits = envelopeInsufficiency(envelope) ? undefined : envelopeLimits(envelope);
-  return limits ? { limits, source: "personal grip envelope" } : { limits: GT3_LIMITS, source: "GT3 limits (not enough lap data for an envelope)" };
+type ReadyPersonalLine = Extract<PersonalRacingLine, { status: "ready" }>;
+
+interface ApproachCorner {
+  x: number;
+  z: number;
+  v: number;
+  at: number;
 }
 
-function solveApproach(approach: RacingLineApproach, left: Point[], right: Point[], spacing: number, limits: VehicleLimits) {
+interface ApproachTrace {
+  name: string;
+  description: string;
+  points: number[];
+  along: number[];
+  speed: number[];
+  length: number;
+  lapTime: number;
+  solveMs: number;
+  corners: { brake: ApproachCorner; apex: ApproachCorner; throttle: ApproachCorner }[];
+}
+
+function trackLimits(
+  gameId: LapWithTelemetry["gameId"],
+  boundary: TrackGeometry,
+  basisLaps: readonly LapWithTelemetry[],
+  scope: RacingLineBasisScope,
+) {
+  const count = basisLaps.length;
+  const context = `${scope} scope, ${count} basis lap${count === 1 ? "" : "s"}`;
+  if (count < 2) {
+    return {
+      limits: GT3_LIMITS,
+      source: `GT3 limits (not enough lap data for an envelope: need at least 2 basis laps; ${context})`,
+    };
+  }
+  const { fitted } = fitBasisEnvelope({
+    gameId,
+    telemetry: basisLaps.map((lap) => lap.telemetry),
+    leftEdge: boundary.leftEdge,
+    rightEdge: boundary.rightEdge,
+    pitLane: boundary.pitLane,
+  });
+  const missing = envelopeInsufficiency(fitted);
+  if (missing) {
+    return {
+      limits: GT3_LIMITS,
+      source: `GT3 limits (not enough lap data for an envelope: ${missing}; ${context})`,
+    };
+  }
+  const limits = envelopeLimits(fitted);
+  if (!limits) {
+    return {
+      limits: GT3_LIMITS,
+      source: `GT3 limits (not enough lap data for an envelope: no envelope limits; ${context})`,
+    };
+  }
+  return { limits, source: `personal grip envelope (${context})` };
+}
+
+function solveApproach(approach: RacingLineApproach, left: Point[], right: Point[], spacing: number, limits: VehicleLimits): ApproachTrace {
   const started = performance.now();
   const line = minimumCurvatureLine(left, right, { spacing, margin: 1.2, ...approach.options(limits) });
   const profile = speedProfile(line.points, limits);
@@ -58,6 +113,7 @@ interface LapTrace {
   lapTime: number;
   isValid: boolean;
   carId: string | null;
+  basisLap: boolean;
   /** Flat x, z pairs sampled every 2 m and at every pedal-phase change. */
   path: number[];
   /** Per path point: 0 partial throttle or coast, 1 braking, 2 full throttle. */
@@ -145,11 +201,11 @@ function lapEvents(packets: readonly TelemetryPacket[], start: number) {
   return events;
 }
 
-function lapTrace(lap: LapWithTelemetry): LapTrace {
+function lapTrace(lap: LapWithTelemetry, basisLap: boolean): LapTrace {
   const packets = lap.telemetry;
   const start = lapStart(packets);
   const sampled = sampleLap(packets, start);
-  return { id: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, carId: lap.carId, ...sampled, events: lapEvents(packets, start) };
+  return { id: lap.id, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, carId: lap.carId, basisLap, ...sampled, events: lapEvents(packets, start) };
 }
 
 function referenceLap(traces: readonly LapTrace[]) {
@@ -184,47 +240,151 @@ function lapAsApproach(trace: LapTrace) {
 }
 
 function lapsOnlyTrack(label: string, reason: string, laps: readonly LapWithTelemetry[]) {
-  const traces = laps.map(lapTrace);
+  const traces = laps.map((lap) => lapTrace(lap, false));
   const hasPositions = traces.some((trace) => trace.path.some((value) => value !== 0));
   const why = hasPositions ? reason : `${reason}, no world positions in telemetry; chart shows speed against lap distance`;
   console.log(`${label}: ${laps.length} laps, laps only (${why})`);
   return { hasPositions, limitsSource: `no solved lines (${why}); deltas are against the fastest complete recorded lap`, leftEdge: [], rightEdge: [], approaches: [lapAsApproach(referenceLap(traces))], laps: traces };
 }
 
-function solvedTrack(label: string, laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], left: Point[], right: Point[], pitLane: Point[] | null) {
-  const { limits, source } = trackLimits(laps, gameId, { leftEdge: left, rightEdge: right, pitLane });
-  const spacing = polylineLength(left) / 3 > 6000 ? 5 : 3;
-  const approaches = RACING_LINE_APPROACHES.map((approach) => solveApproach(approach, left, right, spacing, limits));
-  console.log(`${label}: ${laps.length} laps, ${source}, ${approaches.map((a) => `${a.solveMs} ms`).join(" ")}`);
-  return { hasPositions: true, limitsSource: `speeds from ${source}`, leftEdge: flat(left), rightEdge: flat(right), approaches, laps: laps.map(lapTrace) };
+async function reportBasis(laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], trackId: string, carId: string) {
+  const [metadata, assignment] = await Promise.all([
+    getLapMetaForProfileScope(gameId, carId, trackId),
+    getTuneAssignment(gameId, carId, trackId),
+  ]);
+  const metadataById = new Map(metadata.map((lap) => [lap.id, lap]));
+  const candidates: LapWithTelemetry[] = [];
+  for (const lap of laps) {
+    const meta = metadataById.get(lap.id);
+    if (!meta) continue;
+    candidates.push({
+      ...lap,
+      isValid: meta.isValid,
+      classification: meta.classification,
+      invalidReason: meta.invalidReason,
+      tuneId: meta.tuneId,
+      carSetup: meta.carSetup,
+      experimentExcluded: meta.experimentExcluded,
+      experimentExcludedSource: meta.experimentExcludedSource,
+    });
+  }
+  return chooseBasisLaps(candidates, assignment?.tuneId ?? null);
 }
 
-const trackBoundary = (gameId: LapWithTelemetry["gameId"], trackId: string) => tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId);
+function pointAlongLine(line: ReadyPersonalLine["line"], at: number) {
+  const last = line.distance.length - 1;
+  const clamped = Math.min(Math.max(at, line.distance[0]), line.distance[last]);
+  let low = 0;
+  let high = last;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (line.distance[mid] <= clamped) low = mid;
+    else high = mid;
+  }
+  const span = line.distance[high] - line.distance[low];
+  const t = span > 0 ? (clamped - line.distance[low]) / span : 0;
+  const [x0, z0] = line.points[low];
+  const [x1, z1] = line.points[high];
+  const speed = line.speed[low] + (line.speed[high] - line.speed[low]) * t;
+  return {
+    x: r1(x0 + (x1 - x0) * t),
+    z: r1(z0 + (z1 - z0) * t),
+    v: r1(speed),
+    at: r1(clamped),
+  };
+}
 
-function trackBody(label: string, laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], boundary: ReturnType<typeof trackBoundary>) {
+function personalLineApproach(personal: ReadyPersonalLine, solveMs: number): ApproachTrace {
+  const line = personal.line;
+  return {
+    name: "Personal line",
+    description: `App personal line (${personal.basis.scope ?? "car"} scope, exit-gain refined)`,
+    points: line.points.flatMap(([x, z]) => [r1(x), r1(z)]),
+    along: line.distance.map(r1),
+    speed: line.speed.map(r1),
+    length: r1(line.length),
+    lapTime: personal.predictedLapTime,
+    solveMs,
+    corners: personal.corners.map((corner) => ({
+      brake: { ...pointAlongLine(line, corner.brakeAt), v: r1(corner.entrySpeed) },
+      apex: { ...pointAlongLine(line, corner.apexAt), v: r1(corner.apexSpeed) },
+      throttle: pointAlongLine(line, corner.fullThrottleAt),
+    })),
+  };
+}
+
+async function solvedTrack(
+  label: string,
+  trackId: string,
+  carId: string,
+  laps: readonly LapWithTelemetry[],
+  gameId: LapWithTelemetry["gameId"],
+  boundary: TrackGeometry,
+) {
+  const basis = await reportBasis(laps, gameId, trackId, carId);
+  const { limits, source } = trackLimits(gameId, boundary, basis.laps, basis.scope);
+  const left = boundary.leftEdge;
+  const right = boundary.rightEdge;
+  const spacing = polylineLength(left) / 3 > 6000 ? 5 : 3;
+  const approaches = RACING_LINE_APPROACHES.map((approach) => solveApproach(approach, left, right, spacing, limits));
+  const buildInput = racingLineBuildInputFromLaps(gameId, trackId, basis.laps, lapSetHash(basis.laps, basis.scope), basis.scope);
+  if (!("status" in buildInput)) {
+    const started = performance.now();
+    const personal = solveRacingLine(buildInput);
+    if (personal.status === "ready") approaches.push(personalLineApproach(personal, Math.round(performance.now() - started)));
+  }
+  const basisIds = new Set(basis.laps.map((lap) => lap.id));
+  console.log(`${label}: ${laps.length} laps, ${source}, ${approaches.map((a) => `${a.solveMs} ms`).join(" ")}`);
+  return {
+    hasPositions: true,
+    limitsSource: `speeds from ${source}`,
+    leftEdge: flat(left),
+    rightEdge: flat(right),
+    approaches,
+    laps: laps.map((lap) => lapTrace(lap, basisIds.has(lap.id))),
+  };
+}
+
+const trackBoundary = (gameId: LapWithTelemetry["gameId"], trackId: string) => tryGetServerGame(gameId)?.trackGeometry?.boundaries(trackId) ?? null;
+
+async function trackBody(label: string, trackId: string, carId: string, laps: readonly LapWithTelemetry[], gameId: LapWithTelemetry["gameId"], boundary: TrackGeometry | null) {
   if (!boundary) return lapsOnlyTrack(label, "no track edges", laps);
   const gap = Math.hypot(boundary.leftEdge[0].x - boundary.leftEdge.at(-1)!.x, boundary.leftEdge[0].z - boundary.leftEdge.at(-1)!.z);
   if (gap > OPEN_ROUTE_GAP_METRES) return lapsOnlyTrack(label, `open route, ${gap.toFixed(0)} m gap`, laps);
-  return solvedTrack(label, laps, gameId, boundary.leftEdge, boundary.rightEdge, boundary.pitLane);
+  return solvedTrack(label, trackId, carId, laps, gameId, boundary);
 }
 
-function trackLabel(gameId: LapWithTelemetry["gameId"], trackId: string) {
+function trackLabel(gameId: LapWithTelemetry["gameId"], trackId: string, carId?: string) {
   const game = tryGetGame(gameId);
   const shortName = game?.shortName ?? gameId;
   const trackName = game?.getTrackName(trackId) ?? trackId;
-  return `${shortName} — ${trackName} (${trackId})`;
+  const base = `${shortName} — ${trackName} (${trackId})`;
+  return carId === undefined ? base : `${base} — ${carId}`;
 }
 
-function buildTrack(gameId: LapWithTelemetry["gameId"], trackId: string, laps: readonly LapWithTelemetry[]) {
-  const label = `${gameId} / ${trackId}`;
+async function buildTrack(gameId: LapWithTelemetry["gameId"], trackId: string, carId: string, showCar: boolean, laps: readonly LapWithTelemetry[]) {
+  const label = `${gameId} / ${trackId} / ${carId}`;
   const boundary = trackBoundary(gameId, trackId);
-  return { key: `${gameId}|${trackId}`, label: trackLabel(gameId, trackId), ...trackBody(label, laps, gameId, boundary) };
+  return { key: `${gameId}|${trackId}|${carId}`, label: trackLabel(gameId, trackId, showCar ? carId : undefined), ...(await trackBody(label, trackId, carId, laps, gameId, boundary)) };
 }
 
 export async function buildRacingLineReport(laps: readonly LapWithTelemetry[]): Promise<string> {
-  const groups = Map.groupBy(laps, (lap) => `${lap.gameId}|${lap.trackId}`);
+  const carIdsByTrack = new Map<string, Set<string>>();
+  for (const lap of laps) {
+    const trackKey = `${lap.gameId}|${lap.trackId}`;
+    const carIds = carIdsByTrack.get(trackKey) ?? new Set<string>();
+    carIds.add(lap.carId);
+    carIdsByTrack.set(trackKey, carIds);
+  }
+  const groups = Map.groupBy(laps, (lap) => `${lap.gameId}|${lap.trackId}|${lap.carId}`);
   const tracks = [];
-  for (const group of groups.values()) tracks.push(buildTrack(group[0].gameId, String(group[0].trackId), group));
+  for (const group of groups.values()) {
+    const first = group[0];
+    const trackId = String(first.trackId);
+    const carId = String(first.carId);
+    const showCar = (carIdsByTrack.get(`${first.gameId}|${first.trackId}`)?.size ?? 1) > 1;
+    tracks.push(await buildTrack(first.gameId, trackId, carId, showCar, group));
+  }
   const template = await Bun.file(resolve(import.meta.dir, "report.html")).text();
   const defaultReference = RACING_LINE_APPROACHES.indexOf(PERSONAL_LINE_APPROACH);
   const data = JSON.stringify({ generatedAt: new Date().toISOString(), defaultReference, tracks }).replaceAll("</", "<\\/");

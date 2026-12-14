@@ -8,9 +8,11 @@
  *   bun apps/backend/scripts/data/racing-line-report.ts                       # all laps → data/racing-line-report.html
  *   bun apps/backend/scripts/data/racing-line-report.ts --ids 1,2,3 -o x.html # specific laps, custom output
  *
- * Speeds come from the personal grip envelope fitted to each track's laps when there is
- * enough data, otherwise from GT3 limits. Tracks without closed track edges get no solved
- * lines; their laps are compared against the fastest complete recorded lap instead.
+ * Speeds come from the personal grip envelope fitted to each car's basis laps on the
+ * track when there is enough data, otherwise from GT3 limits. Every recorded lap is still
+ * drawn; only basis laps chosen the same way the app chooses them fit the envelope. Tracks
+ * without closed track edges get no solved lines; their laps are compared against the
+ * fastest complete recorded lap instead.
  */
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -40,7 +42,7 @@ try {
   const laps = (await getLapsByIds(ids ?? (await getLapsRaw()).map((lap) => lap.id))).filter((lap) => lap.trackId && lap.telemetry.length >= MIN_FRAMES);
   const html = await buildRacingLineReport(laps);
   writeFileSync(output, html);
-  console.log(`Wrote ${new Set(laps.map((lap) => `${lap.gameId}|${lap.trackId}`)).size} tracks → ${output}`);
+  console.log(`Wrote ${new Set(laps.map((lap) => `${lap.gameId}|${lap.trackId}|${lap.carId}`)).size} car/track entries → ${output}`);
 } catch (e: unknown) {
   console.error(`Error: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
   exitCode = 1;

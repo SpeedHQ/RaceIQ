@@ -33,6 +33,17 @@ describe("racing line basis selection", () => {
     expect(ids(selection)).toEqual([1, 2, 3]);
   });
 
+  test("ignores a clean lap as reference when it is off the pace of the track-limits laps", () => {
+    const selection = chooseBasisLaps([
+      lap(1, 100, { isValid: false, invalidReason: "track limits" }),
+      lap(2, 105, { isValid: false, invalidReason: "track limits" }),
+      lap(3, 120),
+      lap(4, 126, { isValid: false, invalidReason: "track limits" }),
+    ], null);
+
+    expect(ids(selection)).toEqual([1, 2]);
+  });
+
   test("uses the fastest eligible lap as reference when every lap is a track-limits lap", () => {
     const fastest = lap(1, 100, { isValid: false, invalidReason: "track limits" });
     const withinCutoff = lap(2, 106, { isValid: false, invalidReason: "track limits" });
