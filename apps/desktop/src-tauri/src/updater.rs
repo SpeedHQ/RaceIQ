@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::{backend, shutdown};
+use crate::{backend, overlay, shutdown};
 
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
@@ -176,6 +176,7 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
         // A quit is already stopping the backend; let it finish instead of racing it.
         return Ok(());
     }
+    overlay::close_all(app);
     if let Err(error) = backend::stop(app) {
         show(
             app,
@@ -183,6 +184,7 @@ async fn install(app: &AppHandle, version: &str) -> Result<(), String> {
             &format!("Recording shutdown failed: {error}\nCheck RaceIQ's logs before restarting."),
         );
     }
+    // On Windows a successful install hands over to the NSIS installer, which exits and relaunches RaceIQ.
     if let Err(error) = update.install(bytes) {
         show(
             app,

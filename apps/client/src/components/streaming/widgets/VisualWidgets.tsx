@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import type { OverlayConfig } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
+import { useTrackBoundaries, useTrackOutline } from "@/hooks/track-queries";
+import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
+import { buildTrackGeometry, lapFractionMarker, selectTrackOutline, trackMapSource } from "@/lib/overlay-widgets/track-map";
+import { useOverlaySample } from "@/lib/overlay-widgets/sample";
 import { m } from "@/paraglide/messages";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { LiveTrackMap } from "../../live-track/LiveTrackMap";
@@ -9,18 +13,56 @@ import { LapTimeChart } from "../../LapTimeChart";
 import { WeatherIcon } from "../../analyse/WeatherWidget";
 import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
+const LAP_FRACTION_MAP_SIZE = 396;
+
+/** Outline from the REST track data with the car placed by lap fraction, for games without a world position. */
+function useLapFractionOutline(view: LiveTelemetryView) {
+  const trackId = view.identity.trackId || undefined;
+  const boundaries = useTrackBoundaries(trackId, view.simulator);
+  const outlineQuery = useTrackOutline(trackId, view.simulator);
+  const outline = useMemo(
+    () => selectTrackOutline(boundaries.data as Parameters<typeof selectTrackOutline>[0], outlineQuery.data as Parameters<typeof selectTrackOutline>[1]),
+    [boundaries.data, outlineQuery.data],
+  );
+  const geometry = useMemo(() => outline ? buildTrackGeometry(outline, LAP_FRACTION_MAP_SIZE, LAP_FRACTION_MAP_SIZE) : null, [outline]);
+  const loading = !trackId || boundaries.isFetching || outlineQuery.isFetching;
+  return { outline, geometry, loading };
+}
+
+function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
+  const { outline, geometry, loading } = useLapFractionOutline(view);
+  if (!outline || !geometry) return <OverlayNotice>{loading ? m.streaming_waiting() : m.streaming_unavailable_game()}</OverlayNotice>;
+  const marker = lapFractionMarker(view.timing.lapFraction, outline);
+  const markerAt = marker ? geometry.toCanvas(marker) : null;
+  return (
+    <svg viewBox={`0 0 ${LAP_FRACTION_MAP_SIZE} ${LAP_FRACTION_MAP_SIZE}`} className="h-full w-full text-app-text" role="img" aria-label={m.streaming_trackmap_title()}>
+      <path d={geometry.path} fill="none" stroke="currentColor" strokeOpacity={0.75} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
+      {markerAt && <circle cx={markerAt.x} cy={markerAt.y} r={8} fill="var(--app-accent)" stroke="var(--app-bg)" strokeWidth={2} />}
+    </svg>
+  );
+}
+
 export function TrackMapWidget({ data }: { data: OverlayData }) {
-  const view = useTelemetryStore((state) => state.telemetryView);
+  const sample = useOverlaySample();
+  const liveView = useTelemetryStore((state) => state.telemetryView);
+  const liveSchema = useTelemetryStore((state) => state.telemetrySchema);
+  const view = sample?.view ?? liveView;
+  const schema = sample?.schema ?? liveSchema;
+  const source = schema ? trackMapSource(schema) : undefined;
   const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
   return (
     <OverlayPanel title={m.streaming_trackmap_title()} meta={meta} bodyClassName="p-2">
-      {view && data.status === "live" ? <LiveTrackMap view={view} embedded /> : <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>}
+      {!view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
+        : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+          : source === "position" ? <LiveTrackMap view={view} embedded /> : <LapFractionTrackMap view={view} />}
     </OverlayPanel>
   );
 }
 
 export function PaceWidget() {
-  const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const sample = useOverlaySample();
+  const liveSessionLaps = useTelemetryStore((state) => state.sessionLaps);
+  const sessionLaps = sample?.sessionLaps ?? liveSessionLaps;
   return (
     <OverlayPanel bodyClassName="p-0">
       <LapTimeChart sessionLaps={sessionLaps} />

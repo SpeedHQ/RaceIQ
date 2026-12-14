@@ -87,6 +87,14 @@ const AppSettingsSchema = z.object({
   // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
+  // Game instrument overlays. The layout is stored raw and validated leniently on read
+  // (apps/backend/src/overlays/layout-store.ts), so an unknown value never fails the file.
+  overlayLayout: z.unknown().default(null),
+  // Named layout presets, stored raw and validated leniently on read
+  // (apps/backend/src/overlays/preset-store.ts).
+  overlayPresets: z.unknown().default(null),
+  // Whether overlay windows were running when the app last closed.
+  overlayHostRunning: z.boolean().default(false),
 });
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
@@ -222,6 +230,9 @@ export function setCommunityTunesSyncState(version: string): void {
   saveSettings(s);
 }
 
-/** Schema for partial updates from the API */
-export const PartialSettingsSchema = AppSettingsSchema.partial();
+/**
+ * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
+ * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
+ */
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial();
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;
