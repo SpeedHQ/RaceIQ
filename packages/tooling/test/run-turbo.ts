@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { buildImportGraph, planTestSelection } from "./import-graph";
@@ -52,13 +52,15 @@ if (args.includes("--affected")) {
     ["git", "merge-base", base, head],
     { cwd: root, stdout: "ignore", stderr: "ignore" },
   ).exitCode === 0;
-  if (shallow.exitCode !== 0 || shallow.stdout.toString().trim() !== "false" || !commonHistory || (explicit && base === head)) {
-    console.error("Affected SCM range unavailable or empty; running full task selection.");
+  if (shallow.exitCode !== 0 || shallow.stdout.toString().trim() !== "false" || !commonHistory) {
+    console.error("Affected SCM range unavailable; running full task selection.");
     args = args.filter((arg) => arg !== "--affected");
     delete env.TURBO_SCM_BASE;
     delete env.TURBO_SCM_HEAD;
   } else {
-    affectedRange = { base: base!, head: head!, headExplicit: refs[1] !== undefined };
+    const sameCommit = explicit && base === head;
+    if (sameCommit) delete env.TURBO_SCM_HEAD;
+    affectedRange = { base: base!, head: head!, headExplicit: refs[1] !== undefined && !sameCommit };
   }
 }
 
@@ -84,6 +86,16 @@ function changedFilesForRange(range: { base: string; head: string; headExplicit:
 
 const firstOption = args.findIndex((arg) => arg.startsWith("-"));
 const tasks = args.slice(0, firstOption < 0 ? args.length : firstOption);
+const SUITE_TASKS = ["test", "test:unit", "test:tooling", "test:integration", "test:e2e:recordings"];
+const selectsFiles = affectedRange !== undefined && tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task));
+let changedFiles: string[] | undefined;
+if (selectsFiles) {
+  changedFiles = changedFilesForRange(affectedRange!);
+  if (changedFiles?.length === 0) {
+    console.error("No changed files in affected range; running zero test files.");
+    process.exit(0);
+  }
+}
 if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith("test:")) &&
     !args.some((arg) => arg === "--filter" || arg.startsWith("--filter="))) {
   for (const owner of discoverTestOwners(root, { includeDisabled: true })) {
@@ -91,24 +103,34 @@ if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith
   }
 }
 
-const SUITE_TASKS = ["test", "test:unit", "test:tooling", "test:integration", "test:e2e:recordings"];
 const needsSuiteInputs = tasks.some((task) => SUITE_TASKS.includes(task) && task !== "test");
 let generatedDir: string | undefined;
 try {
   if (needsSuiteInputs || affectedRange) generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
-  if (affectedRange && generatedDir && tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task))) {
+  if (selectsFiles && generatedDir) {
     try {
-      const changed = changedFilesForRange(affectedRange);
+      const changed = changedFiles;
+      const range = affectedRange!;
       if (changed) {
-        const serialized = JSON.stringify(planTestSelection(root, changed, buildImportGraph(root), (path) => {
-          const base = gitLines("merge-base", affectedRange!.base, affectedRange!.head)?.[0];
-          if (!base) return undefined;
-          const shown = Bun.spawnSync(["git", "show", `${base}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+        const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
+        const show = (ref: string, path: string): string | undefined => {
+          const shown = Bun.spawnSync(["git", "show", `${ref}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
           return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
-        }, affectedRange.headExplicit ? (path) => {
-          const shown = Bun.spawnSync(["git", "show", `${affectedRange!.head}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
-          return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
-        } : undefined));
+        };
+        const serialized = JSON.stringify(planTestSelection(
+          root,
+          changed,
+          buildImportGraph(root),
+          (path) => (mergeBase ? show(mergeBase, path) : undefined),
+          (path) => {
+            if (range.headExplicit) return show(range.head, path);
+            try {
+              return readFileSync(resolve(root, path), "utf8");
+            } catch {
+              return undefined;
+            }
+          },
+        ));
         const selectionPath = resolve(generatedDir, "test-selection.json");
         writeFileSync(selectionPath, serialized);
         env.RACEIQ_TEST_SELECTION = selectionPath;

@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { posix, resolve } from "node:path";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
 
@@ -7,6 +8,8 @@ export interface ImportGraph {
   edges: Map<string, string[]>;
   /** repo-relative posix path -> specifiers that could not be resolved */
   unresolved: Map<string, string[]>;
+  /** repo-relative posix path -> bare npm package names imported (workspace packages and builtins excluded) */
+  packages: Map<string, string[]>;
 }
 
 export type OwnerSelection = { mode: "all"; reason: string } | { mode: "files"; files: string[] };
@@ -31,10 +34,12 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist"]);
 const PARAGLIDE = /(^|\/)paraglide(\/|$)/;
 const CLIENT_SOURCE = "apps/client/src";
 
+const BUILTIN_MODULES = new Set(builtinModules);
+const BUN_PACKAGES = new Set(["bun", "bun-types", "@types/bun"]);
+const NPM_SPECIFIER = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+(\/|$)/i;
+
 const GLOBAL_INPUTS = new Set([
   "tsconfig.base.json",
-  ".env.development",
-  "turbo.json",
   ...["run-suite", "run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
 ]);
 
@@ -158,6 +163,7 @@ export function buildImportGraph(root: string): ImportGraph {
   const ts = new Bun.Transpiler({ loader: "ts" });
   const edges = new Map<string, string[]>();
   const unresolved = new Map<string, string[]>();
+  const packages = new Map<string, string[]>();
   for (const file of files) {
     let text = readFileSync(resolve(root, file), "utf8");
     if (text.startsWith("#!")) {
@@ -173,6 +179,7 @@ export function buildImportGraph(root: string): ImportGraph {
       continue;
     }
     const targets = new Set<string>();
+    const npmPackages = new Set<string>();
     const missing: string[] = [];
     for (const { path: specifier, kind } of imports) {
       if (kind === "import-rule" || kind === "url-token") continue;
@@ -187,7 +194,11 @@ export function buildImportGraph(root: string): ImportGraph {
       } else {
         target = resolveWorkspaceSpecifier(root, workspaces, specifier);
       }
-      if (target === undefined) continue;
+      if (target === undefined) {
+        const name = packageNameOf(bare);
+        if (NPM_SPECIFIER.test(bare) && !BUILTIN_MODULES.has(name) && !BUN_PACKAGES.has(name)) npmPackages.add(name);
+        continue;
+      }
       if (target === null) {
         if (!PARAGLIDE.test(specifier)) missing.push(specifier);
         continue;
@@ -195,9 +206,10 @@ export function buildImportGraph(root: string): ImportGraph {
       targets.add(target);
     }
     edges.set(file, [...targets]);
+    if (npmPackages.size > 0) packages.set(file, [...npmPackages]);
     if (missing.length > 0) unresolved.set(file, missing);
   }
-  return { edges, unresolved };
+  return { edges, unresolved, packages };
 }
 
 export function closureOf(graph: ImportGraph, roots: string[]): Set<string> {
@@ -211,8 +223,190 @@ export function closureOf(graph: ImportGraph, roots: string[]): Set<string> {
   return seen;
 }
 
+function suiteBunfig(path: string): Suite | undefined {
+  return SUITES.find((suite) => path === `bunfig.${suite}.toml`);
+}
+
 function isGlobalInput(path: string): boolean {
+  if (suiteBunfig(path)) return false;
   return GLOBAL_INPUTS.has(path) || /(^|\/)bunfig[^/]*\.toml$/.test(path);
+}
+
+function readDisk(root: string, path: string): string | undefined {
+  try {
+    return readFileSync(resolve(root, path), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+function stripJsonComments(text: string): string {
+  let out = "";
+  let inString = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]!;
+    if (inString) {
+      out += char;
+      if (char === "\\") out += text[++index] ?? "";
+      else if (char === "\"") inString = false;
+    } else if (char === "\"") {
+      inString = true;
+      out += char;
+    } else if (char === "/" && text[index + 1] === "/") {
+      while (index < text.length && text[index] !== "\n") index++;
+      out += "\n";
+    } else if (char === "/" && text[index + 1] === "*") {
+      const end = text.indexOf("*/", index + 2);
+      index = end < 0 ? text.length : end + 1;
+    } else out += char;
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(stripJsonComments(text)) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const TURBO_GLOBAL_KEYS = ["globalEnv", "globalPassThroughEnv", "globalDependencies", "envMode", "extends"];
+const TURBO_TEST_TASK = /^(.*#)?test/;
+const TURBO_INERT_TASK_KEYS = new Set(["inputs", "outputs", "cache", "outputLogs", "persistent", "interactive"]);
+
+function behaviorRelevant(task: unknown): unknown {
+  if (!task || typeof task !== "object" || Array.isArray(task)) return task;
+  return Object.fromEntries(Object.entries(task).filter(([key]) => !TURBO_INERT_TASK_KEYS.has(key)));
+}
+
+function turboTestConfigChanged(before: string | undefined, after: string | undefined, includeGlobals: boolean): boolean {
+  if (before === undefined || after === undefined) return true;
+  const a = parseJsonObject(before);
+  const b = parseJsonObject(after);
+  if (!a || !b) return true;
+  if (includeGlobals && TURBO_GLOBAL_KEYS.some((key) => !sameJson(a[key], b[key]))) return true;
+  for (const section of ["tasks", "pipeline"]) {
+    const x = (a[section] ?? {}) as Record<string, unknown>;
+    const y = (b[section] ?? {}) as Record<string, unknown>;
+    for (const task of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (TURBO_TEST_TASK.test(task) && !sameJson(behaviorRelevant(x[task]), behaviorRelevant(y[task]))) return true;
+    }
+  }
+  return false;
+}
+
+/** `undefined`: unparseable. */
+function changedEnvKeys(before: string, after: string): Set<string> | undefined {
+  const parse = (text: string): Map<string, string> | undefined => {
+    const entries = new Map<string, string>();
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim().replace(/^export\s+/, "");
+      if (!line || line.startsWith("#")) continue;
+      const equals = line.indexOf("=");
+      if (equals <= 0) return undefined;
+      entries.set(line.slice(0, equals).trim(), line.slice(equals + 1).trim());
+    }
+    return entries;
+  };
+  const a = parse(before);
+  const b = parse(after);
+  if (!a || !b) return undefined;
+  const keys = new Set<string>();
+  for (const key of new Set([...a.keys(), ...b.keys()])) if (a.get(key) !== b.get(key)) keys.add(key);
+  return keys;
+}
+
+interface ManifestSelection {
+  workspaces: Set<string>;
+  packages: Set<string>;
+  /** repo files whose dependents must rerun (export targets) */
+  files: Set<string>;
+  exportsChanged: boolean;
+}
+
+type ManifestImpact = "all" | ManifestSelection;
+
+function exportMap(exports: unknown): Record<string, unknown> {
+  const isMap = exports && typeof exports === "object" && !Array.isArray(exports) &&
+    Object.keys(exports).some((key) => key.startsWith("."));
+  return isMap ? (exports as Record<string, unknown>) : { ".": exports };
+}
+
+function exportTargets(value: unknown, out: string[]): void {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) for (const entry of value) exportTargets(entry, out);
+  else if (value && typeof value === "object") for (const entry of Object.values(value)) exportTargets(entry, out);
+}
+
+/** `undefined`: cannot be attributed to specific files. Deleted old targets are left to the unresolved-import rule. */
+function exportsImpact(root: string, dir: string, before: unknown, after: unknown): Set<string> | undefined {
+  if (before === undefined || after === undefined) return undefined;
+  const a = exportMap(before);
+  const b = exportMap(after);
+  const files = new Set<string>();
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (sameJson(a[key], b[key])) continue;
+    if (key.includes("*")) return undefined;
+    for (const [value, isNew] of [[a[key], false], [b[key], true]] as const) {
+      const targets: string[] = [];
+      exportTargets(value, targets);
+      for (const target of targets) {
+        if (!target.startsWith("./")) return undefined;
+        const found = resolveFile(root, posix.normalize(posix.join(dir, target)));
+        if (found) files.add(found);
+        else if (isNew) return undefined;
+      }
+    }
+  }
+  return files;
+}
+
+const MANIFEST_DEPENDENCY_GROUPS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+const INERT_MANIFEST_FIELDS = new Set(["scripts", "description", "private", "version", "keywords", "license", "author", "repository", "homepage", "bugs"]);
+
+function manifestImpact(
+  before: string | undefined,
+  after: string | undefined,
+  workspaceDirs: Map<string, string>,
+  root: string,
+  dir: string,
+): ManifestImpact {
+  if (before === undefined || after === undefined) return "all";
+  const a = parseJsonObject(before);
+  const b = parseJsonObject(after);
+  if (!a || !b) return "all";
+  const workspaces = new Set<string>();
+  const packages = new Set<string>();
+  const files = new Set<string>();
+  let exportsChanged = false;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (sameJson(a[key], b[key]) || INERT_MANIFEST_FIELDS.has(key)) continue;
+    if (key === "exports") {
+      const targets = exportsImpact(root, dir, a.exports, b.exports);
+      if (!targets) return "all";
+      for (const file of targets) files.add(file);
+      exportsChanged = true;
+      continue;
+    }
+    if (!MANIFEST_DEPENDENCY_GROUPS.includes(key)) return "all";
+    const x = a[key] ?? {};
+    const y = b[key] ?? {};
+    if (typeof x !== "object" || typeof y !== "object" || Array.isArray(x) || Array.isArray(y)) return "all";
+    const beforeDeps = x as Record<string, unknown>;
+    const afterDeps = y as Record<string, unknown>;
+    for (const name of new Set([...Object.keys(beforeDeps), ...Object.keys(afterDeps)])) {
+      if (beforeDeps[name] === afterDeps[name]) continue;
+      if (BUN_PACKAGES.has(name)) return "all";
+      const dir = workspaceDirs.get(name);
+      if (dir) workspaces.add(dir);
+      else packages.add(name);
+    }
+  }
+  return { workspaces, packages, files, exportsChanged };
 }
 
 function isNonSource(path: string): boolean {
@@ -255,7 +449,7 @@ function manifestEntries(text: string): Set<string> {
   return entries;
 }
 
-type LockImpact = { disabled: string } | { workspaces: Set<string> };
+type LockImpact = { disabled: string } | { workspaces: Map<string, "all" | Set<string>>; packages: Set<string> };
 
 interface LockFile {
   workspaces?: Record<string, Partial<Record<string, Record<string, string>>>>;
@@ -287,11 +481,11 @@ function lockImpact(beforeText: string, afterText: string): LockImpact {
     const start = text.search(/^  "packages": \{/m);
     return start < 0 ? text : text.slice(start).replaceAll("\r\n", "\n");
   };
-  if (packagesSection(beforeText) === packagesSection(afterText)) return { workspaces: new Set() };
+  if (packagesSection(beforeText) === packagesSection(afterText)) return { workspaces: new Map(), packages: new Set() };
   const before = parseLock(beforeText);
   const after = parseLock(afterText);
   const fail = { disabled: "global input changed: bun.lock (npm packages)" };
-  if (!before?.packages || !after?.packages || !after.workspaces) return fail;
+  if (!before?.packages || !after?.packages || !before.workspaces || !after.workspaces) return fail;
   const dependents = new Map<string, Set<string>>();
   const changedNames = new Set<string>();
   for (const lock of [before, after]) {
@@ -323,14 +517,47 @@ function lockImpact(beforeText: string, afterText: string): LockImpact {
       }
     }
   }
-  const workspaces = new Set<string>();
-  for (const [dir, workspace] of Object.entries(after.workspaces)) {
-    const declared = LOCK_DEPENDENCY_GROUPS.some((group) => Object.keys(workspace[group] ?? {}).some((name) => affected.has(name)));
-    if (!declared) continue;
-    if (dir === "") return { disabled: "global input changed: bun.lock (root dependency)" };
-    workspaces.add(dir);
+  const workspaces = new Map<string, "all" | Set<string>>();
+  const packages = new Set<string>();
+  const declarations = (entry: unknown) => {
+    const record = entry as Record<string, unknown>;
+    return {
+      record,
+      rest: Object.fromEntries(Object.entries(record).filter(([key]) => !LOCK_DEPENDENCY_GROUPS.includes(key))),
+    };
+  };
+  for (const dir of new Set([...Object.keys(before.workspaces), ...Object.keys(after.workspaces)])) {
+    const previousEntry = before.workspaces[dir];
+    const currentEntry = after.workspaces[dir];
+    if (!previousEntry || !currentEntry) {
+      if (dir === "") return fail;
+      workspaces.set(dir, "all");
+      continue;
+    }
+    const previous = declarations(previousEntry);
+    const current = declarations(currentEntry);
+    const names = new Set<string>();
+    for (const group of LOCK_DEPENDENCY_GROUPS) {
+      const x = (previous.record[group] ?? {}) as Record<string, unknown>;
+      const y = (current.record[group] ?? {}) as Record<string, unknown>;
+      for (const name of new Set([...Object.keys(x), ...Object.keys(y)])) {
+        if (x[name] !== y[name] || affected.has(name)) names.add(name);
+      }
+    }
+    const touchesBun = [...names].some((name) => BUN_PACKAGES.has(name));
+    if (dir === "") {
+      if (touchesBun) return { disabled: "global input changed: bun.lock (bun runtime or types)" };
+      if (names.size > 0) for (const name of affected) packages.add(name);
+      for (const name of names) packages.add(name);
+      continue;
+    }
+    if (!sameJson(previous.rest, current.rest) || touchesBun) {
+      workspaces.set(dir, "all");
+    } else if (names.size > 0) {
+      workspaces.set(dir, names);
+    }
   }
-  return { workspaces };
+  return { workspaces, packages };
 }
 
 export function planTestSelection(
@@ -344,21 +571,33 @@ export function planTestSelection(
   for (const file of changed) {
     if (isGlobalInput(file)) return { owners: {}, disabled: `global input changed: ${file}` };
   }
-  let lockWorkspaces = new Set<string>();
+  const afterText = (path: string): string | undefined => (currentText ? currentText(path) : readDisk(root, path));
+  if (changed.has("turbo.json") && turboTestConfigChanged(previousText?.("turbo.json"), afterText("turbo.json"), true)) {
+    return { owners: {}, disabled: "global input changed: turbo.json" };
+  }
+  const bunfigSuites = new Set<Suite>();
+  for (const file of changed) {
+    const suite = suiteBunfig(file);
+    if (suite) bunfigSuites.add(suite);
+  }
+  let envKeys = new Set<string>();
+  if (changed.has(".env.development")) {
+    const before = previousText?.(".env.development");
+    const after = afterText(".env.development");
+    const keys = before === undefined || after === undefined ? undefined : changedEnvKeys(before, after);
+    if (!keys) return { owners: {}, disabled: "global input changed: .env.development" };
+    envKeys = keys;
+  }
+  let lockWorkspaces = new Map<string, "all" | Set<string>>();
+  let lockPackages = new Set<string>();
   if (changed.has("bun.lock")) {
     const before = previousText?.("bun.lock");
-    let after = currentText?.("bun.lock");
-    if (!currentText) {
-      try {
-        after = readFileSync(resolve(root, "bun.lock"), "utf8");
-      } catch {
-        after = undefined;
-      }
-    }
+    const after = afterText("bun.lock");
     if (before === undefined || after === undefined) return { owners: {}, disabled: "global input changed: bun.lock" };
     const impact = lockImpact(before, after);
     if ("disabled" in impact) return { owners: {}, disabled: impact.disabled };
     lockWorkspaces = impact.workspaces;
+    lockPackages = impact.packages;
   }
 
   const importedTargets = new Set<string>();
@@ -399,6 +638,49 @@ export function planTestSelection(
     return text;
   };
   const sourceFiles = [...graph.edges.keys()];
+  let importersByPackage: Map<string, string[]> | undefined;
+  const importersOf = (names: Iterable<string>): Set<string> => {
+    if (!importersByPackage) {
+      importersByPackage = new Map();
+      for (const [file, imported] of graph.packages) {
+        for (const name of imported) {
+          const list = importersByPackage.get(name);
+          if (list) list.push(file);
+          else importersByPackage.set(name, [file]);
+        }
+      }
+    }
+    const hits = new Set<string>();
+    for (const name of names) for (const file of importersByPackage.get(name) ?? []) hits.add(file);
+    return hits;
+  };
+  const workspaceDirs = new Map(workspaces.map((workspace) => [workspace.name, workspace.dir]));
+  const manifestCache = new Map<string, ManifestImpact>();
+  const manifestImpactOf = (file: string): ManifestImpact => {
+    let impact = manifestCache.get(file);
+    if (!impact) {
+      impact = manifestImpact(previousText?.(file), afterText(file), workspaceDirs, root, posix.dirname(file));
+      manifestCache.set(file, impact);
+    }
+    return impact;
+  };
+  const turboCache = new Map<string, boolean>();
+  const packageTurboChanged = (file: string): boolean => {
+    let result = turboCache.get(file);
+    if (result === undefined) {
+      result = turboTestConfigChanged(previousText?.(file), afterText(file), true);
+      turboCache.set(file, result);
+    }
+    return result;
+  };
+  const lockEntries = [...lockWorkspaces].map(([dir, impact]) => {
+    if (impact === "all") return { dir, all: true, workspaces: [] as string[], importers: new Set<string>() };
+    const dependencyWorkspaces = [...impact].flatMap((name) => workspaceDirs.get(name) ?? []);
+    const npm = [...impact].filter((name) => !workspaceDirs.has(name));
+    return { dir, all: false, workspaces: dependencyWorkspaces, importers: importersOf(npm) };
+  });
+  let envReferrers: Set<string> | undefined;
+  const lockImporters = lockPackages.size > 0 ? importersOf(lockPackages) : new Set<string>();
   const referrerCache = new Map<string, Set<string>>();
   const referrersOf = (file: string): Set<string> => {
     let hits = referrerCache.get(file);
@@ -417,10 +699,11 @@ export function planTestSelection(
     return hits;
   };
   const isSuiteManifest = (file: string) => SUITES.some((suite) => file.endsWith(`/${suite}-files.txt`));
+  const isPackageTurbo = (file: string) => file.endsWith("/turbo.json");
   const changedNonSource = [...changed].filter(
     (file) =>
       isNonSource(file) && !importedTargets.has(file) && !isSuiteManifest(file) &&
-      (STRUCTURAL.test(file) || referrersOf(file).size > 0),
+      (STRUCTURAL.test(file) || isPackageTurbo(file) || referrersOf(file).size > 0),
   );
   let fixtureReferrers: string[] | undefined;
   const unresolvedFiles = [...graph.unresolved.keys()];
@@ -499,10 +782,36 @@ export function planTestSelection(
       }
     };
 
+    const selectByReferrers = (hits: Set<string>): void => {
+      if (hits.size === 0) return;
+      for (const { suite, tests } of suites) {
+        for (const test of tests) {
+          const closure = closureFor(suite, test);
+          for (const hit of hits) {
+            if (closure.has(hit)) {
+              addReferenced(suite, test);
+              break;
+            }
+          }
+        }
+      }
+    };
+
     let ownerReason: string | undefined;
     const ownerPrefix = `${owner.root}/`;
-    if (lockWorkspaces.has(owner.root)) ownerReason = `bun.lock dependency changed for ${owner.root}`;
-    if (!ownerReason) for (const workspace of lockWorkspaces) selectByWorkspace(workspace);
+    if (lockWorkspaces.get(owner.root) === "all") ownerReason = `bun.lock workspace entry changed for ${owner.root}`;
+    if (!ownerReason) {
+      for (const entry of lockEntries) {
+        if (entry.all) selectByWorkspace(entry.dir);
+        for (const workspace of entry.workspaces) selectByWorkspace(workspace);
+        selectByReferrers(entry.importers);
+      }
+      selectByReferrers(lockImporters);
+      if (envKeys.size > 0) {
+        envReferrers ??= new Set(sourceFiles.filter((source) => [...envKeys].some((key) => textOf(source).includes(key))));
+        selectByReferrers(envReferrers);
+      }
+    }
 
     let touchedWorkspaces: Set<string> | undefined;
     let fixtureTouched: boolean | undefined;
@@ -528,8 +837,34 @@ export function planTestSelection(
       return fixtureTouched;
     });
     for (const file of relevant) {
+      if (isPackageTurbo(file) && workspaceFor(file) === owner.root && packageTurboChanged(file)) {
+        ownerReason = `test task config changed: ${file}`;
+        break;
+      }
       if (STRUCTURAL.test(file)) {
         const workspace = workspaceFor(file);
+        if (posix.basename(file) === "package.json" && workspace !== undefined) {
+          const impact = manifestImpactOf(file);
+          if (impact === "all") {
+            if (workspace === owner.root) {
+              ownerReason = `non-TS file changed: ${file}`;
+              break;
+            }
+            selectByWorkspace(workspace);
+          } else {
+            for (const dependency of impact.workspaces) selectByWorkspace(dependency);
+            selectByReferrers(importersOf(impact.packages));
+            selectByReferrers(impact.files);
+            if (impact.exportsChanged) {
+              const name = workspaces.find((candidate) => candidate.dir === workspace)?.name;
+              if (name) {
+                selectByReferrers(new Set(unresolvedFiles.filter((unresolvedFile) =>
+                  graph.unresolved.get(unresolvedFile)!.some((specifier) => specifier === name || specifier.startsWith(`${name}/`)))));
+              }
+            }
+          }
+          continue;
+        }
         if (workspace === undefined || workspace === owner.root) {
           ownerReason = `non-TS file changed: ${file}`;
           break;
@@ -537,27 +872,7 @@ export function planTestSelection(
         selectByWorkspace(workspace);
         continue;
       }
-      const hits = referrersOf(file);
-      let matched = false;
-      for (const { suite, tests } of suites) {
-        for (const test of tests) {
-          const closure = closureFor(suite, test);
-          let reaches = false;
-          for (const hit of hits) {
-            if (closure.has(hit)) {
-              reaches = true;
-              break;
-            }
-          }
-          if (!reaches) continue;
-          matched = true;
-          addReferenced(suite, test);
-        }
-      }
-      if (!matched) {
-        ownerReason = `non-TS file changed with no referencing test: ${file}`;
-        break;
-      }
+      selectByReferrers(referrersOf(file));
     }
     const addedBySuite = new Map<Suite, string[]>();
     const manifestAll = new Map<Suite, string>();
@@ -585,6 +900,10 @@ export function planTestSelection(
       }
       if (ownerReason) {
         suiteSelection[suite] = { mode: "all", reason: ownerReason };
+        continue;
+      }
+      if (bunfigSuites.has(suite)) {
+        suiteSelection[suite] = { mode: "all", reason: `bunfig.${suite}.toml changed` };
         continue;
       }
       // Mocked specifiers are invisible to the import scan, so mocking tests rerun on any owner change.
