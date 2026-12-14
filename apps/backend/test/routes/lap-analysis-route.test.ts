@@ -1,6 +1,8 @@
 import { saveCompareAnalysis } from "@raceiq/db/analysis-queries";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { runDecodeJobsInline } from "@raceiq/lap-replay/server/scene-engine/decode-pool";
+import { sceneDecoders } from "@raceiq/lap-replay/server/scene-engine/decoders";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +29,11 @@ initGameAdapters();
 
 // Raw files here never exist, but session deletes write LMU opponent-index state beside them, so the folder must be writable.
 const VIRTUAL_RAW_DIR = join(tmpdir(), `raceiq-lap-analysis-route-${process.pid}`);
-afterAll(() => rmSync(VIRTUAL_RAW_DIR, { recursive: true, force: true }));
+beforeAll(() => runDecodeJobsInline(sceneDecoders));
+afterAll(() => {
+  runDecodeJobsInline(null);
+  rmSync(VIRTUAL_RAW_DIR, { recursive: true, force: true });
+});
 
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");

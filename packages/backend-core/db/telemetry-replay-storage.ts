@@ -179,7 +179,16 @@ export function lapSetAlignmentIndexCacheSet(ids: readonly number[], alignmentIn
   const entry: AlignedTelemetryCacheEntry = { kind: "aligned", body, alignmentIndex, bytes: alignedBytes(body, alignmentIndex), ids: [...ids] };
   telemetryCache.set(key, entry); cacheBytesUsed += entry.bytes; evictUntilWithinBudget();
 }
+const lapCacheInvalidationListeners = new Set<(id: number) => void>();
+
+/** Called after every `cacheDelete`, so other threads holding their own cache copy can evict the same lap. */
+export function onLapCacheInvalidated(listener: (id: number) => void): () => void {
+  lapCacheInvalidationListeners.add(listener);
+  return () => { lapCacheInvalidationListeners.delete(listener); };
+}
+
 export function cacheDelete(id: number): boolean {
+  for (const listener of lapCacheInvalidationListeners) listener(id);
   let deleted = false;
   const key = lapKey(id);
   const lapEntry = telemetryCache.get(key);

@@ -10,6 +10,7 @@
 
 ### Fixes
 
+- Compare, Replay and Spectate no longer freeze RaceIQ for several seconds while lap telemetry loads, so other pages and requests stay responsive.
 - F1 25 braking and acceleration g-force now come from the right sensor axis instead of the car's vertical load.
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.
 - RaceIQ no longer shuts down mid-session when saving a lap or starting a session on slower disks, which previously required restarting RaceIQ.

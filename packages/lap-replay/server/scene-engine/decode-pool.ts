@@ -1,13 +1,12 @@
 import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
-import type { SceneDecoder, SceneDecoders } from "./decoders";
+import { onLapCacheInvalidated } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import type { SceneDecoder } from "./scene-decoder";
 
-export type DecodeRequest = { seq: number; decoder: keyof SceneDecoders; input: unknown } | { retire: true };
+export type DecodeRequest = { seq: number; decoder: string; input: unknown } | { retire: true } | { invalidate: number };
 /** `result` is absent when the job failed. */
 export type DecodeReply = { seq: number; result?: object };
 
-type DecoderInput<K extends keyof SceneDecoders> = SceneDecoders[K] extends SceneDecoder<infer Input, infer _Result> ? Input : never;
-type DecoderResult<K extends keyof SceneDecoders> = SceneDecoders[K] extends SceneDecoder<infer _Input, infer Result> ? Result : never;
 
 interface DecodeWorker {
   worker: Worker;
@@ -19,6 +18,19 @@ interface DecodeWorker {
 const maxWorkers = Math.max(1, Math.min(4, availableParallelism() - 2));
 const pool: DecodeWorker[] = [];
 let seq = 0;
+let inlineDecoders: Record<string, SceneDecoder<any, object>> | null = null;
+let stopInvalidationRelay: (() => void) | undefined;
+
+function relayInvalidations(): void {
+  stopInvalidationRelay ??= onLapCacheInvalidated((id) => {
+    for (const { worker } of pool) worker.postMessage({ invalidate: id } satisfies DecodeRequest);
+  });
+}
+
+/** Test seam: run jobs on the calling thread with the given decoders, so tests can use the main-thread telemetry cache. `null` restores the pool. */
+export function runDecodeJobsInline(decoders: Record<string, SceneDecoder<any, object>> | null): void {
+  inlineDecoders = decoders;
+}
 
 function start(): DecodeWorker {
   const compiled = import.meta.dir.startsWith("/$bunfs") || import.meta.dir.includes("~BUN");
@@ -41,6 +53,7 @@ function start(): DecodeWorker {
     if (!entry.pending.size) worker.unref();
   });
   pool.push(entry);
+  relayInvalidations();
   return entry;
 }
 
@@ -52,13 +65,14 @@ function idlest(): DecodeWorker {
 }
 
 /** Run one registered decoder on the worker pool; workers start on demand. Rejects when the decoder throws. */
-export function decodeOnPool<K extends keyof SceneDecoders>(decoder: K, input: DecoderInput<K>): Promise<DecoderResult<K>> {
+export function decodeOnPool<Input, Result extends object>(decoder: string, input: Input): Promise<Result> {
+  if (inlineDecoders) return Promise.resolve(inlineDecoders[decoder]!.decode(input)) as Promise<Result>;
   const { worker, pending } = idlest();
   worker.ref();
   const result = Promise.withResolvers<object>();
   worker.postMessage({ seq: ++seq, decoder, input } satisfies DecodeRequest);
   pending.set(seq, result);
-  return result.promise as Promise<DecoderResult<K>>;
+  return result.promise as Promise<Result>;
 }
 
 /** Make every worker release its installed-content handles, so a retired installation is neither read nor held open. */
