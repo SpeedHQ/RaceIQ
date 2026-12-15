@@ -57,7 +57,6 @@ export class LiveTelemetryPipeline {
   private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
   private _lapDetectorGameId: GameId | null = null;
-  private _totalProcessed = 0;
   private db: DbAdapter;
   private ws: WsAdapter;
   private recorder: SessionRecorderAdapter;
@@ -761,7 +760,6 @@ export class LiveTelemetryPipeline {
 
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
-    this._totalProcessed++;
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();
@@ -884,7 +882,6 @@ export class LiveTelemetryPipeline {
    * while avoiding live-only trackers, projection, publication, and issues.
    */
   async processLapIndexPacket(packet: LapIndexPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    this._totalProcessed++;
     const detector = this._getOrCreateDetector(packet.gameId);
     this._processingNativeFrame = Buffer.isBuffer(source) ? source : null;
     this._processingTimestamp = frameTimeMs;

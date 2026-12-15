@@ -14,6 +14,7 @@
 import { Mastra } from "@mastra/core";
 import { MastraCompositeStore } from "@mastra/core/storage";
 import { LibSQLStore } from "@mastra/libsql";
+import { createClient } from "@libsql/client";
 import { DuckDBStore } from "@mastra/duckdb";
 import { PinoLogger } from "@mastra/loggers";
 import { Observability, DefaultExporter } from "@mastra/observability";
@@ -65,7 +66,7 @@ export const mastra = new Mastra({
     id: "raceiq-composite",
     default: new LibSQLStore({
       id: "mastra-storage",
-      url: process.env.MASTRA_STORAGE_URL ?? ":memory:",
+      client: createClient({ url: process.env.MASTRA_STORAGE_URL ?? ":memory:" }),
     }),
     domains: {
       observability: await new DuckDBStore({ path: observabilityDuckDbPath }).getStore("observability"),
