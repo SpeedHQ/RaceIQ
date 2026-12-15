@@ -20,6 +20,9 @@ import { tireSnapshotFromAlignedTrace } from "./tire-snapshot";
 import { semanticTuneSamplesFromAlignedTrace, wheelValue, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildOpenLapContext } from "./open-lap-context";
 import type { TuneReviewTrackTab } from "../contracts/search";
+import { RACING_LINE_GAMES } from "../contracts/racing-line";
+import { RacingLineTrendPanel, racingLineCornerLabel } from "./RacingLineTrendPanel";
+import type { RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
 interface TuneReviewDashboardProps {
   gameId: GameId;
   trackName?: string;
@@ -39,7 +42,7 @@ interface TuneReviewDashboardProps {
 }
 
 type SectorView = `s${number}`;
-type ReviewView = "overview" | "issues" | "track" | "analyse" | SectorView;
+type ReviewView = "overview" | "issues" | "track" | "analyse" | "coaching" | SectorView;
 
 /**
  * TuneReviewDashboard — post-lap analysis for a finished lap, in the "sector
@@ -63,10 +66,10 @@ export function SessionReviewDashboard({
   onOpenLapContextChange,
 }: TuneReviewDashboardProps) {
   const {
-    m, Button, SearchSelect, TireGrid, SectorDetailView, SectorMap, TrackFocusView, IssuePill, IRacingIncidentReport,
+    m, Button, SearchSelect, TireGrid, SectorDetailView, SectorMap, TrackFocusView, CoachingTrackMap, CoachingTraceChart, IssuePill, IRacingIncidentReport,
     bandColor, buildSectorRanges, CORNERS, CornerBars, sectorIndexForTelemetryIndex, METRICS,
     metricDisplayValue, tuneMetricValue, tuneMetricsFor, useTirePressureOptimal, useUnits,
-    useAlignedTelemetry, useLapIssues, formatLapTime,
+    useAlignedTelemetry, useLapIssues, formatLapTime, usePersonalRacingLine, useLapRacingLines,
   } = useSessionAnalyseHost();
   const validLaps = useMemo(() => [...laps].filter((l) => l.isValid && isPaceLap(l.classification) && Number.isFinite(l.lapTime) && l.lapTime > 0 && !l.experimentExcluded).sort((a, b) => b.lapNumber - a.lapNumber), [laps]);
   const evaluationLaps = useMemo(() => selectEvaluationLaps(laps).chosen, [laps]);
@@ -83,10 +86,45 @@ export function SessionReviewDashboard({
   const [dialogOpen, setDialogOpen] = useState(false);
   const selectedLapId = stayOnSessionReview ? (primaryLap?.id ?? null) : search.lap;
   const focusLap = displayedLaps.find((l) => l.id === selectedLapId) ?? primaryLap;
-  const view = stayOnSessionReview && search.view?.startsWith("s") ? "overview" : search.view ?? "overview";
+  const racingLineSupported = (RACING_LINE_GAMES as readonly string[]).includes(gameId);
+  const view = (stayOnSessionReview && search.view?.startsWith("s")) || (search.view === "coaching" && !racingLineSupported) ? "overview" : (search.view ?? "overview");
   const isTrackView = view === "track" || view === "analyse";
+  const isCoachingView = view === "coaching";
   const tab = search.tab ?? "consistency";
   const isIssuesView = view === "issues";
+  const [selectedCorner, setSelectedCorner] = useState<number | null>(null);
+  const [coachingCursorFrac, setCoachingCursorFrac] = useState<number | null>(null);
+  useEffect(() => {
+    setSelectedCorner(null);
+    setCoachingCursorFrac(null);
+  }, [primaryLapId, focusLap?.trackId, focusLap?.carId, view]);
+  const units = useUnits(gameId);
+  const personalLine = usePersonalRacingLine(gameId, isCoachingView ? focusLap?.trackId : undefined, isCoachingView ? focusLap?.carId : undefined);
+  const personalReady = personalLine.data?.status === "ready" ? personalLine.data : null;
+  const overlayLapQueries = useLapRacingLines(gameId, useMemo(() => (isCoachingView ? [primaryLapId] : []), [isCoachingView, primaryLapId]), personalReady?.basis.lapSetHash);
+  const primaryComparison = overlayLapQueries[0]?.data;
+  const primaryCorners = primaryComparison?.status === "ready" ? primaryComparison.corners : null;
+  const racingLineOverlay = useMemo<RacingLineMapOverlay | null>(() => {
+    if (!isCoachingView || !personalReady) return null;
+    return {
+      line: personalReady.line,
+      targets: personalReady.corners,
+      primaryLap: primaryCorners,
+      selectedCorner,
+      onSelectCorner: setSelectedCorner,
+      cornerLabel: (target) => racingLineCornerLabel(target),
+      formatSpeed: (metresPerSecond) => `${Math.round(units.speed(metresPerSecond))} ${units.speedLabel}`,
+      labels: {
+        suggestedLine: m.racing_line_map_suggested_line(),
+        yourLap: m.racing_line_map_your_lap(),
+        brake: m.racing_line_map_brake(),
+        apex: m.racing_line_map_apex(),
+        fullThrottle: m.racing_line_map_full_throttle(),
+        map2d: m.view_2d(),
+        map3d: m.view_3d(),
+      },
+    };
+  }, [isCoachingView, personalReady, primaryCorners, selectedCorner, units, m]);
   const bestLap = useMemo(() => validLaps.reduce<LapMeta | null>((best, lap) => (best == null || lap.lapTime < best.lapTime ? lap : best), null), [validLaps]);
   const lapOptions = useMemo(() => [...(isTrackView ? [{ value: "all", label: bestLap ? m.review_primary_lap_label({ lap: bestLap.lapNumber }) : m.review_primary_lap_label({ lap: "—" }) }] : []), ...evaluationLaps.map((l) => ({ value: String(l.id), label: m.review_lap_time_label({ lap: l.lapNumber, time: formatLapTime(l.lapTime) }) }))], [bestLap, isTrackView, evaluationLaps]);
   const setFocus = useCallback((id: number) => { void navigate({ search: (previous: Record<string, unknown>) => ({ ...previous, lap: id }) } as never); }, [navigate]);
@@ -114,7 +152,6 @@ export function SessionReviewDashboard({
   const sectorCount = sectorTimes?.times.length ?? 3;
   const corners = useMemo(() => (selectedTrace ? tireSnapshotFromAlignedTrace(selectedTrace) : null), [selectedTrace]);
   const game = tryGetGame(gameId);
-  const units = useUnits(gameId);
   const tireHealthAvailable = telemetry.some((sample) => wheelValue(sample, "tireWearFraction", 0) != null);
   const reviewStats = useMemo(() => stintStats(displayedLaps), [displayedLaps]);
   const metrics = useMemo(() => tuneMetricsFor(telemetry), [telemetry]);
@@ -195,6 +232,15 @@ export function SessionReviewDashboard({
   );
   // the Setup Engineer chat "what the user currently sees" (rebuilt whenever
   // any of this changes, not captured once).
+  const coachingTracePrimary = useMemo(
+    () => {
+      const trace = aligned.data?.laps.find((candidate) => candidate.lapId === primaryLapId);
+      return trace && isCoachingView
+        ? { lapNumber: trace.lapNumber, lapTime: trace.lapTime, frac: trace.frac, speedMps: trace.speedMps, brake: trace.brake }
+        : null;
+    },
+    [aligned.data, isCoachingView, primaryLapId],
+  );
   const openLapContext = useMemo(
     () =>
       buildOpenLapContext({
@@ -260,7 +306,7 @@ export function SessionReviewDashboard({
           )}
           {focusLap && <span className={`text-sm ${focusLap.isValid ? "text-status-success" : "text-status-danger"}`} title={focusLap.isValid ? m.review_valid_lap() : m.review_invalid_lap()}>{focusLap.isValid ? "✓" : "!"}</span>}
           <div className="ml-auto flex gap-1">
-            {((stayOnSessionReview ? ["overview", "issues", "analyse"] : ["overview", "issues", ...Array.from({ length: sectorCount }, (_, index) => `s${index + 1}` as SectorView), "track"]) as ReviewView[]).map((v) => (
+            {([...(stayOnSessionReview ? ["overview", "issues", "analyse"] : ["overview", "issues", ...Array.from({ length: sectorCount }, (_, index) => `s${index + 1}` as SectorView), "track"]), ...(racingLineSupported ? ["coaching"] : [])] as ReviewView[]).map((v) => (
               <Button
                 key={v}
                 variant="app-ghost"
@@ -268,7 +314,7 @@ export function SessionReviewDashboard({
                 onClick={() => setView(v)}
                 className={`!border text-xs ${(view === v || (stayOnSessionReview && v === "analyse" && isTrackView)) ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
               >
-                {v === "overview" ? m.review_overview() : v === "issues" ? m.review_issues() : v === "track" || v === "analyse" ? m.label_analyse() : m.review_sector({ sector: v.slice(1) })}
+                {v === "overview" ? m.review_overview() : v === "issues" ? m.review_issues() : v === "track" || v === "analyse" ? m.label_analyse() : v === "coaching" ? m.review_coaching() : m.review_sector({ sector: v.slice(1) })}
               </Button>
             ))}
           </div>
@@ -399,7 +445,56 @@ export function SessionReviewDashboard({
 
       {/* Detail body participates in the page scroll. */}
       <div className="min-h-0 flex-none overflow-visible">
-        {isTrackView ? (
+        {isCoachingView ? (
+          <div data-testid="coaching-view" className="grid min-w-0 grid-cols-1 gap-4 px-4 pb-4 @5xl/workspace:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+            <div className="min-w-0 @5xl/workspace:sticky @5xl/workspace:top-[2.8125rem] @5xl/workspace:self-start">
+              {racingLineOverlay && (
+                <CoachingTrackMap
+                  gameId={gameId}
+                  alignedSet={aligned.data}
+                  trackId={focusLap.trackId}
+                  primaryLapId={primaryLapId}
+                  overlay={racingLineOverlay}
+                  cursorFrac={coachingCursorFrac}
+                  onCursorFrac={setCoachingCursorFrac}
+                />
+              )}
+            </div>
+            <div className="min-w-0 space-y-4">
+              {personalReady && (
+                <CoachingTraceChart
+                  line={personalReady.line}
+                  predictedLapTime={personalReady.predictedLapTime}
+                  primary={coachingTracePrimary}
+                  cursorFrac={coachingCursorFrac}
+                  onCursorFrac={setCoachingCursorFrac}
+                  labels={{
+                    title: m.racing_line_chart_title(),
+                    hoverHint: m.racing_line_chart_hover_hint(),
+                    speed: `${m.label_speed()} (${units.speedLabel})`,
+                    brake: `${m.label_braking()} (%)`,
+                    acceleration: `${m.label_acceleration()} (m/s²)`,
+                    delta: m.racing_line_chart_delta(),
+                    timeLeftOnTable: m.racing_line_chart_time_left(),
+                    suggestedLine: m.racing_line_map_suggested_line(),
+                    primaryLap: m.racing_line_trend_lap({ lap: primaryLap?.lapNumber ?? "—" }),
+                    formatSpeed: (metresPerSecond) => `${Math.round(units.speed(metresPerSecond))} ${units.speedLabel}`,
+                    formatAccel: (mps2) => `${mps2.toFixed(1)} m/s²`,
+                  }}
+                />
+              )}
+              <RacingLineTrendPanel
+                gameId={gameId}
+                trackId={focusLap.trackId}
+                carId={focusLap.carId}
+                laps={displayedLaps}
+                primaryLapId={primaryLapId}
+                selectedCorner={selectedCorner}
+                onSelectCorner={setSelectedCorner}
+              />
+            </div>
+          </div>
+        ) : isTrackView ? (
           <TrackFocusView
             gameId={gameId}
             alignedSet={aligned.data}

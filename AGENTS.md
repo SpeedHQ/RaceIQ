@@ -92,6 +92,7 @@ bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
 bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
+bun run tracks:racing-line-compare  # compare generated lines with game-supplied racing lines (crossing recall/precision, wrong side on long straights)
 bun run tracks:racelines          # rewrite the raceiq-racing-line path in each track/map SVG for every track/route with edges; rerun after boundary data changes
 ```
 

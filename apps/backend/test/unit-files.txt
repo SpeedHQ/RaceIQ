@@ -81,6 +81,11 @@ apps/backend/test/lap-analysis/lap-target.test.ts
 apps/backend/test/lap-analysis/persist-lap-metrics.test.ts
 apps/backend/test/lap-analysis/racing-line-overshoot.test.ts
 apps/backend/test/racing-line/racing-line-solve.test.ts
+apps/backend/test/racing-line/racing-line-basis.test.ts
+apps/backend/test/racing-line/racing-line-objective.test.ts
+apps/backend/test/racing-line/racing-line-speed-model.test.ts
+apps/backend/test/racing-line/racing-line-drive-fit.test.ts
+apps/backend/test/racing-line/racing-line-confidence.test.ts
 apps/backend/test/lap-analysis/rapid-pressure-loss.test.ts
 apps/backend/test/lap-analysis/recap/consistency-personal-best.test.ts
 apps/backend/test/lap-analysis/recap/core-pace.test.ts

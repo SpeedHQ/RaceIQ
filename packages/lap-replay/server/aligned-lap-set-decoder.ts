@@ -12,6 +12,7 @@ export type AlignedLapSetInput = {
   end?: number;
   processing: [number, ProcessingMetadata][];
   alignmentIndex?: LapSetAlignmentIndex;
+  trackLengthMeters?: number | null;
 };
 
 export type AlignedLapSetResult =
@@ -26,7 +27,7 @@ const failure = (status: 400 | 404, error: string): AlignedLapSetResult => ({ ok
 
 /** Align a lap set on a decode worker. The alignment index is built here only when the caller has none cached; it is returned for the caller's cache. */
 export const alignedLapSetDecoder: SceneDecoder<AlignedLapSetInput, AlignedLapSetResult> = {
-  async decode({ ids, step, start, end, processing, alignmentIndex: cachedIndex }) {
+  async decode({ ids, step, start, end, processing, alignmentIndex: cachedIndex, trackLengthMeters }) {
     const laps = await getLapsByIds(ids, { processingByLapId: new Map(processing) });
     const byId = new Map(laps.map((lap) => [lap.id, lap]));
     for (const id of ids) if (!byId.has(id)) return failure(404, `Lap ${id} not found`);
@@ -42,7 +43,7 @@ export const alignedLapSetDecoder: SceneDecoder<AlignedLapSetInput, AlignedLapSe
         sectorStarts: (game.nativeSectors ? game.getNativeSectorLayout?.(lap.telemetry[0]!)?.starts : null) ?? null,
       };
     });
-    const alignmentIndex = cachedIndex ?? prepareLapSetAlignmentIndex(inputs, { gridStepMeters: step });
+    const alignmentIndex = cachedIndex ?? prepareLapSetAlignmentIndex(inputs, { gridStepMeters: step, trackLengthMeters });
     const range = step === 0.1 ? { start: start!, end: end! } : undefined;
     const set = alignLapSet(inputs, { gridStepMeters: step, distanceRangeMeters: range, preparedIndex: alignmentIndex });
     const builtIndex = cachedIndex ? {} : { alignmentIndex };

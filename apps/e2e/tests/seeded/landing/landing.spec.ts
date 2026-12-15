@@ -27,14 +27,14 @@ test("global landing cards, period filters, and recent sessions navigate", async
   // legacy LMU capture intentionally needs explicit car/track assignment.
   // Loading skeletons also render rows, so wait for the actual session action.
   const recentSession = page.locator("tbody tr")
-    .filter({ has: page.locator('[data-game-brand="fm-2023"]') })
+    .filter({ has: page.locator('[data-game-brand="acc"]') })
     .getByRole("button", { name: /^Analyse Session:/ }).first();
   await expect(recentSession).toBeVisible();
   await recentSession.click();
   await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/analyse(?:\?|$)/);
   const sessionId = Number(new URL(page.url()).pathname.match(/\/sessions\/(\d+)\/analyse$/)?.[1]);
   expect(sessionId, "recent session destination ID").toBeGreaterThan(0);
-  const reviewResponse = await page.request.get(`/api/laps/review?gameId=fm-2023&sessionId=${sessionId}&limit=5`);
+  const reviewResponse = await page.request.get(`/api/laps/review?gameId=acc&sessionId=${sessionId}&limit=5`);
   expect(reviewResponse.ok()).toBe(true);
   const reviewLaps = await reviewResponse.json() as Array<{ id: number; lapNumber: number }>;
   if (reviewLaps.length === 0) {
