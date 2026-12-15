@@ -15,7 +15,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       docked: [dataId, telemetryId],
       order: [dataId, telemetryId],
       // The premade pages were already offered, so this layout keeps exactly the pages it saved.
-      knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid"],
+      knownPresets: ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"],
       pages: [{ widths: {}, railWidth: null, docked: [segmentsId], order: [segmentsId] }],
     };
     expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seeded })).ok()).toBe(true);
@@ -65,7 +65,10 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       const [dataBox, telemetryBox] = await Promise.all([page.locator(`#${dataId}`).boundingBox(), page.locator(`#${telemetryId}`).boundingBox()]);
       expect(telemetryBox!.y).toBeGreaterThanOrEqual(dataBox!.y + dataBox!.height - 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      expect(await scene.evaluate((element) => element.clientHeight)).toBeGreaterThan(250);
+      // The phone scene area is capped at 60% of the screen so docked widgets show below; the scene keeps at least a third of it.
+      const [sceneHeight, sceneArea] = await scene.evaluate((element) => [element.clientHeight, element.closest("main")!.clientHeight]);
+      expect(sceneArea).toBeGreaterThanOrEqual(256);
+      expect(sceneHeight * 3).toBeGreaterThanOrEqual(sceneArea);
       expect(await dash.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       if (size.width < 640) {
         expect((await dash.boundingBox())!.height).toBeLessThan(160);

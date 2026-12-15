@@ -365,6 +365,7 @@ All in `packages/lap-replay/test/e2e/analyse/dock-edit.spec.ts`, against the see
 |E8-5|Pages added until 20 exist|Open the menu; resize to 900 px wide|New and Duplicate disabled with the limit text. More pages lists the clipped pages; choosing the last shows its tab|AC33, AC34|
 |E8-6|Custom page with no widgets|View at desktop and at a narrow width|Empty state with Add widgets on desktop; reason text and disabled Edit/New/Duplicate when narrow|AC38, AC47|
 |E8-7|Edit mode open|Add five widgets, type in search|Scene still visible, drawer width constant, chip counts follow the search, no Pages section|AC44, AC48, AC49|
+|E8-8|Fresh layout|Delete a built-in page; let the notice run out; delete again and hover the notice past 10 s, then move away|The notice closes after 10 s, stays while hovered, closes 10 s after the pointer leaves, and the deletion is saved|AC39|
 
 `panel-dock.test.ts` covers the model side of AC33, AC39, AC40 and AC41 and the name, hidden-page and limit edge cases. Storybook gains stories for the empty page, the More pages menu, the discard prompt and the drawer.
 
@@ -376,7 +377,9 @@ Evidence:
 
 - `bun run typecheck`, `bun run lint` and `bun run typecheck:storybook` pass.
 - `packages/lap-replay/test/unit` passes, including `panel-dock.test.ts`.
-- `dock-edit.spec.ts` (E8-1 to E8-7 and the earlier scenarios), `tab-order.spec.ts` and `panel-stack.spec.ts` pass against the compiled seeded server. The drag step of "Edit dock adds, removes, saves on Done and discards on Esc" failed once and passed on retry.
+- The full lap-replay E2E (`lap-replay` and `lap-replay-webgpu` projects) passes against the compiled seeded server: 82 passed, 1 skipped (the F1 25 Hybrid scenario skips when seeded data has no F1 25 pair, as designed). This covers E8-1 to E8-8 and the repaired `mobile.spec.ts`, `workspace.spec.ts`, `panel-stack.spec.ts`, `tab-order.spec.ts` and Spectate specs.
+- `mobile.spec.ts` checks that the phone scene keeps at least a third of the scene area, which is capped at 60% of the screen, instead of a fixed 250 px.
+- The drag step of "Edit dock adds, removes, saves on Done and discards on Esc" waits for stable boxes and the drop indicator before releasing. "Dock pages: add, persist, switch, delete and discard" once lost its open Actions menu before the click and passed on retry; this did not recur in eight later runs.
 - All 18 `SpectateDockCatalog` stories finish their play functions.
 - An independent review passed; its five minor findings are fixed.
 
@@ -386,8 +389,3 @@ Accepted deviations:
 - The discard prompt appears when the layout object differs from the one captured at the start of the session, not on a content comparison. Adding a widget and removing it again still prompts.
 - Unmounting the workspace during an edit session discards the session.
 - Duplicating a copy names it "<name> copy copy".
-
-Not verified:
-
-- `mobile.spec.ts` and `workspace.spec.ts` fail before they reach the updated dock steps. `mobile.spec.ts` seeds `knownPresets` without the Racing line page, and `workspace.spec.ts` expects segment times without the space before the unit. Neither assertion was changed by Revision 8.
-- The undo notice's 10-second timeout and pause on hover have no E2E scenario.

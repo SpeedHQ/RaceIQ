@@ -7,6 +7,9 @@ import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_M
 import { resetPanelLayouts } from "../../support/panel-layouts";
 import { actionsMenu, discardEdit, finishEdit, startEdit } from "../../support/dock-actions";
 
+const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+const seededLayout = (docked: string[]) => ({ widths: {}, railWidth: null, docked, order: docked, knownPresets: KNOWN_PRESETS, pages: [], activePage: 0 });
+
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
 
@@ -33,7 +36,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     expect(finding, "seeded replay needs a seekable finding").toBeDefined();
     const desktop = viewport.width > 800;
     const dockedIds = ["telemetry", "car", "data", "segments", "insights"].map((name) => `replay-${name}-panel`);
-    expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: { widths: {}, railWidth: null, docked: dockedIds } })).ok()).toBe(true);
+    expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seededLayout(dockedIds) })).ok()).toBe(true);
     await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
     const scene = page.locator("[data-replay-scene]");
     await expect(scene.locator("canvas").first()).toBeVisible();
@@ -70,7 +73,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     const activeSegment = segmentsPanel.locator('[aria-current="true"]');
     await expect(activeSegment).toHaveCount(1);
     const firstSegment = (await activeSegment.textContent())!;
-    await expect(activeSegment).toContainText(/\d+\.\d{3}s/);
+    await expect(activeSegment).toContainText(/\d+\.\d{3} s/);
     const segmentTimes = (await segmentsPanel.textContent())!;
     await timeline.press("End");
     await expect(activeSegment).toHaveCount(1);
@@ -539,12 +542,12 @@ test("Replay segment timings retain position-based fallback without native dista
     }
     await route.fulfill({ response, contentType: SEMANTIC_REPLAY_MEDIA_TYPE, json: packSemanticLapTelemetry(replay) });
   });
-  expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: { widths: {}, railWidth: null, docked: ["replay-segments-panel"] } })).ok()).toBe(true);
+  expect((await request.put("/api/settings/panel-layouts/replay-panel-width", { data: seededLayout(["replay-segments-panel"]) })).ok()).toBe(true);
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}`);
   const clock = page.locator("[data-spectate-playback]");
   await expect(clock).toHaveAttribute("data-a-distance", "");
   const panel = page.locator("#replay-segments-panel");
-  const times = panel.getByText(/^\d+\.\d{3}s$/);
+  const times = panel.getByText(/^\d+\.\d{3} s$/);
   await expect.poll(async () => (await times.allTextContents()).reduce((sum, time) => sum + Number.parseFloat(time), 0)).toBeCloseTo(duration, 1);
   await expect(panel.locator('[aria-current="true"]')).toHaveCount(1);
   const initial = await times.allTextContents();

@@ -10,6 +10,10 @@ import { resetPanelLayouts } from "../../support/panel-layouts";
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
 
+const TELEMETRY = "spectate-telemetry-panel";
+const KNOWN_PRESETS = ["classic", "basics", "current", "segment", "corners", "car", "braking", "traction", "hybrid", "racing-line"];
+const dockPage = (page: Page, index: number) => page.locator(`[data-dock-pages] [data-dock-page="${index}"]`);
+
 async function animationFrames(page: Page, count: number) {
   await page.evaluate(
     (total) =>
@@ -33,6 +37,13 @@ for (const gameId of requiredGames) {
     test.setTimeout(70_000);
     const browserErrors = collectBrowserErrors(page);
     const [laps, pair] = await Promise.all([getSeededLaps(request, game.gameId), getDistinctPair(request, game.gameId)]);
+    const seeded = await request.put("/api/settings/panel-layouts/spectate-panel-width", {
+      data: {
+        widths: {}, railWidth: null, docked: [TELEMETRY], order: [TELEMETRY], knownPresets: KNOWN_PRESETS, activePage: 0,
+        pages: [{ name: "Empty", docked: [], widths: {}, railWidth: null }],
+      },
+    });
+    expect(seeded.ok()).toBe(true);
     const [replays] = await Promise.all([
       Promise.all([pair.lapA, pair.lapB].map(async (lap) => {
         const found = laps.find((candidate) => candidate.id === lap.id);
@@ -180,10 +191,10 @@ for (const gameId of requiredGames) {
     await separator.press("ArrowLeft");
     await expect.poll(async () => Number(await body.getAttribute("data-panel-width"))).toBeGreaterThan(widthBefore);
     const resized = await body.getAttribute("data-panel-width");
-    await page.getByRole("button", { name: "Telemetry", exact: true }).click();
+    await dockPage(page, 1).click();
     await expect(body).toHaveAttribute("data-panel-collapsed", "true");
     await expect(page.getByRole("group", { name: "Circuit segment map" })).toBeVisible();
-    await page.getByRole("button", { name: "Telemetry", exact: true }).click();
+    await dockPage(page, 0).click();
     await expect(body).toHaveAttribute("data-panel-collapsed", "false");
     await expect(body).toHaveAttribute("data-panel-width", resized!);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -212,9 +223,8 @@ for (const gameId of requiredGames) {
 
     await page.screenshot({ path: testInfo.outputPath(`${game.gameId}-spectate-desktop.png`), fullPage: true, animations: "disabled" });
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(body).toHaveAttribute("data-panel-collapsed", "true");
-    await page.getByRole("button", { name: "Telemetry", exact: true }).click();
-    await expect(page.getByRole("complementary", { name: "Telemetry" })).toBeVisible();
+    await expect(body).toHaveAttribute("data-panel-collapsed", "false");
+    await expect(page.locator("#spectate-telemetry-panel")).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`${game.gameId}-spectate-narrow.png`), fullPage: true, animations: "disabled" });
 
     expect(browserErrors.errors).toEqual([]);

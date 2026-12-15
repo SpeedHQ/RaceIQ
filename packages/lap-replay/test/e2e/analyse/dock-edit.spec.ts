@@ -144,11 +144,26 @@ test("Edit dock adds, removes, saves on Done and discards on Esc", async ({ page
   // 6
   await expectDocked(page, telemetry);
   await section(page, telemetry).scrollIntoViewIfNeeded();
-  const throttleBox = (await card(page, throttle).boundingBox())!;
-  const target = (await page.locator(`section#${telemetry}`).boundingBox())!;
+  await card(page, throttle).scrollIntoViewIfNeeded();
+  await expect(card(page, throttle)).toBeVisible();
+  const stableBox = async (locator: Locator) => {
+    let last = "";
+    await expect.poll(async () => {
+      const current = JSON.stringify(await locator.boundingBox());
+      const settled = current === last;
+      last = current;
+      return settled;
+    }).toBe(true);
+    return box(locator);
+  };
+  const throttleBox = await stableBox(card(page, throttle));
+  const target = await stableBox(section(page, telemetry));
+  const destination = { x: target.x + target.width / 2, y: target.y + target.height * 0.8 };
   await page.mouse.move(throttleBox.x + throttleBox.width / 2, throttleBox.y + throttleBox.height / 2);
   await page.mouse.down();
-  await page.mouse.move(target.x + target.width / 2, target.y + target.height * 0.8, { steps: 10 });
+  await page.mouse.move(destination.x, destination.y, { steps: 10 });
+  await page.mouse.move(destination.x, destination.y + 1);
+  await expect(page.locator(`[data-panel-drop="${telemetry}"] [data-panel-drop-indicator="below"]`)).toBeVisible();
   await page.mouse.up();
   await expect.poll(async () => (await columns(page)).find((column) => column.includes(telemetry))).toEqual([telemetry, throttle]);
 
@@ -333,6 +348,46 @@ test("Built-in pages cannot be renamed; copies are renamed, edited alone, and de
   await actionsMenu(page).click();
   await expect(menuItem(page, /^Restore built-in pages/)).toHaveCount(0);
   await page.keyboard.press("Escape");
+});
+
+test("Page-delete undo notice times out after 10 s, pauses while hovered, and the deletion persists", async ({ page, request }) => {
+  await page.clock.install();
+  await openSpectate(page, request);
+  const tabs = pageTabs(page);
+  await expect(tabs).toHaveCount(8);
+
+  await runAction(page, /^Duplicate page/);
+  await expect(tabs).toHaveCount(9);
+  await runAction(page, /^Delete page/);
+  await expect(tabs).toHaveCount(8);
+  await expect(undoNotice(page)).toBeVisible();
+  await expect(page.locator("[data-dock-page-undo-action]")).toBeVisible();
+
+  await page.clock.fastForward(9_000);
+  await expect(undoNotice(page)).toBeVisible();
+  await page.clock.fastForward(1_500);
+  await expect(undoNotice(page)).toHaveCount(0);
+
+  await runAction(page, /^Duplicate page/);
+  await expect(tabs).toHaveCount(9);
+  await runAction(page, /^Delete page/);
+  await expect(tabs).toHaveCount(8);
+  await expect(undoNotice(page)).toBeVisible();
+  await undoNotice(page).hover();
+  await page.clock.fastForward(30_000);
+  await expect(undoNotice(page)).toBeVisible();
+
+  await page.mouse.move(5, 5);
+  await page.clock.fastForward(9_000);
+  await expect(undoNotice(page)).toBeVisible();
+  await page.clock.fastForward(1_500);
+  await expect(undoNotice(page)).toHaveCount(0);
+
+  await expect(tabs).toHaveCount(8);
+  await expect.poll(async () => (await savedPanelLayout(request, KEY) as Paged).pages?.length).toBe(7);
+  await page.reload();
+  await expect(page.locator("[data-spectate-workspace]")).toBeVisible();
+  await expect(tabs).toHaveCount(8);
 });
 
 test("Pages API keeps at most 19 pages beside the first and keeps legacy layouts unchanged", async ({ request }) => {

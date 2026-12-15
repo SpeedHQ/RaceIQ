@@ -54,7 +54,7 @@ test("Spectate Data panel shows no analysis widgets; the Corners page compares b
   await expect(minimum.nth(0)).not.toHaveText("—");
   await expect(minimum.nth(1)).not.toHaveText("—");
   await expect(minimum.nth(2)).toHaveText(/^[+-]?\d+ (km\/h|mph)$/);
-  await expect(page.locator("section#spectate-analytics-delta [data-analytics-row='window'] [data-analytics-value]")).toHaveText(/^[+-]?\d+\.\d{3} s$/);
+  await expect(page.locator("section#spectate-analytics-delta [data-analytics-row='window'] [data-analytics-value]")).toHaveText(/^[+\u2212]?\d+\.\d{3} s$/);
 });
 
 test("Basics page docks its widgets under one section header and follows the cursor", async ({ page, request }) => {
