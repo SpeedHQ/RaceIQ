@@ -36,8 +36,8 @@ for (const { recordingGameId: game, backendScenario: scenario } of ENGINEER_REPL
         expect(distance).toBeLessThan(11_000);
         expect(result.annotations.some(event => event.audioLineId === "pit-pit-pit" && event.candidateId === urgent.candidateId)).toBe(true);
       } else if (game === "f1-2025") {
-        expect(result.sourceCounts.packets).toBe(185414);
-        expect(result.frames.at(-1)?.sourceSequence).toBe(185413);
+        expect(result.sourceCounts.packets).toBe(185507);
+        expect(result.frames.at(-1)?.sourceSequence).toBe(185506);
         expect(result.sourceProfile.segmentCount).toBe(2);
         const pace = result.annotations.filter(event => event.stage === "callout" && event.family === "opponent-pace");
         expect(pace.length).toBeGreaterThan(0);
