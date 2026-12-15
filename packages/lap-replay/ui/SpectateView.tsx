@@ -1,7 +1,7 @@
 import type { TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { useCompareLineSpread } from "./host";
 import { SpectateLineScore } from "./SpectateLineScore";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "./host"
 import { CompareAiPanel } from "./host"
 import { useReplayHost } from "./host"
@@ -21,11 +21,12 @@ import { RacingLinePanel } from "./racing-line/RacingLinePanel";
 import { RACING_LINE_GAMES } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { SpectateInsightsPanel } from "./SpectateInsightsPanel";
 import { useLocalStorage } from "./host"
-import { SpectateWorkspace } from "./SpectateWorkspace"
+import { SpectateWorkspace, type WorkspacePagePreset } from "./SpectateWorkspace"
 import { useSceneMode } from "./useSceneMode";
 import { CornerFocusProvider, type CornerFocusController } from "./corner-focus-react";
 
 const SAVED_FOCUS_MODES = FOCUS_MODES.map(({ mode }) => mode);
+const RACING_LINE_PAGE = "racing-line";
 export function SpectateView({
   pair,
   controller,
@@ -78,6 +79,9 @@ const [insightsOpen, setInsightsOpen] = useLocalStorage(single ? "replay-insight
 const [segmentsOpen, setSegmentsOpen] = useLocalStorage("replay-segments-open", false);
 const [racingLineOpen, setRacingLineOpen] = useLocalStorage("replay-racing-line-open", false);
 const racingLineSupported = single && !opponentPair && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId);
+const racingLinePages: readonly WorkspacePagePreset[] = useMemo(() => racingLineSupported ? [{ id: RACING_LINE_PAGE, label: m.overlay_racing_line(), docked: ["replay-racing-line-panel"] }] : [], [racingLineSupported, m]);
+const [personalLineRequest, setPersonalLineRequest] = useState(0);
+const onPageSelected = useCallback((presetId: string | undefined) => { if (presetId === RACING_LINE_PAGE) setPersonalLineRequest((count) => count + 1); }, []);
 const view = useRef<HTMLDivElement>(null);
 useLayoutEffect(() => {
   const root = view.current;
@@ -108,7 +112,7 @@ useEffect(() => {
 }, [cornerFocus.active, cornerFocus.clear]);
 return (
   <CornerFocusProvider value={cornerFocus}>
-  <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} panels={[
+  <SpectateWorkspace storageKey={single ? "replay-panel-width" : "spectate-panel-width"} panelHeaderTarget={panelHeaderTarget} dock={{ pair, controller, segments }} pagePresets={racingLinePages} onPageSelected={onPageSelected} panels={[
     { id: single ? "replay-telemetry-panel" : "spectate-telemetry-panel", label: m.spectate_telemetry(), open: telemetryOpen, toggle: onTelemetryOpenChange, collapseOnNarrow: true,
       headerControls: <div ref={setTelemetryHeaderControls} className="shrink-0 pr-3" />,
       content: <SpectateTelemetryPanel pair={pair} controller={controller} headerTarget={telemetryHeaderControls} cornerFocus={cornerFocus} /> },
@@ -131,7 +135,7 @@ return (
   ]}>
     <div ref={view} className="relative flex min-h-0 flex-1 flex-col overflow-hidden max-sm:has-[[data-spectate-overview]]:min-h-[calc(var(--spectate-inputs-height,8rem)+40rem)]">
       <div className="relative min-h-0 flex-1 overflow-hidden">
-      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled}
+      <SpectateScene pair={pair} controller={controller} outline={outline} trackProjection={trackProjection} trackBoundaries={trackBoundaries} focus={focus} inputWall={inputWall} onSceneSettled={onSceneSettled} personalLineRequest={personalLineRequest}
         overview={<SpectateOverview pair={pair} controller={controller} segments={segments} focus={focus} cornerFocus={cornerFocus} />} />
       <SpectateFocusToolbar focus={focus} onChange={setFocusMode} availableModes={availableModes} single={single} inputWall={inputWall} onInputWallChange={setInputWall} />
       {pair.b && playerLapA && playerLapB && <ComparisonLineScore pair={pair} controller={controller} lapAId={playerLapA.id} lapBId={playerLapB.id} />}

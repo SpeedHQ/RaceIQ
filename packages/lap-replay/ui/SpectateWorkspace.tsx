@@ -48,6 +48,7 @@ export interface SpectateWorkspacePanel {
 }
 type PanelLayout = ReplayPanelLayout;
 const EMPTY_LAYOUT: PanelLayout = { widths: {}, railWidth: null, preset: CLASSIC_PRESET };
+const NO_PAGE_PRESETS: readonly WorkspacePagePreset[] = [];
 export interface WorkspacePagePreset extends DockPagePreset {
   label: string;
   /** The driving problem a premade page answers, and what on it shows the answer. */
@@ -147,12 +148,16 @@ function readLocalLayout(key: string): unknown {
 }
 
 /** Shared scene, resizable right rail, and independently sized panels that can share a column. */
-export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock }: {
+export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTarget, storageKey, dock, pagePresets: extraPresets = NO_PAGE_PRESETS, onPageSelected }: {
   children: ReactNode;
   panels: readonly SpectateWorkspacePanel[];
   panelHeaderTarget?: HTMLDivElement | null;
   storageKey: string;
   dock?: DockWidgetsInput;
+  /** Premade pages built from the session's own panels, offered after the dock-widget pages. */
+  pagePresets?: readonly WorkspacePagePreset[];
+  /** The driver picked a page; restored layouts do not call it. */
+  onPageSelected?: (presetId: string | undefined) => void;
 }) {
   const m = useMessages();
   const dockWidgets = useDockWidgets(dock);
@@ -161,7 +166,8 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const pagePresets: readonly WorkspacePagePreset[] = useMemo(() => [
     { id: CLASSIC_PRESET, label: m.spectate_dock_page_classic(), docked: classicDocked ? classicDocked.split("\n") : [] },
     ...dockWidgets.presets,
-  ], [m, classicDocked, dockWidgets.presets]);
+    ...extraPresets,
+  ], [m, classicDocked, dockWidgets.presets, extraPresets]);
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<ResizeDrag | null>(null);
   const stackDrag = useRef<StackResize | null>(null);
@@ -554,6 +560,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     if (!visiblePageIndexes(desktopRef.current, pagePresets).includes(index) || index === activePageIndex(desktopRef.current, pagePresets)) return;
     const next = setActivePage(desktopRef.current, pagePresets, index);
     applyDesktop(next);
+    onPageSelected?.(pagePresets.find((preset) => preset.id === dockPages(next, pagePresets)[index]?.preset)?.id);
   };
   dockApi.current = { cardDropAt, dockPanel, finishEdit, cancelEdit, commit: () => commitDesktop(desktopRef.current), cancelCardDrag, goToPage };
   useEffect(() => {

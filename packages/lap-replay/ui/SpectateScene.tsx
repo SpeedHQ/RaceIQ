@@ -68,6 +68,8 @@ export interface SpectateSceneProps {
   trackBoundaries?: TrackMapBoundaries | null;
   trackProjection?: TrackProjection | null;
   onSceneSettled?: () => void;
+  /** Bumped when the driver opens the Racing line dock page: switch the scene to the driver's personal line. */
+  personalLineRequest?: number;
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
@@ -92,7 +94,7 @@ function useToolbarToggle(key: string, defaultValue: boolean) {
 }
 
 /** Canvas owner for one recorded replay, optionally paired for comparison. */
-export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled }: SpectateSceneProps) { const { spectateWorker, getLocale, usePersonalRacingLine, useLapRacingLine } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
+export function SpectateScene({ pair, controller, outline, trackProjection, trackBoundaries: projectionBoundaries, overview, focus, inputWall, onSceneSettled, personalLineRequest = 0 }: SpectateSceneProps) { const { spectateWorker, getLocale, usePersonalRacingLine, useLapRacingLine } = useReplayHost(); const m = useMessages(); const { displaySettings } = useSettings();
 const lapA = pair.comparison.lapA;
 const trackId = lapA.trackId;
 // Free-roam runs share their map's track id; the boundary is the run's route.
@@ -109,6 +111,11 @@ const generatedLineChoice = generatedRaceLine !== null;
 const opponentReplay = pair.b === null && "kind" in pair.comparison.lapA && pair.comparison.lapA.kind === "opponent";
 const [storedLineMode, setLineMode] = useSceneMode<RacingLineMode>(opponentReplay ? "spectate-opponent-racing-line-mode" : "spectate-racing-line-mode", opponentReplay ? "track" : "off", RACING_LINE_MODES);
 const personalLap = !pair.b && !("kind" in pair.comparison.lapA) && (RACING_LINE_GAMES as readonly string[]).includes(pair.gameId) ? pair.comparison.lapA : null;
+useEffect(() => {
+  if (personalLineRequest > 0 && personalLap) setLineMode("personal");
+  // Only a new page selection switches the line; a later lap keeps the driver's choice.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [personalLineRequest]);
 const availableLineModes = RACING_LINE_MODES.filter((mode) => mode === "generated" ? generatedLineChoice : mode === "personal" ? personalLap !== null : true);
 const lineMode = availableLineModes.includes(storedLineMode) ? storedLineMode : storedLineMode === "generated" ? "track" : "off";
 const racingLine = lineMode === "track" || lineMode === "generated";
