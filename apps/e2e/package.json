@@ -19,7 +19,7 @@
     "@raceiq/e2e-support": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
