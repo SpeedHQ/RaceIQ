@@ -32,7 +32,7 @@ export function removeFromDock<T extends ReplayPanelPage>(layout: T, panels: rea
   return { ...layout, docked: withDocked(layout, panels, docked.filter((item) => item !== id)), stacks };
 }
 
-export const MAX_DOCK_PAGES = 10;
+export const MAX_DOCK_PAGES = 20;
 
 export interface DockPagePreset {
   id: string;
@@ -136,10 +136,37 @@ export function setActivePage(layout: ReplayPanelLayout, presets: readonly DockP
   return customizedFirstPage(layout) ? fromPages(layout, presets, storedPages(layout, presets), index) : { ...layout, activePage: index };
 }
 
-export function addPage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelLayout {
+export function addPage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], name: string): ReplayPanelLayout {
   const pages = storedPages(layout, presets);
   if (pages.length >= MAX_DOCK_PAGES) return layout;
-  return fromPages(layout, presets, [...pages, { widths: {}, railWidth: null, docked: [] }], pages.length);
+  return fromPages(layout, presets, [...pages, { widths: {}, railWidth: null, docked: [], name }], pages.length);
+}
+
+/** First `candidate(n)` for n = start, start+1, … that is not in `taken` (compared trimmed, case-insensitive). */
+export function uniquePageName(taken: readonly string[], candidate: (attempt: number) => string, start = 1): string {
+  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
+  let attempt = start;
+  while (used.has(candidate(attempt).trim().toLowerCase())) attempt++;
+  return candidate(attempt);
+}
+
+/** Stores a trimmed name of at most 40 characters; built-in pages keep their own. */
+export function renamePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number, name: string): ReplayPanelLayout {
+  const pages = storedPages(layout, presets);
+  const page = pages[index];
+  const next = name.trim().slice(0, 40);
+  if (!page || page.preset || !next) return layout;
+  return fromPages(layout, presets, pages.with(index, { ...page, name: next }), activePageIndex(layout, presets));
+}
+
+/** Moves a stored page; the active page stays the same page. */
+export function movePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], from: number, to: number): ReplayPanelLayout {
+  const pages = storedPages(layout, presets);
+  if (from === to || from < 0 || to < 0 || from >= pages.length || to >= pages.length) return layout;
+  const active = activePageIndex(layout, presets);
+  const activePage = active === from ? to : from < active && to >= active ? active - 1 : from > active && to <= active ? active + 1 : active;
+  const [moved] = pages.splice(from, 1);
+  return fromPages(layout, presets, pages.toSpliced(to, 0, moved!), activePage);
 }
 
 /** Removes any page but the last one left. */
@@ -152,16 +179,16 @@ export function deletePage(layout: ReplayPanelLayout, presets: readonly DockPage
 }
 
 /** Inserts a copy of page `index` after it as the user's own editable page, and opens the copy. */
-function insertCopy(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], source: ReplayPanelPage, at: number): ReplayPanelLayout {
+function insertCopy(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], source: ReplayPanelPage, at: number, name: string): ReplayPanelLayout {
   const pages = storedPages(layout, presets);
   if (pages.length >= MAX_DOCK_PAGES) return layout;
   const { preset: _preset, edited: _edited, ...copy } = withPresetPanels(source, presets);
-  return fromPages(layout, presets, pages.toSpliced(at, 0, { ...copy, docked: copy.docked ?? [] }), at);
+  return fromPages(layout, presets, pages.toSpliced(at, 0, { ...copy, docked: copy.docked ?? [], name }), at);
 }
 
-export function duplicatePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number): ReplayPanelLayout {
+export function duplicatePage(layout: ReplayPanelLayout, presets: readonly DockPagePreset[], index: number, name: string): ReplayPanelLayout {
   const source = dockPages(layout, presets)[index];
-  return source ? insertCopy(layout, presets, source, index + 1) : layout;
+  return source ? insertCopy(layout, presets, source, index + 1, name) : layout;
 }
 
 /** Premade pages the current game offers that the user has deleted, in preset order. */
@@ -177,6 +204,22 @@ export function restorePreset(layout: ReplayPanelLayout, presets: readonly DockP
   if (!preset || pages.length >= MAX_DOCK_PAGES || pages.some((page) => page.preset === id)) return layout;
   const at = presetSlot(pages, presets, id);
   return fromPages(layout, presets, pages.toSpliced(at, 0, presetPage(preset)), at);
+}
+
+/** Puts every deleted premade page back in preset order until the limit; the active page stays the same page. */
+export function restorePresets(layout: ReplayPanelLayout, presets: readonly DockPagePreset[]): ReplayPanelLayout {
+  const pages = storedPages(layout, presets);
+  let active = activePageIndex(layout, presets);
+  const missing = removedPresets(layout, presets);
+  let added = 0;
+  for (const preset of missing) {
+    if (pages.length >= MAX_DOCK_PAGES) break;
+    const at = presetSlot(pages, presets, preset.id);
+    pages.splice(at, 0, presetPage(preset));
+    if (at <= active) active++;
+    added++;
+  }
+  return added ? fromPages(layout, presets, pages, active) : layout;
 }
 
 function presetSlot(pages: readonly ReplayPanelPage[], presets: readonly DockPagePreset[], id: string): number {

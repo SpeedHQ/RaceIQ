@@ -8,6 +8,7 @@ interface DropdownMenuItemBase {
   icon?: ReactNode;
   disabled?: boolean;
   title?: string;
+  hint?: string;
   className?: string;
 }
 
@@ -73,7 +74,10 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
                     className={`${OVERLAY_ITEM_CLASS} ${item.className ?? ""}`}
                   >
                     {item.icon}
-                    <span>{item.label}</span>
+                    <span className="min-w-0">
+                      {item.label}
+                      {item.hint && <span className="block max-w-64 whitespace-normal text-app-detail text-app-text-muted">{item.hint}</span>}
+                    </span>
                   </Menu.Item>
                 ),
               )}

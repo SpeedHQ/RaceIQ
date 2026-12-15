@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CLASSIC_PRESET, activePageIndex, addPage, adoptNewPresets, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, duplicatePage, pageLayout, removeFromDock, removedPresets, restorePreset, setActivePage, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
+import { CLASSIC_PRESET, MAX_DOCK_PAGES, activePageIndex, addPage, adoptNewPresets, visiblePageIndexes, addToDock, deletePage, dockedPanelIds, dockPages, duplicatePage, movePage, pageLayout, removeFromDock, removedPresets, renamePage, restorePreset, restorePresets, setActivePage, uniquePageName, withActivePage, type DockablePanel, type DockPagePreset } from "../../ui/panel-dock";
 import type { ReplayPanelLayout } from "../../contracts/host";
 
 const panels: DockablePanel[] = [{ id: "a" }, { id: "b" }, { id: "c", defaultDocked: false }];
@@ -42,7 +42,7 @@ describe("adoptNewPresets", () => {
     expect(adoptNewPresets(deleted, offered)).toBe(deleted);
   });
   test("a full dock takes no more pages", () => {
-    const full = { ...base, pages: saved(...Array.from({ length: 9 }, () => undefined)) };
+    const full = { ...base, pages: saved(...Array.from({ length: MAX_DOCK_PAGES - 1 }, () => undefined)) };
     expect(adoptNewPresets(full, offered)).toBe(full);
   });
 });
@@ -135,8 +135,9 @@ describe("dock pages", () => {
   });
   test("duplicatePage copies a premade page's current panels as an editable page after it and opens it", () => {
     const stacked: DockPagePreset[] = [{ id: "corners", docked: ["a", "b"], stacks: [["a", "b"]] }, { id: "car", docked: ["b"] }];
-    const next = duplicatePage({ ...base, activePage: 1 }, stacked, 1);
+    const next = duplicatePage({ ...base, activePage: 1 }, stacked, 1, "Corners copy");
     expect(next.pages?.map((p) => p.preset)).toEqual(["corners", undefined, "car"]);
+    expect(next.pages?.[1]?.name).toBe("Corners copy");
     expect(next.activePage).toBe(2);
     const copy = pageLayout(next, stacked);
     expect(copy.docked).toEqual(["a", "b"]);
@@ -145,11 +146,11 @@ describe("dock pages", () => {
     expect(dockPages(edited, stacked)[2]?.docked).toEqual(["a"]);
     expect(dockPages(edited, stacked)[1]?.docked).toEqual(["a", "b"]);
   });
-  test("duplicatePage copies page 1 and is a no-op at 10 pages", () => {
-    const next = duplicatePage({ ...current, docked: ["c"] }, presets, 0);
-    expect(next.pages?.map((p) => [p.preset, p.docked])).toEqual([[undefined, ["c"]], ["corners", undefined], ["car", undefined]]);
-    const full = { ...base, pages: Array.from({ length: 9 }, () => page([])) };
-    expect(duplicatePage(full, presets, 0)).toBe(full);
+  test("duplicatePage copies page 1, stores the given name and is a no-op at the page limit", () => {
+    const next = duplicatePage({ ...current, docked: ["c"], name: "Old" }, presets, 0, "New");
+    expect(next.pages?.map((p) => [p.preset, p.docked, p.name])).toEqual([[undefined, ["c"], "New"], ["corners", undefined, undefined], ["car", undefined, undefined]]);
+    const full = { ...base, pages: Array.from({ length: MAX_DOCK_PAGES - 1 }, () => page([])) };
+    expect(duplicatePage(full, presets, 0, "x")).toBe(full);
   });
   test("a deleted premade page can be restored in preset order and stays deleted until then", () => {
     const deleted = deletePage(current, presets, 1);
@@ -161,15 +162,89 @@ describe("dock pages", () => {
     expect(restorePreset(restored, presets, "corners")).toBe(restored);
     expect(restorePreset(deleted, presets, "hybrid")).toBe(deleted);
   });
-  test("addPage appends an empty page and activates it", () => {
-    const next = addPage(base, presets);
+  test("addPage appends a named empty page and activates it", () => {
+    const next = addPage(base, presets, "Mine");
     expect(next.pages).toHaveLength(3);
-    expect(next.pages?.[2]?.docked).toEqual([]);
+    expect(next.pages?.[2]).toMatchObject({ docked: [], name: "Mine" });
     expect(next.activePage).toBe(3);
   });
-  test("addPage is a no-op at 10 pages", () => {
-    const full = { ...base, pages: Array.from({ length: 9 }, () => page([])) };
-    expect(addPage(full, presets)).toBe(full);
+  test("addPage is a no-op at the page limit", () => {
+    const full = { ...base, pages: Array.from({ length: MAX_DOCK_PAGES - 1 }, () => page([])) };
+    expect(addPage(full, presets, "x")).toBe(full);
+  });
+  test("a stored name survives deleting another page", () => {
+    const named = addPage(current, presets, "Mine");
+    const next = deletePage(named, presets, 1);
+    expect(next.pages?.map((p) => p.name)).toEqual([undefined, "Mine"]);
+  });
+  test("uniquePageName skips taken names case-insensitively and honours start", () => {
+    const name = (n: number) => `Page ${n}`;
+    expect(uniquePageName(["page 1", " PAGE 2 "], name)).toBe("Page 3");
+    expect(uniquePageName(["Page 1"], name, 2)).toBe("Page 2");
+    expect(uniquePageName([], name, 5)).toBe("Page 5");
+  });
+  test("renamePage trims, cuts to 40 characters, and ignores empty names, premade pages and bad indexes", () => {
+    const layout = { ...current, pages: [page([]), page([])].map((p, i) => i ? p : { ...p, preset: "corners" }) };
+    const renamed = renamePage(layout, presets, 2, `  ${"x".repeat(50)}  `);
+    expect(renamed.pages?.[1]?.name).toBe("x".repeat(40));
+    expect(renamePage(layout, presets, 2, "   ")).toBe(layout);
+    expect(renamePage(layout, presets, 1, "Nope")).toBe(layout);
+    expect(renamePage(layout, presets, 9, "Nope")).toBe(layout);
+  });
+  describe("movePage", () => {
+    const layout: ReplayPanelLayout = { ...current, docked: ["p1"], pages: [page(["p2"]), page(["p3"])], activePage: 1 };
+    const order = (l: ReplayPanelLayout) => dockPages(l, presets).map((p) => p.docked?.[0]);
+    test("reorders and the active page follows when it is the moved page", () => {
+      const next = movePage(layout, presets, 1, 2);
+      expect(order(next)).toEqual(["p1", "p3", "p2"]);
+      expect(next.activePage).toBe(2);
+    });
+    test("the active page follows when another page moves across it", () => {
+      const next = movePage(layout, presets, 2, 0);
+      expect(order(next)).toEqual(["p3", "p1", "p2"]);
+      expect(next.activePage).toBe(2);
+      expect(pageLayout(next, presets).docked).toEqual(["p2"]);
+      expect(movePage(layout, presets, 0, 2).activePage).toBe(0);
+    });
+    test("moving into and out of position 0 keeps the layout's known presets", () => {
+      const into = movePage(layout, presets, 2, 0);
+      expect(into.docked).toEqual(["p3"]);
+      expect(into.knownPresets).toContain(CLASSIC_PRESET);
+      const out = movePage(layout, presets, 0, 2);
+      expect(out.docked).toEqual(["p2"]);
+      expect(out.pages?.map((p) => p.docked)).toEqual([["p3"], ["p1"]]);
+      expect(out.knownPresets).toContain(CLASSIC_PRESET);
+    });
+    test("a page of a preset the game does not offer stays stored and visible pages keep real indexes", () => {
+      const hidden: ReplayPanelLayout = { ...current, docked: ["p1"], pages: [{ ...page([]), preset: "hybrid" }, page(["p3"])] };
+      const next = movePage(hidden, presets, 2, 1);
+      expect(next.pages?.map((p) => p.preset)).toEqual([undefined, "hybrid"]);
+      expect(next.pages?.[0]?.docked).toEqual(["p3"]);
+      expect(visiblePageIndexes(next, presets)).toEqual([0, 1]);
+    });
+    test("no-op for equal or out-of-range positions", () => {
+      expect(movePage(layout, presets, 1, 1)).toBe(layout);
+      expect(movePage(layout, presets, 1, 3)).toBe(layout);
+      expect(movePage(layout, presets, -1, 0)).toBe(layout);
+    });
+  });
+  describe("restorePresets", () => {
+    test("restores every deleted premade page in preset order and keeps the active page", () => {
+      const layout: ReplayPanelLayout = { ...current, docked: ["p1"], pages: [page(["x"])], activePage: 1 };
+      const next = restorePresets(layout, presets);
+      expect([next.preset, ...next.pages!.map((p) => p.preset)]).toEqual(["corners", "car", undefined, undefined]);
+      expect(pageLayout(next, presets).docked).toEqual(["x"]);
+      expect(removedPresets(next, presets)).toEqual([]);
+    });
+    test("stops at the page limit", () => {
+      const full: ReplayPanelLayout = { ...current, pages: Array.from({ length: MAX_DOCK_PAGES - 2 }, () => page([])) };
+      const next = restorePresets(full, presets);
+      expect(dockPages(next, presets)).toHaveLength(MAX_DOCK_PAGES);
+      expect(removedPresets(next, presets).map((preset) => preset.id)).toEqual(["car"]);
+    });
+    test("is a no-op when no premade page is missing", () => {
+      expect(restorePresets(base, presets)).toBe(base);
+    });
   });
   test("deletePage removes page 1 too, but never the last page", () => {
     const next = deletePage({ ...base, preset: "corners" }, presets, 0);

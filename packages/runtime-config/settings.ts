@@ -29,7 +29,7 @@ const PanelPageSchema = z.object({
   name: z.string().transform((name) => name.slice(0, MAX_PAGE_NAME)).optional(),
 });
 // Truncated rather than rejected: a failed parse would reset every panel layout through `.catch({})`.
-const MAX_EXTRA_PANEL_PAGES = 9;
+const MAX_EXTRA_PANEL_PAGES = 19;
 /** Desktop Replay/Spectate right-panel arrangement: page 1 at the top level, extra dock pages in `pages`. */
 export const PanelLayoutSchema = PanelPageSchema.extend({
   pages: z.array(PanelPageSchema).transform((pages) => pages.slice(0, MAX_EXTRA_PANEL_PAGES)).optional(),

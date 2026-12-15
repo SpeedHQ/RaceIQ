@@ -98,3 +98,19 @@ C5–C8 are checked by scenarios E3 and E4 in the [UI plan](spectate-dock-edit-u
 
 - **Docked means shown:** on desktop and mobile, every panel docked on the active page is visible. There are no closed docked panels; a panel's open state is derived from the layout, not stored separately.
 - **D11 (revised):** the AI panel takes no space when closed. Layout fields and saved shape are unchanged.
+
+## Revision 8: page management
+
+The saved layout shape does not change. Only the page limit and the meaning of `name` move.
+
+- **D8 (revised) — limit:** at most 20 pages in total, page 1 included. The server keeps the first 19 entries of `pages` and drops the rest. The page strip no longer limits the count: pages that do not fit are reached from a **More pages** menu.
+- **D15 — stored names:** every page the user creates is saved with a `name`. A new page is named "Page N" and a copy "<source> copy", made unique among the pages shown. Pages saved without a name before this revision keep the positional "Page N" label.
+- **D16 — page order:** the user reorders pages by changing their position in `[page 1, ...pages]`. `activePage` follows the page that was active. No new field.
+- **D17 — built-in pages:** a built-in page is never edited in place. **Edit dock** on one saves a copy and edits the copy.
+
+### Integration acceptance criteria
+
+- **C9:** A layout PUT with 19 `pages` entries round-trips unchanged; one with 25 is stored with the first 19, and other layouts are kept.
+- **C10:** After a page is created, renamed, moved and Done is pressed, a fresh browser context shows the same names in the same order.
+
+C9 is checked by B-AC6 in the [backend plan](spectate-dock-edit-backend-plan.md). C10 is checked by scenario E8-3 in the [UI plan](spectate-dock-edit-ui-plan.md#revision-8-page-management-and-edit-drawer).

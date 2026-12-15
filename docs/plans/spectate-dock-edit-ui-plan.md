@@ -304,6 +304,70 @@ UI only. The saved layout shape and the [contract](spectate-dock-edit-contract.m
 
 `dock-edit` covers AC29 (page strip), AC30 (segment points vs live inputs while seeking) and AC32 (catalog). `dock-widgets.test.ts` covers AC31, segment membership, time-weighted histograms, recording gaps and offset wrap. Storybook adds `CurrentPage`, `SegmentPage` and `CatalogCategories`.
 
+## Revision 8: page management and edit drawer
+
+Fixes the UX review of the page strip and edit mode. Boundary changes are in the [contract](spectate-dock-edit-contract.md#revision-8-page-management) (D8 revised, D15 to D17); the server side is B-T3 in the [backend plan](spectate-dock-edit-backend-plan.md).
+
+- **Model** (`panel-dock.ts`): `MAX_DOCK_PAGES` is 20. `addPage` and `duplicatePage` take the stored name. New `uniquePageName`, `movePage`, `renamePage` and `restorePresets`.
+- **Page strip** (`SpectateWorkspace.tsx`): tabs that do not fit are listed in a **More pages** menu and the active tab is scrolled into view. A tab's question shows in a tooltip on hover and keyboard focus. Custom tabs rename on double-click and reorder by dragging.
+- **Actions menu:** Edit dock, New page, Rename page, Duplicate page, Move page left, Move page right, Restore built-in pages, Delete page. A disabled item shows its reason as a second line.
+- **Edit session:** **Edit dock** on a built-in page edits a copy. A page made by New page or by that copy exists only once Done is pressed. Cancel or Esc with changes asks before discarding.
+- **Edit drawer** (`SpectateDockCatalog.tsx`): the catalog is a fixed-width drawer on the scene's right edge, so the replay stays visible and cards do not reflow as the dock grows. It holds the only Cancel and Done. Page cards are gone from it.
+- **Empty page:** shows a message and an **Add widgets** button.
+- **Undo:** the delete notice floats over the workspace's bottom edge instead of sitting in the header.
+- **Copy:** "Classic" is "Overview", "Current packet" is "Live", and the catalog says "widget" throughout.
+
+### Acceptance criteria
+
+- **AC33:** with 20 pages New page, Duplicate page and Edit dock on a built-in page are disabled and show the limit reason in the menu; below 20 they work.
+- **AC34:** when the tabs do not fit, a **More pages** button lists the pages that are not fully visible; choosing one opens it and its tab is visible. The active tab is always visible after a page change or resize.
+- **AC35:** **Edit dock** on a built-in page opens edit mode on "<name> copy" placed after it. Cancel leaves the page list as it was; Done keeps the copy. The built-in page is unchanged either way.
+- **AC36:** New page followed by Cancel or Esc leaves no new page. Followed by Done it leaves a page with a stored name.
+- **AC37:** Cancel or Esc after a change shows a "Discard changes?" prompt. **Keep editing** and Esc in the prompt return to edit mode with the changes; **Discard** restores the layout from before the edit. With no change, edit mode closes at once.
+- **AC38:** a page with no widgets shows the empty state. On desktop **Add widgets** opens edit mode; on a narrow window it shows the widen-the-window reason and no button.
+- **AC39:** after any built-in page is deleted, **Restore built-in pages** appears in the menu and puts back every deleted one, up to the limit, without changing the active page.
+- **AC40:** a new page keeps its "Page N" name when another page is deleted. A copy is named "<source> copy", then "<source> copy 2".
+- **AC41:** dragging a tab, or Move page left/right, changes the page order; the order survives a reload and the moved page stays active. Move left is disabled on the first page and Move right on the last.
+- **AC42:** double-clicking a custom tab, or **Rename page**, turns it into a focused text field with the name selected. Enter or blur saves; Esc restores the old name without leaving edit mode; an empty name restores the old one. On a built-in page **Rename page** is disabled with its reason.
+- **AC43:** the delete notice does not move the header, shows the whole page name, lasts 10 seconds, and pauses while hovered or focused.
+- **AC44:** in edit mode the replay scene is visible beside the drawer, and the drawer's width is the same with 0 and with 5 docked widgets.
+- **AC45:** edit mode shows one Done and one Cancel, both in the drawer header, which stays in view while the list scrolls.
+- **AC46:** after Add, focus moves to the next card's Add button (the previous one for the last card, the search field when no card is left), and a status region announces the widget added or removed.
+- **AC47:** on a narrow window Edit dock, New page and Duplicate page are disabled with the widen-the-window reason; Rename, Move, Restore and Delete work.
+- **AC48:** category chip counts follow the search text.
+- **AC49:** the catalog has no Pages section; the strip's first built-in tab reads "Overview"; the live category reads "Live".
+
+### Edge cases
+
+|Case|Handling|Criteria|
+|---|---|---|
+|Page saved without a name before this revision|Keeps the positional "Page N" label; renaming stores a name|AC40, AC42|
+|New name collides with an existing page|`uniquePageName` picks the next free number|AC40|
+|Source name near the 40-character limit|The copy name is cut to 40 characters before uniqueness is checked|AC40|
+|Built-in page of another game hidden from the strip (D13)|Move and restore work on visible positions and leave hidden pages in `pages`|AC39, AC41|
+|Restore needs more room than the limit allows|Restores in preset order until 20 pages exist|AC33, AC39|
+|Delete while a rename is open|The rename closes without saving|AC42|
+|Second delete before the first notice expires|The notice shows the latest delete; only it can be undone|AC43|
+|Scene narrower than the drawer|The drawer takes the whole scene width|AC44|
+|Window narrows during edit mode|Edit mode ends as it does today, keeping the layout from before the edit|AC36, AC47|
+|Drag a tab and press Esc|The drag is cancelled, the order is unchanged and edit mode stays open|AC41|
+
+### Revision 8 E2E
+
+All in `packages/lap-replay/test/e2e/analyse/dock-edit.spec.ts`, against the seeded app.
+
+|Scenario|Setup|Action|Expected|Covers|
+|---|---|---|---|---|
+|E8-1|Fresh layout, built-in page active|Edit dock, add a widget, Cancel, Discard; then Edit dock, add a widget, Done|First pass: page list unchanged. Second: "<name> copy" follows the built-in page, which still shows its preset|AC35, AC37, AC45|
+|E8-2|Fresh layout|New page then Esc; New page, add a widget, Esc, Keep editing, Done|No page after the first Esc. One named page with the widget after Done|AC36, AC37, AC46|
+|E8-3|Two custom pages|Rename one by double-click, move it left from the menu, drag the other, Done, open a fresh context|Names and order match in the fresh context|AC40, AC41, AC42, C10|
+|E8-4|Fresh layout|Delete a built-in page, wait for the notice, Undo; delete again, Restore built-in pages|Header position unchanged while the notice shows. The page is back in preset order both times|AC39, AC43|
+|E8-5|Pages added until 20 exist|Open the menu; resize to 900 px wide|New and Duplicate disabled with the limit text. More pages lists the clipped pages; choosing the last shows its tab|AC33, AC34|
+|E8-6|Custom page with no widgets|View at desktop and at a narrow width|Empty state with Add widgets on desktop; reason text and disabled Edit/New/Duplicate when narrow|AC38, AC47|
+|E8-7|Edit mode open|Add five widgets, type in search|Scene still visible, drawer width constant, chip counts follow the search, no Pages section|AC44, AC48, AC49|
+
+`panel-dock.test.ts` covers the model side of AC33, AC39, AC40 and AC41 and the name, hidden-page and limit edge cases. Storybook gains stories for the empty page, the More pages menu, the discard prompt and the drawer.
+
 ## Status
 
-Revision 7 is done. Every `test/e2e/analyse` spec and `spectate-analytics.spec.ts` pass (30 tests), along with the `lap-replay` unit tests and `changelog.test.ts` (295). `SpectateAnalytics.tsx` and `SpectateDataPanel.tsx` match `HEAD`.
+Revision 8 is in progress.

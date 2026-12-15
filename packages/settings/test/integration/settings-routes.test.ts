@@ -182,7 +182,7 @@ describe("settings with unit system", () => {
     expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(spectate);
   });
 
-  test("dock pages and preset round-trip, cap at 7 pages, and legacy layouts gain no fields", async () => {
+  test("dock pages and preset round-trip, cap at 20 pages, and legacy layouts gain no fields", async () => {
     const put = (body: unknown) => settingsRoutes.request("/api/settings/panel-layouts/spectate-panel-width", {
       method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     });
@@ -193,9 +193,13 @@ describe("settings with unit system", () => {
     expect(await read()).toEqual(paged);
     expect(loadSettings().panelLayouts["spectate-panel-width"]).toEqual(paged);
 
-    const eleven = { ...paged, pages: Array.from({ length: 11 }, (_, index) => page(undefined, [`p${index}`])) };
-    expect((await put(eleven)).status).toBe(200);
-    expect((await read() as { pages: unknown[] }).pages).toEqual(eleven.pages.slice(0, 9));
+    const nineteen = { ...paged, pages: Array.from({ length: 19 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(nineteen)).status).toBe(200);
+    expect(await read()).toEqual(nineteen);
+
+    const tooMany = { ...paged, pages: Array.from({ length: 25 }, (_, index) => page(undefined, [`p${index}`])) };
+    expect((await put(tooMany)).status).toBe(200);
+    expect((await read() as { pages: unknown[] }).pages).toEqual(tooMany.pages.slice(0, 19));
 
     const legacy = { widths: { "spectate-telemetry-panel": 420 }, railWidth: null };
     expect((await put(legacy)).status).toBe(200);

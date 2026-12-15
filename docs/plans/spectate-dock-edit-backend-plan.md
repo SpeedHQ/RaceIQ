@@ -37,6 +37,13 @@ Implements the server side of the [shared contract](spectate-dock-edit-contract.
 - **B-AC5:** A layout without the new fields comes back without them (C8).
 - **Verification:** a focused case in `apps/backend/test/runtime/settings.test.ts` for B-AC3 to B-AC5, plus E3 and E4 in the UI plan.
 
+## Revision 8: page limit
+
+- **B-T3:** Raise `MAX_EXTRA_PANEL_PAGES` in `packages/runtime-config/settings.ts` from 9 to 19 (contract D8 revised). Truncation stays a transform.
+- **B-AC6:** 19 `pages` entries round-trip; 25 are stored as 19 and the other layouts are kept (C9).
+- **Edge case:** a layout saved under the old limit has at most 9 entries and parses unchanged.
+- **Verification:** the page-limit case in the settings test for B-AC6, plus E8-3 in the [UI plan](spectate-dock-edit-ui-plan.md#revision-8-page-management-and-edit-drawer) through the running app.
+
 ## Status
 
-B-T1 and B-T2 are done. B-AC3 to B-AC5 pass in `settings.test.ts`.
+B-T1 and B-T2 are done. B-AC3 to B-AC5 pass in `settings.test.ts`. Revision 8 is in progress.
