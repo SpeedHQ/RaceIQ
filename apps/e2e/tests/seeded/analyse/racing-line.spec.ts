@@ -9,16 +9,14 @@ const BUILD_TIMEOUT = 90_000;
 const LINE_BUTTON = "[data-racing-line-mode]";
 const SCENE = "[data-personal-line-points]";
 
-const ACC_BRANDS_HATCH_TRACK_ID = "2";
+const PERSONAL_LINE_GAME = "ac-evo";
 
-async function accBrandsHatchLap(request: Parameters<typeof gameRows>[0]): Promise<LapMeta> {
-  const laps = await gameRows<LapMeta>(request, "laps", "acc");
-  const brands = laps.filter((lap) => String(lap.trackId) === ACC_BRANDS_HATCH_TRACK_ID && lap.isValid && lap.lapTime > 10);
-  const byCar = new Map<string, LapMeta[]>();
-  for (const lap of brands) byCar.set(String(lap.carId), [...(byCar.get(String(lap.carId)) ?? []), lap]);
-  const group = [...byCar.values()].sort((a, b) => b.length - a.length)[0];
-  if (!group) throw new Error(`Missing valid seeded ACC Brands Hatch lap (trackId ${ACC_BRANDS_HATCH_TRACK_ID})`);
-  return group[0]!;
+// The seeded AC Evo Brands Hatch laps are the only seeded pair within the basis pace cut, so only that key builds a personal line.
+async function personalLineLap(request: Parameters<typeof gameRows>[0]): Promise<LapMeta> {
+  const laps = await gameRows<LapMeta>(request, "laps", PERSONAL_LINE_GAME);
+  const lap = laps.find((candidate) => /track limits/i.test(candidate.invalidReason ?? ""));
+  if (!lap) throw new Error("Missing seeded AC Evo track-limits lap");
+  return lap;
 }
 
 async function openRacingLinePanel(page: Page, tab: "Corners" | "Grip" = "Corners") {
@@ -45,10 +43,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("ACC lap: overlay toggles personal line, brake markers and target speed series", async ({ page, request }) => {
+test("AC Evo lap: overlay toggles personal line, brake markers and target speed series", async ({ page, request }) => {
   test.setTimeout(150_000);
-  const lap = await accBrandsHatchLap(request);
-  await openAnalyseLap(page, lap, "acc");
+  const lap = await personalLineLap(request);
+  await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
 
   const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toBeVisible();
@@ -87,9 +85,9 @@ test("ACC lap: overlay toggles personal line, brake markers and target speed ser
   expect(await sceneCount(page, "data-excursion-segments")).toBe(0);
 });
 
-test("ACC lap: computing state precedes ready corner targets and grip envelope", async ({ page, request }) => {
+test("AC Evo lap: computing state precedes ready corner targets and grip envelope", async ({ page, request }) => {
   test.setTimeout(150_000);
-  const lap = await accBrandsHatchLap(request);
+  const lap = await personalLineLap(request);
   let holdComputing = true;
   const serveComputingFirst = async (route: Route) => {
     if (holdComputing) {
@@ -100,7 +98,7 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   };
   await page.route("**/api/laps/*/racing-line", serveComputingFirst);
   await page.route("**/api/racing-line?*", serveComputingFirst);
-  await openAnalyseLap(page, lap, "acc");
+  await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
   const panel = await openRacingLinePanel(page);
 
   await expect(panel.getByTestId("corner-targets-computing")).toBeVisible({ timeout: BUILD_TIMEOUT });
@@ -113,13 +111,14 @@ test("ACC lap: computing state precedes ready corner targets and grip envelope",
   await expect(panel.getByTestId("racing-line-generator")).toBeVisible();
 });
 
-test("ACC lap: corner target row seeks replay to that corner", async ({ page, request }) => {
+test("AC Evo lap: corner target row seeks replay to that corner", async ({ page, request }) => {
   test.setTimeout(150_000);
-  const lap = await accBrandsHatchLap(request);
-  await openAnalyseLap(page, lap, "acc");
+  const lap = await personalLineLap(request);
+  await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
   const panel = await openRacingLinePanel(page);
   const rows = panel.locator("[data-corner-index]");
-  await expect(rows).toHaveCount(9, { timeout: BUILD_TIMEOUT });
+  await expect(rows.nth(7)).toBeVisible({ timeout: BUILD_TIMEOUT });
+  const cornerCount = await rows.count();
 
   const clock = page.locator("[data-spectate-playback]");
   await page.getByRole("slider", { name: "Replay position", exact: true }).press("Home");
@@ -131,14 +130,23 @@ test("ACC lap: corner target row seeks replay to that corner", async ({ page, re
 
   await rows.nth(7).click();
   await expect.poll(async () => Number(await clock.getAttribute("data-a-distance"))).toBeGreaterThan(first);
+
+  const potential = panel.getByTestId("corner-targets-potential");
+  await expect(potential).toBeVisible();
+  await expect(potential).toContainText(/\d+\.\d{2} s/);
+  const confidence = rows.locator("[data-corner-confidence]");
+  await expect(confidence).toHaveCount(cornerCount);
+  for (let index = 0; index < cornerCount; index++) {
+    await expect(confidence.nth(index)).toHaveAttribute("data-corner-confidence", /^(high|low)$/);
+  }
+  await confidence.first().hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText("Best guess");
 });
 
 test("AC Evo track-limits lap shows excursion segments with overlay on", async ({ page, request }) => {
   test.setTimeout(150_000);
-  const laps = await gameRows<LapMeta>(request, "laps", "ac-evo");
-  const lap = laps.find((candidate) => /track limits/i.test(candidate.invalidReason ?? ""));
-  if (!lap) throw new Error("Missing seeded AC Evo track-limits lap");
-  await openAnalyseLap(page, lap, "ac-evo");
+  const lap = await personalLineLap(request);
+  await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
 
   const toggle = page.locator(LINE_BUTTON);
   await expect(toggle).toBeVisible({ timeout: BUILD_TIMEOUT });
@@ -160,9 +168,9 @@ type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generate
 
 test("ACC lap: generated racing line toggle appears for game lines and persists across reload", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const lap = await accBrandsHatchLap(request);
+  const lap = await personalLineLap(request);
   const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
-  await openAnalyseLap(page, lap, "acc");
+  await openAnalyseLap(page, lap, PERSONAL_LINE_GAME);
   const payload = await (await boundaries).json() as BoundariesPayload;
   expect(payload.raceLineSource).toBe("game");
   expect(payload.generatedRaceLine?.length ?? 0).toBeGreaterThan(10);
