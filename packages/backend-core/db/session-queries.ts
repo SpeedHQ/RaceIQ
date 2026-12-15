@@ -544,10 +544,13 @@ export function staleSessionCondition(currentDetectorIds: string | string[], rep
     or(
       isNull(sessions.lapDetectorVersion),
       notInArray(sessions.lapDetectorVersion, ids),
-      notExists(db.select({ value: sql`1` }).from(sessionResults).where(and(
-        eq(sessionResults.sessionId, sessions.id),
-        eq(sessionResults.processorVersion, RACE_RESULT_PROCESSOR_ID),
-      ))),
+      and(
+        exists(db.select({ value: sql`1` }).from(laps).where(eq(laps.sessionId, sessions.id))),
+        notExists(db.select({ value: sql`1` }).from(sessionResults).where(and(
+          eq(sessionResults.sessionId, sessions.id),
+          eq(sessionResults.processorVersion, RACE_RESULT_PROCESSOR_ID),
+        ))),
+      ),
       and(
         inArray(sessions.gameId, COMPOUND_GAMES),
         exists(db.select({ value: sql`1` }).from(laps).where(and(eq(laps.sessionId, sessions.id), isNull(laps.tyreCompound)))),

@@ -112,14 +112,19 @@ interface PersistReprocessInput {
   capturingDb: CapturingDbAdapter;
   strategyRebuild: StrategyRebuildPort;
   detectorId: string;
+  preserveCurrentStrategy?: boolean;
+}
+
+export interface ReprocessSessionOptions {
+  preserveCurrentStrategy?: boolean;
 }
 
 /**
  * Replay a session's raw .bin file through the current lap detector.
  * Updates lap frame indexes and metadata in the DB.
  */
-export async function reprocessSession(sessionId: number): Promise<ReprocessResult> {
-  const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId));
+export async function reprocessSession(sessionId: number, options: ReprocessSessionOptions = {}): Promise<ReprocessResult> {
+  const result = await withSessionCaptureMaintenanceLock(() => reprocessSessionUnlocked(sessionId, false, options));
   const row = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
   if (!row?.rawFile?.toLowerCase().endsWith(".ibt")) await enqueueSessionCaptureSplit(sessionId);
   return result;
@@ -453,6 +458,9 @@ async function persistReprocessedLaps(input: PersistReprocessInput): Promise<{
   const inPlaceMatches = input.detectedLaps.map((detected) => findMatchingLap(detected, input.existingLaps, frameInterval));
   const uniqueInPlaceMatches = new Set(inPlaceMatches.filter(Boolean).map((lap) => lap!.id)).size === inPlaceMatches.length;
   const inPlace = isInPlaceReprocess(input, inPlaceMatches, uniqueInPlaceMatches);
+  const preserveStrategy = input.preserveCurrentStrategy === true
+    && inPlace
+    && !(await raceStrategyRuntime().needsBackfill(input.sessionId));
   const afterCommit: Array<() => void> = [];
   let lapsUpdated = 0;
   const historyChanges = await withDatabaseWrite(async () => {
@@ -468,13 +476,16 @@ async function persistReprocessedLaps(input: PersistReprocessInput): Promise<{
         afterCommit.push(replaced.afterCommit);
       }
       await updateSessionRawFile(input.sessionId, input.session.rawFile!, input.detectorId, input.versionIdentity, transaction);
-      const savedLaps = await transaction.execute({
-        sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
-        args: [input.sessionId],
-      });
-      const changes = await input.strategyRebuild.activate(transaction,
-        { gameId: input.gameId, carId: input.carId, trackId: input.trackId, ownership: input.session.ownership },
-        savedLaps.rows);
+      let changes: StrategyHistoryUpdatedMessage[] = [];
+      if (!preserveStrategy) {
+        const savedLaps = await transaction.execute({
+          sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
+          args: [input.sessionId],
+        });
+        changes = await input.strategyRebuild.activate(transaction,
+          { gameId: input.gameId, carId: input.carId, trackId: input.trackId, ownership: input.session.ownership },
+          savedLaps.rows);
+      }
       await transaction.commit();
       return changes;
     } catch (error) {
@@ -485,7 +496,7 @@ async function persistReprocessedLaps(input: PersistReprocessInput): Promise<{
   return { strategy: inPlace ? "in-place" : "replace", lapsUpdated, afterCommit, historyChanges };
 }
 
-async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false): Promise<ReprocessResult> {
+async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false, options: ReprocessSessionOptions = {}): Promise<ReprocessResult> {
   const ctx = await loadReprocessSession(sessionId);
   const versionIdentity = currentTelemetryVersionIdentity(ctx.gameId);
   const replay = await replaySessionSource(ctx);
@@ -507,6 +518,7 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false)
     identityChanged: identity.identityChanged, ibt: ctx.ibt, frameOrdinals: replay.frameOrdinals,
     versionIdentity, detectedLaps, existingLaps: ctx.existingLaps,
     capturingDb: replay.capturingDb, strategyRebuild: replay.strategyRebuild, detectorId: replay.detectorId,
+    preserveCurrentStrategy: options.preserveCurrentStrategy,
   });
   await invalidateClassificationMigrationSource(ctx.session.rawFile!);
   for (const publish of persisted.afterCommit) publish();

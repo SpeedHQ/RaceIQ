@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
+import { RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/processor";
 import { StintsResponseSchema } from "../../contracts/strategy-schemas";
 import { StrategyRuntime } from "./runtime";
 import { ingestNativeRun } from "./native-source";
@@ -113,6 +114,7 @@ test("A1/A4 backfill skips active and missing recordings while repairing another
       const id = (await runtime.databaseStatement("SELECT id FROM sessions WHERE raw_file=?", [rawFile]) as Array<{ id: number }>)[0]!.id;
       await runtime.databaseStatement(`INSERT INTO laps(session_id,lap_number,lap_time,is_valid,notes,is_favorite,raw_byte_offset,raw_frame_count)
         SELECT ?,lap_number,lap_time,is_valid,notes,is_favorite,raw_byte_offset+?,raw_frame_count FROM laps WHERE session_id=?`, [id, offsetDelta, measured.id], true);
+      await runtime.databaseStatement("INSERT INTO session_results(session_id,processor_version) VALUES(?,?)", [id, RACE_RESULT_PROCESSOR_ID], true);
       return id;
     };
     const corrupt = await clone("corrupt", measured.car_id, 0, true);
