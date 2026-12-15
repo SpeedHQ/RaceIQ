@@ -1007,11 +1007,11 @@ export class LiveTelemetryPipeline {
   }
   recordSessionContextRecords(records: readonly Buffer[], completeLapStart = false): void {
     this._expectCompleteLapStart ||= completeLapStart;
-    const context = [encodeSegmentContextFrame(), ...records, encodeSegmentContextEndFrame()];
+    const contextRecord = Buffer.concat([encodeSegmentContextFrame(), ...records, encodeSegmentContextEndFrame()]);
     if (this.recorder.active) {
-      for (const record of context) this.recorder.writeRawCaptureBytes(record);
+      this.recorder.writeRawCaptureBytes(contextRecord);
     } else {
-      this._pendingSessionContextFrames.push(...context);
+      this._pendingSessionContextFrames.push(contextRecord);
     }
   }
   recordParserBootstrap(gameId: GameId, payload: Buffer, completeLapStart = false): void {
