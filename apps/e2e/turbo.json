@@ -225,7 +225,7 @@
         "$TURBO_ROOT$/packages/test-support/src/data/seed-db-options.ts"
       ]
     },
-    "browser:race-strategy:impact": {
+    "browser:isolated:impact": {
       "dependsOn": [
         "browser:runtime:impact",
         "browser:ui-shared:impact"

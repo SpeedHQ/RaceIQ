@@ -10,7 +10,7 @@ import { StreamOverlay } from "../components/streaming/StreamOverlay";
 import { OVERLAY_HOST_QUERY_KEY } from "../hooks/useOverlayHost";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { OVERLAY_LAYOUT_QUERY_KEY } from "../hooks/useOverlayLayout";
-import { buildLiveTelemetryView } from "../lib/live-telemetry-view";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { gameStore } from "../stores/game";
 import { DEFAULT_DISPLAY_SETTINGS, telemetryStore } from "../stores/telemetry";

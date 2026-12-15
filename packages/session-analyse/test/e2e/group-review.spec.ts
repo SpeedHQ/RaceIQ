@@ -201,7 +201,7 @@ test("Analyse session route rejects mixed session and lap selections", async ({ 
   await expect(page.getByRole("alert")).toHaveText("Session selection must contain only a positive session ID.");
 });
 
-test("seeded iRacing IBT overview shows incident report below detected issues instead of end-of-lap tires", async ({ page, request }, testInfo) => {
+test("seeded iRacing IBT overview shows incident report instead of end-of-lap tires", async ({ page, request }, testInfo) => {
   // The seed imports packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt through the production preview/commit
   // workflow (import.spec.ts covers that path), so this read-only test reuses it instead of re-importing 57 MB.
   const lapsResponse = await request.get("/api/laps?gameId=iracing");
@@ -219,15 +219,15 @@ test("seeded iRacing IBT overview shows incident report below detected issues in
   await expect(report.getByText("Observed incident points", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
   await expect(page.getByText("Tires at end of lap", { exact: true })).toHaveCount(0);
-  const issues = page.getByText("Detected from telemetry", { exact: true });
-  await expect(issues).toBeVisible();
-  expect(await issues.evaluate((element) => Boolean(element.compareDocumentPosition(document.querySelector('[aria-labelledby="iracing-incident-report-heading"]')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-  await report.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath("incident-report-placement.png") });
-  await page.getByRole("button", { name: "Sector 1", exact: true }).click();
+  await expect(page.getByText("Detected from telemetry", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Issues", exact: true }).click();
+  await expect(page).toHaveURL(/view=issues/);
+  await expect(page.getByText("Detected from telemetry", { exact: true })).toBeVisible();
   await expect(report).toHaveCount(0);
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(report).toHaveCount(1);
+  await report.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("incident-report-placement.png") });
 
   await page.route("**/api/laps?**", async (route) => {
     const url = new URL(route.request().url());
