@@ -3,7 +3,7 @@ import { builtinModules } from "node:module";
 import { posix, resolve } from "node:path";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
 
-export interface ImportGraph {
+interface ImportGraph {
   /** repo-relative posix path -> resolved repo-relative posix import targets (runtime imports only) */
   edges: Map<string, string[]>;
   /** repo-relative posix path -> specifiers that could not be resolved */
@@ -12,7 +12,7 @@ export interface ImportGraph {
   packages: Map<string, string[]>;
 }
 
-export type OwnerSelection = { mode: "all"; reason: string } | { mode: "files"; files: string[] };
+type OwnerSelection = { mode: "all"; reason: string } | { mode: "files"; files: string[] };
 
 export interface SelectionPlan {
   /** absent owner/suite => run nothing from file-level perspective is NOT allowed; absent means "all" */
@@ -244,7 +244,7 @@ export function buildImportGraph(root: string): ImportGraph {
   return { edges, unresolved, packages };
 }
 
-export function closureOf(graph: ImportGraph, roots: string[]): Set<string> {
+function closureOf(graph: ImportGraph, roots: string[]): Set<string> {
   const seen = new Set<string>();
   const stack = [...roots];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
