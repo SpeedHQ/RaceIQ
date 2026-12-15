@@ -139,7 +139,6 @@ jobs:
         uses: ./.github/actions/turbo-cache
       - name: Build local compiled server
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
-        env:
         run: bunx turbo run build --concurrency=1
 
       - name: Resolve Playwright browser cache
