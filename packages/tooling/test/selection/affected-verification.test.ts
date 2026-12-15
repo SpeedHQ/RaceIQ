@@ -378,6 +378,48 @@ describe("affected verification selector", () => {
       expect(resolved.reason).toBe("verification contract changed: bun.lock");
     });
 
+    const editDesktopLockfile = (pattern: RegExp) => {
+      const lockPath = resolve(fixture, "bun.lock");
+      const manifestPath = resolve(fixture, "apps/desktop/package.json");
+      const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const edited = lock.replace(pattern, "$1X");
+      expect(edited).not.toBe(lock);
+      return selectChanges(() => {
+        writeFileSync(lockPath, edited);
+        writeFileSync(manifestPath, `${pkg}\n`);
+      }, () => {
+        writeFileSync(lockPath, lock);
+        writeFileSync(manifestPath, pkg);
+      });
+    };
+
+    scenario("an upgrade installed only for workspaces whose manifests changed stays affected", () => {
+      assertAffected(editDesktopLockfile(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/));
+    });
+
+    scenario("an upgrade of a package other workspaces also install selects the full inventory", () => {
+      expect(editDesktopLockfile(/("detect-libc": \["detect-libc@[^"]+", "", \{\}, "sha512-)/).reason)
+        .toBe("verification contract changed: bun.lock");
+    });
+
+    const addGithubFile = (path: string) => {
+      const target = resolve(fixture, path);
+      return selectChanges(() => {
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, "name: fixture\n");
+      }, () => rmSync(target));
+    };
+
+    scenario(".github files outside the verification workflows do not select the full inventory", () => {
+      assertAffected(addGithubFile(".github/pull_request_template.md"));
+      assertAffected(addGithubFile(".github/workflows/cla-notice.yml"));
+    });
+
+    scenario("verification workflow edits select the full inventory", () => {
+      expect(addGithubFile(".github/workflows/build-test.yml").reason)
+        .toBe("verification contract changed: .github/workflows/build-test.yml");
+    });
+
     scenario("a package markdown edit does not select browser or build work", () => {
       const markdown = select("apps/client/src/components/README.md");
       assertAffected(markdown);

@@ -47,6 +47,7 @@
 - Affected test runs now run only the test files whose imports or referenced worker and script paths reach a changed file inside each selected package; `bun run test:affected-replay` compares package-level and file-level selection over recent commits, and `bun run test:affected-canary` checks that skipped tests never load the changed files.
 - Workspace dependencies now match real usage: test-fixtures readers declare it, unused workspace dependencies are gone, game-sdk, db and analysis-core no longer depend on AC Evo metadata, and release version bumps no longer rewrite the generated telemetry catalog.
 - Telemetry catalog source hashes moved to `telemetry-catalog.provenance.json`, so parser edits that leave catalog content unchanged no longer change the runtime catalog, its content hash, or every test importing it; Raw Telemetry provenance tooltips no longer show the source hash.
+- CI no longer runs the full verification inventory for `.github` edits outside the pull-request verification workflows, or for lockfile upgrades installed only for packages whose manifests changed.
 - Only one RaceIQ server can use a data folder at a time; a second one exits with "RaceIQ server is already running".
 - Desktop game overlays for Windows are built behind the `gameOverlays` release flag and stay off in production builds until released.
 - Bundled iRacing track maps are stored as `.track.svg` files instead of JSON, matching other games' track assets.
