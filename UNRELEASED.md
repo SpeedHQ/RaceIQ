@@ -27,6 +27,7 @@
 
 ### Fixes
 
+- RaceIQ no longer crashes on startup on Windows PCs that can't load the LMU telemetry database reader; only importing LMU `.duckdb` recordings is affected on those PCs.
 - Compare, Replay and Spectate no longer freeze RaceIQ for several seconds while lap telemetry loads, so other pages and requests stay responsive.
 - F1 25 braking and acceleration g-force now come from the right sensor axis instead of the car's vertical load.
 - Suspension springs in the lap replay now stay attached to the car when it pitches, rolls or flips.

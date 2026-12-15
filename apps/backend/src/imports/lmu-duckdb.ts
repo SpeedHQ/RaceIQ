@@ -3,7 +3,7 @@ import {
   importSessionFrames,
   type ImportedLap,
 } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { readLMUDuckDBFrames } from "@raceiq/game-lmu/import-duckdb";
+import { readLMUDuckDBFrames } from "@raceiq/game-lmu/duckdb-client";
 
 export async function importLMUDuckDB(
   path: string,
