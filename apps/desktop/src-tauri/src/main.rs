@@ -1,6 +1,7 @@
 #![cfg_attr(all(not(debug_assertions), windows), windows_subsystem = "windows")]
 
 mod backend;
+mod i18n;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod navigation;
 mod overlay;
@@ -134,22 +135,8 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
                     let _ = window.set_focus();
                 }
             }
-            "keep-open" => {
-                app.state::<backend::Backend>()
-                    .keep_running_when_closed
-                    .store(true, Ordering::SeqCst);
-                if let Err(error) = backend::save_keep_running(app, true) {
-                    eprintln!("Unable to save desktop close preference: {error}");
-                }
-            }
-            "close-app" => {
-                app.state::<backend::Backend>()
-                    .keep_running_when_closed
-                    .store(false, Ordering::SeqCst);
-                if let Err(error) = backend::save_keep_running(app, false) {
-                    eprintln!("Unable to save desktop close preference: {error}");
-                }
-            }
+            "keep-open" => backend::set_keep_running(app, true),
+            "close-app" => backend::set_keep_running(app, false),
             "startup" =>
             {
                 #[cfg(any(target_os = "macos", windows))]
@@ -226,6 +213,7 @@ fn main() {
         .manage(updater::UpdateState::default())
         .manage(navigation::Home::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {

@@ -5,10 +5,14 @@ use std::path::PathBuf;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::{atomic::AtomicBool, mpsc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Mutex,
+};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
 
 #[derive(Default)]
 pub struct Backend {
@@ -78,11 +82,13 @@ enum BackendMessage {
     },
     #[serde(rename = "raceiq-update-check")]
     UpdateCheck,
+    #[serde(rename = "raceiq-desktop-set", rename_all = "camelCase")]
+    DesktopSet { keep_running_when_closed: bool },
 }
 
 
 #[cfg_attr(windows, allow(unused_variables))]
-fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
     // Windows shares the standalone server's data directory.
     #[cfg(windows)]
     let default = std::env::var_os("APPDATA")
@@ -175,6 +181,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     *owned_child = Some(child);
     drop(owned_child);
     *state.stdin.lock().map_err(|_| "Backend lock poisoned")? = Some(stdin);
+    send_desktop_prefs(app);
     let (send, receive) = mpsc::channel();
     let reader_app = app.clone();
     std::thread::spawn(move || {
@@ -201,6 +208,9 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     version,
                 }) => crate::updater::install_requested(&reader_app, protocol_version, version),
                 Ok(BackendMessage::UpdateCheck) => crate::updater::check_requested(&reader_app),
+                Ok(BackendMessage::DesktopSet {
+                    keep_running_when_closed,
+                }) => set_keep_running(&reader_app, keep_running_when_closed),
                 Err(_) if ready_seen && line.starts_with('{') => {
                     if let Some(record) = crate::overlay::parse_record(&line) {
                         crate::overlay::handle_record(&reader_app, record);
@@ -240,6 +250,30 @@ pub fn send(app: &AppHandle, message: &serde_json::Value) -> Result<(), String> 
         .map_err(|error| error.to_string())
 }
 
+fn send_desktop_prefs(app: &AppHandle) {
+    let keep_running_when_closed = app
+        .state::<Backend>()
+        .keep_running_when_closed
+        .load(Ordering::SeqCst);
+    let message = serde_json::json!({
+        "type": "raceiq-desktop-prefs",
+        "keepRunningWhenClosed": keep_running_when_closed,
+    });
+    if let Err(error) = send(app, &message) {
+        eprintln!("Unable to send desktop preferences: {error}");
+    }
+}
+
+pub fn set_keep_running(app: &AppHandle, enabled: bool) {
+    app.state::<Backend>()
+        .keep_running_when_closed
+        .store(enabled, Ordering::SeqCst);
+    if let Err(error) = save_keep_running(app, enabled) {
+        eprintln!("Unable to save desktop close preference: {error}");
+    }
+    send_desktop_prefs(app);
+}
+
 pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
     let url = Url::parse(value).map_err(|error| error.to_string())?;
     if url.scheme() != "http"
@@ -269,7 +303,20 @@ pub fn monitor(app: &AppHandle) {
         });
         if let Some(status) = exited {
             crate::overlay::close_all(app);
-            report_failure(app, &format!("Telemetry backend stopped unexpectedly ({status}). Restart RaceIQ; your saved recordings remain in its data directory."));
+            if !app.state::<Backend>().shutdown.is_started() {
+                let language = crate::i18n::language(app);
+                if let Err(error) = app
+                    .notification()
+                    .builder()
+                    .title(crate::i18n::message(&language, "desktop_crash_notification_title", &[]))
+                    .body(crate::i18n::message(&language, "desktop_crash_notification_body", &[]))
+                    .show()
+                {
+                    eprintln!("Unable to show crash notification: {error}");
+                }
+                let status = status.to_string();
+                report_failure(app, &crate::i18n::message(&language, "desktop_crash_dialog_message", &[("status", &status)]));
+            }
             return;
         }
         std::thread::sleep(Duration::from_millis(500));
@@ -281,9 +328,10 @@ pub fn report_failure(app: &AppHandle, message: &str) {
         return;
     }
     eprintln!("RaceIQ could not continue: {message}");
+    let language = crate::i18n::language(app);
     app.dialog()
         .message(message)
-        .title("RaceIQ could not continue")
+        .title(crate::i18n::message(&language, "desktop_failure_dialog_title", &[]))
         .blocking_show();
     app.exit(1);
 }
@@ -330,7 +378,20 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{reserve_server_port, validate_url};
+    use super::{reserve_server_port, validate_url, BackendMessage};
+
+    #[test]
+    fn parses_the_desktop_set_record() {
+        let message: BackendMessage =
+            serde_json::from_str(r#"{"type":"raceiq-desktop-set","keepRunningWhenClosed":true}"#)
+                .expect("record parses");
+        assert!(matches!(
+            message,
+            BackendMessage::DesktopSet {
+                keep_running_when_closed: true
+            }
+        ));
+    }
 
     #[test]
     fn reserves_concrete_ephemeral_port_for_backend() {

@@ -191,6 +191,8 @@ export type ZeroArgMessageKey =
   | "settings_iracing_unavailable_title"
   | "settings_language_desc"
   | "settings_language_search_placeholder"
+  | "settings_keep_running_when_closed"
+  | "settings_keep_running_when_closed_desc"
   | "settings_launch_desktop_owned"
   | "settings_launch_installed_only"
   | "settings_launch_on_login_desc"
