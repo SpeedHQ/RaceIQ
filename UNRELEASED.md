@@ -38,6 +38,7 @@
 - Notes, favourites and tune links on a lap are kept when RaceIQ re-detects the laps of a session.
 - Fuel use and tyre wear are no longer lost after RaceIQ re-detects the laps of a session.
 - Assetto Corsa EVO time attack replays no longer show the car floating above the track edges when the track scene is off.
+- The RaceIQ Docker image builds and publishes again; the v0.26.2 image was not published.
 
 ### Internal
 
