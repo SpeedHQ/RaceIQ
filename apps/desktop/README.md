@@ -1,4 +1,4 @@
-# RaceIQ desktop host
+# RaceIQ desktop host (macOS and Windows)
 
 This workspace owns the native Tauri window and its supervised compiled Bun
 backend. It does not run telemetry or database logic in Rust. See the
@@ -13,7 +13,13 @@ bun install --frozen-lockfile
 bun run desktop:build
 ```
 
-Output: `apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app`.
+On Windows, run the same `bun run desktop:build` with Rust and the MSVC build
+tools. It runs `bun run build` (the standalone server build) and then
+`tauri build --bundles nsis`. Output: a per-user NSIS installer under
+`apps/desktop/src-tauri/target/release/bundle/nsis/`, installing
+`raceiq-desktop.exe` with the compiled `raceiq.exe` server under `backend/`.
+
+macOS output: `apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app`.
 The app bundles `dist/` as its backend resources, including native addons,
 workers, catalogs and client assets. Without `APPLE_SIGNING_IDENTITY` the app is
 ad-hoc signed. With it, the build signs every backend Mach-O file with Hardened
@@ -39,7 +45,7 @@ an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
 installs this release's signed archive through `POST /api/update/apply`, then
 waits for the relaunched app to report the new version.
 
-After a backend build, `bun run --cwd apps/desktop native:dev` runs the native
+After a backend build, `bun run dev:tauri` runs the native
 debug host. Backend sources are compiled by `bun run build`; the host
 does not depend on an externally installed Bun at runtime.
 
@@ -100,6 +106,10 @@ navigating the window. Startup failure and unexpected exit produce native error
 dialogs. UDP bind failure leaves historical data usable and is reported in
 readiness and existing backend diagnostics.
 
+On Windows, start at login writes or removes the `RaceIQ Desktop` value under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; the standalone
+server's `RaceIQ` value is never touched.
+
 The tray menu controls whether the app starts at login and whether closing the
 window hides RaceIQ or quits it. Quit closes the backend's stdin and sends SIGTERM,
 then waits for Bun's recording/worker/database drains. The backend also shuts down
@@ -107,11 +117,26 @@ gracefully when stdin closes because the host died. The shell does not hard-kill
 Only one instance is admitted; launching again focuses the existing window.
 The application page has no Tauri shell, filesystem or general IPC capabilities.
 
-Default data: existing `~/RaceIQ` when it contains `app.db`; otherwise the
+Windows data: `%APPDATA%\RaceIQ`, shared with the standalone server.
+
+macOS default data: existing `~/RaceIQ` when it contains `app.db`; otherwise the
 platform app data directory. For isolated testing, set
 `RACEIQ_DESKTOP_DATA_DIR` to an absolute directory before launching. The shell
 preserves saved dashboard network listeners and origin rules, and adds local
 loopback access for its own window. If an explicit `SERVER_PORT` is occupied, startup reports the port conflict.
+
+## Updates (Windows)
+
+Windows uses the same `latest.json` channel as macOS: its `windows-x86_64` entry
+points at `raceiq-desktop-windows-x64-setup.exe`, the NSIS installer, which Tauri
+uses directly as the update artifact. The release workflow signs it with the
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository
+secrets; the public key is committed in `tauri.conf.json`. Install runs the normal
+quit path first (overlays close, the backend drains any recording), then NSIS
+replaces the app and relaunches it. Errors are logged and never fatal.
+
+The standalone `raceiq.exe` server updater only matches `RaceIQ-Setup-v*.exe`, so
+the two channels never see each other's assets.
 
 ## Verification
 

@@ -19,6 +19,6 @@ function ComboDash2Route() {
   return <ComboDash2 view={view} sessionLaps={sessionLaps} />;
 }
 
-export const Route = createFileRoute("/portable/combo-2")({
+export const Route = createFileRoute("/overlays/combo-2")({
   component: ComboDash2Route,
 });

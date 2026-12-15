@@ -39,6 +39,8 @@
     "./lap-analysis/lmu-opponent-index": "./lap-analysis/lmu-opponent-index.ts",
     "./lap-analysis/lmu-opponent-index-schema": "./lap-analysis/lmu-opponent-index-schema.ts",
     "./lap-analysis/lmu-opponent-summary": "./lap-analysis/lmu-opponent-summary.ts",
+    "./live-strategy/input-marker-tracker": "./live-strategy/input-marker-tracker.ts",
+    "./live-strategy/input-markers": "./live-strategy/input-markers.ts",
     "./live-strategy/pit-tracker": "./live-strategy/pit-tracker.ts",
     "./live-strategy/sector-tracker": "./live-strategy/sector-tracker.ts",
     "./motec/import-staging": "./motec/import-staging.ts",

@@ -8,6 +8,7 @@ Computes live sector timing and pit-strategy estimates from normalized telemetry
 
 - `sector-tracker.ts` resolves curated or game-native sector layouts, tracks sector transitions, and compares live pace with the fastest valid reference lap.
 - `pit-tracker.ts` estimates fuel range and tire life from bounded lap histories and optional distance-based wear curves.
+- `input-markers.ts` and `input-marker-tracker.ts` extract brake-onset and throttle-pickup markers from completed laps (last, session best, stored all-time best) and publish the next marker and last result per reference as `frame.context.inputMarkers`. The all-time best loads in the background at session start and is ignored if the session reset again before it finishes.
 - `tracker-math.ts` contains shared rolling-window, interpolation, threshold, and sector-boundary operations.
 
 ## Boundaries and invariants

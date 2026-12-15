@@ -11,4 +11,5 @@ for (const line of contents.split(/\r?\n/)) {
 
 export const developmentReleaseFeatures = releaseFeatureFlags({
   RACEIQ_FEATURE_F1_EXPERIMENTS: values.get("RACEIQ_FEATURE_F1_EXPERIMENTS"),
+  RACEIQ_FEATURE_GAME_OVERLAYS: values.get("RACEIQ_FEATURE_GAME_OVERLAYS"),
 });

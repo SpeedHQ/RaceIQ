@@ -121,8 +121,9 @@ export const SEEDED_ROUTE_CASES: readonly SeededRouteCase[] = SEEDED_GAME_CASES.
 export const SEEDED_GLOBAL_ROUTE_CASES: readonly SeededGlobalRouteCase[] = [
   { label: "home", path: "/" },
   { label: "live", path: "/live" },
-  { label: "portable catalogue", path: "/portable" },
-  { label: "portable combo 1", path: "/portable/combo-1" },
-  { label: "portable combo 2", path: "/portable/combo-2" },
+  { label: "overlays dashboards", path: "/overlays/dashboards" },
+  { label: "overlays combo 1", path: "/overlays/combo-1" },
+  { label: "overlays combo 2", path: "/overlays/combo-2" },
+  { label: "overlays streaming", path: "/overlays/streaming" },
   { label: "developer tools", path: "/dev" },
 ];

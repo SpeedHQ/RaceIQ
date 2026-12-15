@@ -164,6 +164,39 @@ jobs:
       - name: Test native host
         run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
+  windows-desktop:
+    name: Windows desktop
+    timeout-minutes: 60
+    needs: plan
+    if: fromJSON(needs.plan.outputs.verification).desktop
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+          fetch-depth: 0
+          # Exclude unused LMU recordings. Sparse checkout enables blob:none; an explicit filter overrides it.
+          sparse-checkout: |
+            /*
+            !/packages/game-lmu/test/fixtures/laps/
+          sparse-checkout-cone-mode: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The Tauri build generates dist/, which the native host tests require as a bundle resource.
+      - name: Build Windows desktop app
+        run: bun run desktop:build
+
+      - name: Test native host
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
   test:
     timeout-minutes: 30
     needs: plan

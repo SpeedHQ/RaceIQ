@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-if (process.platform !== "darwin") throw new Error("The RaceIQ desktop app is built on macOS");
+const macos = process.platform === "darwin";
+if (!macos && process.platform !== "win32") throw new Error("The RaceIQ desktop app is built on macOS or Windows");
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const distDir = join(root, "dist");
 const backendEntitlements = join(root, "apps/desktop/src-tauri/entitlements/backend.plist");
@@ -77,7 +78,7 @@ async function importCertificate(certificate: string, password: string) {
   };
 }
 
-const certificate = process.env.APPLE_CERTIFICATE;
+const certificate = macos ? process.env.APPLE_CERTIFICATE : undefined;
 const cleanup = certificate ? await importCertificate(certificate, process.env.APPLE_CERTIFICATE_PASSWORD ?? "") : undefined;
 // The certificate is already in the search list; Tauri would otherwise import it a second time.
 delete env.APPLE_CERTIFICATE;
@@ -86,10 +87,10 @@ try {
   // build:browser enables the experiments the E2E suite needs; installers ship production feature flags.
   await run(["bun", "run", "build"]);
   await run(["bun", "packages/tooling-build/src/build/optimize-client-images.ts"]);
-  if (identity !== "-") await signBackend();
+  if (macos && identity !== "-") await signBackend();
   // Tauri refuses to build updater artifacts without the private key, so unsigned local builds skip them.
   const updaterArtifacts = process.env.TAURI_SIGNING_PRIVATE_KEY ? ["--config", JSON.stringify({ bundle: { createUpdaterArtifacts: true } })] : [];
-  await run(["bun", "run", "--cwd", "apps/desktop", "native:build", "--bundles", "app", ...updaterArtifacts, ...process.argv.slice(2)]);
+  await run(["bun", "run", "--cwd", "apps/desktop", "native:build", "--bundles", macos ? "app" : "nsis", ...updaterArtifacts, ...process.argv.slice(2)]);
 } finally {
   await cleanup?.();
 }

@@ -115,4 +115,17 @@ describe("desktop update channel", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(closed).toBe(1);
   });
+
+  test("forwards non-update host messages such as overlay messages and skips non-JSON lines", async () => {
+    const channel = createDesktopUpdateChannel(new PassThrough(), () => {});
+    const fromHost = new PassThrough();
+    const statuses: DesktopUpdateStatus[] = [];
+    const other: unknown[] = [];
+    channel.listen(fromHost, (status) => statuses.push(status), undefined, (message) => other.push(message));
+    fromHost.write('{"type":"overlay-editing","editing":true}\nnot json\n');
+    fromHost.write(`${JSON.stringify({ type: "raceiq-update-status", version: null })}\n`);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(other).toEqual([{ type: "overlay-editing", editing: true }]);
+    expect(statuses).toEqual([{ version: null }]);
+  });
 });

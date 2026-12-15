@@ -17,9 +17,11 @@ import { validateSessionsSearch } from "@raceiq/sessions-page/contracts";
 
 const developmentEnv = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
+  RACEIQ_FEATURE_GAME_OVERLAYS: undefined,
 };
 const productionEnv = {
   RACEIQ_FEATURE_F1_EXPERIMENTS: "false",
+  RACEIQ_FEATURE_GAME_OVERLAYS: undefined,
 };
 
 initGameAdapters();
