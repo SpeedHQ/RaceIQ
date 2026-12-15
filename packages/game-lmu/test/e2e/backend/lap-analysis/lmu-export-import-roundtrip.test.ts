@@ -14,7 +14,8 @@ import { importSessionFrames } from "@raceiq/backend-core/session-capture/import
 import { getLapReplaySource, parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { buildLapsZip, importLapsZip } from "@raceiq/backend/test-support/lap-archive";
-import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { LMU_SHARED_MEMORY_SIZE, LMU_GAME_VERSION_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLES_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";

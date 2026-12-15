@@ -1,4 +1,4 @@
-import { LMU_MAX_SOURCE_FRAME_SIZE } from "./source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "./frame-header";
 
 export const LMU_DUMP_MAGIC = Buffer.from("LMUQDMP\0", "ascii");
 /** v1 holds processed source frames only; v2 may also hold raw shared-memory records. */

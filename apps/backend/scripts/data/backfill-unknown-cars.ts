@@ -10,7 +10,8 @@ import { initServerGameAdapters } from "../../src/games/init";
 initServerGameAdapters();
 
 import { and, eq } from "drizzle-orm";
-import { db, initDb } from "@raceiq/db";
+import { db } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { sessions } from "@raceiq/db/schema";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerAcEvoCar } from "@raceiq/backend-core/db/ac-evo-discovery";

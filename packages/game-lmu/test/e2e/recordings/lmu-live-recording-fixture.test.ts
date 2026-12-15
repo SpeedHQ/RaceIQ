@@ -7,7 +7,7 @@ import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
-import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/seed-db-options";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
