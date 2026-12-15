@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { checkTestShards } from "./check-shards";
-import type { SelectionPlan } from "./import-graph";
+import type { OwnerSelection, SelectionPlan } from "./import-graph";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
 const args = process.argv.slice(2);
 const requested = args[0];
@@ -90,19 +90,42 @@ function loadSelectionPlan(): SelectionPlan | undefined {
 
 const selectionPlan = loadSelectionPlan();
 
+function selectionFor(owner: (typeof owners)[number], suite: Suite): OwnerSelection | undefined {
+  if (!selectionPlan) return undefined;
+  if (selectionPlan.disabled) return undefined;
+  const selections = selectionPlan.owners[owner.name];
+  if (!selections) return undefined;
+  return selections[suite];
+}
+
+function selectionReason(selection: OwnerSelection | undefined): string {
+  if (!selection) return "no selection for owner";
+  if (selection.mode !== "all") return "no selection for owner";
+  return selection.reason;
+}
+
+function fullSelectionReason(selection: OwnerSelection | undefined): string {
+  if (!selectionPlan) return "no selection for owner";
+  if (selectionPlan.disabled) return selectionPlan.disabled;
+  return selectionReason(selection);
+}
+
+function filterSuiteFiles(files: string[], wantedFiles: string[]): string[] {
+  const wanted = new Set(wantedFiles);
+  return files.filter((file) => wanted.has(file));
+}
+
 function selectFiles(owner: (typeof owners)[number], suite: Suite, files: string[]): string[] {
   if (!selectionPlan) return files;
   const label = `[${owner.name}] ${suite}`;
-  const selection = selectionPlan.disabled ? undefined : selectionPlan.owners[owner.name]?.[suite];
-  if (!selection || selection.mode === "all") {
-    const reason = selectionPlan.disabled ?? (selection ? selection.reason : "no selection for owner");
-    console.log(`${label}: selected ${files.length}/${files.length} files (${reason})`);
-    return files;
+  const selection = selectionFor(owner, suite);
+  if (selection && selection.mode === "files") {
+    const selected = filterSuiteFiles(files, selection.files);
+    console.log(`${label}: selected ${selected.length}/${files.length} files (import closure)`);
+    return selected;
   }
-  const wanted = new Set(selection.files);
-  const selected = files.filter((file) => wanted.has(file));
-  console.log(`${label}: selected ${selected.length}/${files.length} files (import closure)`);
-  return selected;
+  console.log(`${label}: selected ${files.length}/${files.length} files (${fullSelectionReason(selection)})`);
+  return files;
 }
 
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {

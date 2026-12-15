@@ -70,18 +70,24 @@ function gitLines(...gitArgs: string[]): string[] | undefined {
   return result.stdout.toString().split(/\r?\n/).filter(Boolean);
 }
 
+function uncommittedSources(): Array<string[] | undefined> {
+  return [
+    gitLines("diff", "--name-only", "--no-renames", "HEAD"),
+    gitLines("ls-files", "--others", "--exclude-standard"),
+  ];
+}
+
+function normalizeChangedSources(sources: Array<string[] | undefined>): string[] | undefined {
+  if (sources.some((source) => source === undefined)) return undefined;
+  return [...new Set(sources.flatMap((source) => source!).map((file) => file.replaceAll("\\", "/")))];
+}
+
 function changedFilesForRange(range: { base: string; head: string; headExplicit: boolean }): string[] | undefined {
   const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
   if (!mergeBase) return undefined;
   const sources = [gitLines("diff", "--name-only", "--no-renames", mergeBase, range.head)];
-  if (!range.headExplicit) {
-    sources.push(
-      gitLines("diff", "--name-only", "--no-renames", "HEAD"),
-      gitLines("ls-files", "--others", "--exclude-standard"),
-    );
-  }
-  if (sources.some((source) => source === undefined)) return undefined;
-  return [...new Set(sources.flatMap((source) => source!).map((file) => file.replaceAll("\\", "/")))];
+  if (!range.headExplicit) sources.push(...uncommittedSources());
+  return normalizeChangedSources(sources);
 }
 
 const firstOption = args.findIndex((arg) => arg.startsWith("-"));
