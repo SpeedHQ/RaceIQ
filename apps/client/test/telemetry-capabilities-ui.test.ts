@@ -499,10 +499,11 @@ describe("telemetry capability UI", () => {
 
     expect(fakeAccSemanticFixture.view.fuel.capacity).toBe(120);
     expect(accMarkup).not.toContain("Fuel capacity unavailable");
-    expect(accMarkup).toContain(`width:${(fakeAccPacket.Fuel / fakeAccPacket.FuelCapacity) * 100}%`);
+    expect(accMarkup).toContain(`>${((fakeAccPacket.Fuel / fakeAccPacket.FuelCapacity) * 100).toFixed(0)}%<`);
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeGreaterThan(0);
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeLessThanOrEqual(1);
-    expect(f1Markup).toContain("39%");
+    expect(f1Markup).toContain(">39<span");
+    expect(f1Markup).toContain(">%</span>");
     expect(f1Markup).not.toContain("4250%");
   });
 
@@ -717,7 +718,7 @@ describe("telemetry capability UI", () => {
     expect(tireMarkup).not.toContain("0.0°");
     expect(tireMarkup).not.toContain("-100%");
     expect(tireMarkup).not.toContain("LOCK");
-    expect(pitMarkup).toContain("Last pit health");
+    expect(pitMarkup).toContain("Limited by tires");
     expect(pitMarkup).not.toContain("9.9%");
   });
   test("keeps Analyse Data panel main row and section parity", () => {

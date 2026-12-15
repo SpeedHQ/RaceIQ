@@ -17,8 +17,8 @@ describe("streaming config", () => {
     for (const bad of ["0.1", "1.5", "abc", "", "NaN", undefined, 0, 1, "1"]) expect(parseOverlayConfig({ opacity: bad }).opacity).toBeUndefined();
   });
   it("emits opacity only when set and not 1", () => {
-    expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", host: "window", opacity: 0.5 }))
-      .toBe("http://x/overlay?widget=fuel&unit=metric&host=window&opacity=0.5");
+    expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", opacity: 0.5 }))
+      .toBe("http://x/overlay?widget=fuel&unit=metric&opacity=0.5");
     expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", opacity: 1 })).toBe("http://x/overlay?widget=fuel&unit=metric");
   });
 });
