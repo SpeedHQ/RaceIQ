@@ -11,7 +11,7 @@ const SCENE = "[data-personal-line-points]";
 
 const PERSONAL_LINE_GAME = "ac-evo";
 
-// The seeded AC Evo Brands Hatch laps are the only seeded pair within the basis pace cut, so only that key builds a personal line.
+// The seeded AC Evo Brands Hatch laps include a track-limits lap, which the excursion and off-track checks need.
 async function personalLineLap(request: Parameters<typeof gameRows>[0]): Promise<LapMeta> {
   const laps = await gameRows<LapMeta>(request, "laps", PERSONAL_LINE_GAME);
   const lap = laps.find((candidate) => /track limits/i.test(candidate.invalidReason ?? ""));
@@ -166,7 +166,19 @@ test("F1 lap exposes the racing line button and the racing line panel", async ({
 
 type BoundariesPayload = { raceLineSource: "game" | "generated" | null; generatedRaceLine: unknown[] | null };
 
-test("ACC lap: generated racing line toggle appears for game lines and persists across reload", async ({ page, request }) => {
+test("ACC demo laps build a personal line with corner targets", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const laps = await gameRows<LapMeta>(request, "laps", "acc");
+  const lap = laps.filter((candidate) => candidate.isValid).sort((a, b) => a.lapTime - b.lapTime)[0];
+  if (!lap) throw new Error("Missing seeded ACC valid lap");
+  await openAnalyseLap(page, lap, "acc");
+  const panel = await openRacingLinePanel(page);
+
+  await expect(panel.getByTestId("corner-targets")).toBeVisible({ timeout: BUILD_TIMEOUT });
+  await expect(panel.locator("[data-corner-index]").first()).toBeVisible();
+});
+
+test("AC Evo lap: generated racing line toggle appears for game lines and persists across reload", async ({ page, request }) => {
   test.setTimeout(120_000);
   const lap = await personalLineLap(request);
   const boundaries = page.waitForResponse((response) => response.url().includes("/api/track-boundaries/") && response.ok());
