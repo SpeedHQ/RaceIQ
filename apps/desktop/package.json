@@ -9,6 +9,6 @@
     "e2e:overlays": "bun run e2e/overlay-windows.e2e.ts"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0"
+    "@tauri-apps/cli": "^2.13.1"
   }
 }

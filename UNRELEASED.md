@@ -61,3 +61,4 @@
 - `bun run db:seed` now seeds an Assetto Corsa EVO Eifel Time Attack session with its recorded run.
 - `bun run test:e2e --project=<name>` now starts only that project's servers, and `--workers=N` limits how many seeded servers start, so a single spec no longer boots every E2E server.
 - ACC and Assetto Corsa Evo capture now reads the game's timing and position page on every sample, so captured frames no longer lag the game by up to two updates or skip updates.
+- Updated workspace dependencies to their latest versions and adapted code to upstream API and typing changes.

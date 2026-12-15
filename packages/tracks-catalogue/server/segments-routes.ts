@@ -157,7 +157,7 @@ export const trackSectorBoundaryRoutes = new Hono()
       if (!IS_DEV) return c.json({ error: "Not available in production" }, 403);
       const { trackId } = c.req.valid("param");
 
-      const body = await c.req.json();
+      const body = await c.req.json<{ s1End?: unknown; s2End?: unknown }>();
       const { s1End, s2End } = body;
       if (typeof s1End !== "number" || typeof s2End !== "number") {
         return c.json({ error: "s1End and s2End numbers required" }, 400);
@@ -195,7 +195,7 @@ export const trackSegmentRoutes = new Hono()
       const { trackId } = c.req.valid("param");
       const gameId = c.req.query("gameId");
 
-      const body = await c.req.json();
+      const body = await c.req.json<{ segments?: unknown }>();
       if (!body.segments || !Array.isArray(body.segments)) {
         return c.json({ error: "segments array required" }, 400);
       }

@@ -367,7 +367,7 @@ export const experimentHeadRoutes = new Hono()
   .post("/api/experiments/:id/head", async (c) => {
     const id = Number(c.req.param("id"));
     if (!Number.isFinite(id)) return c.json({ error: "Invalid session id" }, 400);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await c.req.json<{ versionId?: unknown }>().catch((): { versionId?: unknown } => ({}));
     const versionId = Number(body?.versionId);
     if (!Number.isFinite(versionId)) return c.json({ error: "versionId is required" }, 400);
 
