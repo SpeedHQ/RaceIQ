@@ -28,7 +28,7 @@ export interface GripBin {
   /** Peak deceleration, m/s², positive. */
   braking?: number;
   brakingSource?: GripSource;
-  /** Median full-throttle acceleration, m/s². Power-limited, so always demonstrated. */
+  /** Full-throttle acceleration limit, m/s². Power-limited, so always demonstrated. */
   drive?: number;
   /** Peak combined (friction-circle radius) acceleration, m/s². */
   combined?: number;
@@ -170,7 +170,7 @@ interface Pool {
   lateralSaturated: number[];
   braking: number[];
   brakingSaturated: number[];
-  drive: number[];
+  drive: (number[] | undefined)[];
   combined: number[];
   frictionCircle: { lateral: number; longitudinal: number; combined: number }[];
 }
@@ -217,7 +217,7 @@ function pushWhen(values: number[], condition: boolean, value: number) {
   if (condition) values.push(value);
 }
 
-function addFrameToPool(pool: Pool, f: Frame, angle: SlipAngleSemantic, knee: number | undefined, frictionCircleOnly: boolean) {
+function addFrameToPool(pool: Pool, lapIndex: number, f: Frame, angle: SlipAngleSemantic, knee: number | undefined, frictionCircleOnly: boolean) {
   const combinedG = Math.hypot(f.lateral, f.longitudinal);
   const braking = isBraking(f);
   pool.lateral.push(f.lateral);
@@ -226,7 +226,11 @@ function addFrameToPool(pool: Pool, f: Frame, angle: SlipAngleSemantic, knee: nu
   pushWhen(pool.lateralSaturated, isLateralSaturated(f, angle, knee), f.lateral);
   pushWhen(pool.braking, braking, -f.longitudinal);
   pushWhen(pool.brakingSaturated, braking && isBrakingSaturated(f), -f.longitudinal);
-  pushWhen(pool.drive, isFullThrottle(f), f.longitudinal);
+  if (isFullThrottle(f)) {
+    const lapDrive = pool.drive[lapIndex];
+    if (lapDrive) lapDrive.push(f.longitudinal);
+    else pool.drive[lapIndex] = [f.longitudinal];
+  }
 }
 
 function addFrictionCircleSaturation(pool: Pool) {
@@ -237,6 +241,23 @@ function addFrictionCircleSaturation(pool: Pool) {
     if (sample.lateral > Math.abs(sample.longitudinal)) pool.lateralSaturated.push(sample.lateral);
     else if (sample.longitudinal < 0) pool.brakingSaturated.push(-sample.longitudinal);
   }
+}
+
+function driveLimit(pool: Pool): number | undefined {
+  const perLap: number[] = [];
+  for (const samples of pool.drive) {
+    if (!samples) continue;
+    const median = quantile(samples, 0.5);
+    if (median !== undefined) perLap.push(median);
+  }
+  if (perLap.length === 1) return perLap[0];
+  if (perLap.length > 1) {
+    perLap.sort((a, b) => a - b);
+    return perLap[perLap.length - 2];
+  }
+  const pooled: number[] = [];
+  for (const samples of pool.drive) if (samples) for (const value of samples) pooled.push(value);
+  return quantile(pooled, 0.5);
 }
 
 function peakWithSource(saturatedValues: readonly number[], allValues: readonly number[]): { value?: number; source?: GripSource } {
@@ -254,7 +275,7 @@ function binFromPool(pool: Pool, index: number): GripBin {
   if (lateral.source) bin.lateralSource = lateral.source;
   bin.braking = braking.value;
   if (braking.source) bin.brakingSource = braking.source;
-  bin.drive = quantile(pool.drive, 0.5);
+  bin.drive = driveLimit(pool);
   bin.combined = quantile(pool.combined, 0.98);
   return bin;
 }
@@ -273,12 +294,12 @@ export function fitGripEnvelope(laps: readonly GripLapInput[], gameId: GameId): 
 
   const pools: Pool[] = [];
   let topSpeed = 0;
-  for (const frames of framesByLap) {
+  for (const [lapIndex, frames] of framesByLap.entries()) {
     for (const f of frames) {
       if (!f) continue;
       topSpeed = Math.max(topSpeed, f.speed);
       const pool = (pools[Math.floor(f.speed / BIN_WIDTH)] ??= emptyPool());
-      addFrameToPool(pool, f, angle, knee, frictionCircleOnly);
+      addFrameToPool(pool, lapIndex, f, angle, knee, frictionCircleOnly);
     }
   }
 

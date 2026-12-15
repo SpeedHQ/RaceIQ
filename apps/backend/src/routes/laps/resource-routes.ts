@@ -14,7 +14,8 @@ import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
-import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, lapSetAlignmentIndexCacheGet, lapSetAlignmentIndexCacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { loadSessionCapture, loadSessionSource, resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -100,9 +101,14 @@ export const resourceRoutes = new Hono()
       const cached = alignedTelemetryCacheGet(request.ids);
       if (cached !== undefined) return c.body(cached, 200, { "Content-Type": "application/json; charset=UTF-8", "X-RaceIQ-Cache": "HIT" });
     }
+    const firstLapId = request.ids[0]!;
+    const firstMeta = await getLapMetaById(firstLapId, processingById.get(firstLapId));
+    const firstTrackId = firstMeta?.trackId;
+    const firstGameId = firstMeta?.gameId;
+    const trackLengthMeters = firstGameId && firstTrackId ? getTrackLengthMeters(firstGameId, firstTrackId) : null;
     const result = await alignLapSetOnPool({
       ids: request.ids, step: request.step, start: request.step === 0.1 ? request.start : undefined, end: request.step === 0.1 ? request.end : undefined,
-      processing: [...processingById], alignmentIndex: lapSetAlignmentIndexCacheGet(request.ids),
+      processing: [...processingById], alignmentIndex: lapSetAlignmentIndexCacheGet(request.ids), trackLengthMeters,
     });
     if (!result.ok) return c.json({ error: result.error }, result.status);
     if (result.alignmentIndex) lapSetAlignmentIndexCacheSet(request.ids, result.alignmentIndex);

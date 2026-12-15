@@ -1,4 +1,5 @@
 import type { LapCornerComparison, LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import { Info } from "lucide-react";
 import { useMemo } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { Tooltip, TooltipContent, TooltipTrigger, useMessages, useReplayHost } from "../host";
@@ -64,6 +65,10 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
   const lap: LapRacingLineComparison | undefined = lapQuery.data;
 
   const rows = useMemo(() => pairCorners(line, lap), [line, lap]);
+  const potentialTotal = useMemo(
+    () => rows.reduce((total, { yours }) => (yours.timeDelta !== null && yours.timeDelta > 0 ? total + yours.timeDelta : total), 0),
+    [rows],
+  );
 
   if ((personal.isError && !line) || (lapQuery.isError && !lap)) return <RacingLineError message={m.racing_line_error()} />;
   if (!line || !lap || line.status === "computing" || lap.status === "computing") return <RacingLineSkeleton label={m.racing_line_status_computing()} testId="corner-targets-computing" />;
@@ -91,6 +96,15 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
         <span className="text-right">{m.racing_line_yours()}</span>
         <span className="text-right">Δ</span>
       </div>
+      <div data-testid="corner-targets-potential" className="flex items-center gap-1 px-3 text-[11px] text-app-text-muted">
+        <span>{m.racing_line_potential_total({ seconds: potentialTotal.toFixed(2) })}</span>
+        <Tooltip>
+          <TooltipTrigger render={<span className="cursor-help" aria-label={m.racing_line_potential_hint()} onClick={(event) => event.stopPropagation()} />}>
+            <Info size={12} aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{m.racing_line_potential_hint()}</TooltipContent>
+        </Tooltip>
+      </div>
       <ol className="flex flex-col gap-2">
         {rows.map(({ target, yours }) => {
           const name = (target.segmentKey ? segmentLabel?.(target.segmentKey) : null) ?? m.racing_line_corner_name({ index: target.index });
@@ -108,6 +122,28 @@ export function CornerTargetsPanel({ gameId, lapId, trackId, carId, segmentLabel
                     <TooltipContent>{m.racing_line_wheels_off_hint()}</TooltipContent>
                   </Tooltip>
                 )}
+                <span className="ml-auto flex shrink-0 items-center gap-2">
+                  {yours.timeDelta !== null && (
+                    <span data-corner-potential className={`rounded px-1.5 text-[11px] tabular-nums ${yours.timeDelta > 0.005 ? TONE_CLASS.loss : TONE_CLASS.neutral}`}>
+                      {yours.timeDelta > 0.005 ? m.racing_line_potential_gain({ seconds: yours.timeDelta.toFixed(2) }) : m.racing_line_potential_none()}
+                    </span>
+                  )}
+                  {target.confidence && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={<span
+                          data-corner-confidence={target.confidence}
+                          aria-label={target.confidence === "high" ? m.racing_line_confidence_high_hint() : m.racing_line_confidence_low_hint()}
+                          onClick={(event) => event.stopPropagation()}
+                          className={`shrink-0 cursor-help rounded border px-1 text-[11px] ${target.confidence === "high" ? "border-app-border text-app-text-muted" : "border-status-warning/40 text-status-warning"}`}
+                        />}
+                      >
+                        {target.confidence === "high" ? m.racing_line_confidence_high() : m.racing_line_confidence_low()}
+                      </TooltipTrigger>
+                      <TooltipContent>{target.confidence === "high" ? m.racing_line_confidence_high_hint() : m.racing_line_confidence_low_hint()}</TooltipContent>
+                    </Tooltip>
+                  )}
+                </span>
               </div>
               <dl>
                 <MetricRow metric="brake" label={m.racing_line_col_brake()} target={distance(target.brakeAt)} yours={distance(yours.brakeAt)} delta={distanceDelta(yours.brakeDelta)} tone={lossTone(yours.brakeDelta, true)} missingHint={m.racing_line_no_brake()} />

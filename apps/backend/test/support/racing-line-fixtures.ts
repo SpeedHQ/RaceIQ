@@ -8,6 +8,7 @@ import { importSessionBin } from "@raceiq/backend-core/session-capture/import-ca
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { createSessionAnalyseRoutes } from "@raceiq/session-analyse/server";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
@@ -25,6 +26,7 @@ interface ImportedLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  classification: LapClassification | null;
 }
 
 export interface ImportedFixture {
@@ -56,7 +58,7 @@ export async function importRacingLineFixture(name: RacingLineFixtureName): Prom
     trackId,
     carId,
     sessionIds,
-    laps: imported.laps.map((lap) => ({ lapId: lap.lapId, sessionId: lap.sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid })),
+    laps: imported.laps.map((lap) => ({ lapId: lap.lapId, sessionId: lap.sessionId, lapNumber: lap.lapNumber, lapTime: lap.lapTime, isValid: lap.isValid, classification: lap.classification })),
     async dispose() {
       await clearRacingLineCache(gameId, trackId, carId);
       for (const id of sessionIds) await deleteSession(id);

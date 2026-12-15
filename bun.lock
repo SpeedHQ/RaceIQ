@@ -827,6 +827,7 @@
         "hono": "4.13.22",
         "lucide-react": "^1.80.0",
         "react": "^19.3.1",
+        "three": "^0.187.0",
         "uplot": "^1.6.32",
         "zod": "^4.6.7",
       },
@@ -835,6 +836,7 @@
         "@raceiq/e2e-support": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "@types/react": "^19.3.2",
+        "@types/three": "^0.187.0",
       },
     },
     "packages/shared": {

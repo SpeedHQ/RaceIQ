@@ -80,8 +80,9 @@ describe("personal racing line solve (AC Evo capture)", () => {
   beforeAll(async () => {
     fixture = await decodeRacingLineFixture("ac-evo");
     boundary = getServerGame(fixture.gameId).trackGeometry!.boundaries(fixture.trackId)!;
-    basis = chooseBasisLaps(fixture.laps);
-    const built = racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, basis, "fixture");
+    const chosen = chooseBasisLaps(fixture.laps, null);
+    basis = chosen.laps;
+    const built = racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, basis, "fixture", chosen.scope);
     if (!("lapIds" in built)) throw new Error(`no build input: ${JSON.stringify(built)}`);
     input = built;
     const line = solveRacingLine(input);
@@ -103,8 +104,8 @@ describe("personal racing line solve (AC Evo capture)", () => {
   });
 
   test("too few laps or a track without boundaries cannot be built", () => {
-    expect(racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, basis.slice(0, 1), "fixture")).toMatchObject({ status: "insufficient-data" });
-    expect(racingLineBuildInputFromLaps(fixture.gameId, "no-such-track", basis, "fixture")).toEqual({ status: "unavailable", reason: "no-track-boundaries" });
+    expect(racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, basis.slice(0, 1), "fixture", input.basisScope)).toMatchObject({ status: "insufficient-data" });
+    expect(racingLineBuildInputFromLaps(fixture.gameId, "no-such-track", basis, "fixture", input.basisScope)).toEqual({ status: "unavailable", reason: "no-track-boundaries" });
   });
 
   test("line stays inside the track boundaries minus the car margin at every station", () => {

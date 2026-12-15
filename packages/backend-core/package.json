@@ -57,6 +57,8 @@
     "./race-results/types": "./race-results/types.ts",
     "./racing-line/build": "./racing-line/build.ts",
     "./racing-line/solve": "./racing-line/solve.ts",
+    "./racing-line/approaches": "./racing-line/approaches.ts",
+    "./racing-line/report": "./racing-line/report.ts",
     "./racing-line/compare": "./racing-line/compare.ts",
     "./racing-line/service": "./racing-line/service.ts",
     "./racing-line/svg": "./racing-line/svg.ts",
