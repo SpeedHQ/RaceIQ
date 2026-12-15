@@ -31,8 +31,6 @@
     //   "**/generated/**"     // OpenAPI, Protobuf codegen
     // ]
   },
-  // Fixture data workspace is consumed by path and Turbo graph, not by package import.
-  "ignoreDependencies": ["@raceiq/test-fixtures"],
   "rules": {
     "unused-dependencies": "warn"
   }
