@@ -1,16 +1,16 @@
 import { resolveBalance, resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui";
-import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay/contracts";
+import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { channelValue } from "@raceiq/lap-replay/ui";
 import type { SpectateChannel } from "../../ui/spectate-channels";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { buildSpectateChannels } from "../../ui/spectate-channels"
-import type { SpectatePair } from "../../contracts/spectate"
-import type { OpponentSemanticLapTelemetry } from "../../contracts/opponents";
+import type { SpectatePair } from "@raceiq/lap-replay-contracts"
+import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { createRendererPlayback } from "../../ui/spectate-scene-worker";

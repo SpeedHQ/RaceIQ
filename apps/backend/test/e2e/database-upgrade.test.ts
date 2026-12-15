@@ -463,7 +463,8 @@ test("sessions without a capture are left as they are across real backend restar
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./packages/db/index";
+      import { closeDb } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -507,7 +508,8 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./packages/db/index";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -661,7 +663,8 @@ test("a detected session whose capture is gone keeps its data and does not block
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, client } from "./packages/db/index";
+      import { client } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       await initDb();
       await client.close();
     `], ROOT, environment(dataDir));
@@ -738,7 +741,8 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./packages/db/index";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

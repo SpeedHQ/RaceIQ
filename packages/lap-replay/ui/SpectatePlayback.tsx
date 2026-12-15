@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
 import { useMessages } from "./host"
-import type { SpectateController, ReplaySession } from "../contracts/spectate";
+import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 function stamp(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   return `${String(minutes).padStart(2, "0")}:${(seconds - minutes * 60).toFixed(3).padStart(6, "0")}`;

@@ -1,6 +1,6 @@
 import { installRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayModelResources } from "../contracts/host";
-import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
+import type { ReplaySession, SpectatePlaybackUpdate } from "@raceiq/lap-replay-contracts";
 import { createWarmSceneryRequest, type WarmSceneryRequest } from "./replay-scenery-assets";
 import { SpectateSceneRuntime, type SpectateRendererController } from "./SpectateSceneRuntime";
 import { buildSpectateFocus } from "./spectate-focus";

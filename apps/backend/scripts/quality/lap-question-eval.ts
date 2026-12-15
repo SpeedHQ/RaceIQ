@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { getAnalysis } from "@raceiq/db/analysis-queries";
 import { analysisRoutes } from "../../src/routes/laps/analysis-routes";
 import { freshLapReport } from "./fresh-lap-report";
-import { initDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

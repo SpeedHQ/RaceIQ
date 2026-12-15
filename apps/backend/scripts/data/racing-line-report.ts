@@ -19,7 +19,8 @@ import { resolve } from "node:path";
 import { getLapsByIds, getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { buildRacingLineReport } from "@raceiq/backend-core/racing-line/report";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { closeDb, initDb } from "@raceiq/db";
+import { closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 

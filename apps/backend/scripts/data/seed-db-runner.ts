@@ -1,5 +1,6 @@
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
-import { db, closeDb, initDb } from "@raceiq/db";
+import { db, closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { createGunzip } from "node:zlib";
@@ -16,7 +17,8 @@ import {
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { convertSeedFramesToSparse } from "@raceiq/tooling-data/data/seed-capture-conversion";
 import { LMU_DUMP_LEGACY_VERSION, LMU_DUMP_MAGIC, LMU_DUMP_RAW_MEMORY_TYPE, LMU_DUMP_VERSION } from "@raceiq/capture-formats/lmu/dump-decoder";
-import { decodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
@@ -28,7 +30,8 @@ import { seedIRacingSession } from "@raceiq/tooling-data/data/seed-db-iracing";
 import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq/tooling-data/data/seed-db-demo";
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
-import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS, PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
+import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
+import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";

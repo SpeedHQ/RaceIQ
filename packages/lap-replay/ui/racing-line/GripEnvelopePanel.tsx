@@ -1,8 +1,8 @@
 import type { GeneratorLimit, GripEnvelope, GripEnvelopeBin, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { type ReactNode, useId, useMemo, useSyncExternalStore } from "react";
-import type { SpectateController, SpectateReading } from "../../contracts/spectate";
-import type { ReplayMessages } from "../../contracts/messages";
+import type { SpectateController, SpectateReading } from "@raceiq/lap-replay-contracts";
+import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
 import type { ReplayUnits } from "../../contracts/host";
 import { useMessages, useReplayHost } from "../host";
 import { RacingLineError, RacingLineSkeleton, racingLineStatusText } from "./racing-line-status";

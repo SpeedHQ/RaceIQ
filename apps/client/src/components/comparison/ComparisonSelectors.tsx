@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapSummary, OpponentSessionSummary } from "@raceiq/lap-replay-contracts";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { ComparisonLapSelect } from "./ComparisonLapSelect";

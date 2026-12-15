@@ -15,7 +15,6 @@
     "client": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
@@ -40,6 +39,7 @@
   },
   "devDependencies": {
     "@raceiq/runtime-config": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*"
   }
 }

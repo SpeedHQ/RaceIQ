@@ -8,6 +8,9 @@ import {
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
+import { initServerGameAdapters } from "../../../src/games/init";
+
+initServerGameAdapters();
 
 const lap = {
   id: 1,

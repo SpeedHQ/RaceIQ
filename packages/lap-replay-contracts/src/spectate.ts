@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry, SemanticReplayFrame } from "../contracts/replay"
+import type { SemanticLapTelemetry, SemanticReplayFrame } from "./replay"
 import type { OpponentLapReference, OpponentSemanticLapTelemetry } from "./opponents";
 
 /** Native recording samples. NaN denotes unavailable progress, never an index approximation. */

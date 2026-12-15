@@ -1,5 +1,5 @@
 import type { Point, ReplayLineSpread as LineSpreadTrace } from "../contracts/host";
-import type { SpectateLap } from "../contracts/spectate";
+import type { SpectateLap } from "@raceiq/lap-replay-contracts";
 import { projectFocusCenterline } from "./spectate-focus-lanes";
 import { hasTelemetryGap } from "./telemetry-gap";
 

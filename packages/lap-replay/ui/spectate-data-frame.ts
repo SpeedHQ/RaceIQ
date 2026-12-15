@@ -1,5 +1,5 @@
 import { semanticValues, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { ReplaySession, SpectateReading } from "../contracts/spectate";
+import type { ReplaySession, SpectateReading } from "@raceiq/lap-replay-contracts";
 
 type ReplayLap = ReplaySession["a"];
 

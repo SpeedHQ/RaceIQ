@@ -1,6 +1,6 @@
 import { Sparkles, X } from "lucide-react";
 import { useMemo } from "react";
-import { parseCornerActions } from "@raceiq/lap-replay/contracts";
+import { parseCornerActions } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { CornerActionText } from "@raceiq/assistant-ui/ui";
 import { Button } from "@/components/ui/button";

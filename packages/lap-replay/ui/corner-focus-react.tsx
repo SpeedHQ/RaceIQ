@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { CornerAction, ReplaySession, SpectateController, SpectateSegment } from "../contracts";
+import type { CornerAction, ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
   cornerTurnsFromSegments,
   distanceScaleForLap,

@@ -28,7 +28,7 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
@@ -41,7 +41,6 @@
     "@raceiq/e2e-support": "workspace:*",
     "@types/react": "^19.3.2",
     "@playwright/test": "1.65.1",
-    "@raceiq/telemetry-core": "workspace:*",
     "@types/react-dom": "^19.3.0"
   },
   "raceiq": {

@@ -1,7 +1,8 @@
 import { eq, ne } from "drizzle-orm";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { initDb, closeDb, readDb } from "@raceiq/db";
+import { closeDb, readDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
 import { deleteEmptySessions, recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
 import {

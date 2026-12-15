@@ -27,6 +27,7 @@
     "@raceiq/game-ams2": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/capture-formats": "workspace:*"
   },

@@ -6,6 +6,7 @@ import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import { getAcEvoCarName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { getAcEvoTrackName, getAcEvoSharedTrackName } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { LapDetectorAcEvo } from "./lap-detector";
+import { acEvoSetupRanges } from "./setup-ranges";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 import { createLiveRunRouteTracker } from "./time-attack";
@@ -50,6 +51,7 @@ AC EVO-SPECIFIC RULES:
 export const acEvoServerAdapter: ServerGameAdapter = {
   ...acEvoAdapter,
   trackGeometry: acEvoTrackGeometry,
+  setupRanges: acEvoSetupRanges,
   runtime: {
     pit: {
       seedFuelFromHistory: true,

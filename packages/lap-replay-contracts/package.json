@@ -1,0 +1,16 @@
+{
+  "name": "@raceiq/lap-replay-contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/shared": "workspace:*"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json"
+  }
+}

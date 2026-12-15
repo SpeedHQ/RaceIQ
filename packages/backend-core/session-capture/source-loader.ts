@@ -40,7 +40,8 @@ import {
 import { decodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeKunosSparseFrame, isKunosSparseFrame, kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
 import { decodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
-import { getLMUCompanionVersion, getLMUPartitionKey, getLMUPartitionSourceLength, isLMUPartitionCompanion, isLMUPartitionPrimary, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { isLMUPartitionCompanion, isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition-format";
+import { getLMUCompanionVersion, getLMUPartitionKey, getLMUPartitionSourceLength, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { LmuOpponentAdmissionError, readLmuOpponentRetention } from "./lmu-companion";
 
 export interface SessionCaptureFrameRecord { readonly offset: number; readonly length: number; readonly frameIndex: number; }

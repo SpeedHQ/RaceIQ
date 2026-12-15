@@ -17,13 +17,13 @@
   "devDependencies": {
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@playwright/test": "1.65.1",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/backend": "workspace:*",
@@ -33,7 +33,6 @@
     "@libsql/client": "^0.18.0",
     "libsql": "^0.5.29",
     "zod": "^4.6.7",
-    "@raceiq/tooling-data": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/db": "workspace:*"
   },

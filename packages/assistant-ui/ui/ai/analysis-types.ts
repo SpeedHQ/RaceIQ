@@ -1,4 +1,4 @@
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
 
 export interface AnalysisHighlight {
   startFrac: number;

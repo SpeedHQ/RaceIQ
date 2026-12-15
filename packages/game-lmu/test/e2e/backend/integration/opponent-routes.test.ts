@@ -21,7 +21,7 @@ import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
 import { LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import { describe, expect, test } from "bun:test";
-import type { OpponentSessionSummary } from "@raceiq/lap-replay/contracts";
+import type { OpponentSessionSummary } from "@raceiq/lap-replay-contracts";
 import type { LmuCompetitor, LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";

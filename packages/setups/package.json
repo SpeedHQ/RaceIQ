@@ -30,7 +30,7 @@
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
@@ -50,7 +50,6 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@raceiq/e2e-support": "workspace:*",
-    "@raceiq/telemetry-core": "workspace:*",
     "@types/react": "^19.3.2",
     "@types/three": "^0.187.0"
   },

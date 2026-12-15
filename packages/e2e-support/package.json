@@ -9,6 +9,9 @@
     "@raceiq/test-support": "workspace:*",
     "libsql": "^0.5.29"
   },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
+  },
   "exports": {
     "./compare/helpers": "./src/compare/helpers.ts",
     "./compare/interaction-helpers": "./src/compare/interaction-helpers.ts",

@@ -9,8 +9,8 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { replayRoutes, semanticReplayIds } from "../../server";
-import type { SemanticLapTelemetry } from "../../contracts/replay";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../contracts/replay-wire";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { prepareSpectateLap } from "../../ui/spectate-replay";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 

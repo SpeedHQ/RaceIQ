@@ -4,7 +4,7 @@ import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
+import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";

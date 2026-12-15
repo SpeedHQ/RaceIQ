@@ -12,7 +12,7 @@ import {
   LMU_DUMP_VERSION,
 } from "@raceiq/capture-formats/lmu/dump-decoder";
 
-import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 

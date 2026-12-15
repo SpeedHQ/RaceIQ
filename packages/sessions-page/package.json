@@ -28,7 +28,7 @@
     "@hono/zod-validator": "0.9.1",
     "zod": "^4.6.7",
     "@raceiq/shared": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
     "@playwright/test": "1.65.1"

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TrackMapBoundaries } from "../../contracts/host"
-import type { SpectatePair, SpectateReading } from "../../contracts/spectate";
+import type { SpectatePair, SpectateReading } from "@raceiq/lap-replay-contracts";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 import { loadVenue, type VenueLines } from "@raceiq/scene-3d/rendering/venue-stream";
 import { liftTrackLine } from "../../ui/spectate-elevation";
