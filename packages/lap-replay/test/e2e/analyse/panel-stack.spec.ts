@@ -1,10 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { resetPanelLayouts, savedPanelLayout } from "../../support/panel-layouts";
-import { toggleEdit } from "../../support/dock-actions";
+import { actionsMenu } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
+
+async function startEdit(page: Page) {
+  await actionsMenu(page).click();
+  await page.getByRole("menuitem", { name: /^Edit dock/ }).click();
+}
 
 async function dragFrom(page: Page, selector: string, to: { x: number; y: number }) {
   const locator = page.locator(selector);
@@ -46,7 +51,7 @@ test("Spectate title bars stack above and below panels to share a column", async
   const columns = (target: Page = page) => target.locator("[data-spectate-workspace] [data-panel-column]").evaluateAll((items) =>
     items.map((column) => [...column.querySelectorAll(":scope > [data-panel-drop] > section")].map((section) => section.id)));
   const done = async () => {
-    await toggleEdit(page);
+    await page.locator("[data-dock-done]").click();
     await expect(catalog).toHaveCount(0);
   };
   await expect.poll(columns).toEqual([[telemetryId], [dataId]]);
@@ -56,7 +61,7 @@ test("Spectate title bars stack above and below panels to share a column", async
   expect(await columns()).toEqual([[telemetryId], [dataId]]);
 
   // Drop Data's title bar onto the lower half of Telemetry: one column, Data below.
-  await toggleEdit(page);
+  await startEdit(page);
   await expect(catalog).toBeVisible();
   await dragFrom(page, `[data-panel-titlebar="${dataId}"]`, await pointIn(page, `#${telemetryId}`, 0.8));
   await expect.poll(columns).toEqual([[telemetryId, dataId]]);
@@ -82,7 +87,7 @@ test("Spectate title bars stack above and below panels to share a column", async
   await expect.poll(async () => Number(await split.getAttribute("aria-valuenow"))).toBeLessThan(resized);
 
   // A catalog card dropped on the upper half docks above its target.
-  await toggleEdit(page);
+  await startEdit(page);
   await expect(catalog).toBeVisible();
   await dragCard(page, insightsId, await pointIn(page, `#${telemetryId}`, 0.2));
   await expect.poll(columns).toEqual([[insightsId, telemetryId, dataId]]);
@@ -109,7 +114,7 @@ test("Spectate title bars stack above and below panels to share a column", async
   }
 
   // Dropping a stacked title bar on another column's title bar gives it its own column again.
-  await toggleEdit(page);
+  await startEdit(page);
   await expect(catalog).toBeVisible();
   await dragFrom(page, `[data-panel-titlebar="${dataId}"]`, await pointIn(page, `[data-panel-titlebar="${insightsId}"]`, 0.5));
   await expect.poll(columns).toEqual([[dataId], [insightsId, telemetryId]]);

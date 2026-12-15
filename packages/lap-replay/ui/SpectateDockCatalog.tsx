@@ -91,7 +91,7 @@ export function SpectateDockCatalog({ entries, onAdd, onCancel, onDone, onCardPo
     if (entries.some((entry) => entry.id === pending.removed)) return;
     const root = rootRef.current;
     const target = pending.next && root?.querySelector<HTMLElement>(`[data-dock-card="${CSS.escape(pending.next)}"] [data-dock-add]`);
-    (target || searchRef.current)?.focus();
+    (target || searchRef.current || root?.querySelector<HTMLElement>("[data-dock-done]"))?.focus();
   }, [entries]);
   const add = (id: string, button: HTMLElement) => {
     const cards = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-dock-card]") ?? []);

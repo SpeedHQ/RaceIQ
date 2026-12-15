@@ -370,4 +370,24 @@ All in `packages/lap-replay/test/e2e/analyse/dock-edit.spec.ts`, against the see
 
 ## Status
 
-Revision 8 is in progress.
+Revision 8 is implemented.
+
+Evidence:
+
+- `bun run typecheck`, `bun run lint` and `bun run typecheck:storybook` pass.
+- `packages/lap-replay/test/unit` passes, including `panel-dock.test.ts`.
+- `dock-edit.spec.ts` (E8-1 to E8-7 and the earlier scenarios), `tab-order.spec.ts` and `panel-stack.spec.ts` pass against the compiled seeded server. The drag step of "Edit dock adds, removes, saves on Done and discards on Esc" failed once and passed on retry.
+- All 18 `SpectateDockCatalog` stories finish their play functions.
+- An independent review passed; its five minor findings are fixed.
+
+Accepted deviations:
+
+- Page tabs are disabled during an edit session, so switching pages needs Done or Cancel first.
+- The discard prompt appears when the layout object differs from the one captured at the start of the session, not on a content comparison. Adding a widget and removing it again still prompts.
+- Unmounting the workspace during an edit session discards the session.
+- Duplicating a copy names it "<name> copy copy".
+
+Not verified:
+
+- `mobile.spec.ts` and `workspace.spec.ts` fail before they reach the updated dock steps. `mobile.spec.ts` seeds `knownPresets` without the Racing line page, and `workspace.spec.ts` expects segment times without the space before the unit. Neither assertion was changed by Revision 8.
+- The undo notice's 10-second timeout and pause on hover have no E2E scenario.

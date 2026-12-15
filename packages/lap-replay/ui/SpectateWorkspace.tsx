@@ -188,7 +188,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
   const promptId = useId();
   const cardDrag = useRef<{ pointer: number; x: number; y: number; moved: boolean; stop: () => void } | null>(null);
   const publishActions = useContext(DockActionsContext);
-  const dockApi = useRef<{ cardDropAt: (id: string, x: number, y: number) => { target: string | null; position?: StackPosition } | null; dockPanel: (id: string, target: string | null, position?: StackPosition) => void; finishEdit: () => void; cancelEdit: () => void; leaveEdit: () => void; commit: () => void; cancelCardDrag: () => void; goToPage: (index: number) => void; escape: (event: globalThis.KeyboardEvent) => void }>(null!);
+  const dockApi = useRef<{ cardDropAt: (id: string, x: number, y: number) => { target: string | null; position?: StackPosition } | null; dockPanel: (id: string, target: string | null, position?: StackPosition) => void; finishEdit: () => void; cancelEdit: () => void; leaveEdit: () => void; cancelCardDrag: () => void; goToPage: (index: number) => void; escape: (event: globalThis.KeyboardEvent) => void }>(null!);
   // Desktop layout lives in host settings, mirrored in a browser cache so first paint already has it.
   const { layout: savedLayout, loaded: savedLoaded, save: saveLayout } = usePanelLayout(storageKey);
   const desktopCacheKey = `${storageKey}-desktop`;
@@ -631,10 +631,13 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     if (index === null) return;
     closeRename();
     const name = renameDraft.trim();
-    if (name) applyDesktop(renamePage(desktopRef.current, pagePresets, index, name));
+    if (name && name !== pageTabs.find((item) => item.index === index)?.label) applyDesktop(renamePage(desktopRef.current, pagePresets, index, name));
   };
   const cancelPageDrag = () => {
-    if (pageDragRef.current?.moved) suppressTabClick.current = true;
+    if (pageDragRef.current?.moved) {
+      suppressTabClick.current = true;
+      window.addEventListener("pointerup", () => window.setTimeout(() => { suppressTabClick.current = false; }, 0), { once: true });
+    }
     pageDragRef.current = null;
     setPageDrop(null);
   };
@@ -685,7 +688,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     if (discarding) { event.preventDefault(); event.stopPropagation(); keepEditing(); return; }
     cancelEdit();
   };
-  dockApi.current = { cardDropAt, dockPanel, finishEdit, cancelEdit, leaveEdit, commit: () => commitDesktop(desktopRef.current), cancelCardDrag, goToPage, escape };
+  dockApi.current = { cardDropAt, dockPanel, finishEdit, cancelEdit, leaveEdit, cancelCardDrag, goToPage, escape };
   useEffect(() => {
     if ((narrow || pageLocked) && editing) dockApi.current.leaveEdit();
   }, [narrow, pageLocked, editing]);
@@ -712,10 +715,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
-  useEffect(() => () => {
-    cardDrag.current?.stop();
-    if (editSnapshot.current) dockApi.current.commit();
-  }, []);
+  useEffect(() => () => cardDrag.current?.stop(), []);
   const moveTab = (event: PointerEvent<HTMLElement>) => {
     const current = tabDrag.current;
     if (!current || current.pointer !== event.pointerId) return;
@@ -883,7 +883,7 @@ export function SpectateWorkspace({ children, panels: basePanels, panelHeaderTar
     <div ref={strip} role="group" aria-label={m.spectate_dock_pages()} data-dock-pages="" className="flex h-8 min-w-0 gap-0.5 overflow-x-auto whitespace-nowrap rounded-lg bg-app-surface-alt p-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {pageTabs.map(renderTab)}
     </div>
-    {hiddenTabs.length > 0 && <DropdownMenu align="right"
+    {!editing && hiddenTabs.length > 0 && <DropdownMenu align="right"
       trigger={<button data-dock-pages-more="" type="button" aria-label={m.spectate_dock_pages_more()} className="flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-app-label text-app-text-secondary hover:bg-app-surface-hover hover:text-app-text focus-visible:outline-2 focus-visible:outline-app-accent">
         <MoreHorizontal size={14} aria-hidden="true" />{hiddenTabs.length}
       </button>}

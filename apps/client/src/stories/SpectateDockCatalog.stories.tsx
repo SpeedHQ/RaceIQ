@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
 import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay/contracts";
@@ -56,6 +56,7 @@ function DockStory({ pair = fullPair }: { pair?: ReplaySession }) {
     return updated;
   });
   const saved = useSyncExternalStore(layoutStore.subscribe, layoutStore.get)[STORAGE_KEY];
+  const activePage = saved?.activePage ? saved.pages?.[saved.activePage - 1] : saved;
   const panel = (id: string, label: string) => ({ id, label, open: open.has(id), width: 320, toggle: toggle(id) });
   return (
     <div className="flex h-[720px] w-full flex-col">
@@ -72,7 +73,7 @@ function DockStory({ pair = fullPair }: { pair?: ReplaySession }) {
           <input type="range" min={0} max={TRACK_LENGTH - 1} step={10} value={distance}
             onChange={(event) => { const next = Number(event.currentTarget.value); setDistance(next); controller.seek(next); }} />
         </label>
-        <output aria-label="Saved layout" className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(saved?.docked ?? null)}</output>
+        <output aria-label="Saved layout" className="min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(activePage?.docked ?? null)}</output>
       </div>
     </div>
   );
@@ -91,36 +92,149 @@ const meta = {
 } satisfies Meta<typeof DockStory>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+type PlayContext = Parameters<NonNullable<Story["play"]>>[0];
+
+async function chooseAction({ canvas, canvasElement, userEvent }: PlayContext, name: RegExp) {
+  await userEvent.click(await canvas.findByRole("button", { name: "Actions" }));
+  await userEvent.click(await within(canvasElement.ownerDocument.body).findByRole("menuitem", { name }));
+}
+
+const activeTab = (canvasElement: HTMLElement) => canvasElement.querySelector("[data-dock-pages] [aria-pressed=\"true\"]")!.textContent;
+const tabLabels = (canvasElement: HTMLElement) => [...canvasElement.querySelectorAll("[data-dock-page]")].map((tab) => tab.textContent);
+const saved = (canvas: PlayContext["canvas"]) => canvas.getByRole("status", { name: "Saved layout" });
+const clickDone = (canvasElement: HTMLElement, userEvent: PlayContext["userEvent"]) => userEvent.click(canvasElement.querySelector<HTMLElement>("[data-dock-done]")!);
 
 export const AddAndSave: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    await expect(await canvas.findByRole("region", { name: "Add to dock" })).toBeVisible();
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await chooseAction(context, /^Edit dock/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+    await expect(activeTab(canvasElement)).toBe("Overview copy");
     await userEvent.click(canvas.getByRole("button", { name: "Add Braking" }));
     await expect(canvas.queryByRole("button", { name: "Add Braking" })).toBeNull();
     await expect(canvas.getByRole("button", { name: "Remove Braking" })).toBeVisible();
-    await userEvent.click(canvas.getAllByRole("button", { name: "Done" })[0]!);
-    await expect(canvas.queryByRole("region", { name: "Add to dock" })).toBeNull();
-    await expect(canvas.getByRole("status", { name: "Saved layout" })).toHaveTextContent("spectate-analytics-braking");
+    await clickDone(canvasElement, userEvent);
+    await expect(canvas.queryByRole("region", { name: "Add widgets" })).toBeNull();
+    await expect(saved(canvas)).toHaveTextContent("spectate-analytics-braking");
   },
 };
 
 export const RemoveReturnsCard: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Remove Data" }));
+  play: async (context) => {
+    const { canvas, userEvent } = context;
+    await chooseAction(context, /^Edit dock/);
+    await userEvent.click(await canvas.findByRole("button", { name: "Remove Data" }));
     await expect(canvas.getByRole("button", { name: "Add Data" })).toBeVisible();
   },
 };
 
 export const EscapeDiscards: Story = {
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Add Grip" }));
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    const body = within(canvasElement.ownerDocument.body);
+    await chooseAction(context, /^Edit dock/);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add Grip" }));
     await userEvent.keyboard("{Escape}");
-    await expect(canvas.queryByRole("region", { name: "Add to dock" })).toBeNull();
+    await expect(await body.findByRole("alertdialog")).toBeVisible();
+    await userEvent.click(canvasElement.ownerDocument.querySelector<HTMLElement>("[data-dock-discard-confirm]")!);
+    await expect(canvas.queryByRole("region", { name: "Add widgets" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Remove Grip" })).toBeNull();
-    await expect(canvas.getByRole("status", { name: "Saved layout" })).toHaveTextContent("null");
+    await expect(saved(canvas)).toHaveTextContent("null");
+  },
+};
+
+export const EditBuiltInCopies: Story = {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await expect(activeTab(canvasElement)).toBe("Overview");
+    const before = tabLabels(canvasElement);
+    await chooseAction(context, /^Edit dock/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+    await expect(activeTab(canvasElement)).toBe("Overview copy");
+    await expect(tabLabels(canvasElement)[1]).toBe("Overview copy");
+    await userEvent.click(canvasElement.querySelector<HTMLElement>("[data-dock-cancel]")!);
+    await expect(canvas.queryByRole("region", { name: "Add widgets" })).toBeNull();
+    await expect(canvasElement.ownerDocument.querySelector("[data-dock-discard]")).toBeNull();
+    await expect(tabLabels(canvasElement)).toEqual(before);
+    await expect(activeTab(canvasElement)).toBe("Overview");
+    await expect(saved(canvas)).toHaveTextContent("null");
+  },
+};
+
+export const DiscardPrompt: Story = {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    const body = within(canvasElement.ownerDocument.body);
+    await chooseAction(context, /^Edit dock/);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add Grip" }));
+    await userEvent.keyboard("{Escape}");
+    await expect(await body.findByRole("alertdialog")).toBeVisible();
+    await expect(canvasElement.ownerDocument.querySelector("[data-dock-discard-keep]")).toHaveFocus();
+  },
+};
+
+export const AddMovesFocus: Story = {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await chooseAction(context, /^Edit dock/);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add Braking" }));
+    await expect(canvasElement.querySelector("[data-dock-status]")).toHaveTextContent("Added Braking");
+    const focused = canvasElement.ownerDocument.activeElement!;
+    await expect(focused.hasAttribute("data-dock-add")).toBe(true);
+    await expect(focused.getAttribute("data-dock-add")).not.toBe("spectate-analytics-braking");
+  },
+};
+
+export const EmptyPage: Story = {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await chooseAction(context, /^New page/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+    await clickDone(canvasElement, userEvent);
+    await expect(canvas.queryByRole("region", { name: "Add widgets" })).toBeNull();
+    const empty = canvasElement.querySelector<HTMLElement>("[data-dock-empty]")!;
+    await expect(empty).toBeVisible();
+    await userEvent.click(empty.querySelector<HTMLElement>("[data-dock-empty-action]")!);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+  },
+};
+
+export const RenameAndMove: Story = {
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await chooseAction(context, /^New page/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+    await clickDone(canvasElement, userEvent);
+    await chooseAction(context, /^Rename page/);
+    await waitFor(() => expect(canvasElement.querySelector("[data-dock-page-name]")).not.toBeNull());
+    const input = canvasElement.querySelector<HTMLInputElement>("[data-dock-page-name]")!;
+    await expect(input).toHaveFocus();
+    await userEvent.clear(input);
+    await userEvent.keyboard("Lap notes{Enter}");
+    await expect(activeTab(canvasElement)).toBe("Lap notes");
+    const before = tabLabels(canvasElement).indexOf("Lap notes");
+    await chooseAction(context, /^Move page left/);
+    await expect(tabLabels(canvasElement).indexOf("Lap notes")).toBe(before - 1);
+    await expect(activeTab(canvasElement)).toBe("Lap notes");
+  },
+};
+
+export const ManyPages: Story = {
+  beforeEach: () => {
+    const page = { widths: {}, railWidth: null, docked: [] as string[] };
+    layoutStore.set({ [STORAGE_KEY]: { ...page, name: "Page 1", pages: Array.from({ length: 19 }, (_, index) => ({ ...page, name: `Page ${index + 2}` })), activePage: 0 } });
+  },
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await waitFor(() => expect(canvasElement.querySelector("[data-dock-pages-more]")).not.toBeNull());
+    const more = canvasElement.querySelector<HTMLElement>("[data-dock-pages-more]")!;
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAccessibleName("More pages");
+    await expect(Number(more.textContent)).toBeGreaterThan(0);
+    await userEvent.click(await canvas.findByRole("button", { name: "Actions" }));
+    const item = await within(canvasElement.ownerDocument.body).findByRole("menuitem", { name: /^New page/ });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toHaveTextContent("The dock holds up to 20 pages");
   },
 };
 
@@ -128,9 +242,9 @@ export const EveryPanelDocked: Story = {
   beforeEach: () => {
     layoutStore.set({ [STORAGE_KEY]: { widths: {}, railWidth: null, docked: ["spectate-telemetry-panel", "spectate-data-panel", ...dockWidgetKeys.filter((widget) => availableDockWidgets(fullPair).has(widget)).map((widget) => dockWidgetPanelId("spectate", widget))] } });
   },
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    await expect(await canvas.findByText("Every panel is already in the dock.")).toBeVisible();
+  play: async (context) => {
+    await chooseAction(context, /^Edit dock/);
+    await expect(await context.canvas.findByText("Every panel is already in the dock.")).toBeVisible();
   },
 };
 
@@ -146,10 +260,11 @@ export const PagesSwitch: Story = {
 };
 
 export const LiveWidget: Story = {
-  play: async ({ canvas, userEvent, canvasElement }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
+  play: async (context) => {
+    const { canvas, userEvent, canvasElement } = context;
+    await chooseAction(context, /^Edit dock/);
     await userEvent.click(await canvas.findByRole("button", { name: "Add Braking" }));
-    await userEvent.click(canvas.getAllByRole("button", { name: "Done" })[0]!);
+    await clickDone(canvasElement, userEvent);
     const live = canvasElement.querySelector("[data-analytics-live] [data-analytics-value=\"a\"]")!;
     const before = live.textContent;
     const slider = canvasElement.querySelector<HTMLInputElement>("input[type=range]")!;
@@ -174,24 +289,22 @@ export const DeletePageUndo: Story = {
 };
 
 export const EditModeKeepsPageTabs: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    const menu = within(canvasElement.ownerDocument.body);
-    await userEvent.click(await canvas.findByRole("button", { name: "Actions" }));
-    await userEvent.click(await menu.findByRole("menuitem", { name: "New page" }));
-    await expect(canvasElement.querySelector("[data-dock-page-name]")).not.toBeNull();
-    const tabs = canvasElement.querySelectorAll<HTMLButtonElement>("[data-dock-page]");
-    await expect(tabs.length).toBeGreaterThan(0);
-    const target = tabs[0]!.dataset.dockPage!;
-    await userEvent.click(tabs[0]!);
-    await expect(canvasElement.querySelector(`[data-dock-page="${target}"]`)).toHaveAttribute("aria-pressed", "true");
+  play: async (context) => {
+    const { canvas, canvasElement } = context;
+    const before = tabLabels(canvasElement).length;
+    await chooseAction(context, /^New page/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
+    await expect(tabLabels(canvasElement)).toHaveLength(before + 1);
+    await expect(activeTab(canvasElement)).toBe(`Page ${before + 1}`);
   },
 };
 
 export const NoErsGame: Story = {
   render: () => <DockStory pair={noErsPair} />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    await expect(await canvas.findByRole("region", { name: "Add to dock" })).toBeVisible();
+  play: async (context) => {
+    const { canvas } = context;
+    await chooseAction(context, /^Edit dock/);
+    await expect(await canvas.findByRole("region", { name: "Add widgets" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Add Braking" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "Add ERS" })).toBeNull();
   },
@@ -222,10 +335,14 @@ export const SegmentPage: Story = {
 };
 
 export const CatalogCategories: Story = {
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Edit dock" }));
-    const catalog = await canvas.findByRole("region", { name: "Add to dock" });
-    await expect(catalog.querySelectorAll("[data-dock-category-section]")).toHaveLength(5);
+  play: async (context) => {
+    const { canvas, canvasElement, userEvent } = context;
+    await chooseAction(context, /^Edit dock/);
+    const catalog = await canvas.findByRole("region", { name: "Add widgets" });
+    const sections = [...catalog.querySelectorAll("[data-dock-category-section]")].map((section) => section.getAttribute("data-dock-category-section"));
+    await expect(sections).toContain("live");
+    await expect(sections).not.toContain("pages");
+    await expect(canvas.getByRole("button", { name: /^Live/ })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: /^Segment plots/ }));
     await expect(catalog.querySelectorAll("[data-dock-category-section]")).toHaveLength(1);
     await userEvent.click(canvas.getByRole("button", { name: /^All/ }));

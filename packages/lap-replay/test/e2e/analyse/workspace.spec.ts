@@ -5,7 +5,7 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers";
 import { decodeSemanticLapTelemetry, packSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../../contracts";
 import { resetPanelLayouts } from "../../support/panel-layouts";
-import { actionsMenu, toggleEdit } from "../../support/dock-actions";
+import { actionsMenu, discardEdit, finishEdit, startEdit } from "../../support/dock-actions";
 
 test.beforeEach(({ request }) => resetPanelLayouts(request));
 test.afterEach(({ request }) => resetPanelLayouts(request));
@@ -40,7 +40,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     if (viewport.width < 640) await scene.getByRole("button", { name: "Close Circuit overview", exact: true }).click();
     const timeline = page.getByRole("slider", { name: "Replay position", exact: true });
     const clock = page.locator("[data-spectate-playback]");
-    const edit = page.locator("[data-dock-edit]");
+    const editDockItem = page.getByRole("menuitem", { name: /^Edit dock/ });
     const aiToggle = page.locator('[data-panel-toggle="replay-ai-panel"]');
     const workspaceLocator = page.locator("[data-spectate-workspace]");
     const rightEdge = async (locator: typeof clock) => { const box = (await locator.boundingBox())!; return box.x + box.width; };
@@ -53,16 +53,13 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
         return Math.max(outer.x - inner.x, outer.y - inner.y, inner.x + inner.width - (outer.x + outer.width), inner.y + inner.height - (outer.y + outer.height));
       }, { message: `${id} title bar sits inside its section` }).toBeLessThanOrEqual(1);
     };
-    // Removing a panel in the edit-dock draft hides it; Esc restores the saved dock.
+    // Removing a panel in the edit-dock draft hides it; Cancel plus confirming the discard prompt restores the saved dock.
     const removeInDraft = async (id: string) => {
-      await toggleEdit(page);
+      await startEdit(page);
       await page.locator(`[data-dock-remove="${id}"]`).click();
       await expect(page.locator(`#${id}`)).toHaveCount(0);
     };
-    const restoreDraft = async () => {
-      await page.keyboard.press("Escape");
-      await expect(page.locator("[data-dock-catalog]")).toHaveCount(0);
-    };
+    const restoreDraft = () => discardEdit(page);
     // AC24: AI is the only panel with a header toggle.
     expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual(["replay-ai-panel"]);
     // AC25: every docked panel is visible with a labelled title bar.
@@ -239,7 +236,9 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       await page.setViewportSize({ width: 390, height: 844 });
       // AC24 at 390px: the top bar holds the page strip and AI; no panel tabs and no editing.
       expect(await page.locator("[data-panel-toggle]").evaluateAll((toggles) => toggles.map((toggle) => toggle.getAttribute("data-panel-toggle")))).toEqual(["replay-ai-panel"]);
-      await expect(edit).toHaveCount(0);
+      await actionsMenu(page).click();
+      await expect(editDockItem).toHaveAttribute("aria-disabled", "true");
+      await page.keyboard.press("Escape");
       await page.setViewportSize(viewport);
       await expect(page.locator("[data-panel-rail]")).toHaveCSS("position", "relative");
       // The rail is relative at every width; the desktop-only Edit dock button proves the wide layout rendered before narrowing again.
@@ -275,11 +274,11 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
       const toggle = async (index: number, open: boolean) => {
         const id = ids[index]!;
         if ((await page.locator(`#${id}`).count() > 0) === open) return;
-        await toggleEdit(page);
+        await startEdit(page);
         await expect(catalog).toBeVisible();
-        if (open) await page.locator(`[data-dock-card="${id}"]`).locator(":scope > div:first-child").getByRole("button", { name: /^Add /, exact: false }).click();
+        if (open) await page.locator(`[data-dock-card="${id}"] [data-dock-add="${id}"]`).click();
         else await page.locator(`[data-dock-remove="${id}"]`).click();
-        await toggleEdit(page);
+        await finishEdit(page);
         await expect(catalog).toHaveCount(0);
         await expect(page.locator(`#${id}`)).toHaveCount(open ? 1 : 0);
       };

@@ -46,4 +46,4 @@ Implements the server side of the [shared contract](spectate-dock-edit-contract.
 
 ## Status
 
-B-T1 and B-T2 are done. B-AC3 to B-AC5 pass in `settings.test.ts`. Revision 8 is in progress.
+B-T1 and B-T2 are done. B-AC3 to B-AC5 pass in `settings.test.ts`. B-AC6 passes in `settings-routes.test.ts` (19 extra pages round-trip; 25 are cut to the first 19).

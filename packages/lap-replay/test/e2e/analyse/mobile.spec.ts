@@ -53,7 +53,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
       }).toBe(true);
       // AC24: the top bar holds the page strip and the AI button only; no panel tabs.
       await expectOnlyAiToggle();
-      await expect(page.locator("[data-dock-edit]")).toHaveCount(0);
+      await expect(page.locator("[data-dock-done], [data-dock-catalog]")).toHaveCount(0);
       // The strip scrolls sideways inside itself when the pages outnumber the screen; it never widens the page.
       expect(await pages.evaluate((element) => element.getBoundingClientRect().right <= window.innerWidth && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       // AC25, AC28: docked panels stack vertically in page order, each with a labelled title bar.
