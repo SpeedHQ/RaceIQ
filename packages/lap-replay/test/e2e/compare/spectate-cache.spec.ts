@@ -34,6 +34,7 @@ for (const resource of ["aligned", "semantic"] as const) {
       await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
       release();
       await expect(page.locator("#compare-body-compare")).toBeVisible();
+      await expect(page.locator('[data-testid="compare-telemetry-channels"]')).toBeVisible();
       await page.locator("#compare-tab-spectate").click();
       await expect(page.locator("[data-spectate-playback]")).toBeVisible();
       await page.locator("#compare-tab-compare").click();

@@ -222,6 +222,7 @@ export class PreopenedFileWriter {
 
   private closeStateEffect(state: FileState, removeEmpty: boolean): Effect.Effect<void> {
     const report = Effect.catch((error: RecorderOperationFailed) => Effect.sync(() => this.fail(error.cause)));
+    const onClosed = this.onClosed;
     return Effect.gen({ self: this }, function* () {
       let closeSuccessful = false;
       yield* attempt(() => state.recorder.stop({ removeEmpty })).pipe(
@@ -231,7 +232,7 @@ export class PreopenedFileWriter {
       yield* Effect.promise(async () => { await state.durablePromise; });
       const removeFile = removeEmpty && state.info.byteLength === 0;
       if (closeSuccessful && state.durable && state.writtenBytes === state.info.byteLength && !removeFile) {
-        yield* attempt(async () => { await this.onClosed?.(state.info); }).pipe(report);
+        yield* attempt(async () => { await onClosed?.(state.info); }).pipe(report);
       }
     }).pipe(Effect.ensuring(Effect.sync(() => { this.states.delete(state); })));
   }

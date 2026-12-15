@@ -1,4 +1,4 @@
-import { Label, SearchSelect, useSaveSettings, useSettings } from "../../bindings";
+import { Label, SearchSelect, Switch, useSaveSettings, useSettings } from "../../bindings";
 import { useSettingsHost } from "../../host";
 import { LOCALES } from "@raceiq/shared/platform/i18n/locales";
 import { useState } from "react";
@@ -59,6 +59,21 @@ export function GeneralSection() {
         </div>
         {!desktopOwned && <p className="text-app-text-muted text-xs mt-1">{m.settings_launch_on_login_desc()}</p>}
       </div>
+      {displaySettings.keepRunningWhenClosed !== undefined && (
+        <div className="max-w-xs mt-6">
+          <Label htmlFor="keep-running-when-closed" className="text-app-text-secondary">
+            {m.settings_keep_running_when_closed()}
+          </Label>
+          <div className="mt-1.5">
+            <Switch
+              id="keep-running-when-closed"
+              checked={displaySettings.keepRunningWhenClosed}
+              onCheckedChange={(checked) => saveSettings.mutate({ keepRunningWhenClosed: checked })}
+            />
+          </div>
+          <p className="text-app-text-muted text-xs mt-1">{m.settings_keep_running_when_closed_desc()}</p>
+        </div>
+      )}
     </section>
   );
 }

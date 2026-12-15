@@ -78,6 +78,8 @@ export interface DisplaySettings {
   launchOnLoginSupported?: boolean;
   /** Which process owns launch on login. */
   launchOnLoginOwner?: string;
+  /** Server-injected, desktop host only: keep running in the tray when the window closes. */
+  keepRunningWhenClosed?: boolean;
   /** Desktop Replay/Spectate right-panel layouts by workspace key. */
   panelLayouts?: Record<string, ReplayPanelLayout>;
 }

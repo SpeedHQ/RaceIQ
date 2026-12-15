@@ -234,5 +234,5 @@ export function setCommunityTunesSyncState(version: string): void {
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
  * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial();
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;
