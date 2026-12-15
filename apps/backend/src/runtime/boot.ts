@@ -28,6 +28,7 @@ import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./nati
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
 import { handleOverlayHostMessage, startOverlayHostChannel } from "../overlays/host-channel";
+import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
@@ -216,7 +217,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), handleOverlayHostMessage);
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
+      if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
+    });
   }
   startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });

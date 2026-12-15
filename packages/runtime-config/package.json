@@ -8,6 +8,7 @@
     "./data-dir": "./data-dir.ts",
     "./env": "./env.ts",
     "./paths": "./paths.ts",
+    "./platform/desktop-window": "./platform/desktop-window.ts",
     "./platform/launch-on-login": "./platform/launch-on-login.ts",
     "./platform/shell": "./platform/shell.ts",
     "./recording-directory": "./recording-directory.ts",
