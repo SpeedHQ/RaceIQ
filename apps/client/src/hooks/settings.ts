@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
+import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { client } from "../lib/rpc";
 import type { DisplaySettings } from "@raceiq/settings/contracts";

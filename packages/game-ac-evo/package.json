@@ -34,9 +34,10 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-ac-evo"
   },
   "devDependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
-    "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*"
   },
   "raceiq": {

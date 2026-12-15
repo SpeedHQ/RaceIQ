@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment } from "../../contracts/spectate";
+import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { analyticsWindows } from "../../ui/spectate-analytics";
 import { availableAnalyticsWidgets, availableDockWidgets, dockPresetsForGame, dockWidgetPanelId } from "../../ui/dock-widgets/catalog";
 import { evenEdges, plotPoints, segmentOffset, segmentSamples, timeHistogram } from "../../ui/dock-widgets/segment-data";

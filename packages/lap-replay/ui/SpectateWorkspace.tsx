@@ -2,7 +2,7 @@ import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, u
 import { createPortal } from "react-dom";
 import { ChevronDown, MoreHorizontal, PanelRightClose, PanelRightOpen, Sparkles, X } from "lucide-react";
 import { Button, DropdownMenu, Tooltip, TooltipContent, TooltipTrigger, useMessages, usePanelLayout } from "./host";
-import type { ReplayPanelLayout, ReplayPanelPage } from "../contracts/host";
+import type { ReplayPanelLayout, ReplayPanelPage } from "@raceiq/lap-replay-contracts";
 import { SpectateDockCatalog } from "./SpectateDockCatalog";
 import { useDockWidgets, type DockWidgetsInput } from "./dock-widgets/useDockWidgets";
 import type { DockCategory } from "./dock-widgets/catalog";

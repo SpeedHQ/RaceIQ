@@ -97,9 +97,9 @@ fn add_tray(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         true,
         None::<&str>,
     )?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let startup = MenuItem::with_id(app, "startup", "Start RaceIQ at login", true, None::<&str>)?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let no_startup = MenuItem::with_id(
         app,
         "no-startup",

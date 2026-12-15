@@ -6,7 +6,7 @@ import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { balanceColor, tireTempColor } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useUnits } from "../host";
-import type { ReplaySession, SpectateController, SpectateSegment, SpectateSnapshot } from "../../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { combinedG, PEDAL_SCALE, windowIndexAt } from "../spectate-analytics";
 import type { BasicsWidget as BasicsWidgetId } from "./catalog";
 import { ChartArea, LAP_COLORS, LayeredCanvas, ScopeHeading, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, type Draw } from "./charts";

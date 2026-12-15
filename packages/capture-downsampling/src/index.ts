@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { F1_PACKET_IDS, isF1PacketFormat, parseF1Header } from "@raceiq/capture-formats/f1-2025/f1-wire";
-import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { kunosSourceMagic } from "@raceiq/capture-formats/session/kunos-sparse";
 import { genericFrameIdentity } from "@raceiq/capture-formats/session/generic-sparse";

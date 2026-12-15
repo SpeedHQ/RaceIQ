@@ -3,7 +3,7 @@ import { Pause, Play } from "lucide-react";
 import { useMessages } from "./host";
 import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { useMeasuredSize } from "./dock-widgets/charts";
-import type { SpectateController, ReplaySession } from "../contracts/spectate";
+import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 const CHAR_WIDTH = 6.5;
 const LABEL_GAP = 4;
 function stamp(seconds: number) {

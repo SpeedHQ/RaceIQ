@@ -1,4 +1,4 @@
-import type { SpectateLap, SpectateSample } from "../contracts/spectate";
+import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { hasTelemetryGap } from "./telemetry-gap";
 
 type TrackPoint = { x: number; z: number };

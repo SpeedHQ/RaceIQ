@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { useMessages } from "../host";
-import type { ReplaySession, SpectateController, SpectateSegment } from "../../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { windowIndexAt } from "../spectate-analytics";
 import { LAP_COLORS } from "./charts";
 import { sharedReadings, sharedWindows } from "./readings";

@@ -46,5 +46,8 @@
     "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/e2e-support": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
   }
 }

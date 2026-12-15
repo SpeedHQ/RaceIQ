@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
-import type { SpectateLap, SpectateSample, SpectateSegment } from "../contracts/spectate";
+import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
 
 export const G = 9.80665;

@@ -2,7 +2,7 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { useMessages, useUnits } from "../host";
-import type { ReplaySession, SpectateController, SpectateSnapshot } from "../../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { G } from "../spectate-analytics";
 import { SUSPENSION_CHANNELS, type LiveWidget as LiveWidgetId } from "./catalog";
 import { ChartArea, LAP_COLORS, LayeredCanvas, SINGLE_COLOR, WHEEL_LABELS, WIDGET_ROOT, tickFont, type Draw } from "./charts";

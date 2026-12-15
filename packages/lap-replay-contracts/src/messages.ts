@@ -130,6 +130,14 @@ export interface ReplayMessages {
   racing_line_no_apex_data: () => string;
   racing_line_wheels_off: () => string;
   racing_line_wheels_off_hint: () => string;
+  racing_line_confidence_high: () => string;
+  racing_line_confidence_low: () => string;
+  racing_line_confidence_high_hint: () => string;
+  racing_line_confidence_low_hint: () => string;
+  racing_line_potential_gain: (input: { seconds: string }) => string;
+  racing_line_potential_none: () => string;
+  racing_line_potential_total: (input: { seconds: string }) => string;
+  racing_line_potential_hint: () => string;
   racing_line_grip_lateral: () => string;
   racing_line_grip_braking: () => string;
   racing_line_grip_drive: () => string;

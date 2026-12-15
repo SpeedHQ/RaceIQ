@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import type { SpectateLap, SpectateSample, SpectateSegment } from "../../contracts/spectate";
+import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { analyticsWindows, buildLapAnalytics, deltaMovement, windowIndexAt } from "../../ui/spectate-analytics";
 
 initGameAdapters();

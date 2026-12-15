@@ -1,5 +1,5 @@
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
-import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } from "@raceiq/lap-replay-contracts";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { AlertTriangle, Info } from "lucide-react";
 import { type ReactNode, useState } from "react";

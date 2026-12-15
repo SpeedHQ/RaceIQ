@@ -5,7 +5,7 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { frontRearHeave, leftRightHeave, normalizeTravelToStops, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
 import { resolveTireStatuses, tireTempColor, type TireState } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useUnits } from "../host";
-import type { ReplaySession, SpectateLap, SpectateReading, SpectateSnapshot } from "../../contracts/spectate";
+import type { ReplaySession, SpectateLap, SpectateReading, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { resolveLapSuspension, type LapSuspension } from "../replay-suspension";
 import { EMPTY_VALUE } from "@raceiq/shared/core/delta-format";
 import { LAP_COLORS, SINGLE_COLOR, WHEEL_LABELS } from "./charts";

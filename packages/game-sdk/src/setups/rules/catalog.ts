@@ -1,7 +1,7 @@
 /** Setup rule catalog: component grammar, paths, steps, and hard clamps. */
 import type { GameId } from "@raceiq/shared/games/ids";
-import { getAcEvoCarByDisplayName } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo"
-import acEvoRangesJson from "@raceiq/game-ac-evo-metadata/setup-ranges.json" with { type: "json" };
+import { tryGetServerGame } from "../../games/registry";
+import type { SetupRange } from "../../games/types";
 import type { TuneMagnitude } from "../../ai/schemas";
 
 /** A tunable driver-facing knob and every storage path it controls. */
@@ -108,25 +108,10 @@ const RULES: Record<string, Record<string, FieldDef>> = {
   },
 };
 
-export interface CarRange {
-  min: number;
-  max: number;
-  step: number;
-}
-export interface FixedCarRange {
-  status: "fixed";
-}
-export type AcEvoRange = CarRange | FixedCarRange | null;
-
-const AC_EVO_CAR_RANGES = acEvoRangesJson as unknown as Record<string, Record<string, AcEvoRange>>;
-
-/** Extracted per-car AC Evo ranges, addressed by slug or display name. */
-export function getAcEvoCarRanges(carModel?: string): Record<string, AcEvoRange> | null {
+/** Extracted per-car AC Evo ranges from the registered game adapter, addressed by slug or display name. */
+export function getAcEvoCarRanges(carModel?: string): Record<string, SetupRange> | null {
   if (!carModel) return null;
-  const direct = AC_EVO_CAR_RANGES[carModel];
-  if (direct) return direct;
-  const car = getAcEvoCarByDisplayName(carModel);
-  return (car && AC_EVO_CAR_RANGES[car.model]) ?? null;
+  return tryGetServerGame("ac-evo")?.setupRanges?.forCar(carModel) ?? null;
 }
 
 export type SetupCapabilityStatus = "adjustable" | "fixed" | "unavailable";
@@ -159,7 +144,7 @@ export function getSetupCapabilities(gameId: GameId, carModel?: string): SetupCa
     }));
   }
   const ranges = getAcEvoCarRanges(carModel);
-  const capabilityFor = (control: string, range: AcEvoRange): SetupCapability => {
+  const capabilityFor = (control: string, range: SetupRange): SetupCapability => {
     const def = Object.values(table).find((candidate) =>
       (candidate.rangeKey ?? candidate.paths[0]) === control,
     );
@@ -213,10 +198,7 @@ export function getRuleTable(gameId: GameId, carModel?: string): Record<string, 
   const base = RULES[gameId] ?? null;
   if (!base) return null;
   if (gameId !== "ac-evo" || !carModel) return base;
-  const car = AC_EVO_CAR_RANGES[carModel] ?? (() => {
-    const car = getAcEvoCarByDisplayName(carModel);
-    return car ? AC_EVO_CAR_RANGES[car.model] : undefined;
-  })();
+  const car = getAcEvoCarRanges(carModel);
   if (!car) return base;
 
   const narrowed: Record<string, FieldDef> = {};

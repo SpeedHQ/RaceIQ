@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { linkifyCornerActions } from "../../ui/ai-chat/corner-action-linkify";
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
 
 const action = (id: string, start: number, end: number, label = "T1"): CornerAction => ({
   id,

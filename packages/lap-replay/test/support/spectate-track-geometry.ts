@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { ClippingGroup } from "three/webgpu";
 import { expect } from "bun:test";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime";
-import type { SpectateSample } from "../../contracts/spectate";
+import type { SpectateSample } from "@raceiq/lap-replay-contracts";
 import type { RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 
 export type Point = { x: number; z: number };

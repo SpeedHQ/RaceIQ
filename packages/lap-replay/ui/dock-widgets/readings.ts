@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
-import type { SpectateLap, SpectateSample, SpectateSegment } from "../../contracts/spectate";
+import type { SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
   AMS2_BALANCE_METRIC, analyticsWindows, APEX_SPEED_BAND, buildLapAnalytics, COAST_MIN_SPEED, combinedG, contains, CORNERING_G, ENVELOPE_PERCENTILE, G, lapDistanceOrigin, PEDAL_OFF, PEDAL_SCALE, scalar, wheels, windowStats,
   type AnalyticsWindow, type LapAnalytics, type WindowStats,

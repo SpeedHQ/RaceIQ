@@ -6,10 +6,12 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
   },
   "scripts": {
     "lint": "oxlint .",

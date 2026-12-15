@@ -1,7 +1,7 @@
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { useLocalStorage, useMessages } from "../host";
 import type { DockPagePreset } from "../panel-dock";
-import type { ReplaySession, SpectateController, SpectateSegment } from "../../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import {
   availableDockWidgets, dockPresetBriefs, dockPresetLabels, dockPresetsForGame, dockWidgetKeys, dockWidgetPanelId, dockWidgetSize, dockWidgetTitles, splitDockWidgetKey,
   type AnalyticsWidget, type BasicsWidget as BasicsWidgetId, type DockCategory, type DockWidgetKey, type LiveWidget as LiveWidgetId, type SegmentPlot, type SegmentTrace,

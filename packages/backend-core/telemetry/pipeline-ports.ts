@@ -25,8 +25,7 @@ import { WorkerSessionRecorder, type WorkerRecorderOptions } from "@raceiq/captu
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
-import { registerAcEvoCar } from "@raceiq/db/discovered-cars";
-import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
+import { registerAcEvoCar, registerAcEvoTrack } from "../db/ac-evo-discovery";
 
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {

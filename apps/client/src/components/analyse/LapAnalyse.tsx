@@ -12,7 +12,7 @@ import { queryKeys } from "../../hooks/query-keys";
 import { AnalyseLapHeader } from "./AnalyseLapHeader";
 import { AnalyseWorkspaceModals } from "./AnalyseWorkspaceModals";
 import { DockActionsContext, SingleReplaySession, type DockAction } from "@raceiq/lap-replay/ui";
-import type { SpectateController } from "@raceiq/lap-replay/contracts";
+import type { SpectateController } from "@raceiq/lap-replay-contracts";
 import { AnalyseAiSidebar } from "./AnalyseAiSidebar";
 import { AnalyseWorkspaceStatus } from "./AnalyseWorkspaceStatus";
 import { useAnalyseImports } from "./useAnalyseImports";

@@ -2,8 +2,8 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { ReplaySession } from "../../contracts/spectate";
-import type { ReplayMessages } from "../../contracts/messages";
+import type { ReplaySession } from "@raceiq/lap-replay-contracts";
+import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
 import { AMS2_BALANCE_METRIC } from "../spectate-analytics";
 
 export const ANALYTICS_WIDGETS = ["delta", "grip", "braking", "throttle", "phases", "apex", "coasting", "shifts", "handling", "slip", "ers", "tires"] as const;

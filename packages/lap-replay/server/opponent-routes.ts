@@ -19,7 +19,7 @@ import { groupLmuOpponentSessions as groupOpponentSessions } from "@raceiq/backe
 import { encodeLmuContext, encodeLmuResolvedValue } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "../contracts/opponents";
+import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 
 export { groupOpponentSessions };
 

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect, fn } from "storybook/test";
-import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary } from "@raceiq/lap-replay-contracts";
 import type { LmuResolvedValueWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { OpponentComparisonPanel } from "../components/comparison/OpponentComparisonPanel";

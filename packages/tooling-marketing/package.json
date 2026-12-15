@@ -20,7 +20,6 @@
     "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-f1-2025": "workspace:*",

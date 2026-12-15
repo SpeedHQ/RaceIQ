@@ -24,6 +24,53 @@ export interface MinCurvatureOptions {
   iterations?: number;
   /** False for a point-to-point route; its ends are pinned to the middle of the road. */
   closed?: boolean;
+  /** Sideways-travel penalty on straights; defaults to the calibrated values. */
+  straightPenalty?: StraightPenalty;
+  /** Speed-profile-aware costs added on top of minimum curvature; omitted solves pure minimum curvature. */
+  costs?: LineCosts;
+}
+
+interface LineCostsBase {
+  /** Car whose speed profile drives the costs. */
+  limits: VehicleLimits;
+  /** Bend cost scales with speed to this power; 4 charges lateral acceleration squared (v²κ)². */
+  speedExponent?: number;
+  /** Weight on squared step length, so distance travelled costs. */
+  lengthWeight?: number;
+  /** Charge length only in proportion to unused grip (1 − grip use), leaving grip-limited corners pure minimum curvature. */
+  lengthWhereGripSpare?: boolean;
+  /** Bend cost × (1 + gain · grip use · km of acceleration that follows), so corners onto long straights favour exit. */
+  exitGain?: number;
+}
+
+/**
+ * Costs driven by the previous pass's speed profile. Grip use is v²|κ| / lateral(v):
+ * 1 mid-corner at the limit, near 0 on a straight.
+ * exitGainAt, when present, takes precedence over exitGain.
+ */
+export type LineCosts = LineCostsBase | (LineCostsBase & {
+  /** Per-station gain from lap-distance fraction in [0, 1). */
+  exitGainAt: (fraction: number) => number;
+});
+
+interface StationProfile {
+  speed: Float64Array;
+  gripUse: Float64Array;
+  /** Metres of rising speed ahead of the station. */
+  accelerationAhead: Float64Array;
+  /** Distance fraction along the line, in [0, 1]. */
+  fraction: Float64Array;
+}
+
+export interface StraightPenalty {
+  /** Weight per metre of sideways travel. */
+  weight: number;
+  /** Shortest straight run, in metres, that carries the penalty. */
+  minLength: number;
+  /** Metres after a straight starts that stay free, for the corner-exit drift. */
+  skipAfterExit: number;
+  /** Metres before a straight ends that stay free, for the next corner's setup move. */
+  skipBeforeEntry: number;
 }
 
 export interface MinCurvatureLine {
@@ -45,29 +92,55 @@ function openLoop(points: Point[]): Point[] {
   return points.length > 1 && distance(points[0], points[points.length - 1]) < 1e-6 ? points.slice(0, -1) : points;
 }
 
-function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array, closed: boolean) {
-  const n = guide.length;
-  const segments = closed ? n : n - 1;
+function cumulativeLengths(guide: Point[], segments: number, n: number) {
   const cumulative = new Float64Array(segments + 1);
   for (let i = 0; i < segments; i++) cumulative[i + 1] = cumulative[i] + distance(guide[i], guide[(i + 1) % n]);
+  return cumulative;
+}
+
+function stationFraction(cumulative: Float64Array, segment: number, s: number) {
+  const span = cumulative[segment + 1] - cumulative[segment];
+  return span > 0 ? Math.min(1, (s - cumulative[segment]) / span) : 0;
+}
+
+function fillStationProfile(profile: StationProfile | undefined, out: StationProfile, segment: number, next: number, t: number, k: number) {
+  if (!profile) return;
+  for (const key of ["speed", "gripUse", "accelerationAhead"] as const) {
+    out[key][k] = profile[key][segment] + (profile[key][next] - profile[key][segment]) * t;
+  }
+}
+
+function restation(left: Point[], right: Point[], guide: Point[], spacing: number, fractions: Float64Array, profile: StationProfile | undefined, closed: boolean) {
+  const n = guide.length;
+  const segments = closed ? n : n - 1;
+  const cumulative = cumulativeLengths(guide, segments, n);
   const length = cumulative[segments];
   const count = Math.max(8, Math.round(length / spacing)) + (closed ? 0 : 1);
   const step = length / (closed ? count : count - 1);
   const outLeft: Point[] = [];
   const outRight: Point[] = [];
   const warmStart = new Float64Array(count);
+  const stationProfile: StationProfile | undefined = profile && {
+    speed: new Float64Array(count),
+    gripUse: new Float64Array(count),
+    accelerationAhead: new Float64Array(count),
+    fraction: new Float64Array(count),
+  };
   let segment = 0;
   for (let k = 0; k < count; k++) {
     const s = Math.min(k * step, length);
     while (segment < segments - 1 && cumulative[segment + 1] < s) segment++;
-    const span = cumulative[segment + 1] - cumulative[segment];
-    const t = span > 0 ? Math.min(1, (s - cumulative[segment]) / span) : 0;
+    const t = stationFraction(cumulative, segment, s);
     const next = (segment + 1) % n;
     outLeft.push(lerp(left[segment], left[next], t));
     outRight.push(lerp(right[segment], right[next], t));
     warmStart[k] = fractions[segment] + (fractions[next] - fractions[segment]) * t;
+    if (stationProfile) {
+      fillStationProfile(profile, stationProfile, segment, next, t, k);
+      stationProfile.fraction[k] = length > 0 ? s / length : 0;
+    }
   }
-  return { left: outLeft, right: outRight, warmStart };
+  return { left: outLeft, right: outRight, warmStart, profile: stationProfile };
 }
 
 /** Cyclic pentadiagonal SPD matrix factored as band rows plus two dense tail rows. */
@@ -160,7 +233,7 @@ const isEndStation = (i: number, n: number, closed: boolean) => !closed && (i ==
 
 // Row i of the second-difference operator touches columns i-1, i, i+1 with
 // coefficient vectors d_{i-1}, -2 d_i, d_{i+1}; H = AᵀA, f = Aᵀa.
-function normalEquations(right: Point[], dx: Float64Array, dz: Float64Array, closed: boolean) {
+function normalEquations(right: Point[], dx: Float64Array, dz: Float64Array, rowWeight: Float64Array | undefined, closed: boolean) {
   const n = right.length;
   const hessian = new Float64Array(n * 5);
   const linear = new Float64Array(n);
@@ -171,9 +244,10 @@ function normalEquations(right: Point[], dx: Float64Array, dz: Float64Array, clo
     const cols = offsets.map((o) => (i + o + n) % n);
     const ax = right[cols[0]].x - 2 * right[i].x + right[cols[2]].x;
     const az = right[cols[0]].z - 2 * right[i].z + right[cols[2]].z;
+    const w = rowWeight ? rowWeight[i] : 1;
     for (let a = 0; a < 3; a++) {
       const ja = cols[a];
-      const cax = weights[a] * dx[ja], caz = weights[a] * dz[ja];
+      const cax = w * weights[a] * dx[ja], caz = w * weights[a] * dz[ja];
       linear[ja] += cax * ax + caz * az;
       for (let b = 0; b < 3; b++) {
         const jb = cols[b];
@@ -365,8 +439,12 @@ function tightenForClearance(qp: BoxQp, right: Point[], left: Point[], dx: Float
 const STRAIGHT_RADIUS = 1500;
 /** Stations either side of a station over which its heading change is measured. */
 const STRAIGHT_SPAN = 10;
-/** Weight of the sideways-travel penalty on straights, per metre of travel. */
-const STRAIGHT_LATERAL_WEIGHT = 0.003;
+/**
+ * Shorter links between corners need their full crossing; drift towards the next apex
+ * only shows on long straights. Heavier weights stall real side-to-side crossings mid-road.
+ * Calibrated against the games' own lines with `bun run tracks:racing-line-compare --sweep`.
+ */
+export const DEFAULT_STRAIGHT_PENALTY: StraightPenalty = { weight: 0.0005, minLength: 250, skipAfterExit: 0, skipBeforeEntry: 0 };
 /** Smoothing in metres of the reweighted |Δoffset| approximation. */
 const STRAIGHT_LATERAL_SMOOTHING = 0.05;
 
@@ -383,18 +461,56 @@ function straightStations(left: Point[], right: Point[], closed: boolean) {
   });
 }
 
+function straightRunEnd(straight: readonly boolean[], first: number, start: number, n: number) {
+  let end = start + 1;
+  while (end < n && straight[(first + end) % n]) end++;
+  return end;
+}
+
+function distanceRun(mid: (index: number) => Point, start: number, end: number) {
+  const along = new Float64Array(end - start);
+  for (let m = start + 1; m < end; m++) along[m - start] = along[m - start - 1] + distance(mid(m - 1), mid(m));
+  return along;
+}
+
+function penaliseStraightRun(penalised: boolean[], first: number, n: number, start: number, end: number, minLength: number, skipAfterExit: number, skipBeforeEntry: number, mid: (index: number) => Point) {
+  const along = distanceRun(mid, start, end);
+  const length = along[end - start - 1];
+  if (length < minLength) return;
+  for (let m = start; m < end; m++) {
+    if (along[m - start] >= skipAfterExit && length - along[m - start] >= skipBeforeEntry) penalised[(first + m) % n] = true;
+  }
+}
+
+function penalisedStraights(left: Point[], right: Point[], closed: boolean, { minLength, skipAfterExit, skipBeforeEntry }: StraightPenalty) {
+  const n = left.length;
+  const straight = straightStations(left, right, closed);
+  const first = closed ? straight.indexOf(false) : 0;
+  if (first < 0) return straight;
+  const penalised = new Array<boolean>(n).fill(false);
+  const mid = (k: number) => lerp(right[(first + k) % n], left[(first + k) % n], 0.5);
+  for (let k = 0; k < n;) {
+    if (!straight[(first + k) % n]) { k++; continue; }
+    const end = straightRunEnd(straight, first, k, n);
+    penaliseStraightRun(penalised, first, n, k, end, minLength, skipAfterExit, skipBeforeEntry, mid);
+    k = end;
+  }
+  return penalised;
+}
+
 // Minimum curvature alone spends a near-free 2 km radius crossing a straight and
 // coming back. Charging the sideways travel between straight stations (in metres,
 // reweighted around the previous pass to approximate |Δoffset|) keeps one move.
-function addStraightLateralPenalty(hessian: Float64Array, linear: Float64Array, left: Point[], right: Point[], dx: Float64Array, dz: Float64Array, warmStart: Float64Array, closed: boolean) {
+function addStraightLateralPenalty(hessian: Float64Array, linear: Float64Array, left: Point[], right: Point[], dx: Float64Array, dz: Float64Array, warmStart: Float64Array, closed: boolean, penalty: StraightPenalty) {
   const n = left.length;
-  const straight = straightStations(left, right, closed);
+  if (penalty.weight <= 0) return;
+  const penalised = penalisedStraights(left, right, closed, penalty);
   for (let i = 0; i < (closed ? n : n - 1); i++) {
     const j = (i + 1) % n;
-    if (!straight[i] || !straight[j]) continue;
+    if (!penalised[i] || !penalised[j]) continue;
     const wi = Math.hypot(dx[i], dz[i]), wj = Math.hypot(dx[j], dz[j]);
     const shift = 0.5 * (wi - wj);
-    const c = STRAIGHT_LATERAL_WEIGHT / (Math.abs(wj * warmStart[j] - wi * warmStart[i] + shift) + STRAIGHT_LATERAL_SMOOTHING);
+    const c = penalty.weight / (Math.abs(wj * warmStart[j] - wi * warmStart[i] + shift) + STRAIGHT_LATERAL_SMOOTHING);
     hessian[i * 5 + 2] += c * wi * wi;
     hessian[j * 5 + 2] += c * wj * wj;
     hessian[i * 5 + 3] -= c * wi * wj;
@@ -404,12 +520,36 @@ function addStraightLateralPenalty(hessian: Float64Array, linear: Float64Array, 
   }
 }
 
-function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean) {
+function rawStationIndex(k: number, rawCount: number, closed: boolean) {
+  return closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k));
+}
+
+function refineClearance(qp: BoxQp, x: Float64Array, lower: Float64Array, upper: Float64Array, right: Point[], left: Point[], dx: Float64Array, dz: Float64Array, margin: number, rightProbe: ReturnType<typeof edgeProbe>, leftProbe: ReturnType<typeof edgeProbe>, roadLower: Float64Array, roadUpper: Float64Array) {
+  let iterations = 0;
+  for (let round = 0; round < 12; round++) {
+    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper)) break;
+    clampToBox(x, lower, upper);
+    iterations += solveBoxQp(qp);
+  }
+  return iterations;
+}
+
+function bendWeightsFor(profile: StationProfile | undefined, costs: LineCosts | undefined) {
+  return profile && costs ? bendWeights(profile, costs) : undefined;
+}
+
+function addLengthCostWhenRequested(hessian: Float64Array, linear: Float64Array, right: Point[], dx: Float64Array, dz: Float64Array, closed: boolean, profile: StationProfile | undefined, costs: LineCosts | undefined) {
+  if (!costs?.lengthWeight) return;
+  addLengthCost(hessian, linear, right, dx, dz, closed, costs.lengthWeight, costs.lengthWhereGripSpare ? profile?.gripUse : undefined);
+}
+
+function solveStations(left: Point[], right: Point[], margin: number, warmStart: Float64Array, profile: StationProfile | undefined, costs: LineCosts | undefined, rawLeft: Point[], rawRight: Point[], enforceClearance: boolean, closed: boolean, penalty: StraightPenalty) {
   const n = left.length;
   const { dx, dz, lower, upper } = stationBounds(left, right, margin, closed);
-  const { hessian, linear } = normalEquations(right, dx, dz, closed);
+  const { hessian, linear } = normalEquations(right, dx, dz, bendWeightsFor(profile, costs), closed);
   const roadLower = lower.slice(), roadUpper = upper.slice();
-  addStraightLateralPenalty(hessian, linear, left, right, dx, dz, warmStart, closed);
+  addStraightLateralPenalty(hessian, linear, left, right, dx, dz, warmStart, closed, penalty);
+  addLengthCostWhenRequested(hessian, linear, right, dx, dz, closed, profile, costs);
 
   let diagonalMean = 0;
   for (let i = 0; i < n; i++) diagonalMean += hessian[i * 5 + 2] / n;
@@ -421,18 +561,58 @@ function solveStations(left: Point[], right: Point[], margin: number, warmStart:
   };
 
   const rawCount = rawLeft.length;
-  const wrap = (k: number) => (closed ? ((k % rawCount) + rawCount) % rawCount : Math.min(rawCount - 1, Math.max(0, k)));
+  const wrap = (k: number) => rawStationIndex(k, rawCount, closed);
   const leftProbe = edgeProbe(rawLeft, left, wrap, rawCount, closed);
   const rightProbe = edgeProbe(rawRight, right, wrap, rawCount, closed);
   // The per-station slack assumes a straight edge; tighten any station whose true
   // distance to an edge polyline still falls short and re-solve from the last answer.
   let iterations = solveBoxQp(qp);
-  for (let round = 0; enforceClearance && round < 12; round++) {
-    if (!tightenForClearance(qp, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper)) break;
-    clampToBox(x, lower, upper);
-    iterations += solveBoxQp(qp);
-  }
+  if (enforceClearance) iterations += refineClearance(qp, x, lower, upper, right, left, dx, dz, margin, rightProbe, leftProbe, roadLower, roadUpper);
   return { fractions: x, lower: roadLower, upper: roadUpper, iterations };
+}
+
+function stationProfile(line: Point[], limits: VehicleLimits): StationProfile {
+  const { speed, curvature, distance: along, length } = speedProfile(line, limits);
+  const n = speed.length;
+  const gripUse = speed.map((v, i) => Math.min(1, (v * v * Math.abs(curvature[i])) / limits.lateral(v)));
+  const accelerationAhead = new Float64Array(n);
+  for (let k = 2 * n - 1; k >= 0; k--) {
+    const i = k % n, j = (i + 1) % n;
+    const step = j === 0 ? length - along[i] : along[j] - along[i];
+    accelerationAhead[i] = speed[j] > speed[i] ? step + accelerationAhead[j] : 0;
+  }
+  return { speed, gripUse, accelerationAhead, fraction: along.map((d) => (length > 0 ? d / length : 0)) };
+}
+
+// Speed weights are normalised to mean 1 so the straight penalty and solver ridge keep their scale.
+function bendWeights({ speed, gripUse, accelerationAhead, fraction }: StationProfile, costs: LineCosts) {
+  const { speedExponent = 0, exitGain = 0 } = costs;
+  const exitGainAt = "exitGainAt" in costs ? costs.exitGainAt : undefined;
+  const weights = speed.map((v) => v ** speedExponent);
+  const mean = weights.reduce((sum, w) => sum + w, 0) / weights.length;
+  const gains = new Float64Array(weights.length);
+  for (let i = 0; i < gains.length; i++) gains[i] = exitGainAt ? exitGainAt(fraction[i]) : exitGain;
+  for (let i = 0; i < weights.length; i++) weights[i] = (weights[i] / mean) * (1 + (gains[i] * gripUse[i] * accelerationAhead[i]) / 1000);
+  return weights;
+}
+
+// Squared step |P_{i+1} − P_i|² with P_i = R_i + x_i d_i, optionally scaled by the grip
+// left unused at the step so only power- or braking-limited road pays for distance.
+function addLengthCost(hessian: Float64Array, linear: Float64Array, right: Point[], dx: Float64Array, dz: Float64Array, closed: boolean, weight: number, gripUse: Float64Array | undefined) {
+  const n = right.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const j = (i + 1) % n;
+    const c = weight * (gripUse ? 1 - (gripUse[i] + gripUse[j]) / 2 : 1);
+    if (c <= 0) continue;
+    const ux = right[j].x - right[i].x, uz = right[j].z - right[i].z;
+    const dij = dx[i] * dx[j] + dz[i] * dz[j];
+    hessian[i * 5 + 2] += c * (dx[i] * dx[i] + dz[i] * dz[i]);
+    hessian[j * 5 + 2] += c * (dx[j] * dx[j] + dz[j] * dz[j]);
+    hessian[i * 5 + 3] -= c * dij;
+    hessian[j * 5 + 1] -= c * dij;
+    linear[i] -= c * (ux * dx[i] + uz * dz[i]);
+    linear[j] += c * (ux * dx[j] + uz * dz[j]);
+  }
 }
 
 /** Maximum stations before the default 3 m spacing relaxes to 5 m. */
@@ -457,7 +637,7 @@ export function forwardStations(left: Point[], right: Point[], closed: boolean) 
 }
 
 export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], options: MinCurvatureOptions = {}): MinCurvatureLine {
-  const { margin = 1.2, iterations = 5, closed = true } = options;
+  const { margin = 1.2, iterations = 5, closed = true, straightPenalty = DEFAULT_STRAIGHT_PENALTY, costs } = options;
   let { spacing = 3 } = options;
   const leftOpen = closed ? openLoop(leftEdge) : leftEdge, rightOpen = closed ? openLoop(rightEdge) : rightEdge;
   if (leftOpen.length !== rightOpen.length) throw new Error("racing-line corridor edges must be paired station-for-station");
@@ -469,13 +649,15 @@ export function minimumCurvatureLine(leftEdge: Point[], rightEdge: Point[], opti
   let result: MinCurvatureLine | undefined;
   let left = leftRaw, right = rightRaw;
   let fractions = new Float64Array(left.length).fill(0.5);
+  let profile: StationProfile | undefined;
   const passes = Math.max(1, iterations);
   for (let pass = 0; pass < passes; pass++) {
-    const stationed = restation(left, right, guide, spacing, fractions, closed);
+    const stationed = restation(left, right, guide, spacing, fractions, profile, closed);
     ({ left, right } = stationed);
-    const solved = solveStations(left, right, margin, stationed.warmStart, leftRaw, rightRaw, pass === passes - 1, closed);
+    const solved = solveStations(left, right, margin, stationed.warmStart, stationed.profile, costs, leftRaw, rightRaw, pass === passes - 1, closed, straightPenalty);
     fractions = solved.fractions;
     guide = right.map((p, i) => lerp(p, left[i], fractions[i]));
+    if (costs) profile = stationProfile(guide, costs.limits);
     result = { points: guide, left, right, fractions, lower: solved.lower, upper: solved.upper, activeSetIterations: solved.iterations };
   }
   return result!;
@@ -515,7 +697,8 @@ export interface SpeedProfile {
 /**
  * Quasi-steady-state speed profile on a closed line with a friction ellipse.
  * Curvature uses a ±`stencil` metre chord so sample jitter on recorded or
- * hand-traced lines does not read as kinks.
+ * hand-traced lines does not read as kinks. Forward acceleration is limited by
+ * the smaller of engine drive and spare longitudinal tyre grip.
  */
 export function speedProfile(line: Point[], limits: VehicleLimits = GT3_LIMITS, stencil = 6): SpeedProfile {
   const points = openLoop(line);
@@ -541,7 +724,9 @@ export function speedProfile(line: Point[], limits: VehicleLimits = GT3_LIMITS, 
   const remaining = (v: number, i: number) => Math.sqrt(Math.max(0, 1 - ((v * v * Math.abs(curvature[i])) / limits.lateral(v)) ** 2));
   for (let k = 0; k < 2 * n; k++) {
     const i = (start + k) % n, j = (i + 1) % n;
-    speed[j] = Math.min(speed[j], Math.sqrt(speed[i] ** 2 + 2 * step[i] * limits.drive(speed[i]) * remaining(speed[i], i)));
+    const v = speed[i];
+    const acceleration = Math.min(limits.drive(v), limits.braking(v) * remaining(v, i));
+    speed[j] = Math.min(speed[j], Math.sqrt(v ** 2 + 2 * step[i] * acceleration));
   }
   for (let k = 0; k < 2 * n; k++) {
     const j = (start - k + 2 * n) % n, i = (j - 1 + n) % n;

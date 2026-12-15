@@ -5,7 +5,7 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import type { LMUExtendedData } from "@raceiq/shared/telemetry/lmu";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { runDecodeJobsInline } from "@raceiq/lap-replay/server/scene-engine/decode-pool";
 import { sceneDecoders } from "@raceiq/lap-replay/server/scene-engine/decoders";

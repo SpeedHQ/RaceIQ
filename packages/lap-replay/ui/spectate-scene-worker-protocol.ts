@@ -1,5 +1,5 @@
 import type { ReplaySceneAuthEffects, ReplayUnits, TrackMapBoundaries } from "../contracts/host";
-import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
+import type { ReplaySession, SpectatePlaybackUpdate } from "@raceiq/lap-replay-contracts";
 import type { CarModelMode, EvoSceneState, SpectateSceneRuntime, TireTrailMode } from "./SpectateSceneRuntime";
 import type { SpectateFocusMode } from "./spectate-focus";
 import type { SpectateSceneViewport, SpectateSceneWorkerInput } from "./spectate-scene-worker-input";

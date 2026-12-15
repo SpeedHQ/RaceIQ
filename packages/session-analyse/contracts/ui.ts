@@ -10,6 +10,9 @@ import type { SemanticTuneSample, TuneWheelMetric } from "@raceiq/analysis-core/
 import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consistency-types";
 import type { BrakeTempThresholds } from "@raceiq/scene-3d/vehicle-dynamics";
 import type { TuneReviewTrackTab } from "./search";
+import type { LapRacingLineComparison, PersonalRacingLine } from "./racing-line";
+import type { CoachingTraceLabels, CoachingTracePrimary, RacingLineMapOverlay } from "@raceiq/shared/racing/tracks/racing-line-overlay";
+import type { GeneratedLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { SessionAnalyseMessages } from "./messages";
 
 export type MetricKey = "tireSurfaceTemp" | "tireCoreTemp" | "tireCarcassTemp" | "brakeTemp" | "pressure" | "wear";
@@ -55,6 +58,8 @@ export interface SessionAnalyseHost {
     gameId: GameId; alignedSet: AlignedLapSet | undefined; lapIds: readonly number[]; trackId?: string; primaryLapId: number;
     experimentId?: number | null; activeTab?: TuneReviewTrackTab; lineSpreadOverride?: LineSpreadTrace | null; onActiveTabChange?: (tab: TuneReviewTrackTab) => void;
   }>;
+  CoachingTrackMap: ComponentType<{ gameId: GameId; alignedSet: AlignedLapSet | undefined; trackId?: string; primaryLapId: number; overlay: RacingLineMapOverlay; cursorFrac?: number | null; onCursorFrac?: (frac: number | null) => void }>;
+  CoachingTraceChart: ComponentType<{ line: GeneratedLine; predictedLapTime: number; primary: CoachingTracePrimary | null; labels: CoachingTraceLabels; cursorFrac?: number | null; onCursorFrac?: (frac: number | null) => void }>;
   IssuePill: ComponentType<{ issue: TuneIssue; onHover?: (fraction: number | null) => void }>;
   CornerBars: ComponentType<{ ranges: Record<CornerKey, Range>; domain: [number, number]; metric: MetricDef; cursor?: Partial<Record<CornerKey, number>>; tempLabel?: string; temperatureUnit?: "C" | "F" }>;
   CORNERS: readonly CornerKey[];
@@ -71,7 +76,9 @@ export interface SessionAnalyseHost {
   useAlignedTelemetry: (lapIds: readonly number[], request: { step: 1 } | { step: 0.1; start: number; end: number } | null) => QueryState<AlignedLapSet>;
   useLapIssues: (lapId: number | null) => { data?: TuneIssue[] };
   useTirePressureOptimal: (gameId: GameId, carId: string | undefined) => { min: number; max: number } | undefined;
-  useUnits: (gameId?: GameId) => { temp: (celsius: number) => number; tempLabel: string; temperatureUnit: "C" | "F" };
+  useUnits: (gameId?: GameId) => { temp: (celsius: number) => number; tempLabel: string; temperatureUnit: "C" | "F"; speed: (metresPerSecond: number) => number; speedLabel: string };
+  usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => QueryState<PersonalRacingLine>;
+  useLapRacingLines: (gameId: GameId, lapIds: readonly number[], personalLapSetHash?: string) => QueryState<LapRacingLineComparison>[];
   useCarName: (carId: string | undefined) => QueryState<string>;
   useTrackName: (trackId: string | undefined) => QueryState<string>;
   useResolveNames: (trackIds: string[], carIds: string[]) => QueryState<{ trackNames: Record<string, string>; carNames: Record<string, string> }>;

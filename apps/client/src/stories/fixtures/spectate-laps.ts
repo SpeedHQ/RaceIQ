@@ -1,4 +1,4 @@
-import type { ReplaySession, SpectateController, SpectateLap, SpectateSample, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay/contracts";
+import type { ReplaySession, SpectateController, SpectateLap, SpectateSample, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 
 const G = 9.80665;
 export const TRACK_LENGTH = 1200;

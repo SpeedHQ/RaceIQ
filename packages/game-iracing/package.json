@@ -43,6 +43,7 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-iracing"
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/db": "workspace:*"

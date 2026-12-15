@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { availableDockWidgets, dockWidgetKeys, dockWidgetPanelId, ReplayProvider, SpectateWorkspace, useReplayHost } from "@raceiq/lap-replay/ui";
-import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay/contracts";
+import type { ReplaySession, ReplayPanelLayout, SpectateController } from "@raceiq/lap-replay-contracts";
 import { LapReplayHostProvider } from "../features/lap-replay-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { queryKeys } from "../hooks/query-keys";

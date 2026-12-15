@@ -1,4 +1,4 @@
-import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment } from "../../contracts/spectate";
+import type { ReplaySession, SpectateLap, SpectateSample, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { G, PEDAL_SCALE, lapDistanceOrigin, windowIndexAt, type AnalyticsWindow } from "../spectate-analytics";
 import { orderedWindowSamples, sharedWindows } from "./readings";
 import { RPM_CHANNELS, type SegmentPlot } from "./catalog";

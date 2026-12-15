@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { createHash } from "node:crypto";
-import { initDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { RequestContext } from "@mastra/core/request-context";
 import { RESOLVED_AI_MODEL_CONTEXT_KEY } from "@raceiq/assistant/ai/resolved-ai-internals";

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ReplayLineSpread } from "../../contracts/host"
-import type { SpectateLap } from "../../contracts/spectate";
+import type { SpectateLap } from "@raceiq/lap-replay-contracts";
 import { buildRaceLineSpread, meanLineSpread, windowLineSpread } from "../../ui/spectate-line-spread";
 
 const trace: ReplayLineSpread = { fracs: [0, 0.25, 0.5, 0.75, 1], spreadM: [0, 0, 4, 0, 0], lapCount: 2, overallSpreadM: 0.8, consistencyScore: 84 };

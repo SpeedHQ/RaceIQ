@@ -20,7 +20,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ]

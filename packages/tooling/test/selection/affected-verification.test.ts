@@ -316,7 +316,8 @@ describe("affected verification selector", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("sessions-page")).toBe(true);
+      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("sessions-page")).toBe(false);
       expect(projects(feature).has("cars-catalogue")).toBe(false);
     });
 

@@ -6,7 +6,7 @@ import { log } from "@raceiq/backend-core/runtime/logger";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { SuspensionStops } from "../contracts/replay";
+import type { SuspensionStops } from "@raceiq/lap-replay-contracts";
 import { sceneRequest } from "./scene-host";
 
 type LapSetupLinks = Partial<Pick<LapMeta, "gameId" | "carId" | "tuneId" | "experimentId" | "experimentVersionId">>;

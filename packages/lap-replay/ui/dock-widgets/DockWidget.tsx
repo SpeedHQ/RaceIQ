@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { EMPTY_VALUE, formatSignedSeconds } from "@raceiq/shared/core/delta-format";
 import { useMessages, useUnits } from "../host";
 import { deltaMovement, lapDistanceOrigin, windowIndexAt, type WindowStats } from "../spectate-analytics";
-import type { ReplaySession, SpectateSegment, SpectateSnapshot } from "../../contracts/spectate";
+import type { ReplaySession, SpectateSegment, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { analyticsWidgetTitles, type AnalyticsWidget } from "./catalog";
 import { ScopeHeading, WIDGET_ROOT } from "./charts";
 import { liveReading, runningWindowStats, sharedReadings, sharedWindows, type LiveReading } from "./readings";

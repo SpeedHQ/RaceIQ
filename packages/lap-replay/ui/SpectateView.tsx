@@ -11,7 +11,7 @@ import { SpectateCarPanel } from "./SpectateCarPanel";
 import { SpectateOverview } from "./SpectateOverview";
 import { SpectateInputs } from "./SpectateInputs";
 import { SpectatePlayback } from "./SpectatePlayback";
-import type { ReplaySession, SpectateController, SpectateSegment } from "../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import type { TrackMapBoundaries } from "../contracts/host";
 import { availableSpectateFocusModes, buildSpectateFocus, FOCUS_MODES, type SpectateFocusMode } from "./spectate-focus";
 import { SpectateFocusToolbar } from "./SpectateFocusToolbar";
