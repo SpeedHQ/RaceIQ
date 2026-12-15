@@ -23,6 +23,7 @@ export interface Geometry {
   leftEdge: string | null;
   rightEdge: string | null;
   pts: ProjPt[];
+  project: (point: Pt) => { x: number; y: number };
 }
 
 export const VIEW = 300;
@@ -125,6 +126,7 @@ export function buildGeometry(telemetry: SemanticTuneSample[], sectorTimes: Sect
     leftEdge: edges ? polyline(edges.left) : null,
     rightEdge: edges ? polyline(edges.right) : null,
     pts: projectedPoints,
+    project: projection.project,
   };
 }
 

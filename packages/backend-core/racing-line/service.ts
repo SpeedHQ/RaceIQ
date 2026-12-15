@@ -35,8 +35,8 @@ async function readCachedLine(filePath: string): Promise<PersonalRacingLine | nu
 export async function getPersonalRacingLine(gameId: GameId, trackId: string, carId: string): Promise<PersonalRacingLine> {
   if (!supportsRacingLine(gameId)) return { status: "unavailable", reason: "unsupported-game" };
   const basis = await selectBasisLaps(gameId, trackId, carId);
-  if (basis.length < 2) return { status: "insufficient-data", reason: "too-few-laps" };
-  const hash = lapSetHash(basis);
+  if (basis.laps.length < 2) return { status: "insufficient-data", reason: "too-few-laps" };
+  const hash = lapSetHash(basis.laps, basis.scope);
   const row = await getRacingLineCache(gameId, trackId, carId);
   if (row && row.lapSetHash === hash && row.algorithmVersion === RACING_LINE_ALGORITHM_VERSION) {
     const line = await readCachedLine(row.filePath);

@@ -27,7 +27,7 @@ Contract: [personal racing line](personal-racing-line-contract.md). UI counterpa
    - Radian slip uses the knee of the slip/lateral curve. Ratio slip is saturated at ≥ 1. Braking is saturated at full pedal (≥ 90%), lockup, or combined slip ≥ 1.
    - Reject acceleration spikes before binning: drop samples outside 3 × the bin's interquartile range, and apply a 5-frame median filter to `AccelerationX`/`AccelerationZ`. The FM spike saw 38 m/s² frames.
 2. **Basis selection.**
-   - Clean laps for `(gameId, trackId, carId)` via `selectCleanLaps`, plus laps invalid only for track limits (D1), capped at the fastest 10 by `fastestLaps`.
+   - Clean laps for `(gameId, trackId, carId)` via `selectCleanLaps`, plus laps invalid only for track limits (D1), scoped and pace-cut as the contract's basis scope and R6 define, then capped at the fastest 10.
    - Decode in one batch with `getLapsByIds`. Fewer than 2 laps → `too-few-laps`.
    - Before fitting, drop the frames that the wheels-outside detector (task 2a) excludes.
 2a. **Wheels outside the track (D4).**

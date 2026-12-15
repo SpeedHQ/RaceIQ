@@ -1,7 +1,7 @@
 import { Effect } from "effect";
 import { getRacingLineCache, putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
+import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { invalidateLapInsights } from "../lap-analysis/metrics-store";
 import { log } from "../runtime/logger";
 import { lapSetHash, selectBasisLaps } from "./build";
@@ -17,6 +17,7 @@ export interface RacingLineBuildJob {
   trackId: string;
   lapIds: number[];
   lapSetHash: string;
+  basisScope: RacingLineBasisScope;
 }
 
 export type RacingLineBuildRunner = (job: RacingLineBuildJob) => Promise<PersonalRacingLine>;
@@ -45,8 +46,8 @@ function build(job: RacingLineBuildJob): Promise<PersonalRacingLine> {
 async function runJob(key: string, gameId: GameId, trackId: string, carId: string): Promise<void> {
   try {
     const basis = await selectBasisLaps(gameId, trackId, carId);
-    const hash = lapSetHash(basis);
-    const payload = await build({ gameId, trackId, lapIds: basis.map((lap) => lap.id), lapSetHash: hash });
+    const hash = lapSetHash(basis.laps, basis.scope);
+    const payload = await build({ gameId, trackId, lapIds: basis.laps.map((lap) => lap.id), lapSetHash: hash, basisScope: basis.scope });
     const previous = await getRacingLineCache(gameId, trackId, carId);
     const filePath = racingLineRelativePath(gameId, trackId, carId);
     await writeRacingLineSvg(filePath, payload);

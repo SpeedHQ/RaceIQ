@@ -36,6 +36,8 @@ export const CornerTargetSchema = z.object({
   apexLateral: z.number(),
   /** Braking limit the speed profile used at the entry speed, m/s². */
   entryBraking: z.number(),
+  /** `low` when the basis laps do not back the target: no repeated pass, or the driver was already faster there than the model. */
+  confidence: z.enum(["high", "low"]).optional(),
 });
 
 export const EnvelopeSourceSchema = z.enum(["saturated", "demonstrated"]);
@@ -77,7 +79,11 @@ export const RacingLineGeneratorSchema = z.object({
   frames: z.object({ used: z.number().int().nonnegative(), offTrack: z.number().int().nonnegative() }),
 });
 
+/** Which laps the limits were fitted from: the assigned tune, one recorded game setup, or every setup run in the car. */
+export const RacingLineBasisScopeSchema = z.enum(["tune", "setup", "car"]);
+
 export const RacingLineBasisSchema = z.object({
+  scope: RacingLineBasisScopeSchema.optional(),
   lapIds: z.array(z.number().int().positive()),
   lapSetHash: z.string(),
   algorithmVersion: z.number().int(),
@@ -143,6 +149,7 @@ export const LapRacingLineComparisonSchema = z.discriminatedUnion("status", [
 ]);
 
 export type RacingLinePhase = z.infer<typeof RacingLinePhaseSchema>;
+export type RacingLineBasisScope = z.infer<typeof RacingLineBasisScopeSchema>;
 export type GeneratedLine = z.infer<typeof GeneratedLineSchema>;
 export type CornerTarget = z.infer<typeof CornerTargetSchema>;
 export type GripEnvelope = z.infer<typeof GripEnvelopeSchema>;
