@@ -22,7 +22,8 @@ import {
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { encodeKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
 import { packTriplet, ACC_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { encodeLMUSourcePayload, LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { encodeLMUSourcePayload } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SCORING_INFO_SIZE, LMU_TELEMETRY_INFO_SIZE } from "@raceiq/capture-formats/lmu/layout";
 import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import type { ArchiveManifest } from "@raceiq/capture-splitting";

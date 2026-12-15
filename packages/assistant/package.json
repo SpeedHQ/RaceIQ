@@ -123,5 +123,8 @@
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/db": "workspace:*",
     "@raceiq/experiments": "workspace:*"
+  },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
   }
 }

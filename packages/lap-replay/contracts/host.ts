@@ -1,4 +1,3 @@
-import type { OpponentLapReference, OpponentSemanticLapTelemetry } from "./opponents";
 import type { ComponentType, Dispatch, SetStateAction } from "react";
 import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
@@ -8,8 +7,7 @@ import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import type { TrackBoundaries, Point } from "@raceiq/tracks-catalogue/contracts";
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import type { SemanticLapTelemetry } from "./replay";
-import type { ReplayMessages } from "./messages";
+import type { OpponentLapReference, OpponentSemanticLapTelemetry, ReplayMessages, ReplayPanelLayout, SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 type OpponentReference = Extract<OpponentLapReference, { kind: "opponent" }>;
 
 export type TrackMapBoundaries = TrackBoundaries & { centerLine: Point[]; raceLine?: Point[] | null; generatedRaceLine?: Point[] | null; raceLineSource?: "game" | "generated" | null; additionalSections?: { leftEdge: Point[]; rightEdge: Point[] }[]; vertexHeightsM?: number[] | null };
@@ -41,17 +39,6 @@ export interface ReplayComparisonAiProps {
   headerTarget?: HTMLDivElement | null;
   segments?: { name: string; startFrac: number; endFrac: number }[];
   onJumpToFrac?: (fraction: number) => void;
-}
-/** Desktop right-panel arrangement. Mobile view keeps its own browser-local tab order. */
-export interface ReplayPanelLayout {
-  widths: Record<string, number>;
-  railWidth: number | null;
-  railPanels?: string[];
-  order?: string[];
-  /** Panels sharing one column, top to bottom. */
-  stacks?: string[][];
-  /** Relative heights of stacked panels within their column. */
-  heights?: Record<string, number>;
 }
 export type ReplayButtonProps = BaseButton.Props & { variant?: "plain" | "app-outline" | "app-ghost"; size?: "content" | "icon-xs" };
 export type ReplayTabsProps = Omit<BaseTabs.Root.Props, "value" | "defaultValue" | "onValueChange"> & {

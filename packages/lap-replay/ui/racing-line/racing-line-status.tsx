@@ -1,5 +1,5 @@
 import type { LapRacingLineComparison, PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
-import type { ReplayMessages } from "../../contracts/messages";
+import type { ReplayMessages } from "@raceiq/lap-replay-contracts";
 
 type NonReadyRacingLine = Exclude<PersonalRacingLine, { status: "ready" }> | Exclude<LapRacingLineComparison, { status: "ready" }>;
 

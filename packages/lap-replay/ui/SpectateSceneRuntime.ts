@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { ClippingGroup, WebGPURenderer } from "three/webgpu";
 import { createRibbonPool, updateRibbonPool, disposeRibbonPool, type RibbonPool, type RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
-import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "../contracts/spectate";
+import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, SpectateSample, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import type { TrackMapBoundaries, Point } from "../contracts/host"
 import type { ReplayModelResources } from "../contracts/host";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody";

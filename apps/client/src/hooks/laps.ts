@@ -15,7 +15,7 @@ import { useGameId } from "../stores/game";
 import { queryKeys } from "./query-keys";
 import { usePendingMetadataRefetchInterval } from "./session-queries";
 import { invalidateDashboardQueries } from "./dashboard";
-import { decodeBackgroundLapTelemetry, decodeSemanticLapTelemetry, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE, type SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import { decodeBackgroundLapTelemetry, decodeSemanticLapTelemetry, MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE, type SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 
 export function useLaps(options?: { refetchInterval?: number | false; allGames?: boolean; enabled?: boolean }) {
   const gameId = useGameId();

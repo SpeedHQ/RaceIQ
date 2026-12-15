@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { InsightPanel } from "./InsightPanel";
 import { SpectateLapTabs } from "./SpectateLapTabs";
-import type { SpectateController, ReplaySession } from "../contracts/spectate";
+import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 
 export function SpectateInsightsPanel({ pair, controller }: { pair: ReplaySession; controller: SpectateController }) {
   const [side, setSide] = useState<"a" | "b">("a");

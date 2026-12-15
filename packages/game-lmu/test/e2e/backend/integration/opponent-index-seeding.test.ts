@@ -121,7 +121,8 @@ async function readLmuSeedIndexStatus(dataDir: string, sessionId: number): Promi
 }> {
   const source = `
     import { eq } from "drizzle-orm";
-    import { closeDb, db, initDb } from "@raceiq/db";
+    import { closeDb, db } from "@raceiq/db";
+    import { initDb } from "@raceiq/db/init";
     import { sessions } from "@raceiq/db/schema";
     import { getLmuOpponentIndexStatus } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
     await initDb();

@@ -2,7 +2,8 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
-import { initDb, closeDb } from "@raceiq/db";
+import { closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
@@ -11,8 +12,9 @@ import { backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/rac
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
-import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 

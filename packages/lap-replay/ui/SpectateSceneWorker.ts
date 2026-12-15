@@ -1,7 +1,7 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
-import type { ReplaySession, SpectateController } from "../contracts/spectate";
+import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";

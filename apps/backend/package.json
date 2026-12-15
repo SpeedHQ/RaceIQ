@@ -57,6 +57,7 @@
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -95,6 +96,7 @@
     "@raceiq/settings": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {

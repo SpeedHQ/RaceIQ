@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { encodeFrameLength, encodeMetaFrame, encodeSegmentBoundaryFrame, encodeSegmentContextEndFrame, encodeSegmentContextFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import type { SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { runSplitWorker, splitCapturePromise, verifyManifest } from "@raceiq/capture-splitting";

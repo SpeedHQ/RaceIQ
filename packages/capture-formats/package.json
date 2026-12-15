@@ -23,6 +23,8 @@
     "./lmu/dump": "./src/lmu/dump.ts",
     "./lmu/dump-decoder": "./src/lmu/dump-decoder.ts",
     "./lmu/layout": "./src/lmu/layout.ts",
+    "./lmu/frame-header": "./src/lmu/frame-header.ts",
+    "./lmu/partition-format": "./src/lmu/partition-format.ts",
     "./lmu/source-frame": "./src/lmu/source-frame.ts",
     "./lmu/partition": "./src/lmu/partition.ts",
     "./lmu/opponent-snapshot": "./src/lmu/opponent-snapshot.ts",

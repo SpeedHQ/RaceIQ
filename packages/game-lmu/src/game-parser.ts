@@ -1,7 +1,8 @@
 import type { TelemetryParser } from "@raceiq/shared/telemetry/parser";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { normalizeLMUSourceFrame } from "./normalizer";
-import { canHandleLMUSourceFrame, createLMUSourceFrameDecoder } from "@raceiq/capture-formats/lmu/source-frame";
+import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
+import { createLMUSourceFrameDecoder } from "@raceiq/capture-formats/lmu/source-frame";
 
 const sourceDecoder = createLMUSourceFrameDecoder();
 

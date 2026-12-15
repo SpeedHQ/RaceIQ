@@ -8,7 +8,8 @@ import { deleteLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 
 const SHUTDOWN_DRAIN_CHILD = String.raw`
-const { initDb, closeDb } = await import("@raceiq/db");
+const { initDb } = await import("@raceiq/db/init");
+const { closeDb } = await import("@raceiq/db");
 await initDb();
 try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
@@ -80,7 +81,8 @@ test("runtime shutdown drains gated worker before resolving", async () => {
 test("relocation preserves native source and indexed opponent replay", async () => {
   const root = mkdtempSync(join(tmpdir(), "raceiq-opponent-relocation-"));
 const script = String.raw`
-const { initDb, closeDb } = await import("@raceiq/db");
+const { initDb } = await import("@raceiq/db/init");
+const { closeDb } = await import("@raceiq/db");
 await initDb();
 const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
 const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");

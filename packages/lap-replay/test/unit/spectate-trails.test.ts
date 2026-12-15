@@ -4,7 +4,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { trailColorFromState } from "@raceiq/scene-3d/wireframe-utils";
 import { createFullTireTrail, disposeTireTrailResource, type TireTrailResource } from "@raceiq/scene-3d/wireframe/TireTrails";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime"
-import type { SpectateReading, SpectateSample } from "../../contracts/spectate"
+import type { SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts"
 
 initGameAdapters();
 

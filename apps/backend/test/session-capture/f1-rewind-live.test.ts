@@ -3,7 +3,7 @@ import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { inArray } from "drizzle-orm";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { prepareSpectateLap } from "@raceiq/lap-replay/test-support/spectate-replay";
 import { db } from "@raceiq/db";

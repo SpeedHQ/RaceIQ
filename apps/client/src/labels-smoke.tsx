@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpectateInputs, createSpectateController } from '@raceiq/lap-replay/ui';
-import type { SpectatePair } from '@raceiq/lap-replay/contracts';
+import type { SpectatePair } from "@raceiq/lap-replay-contracts";
 import { LapReplayHostProvider } from './features/lap-replay-host';
 import './index.css';
 const reading = (speed: number, steer: number) => ({ time: 0, distance: 0, run: 0, values: { 'motion.speed': speed, 'inputs.steer': steer, 'inputs.gear': 7, 'inputs.brake': 0, 'inputs.accel': 255 } });

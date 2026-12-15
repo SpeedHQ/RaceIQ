@@ -82,6 +82,7 @@
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/cars-catalogue": "workspace:*",

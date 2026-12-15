@@ -10,6 +10,9 @@ import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { diagnosticsRoutes } from "../../../src/routes/system/diagnostics-routes";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
+import { initServerGameAdapters } from "../../../src/games/init";
+
+initServerGameAdapters();
 
 const validAnalysis = JSON.stringify({
   verdict: "Recorded lap [lap]",

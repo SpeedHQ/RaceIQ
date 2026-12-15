@@ -1,5 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import { closeDb, initDb } from "@raceiq/db";
+import { closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { processDashboardSession } from "@raceiq/backend-core/session-capture/dashboard-processor";

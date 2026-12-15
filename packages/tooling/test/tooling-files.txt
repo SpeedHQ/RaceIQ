@@ -10,3 +10,4 @@ packages/tooling/test/tests/seed-input-key.test.ts
 packages/tooling/test/tests/sqlite-import-ban.test.ts
 packages/tooling/test/tests/test-shards.test.ts
 packages/tooling/test/tests/theme-contract.test.ts
+packages/tooling/test/tests/file-selection.test.ts

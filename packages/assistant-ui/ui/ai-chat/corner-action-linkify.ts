@@ -1,5 +1,5 @@
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
-import { splitCornerActionSpans } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
+import { splitCornerActionSpans } from "@raceiq/lap-replay-contracts";
 
 function escapeLinkText(value: string): string {
   return value.replace(/([\\[\]])/g, "\\$1");

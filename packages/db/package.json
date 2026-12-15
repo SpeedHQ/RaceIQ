@@ -14,6 +14,7 @@
     "./experiment-queries": "./experiment-queries.ts",
     "./experiment-version-queries": "./experiment-version-queries.ts",
     ".": "./index.ts",
+    "./init": "./init.ts",
     "./lap-eligibility": "./lap-eligibility.ts",
     "./lap-meta": "./lap-meta.ts",
     "./line-spread-cache-queries": "./line-spread-cache-queries.ts",
@@ -30,7 +31,6 @@
     "./transaction-statements": "./transaction-statements.ts"
   },
   "dependencies": {
-    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/shared": "workspace:*",

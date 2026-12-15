@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/lap-replay/ui";
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
 import { AssistantUiHostProvider } from "../features/assistant-ui-host";
 
 // Fixed, deterministic analysis for a Forza lap at Spa. Covers every section

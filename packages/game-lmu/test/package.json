@@ -35,6 +35,7 @@
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
+    "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
     "@raceiq/settings": "workspace:*",
     "@raceiq/shared": "workspace:*",

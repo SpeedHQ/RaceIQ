@@ -7,7 +7,7 @@ import { performance } from "node:perf_hooks";
 import { promisify } from "node:util";
 import Database from "libsql";
 import { killAndWait } from "@raceiq/backend/test-support/process";
-import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/seed-db-options";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
 import { parseLmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index-schema";
 import { summarizeLmuOpponentSummaryFacts } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import type { LmuOpponentIndexManifest } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index-schema";

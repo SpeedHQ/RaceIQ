@@ -7,7 +7,7 @@ import { useUnits } from "./host"
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 import { DELTA_COLOR_VARS, deltaColor, WHEEL_COLOR_VARS } from "@raceiq/scene-3d/colors";
 
-import type { SpectateController, ReplaySession, SpectateReading, SpectateSnapshot } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateReading, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { ERS_DEPLOY_MODES, readERSDeployMode, buildERSModeRuns } from "./spectate-ers-mode";
 import type { CornerFocusController } from "./corner-focus-react";
 import { distanceRangeToTimeRange, type CornerTimeBand } from "./corner-focus-band";

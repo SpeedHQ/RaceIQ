@@ -26,7 +26,7 @@ The per-lap page is the lap replay (`/$gameid/sessions/$sessionId/replay/$lapId`
 - `packages/lap-replay/ui/SpectateScene.tsx`, `SpectateSceneRuntime.ts` and the scene worker files: `spectate-personal-line` toolbar toggle, phase-coloured line, brake markers and excursion stretches.
 - `packages/lap-replay/ui/SpectateTelemetryPanel.tsx`: target speed series on the speed row.
 - `packages/lap-replay/ui/racing-line/` (new): `RacingLinePanel` with corner targets and grip envelope tabs; registered as `replay-racing-line-panel` in `SpectateView.tsx`.
-- `packages/lap-replay/contracts/messages.ts` and `apps/client/messages/*.json`: every supported locale.
+- `packages/lap-replay-contracts/src/messages.ts` and `apps/client/messages/*.json`: every supported locale.
 - Storybook stories in `apps/client/src/stories/racing-line/`, using contract-shaped fixtures.
 
 ## Tasks

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { SingleReplaySession } from "@raceiq/lap-replay/ui";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapReference, ReplayOpponentMetadata, SpectateSegment } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapReference, ReplayOpponentMetadata, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { useSessionLaps } from "@/hooks/laps";
 import { useSessions } from "@/hooks/session-queries";
 import { useOpponentLapCatalog, useOpponentLapSemanticTelemetry, OpponentQueryError } from "@/hooks/opponents";

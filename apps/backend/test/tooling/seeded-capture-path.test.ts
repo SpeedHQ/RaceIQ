@@ -7,7 +7,8 @@ function checkPaths(assertions: string) {
   const libsql = pathToFileURL(Bun.resolveSync("libsql", resolve(import.meta.dir, "../../../../packages/e2e-support"))).href;
   const source = `
     import assert from "node:assert/strict";
-    import { DEFAULT_GAMES, FIXTURES, LMU_MULTIPLAYER_FIXTURE_PARTS, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/test-support/src/data/seed-db-options";
+    import { FIXTURES, LMU_MULTIPLAYER_FIXTURE_PARTS, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/test-support/src/data/fixture-paths";
+    import { DEFAULT_GAMES } from "./packages/test-support/src/data/seed-db-options";
     import { portableCapturePath } from "./packages/e2e-support/src/server/seeded-database";
     const libsqlUrl = ${JSON.stringify(libsql)};
     ${assertions}

@@ -14,7 +14,7 @@ import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-
 import { opponentRoutes } from "./opponent-routes";
 import { sceneRoutes } from "./scene-host";
 import { resolveTelemetryReplay } from "@raceiq/backend-core/telemetry/replay";
-import { MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "../contracts/replay-wire";
+import { MOTION_REPLAY_MEDIA_TYPE, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { loadReplayRawCapture, type ReplayFailure } from "./semantic-replay-decoder";
 import { replaySemanticOnPool } from "./semantic-replay-job";
 const IRACING_TRACK_MAP_SEMANTIC_IDS: Record<string, true> = {

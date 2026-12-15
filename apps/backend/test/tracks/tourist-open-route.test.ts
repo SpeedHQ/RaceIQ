@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { discoveredTracks } from "@raceiq/db/schema";
-import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
+import { registerAcEvoTrack } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { trackOutlineRoutes } from "@raceiq/tracks-catalogue/server"
