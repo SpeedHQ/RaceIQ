@@ -21,6 +21,7 @@ function request(worker: Worker, message: DuckDBWorkerRequest): Promise<DuckDBWo
   };
   worker.onerror = (event: ErrorEvent) => {
     event.preventDefault();
+    console.error(`[LMU DuckDB] Native reader failed to load: ${event.message}`);
     reject(new Error(`LMU DuckDB reader failed to start: ${event.message}`));
   };
   worker.onmessageerror = () => reject(new Error("LMU DuckDB reader sent an unreadable response"));
