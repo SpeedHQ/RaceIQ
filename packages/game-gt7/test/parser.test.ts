@@ -109,6 +109,22 @@ describe("GT7 track matching", () => {
     expect(gt7TrackName("c272b2")).toBe("24 Heures du Mans Racing Circuit");
   });
 
+  it("attributes a completed lap and retains the result across checkpoint restore", () => {
+    const track = signatures.signatures.find(signature => signature.name === "Deep Forest Raceway");
+    if (!track?.path) throw new Error("Deep Forest reference signature missing");
+    const state = gt7Parser.createParserState();
+    state.lapNumber = 1;
+    state.carId = "2184";
+    state.sessionType = "time-trial";
+    state.lapBounds = [track.minX, track.maxX, track.minZ, track.maxZ];
+    state.lapDistanceM = track.lengthM;
+    state.lapPositions = track.path.map(([x, z]) => [x!, z!]);
+    const nextLap = makePacket(raw => raw.writeUInt16LE(2, 0x74));
+    expect(gt7Parser.tryParse(nextLap, state, 1000)?.trackId).toBe(track.id);
+    const checkpoint = gt7Parser.captureParserCheckpoint(state)!;
+    expect(gt7Parser.restoreParserCheckpoint(null, checkpoint)?.trackId).toBe(track.id);
+  });
+
   it("keeps a high-confidence spatial match when integrated lap distance is skewed", () => {
     const track = signatures.signatures.find((signature) => signature.name === "Deep Forest Raceway");
     if (!track?.path) throw new Error("Deep Forest reference signature missing");
