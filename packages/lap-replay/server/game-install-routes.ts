@@ -13,13 +13,13 @@ const installMarkers = {
   iracing: { steam: "iRacing", files: ["iRacingSim64DX11.exe"] },
   lmu: { steam: "Le Mans Ultimate", files: ["Le Mans Ultimate.exe"] },
   ams2: { steam: "Automobilista 2", files: ["AMS2.exe", "AMS2AVX.exe"] },
-} satisfies Record<Exclude<GameId, "ac-evo" | "f1-2025">, { steam: string; files: string[] }>;
+} satisfies Record<Exclude<GameId, "ac-evo" | "f1-2025" | "gt7">, { steam: string; files: string[] }>;
 
 const selectionSchema = z.strictObject({ directory: z.string().nullable() });
 const path = "/api/replay/game-installs/:game";
 
 function hasGameAssets(game: GameId, directory: string): boolean {
-  if (!isLocalAbsolute(directory)) return false;
+  if (game === "gt7" || !isLocalAbsolute(directory)) return false;
   if (game === "ac-evo") return archiveIdentity(join(directory, "content.kspkg")) !== undefined;
   if (game === "f1-2025") return f1TracksDirectory(directory) !== undefined || archiveIdentity(f1CarArchive(directory)) !== undefined;
   return installMarkers[game].files.some(file => archiveIdentity(join(directory, file)) !== undefined);
@@ -37,6 +37,7 @@ function* otherGameRoots(game: keyof typeof installMarkers) {
 }
 
 function status(game: GameId) {
+  if (game === "gt7") return { directory: null, source: null, detected: false } as const;
   const manual = manualGameDirectory(game);
   if (manual !== undefined) return { directory: manual, source: "manual", detected: hasGameAssets(game, manual) } as const;
   if (game === "ac-evo") {

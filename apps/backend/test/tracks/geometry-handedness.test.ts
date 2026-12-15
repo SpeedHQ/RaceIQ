@@ -167,7 +167,7 @@ const ams2RecordingSupport: RecordingGameSupport = {
   },
 };
 
-const RECORDING_SUPPORT: Record<GameId, RecordingGameSupport> = {
+const RECORDING_SUPPORT: Record<Exclude<GameId, "gt7">, RecordingGameSupport> = {
   "fm-2023": fmRecordingSupport,
   "f1-2025": f1RecordingSupport,
   acc: accRecordingSupport,
@@ -220,6 +220,7 @@ function addPacket(recorded: RecordedTrace, game: GameId, packet: TelemetryPacke
 }
 
 async function readTrace(game: GameId, path: string): Promise<RecordedTrace> {
+  if (game === "gt7") throw new Error("No GT7 lap recording fixture is available");
   const dump = await parseDump(RECORDING_SUPPORT[game], path);
   const sessionCapture = dump.rawPackets.length === 0;
   const packets = sessionCapture ? readRecordedTelemetry(game, path).packets : dump.rawPackets;
