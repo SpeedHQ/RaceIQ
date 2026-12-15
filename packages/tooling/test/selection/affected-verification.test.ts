@@ -329,23 +329,25 @@ describe("affected verification selector", () => {
       expect(docs.expected.test).toBe(true);
     });
 
-    const editLockfile = (lockEdit: (lock: string) => string, manifest = true) => {
+    const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
       const lockPath = resolve(fixture, "bun.lock");
       const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
       const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const version = lock.match(/"zod": \["zod@([^"]+)"/)?.[1];
+      if (!version) throw new Error("fixture lockfile missing zod");
       return selectChanges(() => {
-        writeFileSync(lockPath, lockEdit(lock));
-        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', '"dependencies": {\n    "effect": "4.1.5",'));
+        writeFileSync(lockPath, lockEdit(lock, version));
+        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', `"dependencies": {\n    "zod": "^${version}",`));
       }, () => {
         writeFileSync(lockPath, lock);
         writeFileSync(manifestPath, pkg);
       });
     };
-    const addCaptureFormatsEffect = (lock: string) =>
-      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', '"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "effect": "4.1.5",');
+    const addCaptureFormatsZod = (lock: string, version: string) =>
+      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', `"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "zod": "^${version}",`);
 
     scenario("a lockfile edit matching a changed manifest selects what the manifest edit alone selects", () => {
-      const withLockfile = editLockfile(addCaptureFormatsEffect);
+      const withLockfile = editLockfile(addCaptureFormatsZod);
       assertAffected(withLockfile);
       const manifestOnly = editLockfile((lock) => lock);
       // Desktop packaging hashes bun.lock directly, so only the desktop job may differ.
@@ -373,8 +375,11 @@ describe("affected verification selector", () => {
     });
 
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {
-      expect(editLockfile(addCaptureFormatsEffect, false).reason).toBe("verification contract changed: bun.lock");
-      const resolved = editLockfile((lock) => addCaptureFormatsEffect(lock).replace(/("effect": \["effect@4\.1\.5", "", \{\}, ")sha512-/, "$1sha512-X"));
+      expect(editLockfile(addCaptureFormatsZod, false).reason).toBe("verification contract changed: bun.lock");
+      const resolved = editLockfile((lock, version) => addCaptureFormatsZod(lock, version).replace(
+        `"zod": ["zod@${version}", "", {}, "sha512-`,
+        `"zod": ["zod@${version}", "", {}, "sha512-X`,
+      ));
       expect(resolved.reason).toBe("verification contract changed: bun.lock");
     });
 

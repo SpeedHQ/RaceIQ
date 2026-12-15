@@ -377,16 +377,20 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
   // PUT /api/settings
   .put("/api/settings", async (c) => {
     const body = await c.req.json();
-    const parsed = PartialSettingsSchema.safeParse(body);
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return c.json({ error: "Invalid settings" }, 400);
+    }
+    const rawBody = body as Record<string, unknown>;
+    const parsed = PartialSettingsSchema.safeParse(rawBody);
     if (!parsed.success) return c.json({error: "Invalid settings"}, 400);
     const parseResult = parsed.data;
     const current = loadSettings();
-    if (Object.hasOwn(body, "recordingDirectory") && body.recordingDirectory !== current.recordingDirectory) {
+    if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
       return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
     }
     // Only merge keys explicitly sent in the request body (Zod partial applies defaults for missing fields)
     const provided: Record<string, unknown> = {};
-    for (const key of Object.keys(body)) {
+    for (const key of Object.keys(rawBody)) {
       if (key in parseResult) provided[key] = (parseResult as Record<string, unknown>)[key];
     }
     if (provided.launchOnLogin === true && isDesktopStartupOwned()) {
