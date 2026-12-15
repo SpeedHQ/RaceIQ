@@ -12,12 +12,7 @@ import { resolveBalance } from "@raceiq/analysis-core/racing/analysis/metric-val
 import { AMS2_POLO_GEOMETRY_DISCLOSURE } from "./spectate-replay";
 import { useEstimatedSlipAngles, type EstimatedSlipAngles } from "./use-estimated-slip-angles";
 import { ERS_DEPLOY_MODES, readERSDeployMode } from "./spectate-ers-mode";
-
-const AMS2_BALANCE_METRIC = {
-  source: "derived",
-  confidence: "high",
-  binding: { kind: "derived", derivation: "physical-balance-v1", requires: ["motion.speed", "motion.acceleration-x", "motion.angular-velocity-y"] },
-} satisfies AnalysisTelemetryMetric;
+import { AMS2_BALANCE_METRIC } from "./spectate-analytics";
 
 function number(reading: SpectateReading | null, key: string): number | null {
   const value = reading?.values[key];

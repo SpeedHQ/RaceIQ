@@ -8,6 +8,7 @@ interface DropdownMenuItemBase {
   icon?: ReactNode;
   disabled?: boolean;
   title?: string;
+  hint?: string;
   className?: string;
 }
 
@@ -22,7 +23,13 @@ export interface DropdownMenuCheckboxItem extends DropdownMenuItemBase {
   onCheckedChange: (checked: boolean) => void;
 }
 
-export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem;
+/** A rule between groups of items. */
+export interface DropdownMenuSeparator {
+  key: string;
+  type: "separator";
+}
+
+export type DropdownMenuItem = DropdownMenuActionItem | DropdownMenuCheckboxItem | DropdownMenuSeparator;
 
 interface DropdownMenuProps {
   trigger: ReactNode;
@@ -43,7 +50,9 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
           <Menu.Popup className={OVERLAY_SURFACE_CLASS}>
             <Menu.Group>
               {items.map((item) =>
-                item.type === "checkbox" ? (
+                item.type === "separator" ? (
+                  <Menu.Separator key={item.key} className="my-1 h-px bg-app-border" />
+                ) : item.type === "checkbox" ? (
                   <Menu.CheckboxItem
                     key={item.key}
                     checked={item.checked}
@@ -65,7 +74,10 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
                     className={`${OVERLAY_ITEM_CLASS} ${item.className ?? ""}`}
                   >
                     {item.icon}
-                    <span>{item.label}</span>
+                    <span className="min-w-0">
+                      {item.label}
+                      {item.hint && <span className="block max-w-64 whitespace-normal text-app-detail text-app-text-muted">{item.hint}</span>}
+                    </span>
                   </Menu.Item>
                 ),
               )}

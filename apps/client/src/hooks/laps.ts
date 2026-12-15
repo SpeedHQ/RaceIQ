@@ -221,7 +221,7 @@ export function useLapSemanticTelemetry(lapId: number | null, sessionId?: number
       return motionOnly ? decodeSemanticLapTelemetry(body, { consume: true }) : decodeBackgroundLapTelemetry(body);
     },
     enabled: metadataReady && !cachedFull,
-    gcTime: sessionId == null && !motionOnly ? 5 * 60 * 1000 : 0,
+    gcTime: sessionId == null ? 5 * 60 * 1000 : 0,
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnMount: (current) => isProcessingReadinessError(current.state.error) ? "always" : false,
   });

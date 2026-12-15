@@ -45,16 +45,39 @@ export function useSaveSettings() {
   });
 }
 
+/** Layouts waiting for the previous save of the same key to finish; `null` marks a save in flight with nothing queued. */
+const queuedPanelLayouts = new Map<string, ReplayPanelLayout | null>();
+
+// One save per key at a time, newest layout wins: keepalive requests share a 64 KB per-page byte quota,
+// so a burst of resize keystrokes would otherwise fail outright, and parallel saves could land out of order.
+function putPanelLayout(key: string, layout: ReplayPanelLayout) {
+  if (queuedPanelLayouts.has(key)) {
+    queuedPanelLayouts.set(key, layout);
+    return;
+  }
+  queuedPanelLayouts.set(key, null);
+  // keepalive lets the final drag or drop save finish when the page reloads right after it.
+  void client.api.settings["panel-layouts"][":key"].$put({ param: { key }, json: layout }, { init: { keepalive: true } })
+    .then(async (res) => {
+      // A keepalive request holds its quota until its response body is read.
+      await res.body?.cancel();
+      if (!res.ok) console.warn(`[Settings] Panel layout ${key} not saved: ${res.status}`);
+    })
+    .catch((error: unknown) => console.warn(`[Settings] Panel layout ${key} not saved`, error))
+    .finally(() => {
+      const next = queuedPanelLayouts.get(key);
+      queuedPanelLayouts.delete(key);
+      if (next) putPanelLayout(key, next);
+    });
+}
+
 /** Server-persisted desktop panel layout for one workspace key. */
 export function usePanelLayout(key: string) {
   const qc = useQueryClient();
   const { displaySettings, settingsLoaded } = useSettings();
   const save = useCallback((layout: ReplayPanelLayout) => {
     qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => current && { ...current, panelLayouts: { ...current.panelLayouts, [key]: layout } });
-    // keepalive lets the final drag or drop save finish when the page reloads right after it.
-    void client.api.settings["panel-layouts"][":key"].$put({ param: { key }, json: layout }, { init: { keepalive: true } })
-      .then((res) => { if (!res.ok) console.warn(`[Settings] Panel layout ${key} not saved: ${res.status}`); })
-      .catch((error: unknown) => console.warn(`[Settings] Panel layout ${key} not saved`, error));
+    putPanelLayout(key, layout);
   }, [qc, key]);
   return { layout: displaySettings.panelLayouts?.[key], loaded: settingsLoaded, save };
 }

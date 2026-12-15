@@ -5,6 +5,7 @@ import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 import { ChevronDown, Download, FileDown, NotebookPen, Sparkles, Trash2 } from "lucide-react";
 import type { LapMeta, ProcessingMetadata, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { DockAction } from "@raceiq/lap-replay/ui";
 import { formatLapTime } from "../../lib/format";
 import { useMotecTargets, type MotecTargetInfo } from "../../hooks/catalog-queries";
 import { m } from "../../paraglide/messages";
@@ -33,6 +34,8 @@ interface Props {
   sessionFocused?: boolean;
   onAnalyseSession?: () => void;
   panelHeaderRef: Ref<HTMLDivElement>;
+  /** Spectate dock page actions, listed in this header's Actions menu. */
+  dockActions: readonly DockAction[];
   // Selection state
   selectedTrack: string | null;
   selectedCar: string | null;
@@ -78,6 +81,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
   sessionFocused,
   onAnalyseSession,
   panelHeaderRef,
+  dockActions,
   selectedTrack,
   selectedCar,
   selectedLapId,
@@ -278,7 +282,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
           />
           <DropdownMenu
             trigger={
-              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin}>
+              <Button variant="app-outline" size="app-md" disabled={exportingBin || importingBin} data-lap-actions="">
                 {exportingBin ? m.analyse_exporting() : importingBin ? m.analyse_importing() : m.label_actions()}
                 <ChevronDown className="size-3.5" />
               </Button>
@@ -327,6 +331,7 @@ export const AnalyseLapHeader = memo(function AnalyseLapHeader({
                     },
                   ]
                 : []),
+              ...(dockActions.length ? [{ key: "dock-separator", type: "separator" as const }, ...dockActions] : []),
             ]}
           />
           {loading && <span className="text-xs text-app-text-muted animate-pulse">{m.common_loading()}</span>}
