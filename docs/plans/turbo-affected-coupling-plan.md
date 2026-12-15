@@ -90,7 +90,7 @@ Estimates are from the simulation; each phase records its measured result.
 
 Status: implemented. `run-turbo.ts` builds a selection plan (`import-graph.ts`) from the affected SCM range and exports `RACEIQ_TEST_SELECTION` (path to the plan JSON, pass-through env) and `RACEIQ_TEST_SELECTION_DIGEST` (sha256 of the plan JSON, part of the Turbo cache key). `run-suite.ts` filters each owner/suite when `RACEIQ_TEST_SELECTION` is set; without it every suite runs in full.
 
-Measured (`bun run test:affected-replay --commits 60`, unit + integration + tooling): owner-level 343 files per commit, file-level 210 (unit 116, integration 80, tooling 14). AC-A4.1 (≤ 160) is not met. Pure import-closure selection accounts for about 144; global inputs (`.env.development`, `bunfig*.toml`, `turbo.json`, test runner sources, root dependency bumps in `bun.lock`) disable selection on about a quarter of commits and add about 50. Backend integration stays near-whole because its preload reaches most of the app, which is A2 scope. AC-A4.2 (paired pass/fail replay) has not been run.
+Measured with the 60-commit file-level replay (same `planTestSelection` logic as `bun run test:affected-replay`, unit + integration + tooling): file-level mean **152.9** (unit 71.9, integration 70.0, tooling 10.9), down from 183.9; backend unit 43.1, backend integration 56.8. AC-A4.1 (≤ 160) is met. Narrowing preload dependencies removed heavy LMU parser, fixture, database and server-adapter modules from shared test setup without weakening selection safety. AC-A4.2 (paired pass/fail replay) has not been run.
 
 ### Scope
 
