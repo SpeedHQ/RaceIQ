@@ -28,6 +28,7 @@ interface Workspace {
 }
 
 const SOURCE_EXTENSIONS = /\.(ts|tsx|mts)$/;
+const REFERENCE_SOURCE_EXTENSIONS = /\.(ts|tsx|js|mjs)$/;
 const FILE_EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".js", ".json", "/index.ts", "/index.tsx"];
 const CONDITIONS = ["bun", "import", "default", "types"];
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist"]);
@@ -60,6 +61,36 @@ function resolveFile(root: string, base: string): string | undefined {
     candidates.push(`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`);
   }
   return candidates.find((candidate) => isFile(root, candidate));
+}
+
+const STRING_LITERAL = /(["'`])([^"'`\r\n]{1,300})\1/g;
+
+function existingSourceReference(root: string, candidate: string): string | undefined {
+  const normalized = posix.normalize(candidate);
+  if (normalized === ".." || normalized.startsWith("../") || normalized.startsWith("/")) return undefined;
+  if (!REFERENCE_SOURCE_EXTENSIONS.test(normalized)) return undefined;
+  return isFile(root, normalized) ? normalized : undefined;
+}
+
+function addReferenceTargets(root: string, file: string, raw: string, targets: Set<string>): void {
+  const bare = raw.split(/[?#]/)[0]!.trim();
+  if (!bare || bare.includes("\\") || bare.includes("${") || /\s/.test(bare)) return;
+  if (bare.startsWith("./") || bare.startsWith("../")) {
+    const relative = existingSourceReference(root, posix.join(posix.dirname(file), bare));
+    if (relative) targets.add(relative);
+    if (bare.startsWith("./")) {
+      const repoRelative = bare.slice(2);
+      if (repoRelative.startsWith("apps/") || repoRelative.startsWith("packages/")) {
+        const fromRoot = existingSourceReference(root, repoRelative);
+        if (fromRoot) targets.add(fromRoot);
+      }
+    }
+    return;
+  }
+  if (bare.startsWith("apps/") || bare.startsWith("packages/")) {
+    const fromRoot = existingSourceReference(root, bare);
+    if (fromRoot) targets.add(fromRoot);
+  }
 }
 
 function loadWorkspaces(root: string): Workspace[] {
@@ -205,6 +236,7 @@ export function buildImportGraph(root: string): ImportGraph {
       }
       targets.add(target);
     }
+    for (const match of text.matchAll(STRING_LITERAL)) addReferenceTargets(root, file, match[2]!, targets);
     edges.set(file, [...targets]);
     if (npmPackages.size > 0) packages.set(file, [...npmPackages]);
     if (missing.length > 0) unresolved.set(file, missing);

@@ -65,6 +65,36 @@ beforeAll(() => {
   write("packages/npm-owner/test/r.test.ts", "import { readFileSync } from \"node:fs\";\nexport const value = readFileSync;\n");
   write("packages/npm-owner/test/s.test.ts", "export const key = process.env.SECRET_KEY;\n");
   write("packages/npm-owner/test/t.test.ts", "import { helper } from \"@fx/lib-a\";\nexport const value = helper;\n");
+
+  write("packages/refs/package.json", ownerPackage("@fx/refs"));
+  write(
+    "packages/refs/test/unit-files.txt",
+    [
+      "packages/refs/test/url.test.ts",
+      "packages/refs/test/worker.test.ts",
+      "packages/refs/test/subprocess.test.ts",
+      "packages/refs/test/relative.test.ts",
+      "packages/refs/test/missing.test.ts",
+    ].join("\n") + "\n",
+  );
+  write("packages/refs/src/url-target.ts", "export const urlTarget = 1;\n");
+  write("packages/refs/src/worker-target.ts", "export const workerTarget = 2;\n");
+  write("packages/refs/src/subprocess-target.ts", "export const subprocessTarget = 3;\n");
+  write("packages/refs/src/relative-target.ts", "export const relativeTarget = 4;\n");
+  write("packages/refs/test/url.test.ts", "export const ref = new URL(\"./../src/url-target.ts\", import.meta.url);\n");
+  write("packages/refs/test/worker.test.ts", "export const ref = new Worker(\"./packages/refs/src/worker-target.ts\");\n");
+  write(
+    "packages/refs/test/subprocess.test.ts",
+    "const root = process.cwd();\nexport const ref = resolve(root, \"packages/refs/src/subprocess-target.ts\");\n",
+  );
+  write(
+    "packages/refs/test/relative.test.ts",
+    "export const ref = resolve(import.meta.dir, \"../src/relative-target.ts\");\n",
+  );
+  write(
+    "packages/refs/test/missing.test.ts",
+    "export const refs = [\"./packages/refs/src/missing-target.ts\", \"packages/refs/src/missing-target.ts\"];\n",
+  );
 });
 
 function libCManifest(exports: Record<string, unknown> = { ".": "./src/index.ts", "./x": "./src/x.ts", "./y": "./src/y.ts" }): string {
@@ -424,6 +454,35 @@ describe("planTestSelection", () => {
     expect(plan(["packages/mocker/test/n.test.ts"]).owners["@fx/mocker"]?.unit).toEqual({
       mode: "files",
       files: ["packages/mocker/test/m.test.ts", "packages/mocker/test/n.test.ts"],
+    });
+  });
+
+  test("URL and Worker string paths select the referencing test", () => {
+    expect(plan(["packages/refs/src/url-target.ts"]).owners["@fx/refs"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/refs/test/url.test.ts"],
+    });
+    expect(plan(["packages/refs/src/worker-target.ts"]).owners["@fx/refs"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/refs/test/worker.test.ts"],
+    });
+  });
+
+  test("repo-root and relative string-literal paths select the referencing test", () => {
+    expect(plan(["packages/refs/src/subprocess-target.ts"]).owners["@fx/refs"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/refs/test/subprocess.test.ts"],
+    });
+    expect(plan(["packages/refs/src/relative-target.ts"]).owners["@fx/refs"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/refs/test/relative.test.ts"],
+    });
+  });
+
+  test("string-literal paths to missing source files add no edge", () => {
+    expect(plan(["packages/refs/src/missing-target.ts"]).owners["@fx/refs"]?.unit).toEqual({
+      mode: "files",
+      files: [],
     });
   });
 });
