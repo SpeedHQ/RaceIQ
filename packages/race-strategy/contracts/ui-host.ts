@@ -9,7 +9,7 @@ import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thr
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { RaceStrategyMessages } from "./messages";
 interface RaceStrategySearchOption { value: string; label: string }
-export interface RaceStrategyMenuItem { key: string; label: string; onClick(): void; disabled?: boolean; className?: string }
+interface RaceStrategyMenuItem { key: string; label: string; onClick(): void; disabled?: boolean; className?: string }
 
 export interface RaceStrategyLiveState {
   telemetryView: LiveTelemetryView | null;

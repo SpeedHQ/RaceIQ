@@ -109,6 +109,20 @@ function uniqueDrivers(...groups: (readonly string[] | null | undefined)[]) {
   return [...new Set(groups.flatMap((group) => group ?? []))];
 }
 
+function historyDrivers(
+  driverKey: string | null,
+  defaultDriverKey: string | null,
+  stints: readonly { driverKey: string }[] | undefined,
+  estimates: readonly { driverKey: string }[] | undefined,
+) {
+  return uniqueDrivers(
+    driverKey ? [driverKey] : null,
+    defaultDriverKey ? [defaultDriverKey] : null,
+    stints?.map((stint) => stint.driverKey),
+    estimates?.map((estimate) => estimate.driverKey),
+  );
+}
+
 function useClearedEstimates(gameId: GameId, sessionId: number | null, driverKey: string | null, onCleared: () => void) {
   useEffect(() => {
     const listener = (event: Event) => {
@@ -204,6 +218,17 @@ function useHistorySelection(gameId: GameId, currentSessionId: number | null, de
   return { sessionId, driverKey, cursor, setCursor, setSelectedSessionId, setDriverKey };
 }
 
+function HistoryFilters({ sessions, currentSessionId, sessionId, driverKey, allDrivers, onSelectSession, onSelectDriver, m }: {
+  sessions: SessionMeta[]; currentSessionId: number | null; sessionId: number | null; driverKey: string | null; allDrivers: string[];
+  onSelectSession(id: number): void; onSelectDriver(driver: string | null): void; m: RaceStrategyMessages;
+}) {
+  const { Select } = useRaceStrategyHost();
+  return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+    <SessionSelect sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} onSelect={onSelectSession} m={m} />
+    <label className={fieldLabelClass}>{m.label_driver()}<Select value={driverKey ?? ""} onChange={(event) => onSelectDriver(event.target.value || null)}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverLabel(driver, m)}</option>)}</Select></label>
+  </div>;
+}
+
 function SessionsGate({ query, empty, m, children }: { query: { isError: boolean; isLoading: boolean; refetch(): unknown }; empty: boolean; m: RaceStrategyMessages; children: ReactNode }) {
   if (query.isError) return <RetryAlert message={m.strategy_history_error()} onRetry={() => void query.refetch()} />;
   if (query.isLoading) return <p role="status" className="text-app-text-muted">{m.common_loading()}</p>;
@@ -227,21 +252,18 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
   useEffect(() => {
     if (staleCursor) setCursor(null);
   }, [staleCursor]);
-  const allDrivers = useMemo(() => uniqueDrivers(driverKey ? [driverKey] : null, defaultDriverKey ? [defaultDriverKey] : null,
-    stintsQuery.data?.stints.map((stint) => stint.driverKey), estimatesQuery.data?.estimates.map((estimate) => estimate.driverKey)), [driverKey, defaultDriverKey, stintsQuery.data, estimatesQuery.data]);
+  const allDrivers = historyDrivers(driverKey, defaultDriverKey, stintsQuery.data?.stints, estimatesQuery.data?.estimates);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const clear = () => {
     setConfirmingClear(false);
     clearMutation.mutate(undefined, { onSuccess: () => { setCursor(null); void estimatesQuery.refetch(); } });
   };
-  const { Select } = useRaceStrategyHost();
   return <section data-testid="strategy-history" className="min-w-0 space-y-3 text-sm">
     <h3 className="text-sm font-semibold text-app-text">{m.strategy_recent_estimates()}</h3>
     <SessionsGate query={sessionsQuery} empty={sessions.length === 0 && currentSessionId == null} m={m}>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <SessionSelect sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} onSelect={(id) => { setSelectedSessionId(id); setCursor(null); }} m={m} />
-        <label className={fieldLabelClass}>{m.label_driver()}<Select value={driverKey ?? ""} onChange={(event) => { setDriverKey(event.target.value || null); setCursor(null); }}><option value="">{m.browser_all()}</option>{allDrivers.map((driver) => <option key={driver} value={driver}>{driverLabel(driver, m)}</option>)}</Select></label>
-      </div>
+      <HistoryFilters sessions={sessions} currentSessionId={currentSessionId} sessionId={sessionId} driverKey={driverKey} allDrivers={allDrivers} m={m}
+        onSelectSession={(id) => { setSelectedSessionId(id); setCursor(null); }}
+        onSelectDriver={(driver) => { setDriverKey(driver); setCursor(null); }} />
       {stintsQuery.isError && <RetryAlert message={m.strategy_history_error()} onRetry={() => void stintsQuery.refetch()} />}
       <EstimateList query={estimatesQuery} supportsRefueling={supportsRaceRefueling(gameId)} m={m} />
       <HistoryActions cursor={cursor} nextCursor={estimatesQuery.data?.nextCursor} driverKey={driverKey} clearing={clearMutation.isPending} onLatest={() => setCursor(null)} onOlder={setCursor} onClear={() => setConfirmingClear(true)} m={m} />

@@ -490,7 +490,7 @@ test("startup strategy backfill publishes committed history to main WebSocket li
   const temporary = mkdtempSync(join(tmpdir(), "raceiq-strategy-backfill-"));
   const dataDir = join(temporary, "data");
   mkdirSync(dataDir);
-  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "test/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
+  const raw = decompressIfGzipSync(readFileSync(join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz")));
   const converted = await convertSeedFramesToSparse("fm-2023", (function* () {
     for (const record of iterateSessionCaptureRecords(raw)) {
       if (record.kind === "frame") yield record.frameTimeMs === undefined ? record.frame : { frame:record.frame, frameTimeMs:record.frameTimeMs };

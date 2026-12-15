@@ -198,12 +198,14 @@ export async function commitSessionDownsampleCap(input: {
   }));
 }
 
-export async function getLapsForSession(sessionId: number): Promise<Array<{
+export interface SessionReprocessLap {
   id: number; lapNumber: number; lapTime: number; isValid: boolean; isFavorite: boolean;
   notes: string | null; tuneId: number | null;
   rawByteOffset: number | null; rawFrameCount: number | null;
   sectorTimes: number[] | null;
-}>> {
+}
+
+export async function getLapsForSession(sessionId: number): Promise<SessionReprocessLap[]> {
   const rows = await readDb
     .select({
       id: laps.id,
@@ -263,28 +265,30 @@ export async function updateLapRawIndex(
   }
 }
 
+export interface ReprocessLapReplacement {
+  lapId: number | null;
+  lapNumber: number;
+  lapTime: number;
+  isValid: boolean;
+  isFavorite: boolean;
+  rawByteOffset: number | null;
+  rawFrameCount: number;
+  tuneId: number | null;
+  notes: string | null;
+  invalidReason: string | null;
+  sectors: number[] | null;
+  nativeSectors?: number[] | null;
+  classification: LapClassification | null;
+  versionIdentity?: TelemetryVersionIdentity;
+  metrics?: LapMetricsValues;
+  /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
+  timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
+}
+
 /** Reconcile rows within the caller's transaction; return post-commit cache invalidation. */
 export async function replaceLapsForSession(
   sessionId: number,
-  replacements: ReadonlyArray<{
-    lapId: number | null;
-    lapNumber: number;
-    lapTime: number;
-    isValid: boolean;
-    isFavorite: boolean;
-    rawByteOffset: number | null;
-    rawFrameCount: number;
-    tuneId: number | null;
-    notes: string | null;
-    invalidReason: string | null;
-    sectors: number[] | null;
-    nativeSectors?: number[] | null;
-    classification: LapClassification | null;
-    versionIdentity?: TelemetryVersionIdentity;
-    metrics?: LapMetricsValues;
-    /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
-    timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
-  }>,
+  replacements: ReadonlyArray<ReprocessLapReplacement>,
   sessionIdentity: { carId: string; trackId: string } | undefined,
   transaction: Transaction,
 ): Promise<() => void> {

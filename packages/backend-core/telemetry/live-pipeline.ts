@@ -9,7 +9,7 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
+import type { ILapDetector, LapDetectorCallbacks, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
@@ -487,6 +487,139 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private async _waitForRetirementSlot(): Promise<void> {
+    while (this._retiringCaptures.size >= 2) {
+      const oldestRetirement = this._retiringCaptures.values().next().value;
+      if (!oldestRetirement) break;
+      await oldestRetirement;
+    }
+  }
+
+  private _detachDirectCapture(previousSession: RecordingSession, recorder: DirectSessionRecorderAdapter): void {
+    if (this._retiringCaptures.size >= 2) throw new Error("Direct recording finalization budget exhausted");
+    this._drainOwnership(previousSession);
+    const source = recorder.detachCapture();
+    if (!source) return;
+    this._retiringSessions.set(previousSession.sessionId, previousSession);
+    const retirement = this._finishDirectCapture(previousSession, source).then(async () => {
+      await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
+      await this._reconcileRecordedSession(previousSession);
+    });
+    this._retiringCaptures.add(retirement);
+    void retirement.catch((error) => console.error("[DirectCapture] Retired capture failed:", error));
+    void retirement.finally(() => {
+      this._retiringCaptures.delete(retirement);
+      this._retiringSessions.delete(previousSession.sessionId);
+    }).catch(() => {});
+  }
+
+  private _startRecorder(session: SessionState): RecordingSession {
+    this._recordingSession = null;
+    this.recorder.start(session.gameId);
+    this.recorder.writeMetaFrame();
+    const recording: RecordingSession = { sessionId: session.sessionId, gameId: session.gameId };
+    this._recordingSession = recording;
+    return recording;
+  }
+
+  private async _publishRecordingStart(session: SessionState, recording: RecordingSession): Promise<void> {
+    const rawFile = this.recorder.path;
+    if (!this.prepareOnly) {
+      this._dashboardCaptureObservations.set(session.sessionId, {
+        observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
+      });
+    }
+    if (rawFile) await this._registerRawRecording(session, recording, rawFile);
+  }
+
+  private _captureForStart(): DirectCaptureRecording | null {
+    if (!(this.prepareOnly || this.db instanceof RealDbAdapter)) return null;
+    return this.recorder instanceof DirectSessionRecorderAdapter ? this.recorder.capture : null;
+  }
+
+  private async _registerRawRecording(session: SessionState, recording: RecordingSession, rawFile: string): Promise<void> {
+    const registration = this.db.updateSessionRawFile(
+      session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
+      this.recorder instanceof SparseSessionRecorderAdapter,
+    );
+    const capture = this._captureForStart();
+    if (capture) {
+      recording.directCapture = capture;
+      capture.attachSession(session.sessionId, registration, (event) => this._handleDirectCaptureEvent(event));
+    }
+    this._writeProcessingTrigger();
+    await registration;
+    await recording.directCapture?.ready;
+    if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
+  }
+
+  private _handleDirectCaptureEvent(event: Record<string, unknown>): void {
+    this.ws.broadcastNotification(event);
+    if (event.type !== "lap-capture-ready") return;
+    const lap = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
+    if (lap) this._refreshCapturedLap(event.sessionId, lap.id);
+  }
+
+  private _refreshCapturedLap(sessionId: unknown, lapId: number): void {
+    void getLapProcessingByIds([lapId]).then(([projected]) => {
+      const current = this._sessionLaps.find((entry) => entry.id === lapId && entry.sessionId === sessionId);
+      if (!current || !projected) return;
+      current.standaloneCaptureReady = true;
+      current.processing = projected.processing;
+      this._broadcastSessionLaps();
+    }).catch((error) => console.error("[LivePipeline] Failed to refresh lap processing metadata:", error));
+  }
+
+  private async _beginSessionRecording(session: SessionState, previousSession: RecordingSession | null, previousCapture: CaptureObservationEntry | null): Promise<void> {
+    this._pendingRecordingStarts++;
+    let recorderOwnsStart = false;
+    try {
+      if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
+        await this._waitForRetirementSlot();
+      }
+      await withSessionCaptureMaintenanceLock(async () => {
+        if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
+          this._detachDirectCapture(previousSession, this.recorder);
+        } else {
+          await this.recorder.stop();
+        }
+        const recording = this._startRecorder(session);
+        recorderOwnsStart = true;
+        this._pendingRecordingStarts--;
+        await this._publishRecordingStart(session, recording);
+      });
+    } finally {
+      if (!recorderOwnsStart) this._pendingRecordingStarts--;
+    }
+    await this._finalizePreviousRecording(previousSession, previousCapture);
+  }
+
+  private async _finalizePreviousRecording(previousSession: RecordingSession | null, previousCapture: CaptureObservationEntry | null): Promise<void> {
+    if (!previousSession || previousSession.directCapture) return;
+    if (previousCapture && previousCapture.rawFile !== this.recorder.path) {
+      await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
+    }
+    void this._reconcileRecordedSession(previousSession).catch((error) => {
+      console.error(`[Race Results] Failed to reconcile session ${previousSession.sessionId}:`, error);
+    });
+  }
+
+  private async _resetSessionTrackers(session: SessionState): Promise<void> {
+    const trackIdentity = session.trackId;
+    const carIdentity = session.carId;
+    const adapter = getServerGame(session.gameId);
+
+    await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
+    this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
+    loadSettings();
+    this.pitTracker.reset();
+    this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
+    this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+    if (this._skipHistorySeeding) this._sessionLaps = [];
+    else await this._seedSessionLaps(session.sessionId, session.gameId);
+    this._broadcastSessionLaps();
+  }
+
   private _buildCallbacks(): LapDetectorCallbacks {
     return {
       onSessionStart: async (session) => {
@@ -501,106 +634,8 @@ export class LiveTelemetryPipeline {
         }
         const continuing = this._continuingSegment && previousSession?.sessionId === session.sessionId && previousSession.gameId === session.gameId;
         this._continuingSegment = false;
-        if (!continuing) {
-          this._pendingRecordingStarts++;
-          let recorderOwnsStart = false;
-          try {
-          if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
-            while (this._retiringCaptures.size >= 2) {
-              const oldestRetirement = this._retiringCaptures.values().next().value;
-              if (!oldestRetirement) break;
-              await oldestRetirement;
-            }
-          }
-          await withSessionCaptureMaintenanceLock(async () => {
-            if (previousSession?.directCapture && this.recorder instanceof DirectSessionRecorderAdapter) {
-              if (this._retiringCaptures.size >= 2) throw new Error("Direct recording finalization budget exhausted");
-              this._drainOwnership(previousSession);
-              const source = this.recorder.detachCapture();
-              if (source) {
-                this._retiringSessions.set(previousSession.sessionId, previousSession);
-                const retirement = this._finishDirectCapture(previousSession, source).then(async () => {
-                  await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
-                  await this._reconcileRecordedSession(previousSession);
-                });
-                this._retiringCaptures.add(retirement);
-                void retirement.catch((error) => console.error("[DirectCapture] Retired capture failed:", error));
-                void retirement.finally(() => {
-                  this._retiringCaptures.delete(retirement);
-                  this._retiringSessions.delete(previousSession.sessionId);
-                }).catch(() => {});
-              }
-            } else await this.recorder.stop();
-            this._recordingSession = null;
-            this.recorder.start(session.gameId);
-            this.recorder.writeMetaFrame();
-            const recording: RecordingSession = { sessionId: session.sessionId, gameId: session.gameId };
-            this._recordingSession = recording;
-            recorderOwnsStart = true;
-            this._pendingRecordingStarts--;
-            const rawFile = this.recorder.path;
-            if (!this.prepareOnly) this._dashboardCaptureObservations.set(session.sessionId, {
-              observation: new DashboardCaptureObservation(session.gameId, session.trackId ?? null), rawFile,
-            });
-            if (rawFile) {
-              const registration = this.db.updateSessionRawFile(
-                session.sessionId, rawFile, this._lapDetector?.detectorId ?? LAP_DETECTOR_ID,
-                this.recorder instanceof SparseSessionRecorderAdapter,
-              );
-              if ((this.prepareOnly || this.db instanceof RealDbAdapter) && this.recorder instanceof DirectSessionRecorderAdapter && this.recorder.capture) {
-                recording.directCapture = this.recorder.capture;
-                recording.directCapture.attachSession(session.sessionId, registration,
-                  (event) => {
-                    this.ws.broadcastNotification(event);
-                    if (event.type === "lap-capture-ready") {
-                      const lap = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
-                      if (lap) {
-                        void getLapProcessingByIds([lap.id]).then(([projected]) => {
-                          const current = this._sessionLaps.find((entry) => entry.id === event.lapId && entry.sessionId === event.sessionId);
-                          if (!current || !projected) return;
-                          current.standaloneCaptureReady = true;
-                          current.processing = projected.processing;
-                          this._broadcastSessionLaps();
-                        }).catch((error) => console.error("[LivePipeline] Failed to refresh lap processing metadata:", error));
-                      }
-                    }
-                  });
-              }
-              this._writeProcessingTrigger();
-              await registration;
-              await recording.directCapture?.ready;
-              if (!this.prepareOnly) await markDashboardCaptureCheckpoint(session.sessionId, false);
-            }
-          });
-          } finally {
-            if (!recorderOwnsStart) this._pendingRecordingStarts--;
-          }
-          if (previousSession && !previousSession.directCapture) {
-            if (previousCapture && previousCapture.rawFile !== this.recorder.path) {
-              await this.finalizeDashboardCaptureFacts([previousSession.sessionId]);
-            }
-            void this._reconcileRecordedSession(previousSession).catch((error) => {
-              console.error(`[Race Results] Failed to reconcile session ${previousSession.sessionId}:`, error);
-            });
-          }
-        }
-
-        const trackIdentity = session.trackId;
-        const carIdentity = session.carId;
-        const adapter = getServerGame(session.gameId);
-
-        await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
-        this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
-        loadSettings();
-        this.pitTracker.reset();
-        this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
-        this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
-        if (!this._skipHistorySeeding) {
-          await this._seedSessionLaps(session.sessionId, session.gameId);
-        } else {
-          this._sessionLaps = [];
-        }
-        this._broadcastSessionLaps();
+        if (!continuing) await this._beginSessionRecording(session, previousSession, previousCapture);
+        await this._resetSessionTrackers(session);
       },
 
       onLapComplete: (event) => {

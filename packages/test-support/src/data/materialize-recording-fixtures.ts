@@ -17,7 +17,7 @@ export async function materializeRawFixture(relativeIndex: string): Promise<stri
   const temporary = `${destination}.${randomUUID()}`;
   try {
     await restoreRawRecordingFixture(indexPath, temporary);
-    await rename(temporary, destination);
+    await link(temporary, destination);
   } catch (error) {
     // A parallel owner may have materialized the same content-addressed file first.
     if (!existsSync(destination)) throw error;

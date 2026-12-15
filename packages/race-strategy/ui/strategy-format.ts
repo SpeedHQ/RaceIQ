@@ -46,7 +46,7 @@ const compoundMessages: Partial<Record<string, Extract<keyof RaceStrategyMessage
   dry_compound: "strategy_compound_dry",
 };
 
-export type CompoundLabelMessages = Pick<RaceStrategyMessages, "strategy_unknown" | Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>;
+type CompoundLabelMessages = Pick<RaceStrategyMessages, "strategy_unknown" | Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>;
 
 /** Localized compound name; unrecognized native names are game-facing text and shown as reported. */
 export function compoundLabel(compound: string | null, m: CompoundLabelMessages): string {

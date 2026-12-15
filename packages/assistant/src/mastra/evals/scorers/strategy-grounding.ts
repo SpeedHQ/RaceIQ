@@ -4,7 +4,7 @@ const CLAIM_RE =
 	/(-?\d+(?:[.,]\d+)?)\s?(laps?|stops?|sec|s|L|%)(?![A-Za-z])/g;
 const NUMBER_RE = /-?\d+(?:\.\d+)?/g;
 
-export interface StrategyGroundingResult {
+interface StrategyGroundingResult {
 	total: number;
 	grounded: number;
 	ungrounded: string[];

@@ -21,7 +21,7 @@ import { chatGptRecoveryMessage, type ChatGptRequestUsage } from "@raceiq/shared
 import { RacePlanDraftSchema, type RacePlanBaseline, type RacePlanInput } from "@raceiq/race-strategy/contracts/race-plan";
 import { getRacePlan, loadPlanEvidence, planningRates, RacePlanNotFoundError, type PlanEvidenceLoader } from "@raceiq/race-strategy/server";
 import { loadSettings } from "@raceiq/runtime-config/settings";
-import { raceStrategistAgent } from "../ai/agents";
+import { raceStrategistRuntimeAgent } from "../ai/agents";
 import { RACE_STRATEGIST_TURN_KEY, type RaceStrategistTurn } from "../mastra/tools/race-strategist";
 
 const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
@@ -33,8 +33,8 @@ const StrategistChatBody = z.object({
 });
 const AdoptBody = z.object({ draftId: z.uuid() }).strict();
 
-export const racePlanChatThreadId = (planId: string) => `race-plan-${planId}`;
-export const racePlanDraftChatThreadId = (draftId: string) => `race-plan-draft-${draftId}`;
+const racePlanChatThreadId = (planId: string) => `race-plan-${planId}`;
+const racePlanDraftChatThreadId = (draftId: string) => `race-plan-draft-${draftId}`;
 
 type StrategistStreamBoundary = {
   stream: (messages: unknown[], options: { requestContext: RequestContext; memory: { thread: string; resource: string }; providerOptions: Record<string, unknown> }) => Promise<unknown>;
@@ -100,7 +100,7 @@ async function planExists(id: string) {
 export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) {
   const settingsLoader = overrides.loadSettings ?? loadSettings;
   const loadEvidence = overrides.loadEvidence ?? loadPlanEvidence;
-  const agent = overrides.agent ?? (raceStrategistAgent as unknown as StrategistStreamBoundary);
+  const agent = overrides.agent ?? (raceStrategistRuntimeAgent as unknown as StrategistStreamBoundary);
 
   async function turn(c: Context, base: string, body: z.infer<typeof StrategistChatBody>) {
     const settings = settingsLoader();

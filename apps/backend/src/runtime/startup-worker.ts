@@ -48,16 +48,22 @@ export function startStartupWorker(notifyDashboardUpdated: () => void, notifyLap
         testChannel.port2.close();
       };
     }
-    worker.on("message", (message: WorkerMessage) => {
-      if (message.type.startsWith("write-lease-")) authority.receive(message as WriteLeaseRequest);
-      else if (message.type === "publication") { if (!stopping) notifyDashboardUpdated(); }
-      else if (message.type === "lap-reprocessed") { if (!stopping) notifyLapReprocessed(message.reprocessed); }
-      else if (message.type === "strategy-history-updated") { if (!stopping) notifyStrategyHistoryUpdated(message.event); }
-      else if (message.type === "clear-stale-sessions") { if (!stopping) clearStaleSessions(); }
-      else if (message.type === "queue-finished") releaseManualReprocess();
-      else if (message.type === "error") console.error(`[StartupWorker] ${message.task} failed: ${message.error}`);
-      else if (message.type === "stopped") acknowledged = true;
-    });
+    const handleActiveMessage = (message: WorkerMessage): void => {
+      switch (message.type) {
+        case "publication": notifyDashboardUpdated(); break;
+        case "lap-reprocessed": notifyLapReprocessed(message.reprocessed); break;
+        case "strategy-history-updated": notifyStrategyHistoryUpdated(message.event); break;
+        case "clear-stale-sessions": clearStaleSessions(); break;
+      }
+    };
+    const handleMessage = (message: WorkerMessage): void => {
+      if (message.type.startsWith("write-lease-")) { authority.receive(message as WriteLeaseRequest); return; }
+      if (message.type === "queue-finished") { releaseManualReprocess(); return; }
+      if (message.type === "error") { console.error(`[StartupWorker] ${message.task} failed: ${message.error}`); return; }
+      if (message.type === "stopped") { acknowledged = true; return; }
+      if (!stopping) handleActiveMessage(message);
+    };
+    worker.on("message", handleMessage);
     worker.on("error", (error) => console.error("[StartupWorker] Worker failed:", error));
     worker.on("exit", (code) => {
       exited = true;

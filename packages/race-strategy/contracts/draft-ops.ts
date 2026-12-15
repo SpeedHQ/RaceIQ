@@ -35,8 +35,8 @@ export const DraftOpSchema = z.discriminatedUnion("op", [
 export type DraftOp = z.infer<typeof DraftOpSchema>;
 
 export interface DraftSimulation { generation: RacePlanGeneration; totalLaps: number; stints: RacePlanStintInput[]; baseline: RacePlanBaseline }
-export type SimulationFailureReason = "infeasible" | "evidence-unavailable" | "invalid-input";
-export interface SimulationFailure { ok: false; reason: SimulationFailureReason; message: string }
+type SimulationFailureReason = "infeasible" | "evidence-unavailable" | "invalid-input";
+interface SimulationFailure { ok: false; reason: SimulationFailureReason; message: string }
 export type SimulationResult = ({ ok: true } & DraftSimulation) | SimulationFailure;
 
 export interface DraftOpContext {
@@ -45,7 +45,7 @@ export interface DraftOpContext {
 }
 
 export interface DraftChange { path: string; from: unknown; to: unknown }
-export type DraftOpsFailureReason = "invalid-op" | "infeasible" | "evidence-unavailable" | "unknown-simulation";
+type DraftOpsFailureReason = "invalid-op" | "infeasible" | "evidence-unavailable" | "unknown-simulation";
 export type DraftOpsResult =
   | { ok: true; draft: RacePlanInput; changes: DraftChange[]; baselines: RacePlanBaseline[] }
   | { ok: false; opIndex: number | null; reason: DraftOpsFailureReason; message: string };
@@ -226,7 +226,7 @@ export function draftChanges(before: RacePlanInput, after: RacePlanInput): Draft
   return changes;
 }
 
-export function readDraftPath(draft: RacePlanInput, path: string): unknown {
+function readDraftPath(draft: RacePlanInput, path: string): unknown {
   const [head, second, third] = path.split(".");
   if (head === "generation") return draft.generation?.[second as typeof GENERATION_KEYS[number]] ?? null;
   if (head === "stints" && second !== undefined) {
@@ -254,6 +254,17 @@ function withStintValue(stint: RacePlanStintInput, key: StintKey, value: unknown
   return { ...stint, [key]: value };
 }
 
+function writeGenerationValue(generation: Record<string, unknown>, key: string, value: unknown): void {
+  if (value == null) delete generation[key];
+  else generation[key] = value;
+}
+
+function writeStintChange<T extends RacePlanInput>(draft: T, index: number, key: StintKey, value: unknown): T {
+  const stint = draft.stints[index];
+  if (!stint) return draft;
+  return { ...draft, stints: draft.stints.map((row, rowIndex) => rowIndex === index ? withStintValue(row, key, value) : row) };
+}
+
 /** Writes one side of each change onto a draft, so undo and late apply touch only the strategist's fields. */
 export function writeDraftChanges<T extends RacePlanInput>(draft: T, changes: readonly DraftChange[], side: "from" | "to"): T {
   let next: T = draft;
@@ -264,12 +275,9 @@ export function writeDraftChanges<T extends RacePlanInput>(draft: T, changes: re
     const [head, second, third] = change.path.split(".");
     if (head === "generation") {
       generationTouched = true;
-      if (value == null) delete generation[second!];
-      else generation[second!] = value;
+      writeGenerationValue(generation, second!, value);
     } else if (head === "stints" && second !== undefined) {
-      const index = Number(second);
-      if (!next.stints[index]) continue;
-      next = { ...next, stints: next.stints.map((stint, row) => row === index ? withStintValue(stint, third as StintKey, value) : stint) };
+      next = writeStintChange(next, Number(second), third as StintKey, value);
     } else {
       next = { ...next, [head!]: value };
     }

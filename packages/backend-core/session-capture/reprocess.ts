@@ -4,14 +4,23 @@
  */
 import { logger } from "../runtime/logger";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { CapturingDbAdapter, currentTelemetryVersionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { CapturingDbAdapter, currentTelemetryVersionIdentity, type CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { iterateImportedPackets, loadSessionSource } from "./source-loader";
+import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
+import { iterateImportedPackets, loadSessionSource, type LoadedSessionSource, type SessionCaptureSource } from "./source-loader";
 import { RaceSourceAccumulator } from "../race-results/source";
 import { publishSessionResult } from "../race-results/reconcile";
 import { packetIndexToLegacyMotecOffset } from "../motec/source-archive";
-import { getLapsForSession, updateLapRawIndex, replaceLapsForSession } from "../db/lap-reprocessing-queries";
+import {
+  getLapsForSession,
+  updateLapRawIndex,
+  replaceLapsForSession,
+  type LapMetricsValues,
+  type ReprocessLapReplacement,
+  type SessionReprocessLap,
+} from "../db/lap-reprocessing-queries";
 import { laps, liveCaptures, sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { client, db, readDb } from "@raceiq/db";
@@ -20,11 +29,13 @@ import { enqueueSessionCaptureSplit, updateSessionRawFile } from "../db/session-
 import { withSessionCaptureMaintenanceLock } from "./maintenance-lock";
 import { invalidateClassificationMigrationSource } from "./classification-migration";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
+import { raceStrategyRuntime, type StrategyRebuildPort } from "../telemetry/race-strategy-ports";
 import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
 import { cacheDelete } from "../db/telemetry-replay-storage";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import { detectCaptureLaps } from "./capture-lap-detection";
+import type { Transaction } from "@libsql/client";
+
 export interface ReprocessResult {
   sessionId: number;
   lapsDetected: number;
@@ -50,6 +61,59 @@ export class SessionNotFoundError extends Error {
   }
 }
 
+type ReprocessSession = Pick<typeof sessions.$inferSelect,
+  "rawFile" | "source" | "gameId" | "carId" | "trackId" | "ownership" | "createdAt" | "lapDetectorVersion" | "captureFormatVersion"
+>;
+
+interface ReprocessContext {
+  sessionId: number;
+  session: ReprocessSession;
+  gameId: GameId;
+  serverGame: ServerGameAdapter;
+  source: SessionCaptureSource;
+  ibt: boolean;
+  loaded: LoadedSessionSource | null;
+  existingLaps: SessionReprocessLap[];
+}
+
+type FrameInterval = (offset: number | null, count: number) => [number, number] | null;
+
+interface ReplayRuntime {
+  capturingDb: CapturingDbAdapter;
+  strategyRebuild: StrategyRebuildPort;
+  callbacks: LapDetectorCallbacks;
+  accumulator: RaceSourceAccumulator;
+  frameOrdinals: Map<number, number>;
+  observePacket: (packet: TelemetryPacket) => void;
+}
+
+interface ReprocessReplay {
+  capturingDb: CapturingDbAdapter;
+  strategyRebuild: StrategyRebuildPort;
+  accumulator: RaceSourceAccumulator;
+  packetCount: number;
+  detectorId: string;
+  packetIdentity: { carId: string; trackId: string } | null;
+  frameOrdinals: Map<number, number>;
+}
+
+interface PersistReprocessInput {
+  sessionId: number;
+  session: ReprocessSession;
+  gameId: GameId;
+  carId: string;
+  trackId: string;
+  identityChanged: boolean;
+  ibt: boolean;
+  frameOrdinals: ReadonlyMap<number, number>;
+  versionIdentity: TelemetryVersionIdentity;
+  detectedLaps: readonly CapturedLap[];
+  existingLaps: readonly SessionReprocessLap[];
+  capturingDb: CapturingDbAdapter;
+  strategyRebuild: StrategyRebuildPort;
+  detectorId: string;
+}
+
 /**
  * Replay a session's raw .bin file through the current lap detector.
  * Updates lap frame indexes and metadata in the DB.
@@ -69,270 +133,384 @@ export async function backfillSessionStrategy(sessionId: number): Promise<Reproc
   });
 }
 
-async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false): Promise<ReprocessResult> {
-  const sessionRows = await readDb.select({ rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId, carId: sessions.carId, trackId: sessions.trackId, ownership: sessions.ownership, createdAt: sessions.createdAt, lapDetectorVersion: sessions.lapDetectorVersion, captureFormatVersion: sessions.captureFormatVersion })
-    .from(sessions)
-    .where(eq(sessions.id, sessionId))
-    .all();
-  const liveCapture = await readDb.select({ status: liveCaptures.status }).from(liveCaptures)
-    .where(eq(liveCaptures.sessionId, sessionId)).get();
+async function loadReprocessSession(sessionId: number): Promise<ReprocessContext> {
+  const sessionRows = await readDb.select({
+    rawFile: sessions.rawFile, source: sessions.source, gameId: sessions.gameId,
+    carId: sessions.carId, trackId: sessions.trackId, ownership: sessions.ownership,
+    createdAt: sessions.createdAt, lapDetectorVersion: sessions.lapDetectorVersion,
+    captureFormatVersion: sessions.captureFormatVersion,
+  }).from(sessions).where(eq(sessions.id, sessionId)).all();
+  const liveCapture = await readDb.select({ status: liveCaptures.status }).from(liveCaptures).where(eq(liveCaptures.sessionId, sessionId)).get();
   if (liveCapture && ["recording", "finalizing", "recovering"].includes(liveCapture.status)) {
     throw new Error(`Session ${sessionId} live capture is ${liveCapture.status}; reprocess after capture recovery/seal`);
   }
   const session = sessionRows[0];
-  if (!session) {
-    throw new SessionNotFoundError(sessionId);
-  }
-  if (!session.rawFile) {
-    throw new SessionRawFileMissingError(sessionId);
-  }
-  if (!(await Bun.file(session.rawFile).exists())) {
-    throw new SessionRawFileMissingError(sessionId, session.rawFile);
-  }
+  if (!session) throw new SessionNotFoundError(sessionId);
+  if (!session.rawFile) throw new SessionRawFileMissingError(sessionId);
+  if (!(await Bun.file(session.rawFile).exists())) throw new SessionRawFileMissingError(sessionId, session.rawFile);
 
   const gameId = session.gameId as GameId;
   const serverGame = getServerGame(gameId);
-  const versionIdentity = currentTelemetryVersionIdentity(gameId);
-
-  const source = {
+  const source: SessionCaptureSource = {
     rawFile: session.rawFile, source: session.source, gameId,
     carId: session.carId, trackId: session.trackId, captureFormatVersion: session.captureFormatVersion,
   };
   const ibt = session.rawFile.toLowerCase().endsWith(".ibt");
   const loaded = session.rawFile.endsWith(".motec.zip") ? await loadSessionSource(source) : null;
   const existingLaps = await getLapsForSession(sessionId);
+  return { sessionId, session: session as ReprocessSession, gameId, serverGame, source, ibt, loaded, existingLaps };
+}
+
+async function replayImportedSource(ctx: ReprocessContext, runtime: ReplayRuntime): Promise<string> {
+  const detector = ctx.serverGame.createLapDetector({ db: runtime.capturingDb, bypassPacketRateFilter: true, callbacks: runtime.callbacks, logger });
+  let index = 0;
+  for await (const packet of iterateImportedPackets(ctx.source)) {
+    runtime.strategyRebuild.ensure(packet);
+    runtime.observePacket(packet);
+    await detector.feed(packet, index++);
+    runtime.strategyRebuild.observe(packet);
+  }
+  await detector.flushIncompleteLap?.();
+  return detector.detectorId;
+}
+
+async function replayLoadedPackets(ctx: ReprocessContext, loaded: Extract<LoadedSessionSource, { kind: "packets" }>, runtime: ReplayRuntime): Promise<string> {
+  const detector = ctx.serverGame.createLapDetector({ db: runtime.capturingDb, bypassPacketRateFilter: true, callbacks: runtime.callbacks, logger });
+  for (let index = 0; index < loaded.packets.length; index++) {
+    const packet = loaded.packets[index]!;
+    const offset = loaded.offsetEncoding === "packet-index" ? index : packetIndexToLegacyMotecOffset(ctx.gameId, index);
+    runtime.frameOrdinals.set(offset, index);
+    runtime.strategyRebuild.ensure(packet);
+    runtime.observePacket(packet);
+    await detector.feed(packet, index);
+    runtime.strategyRebuild.observe(packet);
+  }
+  await detector.flushIncompleteLap?.();
+  return detector.detectorId;
+}
+
+async function replayCanonicalSource(ctx: ReprocessContext, runtime: ReplayRuntime): Promise<string> {
+  const result = await detectCaptureLaps(ctx.source, ctx.serverGame, runtime.capturingDb, {
+    callbacks: runtime.callbacks,
+    observer: runtime.strategyRebuild,
+    replayCompletionTail: true,
+    onFrame: (offset, ordinal) => runtime.frameOrdinals.set(offset, ordinal),
+    onOwnedPacket: runtime.observePacket,
+  });
+  return result!.detectorId;
+}
+
+async function replaySessionSource(ctx: ReprocessContext): Promise<ReprocessReplay> {
   const capturingDb = new CapturingDbAdapter();
-  const createdAt = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(session.createdAt) ? session.createdAt : `${session.createdAt}Z`).toISOString();
-  const strategyRebuild = raceStrategyRuntime().createRebuild(sessionId, session.ownership === "mine" ? "local-player" : `unidentified-source:${sessionId}`, createdAt);
+  const createdAt = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(ctx.session.createdAt) ? ctx.session.createdAt : `${ctx.session.createdAt}Z`).toISOString();
+  const strategyRebuild = raceStrategyRuntime().createRebuild(
+    ctx.sessionId,
+    ctx.session.ownership === "mine" ? "local-player" : `unidentified-source:${ctx.sessionId}`,
+    createdAt,
+  );
   const callbacks: LapDetectorCallbacks = {
     onLapComplete: (event) => strategyRebuild.prepare(event),
     onLapSaved: (event) => strategyRebuild.saved(event, capturingDb.getCapturedLap(event.lapId)),
   };
-  const accumulator = new RaceSourceAccumulator(gameId);
+  const accumulator = new RaceSourceAccumulator(ctx.gameId);
   let packetCount = 0;
-  const frameOrdinals = new Map<number, number>();
   let packetIdentity: { carId: string; trackId: string } | null = null;
+  const frameOrdinals = new Map<number, number>();
   const observePacket = (packet: TelemetryPacket): void => {
     accumulator.add(packet);
     packetCount++;
-    if (!packetIdentity && packet.carId && packet.trackId) packetIdentity = { carId: String(packet.carId), trackId: String(packet.trackId) };
+    if (!packetIdentity && packet.carId && packet.trackId) {
+      packetIdentity = { carId: String(packet.carId), trackId: String(packet.trackId) };
+    }
   };
+  const runtime: ReplayRuntime = { capturingDb, strategyRebuild, callbacks, accumulator, frameOrdinals, observePacket };
   let detectorId: string;
-  if (ibt) {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks, logger });
-    let index = 0;
-    for await (const packet of iterateImportedPackets(source)) {
-      strategyRebuild.ensure(packet);
-      observePacket(packet);
-      await detector.feed(packet, index++);
-      strategyRebuild.observe(packet);
-    }
-    await detector.flushIncompleteLap?.();
-    detectorId = detector.detectorId;
-  } else if (loaded?.kind === "packets") {
-    const detector = serverGame.createLapDetector({ db: capturingDb, bypassPacketRateFilter: true, callbacks, logger });
-    for (let index = 0; index < loaded.packets.length; index++) {
-      const offset = loaded.offsetEncoding === "packet-index"
-        ? index
-        : packetIndexToLegacyMotecOffset(gameId, index);
-      frameOrdinals.set(offset, index);
-      strategyRebuild.ensure(loaded.packets[index]!);
-      observePacket(loaded.packets[index]!);
-      await detector.feed(loaded.packets[index]!, offset);
-      strategyRebuild.observe(loaded.packets[index]!);
-    }
-    await detector.flushIncompleteLap?.();
-    detectorId = detector.detectorId;
-  } else {
-    // Canonical captures, including gzip and sparse records, stream one frame
-    // at a time; only MoTeC archives require packet materialization.
-    // Without a batch callback the replay cannot stop early, so it always returns a result.
-    detectorId = (await detectCaptureLaps(source, serverGame, capturingDb, {
-      callbacks,
-      observer: strategyRebuild,
-      replayCompletionTail: true,
-      onFrame: (offset, ordinal) => frameOrdinals.set(offset, ordinal),
-      onOwnedPacket: observePacket,
-    }))!.detectorId;
-  }
-  const metricsByCapturedLap = new Map(capturingDb.lapMetrics.map(({ lapId, ...metrics }) => [lapId, metrics]));
+  if (ctx.ibt) detectorId = await replayImportedSource(ctx, runtime);
+  else if (ctx.loaded?.kind === "packets") detectorId = await replayLoadedPackets(ctx, ctx.loaded, runtime);
+  else detectorId = await replayCanonicalSource(ctx, runtime);
+  return { capturingDb, strategyRebuild, accumulator, packetCount, detectorId, packetIdentity, frameOrdinals };
+}
 
-  const detectedLaps = capturingDb.laps;
-  strategyRebuild.finish();
-  if (existingLaps.length > 0 && detectedLaps.length === 0) {
-    throw new Error(`Session ${sessionId} replay detected no laps; preserving ${existingLaps.length} existing lap(s)`);
-  }
-  const detectedSession = capturingDb.sessions[0] ?? packetIdentity;
+function resolveReprocessIdentity(session: ReprocessSession, detectedSession: { carId?: string | null; trackId?: string | null } | null) {
   const identityChanged = Boolean(detectedSession &&
     ((detectedSession.carId && detectedSession.carId !== session.carId) ||
       (detectedSession.trackId && detectedSession.trackId !== session.trackId)));
-  const carId = detectedSession?.carId || session.carId;
-  const trackId = detectedSession?.trackId || session.trackId;
+  return { identityChanged, carId: detectedSession?.carId || session.carId, trackId: detectedSession?.trackId || session.trackId };
+}
 
-  if (strategyOnly) {
-    if (identityChanged) throw new Error(`Session ${sessionId} recording identity differs; preserving stored laps`);
-    const changes = await withDatabaseWrite(async () => {
-      const transaction = await client.transaction("write");
-      try {
-        const bindings = await transaction.execute({ sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?", args: [sessionId] });
-        const changes = await strategyRebuild.activate(transaction,
-          { gameId, carId: session.carId, trackId: session.trackId, ownership: session.ownership }, bindings.rows);
-        await transaction.commit();
-        return changes;
-      } catch (error) {
-        await transaction.rollback();
-        throw error;
-      }
-    });
-    raceStrategyRuntime().publishHistory(changes);
-    return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated: 0, strategy: "in-place" };
-  }
-
-  let strategy!: "in-place" | "replace";
-  let lapsUpdated = 0;
-
-  const frameInterval = (offset: number | null, count: number): [number, number] | null => {
+function createFrameInterval(ibt: boolean, frameOrdinals: ReadonlyMap<number, number>): FrameInterval {
+  return (offset, count) => {
     if (offset == null || count <= 0) return null;
     const start = ibt ? offset : frameOrdinals.get(offset);
     return start == null ? null : [start, start + count];
   };
-  const overlaps = (a: [number, number] | null, b: [number, number] | null) =>
-    a != null && b != null && a[0] < b[1] && b[0] < a[1];
-  const sharedFrames = (a: [number, number], b: [number, number]) =>
-    Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+}
 
-  const inPlaceMatches = detectedLaps.map((detected) => {
-    const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
-    if (!detectedWindow) return undefined;
-    const candidates = existingLaps
-      .map((lap) => ({ lap, window: frameInterval(lap.rawByteOffset, lap.rawFrameCount ?? 0) }))
-      .filter((candidate): candidate is { lap: typeof existingLaps[number]; window: [number, number] } =>
-        candidate.window != null && overlaps(detectedWindow, candidate.window))
-      .sort((a, b) => sharedFrames(detectedWindow, b.window) - sharedFrames(detectedWindow, a.window));
-    return candidates[0]?.lap;
+function overlaps(a: [number, number], b: [number, number]): boolean {
+  return a[0] < b[1] && b[0] < a[1];
+}
+
+function sharedFrames(a: [number, number], b: [number, number]): number {
+  return Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+}
+
+function findMatchingLap(detected: CapturedLap, candidatesLaps: readonly SessionReprocessLap[], frameInterval: FrameInterval): SessionReprocessLap | undefined {
+  const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
+  if (!detectedWindow) return undefined;
+  const candidates = candidatesLaps
+    .map((lap) => ({ lap, window: frameInterval(lap.rawByteOffset, lap.rawFrameCount ?? 0) }))
+    .filter((candidate): candidate is { lap: SessionReprocessLap; window: [number, number] } =>
+      candidate.window != null && overlaps(detectedWindow, candidate.window))
+    .sort((a, b) => sharedFrames(detectedWindow, b.window) - sharedFrames(detectedWindow, a.window));
+  return candidates[0]?.lap;
+}
+
+function buildReplacement(
+  detected: CapturedLap,
+  preserved: SessionReprocessLap | undefined,
+  versionIdentity: TelemetryVersionIdentity,
+  metricsByCapturedLap: ReadonlyMap<number, LapMetricsValues>,
+  runsByCapturedLap: ReadonlyMap<number, { map: string; routeId: string; splitsMs: (number | null)[] }>,
+): ReprocessLapReplacement {
+  return {
+    lapId: preserved?.id ?? null,
+    lapNumber: detected.lapNumber,
+    lapTime: detected.lapTime,
+    isValid: detected.isValid,
+    isFavorite: preserved?.isFavorite ?? false,
+    rawByteOffset: detected.rawByteOffset,
+    rawFrameCount: detected.rawFrameCount,
+    tuneId: preserved?.tuneId ?? null,
+    notes: preserved?.notes ?? null,
+    invalidReason: detected.invalidReason,
+    sectors: detected.sectors ? [...detected.sectors] : null,
+    nativeSectors: detected.nativeSectors ?? null,
+    classification: detected.classification,
+    versionIdentity,
+    metrics: detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),
+    timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
+  };
+}
+
+function overlappingReplacements(orphanWindow: [number, number], replacements: ReprocessLapReplacement[], frameInterval: FrameInterval): ReprocessLapReplacement[] {
+  return replacements.filter((replacement) => {
+    const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
+    return window != null && overlaps(orphanWindow, window);
   });
-  const uniqueInPlaceMatches = new Set(inPlaceMatches.filter(Boolean).map((lap) => lap!.id)).size === inPlaceMatches.length;
+}
+
+function closestReplacement(orphanWindow: [number, number], overlapping: ReprocessLapReplacement[], frameInterval: FrameInterval): ReprocessLapReplacement {
+  const shared = (replacement: ReprocessLapReplacement) =>
+    sharedFrames(orphanWindow, frameInterval(replacement.rawByteOffset, replacement.rawFrameCount)!);
+  return overlapping.reduce((best, candidate) => shared(candidate) > shared(best) ? candidate : best);
+}
+
+function carryOrphanMetadata(target: ReprocessLapReplacement, orphan: SessionReprocessLap): void {
+  const notes = orphan.notes;
+  if (notes?.trim()) target.notes = target.notes?.trim() ? `${target.notes}\n\n${notes}` : notes;
+  if (orphan.isFavorite) target.isFavorite = true;
+  if (target.tuneId == null && orphan.tuneId != null) target.tuneId = orphan.tuneId;
+}
+
+function propagateOrphanMetadata(available: SessionReprocessLap[], replacements: ReprocessLapReplacement[], frameInterval: FrameInterval) {
+  const unplacedNotes: string[] = [];
+  const carriedOntoPreserved = new Set<ReprocessLapReplacement>();
+  for (const orphan of available) {
+    if (!(orphan.notes?.trim() || orphan.isFavorite || orphan.tuneId != null)) continue;
+    const orphanWindow = frameInterval(orphan.rawByteOffset, orphan.rawFrameCount ?? 0);
+    const overlapping = orphanWindow == null ? [] : overlappingReplacements(orphanWindow, replacements, frameInterval);
+    if (overlapping.length === 0) {
+      if (orphan.notes?.trim()) unplacedNotes.push(`Lap ${orphan.lapNumber}: ${orphan.notes}`);
+      continue;
+    }
+    const target = closestReplacement(orphanWindow!, overlapping, frameInterval);
+    carryOrphanMetadata(target, orphan);
+    if (target.lapId !== null) carriedOntoPreserved.add(target);
+  }
+  return { carriedOntoPreserved, unplacedNotes };
+}
+
+async function appendUnplacedNotes(transaction: Transaction, sessionId: number, unplacedNotes: readonly string[]): Promise<void> {
+  if (unplacedNotes.length === 0) return;
+  const current = await executeTransactionStatement(transaction,
+    db.select({ notes: sessions.notes }).from(sessions).where(eq(sessions.id, sessionId)));
+  const currentNotes = current.rows[0]?.notes == null ? "" : String(current.rows[0].notes);
+  const addition = unplacedNotes.join("\n\n");
+  await executeTransactionStatement(transaction,
+    db.update(sessions)
+      .set({ notes: currentNotes.trim() ? `${currentNotes}\n\n${addition}` : addition })
+      .where(eq(sessions.id, sessionId)));
+}
+
+async function persistCarriedMetadata(transaction: Transaction, carried: ReadonlySet<ReprocessLapReplacement>): Promise<void> {
+  for (const target of carried) {
+    await executeTransactionStatement(transaction,
+      db.update(laps)
+        .set({ notes: target.notes, isFavorite: target.isFavorite, tuneId: target.tuneId })
+        .where(eq(laps.id, target.lapId!)));
+  }
+}
+
+async function updateInPlaceLaps(
+  input: PersistReprocessInput,
+  transaction: Transaction,
+  inPlaceMatches: readonly (SessionReprocessLap | undefined)[],
+  metricsByCapturedLap: ReadonlyMap<number, LapMetricsValues>,
+): Promise<{ lapsUpdated: number; afterCommit: Array<() => void> }> {
+  let lapsUpdated = 0;
   const afterCommit: Array<() => void> = [];
-  let historyChanges!: StrategyHistoryUpdatedMessage[];
-  await withDatabaseWrite(async () => {
+  for (let index = 0; index < input.detectedLaps.length; index++) {
+    const detected = input.detectedLaps[index]!;
+    const existing = inPlaceMatches[index]!;
+    const sectors = detected.sectors ? [...detected.sectors] : null;
+    await updateLapRawIndex(
+      existing.id, detected.rawByteOffset, detected.rawFrameCount, detected.lapTime, detected.isValid,
+      detected.invalidReason, sectors, detected.classification, input.versionIdentity,
+      detected.nativeSectors ?? null,
+      detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id), transaction,
+    );
+    lapsUpdated++;
+    afterCommit.push(() => cacheDelete(existing.id));
+  }
+  return { lapsUpdated, afterCommit };
+}
+
+function isInPlaceReprocess(
+  input: PersistReprocessInput,
+  inPlaceMatches: readonly (SessionReprocessLap | undefined)[],
+  uniqueInPlaceMatches: boolean,
+): boolean {
+  return input.detectedLaps.length === input.existingLaps.length && uniqueInPlaceMatches &&
+    inPlaceMatches.every((lap, index) => lap?.lapNumber === input.detectedLaps[index]!.lapNumber &&
+      lap.rawByteOffset === input.detectedLaps[index]!.rawByteOffset &&
+      lap.rawFrameCount === input.detectedLaps[index]!.rawFrameCount) &&
+    !input.identityChanged && input.session.lapDetectorVersion !== null;
+}
+
+async function replaceLaps(
+  input: PersistReprocessInput,
+  transaction: Transaction,
+  frameInterval: FrameInterval,
+  metricsByCapturedLap: ReadonlyMap<number, LapMetricsValues>,
+): Promise<{ lapsUpdated: number; afterCommit: () => void }> {
+  const available = [...input.existingLaps];
+  const runsByCapturedLap = new Map(input.capturingDb.timeAttackRuns.map(
+    ({ lapId, map, routeId, splitsMs }) => [lapId, { map, routeId, splitsMs }] as const,
+  ));
+  const replacements = input.detectedLaps.map((detected) => {
+    const preserved = findMatchingLap(detected, available, frameInterval);
+    if (preserved) {
+      const index = available.findIndex((lap) => lap.id === preserved.id);
+      if (index >= 0) available.splice(index, 1);
+    }
+    return buildReplacement(detected, preserved, input.versionIdentity, metricsByCapturedLap, runsByCapturedLap);
+  });
+  const { carriedOntoPreserved, unplacedNotes } = propagateOrphanMetadata(available, replacements, frameInterval);
+  await appendUnplacedNotes(transaction, input.sessionId, unplacedNotes);
+  const afterCommit = await replaceLapsForSession(
+    input.sessionId, replacements, input.identityChanged ? { carId: input.carId, trackId: input.trackId } : undefined, transaction,
+  );
+  await persistCarriedMetadata(transaction, carriedOntoPreserved);
+  return { lapsUpdated: input.detectedLaps.length, afterCommit };
+}
+
+async function backfillStrategyOnly(params: {
+  sessionId: number;
+  gameId: GameId;
+  session: ReprocessSession;
+  identityChanged: boolean;
+  strategyRebuild: StrategyRebuildPort;
+}): Promise<void> {
+  if (params.identityChanged) throw new Error(`Session ${params.sessionId} recording identity differs; preserving stored laps`);
+  const changes = await withDatabaseWrite(async () => {
     const transaction = await client.transaction("write");
     try {
-  if (detectedLaps.length === existingLaps.length && uniqueInPlaceMatches &&
-      inPlaceMatches.every((lap, index) => lap?.lapNumber === detectedLaps[index]!.lapNumber &&
-        lap.rawByteOffset === detectedLaps[index]!.rawByteOffset && lap.rawFrameCount === detectedLaps[index]!.rawFrameCount) &&
-      !identityChanged && session.lapDetectorVersion !== null) {
-    strategy = "in-place";
-    for (let index = 0; index < detectedLaps.length; index++) {
-      const detected = detectedLaps[index]!;
-      const existing = inPlaceMatches[index]!;
-      const sectors = detected.sectors ? [...detected.sectors] : null;
-      await updateLapRawIndex(
-        existing.id,
-        detected.rawByteOffset,
-        detected.rawFrameCount,
-        detected.lapTime,
-        detected.isValid,
-        detected.invalidReason,
-        sectors,
-        detected.classification,
-        versionIdentity,
-        detected.nativeSectors ?? null,
-        detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),
-        transaction,
-      );
-      lapsUpdated++;
-      afterCommit.push(() => cacheDelete(existing.id));
-    }
-  } else {
-    strategy = "replace";
-    const available = [...existingLaps];
-    const runsByCapturedLap = new Map(capturingDb.timeAttackRuns.map(({ lapId, map, routeId, splitsMs }) => [lapId, { map, routeId, splitsMs }]));
-    const replacements = detectedLaps.map((detected) => {
-      const detectedWindow = frameInterval(detected.rawByteOffset, detected.rawFrameCount);
-      const candidates = detectedWindow == null ? [] : available
-        .map((lap) => ({ lap, window: frameInterval(lap.rawByteOffset, lap.rawFrameCount ?? 0) }))
-        .filter((candidate): candidate is { lap: typeof existingLaps[number]; window: [number, number] } =>
-          candidate.window != null && overlaps(detectedWindow, candidate.window))
-        .sort((a, b) => sharedFrames(detectedWindow, b.window) - sharedFrames(detectedWindow, a.window));
-      const preserved = candidates.length > 0
-        ? available.splice(available.findIndex((lap) => lap.id === candidates[0]!.lap.id), 1)[0]
-        : undefined;
-      return {
-        lapId: preserved?.id ?? null,
-        lapNumber: detected.lapNumber,
-        lapTime: detected.lapTime,
-        isValid: detected.isValid,
-        isFavorite: preserved?.isFavorite ?? false,
-        rawByteOffset: detected.rawByteOffset,
-        rawFrameCount: detected.rawFrameCount,
-        tuneId: preserved?.tuneId ?? null,
-        notes: preserved?.notes ?? null,
-        invalidReason: detected.invalidReason,
-        sectors: detected.sectors ? [...detected.sectors] : null,
-        nativeSectors: detected.nativeSectors ?? null,
-        classification: detected.classification,
-        versionIdentity,
-        metrics: detected.id === undefined ? undefined : metricsByCapturedLap.get(detected.id),
-        timeAttackRun: detected.id === undefined ? null : runsByCapturedLap.get(detected.id) ?? null,
-      };
-    });
-    const unplacedNotes: string[] = [];
-    const carriedOntoPreserved = new Set<(typeof replacements)[number]>();
-    for (const orphan of available) {
-      const hasNotes = Boolean(orphan.notes?.trim());
-      if (!hasNotes && !orphan.isFavorite && orphan.tuneId == null) continue;
-      const orphanWindow = frameInterval(orphan.rawByteOffset, orphan.rawFrameCount ?? 0);
-      const overlapping = orphanWindow == null ? [] : replacements.filter((replacement) => {
-        const window = frameInterval(replacement.rawByteOffset, replacement.rawFrameCount);
-        return window != null && overlaps(orphanWindow, window);
+      const bindings = await transaction.execute({
+        sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
+        args: [params.sessionId],
       });
-      if (overlapping.length === 0) {
-        if (hasNotes) unplacedNotes.push(`Lap ${orphan.lapNumber}: ${orphan.notes}`);
-        continue;
+      const changes = await params.strategyRebuild.activate(transaction,
+        { gameId: params.gameId, carId: params.session.carId, trackId: params.session.trackId, ownership: params.session.ownership },
+        bindings.rows);
+      await transaction.commit();
+      return changes;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+  });
+  raceStrategyRuntime().publishHistory(changes);
+}
+
+async function persistReprocessedLaps(input: PersistReprocessInput): Promise<{
+  strategy: "in-place" | "replace";
+  lapsUpdated: number;
+  afterCommit: Array<() => void>;
+  historyChanges: StrategyHistoryUpdatedMessage[];
+}> {
+  const metricsByCapturedLap = new Map(input.capturingDb.lapMetrics.map(({ lapId, ...metrics }) => [lapId, metrics]));
+  const frameInterval = createFrameInterval(input.ibt, input.frameOrdinals);
+  const inPlaceMatches = input.detectedLaps.map((detected) => findMatchingLap(detected, input.existingLaps, frameInterval));
+  const uniqueInPlaceMatches = new Set(inPlaceMatches.filter(Boolean).map((lap) => lap!.id)).size === inPlaceMatches.length;
+  const inPlace = isInPlaceReprocess(input, inPlaceMatches, uniqueInPlaceMatches);
+  const afterCommit: Array<() => void> = [];
+  let lapsUpdated = 0;
+  const historyChanges = await withDatabaseWrite(async () => {
+    const transaction = await client.transaction("write");
+    try {
+      if (inPlace) {
+        const updated = await updateInPlaceLaps(input, transaction, inPlaceMatches, metricsByCapturedLap);
+        lapsUpdated = updated.lapsUpdated;
+        afterCommit.push(...updated.afterCommit);
+      } else {
+        const replaced = await replaceLaps(input, transaction, frameInterval, metricsByCapturedLap);
+        lapsUpdated = replaced.lapsUpdated;
+        afterCommit.push(replaced.afterCommit);
       }
-      const target = overlapping.reduce((best, candidate) => {
-        const shared = (replacement: typeof candidate) =>
-          sharedFrames(orphanWindow!, frameInterval(replacement.rawByteOffset, replacement.rawFrameCount)!);
-        return shared(candidate) > shared(best) ? candidate : best;
+      await updateSessionRawFile(input.sessionId, input.session.rawFile!, input.detectorId, input.versionIdentity, transaction);
+      const savedLaps = await transaction.execute({
+        sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
+        args: [input.sessionId],
       });
-      if (hasNotes) target.notes = target.notes?.trim() ? `${target.notes}\n\n${orphan.notes}` : orphan.notes;
-      if (orphan.isFavorite) target.isFavorite = true;
-      if (target.tuneId == null) target.tuneId = orphan.tuneId ?? null;
-      if (target.lapId !== null) carriedOntoPreserved.add(target);
+      const changes = await input.strategyRebuild.activate(transaction,
+        { gameId: input.gameId, carId: input.carId, trackId: input.trackId, ownership: input.session.ownership },
+        savedLaps.rows);
+      await transaction.commit();
+      return changes;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
     }
-    if (unplacedNotes.length > 0) {
-      const current = await executeTransactionStatement(transaction, db.select({ notes: sessions.notes }).from(sessions).where(eq(sessions.id, sessionId)));
-      const currentNotes = current.rows[0]?.notes == null ? "" : String(current.rows[0].notes);
-      const addition = unplacedNotes.join("\n\n");
-      await executeTransactionStatement(transaction, db.update(sessions)
-        .set({ notes: currentNotes.trim() ? `${currentNotes}\n\n${addition}` : addition })
-        .where(eq(sessions.id, sessionId)));
-    }
-    afterCommit.push(await replaceLapsForSession(sessionId, replacements, identityChanged ? { carId, trackId } : undefined, transaction));
-    for (const carried of carriedOntoPreserved) {
-      await executeTransactionStatement(transaction, db.update(laps)
-        .set({ notes: carried.notes, isFavorite: carried.isFavorite, tuneId: carried.tuneId })
-        .where(eq(laps.id, carried.lapId!)));
-    }
-    lapsUpdated = detectedLaps.length;
+  });
+  return { strategy: inPlace ? "in-place" : "replace", lapsUpdated, afterCommit, historyChanges };
+}
+
+async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false): Promise<ReprocessResult> {
+  const ctx = await loadReprocessSession(sessionId);
+  const versionIdentity = currentTelemetryVersionIdentity(ctx.gameId);
+  const replay = await replaySessionSource(ctx);
+  const detectedLaps = replay.capturingDb.laps;
+  replay.strategyRebuild.finish();
+  if (ctx.existingLaps.length > 0 && detectedLaps.length === 0) {
+    throw new Error(`Session ${sessionId} replay detected no laps; preserving ${ctx.existingLaps.length} existing lap(s)`);
+  }
+  const detectedSession = replay.capturingDb.sessions[0] ?? replay.packetIdentity;
+  const identity = resolveReprocessIdentity(ctx.session, detectedSession);
+
+  if (strategyOnly) {
+    await backfillStrategyOnly({ sessionId, gameId: ctx.gameId, session: ctx.session, identityChanged: identity.identityChanged, strategyRebuild: replay.strategyRebuild });
+    return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated: 0, strategy: "in-place" };
   }
 
-  await updateSessionRawFile(sessionId, session.rawFile!, detectorId, versionIdentity, transaction);
-  const savedLaps = await transaction.execute({
-    sql: "SELECT id, raw_byte_offset, raw_frame_count, lap_number FROM laps WHERE session_id = ?",
-    args: [sessionId],
+  const persisted = await persistReprocessedLaps({
+    sessionId, session: ctx.session, gameId: ctx.gameId, carId: identity.carId, trackId: identity.trackId,
+    identityChanged: identity.identityChanged, ibt: ctx.ibt, frameOrdinals: replay.frameOrdinals,
+    versionIdentity, detectedLaps, existingLaps: ctx.existingLaps,
+    capturingDb: replay.capturingDb, strategyRebuild: replay.strategyRebuild, detectorId: replay.detectorId,
   });
-  historyChanges = await strategyRebuild.activate(transaction, { gameId, carId, trackId, ownership: session.ownership }, savedLaps.rows);
-  await transaction.commit();
-  } catch (error) {
-    await transaction.rollback();
-    throw error;
-  }
-  });
-  await invalidateClassificationMigrationSource(session.rawFile!);
-  for (const publish of afterCommit) publish();
-  raceStrategyRuntime().publishHistory(historyChanges);
-  await publishSessionResult(sessionId, gameId, accumulator, packetCount);
-
-  return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated, strategy };
+  await invalidateClassificationMigrationSource(ctx.session.rawFile!);
+  for (const publish of persisted.afterCommit) publish();
+  raceStrategyRuntime().publishHistory(persisted.historyChanges);
+  await publishSessionResult(sessionId, ctx.gameId, replay.accumulator, replay.packetCount);
+  return { sessionId, lapsDetected: detectedLaps.length, lapsUpdated: persisted.lapsUpdated, strategy: persisted.strategy };
 }

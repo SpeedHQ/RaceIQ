@@ -15,6 +15,20 @@ function formatNumber(value: number | null): string {
   return value == null || !Number.isFinite(value) ? "" : String(Number(value.toPrecision(12)));
 }
 
+function applyText(text: string, min: number, max: number, integer: boolean, onCommit: (value: number) => void, onClear?: () => void): void {
+  const next = parseNumber(text, min, max, integer);
+  if (next != null) onCommit(next);
+  else onClear?.();
+}
+
+function useNumberFieldState(value: number | null, min: number, max: number, integer: boolean) {
+  const [text, setText] = useState(() => formatNumber(value));
+  useEffect(() => {
+    if (parseNumber(text, min, max, integer) !== value) setText(formatNumber(value));
+  }, [value]);
+  return [text, setText, parseNumber(text, min, max, integer)] as const;
+}
+
 type NumberFieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "type" | "min" | "max" | "step"> & {
   label: ReactNode;
   labelClassName?: string;
@@ -32,11 +46,7 @@ type NumberFieldProps = Omit<ComponentProps<"input">, "value" | "onChange" | "ty
 export function NumberField({ label, labelClassName = "min-w-0 text-app-detail", value, min, max = Number.POSITIVE_INFINITY, integer = false, onCommit, onClear, invalidMessage, onBlur, ...rest }: NumberFieldProps) {
   const { Input } = useRaceStrategyHost();
   const messageId = useId();
-  const [text, setText] = useState(() => formatNumber(value));
-  useEffect(() => {
-    if (parseNumber(text, min, max, integer) !== value) setText(formatNumber(value));
-  }, [value]);
-  const parsed = parseNumber(text, min, max, integer);
+  const [text, setText, parsed] = useNumberFieldState(value, min, max, integer);
   const empty = text.trim() === "";
   const invalid = parsed == null && !(onClear && empty);
   const showMessage = invalid && invalidMessage != null;
@@ -45,9 +55,7 @@ export function NumberField({ label, labelClassName = "min-w-0 text-app-detail",
       aria-invalid={invalid || rest["aria-invalid"] || undefined} aria-describedby={showMessage ? messageId : rest["aria-describedby"]}
       onChange={(event) => {
         setText(event.target.value);
-        const next = parseNumber(event.target.value, min, max, integer);
-        if (next != null) onCommit(next);
-        else onClear?.();
+        applyText(event.target.value, min, max, integer, onCommit, onClear);
       }}
       onBlur={(event) => {
         setText(formatNumber(value));

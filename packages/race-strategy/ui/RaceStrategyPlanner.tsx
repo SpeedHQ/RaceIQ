@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueries } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
@@ -765,6 +765,67 @@ function useSavePlan({ draft, draftValid, draftSourcesValid, save, applySaved, m
   };
 }
 
+const RACE_FIELD_PREFIXES = ["totalLaps", "raceLength", "weather", "notes", "generation"] as const;
+
+function hasRaceFieldChanges(changed: (prefix: string) => boolean) {
+  return RACE_FIELD_PREFIXES.some(changed);
+}
+
+function usePlannerSaveActions(
+  props: PlannerProps,
+  state: ReturnType<typeof usePlannerState>,
+  draftValid: boolean,
+  draftSourcesValid: boolean,
+  save: (input: { id?: string; input: RacePlanInput }) => Promise<RacePlan>,
+  applySavedDraft: (saved: RacePlan) => void,
+) {
+  const { api } = useRaceStrategyHost();
+  const [draftId] = useState(() => crypto.randomUUID());
+  const [chatPlanId, setChatPlanId] = useState(props.initialPlan?.id);
+  const applySaved = (saved: RacePlan) => {
+    applySavedDraft(saved);
+    if (!chatPlanId) void api.adoptChat(saved.id, draftId).then(() => setChatPlanId(saved.id), () => setChatPlanId(saved.id));
+  };
+  const savePlan = useSavePlan({ draft: state.draft, draftValid, draftSourcesValid, save, applySaved, messages: state.messages });
+  return { draftId, chatPlanId, savePlan };
+}
+
+function StrategistChangedGroup({ changed, children }: { changed: boolean; children: ReactNode }) {
+  return <div data-strategist-changed={changed || undefined} className={changed ? "rounded ring-2 ring-app-accent" : undefined}>{children}</div>;
+}
+
+function StintRow({ index, stint, changed, ctx }: { index: number; stint: RacePlanStintInput; changed: boolean; ctx: StintEditorContext }) {
+  return <div data-strategist-changed={changed || undefined} className={changed ? "rounded ring-2 ring-app-accent" : undefined}><StintEditor ctx={ctx} index={index} stint={stint} /></div>;
+}
+
+function PlannerStints({ draft, replacedStints, changed, ctx }: { draft: PlannerDraft; replacedStints: boolean; changed(prefix: string): boolean; ctx: StintEditorContext }) {
+  return <>{draft.stints.map((stint, index) => <StintRow key={stintKey(stint, index)} index={index} stint={stint} changed={replacedStints || changed(`stints.${index}`)} ctx={ctx} />)}</>;
+}
+
+function StrategistSidebar({ draft, planId, draftId, bridge, body }: {
+  draft: PlannerDraft; planId: string | undefined; draftId: string; bridge: StrategistBridge; body: () => ReturnType<typeof strategistBody>;
+}) {
+  if (!draft.carId || !draft.trackId) return null;
+  return <StrategistPanel planId={planId} draftId={draftId} bridge={bridge} body={body} />;
+}
+
+function PlannerStintsHeader({ saving, draft, splitIndex, update }: {
+  saving: boolean; draft: PlannerDraft; splitIndex: number; update(patch: Partial<PlannerDraft>): void;
+}) {
+  return <StintsHeader canSplit={canSplitStint(saving, draft.stints.length, splitIndex)} onAddStop={() => update({ stints: splitStint(draft.stints, splitIndex) })} />;
+}
+
+function PlannerFooter({ canSave, saving, existing, savedCombo, savePlan, notice, error, retryAction, setNotice, setError }: {
+  canSave: boolean; saving: boolean; existing: boolean; savedCombo: PlanCombo | null;
+  savePlan: () => Promise<void>; notice: string | null; error: string | null; retryAction: RetryAction | null;
+  setNotice(notice: string | null): void; setError(error: string | null): void;
+}) {
+  return <>
+    <PlannerActions canSave={canSave} saving={saving} existing={existing} savedCombo={savedCombo} onSave={() => void savePlan()} onNotice={setNotice} onError={setError} />
+    <PlannerMessages error={error} notice={notice} retryable={retryAction != null} onRetry={() => void savePlan()} onDismiss={() => setError(null)} />
+  </>;
+}
+
 function useOwnSessions(gameId: GameId) {
   const { useSessions } = useRaceStrategyHost();
   const sessionsQuery = useSessions({ gameId });
@@ -911,20 +972,19 @@ function useStrategistBridge(state: ReturnType<typeof usePlannerState>) {
   return { bridge, body: () => strategistBody(revision.current.draft, revision.current.value), changed, replacedStints: highlighted.includes("stints") };
 }
 
-export function RaceStrategyPlanner(props: PlannerProps) {
-  const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
-  const { m, api } = useRaceStrategyHost();
-  const labels = useCatalogLabels(gameId);
-  const { sessionsQuery, sessions } = useOwnSessions(gameId);
-  const save = usePlanMutation(onSavingChange);
-  const thresholds = usePlanThresholds(gameId);
-  const state = usePlannerState(props, sessions);
-  const { draft, setDraft, cleanKey, draftBaselines, savedCombo, sourceSnapshots, setSourceSnapshots, selectedSessionId, setSelectedSessionId } = state;
-  useDirtyNotification(cleanKey == null || cleanKey !== draftKey(draft), onDirtyChange);
-  const livePace = useLivePace(sessionId);
-  const { messages } = state;
-  const { error, setError, notice, setNotice, retryAction, clearMessages } = messages;
-  const { sourceQueries, sources } = usePlannerSources(gameId, sessions, selectedSessionId, draft);
+function usePlannerDraftActions({ state, m, sessions, thresholds, livePace, sources, sessionsQuery, sourceQueries, clearMessages, setError }: {
+  state: ReturnType<typeof usePlannerState>;
+  m: RaceStrategyMessages;
+  sessions: SessionMeta[];
+  thresholds: ReturnType<typeof usePlanThresholds>;
+  livePace: ReturnType<typeof useLivePace>;
+  sources: ReturnType<typeof usePlannerSources>["sources"];
+  sessionsQuery: ReturnType<typeof useOwnSessions>["sessionsQuery"];
+  sourceQueries: ReturnType<typeof usePlannerSources>["sourceQueries"];
+  clearMessages(): void;
+  setError(error: string | null): void;
+}) {
+  const { draft, setDraft, draftBaselines, savedCombo, sourceSnapshots, selectedSessionId, setSourceSnapshots, setSelectedSessionId } = state;
   const update = (patch: Partial<PlannerDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const sourceFor: SourceLookup = (stint) => lookupSource(sourceSnapshots, sources, stint);
   const baselineFor: BaselineLookup = (stint) => baselineForStint(draftBaselines, stint);
@@ -937,51 +997,65 @@ export function RaceStrategyPlanner(props: PlannerProps) {
   const issues = draftIssues(draft, (stint) => stintSourceAvailable(draft, stint, sources), m);
   const { chooseSource, selectSession } = useSourceActions({ draft, setDraft, sources, sessions, selectedSessionId, setSelectedSessionId, setSourceSnapshots, sourceFor, compatibleSources, onUnavailable: () => setError(m.race_plan_source_unavailable()), clearMessages });
   const setStint = (index: number, patch: Partial<RacePlanStintInput>) => update({ stints: withStintPatch(draft.stints, index, patch) });
-  const applySavedDraft = useApplySaved(state, m);
-  const strategist = useStrategistBridge(state);
-  const [draftId] = useState(() => crypto.randomUUID());
-  const [chatPlanId, setChatPlanId] = useState(props.initialPlan?.id);
-  const applySaved = (saved: RacePlan) => {
-    applySavedDraft(saved);
-    if (chatPlanId) return;
-    // A failed move leaves the new plan with a fresh conversation, which is still usable.
-    void api.adoptChat(saved.id, draftId).then(() => setChatPlanId(saved.id), () => setChatPlanId(saved.id));
-  };
-  const savePlan = useSavePlan({ draft, draftValid, draftSourcesValid, save: save.mutateAsync, applySaved, messages });
   const forecasts = forecastPlan(draft, baselineFor, sourceFor, thresholds, timedUnresolved(timedLength, estimatedLaps));
   const fuelText = (value: number) => planFuelText(draft.fuelUnit, value, m);
-  const planUid = useId();
   const overview = derivePlanOverview(forecasts, timedUnresolved(timedLength, estimatedLaps) ? null : draft.totalLaps);
   const splitIndex = splittableIndex(draft.stints);
+  const { sourcesFailed, retrySources } = sourceRetry(sessionsQuery, sourceQueries);
+  const unloadableCombo = savedComboFor(draft, savedCombo);
+  return { draft, update, sourceFor, baselineFor, compatibleSources, chooseSource, setStint, measuredPace, timedLength, estimatedLaps, setRaceLength, draftSourcesValid, draftValid, issues, selectSession, forecasts, fuelText, overview, splitIndex, sourcesFailed, retrySources, unloadableCombo };
+}
+
+function useStintEditorContext(editor: ReturnType<typeof usePlannerDraftActions>, labels: ReturnType<typeof useCatalogLabels>, gameId: GameId, savePending: boolean) {
+  const planUid = useId();
+  const { draft, update, fuelText, timedLength, forecasts, issues, sourceFor, baselineFor, compatibleSources, chooseSource, setStint } = editor;
   const ctx: StintEditorContext = {
-    gameId, draft, disabled: save.isPending, timed: timedLength != null, forecasts, labels, issues, sourceFor, baselineFor, compatibleSources, chooseSource, setStint, fuelText,
+    gameId, draft, disabled: savePending, timed: timedLength != null, forecasts, labels, issues, sourceFor, baselineFor, compatibleSources, chooseSource, setStint, fuelText,
     setChangeTires: (index, change) => update({ stints: withChangeTires(draft.stints, index, change) }),
     removeStint: (index) => update({ stints: withoutStint(draft, index) }),
     anchorId: (index) => `${planUid}-stint-${index}`,
   };
-  const { sourcesFailed, retrySources } = sourceRetry(sessionsQuery, sourceQueries);
-  const unloadableCombo = savedComboFor(draft, savedCombo);
-  const raceFieldsChanged = ["totalLaps", "raceLength", "weather", "notes", "generation"].some(strategist.changed);
+  const endLaps = draft.stints.map((stint) => stint.endLap);
+  return { ctx, endLaps };
+}
+
+export function RaceStrategyPlanner(props: PlannerProps) {
+  const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
+  const { m } = useRaceStrategyHost();
+  const labels = useCatalogLabels(gameId);
+  const { sessionsQuery, sessions } = useOwnSessions(gameId);
+  const save = usePlanMutation(onSavingChange);
+  const thresholds = usePlanThresholds(gameId);
+  const state = usePlannerState(props, sessions);
+  const { draft, cleanKey, selectedSessionId, messages } = state;
+  useDirtyNotification(cleanKey == null || cleanKey !== draftKey(draft), onDirtyChange);
+  const livePace = useLivePace(sessionId);
+  const { error, setError, notice, setNotice, retryAction, clearMessages } = messages;
+  const { sourceQueries, sources } = usePlannerSources(gameId, sessions, selectedSessionId, draft);
+  const actions = usePlannerDraftActions({
+    state, m, sessions, thresholds, livePace, sources, sessionsQuery, sourceQueries, clearMessages, setError,
+  });
+  const applySavedDraft = useApplySaved(state, m);
+  const strategist = useStrategistBridge(state);
+  const { draftId, chatPlanId, savePlan } = usePlannerSaveActions(props, state, actions.draftValid, actions.draftSourcesValid, save.mutateAsync, applySavedDraft);
+  const { ctx, endLaps } = useStintEditorContext(actions, labels, gameId, save.isPending);
+  const raceFieldsChanged = hasRaceFieldChanges(strategist.changed);
   return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
   <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded border border-app-border bg-app-surface p-4" aria-labelledby="race-plan-title">
     <div><h2 id="race-plan-title" className="text-app-heading font-semibold">{m.race_plan_title()}</h2><p className="mt-1 text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p></div>
-    <SourcesAlert failed={sourcesFailed} onRetry={retrySources} />
-    <PlanSummary overview={overview} timed={timedLength != null} fuelText={fuelText} />
-    <PlanTimeline endLaps={draft.stints.map((stint) => stint.endLap)} forecasts={forecasts} anchorId={ctx.anchorId} />
-      <BaselineSources draft={draft} baselineFor={baselineFor} labels={labels} />
+    <SourcesAlert failed={actions.sourcesFailed} onRetry={actions.retrySources} />
+    <PlanSummary overview={actions.overview} timed={actions.timedLength != null} fuelText={actions.fuelText} />
+    <PlanTimeline endLaps={endLaps} forecasts={actions.forecasts} anchorId={ctx.anchorId} />
+      <BaselineSources draft={draft} baselineFor={actions.baselineFor} labels={labels} />
       <div className="min-w-0 space-y-3">
-        <div data-strategist-changed={raceFieldsChanged || undefined} className={raceFieldsChanged ? "rounded ring-2 ring-app-accent" : undefined}>
-        <PlanFields gameId={gameId} draft={draft} sessions={sessions} labels={labels} issues={issues} selectedSessionId={selectedSessionId} timedLength={timedLength} estimatedLaps={estimatedLaps} measuredPace={measuredPace} disabled={save.isPending} update={update} setRaceLength={setRaceLength} selectSession={selectSession} />
-        </div>
-        <StintsHeader canSplit={canSplitStint(save.isPending, draft.stints.length, splitIndex)} onAddStop={() => update({ stints: splitStint(draft.stints, splitIndex) })} />
-        {draft.stints.map((stint, index) => {
-          const stintChanged = strategist.replacedStints || strategist.changed(`stints.${index}`);
-          return <div key={stintKey(stint, index)} data-strategist-changed={stintChanged || undefined} className={stintChanged ? "rounded ring-2 ring-app-accent" : undefined}><StintEditor ctx={ctx} index={index} stint={stint} /></div>;
-        })}
-        <PlannerActions canSave={draftValid} saving={save.isPending} existing={!!draft.id} savedCombo={unloadableCombo} onSave={() => void savePlan()} onNotice={setNotice} onError={setError} />
-        <PlannerMessages error={error} notice={notice} retryable={retryAction != null} onRetry={() => void savePlan()} onDismiss={() => setError(null)} />
+        <StrategistChangedGroup changed={raceFieldsChanged}>
+        <PlanFields gameId={gameId} draft={draft} sessions={sessions} labels={labels} issues={actions.issues} selectedSessionId={selectedSessionId} timedLength={actions.timedLength} estimatedLaps={actions.estimatedLaps} measuredPace={actions.measuredPace} disabled={save.isPending} update={actions.update} setRaceLength={actions.setRaceLength} selectSession={actions.selectSession} />
+        </StrategistChangedGroup>
+        <PlannerStintsHeader saving={save.isPending} draft={draft} splitIndex={actions.splitIndex} update={actions.update} />
+        <PlannerStints draft={draft} replacedStints={strategist.replacedStints} changed={strategist.changed} ctx={ctx} />
+        <PlannerFooter canSave={actions.draftValid} saving={save.isPending} existing={!!draft.id} savedCombo={actions.unloadableCombo} savePlan={savePlan} notice={notice} error={error} retryAction={retryAction} setNotice={setNotice} setError={setError} />
       </div>
   </section>
-    {draft.carId && draft.trackId && <StrategistPanel planId={chatPlanId} draftId={draftId} bridge={strategist.bridge} body={strategist.body} />}
+    <StrategistSidebar draft={draft} planId={chatPlanId} draftId={draftId} bridge={strategist.bridge} body={strategist.body} />
   </div>;
 }
