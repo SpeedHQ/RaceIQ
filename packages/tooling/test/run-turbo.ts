@@ -91,7 +91,7 @@ const selectsFiles = affectedRange !== undefined && tasks.length > 0 && tasks.ev
 let changedFiles: string[] | undefined;
 if (selectsFiles) {
   changedFiles = changedFilesForRange(affectedRange!);
-  if (changedFiles?.length === 0) {
+  if (changedFiles?.length === 0 && !args.some((arg) => arg === "--dry" || arg.startsWith("--dry="))) {
     console.error("No changed files in affected range; running zero test files.");
     process.exit(0);
   }

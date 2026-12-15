@@ -663,7 +663,8 @@ test("a detected session whose capture is gone keeps its data and does not block
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, client } from "./packages/db/index";
+      import { client } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       await initDb();
       await client.close();
     `], ROOT, environment(dataDir));

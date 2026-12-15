@@ -16,7 +16,9 @@ import { trackRoutes } from "@raceiq/tracks-catalogue/server";
 import { registerAMS2Identity, ams2TrackCatalog } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
+import { initServerGameAdapters } from "../../src/games/init";
 
+initServerGameAdapters();
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
 const sessionIds: number[] = [];

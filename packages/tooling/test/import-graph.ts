@@ -740,11 +740,20 @@ export function planTestSelection(
   const isPackageTurbo = (file: string) => file.endsWith("/turbo.json");
   const changedNonSource = [...changed].filter(
     (file) =>
-      isNonSource(file) && !importedTargets.has(file) && !isSuiteManifest(file) &&
+      (isNonSource(file) || file.endsWith(".md")) && !importedTargets.has(file) && !isSuiteManifest(file) &&
       (STRUCTURAL.test(file) || isPackageTurbo(file) || referrersOf(file).size > 0),
   );
   let fixtureReferrers: string[] | undefined;
   const unresolvedFiles = [...graph.unresolved.keys()];
+  const deletedStems = [...changed]
+    .filter((file) => SOURCE_EXTENSIONS.test(file) && !graph.edges.has(file) && !existsSync(resolve(root, file)))
+    .map((file) => {
+      const stem = posix.basename(file).replace(SOURCE_EXTENSIONS, "");
+      return stem === "index" ? posix.basename(posix.dirname(file)) : stem;
+    });
+  const deletedImporters = new Set(unresolvedFiles.filter((file) =>
+    graph.unresolved.get(file)!.some((specifier) =>
+      deletedStems.some((stem) => specifier === stem || specifier.endsWith(`/${stem}`) || specifier.includes(`/${stem}.`)))));
   const plan: SelectionPlan = { owners: {} };
 
   for (const owner of discoverTestOwners(root)) {
@@ -845,6 +854,7 @@ export function planTestSelection(
         selectByReferrers(entry.importers);
       }
       selectByReferrers(lockImporters);
+      selectByReferrers(deletedImporters);
       if (envKeys.size > 0) {
         envReferrers ??= new Set(sourceFiles.filter((source) => [...envKeys].some((key) => textOf(source).includes(key))));
         selectByReferrers(envReferrers);
@@ -863,7 +873,10 @@ export function planTestSelection(
         }
         if (touchedWorkspaces.has(workspace)) return true;
       }
-      if (!file.startsWith("packages/test-fixtures/")) return false;
+      if (!file.startsWith("packages/test-fixtures/")) {
+        if (!isPackageTurbo(file)) selectByReferrers(referrersOf(file));
+        return false;
+      }
       if (fixtureTouched === undefined) {
         fixtureReferrers ??= sourceFiles.filter((source) => textOf(source).includes("test-fixtures"));
         fixtureTouched = suites.some(({ suite, tests }) =>

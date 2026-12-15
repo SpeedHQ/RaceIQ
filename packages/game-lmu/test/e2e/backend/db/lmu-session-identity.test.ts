@@ -17,6 +17,9 @@ import {
 import { encodeLMUSourcePayload } from "@raceiq/capture-formats/lmu/source-frame";
 import { encodeFrameLength, encodeMetaFrame } from "@raceiq/capture-formats/session/framing";
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
+
+initServerGameAdapters();
 
 const sessionIds: number[] = [];
 const directories: string[] = [];
