@@ -9,12 +9,39 @@ import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/liv
 import type { LiveRunRoute, LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
 import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
-export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
+export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
 export interface LiveTelemetryProjectorOptions { engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; semanticFrame: LiveResolvedSemanticFrame; }
+type StateMap = Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error">;
+type FreshnessMap = Record<number, "stale" | "unknown">;
+
+function observedMilliseconds(gameId: GameId, input: LiveProjectionInput): number {
+  const nativeTimestamp = gameId === "lmu" ? lmuTelemetryTimestamp(input.packet) : undefined;
+  if (nativeTimestamp?.domain === "session") return nativeTimestamp.milliseconds;
+  const lmuFrameTime = gameId === "lmu" ? input.packet.lmuContext?.key.frameTime : undefined;
+  if (lmuFrameTime?.domain === "session") return lmuFrameTime.milliseconds;
+  return Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+}
+
+function collectStatesAndFreshness(resolved: readonly ResolvedValue<unknown>[]): { states: StateMap; freshness: FreshnessMap } {
+  const states: StateMap = {};
+  const freshness: FreshnessMap = {};
+  resolved.forEach((value, index) => {
+    if (value.state !== "ok") states[index] = value.state;
+    if (value.freshness !== "fresh") freshness[index] = value.freshness;
+  });
+  return { states, freshness };
+}
+
+function limitationList(limitations: unknown): string[] {
+  if (Array.isArray(limitations)) return limitations.filter((limitation): limitation is string => typeof limitation === "string");
+  return typeof limitations === "string" ? [limitations] : [];
+}
+
 const hash = (parts: readonly string[]) => createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 32);
 
 export class LiveTelemetryProjector {
@@ -39,12 +66,7 @@ export class LiveTelemetryProjector {
     const sessionId = input.sessionId ?? null;
     if (this.gameId !== gameId || this.sessionId !== sessionId || !this.resolver) this.startStream(gameId, sessionId);
     const resolver = this.resolver!;
-    const nativeTimestamp = gameId === "lmu" ? lmuTelemetryTimestamp(input.packet) : undefined;
-    const observedMs = nativeTimestamp?.domain === "session"
-      ? nativeTimestamp.milliseconds
-      : gameId === "lmu" && input.packet.lmuContext?.key.frameTime.domain === "session"
-        ? input.packet.lmuContext.key.frameTime.milliseconds
-        : Number.isFinite(input.packet.TimestampMS) ? input.packet.TimestampMS : input.receivedAtMs;
+    const observedMs = observedMilliseconds(gameId, input);
     const timestampDomain = gameId === "acc" || gameId === "ac-evo" ? "wall-clock" as const : "session" as const;
     const observedAt = { domain: timestampDomain, milliseconds: observedMs } as const;
     const observation = { timestamp: observedAt, updateSequence: BigInt(this.sequence + 1) };
@@ -53,20 +75,15 @@ export class LiveTelemetryProjector {
     const engineerEnabled = (this.options.allowUnsupportedGame || isEngineerSupportedGameId(gameId)) && (this.options.engineerSemanticIds !== undefined || (typeof this.options.engineerEnabled === "function" ? this.options.engineerEnabled(gameId) : this.options.engineerEnabled ?? true));
     const engineerResolved = engineerEnabled ? this.view.resolveMany(this.engineerSlots, this.engineerValues) : [];
     const publicResolved = this.view.resolveMany(this.publicSlots, this.publicValues);
-    const states: Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error"> = {};
-    const freshness: Record<number, "stale" | "unknown"> = {};
-    publicResolved.forEach((value, index) => {
-      if (value.state !== "ok") states[index] = value.state;
-      if (value.freshness !== "fresh") freshness[index] = value.freshness;
-    });
+    const { states, freshness } = collectStatesAndFreshness(publicResolved);
     if (this.sequence < 0) {
       const { definitions: _oldDefinitions, ...schemaMeta } = this.schema!;
-      this.schema = encodeLiveSchema(publicResolved.map((value, index) => ({ semanticId: this.publicIds[index]!, unit: value.unit, mappingStatus: value.mappingStatus, schemaVersion: value.schemaVersion, limitations: Array.isArray(value.limitations) ? value.limitations.filter((limitation): limitation is string => typeof limitation === "string") : typeof value.limitations === "string" ? [value.limitations] : [] })), schemaMeta);
+      this.schema = encodeLiveSchema(publicResolved.map((value, index) => ({ semanticId: this.publicIds[index]!, unit: value.unit, mappingStatus: value.mappingStatus, schemaVersion: value.schemaVersion, limitations: limitationList(value.limitations) })), schemaMeta);
     }
     const sequence = this.sequence + 1;
     this.sequence = sequence;
     const opponentSource = gameId === "acc" ? input.packet.acc?.broadcastSource ?? { source: "acc-broadcast" as const, state: "unavailable" as const, reasonCode: "not-connected" } : undefined;
-    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
+    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
     return {
       ...(sequence === 0 ? { schema: this.schema } : {}),
       frame,

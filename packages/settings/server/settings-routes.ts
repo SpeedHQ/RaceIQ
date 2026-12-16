@@ -14,10 +14,11 @@ import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recordi
 import { isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { getSecret, setSecret } from "@raceiq/backend-core/runtime/platform/keystore";
 import { enableLaunchOnLogin, disableLaunchOnLogin, getLaunchOnLoginExeDir, isDesktopStartupOwned, isLaunchOnLoginSupported } from "@raceiq/runtime-config/platform/launch-on-login";
+import { getKeepRunningWhenClosed, setKeepRunningWhenClosed } from "@raceiq/runtime-config/platform/desktop-window";
 import { getLapStats } from "@raceiq/backend-core/db/lap-read-queries";
 import { setCacheMaxBytes } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getTrackLengthMeters } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { withOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 
@@ -119,6 +120,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     const subscriptionState = chatGptAccounts && isTrustedLocalRequest(c.req.raw) ? await chatGptAccounts.state() : null;
     const chatGptSubscriptionConnected = subscriptionState?.accounts.some((account) =>
       account.id === subscriptionState.activeAccountId && account.session === "connected") ?? false;
+    const keepRunningWhenClosed = getKeepRunningWhenClosed();
     return c.json({
       ...settings,
       resolvedRecordingDirectory: resolveRecordingDirectory(),
@@ -132,6 +134,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       isCompiled: IS_COMPILED,
       launchOnLoginSupported: isLaunchOnLoginSupported(),
       launchOnLoginOwner: isDesktopStartupOwned() ? "desktop" : "server",
+      ...(keepRunningWhenClosed === undefined ? {} : { keepRunningWhenClosed }),
     });
   })
 
@@ -375,21 +378,30 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
   // PUT /api/settings
   .put("/api/settings", async (c) => {
     const body = await c.req.json();
-    const parsed = PartialSettingsSchema.safeParse(body);
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return c.json({ error: "Invalid settings" }, 400);
+    }
+    const rawBody = body as Record<string, unknown>;
+    const parsed = PartialSettingsSchema.safeParse(rawBody);
     if (!parsed.success) return c.json({error: "Invalid settings"}, 400);
     const parseResult = parsed.data;
     const current = loadSettings();
-    if (Object.hasOwn(body, "recordingDirectory") && body.recordingDirectory !== current.recordingDirectory) {
+    if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
       return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
     }
     // Only merge keys explicitly sent in the request body (Zod partial applies defaults for missing fields)
     const provided: Record<string, unknown> = {};
-    for (const key of Object.keys(body)) {
+    for (const key of Object.keys(rawBody)) {
       if (key in parseResult) provided[key] = (parseResult as Record<string, unknown>)[key];
     }
     if (provided.launchOnLogin === true && isDesktopStartupOwned()) {
       return c.json({ error: "Backend launch on login is not supported", code: "LAUNCH_ON_LOGIN_UNSUPPORTED" }, 409);
     }
+    if (provided.keepRunningWhenClosed !== undefined && !isDesktopStartupOwned()) {
+      return c.json({ error: "Keep running when closed is only available in the desktop app", code: "KEEP_RUNNING_UNSUPPORTED" }, 409);
+    }
+    const keepRunningWhenClosed = provided.keepRunningWhenClosed;
+    delete provided.keepRunningWhenClosed;
     const merged = { ...current, ...provided };
     const subscriptionsToCheck = subscriptionFeatures.flatMap((feature) => {
       const next = selectedAiSettings(merged, feature);
@@ -432,6 +444,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       if (typeof merged.cacheMaxMB === "number") {
         setCacheMaxBytes(merged.cacheMaxMB * 1024 * 1024);
       }
+      if (typeof keepRunningWhenClosed === "boolean") setKeepRunningWhenClosed(keepRunningWhenClosed);
       if ("launchOnLogin" in provided && isLaunchOnLoginSupported()) {
         if (merged.launchOnLogin) {
           enableLaunchOnLogin(getLaunchOnLoginExeDir());
@@ -488,7 +501,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     for (const { gameId: trackGameId, trackId, count } of stats.lapsByTrack) {
       const trackLen = trackGameId === "lmu" && typeof trackId === "string"
         ? (getLMUTrack(trackId)?.lengthKm ?? 0) * 1_000
-        : typeof trackId === "number" ? getTrackLengthMeters(trackId, trackGameId) : null;
+        : typeof trackId === "number" ? getTrackLengthMeters(trackGameId, String(trackId)) : null;
       if (trackLen !== null) {
         totalDistanceMeters += trackLen * count;
       }

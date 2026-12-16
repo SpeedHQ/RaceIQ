@@ -1,5 +1,5 @@
-import type { CornerAction, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "../contracts";
-import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "../contracts";
+import type { CornerAction, SpectateController, SpectateLap, SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import { normalizeTurnToken, resolveCornerKey, resolveTurnReference } from "@raceiq/lap-replay-contracts";
 import { cornerPromptLabel } from "@raceiq/shared/racing/tracks/segment-label";
 
 /**

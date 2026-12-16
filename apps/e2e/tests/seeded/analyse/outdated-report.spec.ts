@@ -5,13 +5,15 @@ import { resolve } from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { runtime } from "@raceiq/e2e-support/config/runtime";
-import { getSeededLapTarget, type SeededLapTarget } from "@raceiq/e2e-support/support/seeded/laps";
+import { getSeededLapMeta, type SeededLap } from "@raceiq/e2e-support/support/seeded/laps";
 
 test.describe.configure({ mode: "serial" });
 
 const OUTDATED_VERDICT = "Outdated fixture report from older lap evidence";
 const REGENERATED_VERDICT = "Regenerated fixture report from current lap evidence";
 const NOTICE_TEXT = "Generated from older lap evidence. Regenerate for an up-to-date report.";
+const REDETECTED_NOTICE_TEXT = "This report was generated before the lap was re-detected. Regenerate for an up-to-date report.";
+const REDETECTED_VERDICT = "Fixture report kept after the lap was re-detected";
 
 type FixtureMode = "report" | "reject";
 
@@ -87,8 +89,23 @@ async function seedOutdatedReport(request: APIRequestContext, lapId: number): Pr
   expect(cached).toMatchObject({ cached: true, outdated: true });
 }
 
+async function seedRedetectedReport(request: APIRequestContext, lapId: number): Promise<void> {
+  expect((await request.delete(`/api/laps/${lapId}/analyse`)).ok()).toBe(true);
+  const database = createClient({ url: `file:${resolve(runtime.seeded.dataDir, "app.db")}` });
+  try {
+    await database.execute({
+      sql: "INSERT INTO lap_analyses (lap_id, analysis, input_tokens, output_tokens, cost_usd, duration_ms, model, stale_reason) VALUES (?, ?, 10, 20, 0, 1000, 'e2e-redetected', 'lap-redetected')",
+      args: [lapId, JSON.stringify({ verdict: REDETECTED_VERDICT, pace: [], handling: [], corners: [], technique: [], setup: [] })],
+    });
+  } finally {
+    database.close();
+  }
+  const cached = await (await request.post(`/api/laps/${lapId}/analyse?cacheOnly=true`)).json() as { cached: boolean; outdated?: boolean; staleReason?: string };
+  expect(cached).toMatchObject({ cached: true, outdated: true, staleReason: "lap-redetected" });
+}
+
 // `?ai=1` opens the AI panel on load; the panel's open state is otherwise kept in a cookie.
-async function openAiPanel(page: Page, lap: SeededLapTarget): Promise<void> {
+async function openAiPanel(page: Page, lap: SeededLap): Promise<void> {
   await page.goto(`/fm23/sessions/${lap.sessionId}/replay/${lap.id}?ai=1`, { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 30_000 });
 }
@@ -97,11 +114,11 @@ const outdatedNotice = (scope: Page | Locator) => scope.getByRole("status").filt
 const summaryRow = (page: Page) => page.getByRole("button", { name: /Analysis complete/ });
 
 let fixture: ModelFixture;
-let lap: SeededLapTarget;
+let lap: SeededLap;
 let originalAi: { aiProvider: unknown; aiModel: unknown; localEndpoint: unknown };
 
 test.beforeAll(async ({ request }) => {
-  lap = await getSeededLapTarget(request, "fm-2023");
+  lap = await getSeededLapMeta(request, "fm-2023");
   fixture = await startModelFixture();
   const settings = await (await request.get("/api/settings")).json() as Record<string, unknown>;
   originalAi = { aiProvider: settings.aiProvider, aiModel: settings.aiModel, localEndpoint: settings.localEndpoint };
@@ -148,6 +165,22 @@ test("outdated report shows a notice and Regenerate replaces it with a current r
   await expect(outdatedNotice(page)).toHaveCount(0);
   await summaryRow(page).click();
   await expect(page.getByRole("dialog").getByText(REGENERATED_VERDICT, { exact: false })).toBeVisible();
+});
+
+test("re-detected lap keeps its report and shows the reason-specific notice", async ({ page, request }) => {
+  fixture.setMode("report");
+  await seedRedetectedReport(request, lap.id);
+  await openAiPanel(page, lap);
+
+  const notice = page.getByRole("status").filter({ hasText: REDETECTED_NOTICE_TEXT });
+  await expect(summaryRow(page)).toBeVisible({ timeout: 30_000 });
+  await expect(notice).toBeVisible();
+  await expect(outdatedNotice(page)).toHaveCount(0);
+  await summaryRow(page).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(REDETECTED_VERDICT)).toBeVisible();
+  await expect(dialog.getByRole("status").filter({ hasText: REDETECTED_NOTICE_TEXT })).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Regenerate", exact: true }).first()).toBeVisible();
 });
 
 test("failed regeneration keeps the outdated report and notice", async ({ page, request }) => {

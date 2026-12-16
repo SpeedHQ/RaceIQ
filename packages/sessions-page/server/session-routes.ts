@@ -3,14 +3,15 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
+import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError } from "@raceiq/backend-core/session-capture/reprocess";
+import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
   getClassificationMigrationStatus,
   listClassificationMigrationRecordings,
   retryClassificationMigrationRecording,
 } from "@raceiq/backend-core/session-capture/classification-migration";
-import { getSessionResult, getStaleRaceResultSessionIds } from "@raceiq/db/session-result-queries";
+import { getSessionResult } from "@raceiq/db/session-result-queries";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { LAP_DETECTOR_ACC_ID } from "@raceiq/game-acc/lap-detector";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
@@ -19,7 +20,6 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { computeRecap } from "@raceiq/backend-core/lap-analysis/recap";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { backfillRaceResults, reconcileSessionResult, RACE_RESULT_PROCESSOR_ID } from "@raceiq/backend-core/race-results/reconcile";
 import { getRaceResultAggregate, getRecentRaceResults } from "@raceiq/backend-core/race-results/aggregates";
 import { recoverDeletedSessions } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
@@ -115,30 +115,6 @@ export const createSessionRoutes = (
     if (!result) return c.json({ error: "Session result unavailable", outcomeStatus: "unavailable" as const }, 404);
     return c.json(result);
   })
-  .post("/api/race-results/backfill", zValidator("json", z.object({ gameId: GameIdSchema, limit: z.number().int().min(1).max(100).default(25), afterSessionId: z.number().int().optional() })), async (c) => c.json(await backfillRaceResults(c.req.valid("json"))))
-  .post("/api/race-results/reconcile-stale", async (c) => {
-    const staleIds = await getStaleRaceResultSessionIds(RACE_RESULT_PROCESSOR_ID);
-    const total = staleIds.length;
-    const results = [];
-    let failed = false;
-    for (let index = 0; index < staleIds.length; index += 1) {
-      const sessionId = staleIds[index]!;
-      try {
-        const session = (await getSessions()).find((candidate) => candidate.id === sessionId);
-        if (!session?.gameId) throw new Error(`Session ${sessionId} has no game`);
-        const result = await reconcileSessionResult(sessionId, session.gameId);
-        results.push(result);
-        if (result.status === "error") failed = true;
-        wsManager.broadcastNotification({ type: "race-result-reconciled", sessionId, done: index + 1, total, status: result.status });
-      } catch (error) {
-        failed = true;
-        results.push({ sessionId, status: "error" as const, eventCount: 0, reasons: [error instanceof Error ? error.message : "unknown-error"] });
-        wsManager.broadcastNotification({ type: "race-result-reconciled", sessionId, done: index + 1, total, status: "error" });
-      }
-    }
-    if (!failed) wsManager.setStaleRaceResultsNotification(null);
-    return c.json({ reprocessed: results.filter((result) => result.status !== "error").length, results });
-  })
   .get("/api/race-results/summary", zValidator("query", z.object({
     gameId: GameIdSchema,
     carId: z.string().min(1).optional(),
@@ -193,25 +169,8 @@ export const createSessionRoutes = (
     }
   })
   .post("/api/sessions/reprocess-stale", async (c) => {
-    const staleIds = await getStaleSessions(
-      ALL_DETECTOR_IDS,
-      getAllServerGames().map((adapter) => adapter.id),
-    );
-    const results = [];
-    const skipped: { sessionId: number; reason: "raw-file-missing" }[] = [];
-    for (const id of staleIds) {
-      try {
-        const result = await reprocessSession(id);
-        wsManager.broadcastNotification({ type: "lap-reprocessed", ...result });
-        results.push(result);
-      } catch (error) {
-        if (!(error instanceof SessionRawFileMissingError)) throw error;
-        console.warn(`[Reprocess] Skipping session ${id}: ${error.message}`);
-        skipped.push({ sessionId: id, reason: "raw-file-missing" });
-      }
-    }
-    wsManager.setStaleSessionsNotification(null);
-    return c.json({ reprocessed: results.length, skipped, results });
+    const { results, failed, deferred } = await reprocessStaleSessionsAfterStartup(ALL_DETECTOR_IDS);
+    return c.json({ reprocessed: results.length, failed, deferred, results });
   })
   .post("/api/sessions/bulk-delete", zValidator("json", z.object({ ids: z.array(z.number().int()) })), async (c) => {
     const { ids } = c.req.valid("json");

@@ -82,9 +82,6 @@ const operations: TracksCatalogueOperations = {
   boundaries: (id, gameId) => client.api["track-boundaries"][":trackId"]
     .$get({ param: { trackId: encodeURIComponent(id) }, query: { gameId: gameId ?? undefined } })
     .then((r) => r.ok ? (r.json() as unknown as TrackBoundaries) : null),
-  calibrationComparison: (id) => client.api["track-calibration"][":trackId"].comparison
-    .$get({ param: { trackId: encodeURIComponent(id) } })
-    .then((r) => r.ok ? r.json() : null),
   freeRoamRoutes: (map, kind) => client.api["ac-evo"]["free-roam"][":map"].routes[":kind"]
     .$get({ param: { map, kind } })
     .then((r) => r.json() as Promise<TimeAttackRoutesResponse>),

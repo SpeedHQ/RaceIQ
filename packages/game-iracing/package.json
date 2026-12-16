@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./ibt-preview": "./src/ibt-preview.ts",
     "./ibt-reader": "./src/ibt-reader.ts",
     "./identity": "./src/identity.ts",
@@ -26,6 +27,7 @@
   },
   "dependencies": {
     "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -44,6 +46,7 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/db": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {

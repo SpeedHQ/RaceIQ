@@ -4,12 +4,33 @@ RaceIQ only records while you are on track. Start a driving session, not a menu 
 
 ## Forza Motorsport and F1 25 (UDP)
 
-1. In the game's telemetry settings, turn UDP output **on**.
-2. Set the IP address:
+UDP telemetry works on Windows, macOS, Linux and Docker. Both games only send data during an active session, not from menus or replays.
+
+### Forza Motorsport
+
+1. Open **Settings → Gameplay & HUD**.
+2. In **UDP Race Telemetry**, set **Data Out** to **On**.
+3. Set **Data Out IP Address**:
    - Same PC as RaceIQ: `127.0.0.1`
    - Console, another PC, or Docker: the **local network IP** of the machine running RaceIQ, for example `192.168.1.20`
-3. Set the port to `5301`.
-4. Allow UDP port `5301` through the firewall on the machine running RaceIQ.
+4. Set **Data Out IP Port** to `5301`.
+5. Set **Data Out Packet Format** to **Car Dash**.
+6. Allow UDP port `5301` through the firewall on the machine running RaceIQ.
+
+### F1 25
+
+1. Open **Settings → Telemetry Settings**.
+2. Set **UDP Telemetry** to **On**.
+3. Set **UDP Broadcast Mode** to **Off** (unicast).
+4. Set **UDP IP Address**:
+   - Same PC as RaceIQ: `127.0.0.1`
+   - Console, another PC, or Docker: the **local network IP** of the machine running RaceIQ, for example `192.168.1.20`
+5. Set **UDP Port** to `5301`.
+6. Set **UDP Send Rate** to **60 Hz**.
+7. Set **UDP Format** to **2025**, or **2026** when playing the F1 2026 Season Pack.
+8. Allow UDP port `5301` through the firewall on the machine running RaceIQ.
+
+RaceIQ detects F1 automatically, so the same port works for both games. F1 25 sends telemetry during Practice, Qualifying, Sprint and Race sessions.
 
 Is another app already using that telemetry, such as a wheel base or dashboard? Only one app can listen on a port. Use [UDP Forwarder](https://github.com/SpeedHQ/udp-forwarder) to send it to both.
 

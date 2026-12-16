@@ -25,7 +25,6 @@ export type TrackOutlineData =
   | {
       points?: { x: number; z: number }[];
       labels?: { text: string; x: number; z: number }[];
-      flipX?: boolean;
       recorded?: boolean;
       source?: string;
       pitLines?: PitLine[];
@@ -70,7 +69,6 @@ function SectorTrackMap({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const points = Array.isArray(outlineData) ? outlineData : outlineData?.points ?? null;
   const pitLines = Array.isArray(outlineData) ? null : (outlineData?.pitLines ?? null);
-  const flipX = Array.isArray(outlineData) ? undefined : outlineData?.flipX;
   const sectorColors = useMemo<string[]>(() => {
     const byIndex = new Map(sectors.map((s) => [s.index, s]));
     return sectors.map((_, index) => {
@@ -94,13 +92,13 @@ function SectorTrackMap({
         requestAnimationFrame(tryDraw);
         return;
       }
-      drawTrack(canvas, points, false, { sectorOverride: { starts: sectorStarts }, flipX, sectorColors, pitLines });
+      drawTrack(canvas, points, false, { sectorOverride: { starts: sectorStarts }, sectorColors, pitLines });
     };
     tryDraw();
     return () => {
       cancelled = true;
     };
-  }, [canDraw, points, pitLines, sectorStarts, flipX, sectorColors]);
+  }, [canDraw, points, pitLines, sectorStarts, sectorColors]);
   return (
     <div className="@container">
       <div className="mb-1 text-app-caption uppercase tracking-wider text-app-text-muted">{m.recap_sectors()}</div>
@@ -164,11 +162,9 @@ function compactTrackPoints(outlineData?: TrackOutlineData): { points: { x: numb
 export function CompactTrackOutline({ outlineData }: { outlineData?: TrackOutlineData }) {
   const track = compactTrackPoints(outlineData);
   if (!track) return null;
-  const flipX = !Array.isArray(outlineData) && outlineData?.flipX;
-  const polyline = <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />;
   return (
     <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">
-      {flipX ? <g transform={`translate(${Number(track.viewBox.split(" ")[0]) * 2 + Number(track.viewBox.split(" ")[2])},0) scale(-1,1)`}>{polyline}</g> : polyline}
+      <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

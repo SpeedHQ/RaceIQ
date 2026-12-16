@@ -31,8 +31,9 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..")
 const MAX_MEMORY_LOG = 64 * 1024;
 const COMMAND_TIMEOUT = 120_000;
 const START_TIMEOUT = 60_000;
-// main's split script imports packages that older releases shipped under other names: [package dir on main, main specifier, release specifier].
+// main's split script imports modules that older releases shipped under other names: [path on main, main specifier, release specifier].
 const RELEASE_ERA_SPECIFIERS = [
+  ["packages/db/init.ts", '"@raceiq/db/init"', '"@raceiq/db"'],
   ["packages/db", '"@raceiq/db"', '"@raceiq/backend-core/db/index"'],
   ["packages/db", '"@raceiq/db/schema"', '"@raceiq/backend-core/db/schema"'],
   ["packages/test-support", '"@raceiq/test-support/data/seed-db-options"', '"@raceiq/tooling-data/data/seed-db-options"'],

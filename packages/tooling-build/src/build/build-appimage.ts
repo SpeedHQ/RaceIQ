@@ -1,12 +1,7 @@
-import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-
-const tools = [
-  { name: "appimagetool", url: "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage", sha256: "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0" },
-  { name: "runtime", url: "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64", sha256: "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d" },
-];
+import { packAppImage } from "./appimage-tools";
 
 async function main() {
   const [version, ...extra] = process.argv.slice(2);
@@ -32,20 +27,7 @@ async function main() {
     writeFileSync(join(appDir, "raceiq.desktop"), "[Desktop Entry]\nType=Application\nName=RaceIQ\nExec=AppRun\nIcon=raceiq\nTerminal=true\nCategories=Utility;\n");
     copyFileSync(join(root, "assets/raceiq-icon.png"), join(appDir, "raceiq.png"));
     copyFileSync(join(root, "assets/raceiq-icon.png"), join(appDir, ".DirIcon"));
-    for (const tool of tools) {
-      const response = await fetch(tool.url, { headers: { Accept: "application/octet-stream", "User-Agent": "RaceIQ-AppImage-build" } });
-      if (!response.ok) throw new Error(`Download failed (${response.status}): ${tool.url}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const digest = createHash("sha256").update(bytes).digest("hex");
-      if (digest !== tool.sha256) throw new Error(`SHA-256 mismatch for ${tool.url}: ${digest}`);
-      const path = join(temp, tool.name);
-      writeFileSync(path, bytes, { mode: 0o755 });
-      if (tool.name === "appimagetool") chmodSync(path, 0o755);
-    }
-    const toolPath = join(temp, "appimagetool");
-    const runtimePath = join(temp, "runtime");
-    const proc = Bun.spawn([toolPath, "--no-appstream", "--updateinformation", updateInfo, "--runtime-file", runtimePath, appDir, output], { cwd: root, env: { ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1", ARCH: "x86_64", VERSION: version }, stdout: "inherit", stderr: "inherit" });
-    if (await proc.exited !== 0) throw new Error("appimagetool failed");
+    await packAppImage(appDir, output, { workDir: temp, version, updateInformation: updateInfo });
     if (!existsSync(output) || !existsSync(zsyncOutput)) throw new Error("appimagetool must produce both AppImage and zsync metadata");
     chmodSync(output, 0o755);
     success = true;

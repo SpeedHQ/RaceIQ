@@ -4,17 +4,16 @@ Static track assets used by `packages/shared/racing/tracks` loaders.
 
 ## Purpose
 - Store canonical facts and per-game geometry snapshots.
-- Store shared outlines, boundaries, detector hints, guides, and coverage signatures.
+- Store centerlines, detector hints, guides, and coverage signatures.
 
 ## Top-level map
 - `meta/<slug>.json` — game-agnostic facts.
 - `detect-hints.json` — optional curve-detection allowances keyed by `<slug>`.
 - `verified.json` — manual verification ledger for curation.
 - `guides/<slug>.json` — authored guidance and corner callouts.
-- `tumftm/<slug>-centerline.csv`, `tumftm/<slug>-boundaries.json` — shared baseline geometry.
 - `<gameId>/<slug>-segments.json` and shared game-specific geometry files.
 
-ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs live at `packages/game-lmu/assets/tracks/`. Their runtime loaders resolve these package-owned assets through `gameAssetsDir`; SVG paths in LMU's catalog remain relative to the game asset root.
+Track-limit geometry for FM 2023, F1 25, ACC, and AC Evo ships as game-native `<slug>.track.svg` files under `packages/game-<id>/assets/tracks/`; no boundary JSON is stored here. ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs live at `packages/game-lmu/assets/tracks/`. Their runtime loaders resolve these package-owned assets through `gameAssetsDir`; SVG paths in LMU's catalog remain relative to the game asset root.
 
 ## File formats
 - **meta** (`slug.json`):
@@ -25,8 +24,10 @@ ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs liv
   - Keys are shared-semantics keys from `packages/shared/racing/tracks/keys.ts` (`t1`, `t10-11`, `s3`).
 - **centerline/raceline CSV**:
   - header `x,z`, one point per row.
-- **boundaries JSON**:
-  - `leftEdge` and `rightEdge` point arrays, plus source-specific metadata such as `centerLine`, `pitLane`, `coordSystem`, `altitude`, `waypoints`, or `aligned`.
+- **track SVG** (`packages/game-<id>/assets/tracks/<slug>.track.svg`):
+  - `track-limit left`/`right`, `center-line`, optional `racing-line`, `pit-lane`, `start-finish` paths; x = canonical X, y = canonical Z, metres (see [Coordinate frame](#coordinate-frame)).
+  - `raceiq-racing-line`: minimum-curvature line written by `bun run tracks:racelines` (hidden by default); never edit by hand. AC Evo free-roam `free-roam/<mapKey>.map.svg` holds one per route, tagged `data-route="<routeId>"`.
+  - Optional `data-heights` on any path: game Y per `d` vertex, space-separated (same convention as AC Evo track SVGs); `NaN` marks a vertex without a source height.
 - **detect hints**:
   - `{ [slug]: { [turnNumber]: { spans?, optional? } } }`.
 - **guide JSON**:
@@ -34,10 +35,16 @@ ACC source SVGs live at `packages/game-acc/assets/tracks/`; LMU catalog SVGs liv
 - **verified ledger**:
   - `{ path: { hash, date, by?, note? } }` keyed by repository-relative asset path.
 
+## Coordinate frame
+- All geometry on disk (track SVGs, centerline/raceline CSVs, iRacing track maps, free-roam routes) and all parsed telemetry positions use one canonical frame: plan view with real-world handedness, X right and Z down on screen. Plotting `(x - minX, z - minZ)` with no flip draws the real circuit; right-hand corners curve right.
+- Game quirks are fixed where data enters RaceIQ, never in loaders, projections, or renderers:
+  - Extractors in `SpeedHQ/extractions` (`src/games/canonical-frame.ts`, `NATIVE_MIRROR_X`) write canonical geometry. FM 2023, F1 25, LMU, and AMS2 sources are mirrored and are negated once there.
+  - Parsers negate world X (and world yaw) once for games whose raw world is mirrored: FM 2023, LMU and AMS2. F1 25 and AC EVO (Tourist included) are read raw.
+- `apps/backend/test/tracks/geometry-handedness.test.ts` checks recordings against real circuit direction for every game.
+
 ## Sources of truth
 - `meta/<slug>.json` is authoritative for physical track identity, corner numbering/names, groups, and named straights. Its `source` field must cite the real-world claim.
 - Game-specific geometry is committed catalog data.
-- `tumftm/*` is imported baseline geometry from TUMFTM/racetrack-database; retain its source identity when refreshing it.
 - `guides/*` and `detect-hints.json` are reviewed, hand-curated inputs. Hints describe detector behavior only and must not carry physical track facts.
 - `verified.json` records human review of exact file hashes. Generation must never stamp verification automatically.
 

@@ -10,6 +10,9 @@ import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { diagnosticsRoutes } from "../../../src/routes/system/diagnostics-routes";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
+import { initServerGameAdapters } from "../../../src/games/init";
+
+initServerGameAdapters();
 
 const validAnalysis = JSON.stringify({
   verdict: "Recorded lap [lap]",
@@ -46,6 +49,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       }
     : null;
   const deps: GenerateLapAnalysisDeps & {
@@ -68,6 +72,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       };
     },
     loadSettings: () =>

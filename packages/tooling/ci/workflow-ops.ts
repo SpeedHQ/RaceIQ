@@ -77,6 +77,7 @@ switch (operation) {
       PW_COMPILED_BINARY: join(root, "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq"),
       PW_SEEDED_DATABASE: join(env.RUNNER_TEMP!, "test-data-responsive-seed", "app.db"),
       RACEIQ_SCREENSHOT_DIR: output,
+      RACEIQ_SCREENSHOT_BASELINE: isBase ? "1" : "0",
       E2E_SERVER_MODE: "compiled",
       PW_SCREENSHOT_WORKERS: "1",
       PW_SERVER_SET: "seeded",
@@ -135,7 +136,7 @@ switch (operation) {
     break;
   }
   case "smoke-server": {
-    const executable = join(process.cwd(), "dist", "raceiq.exe");
+    const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     const server = Bun.spawn([executable], { cwd: "dist", stdout: "inherit", stderr: "inherit" });
     try {
       let ready = false;

@@ -15,6 +15,7 @@ import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
+import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
@@ -97,7 +98,6 @@ function refreshCaptureReadiness(terminal: boolean) {
 }
 
 const VERSION_REQUEST_TIMEOUT_MS = 10_000;
-const RACE_RESULT_REPROCESS_ERROR = "One or more race results could not be reconciled.";
 let flushingLiveEngineerOutbound = false;
 export function flushLiveEngineerOutbound(socket: Pick<WebSocket, "readyState" | "send">): void {
   if (flushingLiveEngineerOutbound) return;
@@ -239,26 +239,10 @@ export function useWebSocket() {
                 && (data.type === "recording-sealed" || data.type === "recording-failed")) invalidateCaptureReadiness();
             }
           } else if (data.type === "stale-lap-detection") {
-            telemetryStore.actions.setStaleLapDetection({ sessionCount: data.sessionCount as number, currentVersion: data.currentVersion as string });
-          } else if (data.type === "stale-race-results") {
-            telemetryStore.actions.setStaleRaceResults({ sessionCount: data.sessionCount as number, currentVersion: data.currentVersion as string });
-          } else if (data.type === "race-result-reconciled") {
-            const done = data.done as number;
-            const total = data.total as number;
-            const failedNow = data.status === "error";
-            const failedEarlier = done > 1 && telemetryStore.get().raceResultReprocessError != null;
-            if (done === 1) telemetryStore.actions.setRaceResultReprocessError(null);
-            telemetryStore.actions.setRaceResultReprocessProgress({ done, total });
-            if (failedNow) telemetryStore.actions.setRaceResultReprocessError(RACE_RESULT_REPROCESS_ERROR);
-            if (done === total) {
-              if (!failedEarlier && !failedNow) telemetryStore.actions.setStaleRaceResults(null);
-              telemetryStore.actions.setRaceResultReprocessProgress(null);
-              invalidateDashboard();
-            }
-            queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-            queryClient.invalidateQueries({ queryKey: queryKeys.sessionResults });
-            queryClient.invalidateQueries({ queryKey: queryKeys.raceResultSummaries });
-            queryClient.invalidateQueries({ queryKey: queryKeys.raceResultRecents });
+            const sessionCount = data.sessionCount as number;
+            telemetryStore.actions.setStaleLapDetection(sessionCount > 0 ? { sessionCount, currentVersion: data.currentVersion as string } : null);
+          } else if (isLapReprocessProgressNotification(data)) {
+            telemetryStore.actions.setReprocessProgress({ done: data.done, total: data.total, failed: data.failed });
           } else if (data.type === "lap-reprocessed") {
             queryClient.invalidateQueries({ queryKey: ["track-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -267,7 +251,6 @@ export function useWebSocket() {
             queryClient.invalidateQueries({ queryKey: ["review-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
             invalidateDashboard();
-            telemetryStore.actions.incrementReprocessProgress();
           } else if (data.type === "experiment-updated") {
             const sid = data.sessionId as number;
             queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });

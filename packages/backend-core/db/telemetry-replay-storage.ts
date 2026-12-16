@@ -21,6 +21,7 @@ import { legacyMotecOffsetToPacketIndex } from "../motec/source-archive";
 import { cloneSessionPacket, iterateImportedPackets } from "../session-capture/source-loader";
 import { countFullPacketMaterialized, countParserStatePrime, countSourceFrameScanned } from "../session-capture/test-instrumentation";
 import { runningStartPacketIndex } from "@raceiq/telemetry-core/processor/ordinal-engine";
+import { rebaseLegacyTimestamps } from "@raceiq/analysis-core/racing/laps/lap-clock";
 
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
 // Rough per-packet byte estimate. TelemetryPacket has ~50–80 numeric fields
@@ -183,7 +184,16 @@ export function lapSetAlignmentIndexCacheSet(ids: readonly number[], alignmentIn
   const entry: AlignedTelemetryCacheEntry = { kind: "aligned", body, alignmentIndex, bytes: alignedBytes(body, alignmentIndex), ids: [...ids] };
   telemetryCache.set(key, entry); cacheBytesUsed += entry.bytes; evictUntilWithinBudget();
 }
+const lapCacheInvalidationListeners = new Set<(id: number) => void>();
+
+/** Called after every `cacheDelete`, so other threads holding their own cache copy can evict the same lap. */
+export function onLapCacheInvalidated(listener: (id: number) => void): () => void {
+  lapCacheInvalidationListeners.add(listener);
+  return () => { lapCacheInvalidationListeners.delete(listener); };
+}
+
 export function cacheDelete(id: number): boolean {
+  for (const listener of lapCacheInvalidationListeners) listener(id);
   let deleted = false;
   const key = lapKey(id);
   const lapEntry = telemetryCache.get(key);
@@ -286,7 +296,7 @@ function freshReplayPacket(packet: TelemetryPacket): TelemetryPacket {
 
 
 function normalizeReplayPacket(packet: TelemetryPacket, game: ReplayGame): void {
-  normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
+  normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
 }
 
 type FinishTiming = Pick<TelemetryPacket, "LastLap" | "CurrentLap" | "LapNumber">;
@@ -312,6 +322,8 @@ function appendDelayedFinishPacket(packets: TelemetryPacket[], trailing: Telemet
 }
 
 function trimRunningStartPackets(packets: TelemetryPacket[], game: ReplayGame): void {
+  // Frames carried past the line before the clock reset belong to the lap; they are not a running start.
+  if (rebaseLegacyTimestamps(packets)) return;
   const start = runningStartPacketIndex(packets, game.lapPolicy?.isRunningStart);
   if (start > 0) {
     packets.copyWithin(0, start);
@@ -951,9 +963,14 @@ packet = parseReplayFrame(frame, serverGame, state, frameTimeMs);
         serverGame.primeParserState(frame, state);
       }
     } catch { /* malformed frame */ }
+    let packetClaimed = false;
     for (const lap of active) {
       if (frameIndex < lap.end) {
-        if (packet && !inContext) lap.packets.push(packet);
+        if (packet && !inContext) {
+          // Overlapping laps rebase carried timestamps in place, so each lap needs its own copy.
+          lap.packets.push(packetClaimed ? cloneSessionPacket(packet) : packet);
+          packetClaimed = true;
+        }
       } else if (frameIndex === lap.end) {
         trimRunningStartPackets(lap.packets, serverGame);
         appendDelayedFinishPacket(lap.packets, packet, serverGame);

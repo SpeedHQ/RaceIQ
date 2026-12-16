@@ -19,6 +19,7 @@
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/apps/client/src/**",
         "$TURBO_ROOT$/apps/client/DESIGN.md",
@@ -33,6 +34,7 @@
       "dependsOn": ["transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.oxlintrc.json",
         "$TURBO_ROOT$/apps/client/src/**",
         "$TURBO_ROOT$/apps/client/DESIGN.md",

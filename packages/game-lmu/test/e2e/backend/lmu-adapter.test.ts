@@ -41,11 +41,10 @@ import {
 import { LMURecorder } from "@raceiq/game-lmu/test-support/recorder";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
+import { canHandleLMUSourceFrame, LMU_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import {
-  canHandleLMUSourceFrame,
   decodeLMUSourceFrame,
   encodeLMUSourceFrame,
-  LMU_SOURCE_FRAME_SIZE,
 } from "@raceiq/capture-formats/lmu/source-frame";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 

@@ -143,7 +143,7 @@ describe("iRacing raw source frame parser integration", () => {
     expect(packet?.iracing?.incidents).toBe(1);
   });
 
-  test("normalizes iRacing steering and yaw to canonical turn signs", () => {
+  test("normalizes iRacing steering and turn rate to canonical turn signs, yaw to the canonical heading", () => {
     const leftFrame = sampleFrame();
     leftFrame.values.Yaw = 0.75;
     leftFrame.values.YawRate = 0.2;
@@ -154,12 +154,12 @@ describe("iRacing raw source frame parser integration", () => {
 
     expect(normalizeIRacingFrame(leftFrame)).toMatchObject({
       Steer: -13,
-      Yaw: -0.75,
+      Yaw: 0.75,
       AngularVelocityY: -0.2,
     });
     expect(normalizeIRacingFrame(rightFrame)).toMatchObject({
       Steer: 13,
-      Yaw: 0.75,
+      Yaw: -0.75,
       AngularVelocityY: 0.2,
     });
   });

@@ -1,6 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { collectSourceGraph, directoryFiles, hashFiles } from "./source-graph";
-import { FIXTURES } from "@raceiq/test-support/data/seed-db-options";
+import { FIXTURES } from "@raceiq/test-support/data/fixture-paths";
 
 // Cache key for the seeded database. The seed is a pure function of the code the seeder can execute,
 // the data that code reads, the recordings it imports and the locked dependencies, so the key hashes
@@ -16,11 +16,13 @@ const SEED_ENTRIES = [
   "apps/backend/scripts/data/prepare-seed-splits.ts",
   "apps/backend/scripts/data/finalize-seed-sessions.ts",
   "packages/experiments/lap-issues-worker.ts",
+  "packages/backend-core/racing-line/solve.ts",
   "apps/backend/src/runtime/startup-worker-entry.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
+  "packages/game-lmu/src/duckdb-worker.ts",
 ];
 
 export function seedInputKey(repoRoot = root): string {

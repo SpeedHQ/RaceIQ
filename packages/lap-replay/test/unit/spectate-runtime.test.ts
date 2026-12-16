@@ -2,13 +2,14 @@ import { expect, test } from "bun:test";
 import { SpectateSceneRuntime, consumedWearRate, estimatedRaceLineSegments, hasOwnHeight, translateEstimatedRaceLineToScene, wheelHistoryDiscontinuity, wheelLabelsNeedRefresh } from "../../ui/SpectateSceneRuntime";
 import { chassisAttitude, replaySpringTravel, resolveLapSuspension, sceneChassisAttitudeFit } from "../../ui/replay-suspension";
 import { meanHeave, sceneSuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
-import type { SpectateLap, SpectatePose, SpectateSample, SpectateSnapshot } from "../../contracts/spectate";
+import type { SpectateLap, SpectatePose, SpectateSample, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { Group, PerspectiveCamera, Scene, Vector3 } from "three";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import type { SpectateReading } from "../../contracts/spectate";
+import type { SpectateReading } from "@raceiq/lap-replay-contracts";
 import { createSuspensionSpringResource, disposeSuspensionSpringResource } from "@raceiq/scene-3d/wireframe/SuspensionSpring";
 import { createAnalysisWheels } from "@raceiq/scene-3d/wireframe/AnalysisWheels";
 import { disposeWheelResource } from "@raceiq/scene-3d/wireframe/Wheel";
+import { CONTACT_DROP_M } from "@raceiq/scene-3d/wireframe/TireTrails";
 
 initGameAdapters();
 
@@ -239,8 +240,8 @@ test("estimated race-line coordinates remain unchanged while translated relative
   const source = [sample(0, 120, 40, -30), sample(1, 125, 58, -24)];
   const estimated = estimatedRaceLineSegments(source);
   const origin = { x: 100, y: 7, z: -40 };
-  translateEstimatedRaceLineToScene(estimated, origin, true);
-  expect(estimated).toEqual([-220, 33, 10, -225, 51, 16]);
+  translateEstimatedRaceLineToScene(estimated, origin);
+  expect(estimated).toEqual([20, 33, 10, 25, 51, 16]);
   expect(source.map(({ values }) => [values["motion.position-x"], values["motion.position-y"], values["motion.position-z"]])).toEqual([[120, 40, -30], [125, 58, -24]]);
 });
 test("wheel history ignores publications but resets for true seek discontinuities", () => {
@@ -468,6 +469,10 @@ test("runtime initializes without pose then applies recovered pose", async () =>
   Reflect.get(runtime, "slots")[0].groundLift = 0.33;
   internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
   expect(groups[0]!.position.y).toBeCloseTo(2.33);
+  // AC EVO records the chassis; route edges at their own road height sit below it, so the car drops onto them.
+  Object.assign(runtime, { pair: { gameId: "ac-evo", b: null }, nativeEdgeHeights: true });
+  internals.pose(groups[0]!, { x: 8, y: 2, z: -4, yaw: 1 }, 0, undefined, level);
+  expect(groups[0]!.position.y).toBeCloseTo(2.33 - CONTACT_DROP_M);
 });
 test("frame requests queue before initialization and settle only after matching rendered time", async () => {
   const seeks: number[] = [];

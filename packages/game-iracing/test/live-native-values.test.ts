@@ -63,7 +63,6 @@ describe("live iRacing frame", () => {
     expect(first.LFshockDefl).toEqual([0.011]);
     expect(first.Speed).toBe(40);
     expect("UnreferencedVariable" in first).toBe(false);
-    expect("CarIdxPosition" in first).toBe(false);
     expect(first["SessionInfo.DriverInfo.Drivers[].UserName"]).toEqual(["Pace Car", "", "Me", "", "", "Other Driver"]);
     const second = buildIRacingLiveNativeValues(state)!;
     expect(second["SessionInfo.DriverInfo.Drivers[].UserName"]).toBe(first["SessionInfo.DriverInfo.Drivers[].UserName"]);

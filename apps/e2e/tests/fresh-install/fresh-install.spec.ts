@@ -216,7 +216,7 @@ test.describe
     await expect(navigation).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Games" })).toHaveText("Forza Motorsport 2023");
     for (const name of ["Dashboard", "Sessions", "Compare", "Driver", "Chats", "Tracks", "Cars", "Setups", "Raw"]) {
-      await expect(navigation.getByRole("link", { name })).toBeVisible();
+      await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
     }
     await expect(navigation.getByRole("link", { name: "Experiments" })).toHaveCount(0);
     await expect(navigation.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
@@ -245,11 +245,36 @@ test.describe
 
   test("dash catalogue lists dashboards", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    await page.goto("/portable", { waitUntil: "domcontentloaded" });
+    await page.goto("/overlays/dashboards", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
     await expect(page.getByText(/Combo Dash 1/)).toBeVisible();
     await expect(page.getByText(/Combo Dash 2/)).toBeVisible();
     await assertImagesLoaded(page);
+    expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
+  });
+
+  test("overlays button switches the sidebar to overlay pages", async ({ page }) => {
+    const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
+    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const navigation = page.getByRole("navigation", { name: "Navigation" });
+    await expect(navigation.getByRole("link", { name: "Streaming", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Overlays", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/dashboards$/);
+    await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Forza Motorsport 2023" })).toHaveCount(0);
+    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
+    await expect(navigation.getByRole("link", { name: "Game overlay", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Streaming", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/streaming$/);
+    await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible();
+
+    await navigation.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toHaveCount(0);
     expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
   });
 

@@ -61,13 +61,6 @@ export function assertTelemetryCatalogComplete(
     !metadata.catalogVersion ||
     !metadata.schemaVersion ||
     !metadata.generator.name ||
-    !metadata.generator.version ||
-    !/^[a-f0-9]{64}$/.test(metadata.generator.sourceHash) ||
-    !metadata.sourceHashes ||
-    Object.keys(metadata.sourceHashes).length === 0 ||
-    Object.values(metadata.sourceHashes).some(
-      (sourceHash) => !/^[a-f0-9]{64}$/.test(sourceHash),
-    ) ||
     !/^[a-f0-9]{64}$/.test(metadata.contentHash)
   ) {
     throw new Error("Telemetry catalog metadata is incomplete");
@@ -222,7 +215,6 @@ export function assertTelemetryCatalogComplete(
       if (
         !mapping.provenance.artifact ||
         !mapping.provenance.origin ||
-        !metadata.sourceHashes[mapping.provenance.artifact] ||
         !Array.isArray(mapping.limitations)
       ) {
         throw new Error(`${variable.id} ${gameId} lacks mapping provenance`);

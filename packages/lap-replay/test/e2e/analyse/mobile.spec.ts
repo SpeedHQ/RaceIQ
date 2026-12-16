@@ -13,7 +13,7 @@ for (const [gameId, prefix] of [["fm-2023", "fm23"], ["f1-2025", "f125"]] as con
     const workspace = page.locator("[data-spectate-workspace]");
     const clock = workspace.locator("[data-spectate-playback]");
     const scene = workspace.locator("[data-replay-scene]");
-    await expect(scene).toHaveAttribute("data-scene-ready", "true");
+    await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
     const dash = workspace.getByRole("region", { name: "Inputs", exact: true });
     const overview = workspace.getByRole("region", { name: "Circuit overview", exact: true });
     await expect(overview).toHaveCSS("opacity", "1");

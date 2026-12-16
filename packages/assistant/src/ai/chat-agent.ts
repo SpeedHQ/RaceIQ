@@ -7,6 +7,7 @@
  */
 import { Memory } from "@mastra/memory";
 import { LibSQLStore } from "@mastra/libsql";
+import { createClient } from "@libsql/client";
 import { resolve } from "node:path";
 import { cancelChatRun } from "./chat-run-registry";
 import type { ChatTurnMessage } from "./chat-message-context";
@@ -26,7 +27,7 @@ function chatMemoryDbPath(): string {
 const memory = new Memory({
   storage: new LibSQLStore({
     id: "chat-memory",
-    url: chatMemoryDbPath(),
+    client: createClient({ url: chatMemoryDbPath() }),
   }),
   options: { lastMessages: 50 },
 });

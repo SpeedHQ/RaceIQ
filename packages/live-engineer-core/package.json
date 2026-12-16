@@ -40,7 +40,7 @@
   "dependencies": {
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@raceiq/capture-formats": "workspace:*"

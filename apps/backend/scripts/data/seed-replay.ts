@@ -8,7 +8,7 @@ import { createFrameReplay, type importSessionFrames } from "@raceiq/backend-cor
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "@raceiq/backend-core/session-capture/direct-recorder";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
-import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, type DbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { currentTelemetryVersionIdentity, NullDbAdapter, NullWsAdapter, type DbAdapter, type TimeAttackRunRecord } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 export interface ReplaySession extends TelemetryVersionIdentity {
   id: number; gameId: GameId; carId: string; trackId: string; sessionType: string | null; ownership: SessionOwnership;
@@ -18,6 +18,7 @@ export interface ReplayLap extends TelemetryVersionIdentity {
   id: number; sessionId: number; lapNumber: number; lapTime: number; isValid: boolean; rawByteOffset: number | null; rawFrameCount: number;
   profileId: number | null; tuneId: number | null; invalidReason: string | null; sectorTimes: number[] | null; classification: LapClassification | null;
   fuelPerLap?: number | null; tyreWear?: number | null; tyreCompound?: string; carSetup?: string | null; sourceFrameStart?: number;
+  timeAttackRun?: Omit<TimeAttackRunRecord, "lapId">;
 }
 export interface ReplayCar { gameId: GameId; carId: string; name: string }
 export interface ReplayTrack { gameId: GameId; trackId: string; name: string; trackName?: string; trackConfiguration?: string }
@@ -96,6 +97,7 @@ class SeedReplay extends NullDbAdapter {
   }
   override async setLapMetrics(id: number, fuelPerLap: number | null, tyreWear: number | null, tyreCompound: string) { Object.assign(this.laps.get(id)!, { fuelPerLap, tyreWear, tyreCompound }); }
   override async updateLapCarSetup(id: number, setup: object | null) { this.laps.get(id)!.carSetup = setup ? JSON.stringify(setup) : null; }
+  async insertTimeAttackRun({ lapId, ...run }: TimeAttackRunRecord) { this.laps.get(lapId)!.timeAttackRun = run; }
 }
 
 /** `maxLaps` stops the replay once that many laps are saved, dropping the remainder of the recording. */

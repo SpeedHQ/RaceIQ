@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useReplayHost } from "./host";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, type WheelSlipGeometry } from "./spectate-replay";
-import type { ReplaySession } from "../contracts/spectate";
+import type { ReplaySession } from "@raceiq/lap-replay-contracts";
 
 export type EstimatedSlipAngles = readonly [number | null, number | null, number | null, number | null];
 

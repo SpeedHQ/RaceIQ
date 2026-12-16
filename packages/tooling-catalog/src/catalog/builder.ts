@@ -8,7 +8,6 @@ import {
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
   IRACING_SESSION_INFO_SOURCE_FILES,
-  PACKAGE_VERSION,
   PARSER_FILES,
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
@@ -73,6 +72,7 @@ import type {
   BuiltTelemetryCatalog,
   CatalogGroup,
   CatalogMetadata,
+  CatalogProvenance,
   CatalogVariable,
   GameId,
   GameLink,
@@ -106,7 +106,10 @@ const CATALOG_GENERATOR_SOURCE_FILES = [
 "packages/tooling-catalog/src/catalog/setup-link-mapping.ts",
 ] as const;
 
-export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
+export async function buildTelemetryCatalog(): Promise<{
+  catalog: BuiltTelemetryCatalog;
+  provenance: CatalogProvenance;
+}> {
   const iracingSessionInfoCaptures =
     await readIRacingSessionInfoCaptures(
       IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
@@ -737,14 +740,9 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   );
 
   const metadataWithoutHash: Omit<CatalogMetadata, "contentHash"> = {
-    catalogVersion: PACKAGE_VERSION,
+    catalogVersion: CATALOG_SCHEMA_VERSION,
     schemaVersion: CATALOG_SCHEMA_VERSION,
-    generator: {
-      name: GENERATOR_NAME,
-      version: PACKAGE_VERSION,
-      sourceHash: generatorSourceHash,
-    },
-    sourceHashes,
+    generator: { name: GENERATOR_NAME },
   };
   const catalogWithoutHash: Omit<BuiltTelemetryCatalog, "metadata"> & {
     metadata: Omit<CatalogMetadata, "contentHash">;
@@ -775,10 +773,13 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   };
 
   return {
-    ...catalogWithoutHash,
-    metadata: {
-      ...metadataWithoutHash,
-      contentHash: contentHash(catalogWithoutHash),
+    catalog: {
+      ...catalogWithoutHash,
+      metadata: {
+        ...metadataWithoutHash,
+        contentHash: contentHash(catalogWithoutHash),
+      },
     },
+    provenance: { generatorSourceHash, sourceHashes },
   };
 }

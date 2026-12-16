@@ -341,15 +341,17 @@ test("AC EVO Eifel time attack lists every route, un-stubbed", async ({ page, re
   await page.goto("/ac-evo/tracks/time-attack", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("tab", { name: "Time Attack", selected: true })).toBeVisible({ timeout: 20_000 });
 
-  // Real backend, empty database: all 11 routes without runs, each with its outline and no best time (TA-2).
+  // Real backend: all 11 routes, each with its outline, its seeded run count and no valid best time (TA-2).
+  const summaries = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string; name: string; runCount: number }[] };
   const cards = page.locator('[data-testid^="free-roam-route-ta_"]');
   await expect(cards).toHaveCount(11);
   await expect(cards.getByText(/^Best /)).toHaveCount(0);
-  await expect(cards.getByText("0 recordings")).toHaveCount(11);
+  for (const route of summaries.routes) {
+    await expect(page.getByTestId(`free-roam-route-${route.id}`).getByText(`${route.runCount} ${route.runCount === 1 ? "recording" : "recordings"}`, { exact: true })).toBeVisible();
+  }
   // The outline fills the card's map area rather than shrinking to an icon.
   expect((await cards.first().getByTestId("time-attack-route-outline").boundingBox())!.height).toBeGreaterThan(100);
-  const summaries = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string; name: string }[] };
-  const first = summaries.routes[0]!;
+  const first = summaries.routes.find((route) => route.runCount === 0)!;
 
   // The free-roam map page is a map only: no Time Attack tab.
   await page.goto(`/ac-evo/tracks/${EIFEL_TRACK_ID}`, { waitUntil: "domcontentloaded" });
@@ -493,7 +495,7 @@ test("AC EVO Eifel route 3D view draws the route's road edges without the game's
   expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
   expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
   expect(boundaries.centerLine).toEqual(detail.route.path);
-  expect(boundaries.coordSystem).toBe("acc");
+  expect(boundaries.coordSystem).toBe("ac-evo");
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
   expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
 });

@@ -80,7 +80,7 @@ export interface TrackTransform {
   offsetX: number;
   offsetZ: number;
   scale: number;
-  maxX: number;
+  minX: number;
   minZ: number;
   displayOutline: Point[];
   offW: number;

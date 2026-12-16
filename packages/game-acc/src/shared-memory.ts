@@ -2,7 +2,7 @@
  * ACC Shared Memory Reader using Bun FFI with BufferedKunosMemoryReader + TripletAssembler.
  *
  * Architecture:
- *   BufferedKunosMemoryReader (reads at native rates: 300Hz physics, 60Hz graphics, refreshed static metadata)
+ *   BufferedKunosMemoryReader (300Hz physics, graphics read per poll, refreshed static metadata)
  *     → TripletAssembler (polls at 100Hz)
  *       → TripletPipeline (processes via registered processors)
  *

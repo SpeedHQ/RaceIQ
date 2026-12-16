@@ -50,21 +50,14 @@ export function calibratedProjection(projection: TrackProjection): TrackProjecti
     } : null,
   };
 }
-/** Prepare fixed SVG boundaries for the scene; reflect once after registration. */
+/** Register fixed SVG boundaries into the canonical replay frame (x east, z south). */
 export function fixedIRacingBoundaries(projection: TrackProjection | null | undefined, hasMeasuredGPS = false): SceneTrackBoundaries | null {
   if (!projection?.boundaries || (!projection.calibration && hasMeasuredGPS)) return null;
   const calibrated = projection.calibration ? calibratedProjection(projection) : null;
   if (projection.calibration && !calibrated?.boundaries) return null;
   const bounds = calibrated?.boundaries ?? projection.boundaries;
-  const mirror = (points: Point[]) => points.map(({ x, z }) => ({ x: 0 - x, z }));
   return {
     ...bounds,
-    leftEdge: mirror(bounds.leftEdge),
-    rightEdge: mirror(bounds.rightEdge),
-    centerLine: mirror(bounds.centerLine),
-    raceLine: bounds.raceLine ? mirror(bounds.raceLine) : bounds.raceLine,
-    pitLane: bounds.pitLane ? mirror(bounds.pitLane) : bounds.pitLane,
-    additionalSections: bounds.additionalSections?.map(section => ({ leftEdge: mirror(section.leftEdge), rightEdge: mirror(section.rightEdge) })),
     coordSystem: "iracing-replay",
     vertexHeightsM: projection.calibration?.elevationsM ?? null,
   };
@@ -77,7 +70,7 @@ export function geographicPosition(latitude: number, longitude: number, originLa
   const radians = Math.PI / 180;
   return {
     x: (longitude - originLongitude) * radians * 6_378_137 * Math.cos(originLatitude * radians),
-    z: (latitude - originLatitude) * radians * 6_378_137,
+    z: -(latitude - originLatitude) * radians * 6_378_137,
   };
 }
 
@@ -116,7 +109,8 @@ export function resolveScenePoses(gameId: GameId, frames: SemanticAnalysisFrame[
     : [];
   const measuredHeading = (index: number): number => {
     const recorded = supportedNumber(frames[index]!, "motion.yaw-north");
-    if (recorded !== null) return recorded;
+    // Compass heading runs clockwise from north; north is -Z in the canonical frame.
+    if (recorded !== null) return Math.PI - recorded;
     const current = positions[index];
     if (!current) return 0;
     const next = positions[index + 1], previous = positions[index - 1];

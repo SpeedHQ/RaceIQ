@@ -48,6 +48,11 @@ describe("race result source extraction", () => {
     expect(result.pitEvents?.[0]?.service).toBe("unknown");
     expect(result.tyreStrategy).toBe("dry");
   });
+  test("does not count a capture that starts in the pits as a pit stop", () => {
+    const lmu = (inPits: boolean, LapNumber: number) => packet({ gameId: "lmu", LapNumber, lmu: { inPits } as never });
+    const result = extractRaceSource("lmu", [lmu(true, 1), lmu(true, 1), lmu(false, 1), lmu(false, 2), lmu(true, 2), lmu(false, 3)]);
+    expect(result.pitEvents?.map((event) => event.lapNumber)).toEqual([2]);
+  });
   test("derives DNF and retired classifications from F1 result status", () => {
     const dnf = extractRaceSource("f1-2025", [
       packet({ gameId: "f1-2025", f1: { sessionType: "race", resultStatus: 4 } as never }),

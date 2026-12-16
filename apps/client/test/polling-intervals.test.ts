@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { OpponentLapCatalog } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapCatalog } from "@raceiq/lap-replay-contracts";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { opponentCatalogRefetchInterval } from "../src/hooks/opponents";
 import { pendingMetadataRefetchInterval } from "../src/hooks/session-queries";

@@ -10,7 +10,7 @@ import {
   SESSION_SEGMENT_CONTEXT,
   SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
-import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
 import { hasKunosDumpMagic } from "@raceiq/capture-formats/kunos/dump";
 import { importSessionFrames, type ImportedLap, type ImportSessionOptions } from "./import-pipeline";
 

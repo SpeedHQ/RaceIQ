@@ -55,7 +55,7 @@ async function main() {
   ];
 
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
-    compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"');
+    compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
   }
 
   if (process.platform === "win32") {
@@ -73,7 +73,7 @@ async function main() {
   compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
     "packages/lap-replay/server/scene-worker.ts", "packages/lap-replay/server/scene-engine/decode-worker.ts",
-    "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", join(distDir, "raceiq"));
+    "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "--outfile", join(distDir, "raceiq"));
 
   await run(compileArgs, { env: { NODE_ENV: "production" } });
   // Bun's compiled Mach-O can retain an invalid linker signature after bundling.

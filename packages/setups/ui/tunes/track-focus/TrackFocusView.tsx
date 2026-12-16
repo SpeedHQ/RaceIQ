@@ -1,4 +1,3 @@
-import { flipPoints, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { useMeasuredWidth } from "./use-measured-width";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Settings2 } from "lucide-react";
@@ -66,6 +65,7 @@ function alignedToLapTrace(t: AlignedLapTrace): TrackFocusTrace {
 
 
 const TABS = ["consistency", "braking", "throttle", "dynamics", "fuel", "suspension"] as const;
+
 const TAB_LABELS: Record<TuneReviewTrackTab, string> = {
   consistency: "Consistency",
   braking: "Braking",
@@ -117,20 +117,7 @@ export function TrackFocusView({
   const { data: bounds } = useTrackBoundaries(trackId, gameId);
   const { data: corners } = useTrackCorners(trackId, gameId);
   const { data: sectorBoundaries } = useTrackSectorBoundaries(trackId, gameId);
-  const edges = useMemo(() => {
-    const e = extractEdges(bounds);
-    if (!e) return null;
-    const oriented = needsTrackFlip(gameId) ? { left: flipPoints(e.left), right: flipPoints(e.right) } : e;
-    if (gameId !== "lmu" || !focusTelemetry) return oriented;
-    const firstPosition = focusTelemetry.find((sample) => sample.positionM)?.positionM;
-    const firstLeft = oriented.left[0];
-    const firstRight = oriented.right[0];
-    if (!firstPosition || !firstLeft || !firstRight) return oriented;
-    const dx = firstPosition.x - (firstLeft.x + firstRight.x) / 2;
-    const dz = firstPosition.z - (firstLeft.z + firstRight.z) / 2;
-    const translate = (points: Pt[]) => points.map((point) => ({ x: point.x + dx, z: point.z + dz }));
-    return { left: translate(oriented.left), right: translate(oriented.right) };
-  }, [bounds, focusTelemetry, gameId]);
+  const edges = useMemo(() => extractEdges(bounds), [bounds]);
   const metaSectors = useMemo(() => {
     const s1End = sectorBoundaries?.s1End;
     const s2End = sectorBoundaries?.s2End;
@@ -461,15 +448,16 @@ export function TrackFocusViewInner({
         </div>
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-none flex-wrap items-center gap-1 bg-app-bg pt-4 @5xl/workspace:sticky @5xl/workspace:top-[2.8125rem] @5xl/workspace:z-20">
-            {TABS.map((t) => (
+            {TABS.map((key) => ({ key, label: TAB_LABELS[key] })).map(({ key, label }) => (
               <Button
-                key={t}
+                key={key}
                 variant="app-ghost"
                 size="app-sm"
-                onClick={() => setActiveTab(t)}
-                className={`!border text-xs ${activeTab === t ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
+                onClick={() => setActiveTab(key)}
+                data-testid={`track-tab-${key}`}
+                className={`!border text-xs ${activeTab === key ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-muted hover:text-app-text"}`}
               >
-                {TAB_LABELS[t]}
+                {label}
               </Button>
             ))}
             {activeTab !== "consistency" && <div className="ml-auto flex items-center gap-1 pl-2 text-app-caption text-app-text-muted">

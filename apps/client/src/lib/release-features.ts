@@ -7,6 +7,7 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   const flags = value as Record<string, unknown>;
   return (
     typeof flags.f1Experiments === "boolean" &&
+    typeof flags.gameOverlays === "boolean" &&
     typeof flags.liveSpotterEngineer === "boolean" &&
     Array.isArray(flags.liveSpotterEngineerGameIds) &&
     flags.liveSpotterEngineerGameIds.every((gameId) => typeof gameId === "string")
@@ -23,6 +24,7 @@ export async function loadClientReleaseFeatures(
   if (!isReleaseFeatureFlags(value)) throw new Error("Runtime feature flags response has invalid shape");
   const flags: ReleaseFeatureFlags = {
     f1Experiments: value.f1Experiments,
+    gameOverlays: value.gameOverlays,
     liveSpotterEngineer: value.liveSpotterEngineer,
     liveSpotterEngineerGameIds: [...value.liveSpotterEngineerGameIds],
   };

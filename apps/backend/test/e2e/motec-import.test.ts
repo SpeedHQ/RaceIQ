@@ -16,10 +16,9 @@ import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { importMotec } from "@raceiq/backend-core/motec/import";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
-import { getGame } from "@raceiq/shared/games/registry";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
-import { getTrackOutlineByOrdinal } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
 
 const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 
@@ -87,8 +86,7 @@ describe("MoTeC real recording", () => {
     expect(packets[0]!.acc?.tireRadius).toEqual([0, 0, 0, 0]);
     expect(packets[0]!.acc?.absVibrations).toBe(0);
     const normalizedPackets = packets.map((packet) => ({ ...packet }));
-    // Production applies the adapter's own coordinate system: ACC is "acc", so only the yaw negation runs, not the standard-xyz X flip.
-    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet, getGame("acc").coordSystem === "standard-xyz");
+    for (const packet of normalizedPackets) normalizeTelemetryPacket(packet);
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     let yawSamples = 0;
     let maxAbsYaw = 0;
@@ -132,7 +130,7 @@ describe("MoTeC real recording", () => {
       expect(packet.SuspensionTravelMFL).toBeCloseTo(suspension / 1000, 5);
     }
 
-    const outline = getTrackOutlineByOrdinal(8, "acc");
+    const outline = accTrackGeometry.outline("8");
     expect(outline).not.toBeNull();
     const nearestStartDistance = Math.min(...outline!.map((point) => Math.hypot(
       packets[0]!.PositionX - point.x,

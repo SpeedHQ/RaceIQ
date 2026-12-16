@@ -6,24 +6,19 @@ import {
 } from "./layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { decodeLmuContext, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
-import { createLMUContextDecoder, decodeLMUPartitionPrimary, isLMUPartitionPrimary, type LMUContextDecoder } from "./partition";
+import { createLMUContextDecoder, decodeLMUPartitionPrimary, type LMUContextDecoder } from "./partition";
+import {
+  LMU_MAX_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_HEADER_SIZE, LMU_SOURCE_FRAME_MAGIC,
+  LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE, LMU_SYNTHETIC_METADATA_MAX_BYTES,
+  canHandleLMUSourceFrame,
+} from "./frame-header";
 
-export const LMU_SOURCE_FRAME_MAGIC = Buffer.from("RQLMUSF\0", "ascii");
 export const LMU_SOURCE_SCHEMA_VERSION_V2 = 2;
 export const LMU_SOURCE_SCHEMA_VERSION = 3;
 export const LMU_SOURCE_SCHEMA_VERSION_SYNTHETIC = 4;
 export const LMU_SOURCE_SCHEMA_VERSION_PARTITION = 5;
-export const LMU_SOURCE_FRAME_HEADER_SIZE = 28;
-export const LMU_SOURCE_FRAME_SIZE = LMU_SOURCE_FRAME_HEADER_SIZE + LMU_TELEMETRY_INFO_SIZE + LMU_SCORING_INFO_SIZE + LMU_SCORING_VEHICLE_SIZE;
-export const LMU_SOURCE_FRAME_V2_SIZE = LMU_SOURCE_FRAME_HEADER_SIZE + LMU_SHARED_MEMORY_SIZE;
-export const LMU_MAX_SOURCE_FRAME_SIZE = 16 * 1024 * 1024;
 const FLAG_HAS_SCORING = 1;
 const CONTEXT_LENGTH_SIZE = 4;
-const LMU_SYNTHETIC_METADATA_MAX_BYTES = 4_096;
-const LMU_SYNTHETIC_FRAME_MAX_SIZE = Math.min(
-  LMU_SOURCE_FRAME_SIZE + LMU_SYNTHETIC_METADATA_MAX_BYTES,
-  LMU_SOURCE_FRAME_V2_SIZE - 1,
-);
 const TELEMETRY_PAYLOAD_OFFSET = LMU_SOURCE_FRAME_HEADER_SIZE;
 const SCORING_INFO_PAYLOAD_OFFSET = TELEMETRY_PAYLOAD_OFFSET + LMU_TELEMETRY_INFO_SIZE;
 const SCORING_VEHICLE_PAYLOAD_OFFSET = SCORING_INFO_PAYLOAD_OFFSET + LMU_SCORING_INFO_SIZE;
@@ -167,19 +162,6 @@ function encodeFullLMUFrame(memory: Buffer, captureTimestampMs: number, hasScori
     metadata.copy(frame, LMU_SOURCE_FRAME_V2_SIZE + CONTEXT_LENGTH_SIZE);
   }
   return frame;
-}
-
-export function canHandleLMUSourceFrame(buffer: Buffer): boolean {
-  if (buffer.length < LMU_SOURCE_FRAME_HEADER_SIZE || buffer.length > LMU_MAX_SOURCE_FRAME_SIZE || !buffer.subarray(0, LMU_SOURCE_FRAME_MAGIC.length).equals(LMU_SOURCE_FRAME_MAGIC)) return false;
-  const version = buffer.readUInt16LE(8);
-  if (version === 5) return isLMUPartitionPrimary(buffer);
-  if (version === 1) return buffer.length === LMU_SOURCE_FRAME_SIZE;
-  if (version === 2) return buffer.length === LMU_SOURCE_FRAME_V2_SIZE;
-  if (version === 4) {
-    return buffer.length > LMU_SOURCE_FRAME_SIZE &&
-      buffer.length <= LMU_SYNTHETIC_FRAME_MAX_SIZE;
-  }
-  return version === 3 && buffer.length >= LMU_SOURCE_FRAME_V2_SIZE + CONTEXT_LENGTH_SIZE && buffer.readUInt32LE(LMU_SOURCE_FRAME_V2_SIZE) === buffer.length - LMU_SOURCE_FRAME_V2_SIZE - CONTEXT_LENGTH_SIZE;
 }
 
 /** Acceleration state only: every frame remains independently decodable after a reset. */

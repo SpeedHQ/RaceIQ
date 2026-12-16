@@ -276,7 +276,7 @@ describe("affected verification selector", () => {
         "packages/tracks-catalogue/test/e2e/tracks.spec.ts",
         "packages/lap-replay/test/e2e/compare/spectate-transition.spec.ts",
         "apps/e2e/tests/tunes/fm23.spec.ts",
-        "apps/e2e/tests/responsive/mobile-screenshots.spec.ts",
+        "apps/e2e/ui-screenshots/responsive.spec.ts",
         "packages/tooling/i18n/check-message-keys.ts",
         "apps/desktop/src-tauri/Cargo.toml",
         "apps/client/.storybook/main.ts",
@@ -316,7 +316,8 @@ describe("affected verification selector", () => {
       const feature = select("packages/tracks-catalogue/ui/track/TrackCard.tsx");
       assertAffected(feature);
       expect(projects(feature).has("tracks-catalogue")).toBe(true);
-      expect(projects(feature).has("sessions-page")).toBe(true);
+      expect(projects(feature).has("setups")).toBe(true);
+      expect(projects(feature).has("sessions-page")).toBe(false);
       expect(projects(feature).has("cars-catalogue")).toBe(false);
     });
 
@@ -328,23 +329,25 @@ describe("affected verification selector", () => {
       expect(docs.expected.test).toBe(true);
     });
 
-    const editLockfile = (lockEdit: (lock: string) => string, manifest = true) => {
+    const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
       const lockPath = resolve(fixture, "bun.lock");
       const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
       const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const version = lock.match(/"zod": \["zod@([^"]+)"/)?.[1];
+      if (!version) throw new Error("fixture lockfile missing zod");
       return selectChanges(() => {
-        writeFileSync(lockPath, lockEdit(lock));
-        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', '"dependencies": {\n    "effect": "4.1.5",'));
+        writeFileSync(lockPath, lockEdit(lock, version));
+        if (manifest) writeFileSync(manifestPath, pkg.replace('"dependencies": {', `"dependencies": {\n    "zod": "^${version}",`));
       }, () => {
         writeFileSync(lockPath, lock);
         writeFileSync(manifestPath, pkg);
       });
     };
-    const addCaptureFormatsEffect = (lock: string) =>
-      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', '"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "effect": "4.1.5",');
+    const addCaptureFormatsZod = (lock: string, version: string) =>
+      lock.replace('"name": "@raceiq/capture-formats",\n      "dependencies": {', `"name": "@raceiq/capture-formats",\n      "dependencies": {\n        "zod": "^${version}",`);
 
     scenario("a lockfile edit matching a changed manifest selects what the manifest edit alone selects", () => {
-      const withLockfile = editLockfile(addCaptureFormatsEffect);
+      const withLockfile = editLockfile(addCaptureFormatsZod);
       assertAffected(withLockfile);
       const manifestOnly = editLockfile((lock) => lock);
       // Desktop packaging hashes bun.lock directly, so only the desktop job may differ.
@@ -353,10 +356,73 @@ describe("affected verification selector", () => {
       expect(withLockfile.desktop).toBe(true);
     });
 
+    scenario("test and typecheck script edits do not select desktop verification", () => {
+      const manifestPath = resolve(fixture, "packages/capture-formats/package.json");
+      const original = readFileSync(manifestPath, "utf8");
+      const cases: [Record<string, string>, boolean][] = [
+        [{ test: "bun test", "test:unit": "bun test", typecheck: "tsc" }, false],
+        [{ build: "bun build" }, true],
+      ];
+      for (const [scripts, desktop] of cases) {
+        const manifest = JSON.parse(original);
+        manifest.scripts = { ...manifest.scripts, ...scripts };
+        const selected = selectChanges(
+          () => writeFileSync(manifestPath, JSON.stringify(manifest, null, 2)),
+          () => writeFileSync(manifestPath, original),
+        );
+        expect(selected.desktop).toBe(desktop);
+      }
+    });
+
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {
-      expect(editLockfile(addCaptureFormatsEffect, false).reason).toBe("verification contract changed: bun.lock");
-      const resolved = editLockfile((lock) => addCaptureFormatsEffect(lock).replace(/("effect": \["effect@4\.1\.5", "", \{\}, ")sha512-/, "$1sha512-X"));
+      expect(editLockfile(addCaptureFormatsZod, false).reason).toBe("verification contract changed: bun.lock");
+      const resolved = editLockfile((lock, version) => addCaptureFormatsZod(lock, version).replace(
+        `"zod": ["zod@${version}", "", {}, "sha512-`,
+        `"zod": ["zod@${version}", "", {}, "sha512-X`,
+      ));
       expect(resolved.reason).toBe("verification contract changed: bun.lock");
+    });
+
+    const editDesktopLockfile = (pattern: RegExp) => {
+      const lockPath = resolve(fixture, "bun.lock");
+      const manifestPath = resolve(fixture, "apps/desktop/package.json");
+      const [lock, pkg] = [readFileSync(lockPath, "utf8"), readFileSync(manifestPath, "utf8")];
+      const edited = lock.replace(pattern, "$1X");
+      expect(edited).not.toBe(lock);
+      return selectChanges(() => {
+        writeFileSync(lockPath, edited);
+        writeFileSync(manifestPath, `${pkg}\n`);
+      }, () => {
+        writeFileSync(lockPath, lock);
+        writeFileSync(manifestPath, pkg);
+      });
+    };
+
+    scenario("an upgrade installed only for workspaces whose manifests changed stays affected", () => {
+      assertAffected(editDesktopLockfile(/("@tauri-apps\/cli": \["@tauri-apps\/cli@[^"]+", [^\n]*?"sha512-)/));
+    });
+
+    scenario("an upgrade of a package other workspaces also install selects the full inventory", () => {
+      expect(editDesktopLockfile(/("detect-libc": \["detect-libc@[^"]+", "", \{\}, "sha512-)/).reason)
+        .toBe("verification contract changed: bun.lock");
+    });
+
+    const addGithubFile = (path: string) => {
+      const target = resolve(fixture, path);
+      return selectChanges(() => {
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, "name: fixture\n");
+      }, () => rmSync(target));
+    };
+
+    scenario(".github files outside the verification workflows do not select the full inventory", () => {
+      assertAffected(addGithubFile(".github/pull_request_template.md"));
+      assertAffected(addGithubFile(".github/workflows/cla-notice.yml"));
+    });
+
+    scenario("verification workflow edits select the full inventory", () => {
+      expect(addGithubFile(".github/workflows/build-test.yml").reason)
+        .toBe("verification contract changed: .github/workflows/build-test.yml");
     });
 
     scenario("a package markdown edit does not select browser or build work", () => {

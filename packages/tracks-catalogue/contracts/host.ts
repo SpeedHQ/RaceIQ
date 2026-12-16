@@ -8,11 +8,10 @@ import type { Point, TrackInfo, TrackSectors, TrackSegment, TrackBoundaries } fr
 import type { TrackLap } from "./laps";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardConsistency } from "@raceiq/shared/racing/sessions/dashboard";
-import type { CalibrationComparison } from "./calibration";
 import type { FreeRoamRouteKind, TimeAttackRouteResponse, TimeAttackRoutesResponse } from "./time-attack";
 
 export interface PitLine { kind: "pit-road" | "merge-line"; points: Point[] }
-export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]; flipX?: boolean; flipZ?: boolean } | Point[];
+export type TrackOutline = { points?: Point[]; pitLines?: PitLine[]} | Point[];
 /** Optional drawing inputs for `drawTrack`; canvas, points and `large` stay positional. */
 export interface DrawTrackOptions {
   sectors?: TrackSectors | null;
@@ -20,9 +19,6 @@ export interface DrawTrackOptions {
   pan?: { x: number; z: number };
   /** Source-defined sector bands; suppresses segment coloring. */
   sectorOverride?: { starts: number[] };
-  flipX?: boolean;
-  /** Draw +Z up instead of down; with flipX this rotates the map 180°. */
-  flipZ?: boolean;
   sectorColors?: string[];
   /** Debug editing: label every segment individually instead of once per group. */
   perSegmentLabels?: boolean;
@@ -30,6 +26,8 @@ export interface DrawTrackOptions {
   highlightedSegments?: readonly number[] | null;
   /** Zero-based sector preview, using the source-defined boundaries. */
   highlightedSector?: number | null;
+  /** Racing line drawn over the track in the same projection as the outline. */
+  racingLine?: Point[] | null;
   pitLines?: readonly PitLine[] | null;
 }
 export interface SectorBounds { s1End: number; s2End: number }
@@ -70,7 +68,7 @@ export interface ResolvedCatalogueNames {
   carNames: Record<string, string>;
 }
 export interface QueryValue<T> { data: T | undefined; isLoading: boolean }
-export interface ProcessingStatusProps {
+interface ProcessingStatusProps {
   processing: ProcessingMetadata | undefined;
   loading?: boolean;
   onRefresh?: () => void;
@@ -122,7 +120,7 @@ export type CatalogueButtonProps = BaseButton.Props & {
   variant?: "plain" | "app-ghost" | "app-primary" | "app-outline";
   size?: "content" | "app-sm";
 };
-export type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
+type CatalogueTableProps = ComponentProps<"table"> & { containerClassName?: string };
 export type CatalogueSortableHeadProps = Omit<ComponentProps<"th">, "onClick" | "aria-sort"> & {
   direction?: "ascending" | "descending";
   onSort: () => void;
@@ -148,13 +146,12 @@ export type TracksCatalogueSimpleMessage =
   | "tune_section_aero" | "tune_field_front_downforce" | "tune_field_rear_downforce" | "tune_section_differential" | "tune_field_rear_accel" | "tune_field_rear_decel" | "tune_field_front_accel" | "tune_field_front_decel" | "tune_field_center_differential" | "tune_section_brakes" | "tune_field_brake_balance" | "tune_field_brake_pressure"
   | "catalogtracksetups_community" | "catalogtracksetups_yours" | "catalogtracksetups_no_setups_yet" | "catalog_search_cars_placeholder" | "catalog_filter_all_cars" | "catalogtracksetups_name_car" | "catalogtracksetups_category_short"
   | "common_edit" | "common_save" | "common_cancel" | "trackdetail_segment_name_readonly" | "trackdetail_split_segment" | "trackdetail_remove_segment" | "trackdetail_s1_end" | "trackdetail_s2_end" | "trackdetail_s3_end" | "trackdetail_finish"
-  | "trackdetail_zoom_in" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
+  | "trackdetail_zoom_in" | "trackdetail_racing_line" | "trackdetail_racing_line_game" | "trackdetail_racing_line_generated" | "trackdetail_zoom_out" | "trackdetail_reset_zoom" | "track_detail_show_segments" | "track_detail_show_sectors" | "overlay_sectors" | "overlay_segments"
   | "track_detail_stats" | "track_detail_last_100" | "track_detail_no_laps_recorded" | "trackdetail_recent_label" | "label_best" | "track_detail_median" | "track_detail_worst" | "track_detail_typical_range" | "track_detail_p95" | "trackdetail_splits" | "trackdetail_splits_sectors" | "trackdetail_splits_native" | "trackdetail_trend" | "trackdetail_faster" | "trackdetail_slower" | "trackdetail_keeping_pace" | "trackdetail_worst_point" | "trackdetail_best_point" | "trackdetail_older"
   | "trackdetail_sectors" | "trackdetail_theoretical_best_tooltip" | "recap_theoretical_best" | "label_delta" | "trackdetail_most_variance_tooltip" | "trackdetail_by_car" | "trackdetail_by_lap_num" | "leaderboard_community"
   | "trackdetail_selected" | "trackdetail_compare" | "trackdetail_delete" | "trackdetail_confirm" | "trackdetail_yes" | "trackdetail_all_divisions" | "trackdetail_all_classes" | "trackdetail_search_divisions_placeholder" | "track_detail_all_cars" | "label_cars" | "label_car" | "trackdetail_search_cars_placeholder" | "trackdetail_stats_page" | "track_detail_no_laps_match_filters" | "trackdetail_invalid_lap"
   | "track_detail_class" | "label_type" | "track_detail_lap_num" | "label_time" | "sessions_col_date" | "sessions_col_notes" | "sessions_replay_lap"
   | "trackdebugpanel_loading" | "trackdebugpanel_lmu_geometry" | "trackdebugpanel_outline" | "trackdebugpanel_points" | "trackdebugpanel_boundaries" | "trackdebugpanel_available" | "curbdebug_no" | "trackdebugpanel_left_edge_pts" | "trackdebugpanel_right_edge_pts" | "trackdebugpanel_coord_system" | "trackdebugpanel_pit_lane" | "trackdebugpanel_none" | "trackdebugpanel_legend_center" | "trackdebugpanel_left_edge" | "trackdebugpanel_right_edge"
-  | "trackcalibration_title" | "trackcalibration_unavailable" | "trackcalibration_current" | "trackcalibration_not_calibrated" | "trackcalibration_show_history"
   | "track_free_roam_tab_time_attack" | "time_attack_col_runs" | "time_attack_route_not_found" | "time_attack_gate_start" | "trackviewer_tab_sprints" | "trackviewer_free_roam_interactive" | "trackviewer_recording_singular" | "trackviewer_recordings" | "trackviewer_tab_circuits" | "trackviewer_free_roam" | "trackviewer_free_roam_open" | "common_finish" | "time_attack_col_corners" | "time_attack_legs" | "time_attack_col_leg" | "time_attack_col_distance_m" | "time_attack_col_longest_straight_m" | "time_attack_col_position_m"
   | "trackdetail_pace_over_time" | "trackdetail_since_first_session" | "trackdetail_per_session" | "trackdetail_vs_first_session" | "trackdetail_show_source_laps" | "trackdetail_lap_spread" | "trackdetail_lap_spread_caption" | "trackdetail_sector_spread" | "trackdetail_sector_spread_caption" | "trackdetail_best_by_lap_number" | "trackdetail_best_by_lap_number_caption"
   | "trackdetail_gap_to_best" | "trackdetail_left_on_table" | "trackdetail_left_on_table_tooltip" | "trackdetail_consistency_tooltip" | "trackdetail_all_session_types"
@@ -163,10 +160,6 @@ export type TracksCatalogueMessages = { [K in TracksCatalogueSimpleMessage]: () 
   trackdetail_map_alt: (input: { track: string; variant: string }) => string;
   trackinfo_sections: (input: { n: string }) => string;
   trackinfo_pit_stalls: (input: { n: string }) => string;
-  trackcalibration_fit_lap: (input: { sequence: number; lapNumber: number }) => string;
-  trackcalibration_rmse_unavailable: (input: { points: number }) => string;
-  trackcalibration_rmse: (input: { rmse: string; points: number }) => string;
-  trackcalibration_no_history: (input: { points: number }) => string;
   spectate_track_scene_loading: (input: { game: string }) => string;
   free_roam_scene_not_found: (input: { game: string }) => string;
   free_roam_scene_unavailable: (input: { game: string }) => string;
@@ -191,7 +184,6 @@ export interface TracksCatalogueOperations {
   saveSegments: (id: string, gameId: GameId | undefined, segments: TrackSegment[]) => Promise<{ ok: boolean }>;
   saveSectorBounds: (id: string, gameId: GameId | undefined, bounds: SectorBounds) => Promise<{ ok: boolean }>;
   boundaries: (id: string, gameId?: GameId) => Promise<TrackBoundaries | null>;
-  calibrationComparison: (id: string) => Promise<CalibrationComparison | null>;
   freeRoamRoutes: (map: string, kind: FreeRoamRouteKind) => Promise<TimeAttackRoutesResponse>;
   /** `null` when the map or route is unknown (404). */
   freeRoamRoute: (map: string, kind: FreeRoamRouteKind, routeId: string) => Promise<TimeAttackRouteResponse | null>;

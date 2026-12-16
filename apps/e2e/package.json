@@ -15,7 +15,7 @@
     "test:tooling": "bun ../../packages/tooling/test/run-suite.ts tooling --package raceiq-e2e"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.0",
     "@raceiq/assistant": "workspace:*",
     "@raceiq/backend": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
@@ -24,9 +24,9 @@
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/lap-replay": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/shared": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/tooling": "workspace:*"
   },
@@ -34,7 +34,6 @@
     "@libsql/client": "^0.18.0",
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/tooling-data": "workspace:*",
     "libsql": "^0.5.29",
     "zod": "^4.6.7"
   },

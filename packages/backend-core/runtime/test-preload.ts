@@ -9,7 +9,8 @@
  */
 import { afterAll } from "bun:test";
 import "./test-data-dir";
-import { closeDb, initDb } from "@raceiq/db";
+import { closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { disposeProcessResources } from "./process-disposers";
 
 if (process.env.RACEIQ_UNIT_TESTS !== "1") {

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { link, mkdir, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { rawFixtureFileName, readRecordingFixtureIndex, restoreRawRecordingFixture } from "./recording-fixture";
-import { FIXTURES } from "./seed-db-options";
+import { FIXTURES } from "./fixture-paths";
 
 const root = resolve(import.meta.dir, "../../../..");
 

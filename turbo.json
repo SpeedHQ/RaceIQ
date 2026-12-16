@@ -224,7 +224,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.unit.toml",
         "$TURBO_ROOT$/bunfig.integration.toml"
@@ -237,8 +236,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },
@@ -253,7 +254,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.unit.toml"
       ],
@@ -265,8 +265,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -281,7 +283,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
@@ -293,8 +294,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -309,7 +312,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
@@ -321,8 +323,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -337,7 +341,6 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
@@ -349,8 +352,10 @@
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },

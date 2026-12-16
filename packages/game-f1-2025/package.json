@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./f1-state": "./src/f1-state.ts",
     "./game-parser": "./src/game-parser.ts",
     "./test-support/recordings": "./test/support/recordings.ts"
@@ -12,6 +13,7 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-downsampling": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-f1-2025-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -28,6 +30,7 @@
   "devDependencies": {
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {

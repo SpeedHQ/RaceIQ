@@ -524,12 +524,12 @@ export function normalizeIRacingFrame(
     VelocityY: scalar(values, "VelocityY", 0),
     VelocityZ: scalar(values, "VelocityZ", 0),
     AngularVelocityX: scalar(values, "PitchRate", 0),
-    // iRacing yaw increases through left turns. RaceIQ's canonical heading
-    // increases through right turns, matching its mirrored canvas coordinates.
+    // iRacing yaw rate increases through left turns; RaceIQ's turn-sign channels increase through right turns.
     AngularVelocityY: -scalar(values, "YawRate", 0),
     AngularVelocityZ: scalar(values, "RollRate", 0),
 
-    Yaw: -scalar(values, "Yaw", Number.NaN),
+    // iRacing yaw already matches the canonical heading: forward is (sin yaw, cos yaw) in the canonical plan frame.
+    Yaw: scalar(values, "Yaw", Number.NaN),
     Pitch: scalar(values, "Pitch", Number.NaN),
     Roll: scalar(values, "Roll", Number.NaN),
 
@@ -672,7 +672,7 @@ export function projectIRacingLapIndex(frame: IRacingSourceFrame, state?: IRacin
     LapNumber: rawLap, CurrentLap: currentLapTime,
     LastLap: Math.max(0, scalar(values, "LapLastLapTime", 0)), BestLap: Math.max(0, scalar(values, "LapBestLapTime", 0)),
     DistanceTraveled: trackLengthM > 0 ? rawLap * trackLengthM + lapDistanceM : lapDistanceM,
-    PositionX: 0, PositionZ: 0, Yaw: -scalar(values, "Yaw", 0), Fuel: Math.max(0, scalar(values, "FuelLevel", 0)),
+    PositionX: 0, PositionZ: 0, Yaw: scalar(values, "Yaw", 0), Fuel: Math.max(0, scalar(values, "FuelLevel", 0)),
     TireWearFL: tireWear(values, "LF"), TireWearFR: tireWear(values, "RF"),
     TireWearRL: tireWear(values, "LR"), TireWearRR: tireWear(values, "RR"),
     RacePosition: Math.max(0, Math.trunc(scalar(values, "PlayerCarPosition", 0))),

@@ -4,9 +4,9 @@
   "type": "module",
   "dependencies": {
     "@raceiq/game-acc-metadata": "workspace:*",
-    "effect": "4.1.5",
     "@raceiq/game-iracing-metadata": "workspace:*",
-    "@raceiq/shared": "workspace:*"
+    "@raceiq/shared": "workspace:*",
+    "effect": "4.2.1"
   },
   "exports": {
     "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
@@ -42,7 +42,9 @@
     "./session/source-writer-worker": "./src/session/source-writer-worker.ts",
     "./session/durable-directory": "./src/session/durable-directory.ts",
     "./ams2/dump": "./src/ams2/dump.ts",
-    "./raw-dump": "./src/raw-dump.ts"
+    "./raw-dump": "./src/raw-dump.ts",
+    "./lmu/frame-header": "./src/lmu/frame-header.ts",
+    "./lmu/partition-format": "./src/lmu/partition-format.ts"
   },
   "scripts": {
     "lint": "oxlint .",

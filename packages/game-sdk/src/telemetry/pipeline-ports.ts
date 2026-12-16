@@ -2,6 +2,7 @@ import type { LapClassification } from "@raceiq/shared/racing/lap-classification
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
@@ -79,6 +80,8 @@ export interface TimeAttackRunRecord {
   splitsMs: (number | null)[];
 }
 
+export type InsertLapParams = Parameters<DbAdapter["insertLap"]>;
+
 export interface DbAdapter {
   resolveAcEvoIdentity?(carName: string, trackName: string, configuration: string): SessionIdentity | undefined | Promise<SessionIdentity | undefined>;
   insertSession(
@@ -153,12 +156,13 @@ export interface LiveTelemetryPublication {
   sectors?: LiveSectorData | null;
   pit?: LivePitData | null;
   liveIssues?: TuneIssue[];
+  inputMarkers?: LiveInputMarkers | null;
   projection?: LiveProjection;
 }
 
 export interface WsAdapter {
   /** Legacy packet capture hook retained for callers/tests. */
-  broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[]): void;
+  broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[], inputMarkers?: LiveInputMarkers | null): void;
   readonly wantsDevTelemetry?: boolean;
   readonly wantsDevState: boolean;
   stageDevTelemetry(packet: TelemetryPacket): void;
@@ -180,7 +184,8 @@ export class CapturingDbAdapter implements DbAdapter {
     return Promise.resolve(++this._sessionId);
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity, nativeSectors?: number[] | null): Promise<number> {
+  insertLap(...args: InsertLapParams): Promise<number> {
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors] = args;
     const id = ++this._lapId;
     this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity });
     this._lapIds.push(id);
@@ -254,7 +259,7 @@ export class CapturingDbAdapter implements DbAdapter {
 export class NullWsAdapter implements WsAdapter {
   readonly wantsDevTelemetry = false;
   readonly wantsDevState = false;
-  broadcast(_packet: TelemetryPacket, _sectors?: LiveSectorData | null, _pit?: LivePitData | null, _liveIssues?: TuneIssue[]): void {}
+  broadcast(_packet: TelemetryPacket, _sectors?: LiveSectorData | null, _pit?: LivePitData | null, _liveIssues?: TuneIssue[], _inputMarkers?: LiveInputMarkers | null): void {}
   stageDevTelemetry(_packet: TelemetryPacket): void {}
   publishTelemetry(_publication: LiveTelemetryPublication): void {}
   broadcastNotification(_event: Record<string, unknown>): void {}
@@ -266,7 +271,7 @@ export class NullDbAdapter implements DbAdapter {
   insertSession(_carId: string, _trackId: string, _gameId: GameId, _sessionType?: string, _versionIdentity?: TelemetryVersionIdentity, _ownership?: SessionOwnership): Promise<number> {
     return Promise.resolve(1);
   }
-  insertLap(_sessionId: number, _lapNumber: number, _lapTime: number, _isValid: boolean, _rawByteOffset: number | null, _rawFrameCount: number, _profileId: number | null, _tuneId: number | null, _invalidReason: string | null, _sectors: number[] | null, _classification: LapClassification | null, _versionIdentity?: TelemetryVersionIdentity, _nativeSectors?: number[] | null): Promise<number> {
+  insertLap(..._args: InsertLapParams): Promise<number> {
     return Promise.resolve(1);
   }
   setLapMetrics(_lapId: number, _fuelPerLap: number | null, _tyreWear: number | null, _tyreCompound: string): Promise<void> {
@@ -320,7 +325,7 @@ export class NullSessionRecorderAdapter implements SessionRecorderAdapter {
 }
 /** Capturing WebSocket adapter that records all events. Used in tests. */
 export class CapturingWsAdapter implements WsAdapter {
-  readonly broadcastedPackets: Array<{ packet: TelemetryPacket; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: TuneIssue[] }> = [];
+  readonly broadcastedPackets: Array<{ packet: TelemetryPacket; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: TuneIssue[]; inputMarkers?: LiveInputMarkers | null }> = [];
   readonly broadcastedNotifications: Record<string, unknown>[] = [];
   readonly broadcastedDevStates: Record<string, unknown>[] = [];
   readonly stagedDevTelemetry: TelemetryPacket[] = [];
@@ -328,12 +333,12 @@ export class CapturingWsAdapter implements WsAdapter {
   readonly wantsDevTelemetry = true;
   readonly wantsDevState = true;
   constructor(capturePackets = true) { this.capturePackets = capturePackets; }
-  broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[]): void {
-    if (this.capturePackets) this.broadcastedPackets.push({ packet, sectors, pit, liveIssues });
+  broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[], inputMarkers?: LiveInputMarkers | null): void {
+    if (this.capturePackets) this.broadcastedPackets.push({ packet, sectors, pit, liveIssues, inputMarkers });
   }
   stageDevTelemetry(packet: TelemetryPacket): void { this.stagedDevTelemetry.push(packet); }
   publishTelemetry(publication: LiveTelemetryPublication): void {
-    this.broadcast(publication.packet, publication.sectors, publication.pit, publication.liveIssues);
+    this.broadcast(publication.packet, publication.sectors, publication.pit, publication.liveIssues, publication.inputMarkers);
   }
   broadcastNotification(event: Record<string, unknown>): void { this.broadcastedNotifications.push(event); }
   broadcastDevState(state: Record<string, unknown>): void { this.broadcastedDevStates.push(state); }

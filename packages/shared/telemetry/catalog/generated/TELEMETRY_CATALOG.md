@@ -4,20 +4,20 @@
 
 ## Manifest
 
-- Catalog version: `0.26.2`
+- Catalog version: `v7`
 - Schema version: `v7`
-- Generator: `RaceIQ telemetry-catalog generator@0.26.2`
-- Generator source SHA-256: `0fe4ddec862064a423f7fdf49fd15d00c071949bb57cd8f34bcd99a43ce66551`
-- Content SHA-256: `bd194fcc7221cbb3d073f4bef7be5208a6dadab0fcfa301c61db207540819e01`
+- Generator: `RaceIQ telemetry-catalog generator`
+- Generator source SHA-256: `beeed5e238bffe67cd9bcc6809338d4a979fc8f925532eaefd4d864d39bfe775`
+- Content SHA-256: `d8290ca2b10c19bbfb548601eb7d36180460ee3b25508f71fd2b3d7ff4141e00`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 331 | 331 | 119 | 212 | 0 | 0 | 0 |
-| acc | 235 | 202 | 125 | 77 | 0 | 0 | 33 |
-| ac-evo | 290 | 258 | 127 | 131 | 0 | 0 | 32 |
+| f1-2025 | 332 | 332 | 119 | 213 | 0 | 0 | 0 |
+| acc | 237 | 204 | 125 | 79 | 0 | 0 | 33 |
+| ac-evo | 293 | 261 | 127 | 134 | 0 | 0 | 32 |
 | iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
 | lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
@@ -720,6 +720,7 @@
 | `timing.competitor.lap-fraction` | Competitor lap fraction | structured | dimensionless | fraction | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.competitor.last-lap-time` | Competitor last lap time | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.competitor.last-lap-valid` | Competitor last-lap validity | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
+| `timing.competitor.relative-gap` | Competitor gap relative to player | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.competitor.total-time` | Competitor session time | structured | time | s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `timing.current-lap` | Current Lap | number | time | s | scalar |  |  |  |
 | `timing.current-lap-invalid` | Current Lap Invalid | number | time | s | scalar |  |  |  |

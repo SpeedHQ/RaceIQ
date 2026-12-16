@@ -18,9 +18,6 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ILapDetector, LapDetectorOptions, LapOwnershipSource, LapOwnershipTransition, DetectorOwnershipState } from "./types";
 import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
-import { recordLapTrace } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getIRacingSharedTrackName } from "@raceiq/game-iracing-metadata/racing/tracks/catalogs/iracing"
-import { lapPath } from "@raceiq/shared/racing/tracks/path";
 import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
@@ -396,31 +393,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         durationMs: performance.now() - traceStageAt,
       });
       traceStageAt = performance.now();
-
-      // iRacing exposes heading, speed, and native LapDistPct but no public
-      // world position. Keep RaceIQ's existing recorded-outline fallback warm
-      // for layouts without exact shared geometry (or when the official SVG
-      // cannot be reached). Higher-quality shared/SVG sources still win in the
-      // outline resolver.
-      if (
-        valid &&
-        this.currentSession.gameId === "iracing" &&
-        Number(this.currentSession.trackId) > 0 &&
-        !getIRacingSharedTrackName(Number(this.currentSession.trackId))
-      ) {
-        const path = lapPath(this.lapBuffer);
-        const trace = path.x.map((x, index) => ({
-          x,
-          z: path.z[index],
-        }));
-        recordLapTrace(
-          Number(this.currentSession.trackId),
-          trace,
-          trace[0] ?? null,
-          this.lapBuffer[0]?.Yaw ?? null,
-          "iracing",
-        );
-      }
 
       // Update session best lap time
       if (valid && isPaceLap(classification) && (this.currentSession!.bestLapTime === 0 || lapTime < this.currentSession!.bestLapTime)) {

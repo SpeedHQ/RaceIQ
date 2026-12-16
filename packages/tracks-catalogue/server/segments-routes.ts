@@ -1,15 +1,12 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { findAcEvoFreeRoamRoute, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
-import type { TimeAttackRoute } from "@raceiq/game-ac-evo-metadata/racing/free-roam/types";
-import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { IS_DEV } from "@raceiq/runtime-config/env";
 import { TrackIdParamSchema, GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
 import { formatTurnNumbers, turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { getCorners, saveCorners } from "@raceiq/backend-core/db/track-queries";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackGeometry } from "./track-geometry";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import {
   loadTrackFacts,
@@ -32,20 +29,6 @@ import {
   resolveTrackSegments,
   resolveTrackOutline,
 } from "./support";
-
-function freeRoamRouteSegments(route: TimeAttackRoute) {
-  const { lengthM, segments } = timeAttackRouteFacts(route);
-  let straightNum = 0;
-  const named = segments.map((segment): NamedSegment => ({
-    type: segment.kind,
-    name: segment.kind === "corner" ? `T${segment.number}` : `S${++straightNum}`,
-    ...(segment.direction ? { direction: segment.direction } : {}),
-    ...(segment.number !== undefined ? { number: segment.number } : {}),
-    startFrac: segment.startM / lengthM,
-    endFrac: segment.endM / lengthM,
-  }));
-  return { segments: named, totalDist: lengthM, source: "route" as const };
-}
 
 export const trackCornerRoutes = new Hono()
 
@@ -153,14 +136,8 @@ export const trackSectorBoundaryRoutes = new Hono()
     async (c) => {
       const { trackId } = c.req.valid("param");
       const gameId = c.req.query("gameId");
-      if (gameId === "lmu") {
-        const track = getLMUTrack(trackId);
-        return c.json({
-          s1End: track?.sectorFractions?.[0] ?? 1 / 3,
-          s2End: track?.sectorFractions?.[1] ?? 2 / 3,
-          trackLength: (track?.lengthKm ?? 0) * 1_000,
-        });
-      }
+      const publishedSectors = gameId ? getTrackGeometry(gameId)?.sectorBoundaries?.(trackId) : undefined;
+      if (publishedSectors) return c.json(publishedSectors);
       const resolved = gameId ? await resolveTrackOutline(trackId, gameId) : null;
       if (resolved?.closed === false) {
         return c.json({ s1End: 1 / 3, s2End: 2 / 3, trackLength: computeOutlineLength(resolved.points) });
@@ -168,7 +145,7 @@ export const trackSectorBoundaryRoutes = new Hono()
       const sharedName = getSharedTrackName(trackId, gameId);
       const sectors = (sharedName && gameId ? loadTrackSectorsFor(sharedName, gameId) : undefined)
         ?? resolveTrack(gameId, trackId).sectors;
-      const outline = gameId ? getTrackOutlineById(trackId, gameId, sharedName) : null;
+      const outline = gameId ? getTrackGeometry(gameId)?.outline(trackId, { sharedName }) ?? null : null;
       const trackLength = computeOutlineLength(outline);
       return c.json({ ...sectors, trackLength });
     }
@@ -180,7 +157,7 @@ export const trackSectorBoundaryRoutes = new Hono()
       if (!IS_DEV) return c.json({ error: "Not available in production" }, 403);
       const { trackId } = c.req.valid("param");
 
-      const body = await c.req.json();
+      const body = await c.req.json<{ s1End?: unknown; s2End?: unknown }>();
       const { s1End, s2End } = body;
       if (typeof s1End !== "number" || typeof s2End !== "number") {
         return c.json({ error: "s1End and s2End numbers required" }, 400);
@@ -218,7 +195,7 @@ export const trackSegmentRoutes = new Hono()
       const { trackId } = c.req.valid("param");
       const gameId = c.req.query("gameId");
 
-      const body = await c.req.json();
+      const body = await c.req.json<{ segments?: unknown }>();
       if (!body.segments || !Array.isArray(body.segments)) {
         return c.json({ error: "segments array required" }, 400);
       }
@@ -279,11 +256,8 @@ export const trackSegmentRoutes = new Hono()
       const { trackId } = c.req.valid("param");
       const { routeId } = c.req.valid("query");
       const gameId = c.req.query("gameId");
-      const freeRoamMap = gameId === "ac-evo" ? AC_EVO_FREE_ROAM_MAPS.find((map) => map.id === trackId) : undefined;
-      if (freeRoamMap) {
-        const route = routeId ? findAcEvoFreeRoamRoute(freeRoamMap.key, routeId)?.route : undefined;
-        return c.json(route ? freeRoamRouteSegments(route) : { segments: [] });
-      }
+      const routeSegments = gameId ? getTrackGeometry(gameId)?.routeSegments?.(trackId, routeId) : undefined;
+      if (routeSegments) return c.json(routeSegments);
       const { segments, totalDist, source } = await resolveTrackSegments(trackId, gameId);
       if (source === "none") return c.json({ segments: [] });
 

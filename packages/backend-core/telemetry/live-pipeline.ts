@@ -12,12 +12,11 @@ import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@ra
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ILapDetector, LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
+import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { PitTracker } from "../live-strategy/pit-tracker";
-import { getTrackOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
-import type { TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
+import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -55,12 +54,16 @@ const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
+function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker {
+  return new InputMarkerTracker(skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
+}
+
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
   private pitTracker = new PitTracker();
+  private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
   private _lapDetectorGameId: GameId | null = null;
-  private _totalProcessed = 0;
   private db: DbAdapter;
   private ws: WsAdapter;
   private recorder: SessionRecorderAdapter;
@@ -95,7 +98,6 @@ export class LiveTelemetryPipeline {
   private _onSessionFinalized?: (sessionId: number, gameId: GameId) => Promise<void>;
   private _finalizedResultSessions = new Set<number>();
   private _resultFinalizations = new Map<number, Promise<void>>();
-  private _calibrationBoundary: TrackBoundary | null = null;
   private _ingressBarrier: Promise<void> | null = null;
   private _activePacketProcessing = new Set<Promise<void>>();
   private _packetQueue = Promise.resolve();
@@ -164,6 +166,7 @@ export class LiveTelemetryPipeline {
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
+    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding);
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
@@ -596,14 +599,12 @@ export class LiveTelemetryPipeline {
         const trackIdentity = session.trackId;
         const carIdentity = session.carId;
         const adapter = getServerGame(session.gameId);
-        const calibration = adapter.runtime.trackCalibration;
-        calibration?.resetLiveCalibration(trackIdentity);
-        this._calibrationBoundary = calibration ? getTrackBoundariesById(trackIdentity, session.gameId) : null;
 
         await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
         this.pitTracker.reset();
         this._voiceEngine.reset();
         this._triggerCatalog.reset();
+        this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
         this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
         this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
         if (!this._skipHistorySeeding) {
@@ -616,6 +617,7 @@ export class LiveTelemetryPipeline {
       },
 
       onLapComplete: (event) => {
+        this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
         if (event.isValid && isPaceLap(event.classification)) {
           this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
         }
@@ -801,9 +803,20 @@ export class LiveTelemetryPipeline {
     }
   }
 
+  private _feedInputMarkers(packet: TelemetryPacket, sectors: LiveSectorData | null) {
+    const trackLength = this.sectorTracker.getTrackLength();
+    const lapDistanceM = markerLapDistanceM(packet, sectors, trackLength, this.sectorTracker.getLapDistStart());
+    return this.inputMarkerTracker.feed(packet, lapDistanceM, trackLength);
+  }
+
+  private _rawOrdinalFor(frame: Buffer | null): number | undefined {
+    if (this._recordingSession?.directCapture?.hasFailed || !frame) return undefined;
+    return this._parserSourceFrames.get(frame)?.rawOrdinal
+      ?? (this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined);
+  }
+
   private async _processPacket(packet: TelemetryPacket, source: PacketSourceReference | undefined, frameTimeMs?: number): Promise<void> {
     applyFrameTime(packet, frameTimeMs);
-    this._totalProcessed++;
     if (this._lapDetector && this._lapDetectorGameId !== packet.gameId) {
       this._observeSourceTail();
       await this._lapDetector.finalizeCurrentSession?.();
@@ -853,12 +866,9 @@ export class LiveTelemetryPipeline {
       this.ws.stageDevTelemetry(structuredClone(packet));
     }
 
-    normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+    normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
 
-    const rawOrdinal = !this._recordingSession?.directCapture?.hasFailed && this._processingNativeFrame
-      ? this._parserSourceFrames.get(this._processingNativeFrame)?.rawOrdinal
-        ?? (this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined)
-      : undefined;
+    const rawOrdinal = this._rawOrdinalFor(this._processingNativeFrame);
     if (rawByteOffset !== undefined && rawOrdinal !== undefined) {
       const end = this._processingSource?.rawEndOffset ?? this.recorder.getCurrentByteOffset();
       detector.observeSourceRecord?.(rawByteOffset, end, rawOrdinal);
@@ -884,26 +894,11 @@ export class LiveTelemetryPipeline {
 
     const pit = this.pitTracker.feed(packet, this.sectorTracker.getTrackLength(), this.sectorTracker.getLapDistStart());
 
-    // Collect calibration positions for adapters that require track-outline alignment.
-    if (this._totalProcessed % 6 === 0 && adapter.runtime.trackCalibration) {
-      const session = detector.session;
-      const trackIdentity = session?.trackId;
-      if (session && trackIdentity) {
-        const outline = getTrackOutlineById(trackIdentity, session.gameId);
-        if (outline) {
-          const trackLength = this.sectorTracker.getTrackLength();
-          const normalizedProgress =
-            Number.isFinite(packet.DistanceTraveled) && Number.isFinite(trackLength) && trackLength > 0
-              ? (((packet.DistanceTraveled % trackLength) + trackLength) % trackLength) / trackLength
-              : undefined;
-          adapter.runtime.trackCalibration.feedCalibrationPosition(trackIdentity, { x: packet.PositionX, z: packet.PositionZ }, packet.LapNumber, outline, normalizedProgress, this._calibrationBoundary ?? undefined);
-        }
-      }
-    }
-
     // Live Tuning Dashboard transient detector — gated, off by default. Stateless
     // per-packet call; skipped entirely (no cost) unless the client opted in.
     const liveIssues = this._liveIssuesEnabled ? detectLiveIssues(packet, this.sectorTracker.getTrackLength()) : undefined;
+
+    const inputMarkers = this._feedInputMarkers(packet, sectors);
 
     const projection = this.projector.project({
       packet,
@@ -912,10 +907,11 @@ export class LiveTelemetryPipeline {
       sectors,
       pit,
       liveIssues,
+      inputMarkers,
       runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });
-    this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, projection });
+    this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
         this._voiceEngine.consume(this._triggerCatalog.consume(projection.semanticFrame));
@@ -938,7 +934,6 @@ export class LiveTelemetryPipeline {
    * while avoiding live-only trackers, projection, publication, and issues.
    */
   async processLapIndexPacket(packet: LapIndexPacket, source?: PacketSourceReference, frameTimeMs?: number): Promise<void> {
-    this._totalProcessed++;
     const detector = this._getOrCreateDetector(packet.gameId);
     this._processingCaptureSource = source && !Buffer.isBuffer(source) && "frame" in source ? source : null;
     this._processingNativeFrame = Buffer.isBuffer(source) ? source : this._processingCaptureSource?.frame ?? null;
@@ -963,7 +958,7 @@ export class LiveTelemetryPipeline {
       }
       const adapter = getServerGame(packet.gameId);
       const telemetryPacket = packet as unknown as TelemetryPacket;
-      normalizeTelemetryPacket(telemetryPacket, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+      normalizeTelemetryPacket(telemetryPacket, adapter.suspensionTravelRangeMm);
       const currentOrdinal = this.recorder instanceof SparseSessionRecorderAdapter ? this.recorder.sourceOrdinal : undefined;
       // Source-less import completion context is stored outside the owned window.
       // Its boundary is one native record beyond the last owned record, not that record's ordinal.
@@ -1140,7 +1135,7 @@ const _dumpProjector = new LiveTelemetryProjector();
 export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: number): Promise<void> {
   applyFrameTime(packet, frameTimeMs);
   const adapter = getServerGame(packet.gameId);
-  normalizeTelemetryPacket(packet, adapter.coordSystem === "standard-xyz", adapter.suspensionTravelRangeMm);
+  normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
   if (wsManager.wantsDevTelemetry) wsManager.stageDevTelemetry(structuredClone(packet));
   const projection = _dumpProjector.project({ packet, receivedAtMs: Date.now() });
   wsManager.broadcast(packet);

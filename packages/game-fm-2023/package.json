@@ -4,9 +4,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./parser": "./src/parser.ts",
     "./game-parser": "./src/game-parser.ts",
-    "./test-support/recordings": "./test/support/recordings.ts"
+    "./test-support/recordings": "./test/support/recordings.ts",
+    "./assets/tracks/*": "./assets/tracks/*"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
@@ -18,11 +20,11 @@
     "lint": "oxlint .",
     "typecheck": "bun check --project tsconfig.json",
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-fm-2023",
-    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-fm-2023",
     "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-fm-2023"
   },
   "devDependencies": {
     "@raceiq/backend-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
