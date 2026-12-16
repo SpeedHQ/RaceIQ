@@ -19,6 +19,9 @@
       "packages/game-lmu/test"
     ]
   },
+  "baselines": {
+    "health": "fallow-baselines/health.json"
+  },
   "duplicates": {
     // Hide pair-only clones; focus on widespread copy-paste
     // worth refactoring. Lower to 2 to report every duplicate pair.

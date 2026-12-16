@@ -15,13 +15,18 @@
     "@raceiq/experiments": "workspace:*",
     "@raceiq/runtime-config": "workspace:*"
   },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
+  },
   "exports": {
     "./data/create-recording-fixture": "./src/data/create-recording-fixture.ts",
     "./data/dump-source-frames": "./src/data/dump-source-frames.ts",
     "./data/materialize-recording-fixtures": "./src/data/materialize-recording-fixtures.ts",
     "./data/preload-recording-fixtures": "./src/data/preload-recording-fixtures.ts",
     "./data/recording-fixture": "./src/data/recording-fixture.ts",
+    "./data/recording-fixture-frames": "./src/data/recording-fixture-frames.ts",
     "./data/seed-db-options": "./src/data/seed-db-options.ts",
+    "./data/fixture-paths": "./src/data/fixture-paths.ts",
     "./db/migrations": "./src/db/migrations.ts",
     "./experiments/arms": "./src/experiments/arms.ts",
     "./lap-analysis/recap": "./src/lap-analysis/recap.ts",
@@ -37,6 +42,7 @@
     "./recordings/session-frames": "./src/recordings/session-frames.ts",
     "./recordings/udp": "./src/recordings/udp.ts",
     "./telemetry/catalog-e2e": "./src/telemetry/catalog-e2e.ts",
+    "./tracks/handedness": "./src/tracks/handedness.ts",
     "./tracks/known-gaps": "./src/tracks/known-gaps.ts",
     "./tracks/segment-svg": "./src/tracks/segment-svg.ts",
     "./tracks/track-guides": "./src/tracks/track-guides.ts"

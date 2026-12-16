@@ -27,7 +27,6 @@ export function drawLiveTrack({
   noOutline,
   isRecorded,
   pitLines,
-  startYaw,
   sectors,
   boundaries,
   issues,
@@ -41,7 +40,6 @@ export function drawLiveTrack({
   closed?: boolean;
   noOutline: boolean;
   isRecorded: boolean;
-  startYaw: number | null;
   pitLines: PitLine[];
   sectors: { s1End: number; s2End: number } | null;
   boundaries: TrackBoundaryData | null;
@@ -112,9 +110,8 @@ export function drawLiveTrack({
   const offsetZ = (h - rangeZ * scale) / 2;
 
   // Transform world-space to canvas pixels. Coords normalized server-side.
-  // X is flipped so right in-game = right on screen.
   function toCanvas(x: number, z: number): [number, number] {
-    return [offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+    return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
   }
   drawPitLines(ctx, pitLines, toCanvas);
 
@@ -289,42 +286,15 @@ export function drawLiveTrack({
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Direction arrow: use Yaw from telemetry if available, else fallback to outline geometry
-    let nx = 0;
-    let ny = 0;
-    let hasDirection = false;
+    const aheadIdx = Math.min(Math.floor(displayOutline.length * 0.03) + 1, displayOutline.length - 1);
+    const [aheadX, aheadY] = toCanvas(displayOutline[aheadIdx].x, displayOutline[aheadIdx].z);
+    const adx = aheadX - sx;
+    const ady = aheadY - sy;
+    const alen = Math.sqrt(adx * adx + ady * ady);
 
-    if (startYaw != null) {
-      // Yaw: radians, 0 = +Z, positive = clockwise
-      // X is flipped on canvas (maxX - x), so negate X component
-      nx = -Math.sin(startYaw);
-      ny = Math.cos(startYaw);
-      const len = Math.sqrt(nx * nx + ny * ny);
-      if (len > 0) {
-        nx /= len;
-        ny /= len;
-        hasDirection = true;
-      }
-    }
-
-    if (!hasDirection) {
-      // Fallback: compute from first few outline points
-      const aheadIdx = Math.min(Math.floor(displayOutline.length * 0.03) + 1, displayOutline.length - 1);
-      const [aheadX, aheadY] = toCanvas(displayOutline[aheadIdx].x, displayOutline[aheadIdx].z);
-      const adx = aheadX - sx;
-      const ady = aheadY - sy;
-      const alen = Math.sqrt(adx * adx + ady * ady);
-      if (alen > 3) {
-        nx = adx / alen;
-        ny = ady / alen;
-        hasDirection = true;
-      } else {
-        nx = 0;
-        ny = 0;
-      }
-    }
-
-    if (hasDirection) {
+    if (alen > 3) {
+      const nx = adx / alen;
+      const ny = ady / alen;
       const tipX = sx + nx * 20;
       const tipY = sy + ny * 20;
       const wl = 5;
@@ -363,14 +333,12 @@ export function drawLiveTrack({
       const dz = displayOutline[nextIdx].z - displayOutline[prevIdx].z;
       const len = Math.sqrt(dx * dx + dz * dz);
       if (len > 0) {
-        // Perpendicular direction (flipped for canvas X mirror)
         const nx = dz / len;
         const nz = -dx / len;
-        // Account for X flip in toCanvas
         const tickLen = 8;
         ctx.beginPath();
-        ctx.moveTo(mx - nx * tickLen, my + nz * tickLen);
-        ctx.lineTo(mx + nx * tickLen, my - nz * tickLen);
+        ctx.moveTo(mx - nx * tickLen, my - nz * tickLen);
+        ctx.lineTo(mx + nx * tickLen, my + nz * tickLen);
         ctx.strokeStyle = SECTOR_COLOR_VARS[si];
         ctx.lineWidth = 2;
         ctx.stroke();

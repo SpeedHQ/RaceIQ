@@ -2,7 +2,7 @@
 
 import type { ToolCallMessagePartComponent } from "@assistant-ui/react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { parseCornerActions, type CornerAction } from "@raceiq/lap-replay/contracts";
+import { parseCornerActions, type CornerAction } from "@raceiq/lap-replay-contracts";
 import { ToolFallback } from "./tool-fallback";
 
 type ChatCornerActionsState = {

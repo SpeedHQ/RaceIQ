@@ -8,7 +8,6 @@ import { createGunzip, createGzip } from "node:zlib";
 import { encodeFrameLength, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { dumpSourceFramesAsync } from "./dump-source-frames";
 
 /** Legacy fixture: decoded frames re-framed as a session capture; the raw dump is rebuilt from them. */
 export interface RecordingFixtureIndexV2 {
@@ -76,10 +75,12 @@ async function* gunzipped(path: string, index: RecordingFixtureIndex): AsyncGene
   }
 }
 
-export async function* recordingFixtureFrames(path: string, index: RecordingFixtureIndex) {
-  const records = index.version === 3
-    ? dumpSourceFramesAsync(index.gameId, gunzipped(path, index))
-    : iterateSessionCaptureRecordsAsync(gunzipped(path, index), { strict: true });
+export async function* recordingFixtureCompressedBytes(path: string, index: RecordingFixtureIndex) {
+  yield* gunzipped(path, index);
+}
+
+export async function* recordingFixtureCaptureFrames(path: string, index: RecordingFixtureIndex) {
+  const records = iterateSessionCaptureRecordsAsync(gunzipped(path, index), { strict: true });
   let frameCount = 0;
   for await (const record of records) {
     if (record.kind !== "frame") throw new Error(`Unexpected ${record.kind} in fixture: ${path}`);
@@ -102,7 +103,7 @@ export async function restoreRawRecordingFixture(path: string, destination: stri
     const header = Buffer.from(v2.rawHeader, "hex");
     hash.update(header);
     yield header;
-    for await (const { frame, frameTimeMs } of recordingFixtureFrames(path, v2)) {
+    for await (const { frame, frameTimeMs } of recordingFixtureCaptureFrames(path, v2)) {
       const prefix = v2.rawFraming === "typed-dump" ? Buffer.alloc(5) : encodeFrameLength(frame.length, frameTimeMs);
       if (v2.rawFraming === "typed-dump") prefix.writeUInt32LE(frame.length, 1);
       hash.update(prefix).update(frame);

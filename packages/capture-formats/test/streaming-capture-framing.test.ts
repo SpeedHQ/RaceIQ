@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import {
   encodeFrameLength,
   encodeMetaFrame,
@@ -157,6 +157,16 @@ test("a bootstrap without a recorder header is preserved by both decoders", asyn
     kind: "parser-bootstrap", gameId: "ac-evo", formatVersion: 1,
     offset: 0, endOffset: bootstrap.length, payload: Buffer.from([1, 2, 3]),
   }]);
+});
+
+test("non-strict framing stops at an oversized frame length like sync framing", async () => {
+  const bad = Buffer.alloc(4);
+  bad.writeUInt32LE(16 * 1024 * 1024 + 1, 0);
+  const bytes = Buffer.concat([encodeRecord(lmuFrame(0)), bad]);
+  const streamed: SessionCaptureRecord[] = [];
+  for await (const record of iterateSessionCaptureRecordsAsync(splitAtSmallBoundaries(bytes), { strict: false })) streamed.push(record);
+  expect(streamed).toEqual([...iterateSessionCaptureRecords(bytes, undefined, { strict: false })]);
+  expect(streamed.filter((record) => record.kind === "frame")).toHaveLength(1);
 });
 
 test("strict framing preserves encoded empty payloads and timestamp zero", async () => {

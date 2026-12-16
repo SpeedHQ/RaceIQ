@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { performance } from "node:perf_hooks";
-import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/seed-db-options";
+import { LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
 import {
   readLmuOpponentColdLoadIdentity,
   seedLmuOpponentColdLoadData,

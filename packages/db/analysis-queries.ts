@@ -2,8 +2,10 @@ import { eq, and, sql } from "drizzle-orm";
 import { db, readDb } from "./index"
 import { lapAnalyses, compareAnalyses } from "./schema";
 import { withDatabaseWrite } from "./write-coordination";
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
 
 interface AnalysisRow {
+  staleReason: AnalysisStaleReason | null;
   analysis: string;
   inputTokens: number;
   outputTokens: number;
@@ -36,11 +38,12 @@ export async function getAnalysis(lapId: number): Promise<AnalysisRow | null> {
     costUsd: lapAnalyses.costUsd,
     durationMs: lapAnalyses.durationMs,
     model: lapAnalyses.model,
+    staleReason: lapAnalyses.staleReason,
   })
     .from(lapAnalyses)
     .where(eq(lapAnalyses.lapId, lapId))
     .get();
-  return row ?? null;
+  return row ? { ...row, staleReason: row.staleReason as AnalysisStaleReason | null } : null;
 }
 
 
@@ -57,6 +60,7 @@ export async function saveAnalysis(lapId: number, analysis: string, usage: Analy
     costUsd: usage.costUsd,
     durationMs: usage.durationMs,
     model: usage.model,
+    staleReason: null,
     createdAt: sql`(datetime('now'))`,
   };
 
@@ -105,6 +109,7 @@ export async function getCompareAnalysis(
     costUsd: compareAnalyses.costUsd,
     durationMs: compareAnalyses.durationMs,
     model: compareAnalyses.model,
+    staleReason: compareAnalyses.staleReason,
   })
     .from(compareAnalyses)
     .where(
@@ -115,7 +120,7 @@ export async function getCompareAnalysis(
       ),
     )
     .get();
-  return row ?? null;
+  return row ? { ...row, staleReason: row.staleReason as AnalysisStaleReason | null } : null;
 }
 
 
@@ -147,6 +152,7 @@ export async function saveCompareAnalysis(
     costUsd: usage.costUsd,
     durationMs: usage.durationMs,
     model: usage.model,
+    staleReason: null,
     createdAt: sql`(datetime('now'))`,
   };
 

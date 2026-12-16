@@ -15,6 +15,7 @@ import { AnalysisModalShell, AnalysisResultCard, AnalysisSummaryRow } from "./an
 import type { AnalysisData, AnalysisHighlight, AnalysisUsage, Segment } from "./analysis-types";
 import { findSegment } from "./analysis-utils";
 import { OutdatedReportNotice } from "./outdated-report-notice";
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
 import type { AssistantUiMessages } from "../../contracts/messages";
 import { useAssistantUiHost } from "../host";
 
@@ -98,6 +99,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   const [analysisCollapsed, setAnalysisCollapsed] = useState(false);
   const [analysisDeleting, setAnalysisDeleting] = useState(false);
   const [reportOutdated, setReportOutdated] = useState(false);
+  const [reportStaleReason, setReportStaleReason] = useState<AnalysisStaleReason | undefined>(undefined);
 
   useImperativeHandle(
     ref,
@@ -160,7 +162,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
 
         // Apply one analysis payload (analysis JSON + usage + cornerFracs) —
         // shared by cached-JSON and streamed-NDJSON code paths.
-        const apply = (data: { analysis: string | object | null; outdated?: boolean; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
+        const apply = (data: { analysis: string | object | null; outdated?: boolean; staleReason?: AnalysisStaleReason; usage?: AnalysisUsage; cornerFracs?: { label: string; startFrac: number; endFrac: number }[]; hasTune?: boolean }) => {
           // Empty string = model produced no text (e.g. it burned through
           // maxSteps calling tools without finalising). Treat as error.
           if (typeof data.analysis === "string" && data.analysis.trim().length === 0) {
@@ -171,6 +173,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
             : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
           setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
           setReportOutdated(data.outdated === true);
+          setReportStaleReason(data.staleReason);
           if (data.usage) setUsage(data.usage);
           if (data.cornerFracs) {
             setCornerFracs(
@@ -244,6 +247,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
           const data = (await res.json()) as {
             analysis: string | object | null;
             outdated?: boolean;
+            staleReason?: AnalysisStaleReason;
             usage?: AnalysisUsage;
             cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
             hasTune?: boolean;
@@ -270,6 +274,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         analysis: string | object | null;
         cached: boolean;
         outdated?: boolean;
+        staleReason?: AnalysisStaleReason;
         usage?: AnalysisUsage;
         cornerFracs?: { label: string; startFrac: number; endFrac: number }[];
         hasTune?: boolean;
@@ -280,6 +285,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
         : parseLapAnalysisObjectForDisplay(data.analysis) ?? data.analysis) as AnalysisData | null;
       setAnalysis(parsed && { ...parsed, lapId: parsed.lapId ?? lapId });
       setReportOutdated(data.outdated === true);
+      setReportStaleReason(data.staleReason);
       if (data.usage) setUsage(data.usage);
       if (data.cornerFracs) {
         setCornerFracs(
@@ -479,7 +485,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
               deleteLabel={m.label_clear()}
               actionsDisabled={analysisDeleting}
             >
-              {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-1.5" />}
+              {reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-1.5" />}
               <AnalysisSummaryRow
                 detail={`${analysis.corners?.length ?? 0} corners · ${analysis.coaching?.length ?? 0} tips · ${analysis.setup?.length ?? 0} setup`}
                 onView={() => {
@@ -511,7 +517,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
                 />
               ) : (
                 <>
-                  {reportOutdated && <OutdatedReportNotice onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-3" />}
+                  {reportOutdated && <OutdatedReportNotice reason={reportStaleReason} onRegenerate={regenerateAnalysis} disabled={loading || analysisDeleting} className="mb-3" />}
                   <AnalysisDisplay
                     analysis={analysis}
                     cornerFracs={cornerFracs}

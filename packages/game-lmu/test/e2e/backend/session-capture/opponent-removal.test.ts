@@ -13,7 +13,8 @@ import { getRecordingMaintenanceController } from "@raceiq/backend-core/session-
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, SESSION_SEGMENT_BOUNDARY } from "@raceiq/capture-formats/session/framing";
 import { iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
-import { decodeLMUPartitionPrimary, isLMUPartitionPrimary, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
+import { isLMUPartitionPrimary } from "@raceiq/capture-formats/lmu/partition-format";
+import { decodeLMUPartitionPrimary, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";

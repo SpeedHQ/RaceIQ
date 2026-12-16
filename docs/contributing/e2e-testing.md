@@ -25,7 +25,7 @@ Functional E2E and screenshots share reusable seams: seeded database, route-case
 
 Audit route families, not only home pages:
 
-- Global: `/`, `/portable`, `/portable/combo-1`, `/portable/combo-2`, `/dev`.
+- Global: `/`, `/overlays/dashboards`, `/overlays/streaming`, `/overlays/combo-1`, `/overlays/combo-2`, `/dev`.
 - Shared game routes: `/:gameid`, `/:gameid/analyse`, `/:gameid/cars`, `/:gameid/chats`, `/:gameid/compare`, `/:gameid/sessions`, `/:gameid/tracks`, `/:gameid/tracks/:trackOrdinal/info`, and each track detail tab.
 - Capability-gated shared routes: `/:gameid/driver` and `/:gameid/experiments`. Support is defined in `apps/client/src/lib/game-routes.ts`; see [game feature coverage](../reference/game-feature-coverage.md).
 - Live surfaces: `/live` for Driver dashboards and `/live/pit` for Forza Motorsport/iRacing Pit Crew; detected telemetry selects dashboard game.
@@ -287,10 +287,10 @@ Failures must report game, recording, selected lap segment, semantic or packet f
 ### Responsive app screenshots
 
 ```sh
-cd playwright && E2E_SERVER_MODE=dev PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bunx playwright test --project=mobile-screenshots
+cd apps/e2e && E2E_SERVER_MODE=dev PW_SCREENSHOT_ONLY=1 PW_SEED_SCREENSHOTS=1 bunx playwright test --config=responsive-screenshots.config.ts
 ```
 
-Artifacts land under `apps/e2e/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
+Specs live in `apps/e2e/ui-screenshots/`, separate from E2E `tests/`. Cases are listed in `packages/e2e-support/src/support/responsive/cases.ts`. Artifacts land under `apps/e2e/screenshots/mobile/` (gitignored). Review layout at phone, tablet boundary, and desktop cases. Treat output as visual evidence only.
 
 ### Storybook snapshots
 

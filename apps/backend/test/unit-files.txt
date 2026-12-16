@@ -61,6 +61,7 @@ apps/backend/test/experiments/arms/stats-guardrails.test.ts
 apps/backend/test/experiments/arms/stream-degradation.test.ts
 apps/backend/test/experiments/arms/stream-equivalence.test.ts
 apps/backend/test/experiments/arms/stream-memory-budget.test.ts
+apps/backend/test/games/shared/decode-worker-adapters.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/games/shared/release-game-registration.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts
@@ -73,11 +74,18 @@ apps/backend/test/lap-analysis/f1-opportunities.test.ts
 apps/backend/test/lap-analysis/heuristic-evidence.test.ts
 apps/backend/test/lap-analysis/lap-cache.test.ts
 apps/backend/test/lap-analysis/lap-consistency.test.ts
+apps/backend/test/lap-analysis/lap-detector-ac.test.ts
 apps/backend/test/lap-analysis/lap-insight-time-loss.test.ts
 apps/backend/test/lap-analysis/lap-path.test.ts
 apps/backend/test/lap-analysis/lap-target.test.ts
 apps/backend/test/lap-analysis/persist-lap-metrics.test.ts
 apps/backend/test/lap-analysis/racing-line-overshoot.test.ts
+apps/backend/test/racing-line/racing-line-solve.test.ts
+apps/backend/test/racing-line/racing-line-basis.test.ts
+apps/backend/test/racing-line/racing-line-objective.test.ts
+apps/backend/test/racing-line/racing-line-speed-model.test.ts
+apps/backend/test/racing-line/racing-line-drive-fit.test.ts
+apps/backend/test/racing-line/racing-line-confidence.test.ts
 apps/backend/test/lap-analysis/rapid-pressure-loss.test.ts
 apps/backend/test/lap-analysis/recap/consistency-personal-best.test.ts
 apps/backend/test/lap-analysis/recap/core-pace.test.ts
@@ -88,11 +96,13 @@ apps/backend/test/lap-analysis/segments/segment-alignment.test.ts
 apps/backend/test/lap-analysis/segments/segment-label.test.ts
 apps/backend/test/lap-analysis/tire-temperature-insights.test.ts
 apps/backend/test/laps/archive-detection.test.ts
+apps/backend/test/live-strategy/input-markers.test.ts
 apps/backend/test/live-strategy/pit-cycle.test.ts
 apps/backend/test/live-strategy/pit-tracker.test.ts
 apps/backend/test/live-strategy/sector-tracker.test.ts
 apps/backend/test/motec/import-staging.test.ts
 apps/backend/test/motec/motec-viz.test.ts
+apps/backend/test/overlays/host-channel.test.ts
 apps/backend/test/race-results/race-results-authority.test.ts
 apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts
@@ -102,6 +112,7 @@ apps/backend/test/routes/recording-support.test.ts
 apps/backend/test/runtime/chatgpt-subscription-ingress.test.ts
 apps/backend/test/runtime/database-write-coordination.test.ts
 apps/backend/test/runtime/desktop-host.test.ts
+apps/backend/test/runtime/desktop-update-channel.test.ts
 apps/backend/test/runtime/diagnostic-log-store.test.ts
 apps/backend/test/runtime/http-access-compiled.test.ts
 apps/backend/test/runtime/http-access.test.ts
@@ -132,6 +143,7 @@ apps/backend/test/setups/tuning/tune-symptoms.test.ts
 apps/backend/test/telemetry/analysis-metric-values.test.ts
 apps/backend/test/telemetry/analysis-telemetry.test.ts
 apps/backend/test/telemetry/catalog/artifacts.test.ts
+apps/backend/test/telemetry/catalog/semantic-definition-ids.test.ts
 apps/backend/test/telemetry/catalog/contracts.test.ts
 apps/backend/test/telemetry/catalog/iracing-sources.test.ts
 apps/backend/test/telemetry/catalog/semantics.test.ts
@@ -155,3 +167,6 @@ apps/backend/test/tracks/model/track-roster.test.ts
 apps/backend/test/tracks/model/track-sectors.test.ts
 apps/backend/test/tracks/model/track-segment-generate.test.ts
 apps/backend/test/ai/corner-actions-schema.test.ts
+apps/backend/test/live-strategy/live-engineer-contracts.test.ts
+apps/backend/test/telemetry/catalog/race-engineer-callout-coverage.test.ts
+apps/backend/test/runtime/live-engineer-websocket.test.ts

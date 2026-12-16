@@ -8,8 +8,8 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent sessions" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 
   for (const game of SEEDED_GAME_CASES) {
     await expect(page.locator(`a[data-game-brand="${game.gameId}"]`)).toHaveAttribute("href", `/${game.prefix}`);
@@ -27,14 +27,14 @@ test("global landing cards, period filters, and recent sessions navigate", async
   // legacy LMU capture intentionally needs explicit car/track assignment.
   // Loading skeletons also render rows, so wait for the actual session action.
   const recentSession = page.locator("tbody tr")
-    .filter({ has: page.locator('[data-game-brand="fm-2023"]') })
+    .filter({ has: page.locator('[data-game-brand="acc"]') })
     .getByRole("button", { name: /^Analyse Session:/ }).first();
   await expect(recentSession).toBeVisible();
   await recentSession.click();
   await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/analyse(?:\?|$)/);
   const sessionId = Number(new URL(page.url()).pathname.match(/\/sessions\/(\d+)\/analyse$/)?.[1]);
   expect(sessionId, "recent session destination ID").toBeGreaterThan(0);
-  const reviewResponse = await page.request.get(`/api/laps/review?gameId=fm-2023&sessionId=${sessionId}&limit=5`);
+  const reviewResponse = await page.request.get(`/api/laps/review?gameId=acc&sessionId=${sessionId}&limit=5`);
   expect(reviewResponse.ok()).toBe(true);
   const reviewLaps = await reviewResponse.json() as Array<{ id: number; lapNumber: number }>;
   if (reviewLaps.length === 0) {
@@ -83,6 +83,16 @@ for (const game of SEEDED_GAME_CASES) {
       expect(recap.bestLapSec, `${game.gameId} no-valid-lap recap time`).toBeNull();
     }
 
+    const latestRun = latestSession!.run;
+    if (latestRun) {
+      const latestRunAction = page.getByRole("link", { name: `Replay: ${latestRun.routeName}`, exact: true });
+      await expect(latestRunAction).toBeVisible();
+      await latestRunAction.click();
+      await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${latestRun.lapId}(?:\\?|$)`));
+      await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
+      expect(browserErrors.errors, `unexpected browser errors on ${game.prefix} dashboard`).toEqual([]);
+      return;
+    }
     const latestSessionAction = page.getByRole("link", { name: new RegExp(`Analyse Session: ${latestSession!.track.name ?? ""}`) });
     await expect(latestSessionAction).toBeVisible();
     await latestSessionAction.click();

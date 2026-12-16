@@ -1,7 +1,6 @@
 import { useMessages } from "./host"
 import { useMemo, useSyncExternalStore } from "react";
-import { getGame } from "@raceiq/shared/games/registry";
-import type { SpectateController, ReplaySession, SpectateSegment } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { focusRuns, type SpectateFocus } from "./spectate-focus";
 import type { CornerFocusController } from "./corner-focus-react";
 import { spectateSamplePosition } from "./spectate-replay";
@@ -162,7 +161,7 @@ const geometry = useMemo(() => {
   const scale = Math.min(152 / (bounds.maxX - bounds.minX || 1), 60 / (bounds.maxZ - bounds.minZ || 1));
   const project = (point: { x: number; z: number }) => ({
     x: (200 - (bounds.maxX - bounds.minX) * scale) / 2 +
-      (getGame(pair.gameId).sceneFlipX ? bounds.maxX - point.x : point.x - bounds.minX) * scale,
+      (point.x - bounds.minX) * scale,
     y: (108 - (bounds.maxZ - bounds.minZ) * scale) / 2 + (point.z - bounds.minZ) * scale,
   });
   const projectString = (point: { x: number; z: number }) => {

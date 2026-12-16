@@ -65,7 +65,6 @@ export const iracingAdapter: GameAdapter = {
   // iRacing's public telemetry exposes lap distance directly. It does not
   // provide a stable world-space racing-line position in the live SDK row.
   coordSystem: "lap-distance",
-  sceneFlipX: false,
   // SplitTimeInfo splits vary per track (2–6) and match neither real-world nor
   // other games' sectors; laps use RaceIQ's three sectors and keep these as native splits.
   nativeSectors: false,

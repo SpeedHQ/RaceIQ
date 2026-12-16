@@ -1,6 +1,6 @@
 import { installRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
 import type { ReplayModelResources } from "../contracts/host";
-import type { ReplaySession, SpectatePlaybackUpdate } from "../contracts/spectate";
+import type { ReplaySession, SpectatePlaybackUpdate } from "@raceiq/lap-replay-contracts";
 import { createWarmSceneryRequest, type WarmSceneryRequest } from "./replay-scenery-assets";
 import { SpectateSceneRuntime, type SpectateRendererController } from "./SpectateSceneRuntime";
 import { buildSpectateFocus } from "./spectate-focus";
@@ -201,8 +201,10 @@ export function startSpectateSceneWorker(modelResources: (request: SpectateScene
         case "indicator-setting":
           if (data.setting === "direction-lock") runtime.setDirectionLock(data.enabled);
           else if (data.setting === "input-wall") runtime.setInputWall(data.enabled);
+          else if (data.setting === "personal-line") runtime.setPersonalLine(data.enabled);
           else runtime.setRacingLine(data.enabled);
           break;
+        case "personal-line": runtime.setPersonalLineScene(data.scene); break;
         case "tire-trail-mode": runtime.setTireTrailMode(data.mode); break;
         case "car-model-mode": runtime.setCarModelMode(data.mode); break;
         case "tire-info": {

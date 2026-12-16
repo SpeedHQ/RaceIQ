@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { acEvoTrackId } from "@raceiq/game-ac-evo-metadata/identity";
-import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
+import { registerAcEvoTrack } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { db } from "@raceiq/db";
 import { discoveredTracks } from "@raceiq/db/schema";
 import { trackRoutes } from "@raceiq/tracks-catalogue/server";

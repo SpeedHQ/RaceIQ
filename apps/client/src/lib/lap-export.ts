@@ -4,7 +4,7 @@
  * binary body, so we hand it to the browser as a download.
  */
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentComparisonRequest } from "@raceiq/lap-replay/contracts";
+import type { OpponentComparisonRequest } from "@raceiq/lap-replay-contracts";
 import { formatLapTime } from "./format";
 import { authenticatedFetch, client } from "./rpc";
 

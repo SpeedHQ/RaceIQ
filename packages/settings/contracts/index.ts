@@ -4,7 +4,7 @@ import type { Button as BaseButton } from "@base-ui/react/button";
 import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Switch as BaseSwitch } from "@base-ui/react/switch";
 import type { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import type { ReplayPanelLayout } from "@raceiq/lap-replay/contracts";
+import type { ReplayPanelLayout } from "@raceiq/lap-replay-contracts";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
@@ -42,6 +42,10 @@ export interface DisplaySettings {
   renderFpsCap: number;
   /** Max in-memory parsed-lap cache, in megabytes. */
   cacheMaxMB: number;
+  radioSpotterEnabled: boolean;
+  radioRaceEngineerEnabled: boolean;
+  radioTextCalloutsEnabled: boolean;
+  radioVolume: number;
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
@@ -78,6 +82,8 @@ export interface DisplaySettings {
   launchOnLoginSupported?: boolean;
   /** Which process owns launch on login. */
   launchOnLoginOwner?: string;
+  /** Server-injected, desktop host only: keep running in the tray when the window closes. */
+  keepRunningWhenClosed?: boolean;
   /** Desktop Replay/Spectate right-panel layouts by workspace key. */
   panelLayouts?: Record<string, ReplayPanelLayout>;
 }
@@ -100,6 +106,10 @@ export interface VersionInfo {
   currentReleaseDate: string | null;
   lastChecked: string | null;
   checked: boolean;
+  /** The native desktop app installs updates; show the desktop update dialog. */
+  desktop: boolean;
+  /** Notes for the version the desktop app can install. */
+  desktopRelease: { notes: string | null; date: string | null } | null;
 }
 
 export interface SearchSelectOption {
@@ -334,6 +344,8 @@ export interface SettingsAppComponents {
   ProcessingMaintenance: ComponentType;
   AccessSection: ComponentType;
   AccessSetupForm: ComponentType<{ setup?: boolean; protectedAccess?: boolean; overridden?: boolean; language?: string; submitContainer?: HTMLElement | null; onComplete: () => Promise<void> }>;
+  LiveEngineerSection: ComponentType;
+  LiveEngineerPackageStep: ComponentType;
 }
 
 /** App-owned data hooks. */
@@ -352,6 +364,8 @@ export interface SettingsDataHooks {
   useSessions: (options?: { allGames?: boolean }) => UseQueryResult<SessionMeta[], Error>;
   useOpponentRemovalStatus: () => UseQueryResult<OpponentRemovalStatus, Error>;
   useStartOpponentRemoval: () => UseMutationResult<unknown, Error, OpponentRemovalRequest>;
+  /** Voice-pack state while the onboarding package step is active: `busy` blocks navigation, `ready` means installed. */
+  useLiveEngineerVoicePackOnboarding: (active: boolean) => { busy: boolean; ready: boolean };
 }
 
 export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents, SettingsDataHooks {

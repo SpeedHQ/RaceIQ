@@ -1,3 +1,5 @@
+import type { OpponentSourceStatusV1 } from "./live/contracts";
+
 export interface KunosExtendedData {
   // Tire detail
   tireCompound: string;
@@ -70,6 +72,10 @@ export interface KunosExtendedData {
   // Race state
   /** ACC session mode; absent for imports without game-reported session context. */
   sessionType?: string;
+  /** ACC Graphics.sessionTimeLeft native f32 milliseconds; null when negative or non-finite. */
+  sessionTimeLeftMs?: number | null;
+  /** ACC Graphics.numberOfLaps native session lap count; null when not positive. */
+  totalLaps?: number | null;
   /** ACC native penalty enum code; absent for sources without this field. */
   penalty?: number;
   /** Stable kebab-case ACC penalty label, or "unknown" for unmapped codes. */
@@ -87,6 +93,16 @@ export interface KunosExtendedData {
    * null = unavailable in source recording or not meaningful in pit state.
    */
   isValidLap: boolean | null;
+  /** ACC native countdown converted from milliseconds to seconds. */
+  sessionTimeRemainingSeconds?: number;
+  /** ACC penalty enum; never interpret as a cumulative penalty count. */
+  penaltyCode?: number;
+  /** ACC coolant temperature in degrees Celsius. */
+  waterTempC?: number;
+  /** ACC current rain enum (0..5), absent in truncated recordings. */
+  rainIntensityCode?: number;
+  gapAheadMs?: number;
+  gapBehindMs?: number;
 
   // Fuel
   fuelPerLap: number;
@@ -112,13 +128,38 @@ export interface KunosExtendedData {
    * AC Evo sessions surfaces these without a re-record.
    */
   acEvo?: AcEvoExtendedData;
+  /** Runtime-only ACC Broadcasting Protocol competitor snapshot fields. */
+  broadcastSource?: OpponentSourceStatusV1;
+  broadcastSessionIndex?: number;
+  broadcastSessionType?: string;
+  broadcastPhase?: number;
+  broadcastPlayerCarIndex?: number;
+  broadcastPlayerCarClassId?: string;
+  broadcastCarIndex?: readonly number[];
+  broadcastDriverId?: readonly string[];
+  broadcastDriverName?: readonly string[];
+  broadcastCarClassId?: readonly string[];
+  broadcastCarClassName?: readonly string[];
+  broadcastLapsComplete?: readonly number[];
+  broadcastPosition?: readonly number[];
+  broadcastPitStatus?: readonly string[];
+  broadcastTrackLocation?: readonly string[];
+  broadcastPositionX?: readonly number[];
+  broadcastPositionY?: readonly number[];
+  broadcastPositionZ?: readonly number[];
+  broadcastSpeed?: readonly number[];
+  broadcastYaw?: readonly number[];
+  broadcastLastLapTime?: readonly number[];
+  broadcastLastLapValid?: readonly boolean[];
+  broadcastConnected?: readonly boolean[];
 }
-
 export interface AcEvoExtendedData {
   // Frame identity / staleness — packet IDs increment each shm write.
   physicsPacketId: number;
   graphicsPacketId: number;
   acEvoVersion: string;
+  /** Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line. */
+  normalizedCarPosition: number;
 
   // Session context (STATIC_EVO)
   sessionType: string;          // "time_attack" | "race" | "hot_stint" | "cruise" | "unknown"

@@ -202,11 +202,8 @@ export function TrackFocusZoom({ lapLines, primaryLapId, cursorFrac, radiusM = D
   const { center, dot, inWindow, edges: windowedEdges } = viewport;
   const scale = VIEW / (radiusM * 2);
   const minZ = center.z - radiusM;
-  // Same orientation as track-map-geometry / TrackDetail: mirror X (inputs are
-  // negated-X telemetry space), Z straight down.
-
-  const maxX = center.x + radiusM;
-  const px = (x: number) => (maxX - x) * scale;
+  const minX = center.x - radiusM;
+  const px = (x: number) => (x - minX) * scale;
   const py = (z: number) => (z - minZ) * scale;
 
   // Dot sits on the best-lap line; window stays framed on the mean.

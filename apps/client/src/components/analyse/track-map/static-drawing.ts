@@ -3,7 +3,6 @@ import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { syncCanvasSize } from "@/lib/rendering/canvas-size";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
-import { flipPoints, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { projectPointOntoPath } from "./path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { semanticNumber, type SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
@@ -83,8 +82,7 @@ export function drawStaticTrack(options: StaticTrackOptions): { scene: SceneBuil
 
   const telemetryPointsWithIdx = resolvedPositions.map((point, idx) => ({ ...point, idx })).filter((point, index) => index === 0 || point.x !== 0 || point.z !== 0);
   const telemetryPoints = telemetryPointsWithIdx as Point[];
-  const flip = needsTrackFlip(gameId);
-  const displayTrackOutline = outline && flip ? flipPoints(outline) : outline;
+  const displayTrackOutline = outline;
   const hasReferenceOutline = !!displayTrackOutline?.length;
   const displayOutline: Point[] = !showTrace
     ? (hasReferenceOutline ? displayTrackOutline! : telemetryPoints.length > 2 ? telemetryPoints : [])
@@ -93,28 +91,24 @@ export function drawStaticTrack(options: StaticTrackOptions): { scene: SceneBuil
       : (hasReferenceOutline ? displayTrackOutline! : []);
   const drawingReferenceOutline = closed && hasReferenceOutline && displayOutline === displayTrackOutline;
   if (displayOutline.length === 0) return { scene: null, transform: null };
-  const flippedLeft = flip && boundaries?.leftEdge ? flipPoints(boundaries.leftEdge) : boundaries?.leftEdge;
-  const flippedRight = flip && boundaries?.rightEdge ? flipPoints(boundaries.rightEdge) : boundaries?.rightEdge;
-  const additionalSections = boundaries?.additionalSections?.map((section) => ({
-    leftEdge: flip ? flipPoints(section.leftEdge) : section.leftEdge,
-    rightEdge: flip ? flipPoints(section.rightEdge) : section.rightEdge,
-  })) ?? [];
-  const canonicalCenterLine = flip && boundaries?.centerLine?.length ? flipPoints(boundaries.centerLine) : boundaries?.centerLine;
-  const overlayOutline = closed && canonicalCenterLine && canonicalCenterLine.length > 1 ? canonicalCenterLine : displayOutline;
+  const leftEdge = boundaries?.leftEdge;
+  const rightEdge = boundaries?.rightEdge;
+  const additionalSections = boundaries?.additionalSections ?? [];
+  const centerLine = boundaries?.centerLine;
+  const overlayOutline = closed && centerLine && centerLine.length > 1 ? centerLine : displayOutline;
   const displayMapLabels =
     mapLabels?.map((label) => {
-      const displayLabel = flip ? { ...label, x: -label.x } : label;
-      const anchored = projectPointOntoPath(displayLabel, overlayOutline);
-      return anchored ? { ...displayLabel, ...anchored } : displayLabel;
+      const anchored = projectPointOntoPath(label, overlayOutline);
+      return anchored ? { ...label, ...anchored } : label;
     }) ?? null;
-  const raceLine = closed && showRaceLine && Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1 ? (flip ? flipPoints(boundaries.raceLine) : boundaries.raceLine) : null;
-  const hasBounds = !!(boundaries?.coordSystem && flippedLeft && flippedLeft.length > 2 && flippedRight && flippedRight.length > 2);
+  const raceLine = closed && showRaceLine && Array.isArray(boundaries?.raceLine) && boundaries.raceLine.length > 1 ? boundaries.raceLine : null;
+  const hasBounds = !!(boundaries?.coordSystem && leftEdge && leftEdge.length > 2 && rightEdge && rightEdge.length > 2);
   let minX = Infinity,
     maxX = -Infinity,
     minZ = Infinity,
     maxZ = -Infinity;
   const allBoundsPts: Point[][] = [displayOutline, overlayOutline];
-  if (hasBounds) allBoundsPts.push(flippedLeft!, flippedRight!);
+  if (hasBounds) allBoundsPts.push(leftEdge!, rightEdge!);
   if (hasBounds) for (const section of additionalSections) allBoundsPts.push(section.leftEdge, section.rightEdge);
   if (displayMapLabels?.length) allBoundsPts.push(displayMapLabels);
   for (const pts of allBoundsPts)
@@ -136,8 +130,8 @@ export function drawStaticTrack(options: StaticTrackOptions): { scene: SceneBuil
   const offH = Math.max(h, trackH);
   const offsetX = (offW - rangeX * scale) / 2;
   const offsetZ = (offH - rangeZ * scale) / 2;
-  const transform: TrackTransform = { w, h, offsetX, offsetZ, scale, maxX, minZ, displayOutline, offW, offH };
-  const toCanvas = (x: number, z: number): [number, number] => [offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+  const transform: TrackTransform = { w, h, offsetX, offsetZ, scale, minX, minZ, displayOutline, offW, offH };
+  const toCanvas = (x: number, z: number): [number, number] => [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
   const metrics = getSemanticCanvasContext(canvas);
   if (!metrics) return { scene: null, transform };
   const scene = new SceneBuilder(metrics, rotateWithCar ? options.previousScene : null);
@@ -164,7 +158,7 @@ export function drawStaticTrack(options: StaticTrackOptions): { scene: SceneBuil
     ctx.stroke();
   }
   if (hasBounds) {
-    drawBoundary(flippedLeft!, flippedRight!);
+    drawBoundary(leftEdge!, rightEdge!);
     for (const section of additionalSections) drawBoundary(section.leftEdge, section.rightEdge);
   }
 
@@ -196,8 +190,7 @@ export function drawStaticTrack(options: StaticTrackOptions): { scene: SceneBuil
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  const displayPitLines = flip && pitLines ? pitLines.map((line) => ({ ...line, points: flipPoints(line.points) })) : pitLines;
-  drawPitLines(ctx, displayPitLines, toCanvas);
+  drawPitLines(ctx, pitLines, toCanvas);
 
   if (raceLine) {
     ctx.beginPath();

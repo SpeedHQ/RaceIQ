@@ -3,8 +3,8 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { createWebServers } from "./config/web-servers";
 
 export default defineConfig({
-  testDir: "tests/responsive",
-  testMatch: "mobile-screenshots.spec.ts",
+  testDir: "ui-screenshots",
+  testMatch: "responsive.spec.ts",
   outputDir: "./test-results/mobile-screenshots",
   fullyParallel: runtime.parallelScreenshotRun,
   workers: runtime.screenshotWorkers,

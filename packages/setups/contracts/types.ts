@@ -186,7 +186,6 @@ export type TrackOutlineData =
       projection?: TrackProjection | null;
       ribbonEdges?: { leftEdge: Point[]; rightEdge: Point[] } | null;
       labels?: { text: string; x: number; z: number }[];
-      flipX?: boolean;
       recorded?: boolean;
       source?: string;
       pitLines?: PitLine[];

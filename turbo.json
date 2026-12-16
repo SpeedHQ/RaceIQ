@@ -224,22 +224,22 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.unit.toml",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },
@@ -254,21 +254,21 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.unit.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -283,21 +283,21 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -312,21 +312,21 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": true
     },
@@ -341,21 +341,21 @@
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/bunfig.toml",
-        "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/.env.development",
         "$TURBO_ROOT$/bunfig.integration.toml"
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
         "RACEIQ_TEST_PLATFORM",
-        "BUN_TEST_WORKERS"
+        "BUN_TEST_WORKERS",
+        "RACEIQ_TEST_SELECTION_DIGEST"
       ],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
       "outputs": [],
       "cache": false
     },
@@ -366,12 +366,12 @@
     },
     "build": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "build:e2e": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "test:e2e": {
@@ -408,8 +408,7 @@
         "!tsconfig.stories.json",
         "!dist/**"
       ],
-      "outputs": ["dist/**"],
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
+      "outputs": ["dist/**"]
     },
     "client#typecheck": {
       "dependsOn": ["transit", "i18n:compile"]

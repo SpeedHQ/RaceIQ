@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { buildImportGraph, planTestSelection } from "./import-graph";
 import { discoverTestOwners } from "./owners";
 import { generateTurboInputs } from "./turbo-inputs";
 
@@ -30,6 +31,7 @@ if (args[0] === "test:e2e:recordings" && !args.some((arg) => arg === "--concurre
   const fallback = process.env.CI ? 2 : Math.min(4, Math.max(1, Math.floor(availableParallelism() / 4)));
   args.push(`--concurrency=${configured ?? fallback}`);
 }
+let affectedRange: { base: string; head: string; headExplicit: boolean } | undefined;
 if (args.includes("--affected")) {
   const refs = [env.TURBO_SCM_BASE, env.TURBO_SCM_HEAD];
   const explicit = refs.some((ref) => ref !== undefined);
@@ -50,16 +52,56 @@ if (args.includes("--affected")) {
     ["git", "merge-base", base, head],
     { cwd: root, stdout: "ignore", stderr: "ignore" },
   ).exitCode === 0;
-  if (shallow.exitCode !== 0 || shallow.stdout.toString().trim() !== "false" || !commonHistory || (explicit && base === head)) {
-    console.error("Affected SCM range unavailable or empty; running full task selection.");
+  if (shallow.exitCode !== 0 || shallow.stdout.toString().trim() !== "false" || !commonHistory) {
+    console.error("Affected SCM range unavailable; running full task selection.");
     args = args.filter((arg) => arg !== "--affected");
     delete env.TURBO_SCM_BASE;
     delete env.TURBO_SCM_HEAD;
+  } else {
+    const sameCommit = explicit && base === head;
+    if (sameCommit) delete env.TURBO_SCM_HEAD;
+    affectedRange = { base: base!, head: head!, headExplicit: refs[1] !== undefined && !sameCommit };
   }
+}
+
+function gitLines(...gitArgs: string[]): string[] | undefined {
+  const result = Bun.spawnSync(["git", ...gitArgs], { cwd: root, stdout: "pipe", stderr: "ignore" });
+  if (result.exitCode !== 0) return undefined;
+  return result.stdout.toString().split(/\r?\n/).filter(Boolean);
+}
+
+function uncommittedSources(): Array<string[] | undefined> {
+  return [
+    gitLines("diff", "--name-only", "--no-renames", "HEAD"),
+    gitLines("ls-files", "--others", "--exclude-standard"),
+  ];
+}
+
+function normalizeChangedSources(sources: Array<string[] | undefined>): string[] | undefined {
+  if (sources.some((source) => source === undefined)) return undefined;
+  return [...new Set(sources.flatMap((source) => source!).map((file) => file.replaceAll("\\", "/")))];
+}
+
+function changedFilesForRange(range: { base: string; head: string; headExplicit: boolean }): string[] | undefined {
+  const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
+  if (!mergeBase) return undefined;
+  const sources = [gitLines("diff", "--name-only", "--no-renames", mergeBase, range.head)];
+  if (!range.headExplicit) sources.push(...uncommittedSources());
+  return normalizeChangedSources(sources);
 }
 
 const firstOption = args.findIndex((arg) => arg.startsWith("-"));
 const tasks = args.slice(0, firstOption < 0 ? args.length : firstOption);
+const SUITE_TASKS = ["test", "test:unit", "test:tooling", "test:integration", "test:e2e:recordings"];
+const selectsFiles = affectedRange !== undefined && tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task));
+let changedFiles: string[] | undefined;
+if (selectsFiles) {
+  changedFiles = changedFilesForRange(affectedRange!);
+  if (changedFiles?.length === 0 && !args.some((arg) => arg === "--dry" || arg.startsWith("--dry="))) {
+    console.error("No changed files in affected range; running zero test files.");
+    process.exit(0);
+  }
+}
 if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith("test:")) &&
     !args.some((arg) => arg === "--filter" || arg.startsWith("--filter="))) {
   for (const owner of discoverTestOwners(root, { includeDisabled: true })) {
@@ -67,13 +109,45 @@ if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith
   }
 }
 
-const needsSuiteInputs = tasks.some((task) =>
-  ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings"].includes(task));
+const needsSuiteInputs = tasks.some((task) => SUITE_TASKS.includes(task) && task !== "test");
 let generatedDir: string | undefined;
 try {
-  if (needsSuiteInputs) {
+  if (needsSuiteInputs || affectedRange) generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
+  if (selectsFiles && generatedDir) {
+    try {
+      const changed = changedFiles;
+      const range = affectedRange!;
+      if (changed) {
+        const mergeBase = gitLines("merge-base", range.base, range.head)?.[0];
+        const show = (ref: string, path: string): string | undefined => {
+          const shown = Bun.spawnSync(["git", "show", `${ref}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+          return shown.exitCode === 0 ? shown.stdout.toString() : undefined;
+        };
+        const serialized = JSON.stringify(planTestSelection(
+          root,
+          changed,
+          buildImportGraph(root),
+          (path) => (mergeBase ? show(mergeBase, path) : undefined),
+          (path) => {
+            if (range.headExplicit) return show(range.head, path);
+            try {
+              return readFileSync(resolve(root, path), "utf8");
+            } catch {
+              return undefined;
+            }
+          },
+        ));
+        const selectionPath = resolve(generatedDir, "test-selection.json");
+        writeFileSync(selectionPath, serialized);
+        env.RACEIQ_TEST_SELECTION = selectionPath;
+        env.RACEIQ_TEST_SELECTION_DIGEST = new Bun.CryptoHasher("sha256").update(serialized).digest("hex");
+      }
+    } catch (error) {
+      console.error(`File-level test selection unavailable; running full owners. ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (needsSuiteInputs && generatedDir) {
     const config = generateTurboInputs(root);
-    generatedDir = mkdtempSync(resolve(tmpdir(), "raceiq-turbo-inputs-"));
     const path = resolve(generatedDir, "turbo.json");
     writeFileSync(path, config);
     args.push(`--root-turbo-json=${path}`);

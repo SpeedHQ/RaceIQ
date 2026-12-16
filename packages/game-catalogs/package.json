@@ -13,7 +13,8 @@
     "./racing/tracks/geometry/outlines": "./src/racing/tracks/geometry/outlines.ts",
     "./racing/tracks/geometry/extracted": "./src/racing/tracks/geometry/extracted.ts",
     "./racing/tracks/recording/outlines": "./src/racing/tracks/recording/outlines.ts",
-    "./racing/tracks/storage/sectors": "./src/racing/tracks/storage/sectors.ts"
+    "./racing/tracks/storage/sectors": "./src/racing/tracks/storage/sectors.ts",
+    "./racing/tracks/geometry/generated-raceline": "./src/racing/tracks/geometry/generated-raceline.ts"
   },
   "scripts": {
     "lint": "oxlint .",

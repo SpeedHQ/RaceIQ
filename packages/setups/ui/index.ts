@@ -11,6 +11,8 @@ export { bandColor, buildSectorRanges, CORNERS, CornerBars, METRICS, metricDispl
 export { semanticSamples } from "./tunes/semantic-tune";
 export { buildGeometry } from "./tunes/track-map-geometry";
 export { TrackFocusView, TrackFocusViewInner } from "./tunes/track-focus/TrackFocusView";
+export { CoachingTrackMap } from "./tunes/track-focus/CoachingTrackMap";
+export { CoachingTraceChart } from "./tunes/track-focus/CoachingTraceChart";
 export { TuneForm, type TuneFormData } from "./tune/form/TuneForm";
 export { Fm23TuneBrowser } from "./tune/fm23/Fm23TuneBrowser";
 export { SetupBrowser } from "./tune/browser/SetupBrowser";

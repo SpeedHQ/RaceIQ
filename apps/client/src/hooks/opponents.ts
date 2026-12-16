@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OpponentDataErrorCode, OpponentLapCatalog, OpponentLapComparison, OpponentComparisonRequest, OpponentLapReference, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { OpponentDataErrorCode, OpponentLapCatalog, OpponentLapComparison, OpponentComparisonRequest, OpponentLapReference, OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { client } from "../lib/rpc";
 function useRefreshOpponentCatalogOnIndexError(playerLapId: number | null, error: unknown) {
   const queryClient = useQueryClient();

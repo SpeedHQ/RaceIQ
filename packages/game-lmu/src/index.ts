@@ -1,4 +1,5 @@
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
+import { lmuTrackGeometry } from "./track-geometry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
@@ -22,6 +23,7 @@ Do not invent setup values or track landmarks absent from input.`;
 export const lmuServerAdapter: ServerGameAdapter = {
   parserStateIsFrameLocal: true,
   ...lmuAdapter,
+  trackGeometry: lmuTrackGeometry,
   runtime: {
     pit: {
       seedFuelFromHistory: true,

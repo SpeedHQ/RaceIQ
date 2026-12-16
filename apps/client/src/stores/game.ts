@@ -46,8 +46,8 @@ export const gameStore: GameStoreApi = {
 const STORE_GAME_CONTEXT_PATHS: Readonly<Record<string, true>> = {
   "/live": true,
   "/live/pit": true,
-  "/portable/combo-1": true,
-  "/portable/combo-2": true,
+  "/overlays/combo-1": true,
+  "/overlays/combo-2": true,
 };
 
 export function usesStoreGameContext(pathname: string): boolean {

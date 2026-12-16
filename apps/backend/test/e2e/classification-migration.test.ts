@@ -91,7 +91,8 @@ afterAll(async () => {
 function preservedLaps(database: InstanceType<typeof Database>) {
   return database.prepare("SELECT * FROM laps ORDER BY id").all().map((row) => {
     const { classification: _classification, is_valid: _valid, invalid_reason: _reason,
-      capture_chunk_id: _captureChunk, source_frame_start: _sourceFrameStart, source_frame_count: _sourceFrameCount, ...preserved } = row as Record<string, unknown>;
+      capture_chunk_id: _captureChunk, source_frame_start: _sourceFrameStart, source_frame_count: _sourceFrameCount,
+      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = row as Record<string, unknown>;
     return preserved;
   });
 }
@@ -134,7 +135,8 @@ test("historical MoTeC imports remain unchanged and outside classification inven
     const final = await settled(running.address);
     expect(final.completed).toBeGreaterThan(0);
     const after = database.prepare("SELECT * FROM laps WHERE id=?").all(lapId)[0] as Record<string, unknown>;
-    const { classification, capture_chunk_id: _chunk, source_frame_start: _start, source_frame_count: _count, ...preserved } = after;
+    const { classification, capture_chunk_id: _chunk, source_frame_start: _start, source_frame_count: _count,
+      tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = after;
     expect(classification).toBeNull();
     expect(preserved).toEqual(before);
     expect(Bun.hash(await Bun.file(archive).bytes())).toBe(checksum);
@@ -173,7 +175,8 @@ test("an obsolete terminal failure requeues a newer source revision before repor
       await Bun.sleep(20);
     }
     await command([process.execPath, "--eval", `
-      import { client, initDb } from "./packages/db/index";
+      import { client } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       import { invalidateClassificationMigrationSource } from "./packages/backend-core/session-capture/classification-migration";
       await initDb();
       await invalidateClassificationMigrationSource(process.argv[1]);

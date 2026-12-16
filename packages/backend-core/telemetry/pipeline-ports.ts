@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Worker } from "node:worker_threads";
-import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import {
   currentTelemetryVersionIdentity,
   type DbAdapter,
+  type InsertLapParams,
   type PersistedLapBinding,
   type SessionIdentity,
   type TimeAttackRunRecord,
@@ -25,8 +25,7 @@ import { WorkerSessionRecorder, type WorkerRecorderOptions } from "@raceiq/captu
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
-import { registerAcEvoCar } from "@raceiq/db/discovered-cars";
-import { registerAcEvoTrack } from "@raceiq/db/discovered-tracks";
+import { registerAcEvoCar, registerAcEvoTrack } from "../db/ac-evo-discovery";
 
 /** Delegates to the real query functions. Used in production. */
 export class RealDbAdapter implements DbAdapter {
@@ -85,7 +84,8 @@ export class RealDbAdapter implements DbAdapter {
     return sessionId;
   }
 
-  insertLap(sessionId: number, lapNumber: number, lapTime: number, isValid: boolean, rawByteOffset: number | null, rawFrameCount: number, profileId: number | null, tuneId: number | null, invalidReason: string | null, sectors: number[] | null, classification: LapClassification | null, versionIdentity?: TelemetryVersionIdentity, nativeSectors?: number[] | null): Promise<number> {
+  insertLap(...args: InsertLapParams): Promise<number> {
+    const [sessionId, lapNumber, , , rawByteOffset, rawFrameCount] = args;
     let writes = this.pendingLapWrites.get(sessionId);
     if (!writes) {
       writes = new Set();
@@ -93,7 +93,9 @@ export class RealDbAdapter implements DbAdapter {
     }
     const pending = (async () => {
       const scope = this.sessionScopes.get(sessionId);
-      const lapId = await insertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity ?? scope?.versionIdentity, nativeSectors);
+      const queryArgs: InsertLapParams = [...args];
+      queryArgs[11] = args[11] ?? scope?.versionIdentity;
+      const lapId = await insertLap(...queryArgs);
       if (scope && this.options.notifyDriverProfile !== false) notifyDriverProfileLap(scope.gameId);
       if (rawByteOffset !== null) {
         const binding = { sessionId, lapId, lapNumber, startByteOffset: rawByteOffset, frameCount: rawFrameCount };

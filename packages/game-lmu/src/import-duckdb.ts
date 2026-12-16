@@ -19,8 +19,6 @@ const GRAVITY_MPS2 = 9.80665;
 
 const EARTH_RADIUS_M = 6_371_000;
 const ESTIMATED_TIRE_RADIUS_M = 0.33;
-const DUCKDB_SIGNATURE_OFFSET = 8;
-const DUCKDB_SIGNATURE = Buffer.from("DUCK", "ascii");
 
 function syntheticFrameCount(duration: number): number {
   return Math.floor(duration * IMPORT_FRAME_RATE + 1e-9) + 1;
@@ -739,18 +737,6 @@ function buildSyntheticFrame(
     scoringInfo,
     playerScoring: scoring,
   }, loaded.availableChannels.filter((channel) => !loaded.events.has(channel) || eventEntry(loaded, channel, time) !== null));
-}
-
-export function isDuckDBFile(bytes: Buffer): boolean {
-  return (
-    bytes.length >= DUCKDB_SIGNATURE_OFFSET + DUCKDB_SIGNATURE.length &&
-    bytes
-      .subarray(
-        DUCKDB_SIGNATURE_OFFSET,
-        DUCKDB_SIGNATURE_OFFSET + DUCKDB_SIGNATURE.length,
-      )
-      .equals(DUCKDB_SIGNATURE)
-  );
 }
 
 export async function previewLMUDuckDB(path: string): Promise<LMUDuckDBPreview> {

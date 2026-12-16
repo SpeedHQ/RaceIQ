@@ -14,9 +14,9 @@ import { dumpSourceFrames, dumpSourceFramesAsync } from "@raceiq/test-support/da
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import {
   readRecordingFixtureIndex,
-  recordingFixtureFrames,
   restoreRawRecordingFixture,
 } from "@raceiq/test-support/data/recording-fixture";
+import { recordingFixtureFrames } from "@raceiq/test-support/data/recording-fixture-frames";
 
 const ROOT = resolve(import.meta.dir, "../../../..");
 const LEGACY_INDEX = resolve(ROOT, "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/fixture.json");

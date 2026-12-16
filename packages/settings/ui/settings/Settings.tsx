@@ -1,4 +1,5 @@
-import { AccessSection, Button } from "../bindings";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
+import { AccessSection, Button, LiveEngineerSection } from "../bindings";
 import { useSettingsHost } from "../host";
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
@@ -17,6 +18,7 @@ import { WheelSection } from "./wheel/WheelSection";
 
 export function Settings({ initialSection, onClose }: { initialSection?: SectionId; onClose?: () => void } = {}) {
   const { uiStore, m } = useSettingsHost();
+  const liveEngineerEnabled = useFeatureFlag("liveSpotterEngineer");
   const { openOnboarding } = uiStore.actions;
   const labels = navLabels(m);
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection ?? "general");
@@ -34,7 +36,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
       <nav
         className={`${mobileMenuOpen ? "flex" : "hidden"} shrink-0 flex-col overflow-y-auto border-b border-app-border bg-app-surface-alt/50 py-2 md:flex md:w-48 md:overflow-visible md:border-r md:border-b-0`}
       >
-        {NAV_ITEMS.map((item) => (
+        {NAV_ITEMS.filter((item) => item.id !== "live-engineer" || liveEngineerEnabled).map((item) => (
           <Button
             variant={activeSection === item.id ? "settings-nav-selected" : "settings-nav"}
             size="app-md"
@@ -93,6 +95,7 @@ export function Settings({ initialSection, onClose }: { initialSection?: Section
         {activeSection === "ai" && <AiSection />}
         {activeSection === "diagnostics" && <DiagnosticsSection />}
         {activeSection === "updates" && <UpdatesSection />}
+        {activeSection === "live-engineer" && <LiveEngineerSection />}
         {activeSection === "about" && <AboutSection />}
       </div>
     </div>

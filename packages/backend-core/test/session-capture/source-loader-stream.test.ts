@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
-import { mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -22,7 +22,8 @@ import {
 } from "@raceiq/backend-core/session-capture/source-loader";
 import { encodeKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
 import { packTriplet, ACC_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
-import { encodeLMUSourcePayload, LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SOURCE_FRAME_MAGIC, LMU_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { encodeLMUSourcePayload } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SCORING_INFO_SIZE, LMU_TELEMETRY_INFO_SIZE } from "@raceiq/capture-formats/lmu/layout";
 import { encodeLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import type { ArchiveManifest } from "@raceiq/capture-splitting";
@@ -269,12 +270,12 @@ for (const compressed of [false, true]) {
 
     const records = [];
     for await (const record of iterateSessionCaptureRecordsFromSource(source)) records.push(record);
-    expect(records).toEqual([{ kind: "frame", offset: 12, endOffset: 12 + 4 + frame.length, frame }]);
+    expect(records).toMatchObject([{ kind: "frame", offset: 12, endOffset: 12 + 4 + frame.length, frame }]);
     const loaded = await loadSessionSource(source);
     expect(loaded.kind).toBe("capture");
     if (loaded.kind !== "capture") throw new Error("Expected capture source");
     expect(loaded.buffer).toEqual(capture);
-    expect(loaded.frameIndex.records).toEqual([{ offset: 12, length: frame.length, frameIndex: 0 }]);
+    expect(loaded.frameIndex.records).toMatchObject([{ offset: 12, length: frame.length, frameIndex: 0 }]);
   });
 }
 
@@ -327,7 +328,7 @@ test("loads and indexes gzip sparse captures from decompressed bytes", async () 
   expect(loaded.kind).toBe("capture");
   if (loaded.kind !== "capture") throw new Error("Expected capture source");
   expect(loaded.buffer).toEqual(capture);
-  expect(loaded.frameIndex.records).toEqual([{ offset: 12, length: frame.length, frameIndex: 0 }]);
+  expect(loaded.frameIndex.records).toMatchObject([{ offset: 12, length: frame.length, frameIndex: 0 }]);
 });
 
 test("replays standalone manifest chunks once, including null-emission source frames", async () => {
@@ -383,6 +384,15 @@ test("replays standalone manifest chunks once, including null-emission source fr
   if (loaded.kind !== "capture") throw new Error("Expected capture source");
   expect(loaded.buffer.subarray(12)).toEqual(Buffer.concat([wire(f1), wire(shared), wire(f3)]));
   expect(loaded.frameIndex.records.map(({ offset }) => offset)).toEqual([12, 12 + wire(f1).length, 12 + wire(f1).length + wire(shared).length]);
+  expect(loaded.frameIndex.records.map(({ prefixOffset, frame }) => ({ prefixOffset, frame }))).toEqual([
+    { prefixOffset: firstStart, frame: f1 },
+    { prefixOffset: firstStart + wire(f1).length, frame: shared },
+    { prefixOffset: secondStart, frame: f3 },
+  ]);
+  for (const record of loaded.frameIndex.records) {
+    expect(loaded.frameIndex.byOffset.get(record.offset)).toBe(record);
+    expect(loaded.frameIndex.byOffset.get(record.prefixOffset)).toBe(record);
+  }
 
   const changed = JSON.parse(JSON.stringify(manifest));
   changed.gameId = "acc";

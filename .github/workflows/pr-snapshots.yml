@@ -128,7 +128,7 @@ jobs:
 
       - name: Restore base Storybook
         id: base-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
@@ -137,7 +137,7 @@ jobs:
         continue-on-error: true
       - name: Restore PR Storybook
         id: pr-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/client/storybook-static
@@ -155,7 +155,7 @@ jobs:
       - name: Restore PR Paraglide
         id: locale-cache
         if: inputs.paraglide-artifact == '' || steps.locale-artifact.outcome != 'success'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/client/src/paraglide
@@ -168,7 +168,7 @@ jobs:
         continue-on-error: true
       - name: Save PR Paraglide
         if: steps.locale-build.outcome == 'success' && steps.locale-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/client/src/paraglide
@@ -188,7 +188,7 @@ jobs:
         continue-on-error: true
       - name: Save base Storybook
         if: steps.base-storybook-build.outcome == 'success' && steps.base-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ${{ steps.base-client.outputs.root }}/storybook-static
@@ -197,7 +197,7 @@ jobs:
         continue-on-error: true
       - name: Save PR Storybook
         if: steps.pr-storybook-build.outcome == 'success' && steps.pr-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/client/storybook-static

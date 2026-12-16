@@ -1,16 +1,16 @@
 import { resolveBalance, resolveWheelStates } from "@raceiq/analysis-core/racing/analysis/metric-values";
 import { describe, expect, test } from "bun:test";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { createSpectateController, placeIRacingSpectateLaps, prepareSpectateLap, sampleLap, vehicleSideslipDegrees } from "@raceiq/lap-replay/ui";
-import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay/contracts";
+import type { SpectateLap, SpectateSample } from "@raceiq/lap-replay-contracts";
 import { channelValue } from "@raceiq/lap-replay/ui";
 import type { SpectateChannel } from "../../ui/spectate-channels";
 import { estimateWheelSlipAngles, resolveWheelSlipGeometry, sampleMotion, spectateSamplePosition, AMS2_POLO_APPROXIMATE_GEOMETRY, AMS2_POLO_GEOMETRY_DISCLOSURE } from "../../ui/spectate-replay";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { buildSpectateChannels } from "../../ui/spectate-channels"
-import type { SpectatePair } from "../../contracts/spectate"
-import type { OpponentSemanticLapTelemetry } from "../../contracts/opponents";
+import type { SpectatePair } from "@raceiq/lap-replay-contracts"
+import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { alignLmuOpponentPositionTraces } from "../../server/opponent-routes";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { createRendererPlayback } from "../../ui/spectate-scene-worker";
@@ -232,6 +232,26 @@ test("single replay uses native progress and frame seeks without a comparison la
     expect(controller.getSnapshot().time).toBeCloseTo(0.5);
     expect(controller.sample(0.5).b).toBeNull();
   } finally { controller.dispose(); }
+});
+test("single replay spreads a slow-refresh lap distance along the driven path", () => {
+  const x = (index: number) => 0.05 * index * index;
+  const prepared = prepareSpectateLap({
+    lapId: 1,
+    requestedSemanticIds: ["motion.position-x", "motion.position-z", "timing.distance-traveled"],
+    envelopes: Array.from({ length: 21 }, (_, index) => ({
+      sequence: index,
+      simulator: "lmu" as const,
+      observedAt: { domain: "session", milliseconds: index * 10 },
+      receivedAt: { domain: "session", milliseconds: index * 10 },
+      values: [
+        { semanticId: "motion.position-x", value: x(index) },
+        { semanticId: "motion.position-z", value: 0 },
+        { semanticId: "timing.distance-traveled", value: 100 + x(index - (index % 5)) },
+      ],
+    })),
+  });
+  expect(prepared.hasProgress).toBe(true);
+  prepared.samples.forEach((sample, index) => expect(sample.distance).toBeCloseTo(x(index), 6));
 });
 
 test("opponent replay keeps native partial-lap distance and never aligns uncovered progress", () => {
@@ -1017,9 +1037,9 @@ describe("iRacing Spectate scene geometry", () => {
     try {
       controller.seekFrame("a", 1);
       expect(controller.getSnapshot().a?.frame).toBe(replay.envelopes[1]);
-      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(11.132, 2);
+      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(-11.132, 2);
       controller.seekFrame("a", 2);
-      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(22.264, 2);
+      expect(controller.getSnapshot().a?.pose?.z).toBeCloseTo(-22.264, 2);
       controller.seekFrame("a", 3);
       expect(controller.getSnapshot().a?.pose).toBeNull();
     } finally { controller.dispose(); }
@@ -1042,18 +1062,18 @@ describe("iRacing Spectate scene geometry", () => {
     const native = prepareSpectateLap(replay, comparison, "a");
     const [placed] = placeIRacingSpectateLaps([native, native], projection);
     expect(placed.samples.every(sample => spectateSamplePosition(sample) !== null)).toBe(true);
-    expect(sampleLap(placed, 0.05, false)?.pose).toMatchObject({ source: "measured", z: expect.closeTo(11.1, 0) });
+    expect(sampleLap(placed, 0.05, false)?.pose).toMatchObject({ source: "measured", z: expect.closeTo(-11.1, 0) });
   });
   test("measured laps share one origin and missing GPS never snaps onto the reference", () => {
     const row = (latitude: number) => ({ "motion.latitude": latitude, "motion.longitude": -2, "motion.yaw-north": 0.4, "timing.lap-fraction": 0.5 });
     const a = prepareSpectateLap(recording([row(53), row(53.0001), row(53.0002)]), comparison, "a");
     const b = prepareSpectateLap(recording([row(53.0001), { "timing.lap-fraction": 0.5 }, row(53.0003)]), comparison, "b");
     const [placedA, placedB] = placeIRacingSpectateLaps([a, b], projection);
-    expect(sampleLap(placedA, 0, false)?.pose).toMatchObject({ x: 0, y: 0, z: 0, yaw: -0.4 });
-    expect(sampleLap(placedB, 0, false)?.pose?.z).toBeCloseTo(11.132, 2);
+    expect(sampleLap(placedA, 0, false)?.pose).toMatchObject({ x: 0, y: 0, z: expect.closeTo(0, 6), yaw: expect.closeTo(Math.PI - 0.4, 6) });
+    expect(sampleLap(placedB, 0, false)?.pose?.z).toBeCloseTo(-11.132, 2);
     expect(sampleLap(placedB, 0.05, false)?.pose).toBeNull();
     expect(sampleLap(placedB, 0.025, false)?.pose).toBeNull();
-    expect(sampleLap(placedB, 0.1, false)?.pose?.z).toBeCloseTo(33.396, 2);
+    expect(sampleLap(placedB, 0.1, false)?.pose?.z).toBeCloseTo(-33.396, 2);
   });
   test("uncalibrated mixed comparison never overlays projection-only lap on measured GPS", () => {
     const measuredRows = projection.points.map((point) => ({
@@ -1064,7 +1084,7 @@ describe("iRacing Spectate scene geometry", () => {
     const measured = prepareSpectateLap(recording(measuredRows), comparison, "a");
     const live = prepareSpectateLap(recording([0, 0.125, 0.25].map((fraction) => ({ "timing.lap-fraction": fraction }))), comparison, "b");
     const [a, b] = placeIRacingSpectateLaps([measured, live], projection);
-    expect(a.samples[1].scenePose).toMatchObject({ source: "measured", x: 0, z: expect.closeTo(100, 3) });
+    expect(a.samples[1].scenePose).toMatchObject({ source: "measured", x: 0, z: expect.closeTo(-100, 3) });
     expect(b.samples.every((sample) => sample.scenePose === null)).toBe(true);
     expect(b.samples[1].values["motion.position-x"]).toBeUndefined();
     expect(measured.samples[1].scenePose).toBeUndefined();
@@ -1076,11 +1096,11 @@ describe("iRacing Spectate scene geometry", () => {
     const start = sampleLap(placed, 0, false)!.pose!;
     const middle = sampleLap(placed, 0.05, false)!.pose!;
     const end = sampleLap(placed, 0.1, false)!.pose!;
-    // Replay draws maxX - x: increasing source X must move left on both maps.
-    expect(middle.x).toBe(-50);
+    // Canonical frame: increasing source X moves right; no replay mirror.
+    expect(middle.x).toBe(50);
     expect(middle.z).toBe(100);
-    expect(end.x).toBe(-100);
-    expect(Math.sin(middle.yaw)).toBeCloseTo(-1);
+    expect(end.x).toBe(100);
+    expect(Math.sin(middle.yaw)).toBeCloseTo(1);
     const dx = end.x - start.x, dz = end.z - start.z;
     expect((Math.sin(middle.yaw) * dx + Math.cos(middle.yaw) * dz) / Math.hypot(dx, dz)).toBeCloseTo(1);
     expect(native.samples[1].scenePose).toBeUndefined();
@@ -1109,7 +1129,7 @@ describe("iRacing Spectate scene geometry", () => {
     const first = fixedIRacingBoundaries(calibrated)!;
     const second = fixedIRacingBoundaries(calibrated)!;
     expect(first).toEqual(second);
-    expect(first.centerLine[0]).toEqual({ x: -300, z: -20 });
+    expect(first.centerLine[0]).toEqual({ x: 300, z: -20 });
     expect(first.vertexHeightsM).toEqual([0, 4, 8, 4, 0]);
     const lap = (lat: number, trackLat: number) => prepareSpectateLap(recording([
       { "motion.latitude": lat, "motion.longitude": -1, "identity.track.latitude": trackLat, "identity.track.longitude": -1 },
@@ -1120,12 +1140,12 @@ describe("iRacing Spectate scene geometry", () => {
     const [reversedB, reversedA] = placeIRacingSpectateLaps([b, a], calibrated);
     expect(placedA.samples[0]!.scenePose).toEqual(reversedA.samples[0]!.scenePose);
     expect(placedB.samples[0]!.scenePose).toEqual(reversedB.samples[0]!.scenePose);
-    expect(placedA.samples[0]!.scenePose?.z).toBeCloseTo(11.132, 2);
-    expect(placedB.samples[0]!.scenePose?.z).toBeCloseTo(22.264, 2);
+    expect(placedA.samples[0]!.scenePose?.z).toBeCloseTo(-11.132, 2);
+    expect(placedB.samples[0]!.scenePose?.z).toBeCloseTo(-22.264, 2);
     const live = prepareSpectateLap(recording([0, 0.125, 0.25].map(fraction => ({ "timing.lap-fraction": fraction }))), comparison, "b");
     const [measuredSide, projectedSide] = placeIRacingSpectateLaps([a, live], calibrated);
     expect(measuredSide.samples[0]!.scenePose).toEqual(placedA.samples[0]!.scenePose);
-    expect(projectedSide.samples[1]!.scenePose).toMatchObject({ source: "lap-fraction", x: -300, z: 30 });
+    expect(projectedSide.samples[1]!.scenePose).toMatchObject({ source: "lap-fraction", x: 300, z: 30 });
     expect(projectedSide.samples[1]!.values["motion.position-x"]).toBeUndefined();
     expect(fixedIRacingBoundaries(projection, true)).toBeNull();
   });
@@ -1231,4 +1251,28 @@ test("iRacing interpolates short capture stalls but preserves long gaps and othe
   }
   expect(sampleLap(prepareSpectateLap(recording("iracing", 0.3)), 0.15, false)).toBeNull();
   expect(sampleLap(prepareSpectateLap(recording("fm-2023", 0.15)), 0.075, false)).toBeNull();
+});
+
+test("AC EVO laps opening past the line replay on the game's lap clock from the line crossing", () => {
+  // Brands Hatch GP capture: the first frame crossed the line but still reads the
+  // previous lap's clock; the reset frame reports that lap as 92.421 s.
+  const frames: Array<[clock: number, lastLap: number, x: number]> = [[92.446, 101.358, -133.22], [0.052, 92.421, -131.64], [0.307, 92.421, -116.67]];
+  const replay: SemanticLapTelemetry = {
+    lapId: 1, requestedSemanticIds: [],
+    envelopes: frames.map(([clock, lastLap, x], index) => ({
+      sequence: index, simulator: "ac-evo",
+      observedAt: { domain: "wall-clock", milliseconds: 0 }, receivedAt: { domain: "wall-clock", milliseconds: 0 },
+      values: [
+        { semanticId: "timing.current-lap", value: clock },
+        { semanticId: "timing.last-lap", value: lastLap },
+        { semanticId: "motion.position-x", value: x },
+        { semanticId: "motion.position-z", value: -392 },
+        { semanticId: "motion.yaw", value: -0.4 },
+      ],
+    })),
+  };
+  const lap = prepareSpectateLap(replay);
+  expect(lap.samples.map(sample => sample.time)).toEqual([0, 0.025, 0.052, 0.307].map(time => expect.closeTo(time, 6)));
+  expect(lap.samples.slice(0, 2).map(sample => sample.values["motion.position-x"])).toEqual([-133.22, -133.22]);
+  expect(lap.duration).toBeCloseTo(0.307, 6);
 });

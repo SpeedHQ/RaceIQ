@@ -4,6 +4,7 @@ import { getAllGames } from "@raceiq/shared/games/registry";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
+import { IRacingCapture } from "./IRacingCapture";
 
 const games = gameAdapters();
 
@@ -33,6 +34,7 @@ export function GamesSection() {
             <li key={id} className="px-5 py-3">
               <section aria-labelledby={labelId}>
                 <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                {id === "iracing" && <IRacingCapture />}
               </section>
             </li>
           );

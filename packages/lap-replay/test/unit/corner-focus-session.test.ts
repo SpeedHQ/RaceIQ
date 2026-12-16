@@ -5,9 +5,9 @@ import {
   resolveSessionCornerFocus,
   startCornerFocus,
 } from "../../ui/corner-focus";
-import { resolveTurnReference } from "../../contracts";
-import type { SpectateLap, SpectateSegment } from "../../contracts";
-import type { SpectateController, SpectateSnapshot } from "../../contracts/spectate";
+import { resolveTurnReference } from "@raceiq/lap-replay-contracts";
+import type { SpectateLap, SpectateSegment } from "@raceiq/lap-replay-contracts";
+import type { SpectateController, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 
 function fakeController(aDistance = 0, bDistance = 0) {
   const calls: string[] = [];

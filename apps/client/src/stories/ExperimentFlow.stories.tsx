@@ -5,7 +5,7 @@ import { fireEvent, userEvent, within } from "storybook/test";
 import { ExperimentList, ExperimentWorkspace, TestReviewPage } from "@raceiq/setups/ui";
 import { SessionAnalyseHostProvider } from "@/features/session-analyse-host";
 import type { Experiment, ExperimentArmComparison, ExperimentLapMetric, ExperimentVersion } from "@/hooks/experiments";
-import type { SemanticLapTelemetry } from "@raceiq/lap-replay/contracts"
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts"
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { GameStoryScope } from "./GameStoryScope";
 import { validateTuneReviewSearch } from "@/lib/game-routes";

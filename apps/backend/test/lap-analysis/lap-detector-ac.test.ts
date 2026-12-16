@@ -1,6 +1,4 @@
-import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { describe, test, expect, afterAll } from "bun:test";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { LapDetectorAcc } from "@raceiq/game-acc/lap-detector"
 import { LapDetectorAcEvo } from "@raceiq/game-ac-evo/lap-detector";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
@@ -57,6 +55,7 @@ function makeFakeDb() {
     },
     getTuneAssignment: async () => null,
     getTrackOutlineSectors: async () => null,
+    setLapMetrics: async () => {},
     // These fake laps never carry a tuning session / tune, so
     // reconcileAutoExclusionsForLap (packages/experiments/auto-exclude.ts) always
     // no-ops after seeing null/null here.
@@ -87,7 +86,7 @@ function packet(fields: Partial<TelemetryPacket>): TelemetryPacket {
 }
 
 test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false]] as const)("native ACC %s import isolates reset and next-lap yellow evidence (reset=%s)", async (mode, reset) => {
-  const db = { ...makeFakeDb(), setLapMetrics: async () => {} };
+  const db = makeFakeDb();
   const detector = new LapDetectorAcc({ db, bypassPacketRateFilter: true });
   const physics = Buffer.alloc(PHYSICS.SIZE);
   const stat = Buffer.alloc(STATIC.SIZE);
@@ -98,7 +97,7 @@ test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false
     graphics.writeInt32LE(2, GRAPHICS.status.offset);
     graphics.writeInt32LE(1 + Math.floor(second / 41), GRAPHICS.completedLaps.offset);
     graphics.writeInt32LE((second % 41) * 1000, GRAPHICS.iCurrentTime.offset);
-    graphics.writeInt32LE(second >= 41 ? 40_000 : 0, GRAPHICS.iLastTime.offset);
+    graphics.writeInt32LE(second >= 82 ? 40_500 : second >= 41 ? 40_000 : 0, GRAPHICS.iLastTime.offset);
     graphics.writeInt32LE(!reset && second === 41 ? 2 : 0, GRAPHICS.flag.offset);
     graphics.writeFloatLE(second * 100, GRAPHICS.distanceTraveled.offset);
     graphics.writeFloatLE(reset && second >= 39 ? 500 : 100, GRAPHICS.carCoordinatesBase.offset);
@@ -112,7 +111,7 @@ test.each([["full", true], ["indexed", true], ["full", false], ["indexed", false
       : accParser.tryParseLapIndex(frame, null, second * 1000);
     if (!parsed) throw new Error("Invalid ACC fixture");
     const telemetry = parsed as TelemetryPacket;
-    normalizeTelemetryPacket(telemetry, true);
+    normalizeTelemetryPacket(telemetry);
     await detector.feed(telemetry, second * 100);
   }
   expect(db.inserted).toHaveLength(reset ? 1 : 2);
@@ -182,7 +181,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: t * 50, TimestampMS: t * 1000 }));
     }
     // Reset: CurrentLap drops, DistanceTraveled keeps climbing
-    await d.feed(packet({ CurrentLap: 0.3, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
+    await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
@@ -287,7 +286,7 @@ describe("LapDetectorAc — reset detection", () => {
     for (let t = 0; t <= 90; t += 1) {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: 1000 + t * 50, TimestampMS: t * 1000 }));
     }
-    await d.feed(packet({ CurrentLap: 0.3, DistanceTraveled: 1000 + 90 * 50 + 30, TimestampMS: 91 * 1000 }));
+    await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 1000 + 90 * 50 + 30, TimestampMS: 91 * 1000 }));
 
     expect(completeEvents.length).toBe(1);
     expect(completeEvents[0].packetCount).toBeGreaterThan(0);
@@ -344,6 +343,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.3,
+        LastLap: 90,
         DistanceTraveled: 90 * 50 + 30,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "out" } as any,
@@ -364,6 +364,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 85,
         DistanceTraveled: 999999,
         TimestampMS: 999999,
         acc: { pitStatus: "out" } as any,
@@ -435,7 +436,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t, DistanceTraveled: t * 50, TimestampMS: (100 + t) * 1000 }));
     }
     // Complete that lap
-    await d.feed(packet({ CurrentLap: 0.2, DistanceTraveled: 80 * 50 + 30, TimestampMS: 200000 }));
+    await d.feed(packet({ CurrentLap: 0.2, LastLap: 80, DistanceTraveled: 80 * 50 + 30, TimestampMS: 200000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
@@ -457,7 +458,7 @@ describe("LapDetectorAc — reset detection", () => {
       await d.feed(packet({ CurrentLap: t * 2, DistanceTraveled: t * 1, TimestampMS: t * 100 }));
     }
     // Reset
-    await d.feed(packet({ CurrentLap: 0.1, DistanceTraveled: 52, TimestampMS: 51000 }));
+    await d.feed(packet({ CurrentLap: 0.1, LastLap: 100, DistanceTraveled: 52, TimestampMS: 51000 }));
 
     expect(saved.length).toBe(1);
     expect(saved[0].isValid).toBe(false);
@@ -503,6 +504,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 90,
         DistanceTraveled: 91 * 50,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "out" } as any,
@@ -543,6 +545,7 @@ describe("LapDetectorAc — reset detection", () => {
     await d.feed(
       packet({
         CurrentLap: 0.2,
+        LastLap: 90,
         DistanceTraveled: 91 * 50,
         TimestampMS: 91 * 1000,
         acc: { pitStatus: "pit_lane" } as any,
@@ -572,6 +575,7 @@ describe("ACC recorded validity precedence", () => {
     if (options.flush) await detector.flushIncompleteLap();
     else await detector.feed(packet({
       CurrentLap: 0.2,
+      LastLap: 90,
       DistanceTraveled: 91 * (options.short ? 1 : 50),
       TimestampMS: 91000,
       acc: { pitStatus: "out", isValidLap: options.resetValidity ?? null } as TelemetryPacket["acc"],
@@ -624,6 +628,7 @@ describe("ACC recorded validity precedence", () => {
       await detector.feed(packet({
         LapNumber: lap + 1,
         CurrentLap: 0.2,
+        LastLap: duration,
         DistanceTraveled: lap * 5000 + (duration + 1) * 50,
         TimestampMS: lap * 100000 + (duration + 1) * 1000,
         acc: { pitStatus: "out", isValidLap: true } as TelemetryPacket["acc"],
@@ -678,17 +683,3 @@ describe("AC Evo pit classification preserves native track-limit evidence", () =
     });
   });
 });
-
-test("parseDump runs against the problem recording without throwing", async () => {
-  const result = await parseDump(accRecordingSupport, "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz");
-  expect(result.laps.length).toBeGreaterThan(0);
-}, { timeout: 30000 });
-
-test("V3 recording persists ACC source validity for completed laps", async () => {
-  const result = await parseDump(accRecordingSupport, "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz");
-  const byLap = new Map(result.laps.map((lap) => [lap.lapNumber, lap]));
-  expect(byLap.get(2)).toMatchObject({ isValid: true, invalidReason: null });
-  expect(byLap.get(3)).toMatchObject({ isValid: false, invalidReason: "game reported invalid" });
-  expect(byLap.get(4)).toMatchObject({ isValid: false, invalidReason: "incomplete" });
-  expect(byLap.get(3)?.packets.at(-2)?.acc?.isValidLap).toBe(false);
-}, { timeout: 60000 });

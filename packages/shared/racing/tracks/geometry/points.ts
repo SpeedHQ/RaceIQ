@@ -32,9 +32,19 @@ export function filterOutlierPoints(points: Point[]): Point[] {
   return filtered;
 }
 
+export interface PointAlignment {
+  scale: number;
+  cos: number;
+  sin: number;
+  tx: number;
+  tz: number;
+  flipZ: boolean;
+  flipX: boolean;
+}
+
 /** Compute Procrustes transform (scale + rotation + translation) from src to tgt.
  *  Tries both normal and Z-flipped source, picks whichever has lower error. */
-export function computeAlignment(src: Point[], tgt: Point[]): { scale: number; cos: number; sin: number; tx: number; tz: number; flipZ: boolean; flipX: boolean } | null {
+export function computeAlignment(src: Point[], tgt: Point[]): PointAlignment | null {
   if (src.length < 5 || tgt.length < 5) return null;
   const n = Math.min(100, Math.min(src.length, tgt.length));
 
@@ -137,7 +147,7 @@ export function computeAlignment(src: Point[], tgt: Point[]): { scale: number; c
   return best ? { scale: best.scale, cos: best.cos, sin: best.sin, tx: best.tx, tz: best.tz, flipZ: best.flipZ, flipX: best.flipX } : null;
 }
 
-export function applyAlignment(p: Point, a: { scale: number; cos: number; sin: number; tx: number; tz: number; flipZ: boolean; flipX: boolean }): Point {
+export function applyAlignment(p: Point, a: PointAlignment): Point {
   const px = a.flipX ? -p.x : p.x;
   const pz = a.flipZ ? -p.z : p.z;
   return { x: a.scale * (a.cos * px - a.sin * pz) + a.tx, z: a.scale * (a.sin * px + a.cos * pz) + a.tz };

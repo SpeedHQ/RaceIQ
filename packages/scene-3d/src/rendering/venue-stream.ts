@@ -1111,7 +1111,9 @@ export function streamVenue(
     ...[lines?.leftEdge, lines?.rightEdge, lines?.centerLine].filter(line => line !== undefined),
     ...(lines?.additionalSections ?? []).flatMap(section => [section.leftEdge, section.rightEdge]),
   ];
-  const ground = venue.ground && streamGround(root, venue.ground, { resourceBase, request, invalidate, trackLines });
+  const ground = venue.ground && streamGround(root, venue.ground, {
+    resourceBase, request, invalidate, trackLines, wireframeFill: style === "wireframe" ? fillMaterial.color : undefined,
+  });
 
   return {
     update,
