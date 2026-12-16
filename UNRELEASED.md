@@ -43,6 +43,7 @@
 
 ### Internal
 
+- CI caches Rust dependencies and build output for the macOS and Windows desktop jobs on `main` builds; pull requests still build without the cache.
 - The standalone server's Windows updater also accepts a `RaceIQ-Server-Setup-v*.exe` installer, so a later release can rename it.
 - Startup logs and crash reports now record the RaceIQ version, OS, CPU model, core count and memory, and LMU DuckDB reader load failures are logged.
 - Affected-test selection now follows narrower modules: LMU partition and frame headers, recording fixture frames, fixture paths and database initialization no longer pull unrelated code into test preloads, and backend integration tests no longer initialize every game server adapter globally.
