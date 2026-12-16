@@ -5,7 +5,7 @@ import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, Settings } from "@raceiq/settings/ui";
+import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/settings/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
@@ -25,6 +25,8 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "../lib/queryClient";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
 import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
@@ -127,7 +129,7 @@ function SettingsDialog({ section, onClose }: { section: string | undefined; onC
           </Button>
         </div>
         <div className="h-[calc(100%-3rem)]">
-          <Settings initialSection={section as "games" | "ai" | "updates" | "about" | undefined} onClose={onClose} />
+          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
         </div>
       </div>
     </div>
@@ -152,6 +154,7 @@ function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { li
 function AppShell() {
   const [layoutMigrationPrecedence, setLayoutMigrationPrecedence] = useState(false);
   const [sparseMigrationVisible, setSparseMigrationVisible] = useState(false);
+  const [classificationMigrationVisible, setClassificationMigrationVisible] = useState(false);
   const { displaySettings, settingsLoaded } = useSettings();
 
   // Bootstrap the Paraglide UI locale from the server-persisted `language`
@@ -167,6 +170,12 @@ function AppShell() {
   const updateState = useUpdateCheck();
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
+  const packageStatus = useLiveEngineerVoicePackStatus(liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled));
+  const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
+  const offeredRevision = packageStatus.data?.latestVersion ?? null;
+  const showPackageUpdate = liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled) && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
@@ -209,6 +218,7 @@ function AppShell() {
         <ResponsiveWorkspace className="overflow-hidden">
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
+        <LapReprocessProgress />
       </div>
     );
   }
@@ -240,13 +250,24 @@ function AppShell() {
 
         {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
 
+        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
+          <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
+            <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
+            {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" disabled={packageInstall.isPending || packageStatus.data?.installing} onClick={() => packageInstall.mutate()}>{packageInstall.isPending ? m.live_engineer_package_installing() : m.live_engineer_package_update()}</Button>
+              <Button size="sm" variant="outline" disabled={packageInstall.isPending} onClick={() => setDismissedPackageRevision(offeredRevision)}>{m.common_close()}</Button>
+            </div>
+          </div>
+        )}
+
         <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
-      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />
+      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
       <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />
     </>
   );

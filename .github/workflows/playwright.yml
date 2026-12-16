@@ -139,8 +139,6 @@ jobs:
         uses: ./.github/actions/turbo-cache
       - name: Build local compiled server
         if: inputs.server-mode == 'compiled' && steps.dist.outputs.artifact == ''
-        env:
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bunx turbo run build --concurrency=1
 
       - name: Resolve Playwright browser cache
@@ -166,7 +164,6 @@ jobs:
         working-directory: apps/e2e
         env:
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: ${{ inputs.workers }}
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
@@ -178,7 +175,6 @@ jobs:
           # Collect replay allocations sooner inside memory-limited CI runners.
           BUN_OPTIONS: "--smol"
           E2E_SERVER_MODE: ${{ inputs.server-mode }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: ${{ inputs.workers }}
           RACEIQ_DISABLE_TRAY: "1"

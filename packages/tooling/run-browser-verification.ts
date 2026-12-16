@@ -15,10 +15,6 @@ const requestedProjects = args.filter((arg) => arg.startsWith("--project=")).map
 const requestedWorkers = args.find((arg) => arg.startsWith("--workers="))?.slice("--workers=".length);
 if (affected && kind !== "e2e") throw new Error("--affected applies only to the e2e kind");
 if (force && !affected) throw new Error("--force applies only with --affected");
-const flags = {
-  RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
-  RACEIQ_FEATURE_GAME_OVERLAYS: "true",
-};
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const projectArgs = (names: readonly string[]) => names.map((name) => `--project=${name}`);
 const projects: Record<string, string[]> = {
@@ -30,7 +26,7 @@ const projects: Record<string, string[]> = {
 if (kind !== "screenshots" && (!kind || !projects[kind])) throw new Error(`Unknown browser verification kind: ${kind}`);
 
 const run = (command: string[], env: Record<string, string>) =>
-  Bun.spawnSync(command, { cwd: root, env: { ...process.env, ...flags, ...env }, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
+  Bun.spawnSync(command, { cwd: root, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
 // The fresh-install server is unseeded; every other kind starts a seeded server.
 const seed = kind === "fresh" ? undefined : seededDatabase();
 
@@ -46,7 +42,7 @@ function selectAffected() {
 }
 
 function prepare(): number {
-  const exitCode = run(["bun", "run", "build:browser"], flags);
+  const exitCode = run(["bun", "run", "build:browser"], {});
   return exitCode !== 0 || !seed ? exitCode : seed.prepare();
 }
 

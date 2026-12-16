@@ -230,7 +230,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -260,7 +259,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -290,7 +288,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -320,7 +317,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -350,7 +346,6 @@
       ],
       "env": [
         "NODE_ENV",
-        "RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS",
         "RACEIQ_LIVE_STRESS_OUTPUT",
         "RACEIQ_LIVE_STRESS_RECORDS",
         "RACEIQ_LOG_LEVEL",
@@ -371,12 +366,12 @@
     },
     "build": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "build:e2e": {
       "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS", "RACEIQ_DOCKER_BUILD"],
+      "env": ["RACEIQ_DOCKER_BUILD"],
       "passThroughEnv": ["RACEIQ_FORCE_BUILD"]
     },
     "test:e2e": {
@@ -413,8 +408,7 @@
         "!tsconfig.stories.json",
         "!dist/**"
       ],
-      "outputs": ["dist/**"],
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS", "RACEIQ_FEATURE_GAME_OVERLAYS"]
+      "outputs": ["dist/**"]
     },
     "client#typecheck": {
       "dependsOn": ["transit", "i18n:compile"]

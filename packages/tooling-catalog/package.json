@@ -6,7 +6,11 @@
     "./catalog/import-ams2-inventory": "./src/catalog/import-ams2-inventory.ts",
     "./catalog/ast-discovery": "./src/catalog/ast-discovery.ts",
     "./catalog/generate-telemetry-catalog": "./src/catalog/generate-telemetry-catalog.ts",
-    "./catalog/iracing-session-info-capture": "./src/catalog/iracing-session-info-capture.ts"
+    "./catalog/iracing-session-info-capture": "./src/catalog/iracing-session-info-capture.ts",
+    "./catalog/extension-metadata": "./src/catalog/extension-metadata.ts",
+    "./catalog/semantic-definitions-competitor": "./src/catalog/semantic-definitions-competitor.ts",
+    "./catalog/semantic-definitions-extended": "./src/catalog/semantic-definitions-extended.ts",
+    "./catalog/semantic-definitions-live": "./src/catalog/semantic-definitions-live.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
