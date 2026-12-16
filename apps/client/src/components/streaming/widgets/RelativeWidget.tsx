@@ -1,9 +1,10 @@
 import { useMemo } from "react";
 import { projectRelative, type RelativeProjection, type RelativeRow } from "@/lib/overlay-widgets/relative";
-import { formatSignedSeconds, type WidgetStatus } from "@/lib/overlay-widgets/timing-common";
+import type { WidgetStatus } from "@/lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "@/lib/overlay-widgets/timing-feed";
 import { m } from "@/paraglide/messages";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
+import { relativeGapText } from "./widget-format";
 
 function rowLabel(row: RelativeRow): string {
   if (row.name) return row.name;
@@ -28,7 +29,7 @@ export function RelativeWidget({ unit }: { unit: "metric" | "imperial" }) {
             <div key={row.key} className={`grid h-8 min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_5rem] items-center gap-2 border-t border-app-border/60 px-2 text-xs ${row.isPlayer ? "bg-app-accent/15 text-app-accent" : "text-app-text-secondary"}`}>
               <span className="tabular-nums">{row.position ?? "—"}</span>
               <span className="truncate">{rowLabel(row)}</span>
-              <span className="text-right tabular-nums">{row.isPlayer ? "" : `${formatSignedSeconds(row.gapS)}${row.gapS === undefined ? "" : "s"}`}</span>
+              <span className="text-right tabular-nums">{relativeGapText(row.isPlayer, row.gapS)}</span>
             </div>
           ))}
         </section>

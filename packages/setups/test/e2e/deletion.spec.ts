@@ -130,11 +130,12 @@ for (const { gameId, prefix } of games) {
   });
 }
 
-test("setup deletion cannot proceed while usage is unknown or failed", async ({ page }) => {
+test("setup deletion cannot proceed while usage is unknown or failed, and a failed deletion can be retried", async ({ page }) => {
   const setup = await createSetup(page, "ac-evo", "ferrari_488_pista");
   let releaseUsage!: () => void;
   const usageGate = new Promise<void>((resolve) => { releaseUsage = resolve; });
   const usagePath = `**/api/tunes/${setup.id}/usage`;
+  const deletePath = `**/api/tunes/${setup.id}?confirmInUse=true`;
   try {
     await page.route(usagePath, async (route) => {
       const response = await route.fetch();
@@ -154,19 +155,10 @@ test("setup deletion cannot proceed while usage is unknown or failed", async ({ 
     await expect(dialog.getByRole("button", { name: "Delete", exact: true })).toBeDisabled();
     expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  } finally {
-    releaseUsage();
     await page.unroute(usagePath);
-    await removeSetup(page, setup.id);
-  }
-});
 
-test("failed setup deletion remains visible and can be retried without losing setup", async ({ page }) => {
-  const setup = await createSetup(page, "ac-evo", "ferrari_488_pista");
-  const deletePath = `**/api/tunes/${setup.id}?confirmInUse=true`;
-  try {
     await page.route(deletePath, (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Deletion temporarily unavailable" }) }));
-    const dialog = await openDelete(page, "ac-evo", setup.name);
+    await page.getByRole("table").getByRole("button", { name: "Delete", exact: true }).click();
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
     expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(200);
@@ -175,6 +167,8 @@ test("failed setup deletion remains visible and can be retried without losing se
     await expect(dialog).not.toBeVisible();
     expect((await page.request.get(`/api/tunes/${setup.id}`)).status()).toBe(404);
   } finally {
+    releaseUsage();
+    await page.unroute(usagePath);
     await page.unroute(deletePath);
     await removeSetup(page, setup.id);
   }

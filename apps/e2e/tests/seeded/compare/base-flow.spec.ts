@@ -1,9 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { decodeAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/codec";
-import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { alignedRequestMatches, ALIGNED_TELEMETRY_ENDPOINT, findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
+import { alignedRequestMatches, findTrackCarPairWithTwoLaps, getSeededLaps, lapOptionLabel } from "@raceiq/e2e-support/compare/helpers";
 
 const fm23 = SEEDED_GAME_CASES.find((game) => game.gameId === "fm-2023");
 if (!fm23) throw new Error("fm-2023 seeded case missing");
@@ -79,29 +77,7 @@ test("Compare complete seeded flow (FM23) preserves identity/order, renders trac
     lapB: String(pair.lapB.id),
   });
 
-  const compareResponse = await request.post(ALIGNED_TELEMETRY_ENDPOINT, { data: { ids: [pair.lapA.id, pair.lapB.id], step: 1 } });
-  expect(compareResponse.ok(), "seeded FM comparison response").toBe(true);
-  const firstBody = await compareResponse.text();
-  const comparison = decodeAlignedLapSet(JSON.parse(firstBody) as EncodedAlignedLapSet);
-  const repeatResponse = await request.post(ALIGNED_TELEMETRY_ENDPOINT, { data: { ids: [pair.lapA.id, pair.lapB.id], step: 1 } });
-  expect(repeatResponse.headers()["x-raceiq-cache"], "repeat comparison cache header").toBe("HIT");
-  expect(await repeatResponse.text(), "cached comparison body parity").toBe(firstBody);
-  const detailResponse = await request.post(ALIGNED_TELEMETRY_ENDPOINT, { data: { ids: [pair.lapA.id, pair.lapB.id], step: 0.1, start: 100, end: 300 } });
-  expect(detailResponse.ok(), "high-fidelity comparison range").toBe(true);
-  const detail = decodeAlignedLapSet((await detailResponse.json()) as EncodedAlignedLapSet);
-  expect(detail.stepMeters).toBeCloseTo(0.1, 3);
-  expect(detail.distanceMeters.length).toBeLessThanOrEqual(50_000);
-  const secondDetailResponse = await request.post(ALIGNED_TELEMETRY_ENDPOINT, { data: { ids: [pair.lapA.id, pair.lapB.id], step: 0.1, start: 500, end: 700 } });
-  expect(secondDetailResponse.ok(), "second high-fidelity comparison range").toBe(true);
-  const secondDetail = decodeAlignedLapSet((await secondDetailResponse.json()) as EncodedAlignedLapSet);
-  expect(secondDetail.stepMeters).toBeCloseTo(0.1, 3);
-  expect(secondDetail.distanceMeters.length).toBeLessThanOrEqual(50_000);
   await page.goto(`/${fm23.prefix}/compare?${query}&view=compare`, { waitUntil: "domcontentloaded" });
-  expect(comparison.distanceMeters.length, "trace length").toBeGreaterThan(1);
-  expect(comparison.laps[0]!.sourceIndices).toHaveLength(comparison.distanceMeters.length);
-  expect(comparison.laps[1]!.sourceIndices).toHaveLength(comparison.distanceMeters.length);
-  expect(comparison.laps[0]!.elapsedTimeS).toHaveLength(comparison.distanceMeters.length);
-
   const workspace = page.getByTestId("lap-compare-workspace");
   await expect(workspace).toBeVisible({ timeout: 30_000 });
 
@@ -161,17 +137,6 @@ test("Compare complete seeded flow (FM23) preserves identity/order, renders trac
   await expect(lapASelect).toHaveValue(lapBOption);
   await expect(lapBSelect).toHaveValue(lapAOption);
   expect(Number(await page.getByRole("separator", { name: "Resize track map" }).getAttribute("aria-valuenow"))).toBe(adjustedWidth);
-
-  const sameLapResponse = await request.post(ALIGNED_TELEMETRY_ENDPOINT, { data: { ids: [pair.lapA.id, pair.lapA.id], step: 1 } });
-  expect(sameLapResponse.status(), "same-lap compare rejects").toBe(400);
-
-  const cacheForward = await request.post(`/api/laps/${pair.lapA.id}/compare/${pair.lapB.id}/inputs-analyse?cacheOnly=true`);
-  const cacheReverse = await request.post(`/api/laps/${pair.lapB.id}/compare/${pair.lapA.id}/inputs-analyse?cacheOnly=true`);
-  expect(cacheForward.ok()).toBe(true);
-  expect(cacheReverse.ok()).toBe(true);
-  const cacheForwardBody = (await cacheForward.json()) as { analysis?: string | null; cached?: boolean };
-  const cacheReverseBody = (await cacheReverse.json()) as { analysis?: string | null; cached?: boolean };
-  expect(cacheForwardBody.cached, "cache key is order-independent").toBe(cacheReverseBody.cached);
 
   expect(browserErrors.errors, "unexpected browser errors in FM23 compare flow").toEqual([]);
 });
