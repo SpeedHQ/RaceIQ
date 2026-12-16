@@ -12,16 +12,12 @@ test("re-detected lap keeps its compare report and shows the reason-specific not
   const pair = await getDistinctPair(request, game.gameId);
   const [lo, hi] = [Math.min(pair.lapA.id, pair.lapB.id), Math.max(pair.lapA.id, pair.lapB.id)];
   const kind = `inputs-evidence-v3-${pair.lapA.id < pair.lapB.id ? "forward" : "reverse"}`;
-  const endpoint = `/api/laps/${pair.lapA.id}/compare/${pair.lapB.id}/inputs-analyse?cacheOnly=true`;
   const database = createClient({ url: `file:${resolve(runtime.seeded.dataDir, "app.db")}` });
   try {
     await database.execute({
       sql: "INSERT INTO compare_analyses (lap_a_id, lap_b_id, kind, analysis, model, stale_reason) VALUES (?, ?, ?, ?, 'e2e-redetected', 'lap-redetected')",
       args: [lo, hi, kind, JSON.stringify({ segments: [], coaching: [] })],
     });
-
-    const cached = await (await request.post(endpoint)).json() as { cached: boolean; outdated?: boolean; staleReason?: string };
-    expect(cached).toMatchObject({ cached: true, outdated: true, staleReason: "lap-redetected" });
 
     await page.goto(`/${game.prefix}/compare?${compareQuery(pair)}&view=compare`);
     const toggle = page.locator('[data-panel-toggle="compare-ai-panel"]');

@@ -9,3 +9,4 @@
 ### Internal
 
 - Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
+- Faster CI: browser E2E shards skip full-history checkout, cache Bun packages and upload smaller artifacts; API-only and pure-logic E2E checks moved to Bun unit/integration tests, and recording suites parse each recording once.

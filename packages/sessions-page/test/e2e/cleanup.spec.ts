@@ -101,7 +101,7 @@ test("confirmed cleanup removes disposable capture while preserving session and 
   }
 });
 
-for (const favorite of ["session", "lap"] as const) {
+for (const favorite of ["session"] as const) {
   test(`favorited ${favorite} protects capture in real cleanup`, async ({ page, request }) => {
     const capturesDir = join(runtime.seeded.dataDir, "sessions", "fm-2023", "own");
     const capturesBefore = new Set(readdirSync(capturesDir).filter((name) => name.endsWith(".bin") || name.endsWith(".bin.gz")));

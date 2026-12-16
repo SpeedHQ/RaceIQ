@@ -66,7 +66,7 @@ test("AI settings classify empty models and recover from controlled API error", 
     await page.getByRole("button", { name: "Edit" }).last().click();
     await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toBeVisible();
     await page.getByLabel("OpenAI-compatible API Key (optional)").fill("gateway-secret");
-    await page.waitForTimeout(100);
+    await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toHaveValue("gateway-secret");
     await page.getByLabel("OpenAI-compatible API Key (optional)").press("Tab");
     await expect.poll(() => savedKeyPayload).toEqual({ provider: "openai-compatible", apiKey: "gateway-secret" });
     await expect(page.getByLabel("OpenAI-compatible API Key (optional)")).toHaveAttribute("placeholder", /.+/);

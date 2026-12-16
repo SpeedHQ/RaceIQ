@@ -4,6 +4,7 @@ import { formatClock, type WidgetStatus } from "@/lib/overlay-widgets/timing-com
 import { useWidgetFeed } from "@/lib/overlay-widgets/timing-feed";
 import { m } from "@/paraglide/messages";
 import { TIMING_PANEL, TimingWidgetFrame } from "./TimingWidgetFrame";
+import { sessionLapText } from "./widget-format";
 
 export function SessionWidget({ unit }: { unit: "metric" | "imperial" }) {
   const feed = useWidgetFeed(unit);
@@ -12,9 +13,7 @@ export function SessionWidget({ unit }: { unit: "metric" | "imperial" }) {
     [feed.schema, feed.frame],
   );
   const status: WidgetStatus = feed.status !== "live" ? feed.status : projection?.state ?? "waiting";
-  const lap = projection?.state === "live" && projection.lapNumber !== undefined
-    ? projection.totalLaps !== undefined ? `${projection.lapNumber} / ${projection.totalLaps}` : String(projection.lapNumber)
-    : projection?.state === "live" && projection.totalLaps !== undefined ? `— / ${projection.totalLaps}` : "—";
+  const lap = projection?.state === "live" ? sessionLapText(projection.lapNumber, projection.totalLaps) : "—";
   return (
     <TimingWidgetFrame status={status}>
       {projection?.state === "live" && (

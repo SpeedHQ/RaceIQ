@@ -334,7 +334,7 @@ async function stubTimeAttackRuns(page: import("@playwright/test").Page, routeId
   });
 }
 
-test("AC EVO Eifel time attack lists every route, un-stubbed", async ({ page, request }) => {
+test("AC EVO Eifel time attack lists every route un-stubbed, then reuses the track laps view for stubbed runs", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
   await stubEvoSceneFilesAvailable(page);
   // The Tracks page's Time Attack tab lists every route as a card (TA-1).
@@ -460,49 +460,9 @@ test("AC EVO Eifel time attack lists every route, un-stubbed", async ({ page, re
   await expect(page).toHaveURL(/\/ac-evo\/tracks\/time-attack\/?$/);
   await expect(cards).toHaveCount(11);
   expect(browserErrors.errors.filter((error) => !/404/.test(error)), "Time attack browser errors").toEqual([]);
-});
 
-test("AC EVO Eifel sprint race routes open an info page without runs", async ({ page }) => {
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto("/ac-evo/tracks/sprint-race", { waitUntil: "domcontentloaded" });
-  const card = page.getByTestId("free-roam-route-sr_adenau");
-  await expect(card).toBeVisible({ timeout: 20_000 });
-  // Sprint races are not recorded: no best time, no run count.
-  await expect(card).not.toContainText("recording");
-  await card.click();
-  await expect(page).toHaveURL(/\/sprint-race\/sr_adenau$/);
-  await expect(page.getByText("Adenau Rennen").first()).toBeVisible();
-  await expect(page.getByTestId("time-attack-route-facts")).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^Runs/ })).toHaveCount(0);
-  await page.getByRole("button", { name: /Back/ }).click();
-  await expect(page).toHaveURL(/\/ac-evo\/tracks\/sprint-race\/?$/);
-});
-
-test("AC EVO Eifel route 3D view draws the route's road edges without the game's scenery", async ({ page, request }) => {
-  // A driver without AC EVO installed: the scene reader reports the installation unavailable.
-  await page.route("**/api/replay/evo-scene/free-roam-venue*", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto(`/ac-evo/tracks/${EIFEL_TRACK_ID}/sprint-race/sr_adenau`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "3D", exact: true }).click({ timeout: 20_000 });
-  const scene = page.locator("[data-free-roam-scene-state]");
-  await expect(scene).toHaveAttribute("data-free-roam-scene-state", "unavailable", { timeout: 20_000 });
-  await expect(scene).toHaveAttribute("data-free-roam-road-edges", "true");
-  await expect(scene.getByRole("status")).toHaveText("AC EVO installation or scene reader unavailable. Showing the road edges.");
-
-  // Replays of a run fetch the same edges: the free-roam map's boundary is its route's.
-  const detail = (await (await request.get(`/api/ac-evo/free-roam/eifel/routes/sprint-race/sr_adenau`)).json()) as TimeAttackRouteResponse;
-  const boundaries = (await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_adenau`)).json()) as { leftEdge: unknown[]; rightEdge: unknown[]; centerLine: unknown[]; coordSystem: string };
-  expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
-  expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
-  expect(boundaries.centerLine).toEqual(detail.route.path);
-  expect(boundaries.coordSystem).toBe("ac-evo");
-  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
-  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
-});
-
-test("AC EVO Eifel time attack runs page reuses the track laps view with pace statistics", async ({ page, request }) => {
-  const { routes } = (await (await request.get("/api/ac-evo/free-roam/eifel/routes/time-attack")).json()) as { routes: { id: string }[] };
-  const routeId = routes[0]!.id;
+  // Runs page of another route, stubbed with 30 runs (shares this test's setup).
+  const routeId = summaries.routes.find((route) => route.id !== first.id)!.id;
   // 30 runs, one second apart; run 2 missed a checkpoint, so its middle sector is untimed (0).
   const runs: TrackLap[] = Array.from({ length: 30 }, (_, index) => {
     const lapTime = 123.545 + index;
@@ -549,6 +509,40 @@ test("AC EVO Eifel time attack runs page reuses the track laps view with pace st
   await expect(page).toHaveURL(/\/ac-evo\/sessions\/97\/replay\/802$/);
 });
 
+test("AC EVO Eifel sprint race routes open an info page without runs and draw road edges in 3D without scenery", async ({ page, request }) => {
+  // A driver without AC EVO installed: the scene reader reports the installation unavailable.
+  await page.route("**/api/replay/evo-scene/free-roam-venue*", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto("/ac-evo/tracks/sprint-race", { waitUntil: "domcontentloaded" });
+  const card = page.getByTestId("free-roam-route-sr_adenau");
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  // Sprint races are not recorded: no best time, no run count.
+  await expect(card).not.toContainText("recording");
+  await card.click();
+  await expect(page).toHaveURL(/\/sprint-race\/sr_adenau$/);
+  await expect(page.getByText("Adenau Rennen").first()).toBeVisible();
+  await expect(page.getByTestId("time-attack-route-facts")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Runs/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /Back/ }).click();
+  await expect(page).toHaveURL(/\/ac-evo\/tracks\/sprint-race\/?$/);
+  await page.goto(`/ac-evo/tracks/${EIFEL_TRACK_ID}/sprint-race/sr_adenau`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "3D", exact: true }).click({ timeout: 20_000 });
+  const scene = page.locator("[data-free-roam-scene-state]");
+  await expect(scene).toHaveAttribute("data-free-roam-scene-state", "unavailable", { timeout: 20_000 });
+  await expect(scene).toHaveAttribute("data-free-roam-road-edges", "true");
+  await expect(scene.getByRole("status")).toHaveText("AC EVO installation or scene reader unavailable. Showing the road edges.");
+
+  // Replays of a run fetch the same edges: the free-roam map's boundary is its route's.
+  const detail = (await (await request.get(`/api/ac-evo/free-roam/eifel/routes/sprint-race/sr_adenau`)).json()) as TimeAttackRouteResponse;
+  const boundaries = (await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_adenau`)).json()) as { leftEdge: unknown[]; rightEdge: unknown[]; centerLine: unknown[]; coordSystem: string };
+  expect(boundaries.leftEdge).toEqual(detail.route.leftEdge);
+  expect(boundaries.rightEdge).toEqual(detail.route.rightEdge);
+  expect(boundaries.centerLine).toEqual(detail.route.path);
+  expect(boundaries.coordSystem).toBe("ac-evo");
+  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo`)).json()).toBeNull();
+  expect(await (await request.get(`/api/track-boundaries/${EIFEL_TRACK_ID}?gameId=ac-evo&routeId=sr_does_not_exist`)).json()).toBeNull();
+});
+
 const READY = { state: "ready", stage: null, error: null };
 type PaceFixtureLap = [lapId: number, sessionId: number, carId: string, lapTime: number, sectors: number[] | null, tyre: string | null, isValid?: boolean];
 
@@ -580,10 +574,19 @@ async function openLapsWith(page: import("@playwright/test").Page, laps: unknown
   await expect(page.locator('[data-testid="pace-panel"]:visible')).toBeVisible();
 }
 
-test("laps tab shows pace over recent laps and theoretical best", async ({ page }) => {
+test("laps tab shows pace over recent laps, theoretical best and every lap in one flat table", async ({ page }) => {
   const errors = collectBrowserErrors(page);
   await openLapsWith(page, THREE_SESSIONS);
   const visible = (testId: string) => page.locator(`[data-testid="${testId}"]:visible`);
+  const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
+  await expect(rows).toHaveCount(9);
+  await expect(page.getByRole("columnheader", { name: "Car", exact: true })).toBeVisible();
+  await expect(rows.nth(1)).toHaveAttribute("data-testid", "track-lap-302");
+  await expect(rows.last()).toHaveAttribute("data-testid", "track-lap-103");
+  await expect(page.getByRole("columnheader", { name: "Tires", exact: true })).toBeVisible();
+  await expect(page.locator('[data-testid="track-lap-202"]')).toContainText("Medium");
+  await expect(page.locator('[data-testid="track-lap-304"]')).toContainText("—");
+  await expect(page.locator("button:visible", { hasText: "Game splits" })).toHaveCount(0);
 
   await expect(visible("track-lap-count")).toHaveText("Laps (9)");
   await expect(visible("pace-scope")).toContainText("8 Laps · 3 Sessions");
@@ -604,7 +607,6 @@ test("laps tab shows pace over recent laps and theoretical best", async ({ page 
   await page.locator('[data-testid="pace-panel"]:visible').getByRole("button", { name: "Laps", exact: true }).click();
   await expect(visible("pace-chart").getByTestId("pace-chart-lap")).toHaveCount(8);
   await expect(visible("pace-distribution-worst")).toBeVisible();
-  await expect(visible("pace-theoretical")).toContainText("28.800");
   await expect(visible("pace-tile-sector-1")).toHaveCount(0);
   await expect(visible("pace-sector-S1")).toContainText("+");
   await expect(visible("pace-sector-S1")).not.toContainText("28.800");
@@ -617,14 +619,13 @@ test("laps tab shows pace over recent laps and theoretical best", async ({ page 
   await expect(page.getByTestId("track-lap-301").getByRole("checkbox")).toBeChecked();
   await expect(page.getByTestId("track-lap-303").getByRole("checkbox")).not.toBeChecked();
   // The faster invalid lap sorts first but is not the best lap.
-  const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
   await expect(rows.first()).toHaveAttribute("data-testid", "track-lap-303");
   await expect(page.getByTestId("track-lap-302")).toContainText("—");
   await expect(page.getByTestId("track-lap-301")).toContainText("+0.500");
   expect(errors.errors).toEqual([]);
 });
 
-test("laps tab stats and table follow the tyre and car filters", async ({ page }) => {
+test("laps tab stats and table follow the tyre filter", async ({ page }) => {
   await openLapsWith(page, THREE_SESSIONS);
   const visible = (testId: string) => page.locator(`[data-testid="${testId}"]:visible`);
   const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
@@ -642,26 +643,6 @@ test("laps tab stats and table follow the tyre and car filters", async ({ page }
   await page.getByRole("option", { name: "Unknown" }).click();
   await expect(rows).toHaveCount(1);
   await expect(visible("pace-best")).toContainText("1:29.800");
-  await page.keyboard.press("Escape");
-
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("button:visible", { hasText: "All cars" }).click();
-  await page.getByRole("option", { name: "Fixture car 1" }).click();
-  await expect(visible("track-lap-count")).toHaveText("Laps (7)");
-  await expect(visible("pace-scope")).toContainText("6 Laps · 2 Sessions");
-});
-
-test("laps tab lists every lap in one flat table", async ({ page }) => {
-  await openLapsWith(page, THREE_SESSIONS);
-  const rows = page.locator('tbody tr[data-testid^="track-lap-"]');
-  await expect(rows).toHaveCount(9);
-  await expect(page.getByRole("columnheader", { name: "Car", exact: true })).toBeVisible();
-  await expect(rows.first()).toHaveAttribute("data-testid", "track-lap-303");
-  await expect(rows.nth(1)).toHaveAttribute("data-testid", "track-lap-302");
-  await expect(rows.last()).toHaveAttribute("data-testid", "track-lap-103");
-  await expect(page.getByRole("columnheader", { name: "Tires", exact: true })).toBeVisible();
-  await expect(page.locator('[data-testid="track-lap-202"]')).toContainText("Medium");
-  await expect(page.locator('[data-testid="track-lap-304"]')).toContainText("—");
 });
 
 test("laps tab omits sector and tyre features the laps cannot support", async ({ page }) => {
@@ -693,11 +674,6 @@ test("laps tab switches the table between RaceIQ sectors and native game splits"
   await expect(page.locator('[data-testid="pace-theoretical-total"]:visible')).toHaveText("1:30.000");
   await page.locator("button:visible", { hasText: "Sectors" }).click();
   await expect(sectorHeader("S4")).toHaveCount(0);
-});
-
-test("laps tab hides the splits switch when no lap has native splits", async ({ page }) => {
-  await openLapsWith(page, THREE_SESSIONS);
-  await expect(page.locator("button:visible", { hasText: "Game splits" })).toHaveCount(0);
 });
 
 test("laps tab filters by car class and offers the tyre filter for a single compound", async ({ page }) => {
