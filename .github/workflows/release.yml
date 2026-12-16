@@ -36,14 +36,9 @@ jobs:
       version: ${{ steps.bump.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-
-      - name: Install workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Compute new version
         id: bump
@@ -51,7 +46,7 @@ jobs:
           RELEASE_BUMP: ${{ inputs.bump }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-        run: bun packages/tooling/ci/compute-release-version.ts
+        run: bun packages/tooling-release/src/ci/compute-release-version.ts
 
   build-windows:
     timeout-minutes: 30
