@@ -75,6 +75,7 @@ jobs:
           path: pr-preview
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
+      - uses: ./.github/actions/bun-cache
       - name: Install visual comparison dependencies
         run: bun install --filter @raceiq/tooling-ui --frozen-lockfile
       - name: Compare base and PR renders

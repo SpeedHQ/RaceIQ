@@ -157,10 +157,11 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     });
     let importResponse = await importCapture();
     // A pre-seeded database leaves startup storage maintenance running; imports are rejected until it idles.
-    for (let attempt = 0; attempt < 240 && !importResponse.ok() && (await importResponse.text()).includes("Recording storage operation is active"); attempt++) {
-      await page.waitForTimeout(100);
+    await expect.poll(async () => {
+      if (importResponse.ok() || !(await importResponse.text()).includes("Recording storage operation is active")) return true;
       importResponse = await importCapture();
-    }
+      return false;
+    }, { timeout: 60_000, intervals: [100] }).toBe(true);
     expect(importResponse.ok(), `controlled LMU import: ${await importResponse.text()}`).toBe(true);
     const imported = await importResponse.json() as { laps?: { lapId: number; sessionId: number }[] };
     const importedLaps = imported.laps ?? [];

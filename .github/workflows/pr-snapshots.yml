@@ -102,6 +102,7 @@ jobs:
         run: |
           if [ -d "$BASE_ROOT/apps/client" ]; then root="$BASE_ROOT/apps/client"; else root="$BASE_ROOT/client"; fi
           echo "root=$root" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/bun-cache
       - name: Install current dependencies
         run: bun install --frozen-lockfile
       - name: Install current client dependencies
