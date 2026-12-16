@@ -138,7 +138,7 @@ switch (operation) {
     break;
   }
   case "smoke-server": {
-    const executable = join(process.cwd(), "dist", "raceiq.exe");
+    const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     const server = Bun.spawn([executable], { cwd: "dist", stdout: "inherit", stderr: "inherit" });
     try {
       let ready = false;

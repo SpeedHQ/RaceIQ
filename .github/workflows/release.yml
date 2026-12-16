@@ -147,36 +147,22 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: bun run desktop:build
 
-      - name: Stage desktop installer
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p desktop-release
-          installers=(apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
-          if [ "${#installers[@]}" -ne 1 ] || [ ! -f "${installers[0]}" ]; then
-            echo "Expected exactly one NSIS installer, found: ${installers[*]}" >&2
-            exit 1
-          fi
-          if [ ! -f "${installers[0]}.sig" ]; then
-            echo "Missing updater signature ${installers[0]}.sig; set TAURI_SIGNING_PRIVATE_KEY" >&2
-            exit 1
-          fi
-          cp "${installers[0]}" desktop-release/raceiq-desktop-windows-x64-setup.exe
-          cp "${installers[0]}.sig" desktop-release/raceiq-desktop-windows-x64-setup.exe.sig
+      - name: Collect desktop installer
+        run: bun packages/tooling/desktop/collect-artifacts.ts "${{ needs.compute-version.outputs.version }}"
 
       - uses: actions/upload-artifact@v7
         with:
           name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup
           path: |
-            desktop-release/raceiq-desktop-windows-x64-setup.exe
-            desktop-release/raceiq-desktop-windows-x64-setup.exe.sig
+            raceiq-desktop-windows-x64-setup.exe
+            raceiq-desktop-windows-x64-setup.exe.sig
           if-no-files-found: error
 
   build-linux:
     if: github.event_name == 'workflow_dispatch'
     needs: compute-version
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -188,8 +174,9 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install zsyncmake
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y zsync
+      # Without --env-file, Bun loads .env.development and bakes development feature flags into the server.
       - name: Build Linux server and client
-        run: bun run build
+        run: bun --env-file=.env.production run build
       - name: Optimize packaged images
         run: bun packages/tooling-build/src/build/optimize-client-images.ts
       - name: Build AppImage
@@ -239,6 +226,26 @@ jobs:
             RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
           if-no-files-found: error
           retention-days: 14
+      # RaceIQ Desktop wraps the same server build; its build regenerates dist/, so it runs after the standalone AppImage is uploaded.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install desktop build dependencies
+        run: sudo apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - name: Build Linux desktop app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bun run desktop:build
+      - name: Collect desktop AppImage
+        run: bun packages/tooling/desktop/collect-artifacts.ts "${{ needs.compute-version.outputs.version }}"
+      - name: Upload desktop AppImage
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-v${{ needs.compute-version.outputs.version }}-desktop-linux
+          path: |
+            raceiq-desktop-linux-x86_64.AppImage
+            raceiq-desktop-linux-x86_64.AppImage.sig
+          if-no-files-found: error
+          retention-days: 14
 
   build-macos:
     if: github.event_name == 'workflow_dispatch'
@@ -274,6 +281,24 @@ jobs:
           codesign --verify --deep --strict --verbose=2 RaceIQ.app
           xcrun stapler validate RaceIQ.app
           spctl --assess --type execute --verbose=2 RaceIQ.app
+      # The desktop build leaves the signed standalone server in dist/.
+      - name: Notarize and package standalone server
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          codesign --verify --strict --verbose=2 dist/raceiq
+          ditto -c -k dist "$RUNNER_TEMP/raceiq-server.zip"
+          status=$(xcrun notarytool submit "$RUNNER_TEMP/raceiq-server.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --output-format json | jq -r .status)
+          if [ "$status" != "Accepted" ]; then
+            echo "Standalone server notarization status: $status" >&2
+            exit 1
+          fi
+          tar -C dist -czf "RaceIQ-Server-v$VERSION-macos-arm64.tar.gz" .
+      - name: Smoke standalone server
+        run: bun packages/tooling/ci/workflow-ops.ts smoke-server
       - name: Collect release artifacts
         run: bun packages/tooling/desktop/collect-artifacts.ts "$VERSION"
       - name: Upload macOS app
@@ -284,6 +309,7 @@ jobs:
             RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
             RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
             RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz.sig
+            RaceIQ-Server-v${{ needs.compute-version.outputs.version }}-macos-arm64.tar.gz
           if-no-files-found: error
           retention-days: 14
       # Rebuilds the bundle as an unsigned v0.0.1 app, so it runs after the release artifacts are collected.
@@ -363,8 +389,10 @@ jobs:
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-appimage/RaceIQ-v${{ needs.compute-version.outputs.version }}-linux-x86_64.AppImage.zsync
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-setup/raceiq-desktop-windows-x64-setup.exe
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-desktop-linux/raceiq-desktop-linux-x86_64.AppImage
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.zip
             artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-v${{ needs.compute-version.outputs.version }}-macos-arm64.app.tar.gz
+            artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-macos/RaceIQ-Server-v${{ needs.compute-version.outputs.version }}-macos-arm64.tar.gz
             artifacts/latest.json
           fail_on_unmatched_files: true
           body_path: artifacts/raceiq-v${{ needs.compute-version.outputs.version }}-release-note/releasenote.md
