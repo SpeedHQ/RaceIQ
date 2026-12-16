@@ -1,6 +1,6 @@
 # Race-time strategy UI implementation
 
-Contract: [race-time strategy contract](race-time-strategy-contract.md). ADR: [Race plans optimise projected race time](../adr/0022-race-plans-optimise-projected-race-time.md). The contract owns types, endpoints, acceptance criteria (C1–C22), scenario cases (S1–S15, L1–L19), quality cases (Q1–Q18) and E2E scenarios (E1–E25); this plan maps UI work to them.
+Contract: [race-time strategy contract](race-time-strategy-contract.md). ADR: [Race plans optimise projected race time](../adr/0022-race-plans-optimise-projected-race-time.md). The contract owns types, endpoints, acceptance criteria (C1–C25), scenario cases (S1–S15, L1–L22), quality cases (Q1–Q20) and E2E scenarios (E1–E28); this plan maps UI work to them.
 
 ## Scope
 
@@ -33,6 +33,10 @@ Prerequisite: ADR 0022 is accepted.
 7. **Pit-lane entries and tyre changes** (live card, session review) — U15: list every pit-lane entry as **Pit stop**, **Drive-through** or **Stop-go** with its lost time; only pit stops count in the stop counter. Per stop, per wheel: tyre changed, not changed, or "cannot tell".
 8. **Damage** (live card) — U16: section shown only when the sim reports damage: "measuring" until 2 clean laps, then seconds per lap, cost to the flag, repair time with its source, and the advice (carry on / repair at next stop / box to repair). Repair advice arrives as a recalculated plan and uses the existing Adopt. Hidden for Forza and iRacing.
 9. **Data source**: the live card reads the pushed snapshot (task 2); session review of a finished session reads `GET /api/race-strategy/snapshot` through Hono RPC. Nothing is derived in the client.
+10. **Strategy event list** (live card, session review) — U18: the stored strategy events from the snapshot, newest first on the live card and in full in session review (`StrategyHistory.tsx`). Wording comes from Paraglide messages keyed by `eventKey`, filled from the payload. It is a record, not an alert.
+11. **New plan callout** — U19, U20: no new UI. The race engineer branch's radio dock and audio queue (`packages/live-engineer/ui/`) already show and play any callout the engine sends; this work adds only the Paraglide message for the new line's text key in every locale. Nothing in the client listens to strategy events to raise its own notification or sound, and the client does not infer a callout from the snapshot.
+
+Milestones (contract "Delivery milestones"): **M1** = task 1 and the planner parts of tasks 4–6; **M2** = tasks 2, 3, 7, 9 and their copy and stories; **M3** = tasks 8, 10, 11. Each milestone's U criteria and E2E scenarios pass before the next starts. The contract's open decisions D1–D8 are defaults; a change to one updates the affected U criteria with it.
 
 ## Acceptance criteria
 
@@ -55,6 +59,9 @@ Prerequisite: ADR 0022 is accepted.
 | U15 | Pit-lane entries listed by kind with lost time; drive-through and stop-go never counted as stops; per-wheel tyre changed / not changed / cannot tell shown per stop | C19 | E9, E22 |
 | U16 | Damage section shows measuring, then cost per lap, cost to the flag, repair time and advice; absent where the sim reports no damage | C20 | E23 |
 | U17 | Live card updates from WebSocket pushes alone, shows current state on connect and reconnect, and never shows an older revision | C22 | E25 |
+| U18 | Strategy events appear in the event list on the live card as they happen, in order, and in session review | C23 | E26 |
+| U19 | With the race engineer absent or disabled, the strategy card, plans and event list look and behave the same | C24 | E27 |
+| U20 | A replacement plan created live shows "New plan created." in the radio dock and plays its clip once, without waiting for pit exit, through the existing voice settings; nothing repeats on reload | C25 | E28 |
 
 ## Quality acceptance
 
@@ -92,12 +99,15 @@ Contract Q8, Q10 and Q12 are visible in the UI and are asserted in the scenarios
 | Tyre change cannot be told | "Cannot tell" on that wheel; no off-plan mark | U15 |
 | WebSocket reconnect mid-race | Card shows the snapshot sent on reconnect; values from before the drop are replaced, not merged | U17 |
 | Snapshot arrives out of order | Older revision dropped | U17 |
+| Several events at once | All added to the list in `id` order; none dropped | U18 |
+| Voice muted or voice pack not installed | Radio dock behaves as the race engineer branch defines; strategy UI unchanged | U19, U20 |
+| Page reloaded just after a callout | Event stays in the list; the callout is not replayed | U20 |
 
 ## Verification
 
-- E2E E1–E25 except the backend-only assertions, run against the real backend per the contract, with the UQ1–UQ7 assertions added to the scenarios named in the Quality acceptance table. The live card and session review show the contract's L1–L6 outputs in stories built from those exact values. Desktop and mobile widths in one pass. Visual check of the live card and planner in the running app.
+- E2E E1–E28 except the backend-only assertions, run against the real backend per the contract, with the UQ1–UQ7 assertions added to the scenarios named in the Quality acceptance table. The live card and session review show the contract's L1–L6 outputs in stories built from those exact values. Desktop and mobile widths in one pass. Visual check of the live card and planner in the running app.
 - `bun run typecheck`, `cd apps/client && bun run lint`.
-- Done when U1–U17 and UQ1–UQ7 pass in the shared E2E run, recorded here.
+- Done when U1–U20 and UQ1–UQ7 pass in the shared E2E run, recorded here.
 
 ## Verification outcome
 

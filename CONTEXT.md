@@ -86,3 +86,6 @@ Seconds per lap the car loses to damage the sim reports, measured against its ex
 
 **Strategy snapshot**:
 The one published record of everything the strategy knows about a session: plan, stops, pit-lane entries, lap-loss measurements, tyre changes, damage and pace evidence. The UI and the race engineer read the same snapshot.
+
+**Strategy event**:
+One recorded thing race strategy did or noticed during a race, such as a new race plan created, the driver going off plan, a pit stop, a penalty pass or damage. Listed for the driver and sent to the race engineer, which decides what to call out.

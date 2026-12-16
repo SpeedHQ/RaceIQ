@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 # Race plans optimise projected race time
 
@@ -23,6 +23,7 @@ Consequences:
 - Two new tables and one execution-state table are added by migration; past laps gain pace data only where raw frames were stored.
 - Plans carry optional minimum and maximum pit stops as hard limits; penalty passes (drive-through, stop-go) are recorded apart from pit stops and never count as stops.
 - Damage the sim reports is costed in seconds per lap from measured pace and weighed against repair time; laps driven with damage never enter pace evidence.
-- All strategy values are published in one strategy snapshot (route, WS notice, agent tool) so the race engineer reads the same numbers as the UI.
+- All strategy values are published in one strategy snapshot (WebSocket push, route, agent tool) so the race engineer reads the same numbers as the UI.
+- Strategy changes are recorded as strategy events and sent as `Strategy` trigger events to the race engineer's central trigger and callout engine (from the race engineer branch, merged first); strategy adds no event or speech system of its own.
 
 Plan: [Contract](../plans/race-time-strategy-contract.md), [backend](../plans/race-time-strategy-backend-plan.md), [UI](../plans/race-time-strategy-ui-plan.md)

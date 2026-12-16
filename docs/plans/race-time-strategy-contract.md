@@ -14,7 +14,7 @@ An extra stop wins only when its projected gain exceeds the projection margin.
 
 ## Non-goals
 
-Safety car and full-course yellow, traffic and race position, a fuel-weight model beyond the linear term below, tyre warm-up beyond what measured pit-lane loss captures, and DuckDB or any second store.
+Safety car and full-course yellow, traffic and race position, a fuel-weight model beyond the linear term below, tyre warm-up beyond what measured pit-lane loss captures, and DuckDB or any second store. Strategy callouts in Engineer Replay are also out: it rebuilds callouts from recorded telemetry, and strategy events come from plan state, so replayed sessions show strategy events in the event list only.
 
 ## Relation to existing behaviour
 
@@ -225,6 +225,21 @@ interface RaceStrategySnapshot {                                 // everything t
   pitLaneEntries: PitLaneEntry[];                                // pit stops, drive-throughs, stop-gos
   damage: DamageState | null;
   paceEvidence: PaceEvidence;                                    // includes the pit-time model with in-lap and out-lap loss
+  events: StrategyEvent[];                                       // whole session, oldest first
+}
+type StrategyEventType =
+  | "pit-stop" | "drive-through" | "stop-go"
+  | "off-plan" | "replacement-plan-created" | "replacement-plan-updated" | "no-feasible-plan"
+  | "faster-plan-offered" | "faster-plan-withdrawn" | "box-suggestion" | "plan-adopted" | "plan-switched"
+  | "stop-limit-exceeded"
+  | "damage-detected" | "damage-measured" | "repair-advice" | "damage-repaired"
+  | "conditions-changed" | "forecast-changed";
+interface StrategyEvent {                                         // stored record; same eventKey, severity and payload as the trigger event sent to the race engineer
+  id: number;                                                    // increases within a session; stable across restarts
+  sessionId: number; lap: number; at: string;
+  eventKey: StrategyEventType;
+  severity: "critical" | "warning" | "info";                     // RaceEngineerTriggerDraftV1 severity
+  payload: Record<string, string | number | boolean | null>;     // values only, no display text
 }
 ```
 
@@ -296,6 +311,98 @@ Every value the strategy measures or decides is published in one `RaceStrategySn
 - **Rule for later work**: a new strategy value is added to the snapshot in the same change that introduces it. The UI may show less than the snapshot, never something that is not in it.
 - Wiring the race engineer's behaviour (what it says, when it speaks) is out of scope here; only the data and the tool are.
 
+## Strategy events
+
+**Built on the race engineer branch.** The app's central event system is the Race Engineer trigger and callout engine on branch `Snazzie/add-crewchief-style-opponent-lap-pace-announceme-3` ([`docs/architecture/live-voice-engine.md`](../architecture/live-voice-engine.md) there), which merges before this work. This work targets that branch and adds no event system, speech route or voice setting of its own.
+
+What that system already provides, and this work uses unchanged:
+
+- **Trigger events**: `RaceEngineerTriggerEventV1` (`family`, `eventKey`, `severity`, `payload`, session, timeline and sequence), grouped in a `RaceEngineerTriggerBatchV1` and taken by `LiveEngineerVoiceEngine.consume`.
+- **Callouts**: the engine renders an event to a `live-engineer-callout` WebSocket message (text) and a `live-engineer-voice-line` (clip ids), with priority, expiry, de-duplication and a queue. The browser's radio dock shows the text and plays the clips from the installed `qwen-v3` voice pack; the driver's existing voice settings apply.
+- **Voice**: clips are generated ahead of time with the pinned Qwen3-TTS model and shipped in the voice pack. Nothing is synthesised while racing.
+
+How strategy plugs in:
+
+- **Strategy is a trigger source, and every strategy event goes on the feed.** Each strategy event below, without exception, is stored, then sent to the engine as a trigger event with `family: "Strategy"` and the `eventKey`, `severity` and `payload` of the stored record, in the order stored. Strategy filters nothing, renders no text, picks no clips and does not talk to the browser.
+- **Consumers pick what they want.** The feed carries everything; each consumer chooses. The callout renderer speaks only keys it has a line for, so an event with no line is silent. The event list picks the strategy events to show. Agents read them all. This work adds exactly one line, as the test of the path: `replacement-plan-created` → "New plan created." (below). Lines for other keys are the race engineer's to add later, with no change to strategy.
+- **No double callouts**: the engine's own pit, damage and conditions detectors keep their lines. Strategy's events about the same facts (`pit-stop`, `damage-detected`, `conditions-changed`) are on the feed under their own keys and have no line, so nothing is said twice.
+- **Works without the engine.** The engine is kept out of production builds on that branch. Where it is absent or the voice pack is not installed, strategy behaves identically and only the callout is missing.
+
+Every change the strategy makes or notices during a race is recorded:
+
+
+| Event | When | Key data |
+|---|---|---|
+| `pit-stop` | A pit stop is recorded | lap, planned lap, fuel added, tyres changed per wheel; lap-loss numbers added when the out-lap completes |
+| `drive-through`, `stop-go` | A penalty pass is recorded | lap, lost time |
+| `off-plan` | The driver goes off plan | reason (`OffPlanReason`) |
+| `replacement-plan-created`, `replacement-plan-updated` | A replacement plan is created or rewritten | plan id, reason, remaining stop laps, projected finish |
+| `no-feasible-plan` | Off plan and nothing feasible | reason |
+| `faster-plan-offered`, `faster-plan-withdrawn` | A recalculated plan enters or leaves through the margin gate | gain, stop laps |
+| `box-suggestion` | A suggested box lap appears or moves | lap, gain |
+| `plan-adopted`, `plan-switched` | The driver adopts a plan or picks another | plan id |
+| `stop-limit-exceeded` | Maximum pit stops can no longer be kept | stops made, maximum |
+| `damage-detected`, `damage-measured`, `repair-advice`, `damage-repaired` | Damage appears, gets a cost, gets advice, is repaired | channels, cost per lap, cost to the flag, repair time, advice |
+| `conditions-changed`, `forecast-changed` | Wetness bucket or forecast changes | from, to |
+
+- **One event per fact**: events are append-only, stored per session, and keyed so that a restart, a replay or backfill of the same session produces the same list with no duplicates. An event is never edited, except `pit-stop` gaining its lap-loss numbers. Only a newly stored event is sent to the engine, so a restart never repeats a callout.
+- **Same step as the cause**: a strategy event is stored in the same transaction as the state change it describes, and the snapshot of that revision already lists it; state never changes without its event.
+- **Shown to the driver** two ways: the stored list on the live card and in session review (from the snapshot), and the radio dock callout for keys the engine has a line for.
+- **Read by agents** from the snapshot (`events`), through `get_race_strategy_snapshot`.
+- Recorded with or without a plan: pit-lane, damage and conditions events need no plan.
+
+### New plan callout
+
+The one callout built here, to prove the path from a strategy change to the driver's ears.
+
+- **Trigger**: `replacement-plan-created`, severity `warning`, payload `{ reason, nextStopLap, projectedFinishSeconds }`.
+- **Line**: text "New plan created." (message key `live_engineer_replacement-plan-created` per the renderer's rule), clip `race-engineer.replacement-plan-created`, added to the engine's line catalogue and generated with the branch's pinned Qwen3-TTS model, voice and seed through its generation script; the audio catalogue version is bumped.
+- **Delivery**: de-duplicated by the stored event id; the engine's queue applies as for any other line. Strategy sends the event the moment the plan is created and never delays it, and the line is not held for pit exit.
+- **Tuning is not fixed here**: priority, expiry, cooldown and exact timing are the engine's settings and can be adjusted later without changing this contract. What this work fixes is the path: stored event → `Strategy` trigger event → engine → callout and voice line → radio dock.
+- `replacement-plan-updated` has no line and is silent.
+
+## Delivery milestones
+
+The work ships in three milestones. Each is usable on its own, passes its own criteria and E2E scenarios before the next starts, and both plans follow the same split.
+
+| Milestone | Outcome | Criteria | Backend phases |
+|---|---|---|---|
+| M1 — Planner | Lap conditions captured and backfilled; pace, pit-time and forecast models; planner returns strategy options with total race time, compound choice for the distance, and minimum and maximum pit stops | C1–C6, C12–C14, C18 (planner part) | P0, P1, P2 |
+| M2 — Live race | Live execution, on plan and off plan, replacement plans, pit lap-loss data, pit-lane entries and tyre changes, limits live, strategy snapshot pushed over the WebSocket | C7–C11, C15–C17, C18 (live part), C19, C21, C22 | P3, P5 (pit-lane entries, published state) |
+| M3 — Damage and events | Damage cost and repair advice; strategy events stored, listed and sent to the race engineer engine; new plan callout | C20, C23–C25 | P5 (damage, events, trigger source, new plan line) |
+
+- M3's event work needs the race engineer branch merged (or is built on it). M1 and M2 do not depend on it.
+- The v97 migration ships in M1 and v98 in M2; M3's tables (`race_strategy_events`) move to a new v99 migration, since a released migration is never edited.
+- Docs (P4) and release notes are updated at the end of each milestone for what that milestone ships.
+
+## Open decisions
+
+Picked to keep the plan moving; each is a default until the driver-facing owner confirms it. Changing one updates the listed cases.
+
+| # | Decision | Current pick | Cases affected |
+|---|---|---|---|
+| D1 | How far from the planned lap a stop still counts as on plan | ±1 lap | C7, L1–L4, E4 |
+| D2 | Replacement plans per session | One, rewritten on later off-plan events | C16, E18 |
+| D3 | Strategy options shown | Up to 4; pit window is laps within 1.0 s of ideal; compound orderings merged | C4, S1, S9 |
+| D4 | F1 default minimum pit stops | 1 when the sim reports a pit window, else 0; with no live session, 0 for races of 5 laps or fewer, else 1 | C6, S10–S12 |
+| D5 | Trust in tyre wear beyond the oldest measured tyre | 20% past it (at least 2 laps), with low confidence | C6, S10–S11 |
+| D6 | Clean laps needed before damage has a cost | 2 | C20, L17, Q18 |
+| D7 | Where the event list and agents read strategy events | The strategy snapshot (stored), not the engine feed, which keeps no history | C23, E26 |
+| D8 | New plan callout availability | Development builds only, while the race engineer is kept out of production builds | C25, E28 |
+
+## Checks before implementation
+
+Assumptions the plan rests on that have not been confirmed against code or the sims. Each is checked at the start of the milestone that needs it; a failed check changes the plan before code is written.
+
+| # | Assumption | Milestone | If false |
+|---|---|---|---|
+| V1 | F1 `pitStopWindowIdealLap` of 0 means no stop is required | M1 | D4 falls back to the no-live-session rule |
+| V2 | Which sims report a repair time | M3 | Those that do not use the measured or settings source; advice is `null` with neither |
+| V3 | The race engineer renderer returns nothing for an event key with no line | M3 | Make it so, with a renderer test over every strategy event key |
+| V4 | The engine's pit context check does not block `Strategy` trigger events | M3 | Exempt `replacement-plan-created` in the engine |
+| V5 | The race engineer branch adds no database migration above v96 (its list ended at v91 when checked) | M1 | Renumber v97–v99 after its last migration |
+| V6 | A penalty served during a normal pit stop cannot be told apart from a slow stop | M2 | If a sim reports it, record the penalty time separately |
+
 ## Acceptance criteria
 
 | ID | Observable result |
@@ -322,10 +429,13 @@ Every value the strategy measures or decides is published in one `RaceStrategySn
 | C20 | Where the sim reports damage, its cost in seconds per lap is measured after 2 clean laps, added to the remaining-race projection, and turned into carry / repair-at-next-stop / box-to-repair advice. Damaged laps never enter pace cells. Sims without damage channels show none. |
 | C21 | One strategy snapshot carries plan, execution, options, limits, pit stops with tyre changes and lap-loss measurements, pit-lane entries, damage and pace evidence. WebSocket push, route and agent tool expose the same payload, with or without a plan. |
 | C22 | In live racing every plan value is computed on the server and pushed to the UI over the WebSocket as a whole snapshot on each change, and at once on connect. The UI computes none of it and does not poll or refetch. Planning outside a race is HTTP request and response, also computed on the server. |
+| C23 | Every strategy change in a race is recorded once as a typed strategy event (new plan created, off plan, faster plan offered, box suggestion, pit stop, penalty pass, damage, limit exceeded, conditions), listed for the driver live and in session review, published in the snapshot, and unchanged by restart or replay. |
+| C24 | Strategy events reach the driver's race engineer through the app's central trigger and callout engine from the race engineer branch, as `Strategy` trigger events. Strategy adds no event system, speech route or voice setting, sends each event once, and behaves identically where the engine is absent. |
+| C25 | When a replacement plan is created during a live race, the radio dock shows "New plan created." and the `qwen-v3` voice says it, once, without waiting for pit exit. No other strategy event is called out in this work. |
 
 ## Quality acceptance
 
-C1–C22 prove the behaviour exists. S and L scenario cases pin exact outputs. Q1–Q18 prove it is good enough to trust in a race. Each is a pass/fail number measured on recorded data, deterministic, and a release blocker. A threshold changes only by editing this table.
+C1–C25 prove the behaviour exists. S and L scenario cases pin exact outputs. Q1–Q20 prove it is good enough to trust in a race. Each is a pass/fail number measured on recorded data, deterministic, and a release blocker. A threshold changes only by editing this table.
 
 **Quality corpus**: at least 3 recorded races of 20+ laps with at least one pit stop, across at least 2 sims, including one wet or mixed race, with no safety car (a non-goal). Stored as `.riqdump` fixtures. Model cases replay the corpus through the real ingest pipeline into an isolated `DATA_DIR`; nothing is fitted from hand-written rows. If the corpus cannot be recorded, the affected cases are reported as blocked, never as passed.
 
@@ -336,11 +446,11 @@ C1–C22 prove the behaviour exists. S and L scenario cases pin exact outputs. Q
 | Q3 | Margin is usable | Same projections as Q2 | `marginSeconds` ≤ 3% of race time for measured plans, so the gate can let a faster plan through |
 | Q4 | Pit loss accuracy | Leave one stop out per car and track with 3+ measured stops; predict its pit loss from its actual service | Absolute error ≤ 2.0 s for total pit loss; lane loss and service time each ≤ 1.5 s |
 | Q5 | Optimiser finds the optimum | 200 seeded random inputs (≤ 30 laps, ≤ 3 compounds) against exhaustive search | Best plan's projected time within 0.01 s of exhaustive best in all 200 |
-| Q6 | Never infeasible, never slower than today | Every plan returned in Q5 and in E1–E25, including replacement plans | Passes the existing plan validation; best plan's projected time ≤ the fewest-stops plan's under the same evidence |
+| Q6 | Never infeasible, never slower than today | Every plan returned in Q5 and in E1–E28, including replacement plans | Passes the existing plan validation; best plan's projected time ≤ the fewest-stops plan's under the same evidence |
 | Q7 | Stop and tyre-change detection | Every fixture with pit-lane activity, including existing pit-cycle, rewind and telemetry-gap fixtures, plus drive-through, stop-go, fuel-only, two-tyre and four-tyre stops; fixture notes state the true kind and the wheels changed | Every pit-lane entry gets the right kind; every serviced stop recorded on its lap; zero stops recorded for drive-throughs, stop-gos, rewinds, gaps and garage resets; `tyresChanged` right for every wheel, with `null` only where wear before the stop was below 0.005 |
 | Q8 | Live advice is stable | Live replay of each corpus race | Between triggers (stop, off-plan event, wetness change, new forecast) `active` and `planId` change at most once and the suggested box lap moves by at most 1 lap between consecutive laps |
 | Q9 | Deterministic | Run optimise twice on equal input; replay each live fixture twice | Identical `RankedPlan[]` and identical final `RacePlanExecution` apart from timestamps |
-| Q10 | Confidence is honest | All ranked plans in Q1–Q2 and E1–E17 | `confidence: "measured"` only when every cell the plan uses has `validLaps ≥ 5` and pit time is `measured`; otherwise `low` |
+| Q10 | Confidence is honest | All ranked plans in Q1–Q2 and E1–E28 | `confidence: "measured"` only when every cell the plan uses has `validLaps ≥ 5` and pit time is `measured`; otherwise `low` |
 | Q11 | Live telemetry is not slowed | Replay bench with and without an active plan; backfill running during live replay | Ingest throughput within 5% of baseline; execution state published within 1 s of the lap being saved; broadcast stays at 30 Hz |
 | Q12 | Nothing existing regresses | Existing `packages/race-strategy/test/e2e/` specs and a database saved by the previous release | All specs pass unchanged; every saved plan loads, validates and can be made active |
 | Q13 | Pit time decides stop count correctly | For 50 seeded inputs, compute the break-even pit loss at which one more stop equals one fewer; run the optimiser with pit loss 10% below and 10% above it | Extra stop chosen below break-even plus margin and not above, in all 50; projected time difference between N and N+1 stops changes by exactly the pit loss changed |
@@ -349,8 +459,10 @@ C1–C22 prove the behaviour exists. S and L scenario cases pin exact outputs. Q
 | Q16 | Pit lap loss data is complete and consistent | Every corpus stop with a completed out-lap | A measurement exists for each; `totalLossSeconds` = in-lap loss + out-lap loss = in-lap + out-lap − 2 × reference to 0.01 s; stationary time within 0.5 s of the stop's hand-timed value in the fixture notes; the same stop backfilled from stored frames gives the same numbers as live capture |
 | Q17 | Replacement plan is prompt and sound | Every off-plan fixture (E4, E5, E6, E11, E12, E16, E18) | Created in the update for the lap or stop that revealed it, within 1 s of that lap being saved; feasible; projected finish ≤ the re-anchored original's from the same state when that is feasible; exactly one replacement plan in the session |
 | Q18 | Damage cost is right | Corpus races with damage: laps before and after known from fixture notes; one race with no damage | Measured cost within 0.2 s per lap of the clean-lap difference in the notes; no cost reported in the undamaged race; pace cells identical with and without the damaged laps in history |
+| Q19 | Events are complete and not noisy | Live replay of each corpus race, twice, once with a backend restart mid-race | Every change of `planId`, `active`, `stops`, `pitLaneEntries`, `damage.status`, `stopLimitExceeded` and wetness between consecutive snapshots has exactly one matching event in the same revision; no event without such a change; the two runs give identical event lists; `box-suggestion` fires at most once per lap |
+| Q20 | Callouts are exact and harmless | Replay each off-plan fixture twice, once with a backend restart after the replacement plan; replay each corpus race with the engine enabled and disabled | Exactly one `live-engineer-callout` per `replacement-plan-created` event and none for any other strategy key; none repeated after restart; plans, snapshots and stored events byte-identical with the engine enabled and disabled; the Q11 limits still hold |
 
-Q1–Q5, Q9 (optimise), Q13 and Q14 run as `bun test` files in `packages/race-strategy/test/quality/`. Q7, Q8, Q9 (replay), Q11, Q12 and Q15–Q18 run through the real app. Q6 and Q10 are assertions added to the Q5 test and to every E2E scenario that shows a ranked plan. Each case records its measured value, not only pass or fail.
+Q1–Q5, Q9 (optimise), Q13 and Q14 run as `bun test` files in `packages/race-strategy/test/quality/`. Q7, Q8, Q9 (replay), Q11, Q12 and Q15–Q20 run through the real app. Q6 and Q10 are assertions added to the Q5 test and to every E2E scenario that shows a ranked plan. Each case records its measured value, not only pass or fail.
 
 ## Scenario cases
 
@@ -404,6 +516,9 @@ Live cases start from the S1 plan (stops on laps 20 and 40) under R.
 | L17 | S1 plan; damage reported on lap 25; clean laps 26, 27, 28 each 1.0 s over the model | After lap 26: `status: "measuring"`, no cost used. After lap 27: `costSecondsPerLap` 1.0, `status: "measured"`. After lap 28: `costToFlagSeconds` 32.0. Laps 25–28 in no pace cell. |
 | L18 | L17 with `repairSeconds` 10.0 (settings) | `advice: "repair-at-next-stop"`: the lap-40 stop has `repairAtStop: true` (20 laps × 1.0 saved for 10.0). Remaining projection = undamaged projection + 12.0 (laps 29–40) + 10.0. The stop moves earlier only through the margin gate. No replacement plan. |
 | L19 | L17 with `repairSeconds` 40.0 | `advice: "carry"`, no `repairAtStop`; remaining projection = undamaged projection + 32.0. With no repair time from any source: cost shown, `advice: null`. |
+| L20 | L3 (stop on lap 14, planned lap 20) | Events, in order, all on lap 14 and in one revision: `pit-stop` (planned lap 20), `off-plan` (reason `early-stop`), `replacement-plan-created` (remaining stop lap 37, projected remaining 4215.6 s). Lap-loss numbers join the `pit-stop` event after lap 15. No other events. |
+| L21 | L1 (every stop on plan) | Two `pit-stop` events, laps 20 and 40; nothing else. L7 (drive-through): one `drive-through` event, nothing else. L18: `damage-detected` lap 25, `damage-measured` lap 27, `repair-advice` and `faster-plan-offered` lap 28. |
+| L22 | L3 (stop on lap 14, planned lap 20) | Three trigger events to the engine, in order, all `family: "Strategy"`: `pit-stop`, `off-plan`, `replacement-plan-created` (`severity: "warning"`, payload `reason: "early-stop"`, `nextStopLap: 37`); the same three, same order, as the stored list in L20. Only `replacement-plan-created` renders: text "New plan created.", clip `race-engineer.replacement-plan-created`. The other two render nothing. |
 
 
 ## Edge cases
@@ -459,3 +574,6 @@ Run Playwright in `packages/race-strategy/test/e2e/` through the real app with `
 | E23 | F1 or ACC fixture with wing damage mid-race, repair time in settings shorter than the cost to the flag | Live replay | Card shows damage as measuring, then seconds per lap and cost to the flag, then repair-at-next-stop advice; adopting it marks the stop for repair; Forza session shows no damage section | C20 |
 | E24 | After E22, and a race session with no plan | Call the snapshot route and the agent tool for both sessions | Both return the same payload; pit-lane entries, tyres changed, lap-loss measurements and limits match what the UI shows; the no-plan session has stops and pace evidence with `plan: null` | C21 |
 | E25 | ACC fixture with an early stop (as E5), UI open; a second browser opened mid-race | Live replay; record network traffic | Replacement plan appears on the card with no HTTP request to race-plan or snapshot routes after page load; the second browser shows the current state on connect; snapshot revisions only increase; telemetry stays at 30 Hz | C22 |
+| E26 | ACC fixture with an early stop (as E5), then a drive-through | Live replay; restart backend; open session review; call the snapshot tool | The event list on the live card shows pit stop, off plan, new plan created, drive-through in order, each appearing as it happens; the same list after restart and in session review; the tool returns the same events | C23 |
+| E27 | E5 fixture, twice: engine enabled with the voice pack installed, then engine disabled | Live replay; record WebSocket traffic | Enabled: `Strategy` trigger events produce one callout; disabled: no callout messages, and the card, event list and replacement plan are the same in both runs | C24 |
+| E28 | Dev build on the race engineer branch, voice pack installed, voice on; E5 fixture (replacement plan created while the car is in the pit lane) | Live replay; restart backend after the callout; reload the page | Radio dock shows "New plan created." once, while the car is still in the pit lane; one `live-engineer-voice-line` with clip `race-engineer.replacement-plan-created`; the browser reports delivery `completed`; no callout for the pit-stop or off-plan strategy events; nothing repeats after restart or reload; with voice muted the text still shows | C25 |
