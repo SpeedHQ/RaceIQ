@@ -71,25 +71,56 @@ export function IRacingCapture() {
         <AlertDescription>{m.settings_iracing_opt_in_description()}</AlertDescription>
       </Alert>
       <div className="flex flex-wrap items-center gap-3">
-        {status && <Badge variant={status.state === "recording" ? "success" : status.state === "error" ? "danger" : "neutral"} aria-live="polite">{stateLabel(m, status.state)}</Badge>}
+        {status && <StatusBadge m={m} state={status.state} />}
         {status?.connected && <span className="text-sm text-muted-foreground">{m.settings_iracing_armed()}</span>}
       </div>
       {query.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_query_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_query_error()}</AlertDescription></Alert>}
       {mutation.isError && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_mutation_error_title()}</AlertTitle><AlertDescription>{m.settings_iracing_mutation_error()}</AlertDescription></Alert>}
-      {status && !status.supported && <Alert variant="destructive"><AlertTitle>{m.settings_iracing_unavailable_title()}</AlertTitle><AlertDescription>{status.reason ? reasonLabel(m, status.reason) : m.settings_iracing_reason_unsupported()}</AlertDescription></Alert>}
-      {status?.state === "error" && status.reason && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_state_error()}</AlertTitle><AlertDescription>{reasonLabel(m, status.reason)}</AlertDescription></Alert>}
-      {status && <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div><dt className="font-medium">{m.settings_iracing_source_directory()}</dt><dd className="break-all text-muted-foreground">{status.sourceDirectory ?? m.settings_iracing_not_available()}</dd></div>
-        <div><dt className="font-medium">{m.settings_iracing_archive_directory()}</dt><dd className="break-all text-muted-foreground">{status.archiveDirectory}</dd></div>
-        <div><dt className="font-medium">{m.settings_iracing_saved_count()}</dt><dd className="text-muted-foreground">{status.savedFiles}</dd></div>
-        <div><dt className="font-medium">{m.settings_iracing_last_file()}</dt><dd className="break-all text-muted-foreground">{status.lastSavedFile ?? m.settings_iracing_none()}</dd></div>
-      </dl>}
+      {status && <StatusAlerts m={m} status={status} />}
+      {status && <StatusDetails m={m} status={status} />}
       <p className="text-xs text-muted-foreground">{m.settings_iracing_local_files_note()}</p>
       <div>
         <Button type="button" aria-busy={query.isLoading || mutation.isPending} disabled={query.isLoading || query.isError || mutation.isPending || !status?.supported} onClick={() => mutation.mutate(!status?.connected)}>
-          {query.isLoading || mutation.isPending ? m.settings_iracing_pending() : status?.connected ? m.settings_iracing_disconnect() : m.settings_iracing_connect()}
+          {buttonLabel(m, query.isLoading || mutation.isPending, status?.connected)}
         </Button>
       </div>
     </section>
+  );
+}
+
+type Props = { m: SettingsMessages; status: IRacingCaptureStatus };
+
+function badgeVariant(state: IRacingCaptureStatus["state"]) {
+  if (state === "recording") return "success";
+  if (state === "error") return "danger";
+  return "neutral";
+}
+
+function StatusBadge({ m, state }: { m: SettingsMessages; state: IRacingCaptureStatus["state"] }) {
+  return <Badge variant={badgeVariant(state)} aria-live="polite">{stateLabel(m, state)}</Badge>;
+}
+
+function buttonLabel(m: SettingsMessages, pending: boolean, connected: boolean | undefined): string {
+  if (pending) return m.settings_iracing_pending();
+  return connected ? m.settings_iracing_disconnect() : m.settings_iracing_connect();
+}
+
+function StatusAlerts({ m, status }: Props) {
+  return (
+    <>
+      {!status.supported && <Alert variant="destructive"><AlertTitle>{m.settings_iracing_unavailable_title()}</AlertTitle><AlertDescription>{status.reason ? reasonLabel(m, status.reason) : m.settings_iracing_reason_unsupported()}</AlertDescription></Alert>}
+      {status.state === "error" && status.reason && <Alert variant="destructive" role="alert"><AlertTitle>{m.settings_iracing_state_error()}</AlertTitle><AlertDescription>{reasonLabel(m, status.reason)}</AlertDescription></Alert>}
+    </>
+  );
+}
+
+function StatusDetails({ m, status }: Props) {
+  return (
+    <dl className="grid gap-2 text-sm sm:grid-cols-2">
+      <div><dt className="font-medium">{m.settings_iracing_source_directory()}</dt><dd className="break-all text-muted-foreground">{status.sourceDirectory ?? m.settings_iracing_not_available()}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_archive_directory()}</dt><dd className="break-all text-muted-foreground">{status.archiveDirectory}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_saved_count()}</dt><dd className="text-muted-foreground">{status.savedFiles}</dd></div>
+      <div><dt className="font-medium">{m.settings_iracing_last_file()}</dt><dd className="break-all text-muted-foreground">{status.lastSavedFile ?? m.settings_iracing_none()}</dd></div>
+    </dl>
   );
 }
