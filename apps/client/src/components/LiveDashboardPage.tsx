@@ -8,10 +8,13 @@ import { ForzaLiveDashboard } from "./ForzaLiveDashboard";
 import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
+import { RadioDock } from "@raceiq/live-engineer/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";
 
 export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   const detectedId = useTelemetryStore((s) => s.serverStatus?.detectedGame?.id);
   const view = useTelemetryStore((s) => s.telemetryView);
   // Replays provide a simulator on the telemetry view even when periodic
@@ -23,12 +26,14 @@ export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
     setGameId(game?.id ?? null);
     return () => setGameId(null);
   }, [game?.id, setGameId]);
-  if (!game || (game.id !== "iracing" && (!view || view.simulator !== game.id))) return <NoDataView />;
-  switch (liveDashboardForGame(game.id)) {
-    case "forza": return <ForzaLiveDashboard mode={mode} />;
-    case "f1": return <F1LiveDashboard />;
-    case "acc": return <AccLiveDashboard gameId={game.id} />;
-    case "iracing": return <IRacingLiveDashboard />;
-    case "lmu": return <LMULiveDashboard />;
-  }
+  const dashboard = !game || (game.id !== "iracing" && (!view || view.simulator !== game.id)) ? <NoDataView /> : (() => {
+    switch (liveDashboardForGame(game.id)) {
+      case "forza": return <ForzaLiveDashboard mode={mode} />;
+      case "f1": return <F1LiveDashboard />;
+      case "acc": return <AccLiveDashboard gameId={game.id} />;
+      case "iracing": return <IRacingLiveDashboard />;
+      case "lmu": return <LMULiveDashboard />;
+    }
+  })();
+  return <div className="relative h-full">{liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
 }

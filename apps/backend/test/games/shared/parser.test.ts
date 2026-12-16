@@ -1,7 +1,10 @@
 import { describe, test, expect } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
-import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
+import { readFileSync } from "node:fs";
+import { encodeFrameLength, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
+import { detectGameIdFromBuffer } from "@raceiq/backend-core/session-capture/import-capture";
+import { parseLiveOnlyPacket, parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 
 // Register game adapters before tests run
 initGameAdapters();
@@ -99,6 +102,16 @@ describe("parsePacket", () => {
     expect(p!.CarPerformanceIndex).toBe(812);
     expect(p!.DrivetrainType).toBe(1);
     expect(p!.NumCylinders).toBe(8);
+  });
+
+  test("prefers a validated GT7 datagram to a cached Forza size match", () => {
+    const gt7 = readFileSync(new URL("../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
+    const forza = buildMockPacket();
+    expect(parsePacket(forza)?.gameId).toBe("fm-2023");
+    expect(parseLiveOnlyPacket(gt7)?.gameId).toBe("gt7");
+    expect(parsePacket(gt7)?.gameId).toBe("gt7");
+    expect(detectGameIdFromBuffer(Buffer.concat([encodeSparseCaptureFormatFrame(), encodeFrameLength(gt7.length, 1000), gt7]))).toBe("gt7");
+    expect(parsePacket(forza)?.gameId).toBe("fm-2023");
   });
 
   test("returns null for wrong packet length", () => {

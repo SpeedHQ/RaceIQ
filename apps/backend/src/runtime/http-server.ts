@@ -3,6 +3,8 @@ import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { isLiveEngineerAudioPath, serveLiveEngineerAudio } from "@raceiq/live-engineer/server";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
@@ -67,6 +69,10 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
+      }
+
+      if (isLiveEngineerAudioPath(url.pathname)) {
+        return featureFlags().liveSpotterEngineer ? serveLiveEngineerAudio(url.pathname) : new Response("Not Found", { status: 404 });
       }
 
       if (staticDir) {

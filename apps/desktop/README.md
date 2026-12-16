@@ -19,6 +19,14 @@ tools. It runs `bun run build` (the standalone server build) and then
 `apps/desktop/src-tauri/target/release/bundle/nsis/`, installing
 `raceiq-desktop.exe` with the compiled `raceiq.exe` server under `backend/`.
 
+On Linux x64, install the Tauri WebKitGTK prerequisites (`libwebkit2gtk-4.1-dev`,
+`libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `patchelf`) and run
+the same command; it bundles `tauri build --bundles appimage` under
+`apps/desktop/src-tauri/target/release/bundle/appimage/`. linuxdeploy patches
+every ELF file in the AppDir, which corrupts the Bun-compiled server, so Tauri
+bundles the AppImage without `dist/` and the build script repacks it with the
+backend added and re-signs the updater signature.
+
 macOS output: `apps/desktop/src-tauri/target/release/bundle/macos/RaceIQ.app`.
 The app bundles `dist/` as its backend resources, including native addons,
 workers, catalogs and client assets. Without `APPLE_SIGNING_IDENTITY` the app is
@@ -32,13 +40,20 @@ for CI. The release workflow publishes the notarized app as
 
 ### Release artifacts
 
+Each release build job ships the standalone server and the desktop app from the
+same server build: Windows publishes the Inno `RaceIQ-Setup-v<version>.exe` and
+`raceiq-desktop-windows-x64-setup.exe`; Linux publishes
+`RaceIQ-v<version>-linux-x86_64.AppImage` and `raceiq-desktop-linux-x86_64.AppImage`;
+macOS publishes the notarized `dist/` as `RaceIQ-Server-v<version>-macos-arm64.tar.gz`
+next to the app.
+
 Set `TAURI_SIGNING_PRIVATE_KEY` (and its password) to also emit the updater
 `.sig` file. `bun packages/tooling/desktop/collect-artifacts.ts <version>` copies
-the outputs to the release names (`RaceIQ-v<version>-macos-arm64.zip` and
-`RaceIQ-v<version>-macos-arm64.app.tar.gz` plus `.sig`), and
+the current platform's outputs to their release names plus `.sig`, and
 `bun packages/tooling/desktop/updater-manifest.ts <version> <download-base-url> <artifacts-dir>`
-writes `latest.json` for `darwin-aarch64`; it fails if the archive or signature is
-missing or does not verify against `plugins.updater.pubkey`.
+writes `latest.json` for `darwin-aarch64`, `windows-x86_64` and `linux-x86_64`; it
+fails if any archive or signature is missing or does not verify against
+`plugins.updater.pubkey`.
 
 The release workflow also runs `packages/tooling/ci/macos-update-smoke.ts`: it builds
 an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and

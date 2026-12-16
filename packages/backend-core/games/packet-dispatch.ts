@@ -2,7 +2,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
-import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
+import { getAllServerGames, tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { PARSER_ANCHOR_INTERVAL } from "@raceiq/capture-formats/session/framing";
 
 // Per-game parser state (e.g. F1StateAccumulator), keyed by game ID
@@ -70,6 +70,7 @@ export interface ParserSourceInput {
   frame: Buffer;
   timestampMs?: number;
   locator: ParserReplayLocator | null;
+  deferCapture?: boolean;
 }
 type ParserSourceListener = (input: ParserSourceInput) => void;
 const parserSourceListeners = new Set<ParserSourceListener>();
@@ -117,7 +118,7 @@ function historyFor(gameId: string): ParserHistory {
   return history;
 }
 
-function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs?: number): number {
+function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs?: number, deferCapture = false): number {
   const history = historyFor(adapter.id);
   const sequence = history.nextSequence++;
   if (sequence % PARSER_ANCHOR_INTERVAL === 0) {
@@ -157,7 +158,7 @@ function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs
       : null;
     if (locator && anchor) parserReplayLocatorData.set(locator, { anchor, precedingTail });
     const input: ParserSourceInput = {
-      gameId: adapter.id as GameId, sequence, frame, timestampMs, locator,
+      gameId: adapter.id as GameId, sequence, frame, timestampMs, locator, deferCapture,
     };
     let remaining = parserSourceListeners.size;
     for (const listener of parserSourceListeners) {
@@ -199,11 +200,12 @@ export function trackFrameLocalParserInput(
   gameId: string,
   frame: Buffer,
   timestampMs?: number,
+  deferCapture = false,
 ): number | null {
   ensureStates();
   const adapter = getAllServerGames().find((candidate) => candidate.id === gameId);
   if (!adapter?.parserStateIsFrameLocal || !adapter.canHandle(frame)) return null;
-  return trackParserInput(adapter, frame, timestampMs);
+  return trackParserInput(adapter, frame, timestampMs, deferCapture);
 }
 
 /** Latest recognized input frame; caller may bind sequence to source coordinates. */
@@ -266,6 +268,13 @@ export function replayParserInitializationPlan(plan: ParserInitializationReplayP
 }
 
 
+// GT7 validates a decrypted packet signature, while Forza's legacy
+// length-only check overlaps GT7 packet sizes. Prefer the specific match.
+export function recognizeGT7UdpFrame(frame: Buffer): ServerGameAdapter | undefined {
+  const gt7 = tryGetServerGame("gt7");
+  return gt7?.canHandle(frame) ? gt7 : undefined;
+}
+
 let _seenUnknown = false;
 
 // Cache the detected game to avoid getRunningGame() on every packet.
@@ -280,17 +289,22 @@ let _cachedGameCheckedAt = 0;
 export function parsePacket(buf: Buffer, timestampMs?: number): TelemetryPacket | null {
   lastParsedFrame = null;
   ensureStates();
-  if (_cachedGame?.canHandle(buf)) return parseRecognizedFrame(_cachedGame, buf, timestampMs);
+  const gt7 = recognizeGT7UdpFrame(buf);
+  if (gt7) {
+    _cachedGame = gt7;
+    return parseRecognizedFrame(gt7, buf, timestampMs);
+  }
+  if (_cachedGame?.id !== "gt7" && _cachedGame?.canHandle(buf)) return parseRecognizedFrame(_cachedGame, buf, timestampMs);
 
   const now = Date.now();
   if (now - _cachedGameCheckedAt > 5000 || !_cachedGame) {
     _cachedGameCheckedAt = now;
     _cachedGame = getRunningGame();
-    if (_cachedGame?.canHandle(buf)) return parseRecognizedFrame(_cachedGame, buf, timestampMs);
+    if (_cachedGame?.id !== "gt7" && _cachedGame?.canHandle(buf)) return parseRecognizedFrame(_cachedGame, buf, timestampMs);
   }
 
   for (const adapter of getAllServerGames()) {
-    if (adapter.canHandle(buf)) {
+    if (adapter.id !== "gt7" && adapter.canHandle(buf)) {
       _cachedGame = adapter;
       return parseRecognizedFrame(adapter, buf, timestampMs);
     }
@@ -315,7 +329,9 @@ export function parsePacket(buf: Buffer, timestampMs?: number): TelemetryPacket 
 export function parseLiveOnlyPacket(buf: Buffer, timestampMs?: number): TelemetryPacket | null {
   lastParsedFrame = null;
   ensureStates();
-  const adapter = _cachedGame?.canHandle(buf) ? _cachedGame : getAllServerGames().find((candidate) => candidate.canHandle(buf));
+  const adapter = recognizeGT7UdpFrame(buf) ?? (_cachedGame?.id !== "gt7" && _cachedGame?.canHandle(buf)
+    ? _cachedGame
+    : getAllServerGames().find((candidate) => candidate.id !== "gt7" && candidate.canHandle(buf)));
   return adapter ? adapter.tryParse(buf, parserStates.get(adapter.id), timestampMs) : null;
 }
 

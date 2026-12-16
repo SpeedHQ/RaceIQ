@@ -22,7 +22,7 @@ export function parseForzaPacket(buf: Buffer): TelemetryPacket | null {
   }
 
   const isRaceOn = buf.readInt32LE(0);
-  if (isRaceOn !== 1) {
+  if (isRaceOn === 0) {
     return null;
   }
 

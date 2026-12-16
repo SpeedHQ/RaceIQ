@@ -40,6 +40,11 @@ function findLocalInstaller(): string | undefined {
 const LOCAL_INSTALLER = findLocalInstaller();
 const DEV_FORCE_UPDATE = process.env.DEV_FORCE_UPDATE === "1" || !!LOCAL_INSTALLER;
 
+/** Prefers the `RaceIQ-Server-Setup` name; releases published before the rename only carry `RaceIQ-Setup`. */
+export function findServerInstallerAsset<T extends { name: string }>(assets: T[]): T | undefined {
+  return assets.find((a) => /^RaceIQ-Server-Setup-v.*\.exe$/.test(a.name)) ?? assets.find((a) => /^RaceIQ-Setup-v.*\.exe$/.test(a.name));
+}
+
 interface ReleaseInfo {
   version: string;
   notes: string;
@@ -212,7 +217,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     const latest = data.tag_name.replace(/^v/, "");
     const updateAvailable = isNewer(latest, VERSION);
 
-    const installerAsset = INNO_UPDATES ? data.assets.find((a) => a.name.match(/RaceIQ-Setup-v.*\.exe$/)) : undefined;
+    const installerAsset = INNO_UPDATES ? findServerInstallerAsset(data.assets) : undefined;
     const downloadUrl = installerAsset?.browser_download_url ?? null;
 
     let releaseData = {

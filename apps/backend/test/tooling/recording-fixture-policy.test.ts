@@ -32,6 +32,7 @@ const LEGACY_BIN_RECORDINGS = [
   "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
   "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-53-00-102Z.bin.gz",
   "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z/fm-2023-2026-04-09T21-55-03-186Z.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/fm-2023-2026-09-21T02-02-34-009Z.bin.gz",
   "packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting/fm-2023-with-pitting.bin.gz",
   "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
   "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/iracing-road-america-gt3.bin.gz",

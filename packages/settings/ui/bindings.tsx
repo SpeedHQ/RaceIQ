@@ -172,6 +172,17 @@ export function useSettings(...args: Parameters<SettingsHost["useSettings"]>) {
 export function useSaveSettings(...args: Parameters<SettingsHost["useSaveSettings"]>) {
   return useSettingsHost().useSaveSettings(...args);
 }
+export function LiveEngineerSection(props: ComponentProps<SettingsHost["LiveEngineerSection"]>) {
+  const HostLiveEngineerSection = useSettingsHost().LiveEngineerSection;
+  return <HostLiveEngineerSection {...props} />;
+}
+export function LiveEngineerPackageStep(props: ComponentProps<SettingsHost["LiveEngineerPackageStep"]>) {
+  const HostLiveEngineerPackageStep = useSettingsHost().LiveEngineerPackageStep;
+  return <HostLiveEngineerPackageStep {...props} />;
+}
+export function useLiveEngineerVoicePackOnboarding(...args: Parameters<SettingsHost["useLiveEngineerVoicePackOnboarding"]>) {
+  return useSettingsHost().useLiveEngineerVoicePackOnboarding(...args);
+}
 export function useDashboardAuth(...args: Parameters<SettingsHost["useDashboardAuth"]>) {
   return useSettingsHost().useDashboardAuth(...args);
 }

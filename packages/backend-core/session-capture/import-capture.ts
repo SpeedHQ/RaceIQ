@@ -1,5 +1,6 @@
 import { hasAMS2DumpMagic, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import { recognizeGT7UdpFrame } from "../games/packet-dispatch";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   containsSparseCaptureFrames,
@@ -34,8 +35,9 @@ export function detectGameIdFromBuffer(bytes: Buffer): GameId | null {
   const games = getAllServerGames();
   let checked = 0;
   for (const frame of iterateSessionFrames(buf)) {
+    if (recognizeGT7UdpFrame(frame)) return "gt7";
     for (const game of games) {
-      if (game.canHandle(frame)) return game.id;
+      if (game.id !== "gt7" && game.canHandle(frame)) return game.id;
     }
     checked++;
     if (checked >= 20) break;
@@ -50,6 +52,11 @@ function* canonicalImportFrames(bytes: Buffer) {
     else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
     else if (record.kind === "parser-bootstrap") {
       yield { kind: "parser-bootstrap" as const, gameId: record.gameId, formatVersion: record.formatVersion, payload: record.payload };
+    } else {
+      const recordBytes = record.kind === "metadata"
+        ? record.bytes
+        : bytes.subarray(record.offset, record.offset + 8 + bytes.readUInt32LE(record.offset + 4));
+      yield { kind: "metadata" as const, bytes: recordBytes };
     }
   }
 }
