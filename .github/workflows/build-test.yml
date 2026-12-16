@@ -33,7 +33,10 @@ jobs:
   plan:
     name: Select verification jobs
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && !startsWith(github.head_ref, 'release/v'))
-    runs-on: ubuntu-slim
+    # Mars runners lack zstd, so their cache archives are gzip and never match zstd ones from GitHub-hosted runners; save the Bun cache on Mars.
+    runs-on:
+      - mars-ubuntu-2vcpu-4gmem
+      - mars-retry-3
     timeout-minutes: 15
     outputs:
       verification: ${{ steps.select.outputs.plan }}
@@ -358,7 +361,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - uses: ./.github/actions/bun-cache
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Check changelog
