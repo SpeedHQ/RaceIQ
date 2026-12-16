@@ -4,7 +4,7 @@ import { initServerGameAdapters, serverGameAdapters } from "../../../src/games/i
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 
 const ids = (adapters: readonly { id: string }[]) => adapters.map((adapter) => adapter.id);
-const allGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+const allGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2", "gt7"];
 
 describe("game registration", () => {
   test("registers every supported game in metadata and server registries", () => {

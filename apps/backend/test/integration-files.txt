@@ -56,6 +56,7 @@ apps/backend/test/runtime/dump-only.test.ts
 apps/backend/test/runtime/ac-evo-time-attack.test.ts
 apps/backend/test/runtime/ac-evo-free-roam.test.ts
 apps/backend/test/runtime/iracing-supervisor-capture.test.ts
+apps/backend/test/runtime/gt7-transport.test.ts
 apps/backend/test/runtime/release-feature-flags.test.ts
 apps/backend/test/runtime/stale-session-jobs.test.ts
 apps/backend/test/runtime/update-check.test.ts
@@ -80,6 +81,7 @@ apps/backend/test/routes/iracing-semantic-telemetry.test.ts
 apps/backend/test/session-capture/live-capture-boundaries.test.ts
 apps/backend/test/session-capture/live-parser-evidence.test.ts
 apps/backend/test/session-capture/live-recovery.test.ts
+apps/backend/test/session-capture/gt7-live.test.ts
 apps/backend/test/session-capture/live-source-epoch.test.ts
 apps/backend/test/session-capture/live-worker-close.test.ts
 apps/backend/test/setups/ac-evo/carsetup-file-io.test.ts

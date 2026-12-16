@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "632dadd4d02a1b69dfd9ae9ddc2837137f75fcc92ea4bb5933c01f585e17f614"
+    "contentHash": "2bafc22803604d21b9e9aff2feaa796694efb6c281f48993fea2aa77d2554c44"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -2480,16 +2480,16 @@
         },
         "gt7": {
           "kind": "normalized",
-          "nativeUnit": "0–255",
+          "nativeUnit": "flag",
           "sources": [
-            "RaceIQ.ParserState.HandBrake"
+            "GT7.Packet.0x8e.flags.handBrake"
           ],
           "freshness": "continuous",
-          "normalization": "aids & 4 ? 255 : 0",
+          "normalization": "handbrake flag set ? 255 : 0",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -2498,10 +2498,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.HandBrake"
+              "GT7.Packet.0x8e.flags.handBrake"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "68bea721494516567d552fe0f4af4dcff601241a1305450715405c5356d21d53"
+            "codeHash": "8e429fd3bcbedab9a37a8a6f1eb327d0a03b9fcf7857f22c45fa15e3507e336b"
           }
         }
       },
@@ -13125,14 +13125,14 @@
           "kind": "derived",
           "nativeUnit": "psi",
           "sources": [
-            "RaceIQ.ParserState.Boost"
+            "GT7.Packet.0x50.boost"
           ],
           "freshness": "continuous",
           "normalization": "f(0x50) - 1",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -13141,10 +13141,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Boost"
+              "GT7.Packet.0x50.boost"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f9949eb990d5c414d6bf1882e50bcd2d3749a7acb06e5c4272d821b15363f59c"
+            "codeHash": "8bf5d5d83b9eb4eb76714d65ba52e89e2267e00c7f8f41bf8a393dbb231a2f72"
           }
         }
       },
@@ -13480,13 +13480,13 @@
           "kind": "direct",
           "nativeUnit": "rpm",
           "sources": [
-            "RaceIQ.ParserState.CurrentEngineRpm"
+            "GT7.Packet.0x3c.engineRpm"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -17533,14 +17533,14 @@
           "kind": "normalized",
           "nativeUnit": "L",
           "sources": [
-            "RaceIQ.ParserState.Fuel"
+            "GT7.Packet.0x44.fuelLevel"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "normalization": "convert L to game-native",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -17549,10 +17549,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Fuel"
+              "GT7.Packet.0x44.fuelLevel"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "7cdef569a0ecb74921e69f7245fc0ad35d1231571a9ba20adae352722ddc4994"
+            "codeHash": "9de1bd37266323d381b36d6d3c789b9fe61ad06a042082f94e2477d9e99473f0"
           }
         }
       },
@@ -17719,13 +17719,13 @@
           "kind": "direct",
           "nativeUnit": "L",
           "sources": [
-            "RaceIQ.ParserState.FuelCapacity"
+            "GT7.Packet.0x48.fuelCapacity"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -18216,9 +18216,32 @@
           }
         },
         "gt7": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "native fuel units",
+          "sources": [
+            "GT7.Packet.0x44.fuelLevel",
+            "GT7.Packet.0x48.fuelCapacity"
+          ],
+          "freshness": "continuous",
+          "normalization": "fuel level / capacity * 100 when capacity is positive and both values use the same units",
+          "description": "GT7 fuel percentage can be computed from matching level and capacity; no percentage is available when capacity is not reported.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "gt7:fuel.fuel-percent:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "GT7.Packet.0x44.fuelLevel",
+              "GT7.Packet.0x48.fuelCapacity"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "9673da025dba319d8574066e1d09594c0fb8d6029f77e7fb6c8b1a618481af84"
+          }
         }
       },
       "valueType": "number",
@@ -19615,13 +19638,13 @@
           "kind": "direct",
           "nativeUnit": "text",
           "sources": [
-            "RaceIQ.ParserState.carId"
+            "GT7.Packet.0x124.carId"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -21590,29 +21613,47 @@
           }
         },
         "gt7": {
-          "kind": "normalized",
+          "kind": "derived",
           "nativeUnit": "text",
           "sources": [
-            "RaceIQ.ParserState.trackId"
+            "GT7.Packet.0x04.positionX",
+            "GT7.Packet.0x0c.positionZ",
+            "GT7.Packet.0x4c.speed",
+            "GT7.Packet.0x74.lapNumber",
+            "GT7.Packet.0x76.totalLaps",
+            "GT7.Packet.0x8e.flags",
+            "GT7.Packet.0x124.carId",
+            "GT7.Packet.0x15c.lapTimeMs",
+            "RaceIQ.SystemClock",
+            "GT7.TrackSignatures"
           ],
           "freshness": "continuous",
           "normalization": "state.trackId ?? \"unknown\"",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "description": "gt7 maps 10 native source channels into this value.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
           },
           "limitations": [],
           "execution": {
-            "kind": "conversion",
-            "id": "gt7:identity.track-id:normalized",
+            "kind": "derivation",
+            "id": "gt7:identity.track-id:derived",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.trackId"
+              "GT7.Packet.0x04.positionX",
+              "GT7.Packet.0x0c.positionZ",
+              "GT7.Packet.0x4c.speed",
+              "GT7.Packet.0x74.lapNumber",
+              "GT7.Packet.0x76.totalLaps",
+              "GT7.Packet.0x8e.flags",
+              "GT7.Packet.0x124.carId",
+              "GT7.Packet.0x15c.lapTimeMs",
+              "RaceIQ.SystemClock",
+              "GT7.TrackSignatures"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "0cbe188d91aaba2c249391bbcef07934c53fb6f4106af62d3977a3a5daca2964"
+            "codeHash": "7e56cd9be66d1d2883412f69fe0063dcda3e5fc7aa217cc6cee5770376100172"
           }
         }
       },
@@ -22705,13 +22746,13 @@
           "kind": "direct",
           "nativeUnit": "0–255",
           "sources": [
-            "RaceIQ.ParserState.Accel"
+            "GT7.Packet.0x91.throttle"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -22910,13 +22951,13 @@
           "kind": "direct",
           "nativeUnit": "0–255",
           "sources": [
-            "RaceIQ.ParserState.Brake"
+            "GT7.Packet.0x92.brake"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -23142,16 +23183,16 @@
         },
         "gt7": {
           "kind": "normalized",
-          "nativeUnit": "0–255",
+          "nativeUnit": "ratio",
           "sources": [
-            "RaceIQ.ParserState.Clutch"
+            "GT7.Packet.0xf4.clutch"
           ],
           "freshness": "continuous",
-          "normalization": "Math.max(0, Math.min(255, Math.round(f(0xf4) * 255)))",
+          "normalization": "clamp to 0..1, multiply by 255 and round",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -23160,10 +23201,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Clutch"
+              "GT7.Packet.0xf4.clutch"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "363b7ee1c67547dc76a6e0bf923aca6722c23b6afa90e16200922fa291cb676a"
+            "codeHash": "6050ed200e9bd69fc11a67eab60afe14822c2f9e64b12971e55f68e05f0da4f4"
           }
         }
       },
@@ -23758,13 +23799,13 @@
           "kind": "direct",
           "nativeUnit": "index",
           "sources": [
-            "RaceIQ.ParserState.Gear"
+            "GT7.Packet.0x90.gear.current"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -26580,13 +26621,13 @@
           "kind": "direct",
           "nativeUnit": "rad/s",
           "sources": [
-            "RaceIQ.ParserState.AngularVelocityX"
+            "GT7.Packet.0x2c.angularVelocityX"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -26750,13 +26791,13 @@
           "kind": "direct",
           "nativeUnit": "rad/s",
           "sources": [
-            "RaceIQ.ParserState.AngularVelocityY"
+            "GT7.Packet.0x30.angularVelocityY"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -26908,13 +26949,13 @@
           "kind": "direct",
           "nativeUnit": "rad/s",
           "sources": [
-            "RaceIQ.ParserState.AngularVelocityZ"
+            "GT7.Packet.0x34.angularVelocityZ"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -28284,14 +28325,17 @@
           "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
-            "RaceIQ.ParserState.Pitch"
+            "GT7.Packet.0x1c.rotationX",
+            "GT7.Packet.0x20.rotationY",
+            "GT7.Packet.0x24.rotationZ",
+            "GT7.Packet.0x28.rotationW"
           ],
           "freshness": "continuous",
           "normalization": "pitch => Math.asin(Math.max(-1, Math.min(1, 2 * (qw * qx - qy * qz))))",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -28300,10 +28344,13 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Pitch"
+              "GT7.Packet.0x1c.rotationX",
+              "GT7.Packet.0x20.rotationY",
+              "GT7.Packet.0x24.rotationZ",
+              "GT7.Packet.0x28.rotationW"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "e730885307a3bf06c3e4fdd950e645a7e526e67cde1513a5909688ccc82cb460"
+            "codeHash": "53cde63fa2720e31cbb6a74d13179d0e83791a075b0e247d9bc8359f025aec1d"
           }
         }
       },
@@ -28540,13 +28587,13 @@
           "kind": "direct",
           "nativeUnit": "m",
           "sources": [
-            "RaceIQ.ParserState.PositionX"
+            "GT7.Packet.0x04.positionX"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -28700,13 +28747,13 @@
           "kind": "direct",
           "nativeUnit": "m",
           "sources": [
-            "RaceIQ.ParserState.PositionY"
+            "GT7.Packet.0x08.positionY"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -28884,13 +28931,13 @@
           "kind": "direct",
           "nativeUnit": "m",
           "sources": [
-            "RaceIQ.ParserState.PositionZ"
+            "GT7.Packet.0x0c.positionZ"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -29176,14 +29223,17 @@
           "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
-            "RaceIQ.ParserState.Roll"
+            "GT7.Packet.0x1c.rotationX",
+            "GT7.Packet.0x20.rotationY",
+            "GT7.Packet.0x24.rotationZ",
+            "GT7.Packet.0x28.rotationW"
           ],
           "freshness": "continuous",
           "normalization": "roll => Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qx * qx + qz * qz))",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -29192,10 +29242,13 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Roll"
+              "GT7.Packet.0x1c.rotationX",
+              "GT7.Packet.0x20.rotationY",
+              "GT7.Packet.0x24.rotationZ",
+              "GT7.Packet.0x28.rotationW"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f234fbb7458cf616cce66838c4a2ad93546a4b60900944407e03ce195f9a631a"
+            "codeHash": "691b125b9fc0516832e182131db078f3acca50092f5b70b1f64001ead5a62baa"
           }
         }
       },
@@ -29453,13 +29506,13 @@
           "kind": "direct",
           "nativeUnit": "m/s",
           "sources": [
-            "RaceIQ.ParserState.Speed"
+            "GT7.Packet.0x4c.speed"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -29666,13 +29719,13 @@
           "kind": "direct",
           "nativeUnit": "m/s",
           "sources": [
-            "RaceIQ.ParserState.VelocityX"
+            "GT7.Packet.0x10.velocityX"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -29896,13 +29949,13 @@
           "kind": "direct",
           "nativeUnit": "m/s",
           "sources": [
-            "RaceIQ.ParserState.VelocityY"
+            "GT7.Packet.0x14.velocityY"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -30138,13 +30191,13 @@
           "kind": "direct",
           "nativeUnit": "m/s",
           "sources": [
-            "RaceIQ.ParserState.VelocityZ"
+            "GT7.Packet.0x18.velocityZ"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -30489,14 +30542,17 @@
           "kind": "derived",
           "nativeUnit": "rad",
           "sources": [
-            "RaceIQ.ParserState.Yaw"
+            "GT7.Packet.0x1c.rotationX",
+            "GT7.Packet.0x20.rotationY",
+            "GT7.Packet.0x24.rotationZ",
+            "GT7.Packet.0x28.rotationW"
           ],
           "freshness": "continuous",
           "normalization": "yaw => Math.atan2(-2 * (qx * qz + qw * qy), 2 * (qx * qx + qy * qy) - 1)",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -30505,10 +30561,13 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.Yaw"
+              "GT7.Packet.0x1c.rotationX",
+              "GT7.Packet.0x20.rotationY",
+              "GT7.Packet.0x24.rotationZ",
+              "GT7.Packet.0x28.rotationW"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "1d3a9113f7298ce40a36c559d16abd9430ad4154c60fd46ef2257368770b2f3b"
+            "codeHash": "645394c9f9e94a623537725be0157a82b718bcf0a834b249808003c0a7e6e6cf"
           }
         }
       },
@@ -39667,14 +39726,16 @@
           "kind": "normalized",
           "nativeUnit": "boolean",
           "sources": [
-            "RaceIQ.ParserState.IsRaceOn"
+            "GT7.Packet.0x8e.flags.carOnTrack",
+            "GT7.Packet.0x8e.flags.paused",
+            "GT7.Packet.0x8e.flags.loading"
           ],
           "freshness": "continuous",
           "normalization": "active ? 1 : 0",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "description": "gt7 maps 3 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -39683,10 +39744,12 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.IsRaceOn"
+              "GT7.Packet.0x8e.flags.carOnTrack",
+              "GT7.Packet.0x8e.flags.paused",
+              "GT7.Packet.0x8e.flags.loading"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "0648d6f43e489c0b3a74bfa2e4f6f42aae5e65d5f379d3df9008543dfef5b51e"
+            "codeHash": "bd809c0d498d639c7ce4f3b732b6449a6899a06ad614acc76f7b978fb00b5970"
           }
         }
       },
@@ -42155,13 +42218,13 @@
           "kind": "direct",
           "nativeUnit": "count",
           "sources": [
-            "RaceIQ.ParserState.RacePosition"
+            "GT7.Packet.0x84.positionField"
           ],
           "freshness": "continuous",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -56543,23 +56606,23 @@
           "nativeUnit": "m",
           "sources": {
             "FL": [
-              "RaceIQ.ParserState.SuspensionTravelMFL"
+              "GT7.Packet.0xc4.suspensionTravel.FL"
             ],
             "FR": [
-              "RaceIQ.ParserState.SuspensionTravelMFR"
+              "GT7.Packet.0xc8.suspensionTravel.FR"
             ],
             "RL": [
-              "RaceIQ.ParserState.SuspensionTravelMRL"
+              "GT7.Packet.0xcc.suspensionTravel.RL"
             ],
             "RR": [
-              "RaceIQ.ParserState.SuspensionTravelMRR"
+              "GT7.Packet.0xd0.suspensionTravel.RR"
             ]
           },
           "freshness": "continuous",
           "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -56828,29 +56891,29 @@
           "limitations": []
         },
         "gt7": {
-          "kind": "derived",
-          "nativeUnit": "s",
+          "kind": "normalized",
+          "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.BestLap"
+            "GT7.Packet.0x78.bestLapMs"
           ],
           "freshness": "continuous",
-          "normalization": "Math.max(0, raw.readInt32LE(0x78)) / 1000",
+          "normalization": "max(0, packet lap time in ms) / 1000",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "gt7:timing.best-lap:derived",
+            "kind": "conversion",
+            "id": "gt7:timing.best-lap:normalized",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.BestLap"
+              "GT7.Packet.0x78.bestLapMs"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "93df02a644e04b026fc5f50e431b312cf04c90d53051f77fbcfb19d577a80b1c"
+            "codeHash": "bfc84dbb897aa44ce4d796a5fed0f67988195e2bf516e8c28a6daa75f86faa81"
           }
         }
       },
@@ -58435,29 +58498,35 @@
           "limitations": []
         },
         "gt7": {
-          "kind": "normalized",
-          "nativeUnit": "s",
+          "kind": "derived",
+          "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.CurrentLap"
+            "GT7.Packet.0x15c.lapTimeMs",
+            "GT7.Packet.0x74.lapNumber",
+            "GT7.Packet.0x8e.flags",
+            "RaceIQ.SystemClock"
           ],
           "freshness": "continuous",
-          "normalization": "(() => { if (raw.length >= 368) { const packetLapMs = raw.readInt32LE(0x15c); if (packetLapMs >= 0 && packetLapMs <= 3_600_000) return packetLapMs / 1000; } return active && state.lapStartTimestampMs !== null ? Math.max(0, timestampMs - state.lapStartTimestampMs) / 1000 : 0; })()",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "normalization": "valid format-C lap time, otherwise elapsed capture time while active, divided by 1000",
+          "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
           },
           "limitations": [],
           "execution": {
-            "kind": "conversion",
-            "id": "gt7:timing.current-lap:normalized",
+            "kind": "derivation",
+            "id": "gt7:timing.current-lap:derived",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.CurrentLap"
+              "GT7.Packet.0x15c.lapTimeMs",
+              "GT7.Packet.0x74.lapNumber",
+              "GT7.Packet.0x8e.flags",
+              "RaceIQ.SystemClock"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "895fd44d40d4e34b37e463095b916a246a9b0d1ce9c990f2082b6d267cb206d6"
+            "codeHash": "9a5fdc90ed1eddd062ba0da377a57d08a88c86f4ef32ebfed883ea2c5b828ba8"
           }
         }
       },
@@ -59334,18 +59403,32 @@
           }
         },
         "gt7": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "m",
           "sources": [
-            "RaceIQ.ParserState.DistanceTraveled"
+            "GT7.Packet.0x4c.speed",
+            "RaceIQ.SystemClock"
           ],
           "freshness": "continuous",
-          "description": "gt7 maps 1 native source channel into this value.",
+          "normalization": "state.distanceM",
+          "description": "gt7 maps 2 native source channels into this value.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "gt7:timing.distance-traveled:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "GT7.Packet.0x4c.speed",
+              "RaceIQ.SystemClock"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "523ee18b41a4938c13524aa1ecdae50cddf7f9deed075b4bb79b20c668be5251"
+          }
         }
       },
       "valueType": "number",
@@ -61279,14 +61362,14 @@
           "kind": "normalized",
           "nativeUnit": "count",
           "sources": [
-            "RaceIQ.ParserState.LapNumber"
+            "GT7.Packet.0x74.lapNumber"
           ],
           "freshness": "continuous",
           "normalization": "lapNumber => packetLapNumber === 0xffff ? 0 : Math.max(1, packetLapNumber)",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
@@ -61295,10 +61378,10 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.LapNumber"
+              "GT7.Packet.0x74.lapNumber"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "ed3cf73f285ed6dfb7a55a6f3b5ea9efaa9db10199478bc28a2aae08166cea8e"
+            "codeHash": "471f12ed52d64f06f3be57f79d8a038a8fcb1bd30d06a20d7792f90058755234"
           }
         }
       },
@@ -61536,29 +61619,29 @@
           "limitations": []
         },
         "gt7": {
-          "kind": "derived",
-          "nativeUnit": "s",
+          "kind": "normalized",
+          "nativeUnit": "ms",
           "sources": [
-            "RaceIQ.ParserState.LastLap"
+            "GT7.Packet.0x7c.lastLapMs"
           ],
           "freshness": "continuous",
-          "normalization": "Math.max(0, raw.readInt32LE(0x7c)) / 1000",
+          "normalization": "max(0, packet lap time in ms) / 1000",
           "description": "gt7 maps 1 native source channel into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "gt7:timing.last-lap:derived",
+            "kind": "conversion",
+            "id": "gt7:timing.last-lap:normalized",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "RaceIQ.ParserState.LastLap"
+              "GT7.Packet.0x7c.lastLapMs"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "e962d6eee64d9c4a9e0d6e54bf11100b0a5701fad6c57b7893121037118ffc53"
+            "codeHash": "dcae8106a209c318ab65721f2836d1f1b655e2e9f9c6a9e3a81ebd942508ef14"
           }
         }
       },
@@ -68424,23 +68507,23 @@
           "nativeUnit": "°C",
           "sources": {
             "FL": [
-              "RaceIQ.ParserState.TireTempFL"
+              "GT7.Packet.0x60.tireTemperature.FL"
             ],
             "FR": [
-              "RaceIQ.ParserState.TireTempFR"
+              "GT7.Packet.0x64.tireTemperature.FR"
             ],
             "RL": [
-              "RaceIQ.ParserState.TireTempRL"
+              "GT7.Packet.0x68.tireTemperature.RL"
             ],
             "RR": [
-              "RaceIQ.ParserState.TireTempRR"
+              "GT7.Packet.0x6c.tireTemperature.RR"
             ]
           },
           "freshness": "continuous",
           "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }
@@ -72877,29 +72960,60 @@
           "description": "ams2 parser fills this value with a placeholder because source does not provide it."
         },
         "gt7": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "ratio",
           "sources": {
             "FL": [
-              "RaceIQ.ParserState.TireSlipRatioFL"
+              "GT7.Packet.0xa4.wheelRotation.FL",
+              "GT7.Packet.0xb4.wheelRadius.FL",
+              "GT7.Packet.0x4c.speed"
             ],
             "FR": [
-              "RaceIQ.ParserState.TireSlipRatioFR"
+              "GT7.Packet.0xa8.wheelRotation.FR",
+              "GT7.Packet.0xb8.wheelRadius.FR",
+              "GT7.Packet.0x4c.speed"
             ],
             "RL": [
-              "RaceIQ.ParserState.TireSlipRatioRL"
+              "GT7.Packet.0xac.wheelRotation.RL",
+              "GT7.Packet.0xbc.wheelRadius.RL",
+              "GT7.Packet.0x4c.speed"
             ],
             "RR": [
-              "RaceIQ.ParserState.TireSlipRatioRR"
+              "GT7.Packet.0xb0.wheelRotation.RR",
+              "GT7.Packet.0xc0.wheelRadius.RR",
+              "GT7.Packet.0x4c.speed"
             ]
           },
           "freshness": "continuous",
-          "description": "gt7 maps 4 native source channels into this value.",
+          "normalization": "slip[0]! | slip[1]! | slip[2]! | slip[3]!",
+          "description": "gt7 maps 9 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "gt7:tires.tire-slip-ratio:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "GT7.Packet.0xa4.wheelRotation.FL",
+              "GT7.Packet.0xb4.wheelRadius.FL",
+              "GT7.Packet.0x4c.speed",
+              "GT7.Packet.0xa8.wheelRotation.FR",
+              "GT7.Packet.0xb8.wheelRadius.FR",
+              "GT7.Packet.0x4c.speed",
+              "GT7.Packet.0xac.wheelRotation.RL",
+              "GT7.Packet.0xbc.wheelRadius.RL",
+              "GT7.Packet.0x4c.speed",
+              "GT7.Packet.0xb0.wheelRotation.RR",
+              "GT7.Packet.0xc0.wheelRadius.RR",
+              "GT7.Packet.0x4c.speed"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "2185dec5fa4b4b1e0eff4585ceccd7e4a634bdcfccff3444c10876fd70c0e661"
+          }
         }
       },
       "valueType": "number",
@@ -74209,23 +74323,23 @@
           "nativeUnit": "rad/s",
           "sources": {
             "FL": [
-              "RaceIQ.ParserState.WheelRotationSpeedFL"
+              "GT7.Packet.0xa4.wheelRotation.FL"
             ],
             "FR": [
-              "RaceIQ.ParserState.WheelRotationSpeedFR"
+              "GT7.Packet.0xa8.wheelRotation.FR"
             ],
             "RL": [
-              "RaceIQ.ParserState.WheelRotationSpeedRL"
+              "GT7.Packet.0xac.wheelRotation.RL"
             ],
             "RR": [
-              "RaceIQ.ParserState.WheelRotationSpeedRR"
+              "GT7.Packet.0xb0.wheelRotation.RR"
             ]
           },
           "freshness": "continuous",
           "description": "gt7 maps 4 native source channels into this value.",
           "provenance": {
-            "origin": "derivation",
-            "artifact": "packages/tooling-catalog/src/catalog/derived-projections.ts"
+            "origin": "parser",
+            "artifact": "packages/game-gt7/src/parser.ts"
           },
           "limitations": []
         }

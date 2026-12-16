@@ -60,7 +60,7 @@ for (const mode of ["relay", "direct"] as const) {
       process.env.GT7_PS_IP = "127.0.0.1";
       delete process.env.GT7_PACKET_FORMAT;
       await listener.start(0, "127.0.0.1");
-      const fixture = await readFile(new URL("../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.bin", import.meta.url));
+      const fixture = await readFile(new URL("../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
       sender.send(fixture, gt7Port, "127.0.0.1");
       const result = await withTimeout(received.promise);
       expect(result.gameId).toBe("gt7");
