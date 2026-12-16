@@ -53,6 +53,7 @@
     "react-dom": "^19.3.1",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/runtime-config": "workspace:*"
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*"
   }
 }

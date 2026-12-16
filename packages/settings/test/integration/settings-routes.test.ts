@@ -19,6 +19,7 @@ const settingsRoutes = createSettingsRoutes({
   chatGptAccounts: null,
   isTrustedLocalRequest: () => true,
   hasDirectLocalAiAccess: () => true,
+  checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
 });
 
 // Follows DATA_DIR so this never mutates the real dev settings.json —

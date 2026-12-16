@@ -22,7 +22,7 @@ import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 registerGame(lmuAdapter);
 registerServerGame(lmuServerAdapter);
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
-const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess });
+const settingsRoutes = createSettingsRoutes({ udpListener, chatGptAccounts: null, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined });
 const sessionIds: number[] = [];
 
 async function createProcessingLap(status: "queued" | "failed", gameId: "acc" | "fm-2023" = "acc") {

@@ -1,8 +1,6 @@
 import { tmpdir } from "node:os";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnv } from "node:util";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 const [operation, ...args] = Bun.argv.slice(2);
 const env = process.env;
@@ -71,7 +69,7 @@ switch (operation) {
     const isBase = operation === "screenshot-base";
     const root = isBase ? join(env.RUNNER_TEMP!, "raceiq-base") : process.cwd();
     // The base revision may still gate iRacing behind its build flag; current builds ignore it.
-    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_F1_EXPERIMENTS: "true", RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
+    run(["bun", "run", "build"], root, { RACEIQ_FEATURE_IRACING_ADAPTER: "true" });
     const output = join(env.RUNNER_TEMP!, isBase ? "base-responsive" : "current-responsive");
     rmSync(output, { recursive: true, force: true });
     run(["bun", "run", "../../packages/tooling/playwright-ci.ts", "test", "--config=responsive-screenshots.config.ts", `--shard=${env.SHARD}/4`], "apps/e2e", {
@@ -138,7 +136,7 @@ switch (operation) {
     break;
   }
   case "smoke-server": {
-    const executable = join(process.cwd(), "dist", "raceiq.exe");
+    const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
     const server = Bun.spawn([executable], { cwd: "dist", stdout: "inherit", stderr: "inherit" });
     try {
       let ready = false;
@@ -157,15 +155,10 @@ switch (operation) {
       const status = await fetch("http://127.0.0.1:3117/api/auth/status");
       if (!status.ok) throw new Error(`RaceIQ auth status failed: ${status.status}`);
       const body: unknown = await status.json();
-      const productionEnv = parseEnv(readFileSync(".env.production", "utf8"));
-      const expected = releaseFeatureFlags({
-        RACEIQ_FEATURE_F1_EXPERIMENTS: productionEnv.RACEIQ_FEATURE_F1_EXPERIMENTS,
-        RACEIQ_FEATURE_GAME_OVERLAYS: productionEnv.RACEIQ_FEATURE_GAME_OVERLAYS,
-      });
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("f1Experiments" in body.features) || body.features.f1Experiments !== expected.f1Experiments) {
-        throw new Error("Packaged RaceIQ feature flags do not match .env.production");
+          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== false) {
+        throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer disabled");
       }
     } finally {
       server.kill();

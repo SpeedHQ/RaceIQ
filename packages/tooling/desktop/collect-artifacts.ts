@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 const version = process.argv[2];
 if (!version) throw new Error("Usage: bun packages/tooling/desktop/collect-artifacts.ts <version>");
-if (process.platform !== "darwin") throw new Error("Desktop release artifacts are built on macOS");
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const bundle = join(root, "apps/desktop/src-tauri/target/release/bundle");
 
@@ -26,8 +25,21 @@ function collect(source: string, asset: string): void {
   copyFileSync(`${source}.sig`, join(root, `${asset}.sig`));
 }
 
-const app = join(bundle, "macos/RaceIQ.app");
-if (!existsSync(app)) throw new Error(`Missing ${app}`);
-run(["ditto", "-c", "-k", "--keepParent", app, join(root, `RaceIQ-v${version}-macos-arm64.zip`)]);
-collect(find("macos", ".app.tar.gz"), `RaceIQ-v${version}-macos-arm64.app.tar.gz`);
+switch (process.platform) {
+  case "darwin": {
+    const app = join(bundle, "macos/RaceIQ.app");
+    if (!existsSync(app)) throw new Error(`Missing ${app}`);
+    run(["ditto", "-c", "-k", "--keepParent", app, join(root, `RaceIQ-v${version}-macos-arm64.zip`)]);
+    collect(find("macos", ".app.tar.gz"), `RaceIQ-v${version}-macos-arm64.app.tar.gz`);
+    break;
+  }
+  case "win32":
+    collect(find("nsis", "-setup.exe"), "raceiq-desktop-windows-x64-setup.exe");
+    break;
+  case "linux":
+    collect(find("appimage", ".AppImage"), "raceiq-desktop-linux-x86_64.AppImage");
+    break;
+  default:
+    throw new Error(`Desktop release artifacts are not built on ${process.platform}`);
+}
 console.log(`Collected desktop artifacts for v${version}`);

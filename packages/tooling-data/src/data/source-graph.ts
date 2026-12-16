@@ -83,11 +83,20 @@ const unignoredByRoot = new Map<string, Set<string> | null>();
 function unignoredFiles(root: string): Set<string> | null {
   let files = unignoredByRoot.get(root);
   if (files === undefined) {
-    const result = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, stdout: "pipe", stderr: "ignore" });
-    files = result.exitCode === 0 ? new Set(result.stdout.toString().split("\0").filter(Boolean)) : null;
+    files = gitTrackedFiles(root);
     unignoredByRoot.set(root, files);
   }
   return files;
+}
+
+function gitTrackedFiles(root: string): Set<string> | null {
+  try {
+    const result = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, stdout: "pipe", stderr: "ignore" });
+    return result.exitCode === 0 ? new Set(result.stdout.toString().split("\0").filter(Boolean)) : null;
+  } catch {
+    // Bun throws instead of returning an exit code when git is not installed (e.g. the oven/bun Docker image).
+    return null;
+  }
 }
 
 function listFiles(directory: string, root: string, files: string[] = []): string[] {
