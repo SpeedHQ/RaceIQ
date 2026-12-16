@@ -451,7 +451,10 @@ export async function* iterateSessionCaptureRecordsAsync(
       }
       const timestamped = (stored & TIMESTAMPED_LENGTH_FLAG) !== 0;
       const length = timestamped ? stored & ~TIMESTAMPED_LENGTH_FLAG : stored;
-      if (length > MAX_FRAME_LENGTH) throw new Error("Invalid capture frame length");
+      if (length > MAX_FRAME_LENGTH) {
+        if (strict) throw new Error("Invalid capture frame length");
+        return offset;
+      }
       let frameTimeMs: number | undefined;
       if (timestamped) {
         const ts = await take(8);
