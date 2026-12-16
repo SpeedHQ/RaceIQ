@@ -3,6 +3,7 @@
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
 
 ### Fixes
+- Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
 - Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
 - Recordings save, close and replay correctly on Windows.
