@@ -43,6 +43,7 @@
 
 ### Internal
 
+- CI uses `actions/cache` v5, which runs on Node.js 24, removing the Node.js 20 deprecation warning from the Playwright seed and other cache steps.
 - CI caches Rust dependencies and build output for the macOS and Windows desktop jobs on `main` builds; pull requests still build without the cache.
 - The standalone server's Windows updater also accepts a `RaceIQ-Server-Setup-v*.exe` installer, so a later release can rename it.
 - Startup logs and crash reports now record the RaceIQ version, OS, CPU model, core count and memory, and LMU DuckDB reader load failures are logged.

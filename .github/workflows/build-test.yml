@@ -96,7 +96,7 @@ jobs:
 
       - name: Save Turbo task cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
@@ -279,7 +279,7 @@ jobs:
         run: bun run --cwd apps/e2e ci:check-telemetry
       - name: Save Turbo task cache
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
