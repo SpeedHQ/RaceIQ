@@ -8,3 +8,4 @@
 
 ### Internal
 
+- Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
