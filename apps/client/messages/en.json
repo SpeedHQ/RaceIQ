@@ -103,7 +103,7 @@
   "desktop_failure_dialog_title": "RaceIQ could not continue",
   "desktop_crash_dialog_message": "Telemetry backend stopped unexpectedly ({status}). Restart RaceIQ; your saved recordings remain in its data directory.",
   "settings_connection_title": "Forza Connection",
-  "settings_connection_desc": "Set the UDP port to listen on. In Forza: Settings > Gameplay > Data Out > set IP to this machine's address and the port below.",
+  "settings_connection_desc": "Set the UDP port RaceIQ listens on. Forza Motorsport and F1 25 both send telemetry to this port — see the setup guides below.",
   "settings_listening_on": "Listening on",
   "settings_live_refresh_rate": "Live Refresh Rate",
   "settings_live_refresh_rate_desc": "WebSocket refresh rate for live telemetry. Lower values reduce CPU usage.",

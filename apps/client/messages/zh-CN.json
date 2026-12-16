@@ -99,7 +99,7 @@
   "desktop_crash_dialog_message": "遥测后台程序意外停止（{status}）。请重启 RaceIQ；已保存的录制仍保留在其数据目录中。",
   "settings_launch_on_login_desc": "登录 Windows 时自动启动 RaceIQ。",
   "settings_connection_title": "Forza 连接",
-  "settings_connection_desc": "设置要监听的 UDP 端口。在 Forza 中：设置 > 游戏玩法 > 数据输出 > 将 IP 设置为此设备的地址，并将端口设置为下方所示的端口。",
+  "settings_connection_desc": "设置 RaceIQ 监听的 UDP 端口。Forza Motorsport 和 F1 25 都会向此端口发送遥测数据，请参阅下方的设置指南。",
   "settings_listening_on": "正在监听",
   "settings_live_refresh_rate": "实时刷新率",
   "settings_live_refresh_rate_desc": "实时遥测数据的 WebSocket 刷新率。较低的值可减少 CPU 使用率。",

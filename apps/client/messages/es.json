@@ -101,7 +101,7 @@
   "desktop_crash_dialog_message": "El backend de telemetría se detuvo inesperadamente ({status}). Reinicia RaceIQ; las grabaciones guardadas permanecen en su directorio de datos.",
   "settings_launch_on_login_desc": "Iniciar RaceIQ automáticamente al iniciar sesión en Windows.",
   "settings_connection_title": "Conexión con Forza",
-  "settings_connection_desc": "Configura el puerto UDP de escucha. En Forza: Ajustes > Jugabilidad > Salida de datos > establece la IP con la dirección de este equipo y el puerto indicado abajo.",
+  "settings_connection_desc": "Configura el puerto UDP en el que escucha RaceIQ. Forza Motorsport y F1 25 envían telemetría a este puerto; consulta las guías de configuración a continuación.",
   "settings_listening_on": "Escuchando en",
   "settings_live_refresh_rate": "Frecuencia de actualización en directo",
   "settings_live_refresh_rate_desc": "Frecuencia de actualización de WebSocket para la telemetría en directo. Los valores más bajos reducen el uso de CPU.",
