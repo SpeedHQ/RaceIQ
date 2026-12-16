@@ -490,6 +490,12 @@ function addCrossSourceProjections(
       "fraction * 100",
       "RaceIQ converts F1 fuel fraction to percentage.",
     );
+    fuelPercent.games.gt7 = derivedLink(
+      "native fuel units",
+      ["GT7.Packet.0x44.fuelLevel", "GT7.Packet.0x48.fuelCapacity"],
+      "fuel level / capacity * 100 when capacity is positive and both values use the same units",
+      "GT7 fuel percentage can be computed from matching level and capacity; no percentage is available when capacity is not reported.",
+    );
     for (const gameId of ["acc", "ac-evo", "lmu", "ams2"] as const) {
       fuelPercent.games[gameId] = derivedLink(
         "L",

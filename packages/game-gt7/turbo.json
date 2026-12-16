@@ -4,7 +4,7 @@
   "tags": ["game"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "test/fixtures/gt7-format-c-packet.bin"]
+      "inputs": ["$TURBO_EXTENDS$", "test/fixtures/gt7-format-c-packet.udp"]
     }
   }
 }

@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `7e65b9aa964c4b91ef31ec4d8a921c36c97161ad59fbad8e2bb9a834d00d1f1c`
-- Content SHA-256: `632dadd4d02a1b69dfd9ae9ddc2837137f75fcc92ea4bb5933c01f585e17f614`
+- Generator source SHA-256: `cc0e2d0d859cb731bf15c8d32e12252405c51fd5654c088363839c56890b0d31`
+- Content SHA-256: `2bafc22803604d21b9e9aff2feaa796694efb6c281f48993fea2aa77d2554c44`
 
 ## Coverage
 
