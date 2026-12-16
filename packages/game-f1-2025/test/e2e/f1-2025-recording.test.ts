@@ -1,7 +1,7 @@
 import { f1RecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 import { parseSessionLapsBatchedForTest } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -15,7 +15,7 @@ describe("F1-2025 recording", () => {
       if (!recording) throw new Error(`Required recording not found: ${recordingFile}`);
 
       console.log(`Using: ${recording}`);
-      const { laps, carModel, trackName, wsNotifications } = await parseDump(f1RecordingSupport, recording);
+      const { laps, carModel, trackName, wsNotifications } = await parseDumpOnce(f1RecordingSupport, recording);
       console.log(`Detected ${laps.length} lap(s)`);
       for (const lap of laps) {
         const mins = Math.floor(lap.lapTime / 60);

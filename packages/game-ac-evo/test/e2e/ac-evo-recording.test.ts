@@ -19,7 +19,7 @@ import { existsSync } from "node:fs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
@@ -57,7 +57,7 @@ beforeAll(async () => {
 	carModel = result.carModel;
 	trackName = result.trackName;
 	// Also run through the full pipeline so we get lap detection + outlap/inlap classification
-	const dump = await parseDump(acEvoRecordingSupport, recording);
+	const dump = await parseDumpOnce(acEvoRecordingSupport, recording);
 	if (dump.laps.some((lap) => lap.packets === undefined)) {
 		throw new Error("parseDump returned a lap without test packets");
 	}
