@@ -12,6 +12,7 @@ import { ERS_DEPLOY_MODES, readERSDeployMode, buildERSModeRuns } from "./spectat
 import type { CornerFocusController } from "./corner-focus-react";
 import { distanceRangeToTimeRange, type CornerTimeBand } from "./corner-focus-band";
 import { buildSpectateChannels, channelValue, type SpectateChannel } from "./spectate-channels";
+import { WINDOW_STORAGE_KEY, readWindowSeconds } from "./spectate-preferences";
 import { RACING_LINE_GAMES, type LapRacingLineComparison, type PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 const A_COLOR = "var(--comparison-lap-a)";
 const B_COLOR = "var(--comparison-lap-b)";
@@ -97,11 +98,6 @@ export const CATEGORY_LABELS = {
   inputs: "overlay_inputs", motion: "analyse_section_dynamics", engine: "label_engine", fuel: "label_fuel",
   tires: "label_tires", suspension: "chart_suspension", brakes: "spectate_brake", other: "analyse_other_group",
 } as const;
-const WINDOW_STORAGE_KEY = "spectate-chart-window-seconds";
-function readWindowSeconds(): 5 | 10 {
-  try { return typeof localStorage !== "undefined" && localStorage.getItem(WINDOW_STORAGE_KEY) === "5" ? 5 : 10; }
-  catch { return 10; }
-}
 export function classify(channel: SpectateChannel): Category {
   const meta = isTelemetryVariableId(channel.id) ? getTelemetryVariable(channel.id) : undefined;
   const id = meta?.id ?? channel.id;

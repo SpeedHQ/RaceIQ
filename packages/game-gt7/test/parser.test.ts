@@ -59,6 +59,27 @@ describe("GT7 packet foundation", () => {
     expect(gt7Parser.tryParse(Buffer.concat([packet, Buffer.alloc(1)]), state)).toBeNull();
   });
 
+  it("rejects malformed session and identity state when saving a checkpoint", () => {
+    const state = gt7Parser.createParserState();
+    expect(gt7Parser.captureParserCheckpoint({ ...state, trackId: 10 } as unknown as typeof state)).toBeNull();
+    expect(gt7Parser.captureParserCheckpoint({ ...state, sessionType: "invalid" } as unknown as typeof state)).toBeNull();
+  });
+
+  it("decodes the aid flags and avoids sampling the first frame of a new lap", () => {
+    const state = gt7Parser.createParserState();
+    const first = makePacket(raw => {
+      raw.writeUInt16LE(1 | (1 << 11) | (1 << 10) | (1 << 6) | (1 << 5), 0x8e);
+      raw.writeInt32LE(100, 0x15c);
+    });
+    expect(gt7Parser.tryParse(first, state, 1_000)).toMatchObject({ HandBrake: 255, gt7: { driverAids: 15 } });
+    gt7Parser.tryParse(first, state, 1_500);
+    expect(state.lapDistanceM).toBeGreaterThan(0);
+    const next = makePacket(raw => raw.writeUInt16LE(2, 0x74));
+    gt7Parser.tryParse(next, state, 1_750);
+    expect(state.lapDistanceM).toBe(0);
+    expect(state.lapPositions).toHaveLength(1);
+  });
+
   it("projects the quaternion's local nose onto the world heading", () => {
     const state = gt7Parser.createParserState();
     const north = makePacket(raw => {

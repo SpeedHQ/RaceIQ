@@ -33,7 +33,14 @@ export function GamesSection() {
           return (
             <li key={id} className="px-5 py-3">
               <section aria-labelledby={labelId}>
-                <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                {id === "gt7" ? (
+                  <div className="flex items-center justify-between gap-4">
+                    {heading}
+                    {toggle}
+                  </div>
+                ) : (
+                  <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                )}
                 {id === "iracing" && <IRacingCapture />}
               </section>
             </li>

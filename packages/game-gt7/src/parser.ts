@@ -132,13 +132,19 @@ function validStateGeometry(state: GT7ParserState): boolean {
     validLapSamples(state.lapPositions);
 }
 
+function nullableString(value: unknown): boolean {
+  return value === null || typeof value === "string";
+}
+
+function validSessionType(sessionType: unknown): boolean {
+  return sessionType === null || sessionType === "race" || sessionType === "time-trial";
+}
+
 function isGT7ParserState(value: unknown): value is GT7ParserState {
   if (typeof value !== "object" || value === null) return false;
   const state = value as GT7ParserState;
   return validStateTiming(state) && validStateGeometry(state) &&
-    (state.trackId === null || typeof state.trackId === "string") &&
-    (state.carId === null || typeof state.carId === "string") &&
-    (state.sessionType === null || state.sessionType === "race" || state.sessionType === "time-trial");
+    nullableString(state.trackId) && nullableString(state.carId) && validSessionType(state.sessionType);
 }
 
 function resetLapTrackSamples(state: GT7ParserState, positionX: number, positionZ: number): void {
@@ -211,17 +217,22 @@ function integrateGT7Distance(state: GT7ParserState, input: LapSamplingInput, sa
   if (sampleLap) state.lapDistanceM += distanceDelta;
 }
 
-function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): void {
+function updateLapTimer(state: GT7ParserState, input: LapSamplingInput): boolean {
   if (state.lapNumber === null || state.lapStartTimestampMs === null || input.lapChanged) {
     state.lapStartTimestampMs = input.timestampMs;
   }
   if (input.lapChanged || input.sessionReset) state.lapTimerActive = false;
-  const timerStarting = startLapTimer(state, input);
+  return startLapTimer(state, input);
+}
+
+function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): void {
+  const timerStarting = updateLapTimer(state, input);
   const samplingActive = input.packetLapTimeMs === null ? input.active : Boolean(state.lapTimerActive);
   const newLap = input.lapChanged || input.sessionReset || timerStarting;
   if (newLap || !state.lapBounds) resetLapTrackSamples(state, input.positionX, input.positionZ);
-  integrateGT7Distance(state, input, samplingActive && !newLap);
-  if (samplingActive && !newLap) sampleLapPosition(state, input.positionX, input.positionZ);
+  const sampleThisFrame = samplingActive && !newLap;
+  integrateGT7Distance(state, input, sampleThisFrame);
+  if (sampleThisFrame) sampleLapPosition(state, input.positionX, input.positionZ);
 }
 
 function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number, speed: number, flags: number) {
@@ -246,6 +257,25 @@ function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number,
   return { active, lapNumber, carId, sessionType };
 }
 
+function readDriverAids(flags: number): number {
+  return ((flags & (1 << 11)) ? 1 : 0) | ((flags & (1 << 10)) ? 2 : 0) |
+    ((flags & (1 << 6)) ? 4 : 0) | ((flags & (1 << 5)) ? 8 : 0);
+}
+
+function readCarCategory(raw: Buffer): string | undefined {
+  if (raw.length < 368) return undefined;
+  return raw.toString("ascii", 0x16c, 0x170).split("\0", 1)[0]?.trim();
+}
+
+function readCurrentLapSeconds(raw: Buffer, active: boolean, state: GT7ParserState, timestampMs: number): number {
+  if (raw.length >= 368) {
+    const packetLapMs = raw.readInt32LE(0x15c);
+    if (packetLapMs >= 0 && packetLapMs <= 3_600_000) return packetLapMs / 1000;
+  }
+  if (!active || state.lapStartTimestampMs === null) return 0;
+  return Math.max(0, timestampMs - state.lapStartTimestampMs) / 1000;
+}
+
 function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now()): TelemetryPacket | null {
   const raw = decryptGT7Datagram(buffer);
   if (!raw) return null;
@@ -267,10 +297,8 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   const slip = wheelRotation.map((rotation, index) => speed < 1 ? 1 : Math.abs(rotation * wheelRadius[index]!) / speed);
   const suspension = [0xc4, 0xc8, 0xcc, 0xd0].map(f);
   const tireTemp = [0x60, 0x64, 0x68, 0x6c].map(f);
-  const aids = ((flags & (1 << 11)) ? 1 : 0) | ((flags & (1 << 10)) ? 2 : 0) | ((flags & (1 << 6)) ? 4 : 0) | ((flags & (1 << 5)) ? 8 : 0);
-  const carCategory = raw.length >= 368
-    ? raw.toString("ascii", 0x16c, 0x170).split("\0", 1)[0]?.trim()
-    : undefined;
+  const aids = readDriverAids(flags);
+  const carCategory = readCarCategory(raw);
   return {
     gameId: "gt7", carId, trackId: state.trackId ?? "unknown", gt7: {
       sessionType,
@@ -293,15 +321,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
     TireTempFL: tireTemp[0]!, TireTempFR: tireTemp[1]!, TireTempRL: tireTemp[2]!, TireTempRR: tireTemp[3]!,
     Boost: f(0x50) - 1, Fuel: f(0x44), FuelCapacity: f(0x48), DistanceTraveled: state.distanceM,
     BestLap: Math.max(0, raw.readInt32LE(0x78)) / 1000, LastLap: Math.max(0, raw.readInt32LE(0x7c)) / 1000,
-    CurrentLap: (() => {
-      if (raw.length >= 368) {
-        const packetLapMs = raw.readInt32LE(0x15c);
-        if (packetLapMs >= 0 && packetLapMs <= 3_600_000) return packetLapMs / 1000;
-      }
-      return active && state.lapStartTimestampMs !== null
-        ? Math.max(0, timestampMs - state.lapStartTimestampMs) / 1000
-        : 0;
-    })(),
+    CurrentLap: readCurrentLapSeconds(raw, active, state, timestampMs),
     CurrentRaceTime: 0, LapNumber: lapNumber, RacePosition: raw.readInt16LE(0x84),
     Accel: raw.readUInt8(0x91), Brake: raw.readUInt8(0x92), Clutch: Math.max(0, Math.min(255, Math.round(f(0xf4) * 255))), HandBrake: aids & 4 ? 255 : 0,
     Gear: gear, Steer: 0, NormDrivingLine: 0, NormAIBrakeDiff: 0,

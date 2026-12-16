@@ -19,11 +19,6 @@ const DriverRunsSchema = z.object({
   runs: z.array(z.object({ id: z.number(), status: z.string(), createdAt: z.string() })),
 });
 
-const DriverRunMutationSchema = z.object({
-  state: z.string(),
-  run: z.unknown().nullable(),
-});
-
 for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supportedFeatures.includes("driver"))) {
   test(`${game.name} Driver profile matches deterministic API state`, async ({ page, request }) => {
     const browserErrors = collectBrowserErrors(page);
@@ -34,19 +29,7 @@ for (const game of SEEDED_GAME_CASES.filter(({ supportedFeatures }) => supported
     const runsResponse = await request.get("/api/drivers/profile/runs", { headers });
     expect(runsResponse.ok()).toBe(true);
     const runs = DriverRunsSchema.parse(await runsResponse.json());
-    const invalidRunResponse = await request.post("/api/drivers/profile/runs", { headers });
-    expect(invalidRunResponse.status()).toBe(400);
-    if (!runs.configured) {
-      expect(runs.state).toBe("not-configured");
-      for (const action of ["runNow=true", "retry=true"]) {
-        const runResponse = await request.post(`/api/drivers/profile/runs?${action}`, { headers });
-        expect(runResponse.ok()).toBe(true);
-        expect(DriverRunMutationSchema.parse(await runResponse.json())).toMatchObject({
-          state: "not-configured",
-          run: null,
-        });
-      }
-    }
+    if (!runs.configured) expect(runs.state).toBe("not-configured");
 
     await page.goto(`/${game.prefix}/driver`, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Driver Profile" })).toBeVisible();

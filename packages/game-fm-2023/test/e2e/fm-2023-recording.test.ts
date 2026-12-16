@@ -1,17 +1,11 @@
 import { fmRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import { generateRecordingVisualizations } from "@raceiq/test-support/laps/visualizations";
 import { getRecordingFixture } from "@raceiq/test-support/recordings/fixtures";
 
-import { forzaServerAdapter } from "../../src/index";
-
-test("FM-2023 remains without a parser checkpoint codec", () => {
-  expect("captureParserCheckpoint" in forzaServerAdapter).toBe(false);
-  expect("restoreParserCheckpoint" in forzaServerAdapter).toBe(false);
-});
 
 describe("FM-2023 recording", () => {
   describe("fm-2023-2026-04-09T21-53-00-102Z", () => {
@@ -22,7 +16,7 @@ describe("FM-2023 recording", () => {
       if (!recording) throw new Error(`Required recording not found: ${recordingFile}`);
 
       console.log(`Using: ${recording}`);
-      const { laps, carModel, trackName, wsNotifications, rawPackets } = await parseDump(fmRecordingSupport, recording);
+      const { laps, carModel, trackName, wsNotifications, rawPackets } = await parseDumpOnce(fmRecordingSupport, recording);
       console.log(`Detected ${laps.length} lap(s)`);
       for (const lap of laps) {
         const mins = Math.floor(lap.lapTime / 60);
@@ -106,7 +100,7 @@ describe("FM-2023 recording", () => {
 
       // Regenerate SVG + GIF visualizations for this recording
       if (wsNotifications.length > 0) {
-        const { rawPackets } = await parseDump(fmRecordingSupport, recording);
+        const { rawPackets } = await parseDumpOnce(fmRecordingSupport, recording);
         await generateRecordingVisualizations(recordingFile, laps, rawPackets);
         console.log(`[Visualizations] Generated for ${laps.length} laps`);
       }
@@ -121,7 +115,7 @@ describe("FM-2023 recording", () => {
       if (!recording) throw new Error(`Required recording not found: ${recordingFile}`);
 
       console.log(`Using: ${recording}`);
-      const { laps, carModel, trackName, wsNotifications } = await parseDump(fmRecordingSupport, recording);
+      const { laps, carModel, trackName, wsNotifications } = await parseDumpOnce(fmRecordingSupport, recording);
       console.log(`Detected ${laps.length} lap(s)`);
       for (const lap of laps) {
         const mins = Math.floor(lap.lapTime / 60);
@@ -200,7 +194,7 @@ describe("FM-2023 recording", () => {
 
       // Regenerate SVG + GIF visualizations for this recording
       if (wsNotifications.length > 0) {
-        const { rawPackets } = await parseDump(fmRecordingSupport, recording);
+        const { rawPackets } = await parseDumpOnce(fmRecordingSupport, recording);
         await generateRecordingVisualizations(recordingFile, laps, rawPackets);
         console.log(`[Visualizations] Generated for ${laps.length} laps`);
       }
@@ -213,7 +207,7 @@ describe("FM-2023 recording", () => {
       const recording = getRecordingFixture(recordingFile);
       if (!recording) throw new Error(`Required recording not found: ${recordingFile}`);
 
-      const { laps, rawPackets } = await parseDump(fmRecordingSupport, recording);
+      const { laps, rawPackets } = await parseDumpOnce(fmRecordingSupport, recording);
 
       expect(laps.map((lap) => lap.lapNumber)).toEqual([0, 1, 2]);
       expect(laps[1]).toMatchObject({

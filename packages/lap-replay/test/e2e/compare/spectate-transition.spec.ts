@@ -79,9 +79,10 @@ for (const gameId of ["fm-2023", "f1-2025"] as const) {
     }
     expect(colored, "Both enlarged lane bands remain readable").toBeGreaterThanOrEqual(8);
     if (gameId === "fm-2023") {
+      const renderCountBeforeResize = await canvas.getAttribute("data-render-count");
       await page.setViewportSize({ width: 1440, height: 1500 });
       await expect(canvas).toHaveAttribute("data-zoom-blend", "1");
-      await page.waitForTimeout(600);
+      await expect.poll(async () => canvas.getAttribute("data-render-count")).not.toBe(renderCountBeforeResize);
       await expect(canvas).toHaveAttribute("data-zoom-blend", "1");
       await page.setViewportSize({ width: 1440, height: 1000 });
       await expect(canvas).toHaveAttribute("data-zoom-blend", "1");
