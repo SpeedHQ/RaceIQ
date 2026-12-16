@@ -1,0 +1,6 @@
+packages/live-engineer-core/test/live-engineer-renderer.test.ts
+packages/live-engineer-core/test/live-engineer-runtime.test.ts
+packages/live-engineer-core/test/live-engineer-voice-engine.test.ts
+packages/live-engineer-core/test/opponent-pace-tracker.test.ts
+packages/live-engineer-core/test/spotter-tracker.test.ts
+packages/live-engineer-core/test/audio-installation.test.ts

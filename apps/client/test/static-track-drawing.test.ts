@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { drawStaticTrack } from "../src/components/analyse/track-map/static-drawing";
-import { needsTrackFlip } from "@raceiq/shared/racing/tracks/coords";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { Point, TrackMapBoundaries, TrackTransform } from "../src/components/analyse/track-map/types";
 import { interpolateReplayPosition, resolveTrackPositions } from "../src/components/analyse/track-map/path";
@@ -380,7 +379,7 @@ test("places segment overlays on canonical centerline instead of replay trace", 
     const marker = strokes.find((stroke) => stroke.color === "var(--track-corner-marker)");
     expect(marker?.commands[0]).toEqual({
       kind: "moveTo",
-      values: [result.transform!.offsetX + result.transform!.maxX * result.transform!.scale, result.transform!.offsetZ + 10 * result.transform!.scale],
+      values: [result.transform!.offsetX - result.transform!.minX * result.transform!.scale, result.transform!.offsetZ + 10 * result.transform!.scale],
     });
   } finally {
     Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
@@ -407,7 +406,7 @@ test("places sector boundary markers on canonical centerline instead of replay t
     });
 
     const marker = strokes.find((stroke) => stroke.color === "var(--sector-1)" && stroke.width === 2);
-    const markerX = result.transform!.offsetX + result.transform!.maxX * result.transform!.scale;
+    const markerX = result.transform!.offsetX - result.transform!.minX * result.transform!.scale;
     const markerY = result.transform!.offsetZ + 5 * result.transform!.scale;
     expect(marker?.commands).toEqual([
       { kind: "moveTo", values: [markerX - 8, markerY] },
@@ -418,9 +417,8 @@ test("places sector boundary markers on canonical centerline instead of replay t
   }
 });
 
-function projectRaceLinePoint(point: Point, transform: TrackTransform, gameId: "acc" | "ac-evo"): [number, number] {
-  const x = needsTrackFlip(gameId) ? -point.x : point.x;
-  return [transform.offsetX + (transform.maxX - x) * transform.scale, transform.offsetZ + (point.z - transform.minZ) * transform.scale];
+function projectRaceLinePoint(point: Point, transform: TrackTransform): [number, number] {
+  return [transform.offsetX + (point.x - transform.minX) * transform.scale, transform.offsetZ + (point.z - transform.minZ) * transform.scale];
 }
 
 test("does not draw available racing-line data while mode is hidden", () => {
@@ -465,7 +463,6 @@ for (const gameId of ["acc", "ac-evo"] as const) {
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
     try {
-      expect(needsTrackFlip(gameId)).toBe(false);
       const raceLine = [
         { x: 3.5, z: 1 },
         { x: 2.5, z: 3 },
@@ -475,8 +472,8 @@ for (const gameId of ["acc", "ac-evo"] as const) {
       expect(transform).not.toBeNull();
       const racingLineStroke = strokes.find((stroke) => stroke.color === "var(--track-racing-line)");
       expect(racingLineStroke?.commands).toEqual([
-        { kind: "moveTo", values: projectRaceLinePoint(raceLine[0], transform!, gameId) },
-        ...raceLine.slice(1).map((point) => ({ kind: "lineTo" as const, values: projectRaceLinePoint(point, transform!, gameId) })),
+        { kind: "moveTo", values: projectRaceLinePoint(raceLine[0], transform!) },
+        ...raceLine.slice(1).map((point) => ({ kind: "lineTo" as const, values: projectRaceLinePoint(point, transform!) })),
         { kind: "closePath", values: [] },
       ]);
     } finally {

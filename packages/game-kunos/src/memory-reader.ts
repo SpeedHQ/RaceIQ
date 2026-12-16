@@ -1,6 +1,6 @@
 /**
- * Contract for Kunos readers that poll three shared-memory regions at their
- * native rates and expose the latest complete buffers to TripletAssembler.
+ * Contract for Kunos readers that read three shared-memory regions and
+ * expose the latest complete buffers to TripletAssembler.
  */
 export interface IRealtimeKunosMemoryReader {
   /** Start the memory reader and attempt connection. */

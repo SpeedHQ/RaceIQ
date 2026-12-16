@@ -5,11 +5,13 @@ import type { ReprocessResult } from "@raceiq/backend-core/session-capture/repro
 import { createDatabaseWriteLeaseAuthority, installDatabaseWriteTestHooks, type WriteLeaseRequest, type WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import { client } from "@raceiq/db";
 import { isLayoutMigrationReadyForStartup, subscribeLayoutMigrationComplete } from "@raceiq/backend-core/session-capture/layout-migration";
+import { holdManualStaleReprocess } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import { createStartupReadiness } from "./startup-readiness";
+import type { StartupQueueJobId } from "./startup-jobs";
 
-type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
+type WorkerMessage = { type: "publication" } | { type: "ready" } | { type: "queue-finished" } | { type: "lap-reprocessed"; reprocessed: ReprocessResult } | { type: "clear-stale-sessions" } | { type: "error"; task: string; error: string } | { type: "stopped" } | WriteLeaseRequest;
 export interface StartupWorkerHandle { stop(): Promise<void>; }
-export type StartupWorkerTestEvent = { type: "candidatePrepared" | "transactionOpen" | "beforeCommit" | "afterCommit"; eventId: number; sessionId: number } | { type: "stageEntered"; stage: "historical" | "lmu-identity" | "race-results" | "dashboard"; eventId: number } | { type: "workerStopped" | "workerExited"; code?: number };
+export type StartupWorkerTestEvent = { type: "candidatePrepared" | "transactionOpen" | "beforeCommit" | "afterCommit"; eventId: number; sessionId: number } | { type: "stageEntered"; stage: StartupQueueJobId | "dashboard"; eventId: number } | { type: "workerStopped" | "workerExited"; code?: number };
 
 export function startStartupWorker(
   notifyDashboardUpdated: () => void,
@@ -19,6 +21,7 @@ export function startStartupWorker(
   sessionIdHighWater?: number,
 ): StartupWorkerHandle {
   const runtime = ManagedRuntime.make(Layer.empty);
+  const releaseManualReprocess = holdManualStaleReprocess();
   let stopping = false;
   let stopPromise: Promise<void> | null = null;
   let workerFiber: Fiber.Fiber<never, never> | null = null;
@@ -64,12 +67,14 @@ export function startStartupWorker(
       else if (message.type === "publication") { if (!stopping) notifyDashboardUpdated(); }
       else if (message.type === "lap-reprocessed") { if (!stopping) notifyLapReprocessed(message.reprocessed); }
       else if (message.type === "clear-stale-sessions") { if (!stopping) clearStaleSessions(); }
+      else if (message.type === "queue-finished") releaseManualReprocess();
       else if (message.type === "error") console.error(`[StartupWorker] ${message.task} failed: ${message.error}`);
       else if (message.type === "stopped") acknowledged = true;
     });
     worker.on("error", (error) => console.error("[StartupWorker] Worker failed:", error));
     worker.on("exit", (code) => {
       exited = true;
+      releaseManualReprocess();
       if (!stopping && !acknowledged) console.error(`[StartupWorker] Worker exited unexpectedly (${code})`);
       // The parent owns native SQL handles. Reclaim admission only after
       // submitted work settles and uncommitted transactions roll back/close.
@@ -125,6 +130,7 @@ export function startStartupWorker(
   function stop(): Promise<void> {
     if (stopPromise) return stopPromise;
     stopping = true;
+    releaseManualReprocess();
     // Tell the worker synchronously, before awaiting any parent finalizers.
     const workerStop = resource?.stop();
     const readinessStop = readiness.stop();

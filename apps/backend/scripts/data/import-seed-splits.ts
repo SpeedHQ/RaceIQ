@@ -6,9 +6,8 @@ import { basename, dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { db } from "@raceiq/db";
-import { discoveredCars, discoveredTracks, laps, sessions } from "@raceiq/db/schema";
-import { hydrateDiscoveredAcEvoCars } from "@raceiq/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks } from "@raceiq/db/discovered-tracks";
+import { discoveredCars, discoveredTracks, laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { resolveRecordingGameDirectory } from "@raceiq/runtime-config/recording-directory";
 import { finalizeSeedSessions } from "./finalize-seed-sessions";
@@ -132,7 +131,7 @@ async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId, 
             throw new Error(`Invalid prepared lap bindings for session ${entry.session.id}`);
           }
           const lapIds = new Map<string, string>();
-          for (const { id, sessionId: _, ...lap } of entry.laps) {
+          for (const { id, sessionId: _, timeAttackRun, ...lap } of entry.laps) {
             const chunk = lapChunks.get(String(id));
             if (lapIds.has(String(id)) || chunk?.ownedFrameCount == null || _ !== entry.session.id) {
               throw new Error(`No unique prepared split for lap ${id}`);
@@ -144,6 +143,7 @@ async function publishSeedSplits(prepared: PreparedSeedFixture, gameId: GameId, 
               sourceFrameCount: chunk.ownedFrameCount,
             }).returning({ id: laps.id }).get();
             lapIds.set(String(id), String(lapId));
+            if (timeAttackRun) await tx.insert(timeAttackRuns).values({ ...timeAttackRun, lapId, splitsMs: JSON.stringify(timeAttackRun.splitsMs) }).run();
             importedLaps.push({ lapId, isValid: lap.isValid });
           }
           if (manifest && manifestPath) {

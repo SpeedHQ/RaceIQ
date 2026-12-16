@@ -10,7 +10,7 @@ import {
   SESSION_SEGMENT_CONTEXT,
   SESSION_SEGMENT_CONTEXT_END,
 } from "@raceiq/capture-formats/session/framing";
-import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
+import { canHandleLMUSourceFrame } from "@raceiq/capture-formats/lmu/frame-header";
 import { hasKunosDumpMagic } from "@raceiq/capture-formats/kunos/dump";
 import { importSessionFrames, type ImportedLap, type ImportSessionOptions } from "./import-pipeline";
 
@@ -50,6 +50,11 @@ function* canonicalImportFrames(bytes: Buffer) {
     else if (record.kind === "segment-context-end") yield SESSION_SEGMENT_CONTEXT_END;
     else if (record.kind === "parser-bootstrap") {
       yield { kind: "parser-bootstrap" as const, gameId: record.gameId, formatVersion: record.formatVersion, payload: record.payload };
+    } else {
+      const recordBytes = record.kind === "metadata"
+        ? record.bytes
+        : bytes.subarray(record.offset, record.offset + 8 + bytes.readUInt32LE(record.offset + 4));
+      yield { kind: "metadata" as const, bytes: recordBytes };
     }
   }
 }

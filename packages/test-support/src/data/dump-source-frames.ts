@@ -16,7 +16,7 @@ import {
   LMU_DUMP_VERSION,
   readLMUFramesFromBuffer,
 } from "@raceiq/capture-formats/lmu/dump-decoder";
-import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { iterateSessionCaptureRecords, iterateSessionCaptureRecordsAsync } from "@raceiq/capture-formats/session/framing";
 import type { GameId } from "@raceiq/shared/games/ids";
 

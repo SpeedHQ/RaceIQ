@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
-import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import {
   detectBrakeDrag,
   detectDownshiftOverRev,
@@ -18,7 +17,6 @@ import type { AllWheelStates } from "@raceiq/analysis-core/racing/analysis/laps/
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 registerGame(accAdapter);
-registerGame(acEvoAdapter);
 
 function samples(hz: number, seconds: number, values: (time: number) => Partial<TelemetryPacket>): TelemetryPacket[] {
   return Array.from({ length: Math.round(hz * seconds) }, (_, index) => ({
@@ -74,7 +72,8 @@ function liftThrottle(time: number): number {
 }
 
 describe("advanced insight elapsed-time contracts", () => {
-  test.each(["acc", "ac-evo"] as const)("%s repeated simulator ticks retain sustained balance evidence and replay indices", (gameId) => {
+  test("ACC repeated simulator ticks retain sustained balance evidence and replay indices", () => {
+    const gameId = "acc";
     const telemetry = samples(60, 3, (time) => ({
       CurrentLap: Math.floor(time * 40) / 40,
       TireSlipAngleFL: time < 1 ? 0.3 : 0,

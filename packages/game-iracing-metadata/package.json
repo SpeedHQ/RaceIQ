@@ -16,7 +16,9 @@
     "./session-info/formatting": "./src/session-info/formatting.ts",
     "./racing/cars/iracing": "./src/racing/cars/iracing.ts",
     "./racing/cars/iracing-classes": "./src/racing/cars/iracing-classes.ts",
-    "./racing/tracks/catalogs/iracing": "./src/racing/tracks/catalogs/iracing.ts"
+    "./racing/tracks/catalogs/iracing": "./src/racing/tracks/catalogs/iracing.ts",
+    "./racing/tracks/official-outline": "./src/racing/tracks/official-outline.ts",
+    "./racing/tracks/track-map-file": "./src/racing/tracks/track-map-file.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*"

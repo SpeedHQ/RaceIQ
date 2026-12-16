@@ -1,21 +1,23 @@
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { OnboardingModal, Settings } from "@raceiq/settings/ui";
+import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
+import type { VersionInfo } from "@raceiq/settings/contracts";
+import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
-import { DashboardAuthUnavailable, loadDashboardAuth } from "@/lib/dashboard-auth";
+import { DashboardAuthUnavailable, loadDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
 import { useSettings } from "@/hooks/settings";
 import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
 import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
-import { RaceResultStatus } from "../components/RaceResultStatus";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
-import { StaleLapReprocessing } from "../components/StaleLapReprocessing";
+import { LapReprocessProgress } from "../components/LapReprocessProgress";
+import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "../components/ui/button";
 import { ClassificationMigrationDock } from "../components/ClassificationMigration";
@@ -23,19 +25,23 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "../lib/queryClient";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
 import { GameRouteProvider, gameStore, usesStoreGameContext, useGameStore } from "../stores/game";
 
-function OverlayShell() {
-  useWebSocket();
-  const { displaySettings, settingsLoaded } = useSettings();
-  const settingsLanguage = displaySettings.language;
-
+function useLocaleFromSettings(settingsLoaded: boolean, settingsLanguage: string | undefined) {
   useEffect(() => {
     if (!settingsLoaded || !settingsLanguage || !isLocale(settingsLanguage)) return;
     if (getLocale() !== settingsLanguage) applyLocale(settingsLanguage);
   }, [settingsLoaded, settingsLanguage]);
+}
+
+function OverlayShell() {
+  useWebSocket();
+  const { displaySettings, settingsLoaded } = useSettings();
+  useLocaleFromSettings(settingsLoaded, displaySettings.language);
 
   useLayoutEffect(() => {
     document.documentElement.classList.add("overlay-source");
@@ -62,21 +68,101 @@ function useUpdateCheck() {
   return useTelemetryStore((s) => s.versionInfo);
 }
 
+function consumeUpdateParam(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  if (!params.has("update")) return false;
+  params.delete("update");
+  const clean = params.toString();
+  window.history.replaceState({}, "", window.location.pathname + (clean ? `?${clean}` : ""));
+  return true;
+}
+
+function WebUpdateModal({ info, fallbackVersion, onClose }: { info: Partial<VersionInfo>; fallbackVersion: string | null; onClose: () => void }) {
+  return <UpdateModal version={info.latest ?? fallbackVersion ?? "?"} currentVersion={info.current ?? "?"} newReleases={info.newReleases ?? []} fullReleaseNotes={info.fullReleaseNotes ?? null} currentReleaseNotes={info.currentReleaseNotes ?? null} currentReleaseDate={info.currentReleaseDate ?? null} updatesDisabled={info.updatesDisabled ?? true} externalUpdateUrl={info.externalUpdateUrl} onClose={onClose} />;
+}
+
+function UpdateDialogs({ updateState, updateAvailable, visible, onClose }: { updateState: VersionInfo | null; updateAvailable: string | null; visible: boolean; onClose: () => void }) {
+  if (!visible) return null;
+  if (updateState?.desktop) {
+    return updateState.latest ? <DesktopUpdateDialog version={updateState.latest} currentVersion={updateState.current} release={updateState.desktopRelease} onClose={onClose} /> : null;
+  }
+  return <WebUpdateModal info={updateState ?? {}} fallbackVersion={updateAvailable} onClose={onClose} />;
+}
+
+function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebarProps; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end @3xl/shell:hidden">
+      <Button type="button" aria-label={m.nav_close_navigation()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
+      <div className="relative h-full">
+        <AppSidebar {...sidebarProps} collapsed={false} mobile onClose={onClose} />
+      </div>
+    </div>
+  );
+}
+
+type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
+
+function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
+  useLayoutEffect(() => {
+    if (!(routeGameId === null && usesStoreGameContext(pathname))) {
+      gameStore.actions.setGameId(routeGameId);
+    }
+  }, [pathname, routeGameId]);
+}
+
+function useCloseMobileNavOnRoute(pathname: string, close: () => void) {
+  useEffect(() => {
+    const onGameRoot = getGamePrefixes().some((prefix) => pathname === prefix || pathname === `${prefix}/`);
+    if (!onGameRoot) close();
+  }, [pathname, close]);
+}
+
+function SettingsDialog({ section, onClose }: { section: string | undefined; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
+      <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={onClose} className="absolute inset-0 bg-app-bg/60" />
+      <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
+        <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
+          <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
+          <Button type="button" aria-label={m.nav_close_settings()} onClick={onClose} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
+            &times;
+          </Button>
+        </div>
+        <div className="h-[calc(100%-3rem)]">
+          <Settings initialSection={section as SectionId | undefined} onClose={onClose} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RecordingErrorToasts({ liveCaptureError, opponentRecordingError }: { liveCaptureError: string | null; opponentRecordingError: string | null }) {
+  return (
+    <>
+      {liveCaptureError && <div role="alert" className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-danger/40 bg-app-surface px-4 py-3 text-sm text-app-danger">
+        <p className="min-w-0 whitespace-pre-wrap break-words">{liveCaptureError}</p>
+        <Button type="button" variant="app-ghost" size="app-sm" aria-label="Dismiss recording failure" onClick={() => telemetryStore.actions.setLiveCaptureError(null)} className="shrink-0">Dismiss</Button>
+      </div>}
+      {opponentRecordingError && <div role="alert" className="fixed bottom-20 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-warning/40 bg-app-surface px-4 py-3 text-sm text-app-text">
+        <p className="min-w-0 whitespace-pre-wrap break-words">{m.opponent_recording_failed({ error: opponentRecordingError })}</p>
+        <Button type="button" variant="app-ghost" size="app-sm" aria-label={m.opponent_recording_dismiss()} onClick={() => telemetryStore.actions.setOpponentRecordingError(null)} className="shrink-0">{m.opponent_recording_dismiss()}</Button>
+      </div>}
+    </>
+  );
+}
+
 function AppShell() {
   const [layoutMigrationPrecedence, setLayoutMigrationPrecedence] = useState(false);
   const [sparseMigrationVisible, setSparseMigrationVisible] = useState(false);
+  const [classificationMigrationVisible, setClassificationMigrationVisible] = useState(false);
   const { displaySettings, settingsLoaded } = useSettings();
 
   // Bootstrap the Paraglide UI locale from the server-persisted `language`
   // setting (the source of truth — the AI needs it server-side anyway). No
   // reload here: this only runs when the stored language differs from the
   // runtime locale (first load / cross-device), and the picker itself reloads.
-  const settingsLanguage = displaySettings.language;
+  useLocaleFromSettings(settingsLoaded, displaySettings.language);
   const uiLocale = useUiStore((s) => s.uiLocale);
-  useEffect(() => {
-    if (!settingsLoaded || !settingsLanguage || !isLocale(settingsLanguage)) return;
-    if (getLocale() !== settingsLanguage) applyLocale(settingsLanguage);
-  }, [settingsLoaded, settingsLanguage]);
 
   const connected = useTelemetryStore((s) => s.connected);
   const packetsPerSec = useTelemetryStore((s) => s.serverStatus?.telemetryPps ?? 0);
@@ -84,6 +170,12 @@ function AppShell() {
   const updateState = useUpdateCheck();
   const updateAvailable = useTelemetryStore((s) => s.updateAvailable);
   const updateProgress = useTelemetryStore((s) => s.updateProgress);
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
+  const packageStatus = useLiveEngineerVoicePackStatus(liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled));
+  const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
+  const offeredRevision = packageStatus.data?.latestVersion ?? null;
+  const showPackageUpdate = liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled) && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);
   const liveCaptureError = useTelemetryStore((s) => s.liveCaptureError);
@@ -91,46 +183,42 @@ function AppShell() {
   const onboardingOpen = useUiStore((s) => s.onboardingOpen);
   const { openSettings, closeSettings, closeOnboarding } = uiStore.actions;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
-  const [showUpdateModal, setShowUpdateModal] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.has("update")) return false;
-    params.delete("update");
-    const clean = params.toString();
-    window.history.replaceState({}, "", window.location.pathname + (clean ? `?${clean}` : ""));
-    return true;
-  });
+  const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
   const location = useLocation();
-  const routeGameId = gameIdForPathname(location.pathname);
-  useLayoutEffect(() => {
-    if (!(routeGameId === null && usesStoreGameContext(location.pathname))) {
-      gameStore.actions.setGameId(routeGameId);
-    }
-  }, [location.pathname, routeGameId]);
+  useGameFromRoute(location.pathname, gameIdForPathname(location.pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
 
   // Close mobile drawer on route change, but keep it open when the user
   // lands on a bare game root (e.g. /fm23) so they can pick a feature next.
-  useEffect(() => {
-    const onGameRoot = getGamePrefixes().some((prefix) => location.pathname === prefix || location.pathname === `${prefix}/`);
-    if (!onGameRoot) setMobileNavOpen(false);
-  }, [location.pathname]);
+  useCloseMobileNavOnRoute(location.pathname, closeMobileNav);
+  const sidebarProps: ShellSidebarProps = {
+    connected,
+    forzaReceiving: isRaceOn,
+    hiddenGames,
+    onOpenSettings: openSettings,
+    onShowUpdate: () => setShowUpdateModal(true),
+    packetsPerSec,
+    updateAvailable: !updateState?.updatesDisabled && (updateState?.updateAvailable ?? false),
+    updateVersion: updateState?.updatesDisabled ? null : (updateState?.latest ?? null),
+  };
 
-  // Hide navigation only on individual portable dashboards (/portable/combo-1 etc.) — the
-  // portable dashboard catalogue at /portable keeps the app shell.
-  const isPortable = location.pathname.startsWith("/portable/");
+  // Phone HUD dashboards (/overlays/combo-1 etc.) render without the app shell.
+  const isHudDashboard = location.pathname.startsWith("/overlays/combo-");
 
   if (!settingsLoaded) {
     return <div className="h-screen bg-app-bg" />;
   }
 
 
-  if (isPortable) {
+  if (isHudDashboard) {
     return (
       <div className="h-screen bg-app-bg text-app-text">
         <ResponsiveWorkspace className="overflow-hidden">
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
+        <LapReprocessProgress />
       </div>
     );
   }
@@ -139,19 +227,7 @@ function AppShell() {
     <>
       <div className="@container/shell flex h-screen min-h-0 bg-app-bg text-app-text">
         <aside className="hidden h-full shrink-0 @3xl/shell:block">
-          <AppSidebar
-            collapsed={sidebarCollapsed}
-            connected={connected}
-            forzaReceiving={isRaceOn}
-            hiddenGames={hiddenGames}
-            mobile={false}
-            onCollapsedChange={setSidebarCollapsed}
-            onOpenSettings={openSettings}
-            onShowUpdate={() => setShowUpdateModal(true)}
-            packetsPerSec={packetsPerSec}
-            updateAvailable={!updateState?.updatesDisabled && (updateState?.updateAvailable ?? false)}
-            updateVersion={updateState?.updatesDisabled ? null : (updateState?.latest ?? null)}
-          />
+          <AppSidebar {...sidebarProps} collapsed={sidebarCollapsed} mobile={false} onCollapsedChange={setSidebarCollapsed} />
         </aside>
 
         <div className="flex min-w-0 min-h-0 flex-1 flex-col">
@@ -170,60 +246,29 @@ function AppShell() {
           </main>
         </div>
 
-        {mobileNavOpen && (
-          <div className="fixed inset-0 z-50 flex justify-end @3xl/shell:hidden">
-          <Button type="button" aria-label={m.nav_close_navigation()} onClick={() => setMobileNavOpen(false)} className="absolute inset-0 bg-app-bg/60" />
-            <div className="relative h-full">
-              <AppSidebar
-                collapsed={false}
-                connected={connected}
-                forzaReceiving={isRaceOn}
-                hiddenGames={hiddenGames}
-                mobile
-                onClose={() => setMobileNavOpen(false)}
-                onOpenSettings={openSettings}
-                onShowUpdate={() => setShowUpdateModal(true)}
-                packetsPerSec={packetsPerSec}
-                updateAvailable={!updateState?.updatesDisabled && (updateState?.updateAvailable ?? false)}
-                updateVersion={updateState?.updatesDisabled ? null : (updateState?.latest ?? null)}
-              />
+        {mobileNavOpen && <MobileNavDrawer sidebarProps={sidebarProps} onClose={closeMobileNav} />}
+
+        {showSettings && <SettingsDialog section={settingsSection} onClose={closeSettings} />}
+
+        {showPackageUpdate && !showSettings && !onboardingOpen && !layoutMigrationPrecedence && !sparseMigrationVisible && !classificationMigrationVisible && (
+          <div role="status" style={{ bottom: "calc(1rem + var(--radio-dock-clearance, 0px))" }} className="fixed right-4 z-40 flex w-96 max-w-[calc(100vw-2rem)] flex-col items-start gap-3 rounded-lg border border-app-border bg-app-surface p-4 shadow-lg">
+            <p className="text-sm text-app-text">{m.live_engineer_package_update_prompt({ version: offeredRevision })}</p>
+            {packageInstall.error && <p role="alert" className="text-sm text-status-danger">{m.live_engineer_package_error()}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" disabled={packageInstall.isPending || packageStatus.data?.installing} onClick={() => packageInstall.mutate()}>{packageInstall.isPending ? m.live_engineer_package_installing() : m.live_engineer_package_update()}</Button>
+              <Button size="sm" variant="outline" disabled={packageInstall.isPending} onClick={() => setDismissedPackageRevision(offeredRevision)}>{m.common_close()}</Button>
             </div>
           </div>
         )}
 
-        {showSettings && (
-          <div className="fixed inset-0 z-50 flex items-stretch justify-center @3xl/shell:items-start @3xl/shell:py-12">
-          <Button type="button" variant="app-ghost" size="content" aria-label={m.nav_dismiss_settings()} onClick={closeSettings} className="absolute inset-0 bg-app-bg/60" />
-            <div className="relative h-full w-full overflow-hidden bg-app-bg @3xl/shell:max-w-4xl @3xl/shell:rounded-lg @3xl/shell:border @3xl/shell:border-app-border">
-              <div className="flex items-center justify-between border-b border-app-border bg-app-surface px-4 py-3">
-                <h1 className="text-app-heading font-semibold text-app-text">{m.nav_settings()}</h1>
-                <Button type="button" aria-label={m.nav_close_settings()} onClick={closeSettings} className="text-app-heading leading-none text-app-text-muted hover:text-app-text">
-                  &times;
-                </Button>
-              </div>
-              <div className="h-[calc(100%-3rem)]">
-                <Settings initialSection={settingsSection as "games" | "ai" | "updates" | "about" | undefined} onClose={closeSettings} />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {(showUpdateModal || updateProgress) && <UpdateModal version={updateState?.latest ?? updateAvailable ?? "?"} currentVersion={updateState?.current ?? "?"} newReleases={updateState?.newReleases ?? []} fullReleaseNotes={updateState?.fullReleaseNotes ?? null} currentReleaseNotes={updateState?.currentReleaseNotes ?? null} currentReleaseDate={updateState?.currentReleaseDate ?? null} updatesDisabled={updateState?.updatesDisabled ?? true} externalUpdateUrl={updateState?.externalUpdateUrl} onClose={() => setShowUpdateModal(false)} />}
+        <UpdateDialogs updateState={updateState} updateAvailable={updateAvailable} visible={showUpdateModal || Boolean(updateProgress)} onClose={() => setShowUpdateModal(false)} />
         {onboardingOpen && <OnboardingModal onClose={closeOnboarding} />}
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
-      <StaleLapReprocessing />
+      <LapReprocessProgress />
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
-      <RaceResultStatus compact />
-      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} />
-      {liveCaptureError && <div role="alert" className="fixed bottom-4 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-danger/40 bg-app-surface px-4 py-3 text-sm text-app-danger">
-        <p className="min-w-0 whitespace-pre-wrap break-words">{liveCaptureError}</p>
-        <Button type="button" variant="app-ghost" size="app-sm" aria-label="Dismiss recording failure" onClick={() => telemetryStore.actions.setLiveCaptureError(null)} className="shrink-0">Dismiss</Button>
-      </div>}
-      {opponentRecordingError && <div role="alert" className="fixed bottom-20 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-start gap-3 border border-status-warning/40 bg-app-surface px-4 py-3 text-sm text-app-text">
-        <p className="min-w-0 whitespace-pre-wrap break-words">{m.opponent_recording_failed({ error: opponentRecordingError })}</p>
-        <Button type="button" variant="app-ghost" size="app-sm" aria-label={m.opponent_recording_dismiss()} onClick={() => telemetryStore.actions.setOpponentRecordingError(null)} className="shrink-0">{m.opponent_recording_dismiss()}</Button>
-      </div>}
+      <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
+      <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />
     </>
   );
 }
@@ -261,19 +306,32 @@ function RootLayout() {
   );
 }
 
+function redirectForAuth(
+  auth: AuthStatus,
+  location: { pathname: string; href: string; searchStr: string },
+): void {
+  const { pathname, href } = location;
+  if (auth.pending) {
+    if (pathname !== "/onboarding") throw redirect({ to: "/onboarding", search: { redirect: href, welcome: undefined } });
+    return;
+  }
+  if (!auth.authenticated) {
+    if (pathname !== "/login") throw redirect({ to: "/login", search: { redirect: href } });
+    return;
+  }
+  const onAuthPage = pathname === "/login" || pathname === "/onboarding";
+  if (!onAuthPage && (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
+    throw redirect({ to: "/onboarding", search: { redirect: href, welcome: true } });
+  }
+}
+
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const auth = await loadDashboardAuth();
-    if (auth.pending && location.pathname !== "/onboarding") {
-      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: undefined } });
-    }
-    if (!auth.pending && !auth.authenticated && location.pathname !== "/login") {
-      throw redirect({ to: "/login", search: { redirect: location.href } });
-    }
-    if (auth.authenticated && location.pathname !== "/login" && location.pathname !== "/onboarding" &&
-      (!auth.onboardingComplete || new URLSearchParams(location.searchStr).has("welcome"))) {
-      throw redirect({ to: "/onboarding", search: { redirect: location.href, welcome: true } });
-    }
+    // Overlays load without signing in: OBS browser sources read public data, and the desktop
+    // overlay canvas edits its layout through loopback-only routes.
+    if (isOverlayPath(location.pathname)) return { auth };
+    redirectForAuth(auth, location);
     return { auth };
   },
   errorComponent: function AccessUnavailable({ error }) {

@@ -2,8 +2,8 @@
  * TripletAssembler polls a memory reader at fixed 100Hz and assembles
  * complete {physics, graphics, staticData} triplets from the latest buffers.
  *
- * This decouples source reading rates (physics 300Hz, graphics 60Hz, static once)
- * from selected capture admission (up to 100Hz), retaining fresh snapshots.
+ * Physics is buffered at 300Hz and graphics is read on each poll, so selected
+ * capture admission (up to 100Hz) keeps fresh snapshots of both.
  *
  * Includes observability for latency and jitter monitoring.
  */

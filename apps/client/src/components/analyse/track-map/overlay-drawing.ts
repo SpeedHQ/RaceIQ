@@ -62,10 +62,10 @@ export function compositeTrack(options: OverlayOptions, cursorIndex: number): vo
   if (frame && position) {
     const resolvedDirection = direction(frame, path ?? null);
     heading = resolvedDirection ? Math.atan2(resolvedDirection[0], resolvedDirection[1]) : 0;
-    cx = t.offsetX + (t.maxX - position.x) * t.scale;
+    cx = t.offsetX + (position.x - t.minX) * t.scale;
     cy = t.offsetZ + (position.z - t.minZ) * t.scale;
     ctx.translate(t.w / 2, t.h / 2);
-    ctx.rotate(Math.PI - heading);
+    ctx.rotate(Math.PI + heading);
     ctx.translate(-cx, -cy);
   }
   const sin = Math.abs(Math.sin(heading)), cos = Math.abs(Math.cos(heading));
@@ -82,7 +82,7 @@ export function compositeTrack(options: OverlayOptions, cursorIndex: number): vo
     const resolvedDirection = direction(frame, path ?? null);
     if (resolvedDirection) {
       const [dx, dz] = resolvedDirection,
-        fx = t.offsetX + (t.maxX - (position.x + dx)) * t.scale,
+        fx = t.offsetX + (position.x + dx - t.minX) * t.scale,
         fy = t.offsetZ + (position.z + dz - t.minZ) * t.scale;
       ctx.save();
       ctx.translate(cx, cy);
@@ -116,7 +116,7 @@ export function drawCarOverlay(options: OverlayOptions, cursorIndex: number): { 
   const { position, path } = cursor;
   const sx = t.w / t.offW,
     sy = t.h / t.offH,
-    toCanvas = (x: number, z: number): [number, number] => [(t.offsetX + (t.maxX - x) * t.scale) * sx, (t.offsetZ + (z - t.minZ) * t.scale) * sy];
+    toCanvas = (x: number, z: number): [number, number] => [(t.offsetX + (x - t.minX) * t.scale) * sx, (t.offsetZ + (z - t.minZ) * t.scale) * sy];
   const resolvedDirection = direction(cursor.frame, path);
   if (!resolvedDirection) return null;
   const [cx, cy] = toCanvas(position.x, position.z),

@@ -36,6 +36,7 @@ jobs:
         with:
           bun-version: 1.4.4
 
+      - uses: ./.github/actions/bun-cache
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
 

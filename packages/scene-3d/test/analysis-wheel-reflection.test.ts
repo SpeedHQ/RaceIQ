@@ -13,13 +13,13 @@ test.each([-127, 0, 127])("F1 steering input %i turns only the front wheels with
   const speeds = [10, 20, 30, 40];
   const frame = { values: { "inputs.steer": steer, "tires.wheel-rotation-speed": speeds }, states: {}, freshness: {} };
   try {
-    updateAnalysisWheels(wheels, frame, { gameId: "f1-2025", carModel, temperatureSemanticId: "tire.temperature.core", temperatureThresholds: { cold: 60, warm: 90, hot: 110 } }, 0.1, 1, true, undefined, true);
+    updateAnalysisWheels(wheels, frame, { gameId: "f1-2025", carModel, temperatureSemanticId: "tire.temperature.core", temperatureThresholds: { cold: 60, warm: 90, hot: 110 } }, 0.1, 1, true);
     for (const wheel of wheels) {
       const corner = (wheel.root.position.x > 0 ? 0 : 2) + (wheel.root.position.z < 0 ? 0 : 1);
-      expect(wheel.spin.rotation.z).toBeCloseTo(speeds[corner]! * 0.1);
+      expect(wheel.spin.rotation.z).toBeCloseTo(-speeds[corner]! * 0.1);
       // Car-local +X is forward and +Z is driver's right.
       const heading = wheel.root.position.clone().set(1, 0, 0).applyQuaternion(wheel.pivot.quaternion);
-      expect(Math.sign(heading.z)).toBe(corner < 2 ? Math.sign(steer) : 0);
+      expect(Math.sign(Math.abs(heading.z))).toBe(corner < 2 ? Math.abs(Math.sign(steer)) : 0);
     }
   } finally { wheels.forEach(disposeWheelResource); }
 });

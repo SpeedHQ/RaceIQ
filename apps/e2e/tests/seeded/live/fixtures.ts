@@ -11,7 +11,7 @@ export const RECORDING_BY_GAME = {
 } as const satisfies Record<GameId, string>;
 
 export type LiveChannel =
-  | { kind: "dynamic"; label: string }
+  | { kind: "dynamic"; label: string; /** Heading of the dashboard section owning the label when it repeats elsewhere. */ section?: string }
   | { kind: "static"; label: string }
   | { kind: "event"; label: string; states: readonly string[] };
 
@@ -26,7 +26,8 @@ export const LIVE_CHANNELS_BY_GAME = {
   ],
   "f1-2025": [
     { kind: "dynamic", label: "Current" },
-    { kind: "dynamic", label: "ERS" },
+    // The damage diagram also labels its ERS part; read the Electronics gauge.
+    { kind: "dynamic", label: "ERS", section: "Electronics" },
     { kind: "static", label: "Weather" },
     { kind: "static", label: "DRS" },
   ],

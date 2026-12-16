@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { readERSDeployMode, buildERSModeRuns } from "../../ui/spectate-ers-mode"
-import type { SpectateReading } from "../../contracts/spectate"
+import type { SpectateReading } from "@raceiq/lap-replay-contracts"
 
 const reading = (value: unknown): SpectateReading => ({
   time: 0,

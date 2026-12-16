@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { ClippingGroup } from "three/webgpu";
 import { expect } from "bun:test";
 import { SpectateSceneRuntime } from "../../ui/SpectateSceneRuntime";
-import type { SpectateSample } from "../../contracts/spectate";
+import type { SpectateSample } from "@raceiq/lap-replay-contracts";
 import type { RibbonRun } from "@raceiq/scene-3d/wireframe/LineResources";
 
 export type Point = { x: number; z: number };
@@ -37,7 +37,6 @@ export function geometry(gameId: string, points: Point[]): GeometryProbe {
   // Exercise the production geometry builder without creating a GPU renderer.
   return Object.assign(Object.create(SpectateSceneRuntime.prototype) as GeometryProbe, {
     pair: { gameId, a: { samples, replay: {} }, b: { samples, replay: {} }, comparison: { lapA: {}, lapB: {} } },
-    flipSceneX: false,
     origin, canvas: { dataset: {} }, wake: () => {},
     scene, evoSceneRoot, overlayWindow, racingLinePoints, estimatedLines,
     racingLinePositions: [],

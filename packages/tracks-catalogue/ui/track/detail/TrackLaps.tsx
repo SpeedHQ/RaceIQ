@@ -10,7 +10,7 @@ interface LapTypeLabels {
 }
 type ParseUtcTimestamp = (value: string) => Date;
 
-interface LapFilters {
+export interface LapFilters {
   selectedCars: Set<string>;
   selectedDivision: string | null;
   selectedClass: string | null;
@@ -33,7 +33,7 @@ function uniqueCarsOf(laps: TrackLap[]) {
   return Array.from(map.values()).sort((a, b) => a.carName.localeCompare(b.carName));
 }
 
-function sessionLapCountsOf(laps: TrackLap[]): Map<number, number> {
+export function sessionLapCountsOf(laps: TrackLap[]): Map<number, number> {
   const counts = new Map<number, number>();
   for (const l of laps) {
     if (l.sessionId != null) counts.set(l.sessionId, (counts.get(l.sessionId) ?? 0) + 1);
@@ -41,7 +41,7 @@ function sessionLapCountsOf(laps: TrackLap[]): Map<number, number> {
   return counts;
 }
 
-function classOptionsOf(laps: TrackLap[]): string[] {
+export function classOptionsOf(laps: TrackLap[]): string[] {
   const topPi = new Map<string, number>();
   for (const l of laps) {
     if (l.carClass) topPi.set(l.carClass, Math.max(topPi.get(l.carClass) ?? 0, l.pi));
@@ -49,7 +49,7 @@ function classOptionsOf(laps: TrackLap[]): string[] {
   return [...topPi.keys()].sort((a, b) => topPi.get(b)! - topPi.get(a)!);
 }
 
-function tyreOptionsOf(laps: TrackLap[]): string[] {
+export function tyreOptionsOf(laps: TrackLap[]): string[] {
   // Laps without any compound mean the game reports none, which is nothing to filter by.
   if (!laps.some((l) => l.tyreCompound)) return [];
   return [...new Set(laps.map((l) => l.tyreCompound ?? ""))].sort();
@@ -59,7 +59,7 @@ function isRaceLap(lap: TrackLap, sessionLapCounts: Map<number, number>): boolea
   return lap.sessionId != null && (sessionLapCounts.get(lap.sessionId) ?? 0) > 1;
 }
 
-function lapMatchesFilters(l: TrackLap, f: LapFilters, sessionLapCounts: Map<number, number>): boolean {
+export function lapMatchesFilters(l: TrackLap, f: LapFilters, sessionLapCounts: Map<number, number>): boolean {
   if (f.selectedCars.size > 0 && !f.selectedCars.has(l.carId)) return false;
   if (f.selectedDivision && l.division !== f.selectedDivision) return false;
   if (f.selectedClass != null && l.carClass !== f.selectedClass) return false;
@@ -200,7 +200,7 @@ function useLapFilters(clearSelection: () => void) {
  * The lap history of a track or route: pace statistics beside a filterable,
  * sortable lap table with compare and delete. Callers own fetching the laps.
  */
-export function TrackLaps({ track, laps, onRefresh, title, showCommunity }: { track: TrackInfo; laps: TrackLap[]; onRefresh: () => void; title: string; showCommunity: boolean }) {
+export function TrackLaps({ track, laps, onRefresh, title, showCommunity, freeRoamRuns = false }: { track: TrackInfo; laps: TrackLap[]; onRefresh: () => void; title: string; showCommunity: boolean; freeRoamRuns?: boolean }) {
   const { storedLapsSectorCount, useGameId } = useTracksCatalogueHost();
   const gameId = useGameId();
   const [selectedLaps, setSelectedLaps] = useState<Set<number>>(new Set());
@@ -270,6 +270,7 @@ export function TrackLaps({ track, laps, onRefresh, title, showCommunity }: { tr
       handleSort={handleSort}
       title={title}
       showCommunity={showCommunity}
+      freeRoamRuns={freeRoamRuns}
       onRefresh={onRefresh}
     />
   );

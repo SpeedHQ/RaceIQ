@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { runDecodeJobsInline } from "../../server/scene-engine/decode-pool";
+import { sceneDecoders } from "../../server/scene-engine/decoders";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getGame } from "@raceiq/shared/games/registry";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
@@ -7,8 +9,8 @@ import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { replayRoutes, semanticReplayIds } from "../../server";
-import type { SemanticLapTelemetry } from "../../contracts/replay";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "../../contracts/replay-wire";
+import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { prepareSpectateLap } from "../../ui/spectate-replay";
 import type { KunosExtendedData } from "@raceiq/shared/telemetry/kunos";
 
@@ -20,6 +22,8 @@ import { createExperiment } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { importLapsToExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 initGameAdapters();
+beforeAll(() => runDecodeJobsInline(sceneDecoders));
+afterAll(() => runDecodeJobsInline(null));
 test("semantic replay requests F1 Analyse dependencies", () => {
   const ids = semanticReplayIds("f1-2025");
   expect(ids).toEqual(expect.arrayContaining(analyseSemanticIds(getGame("f1-2025"))));

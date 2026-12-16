@@ -3,7 +3,7 @@ import { dirname, join, normalize } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
-import { archiveIdentity, evoArchiveOverride, findEvoSceneArchive, isLocalAbsolute, steamGameDirectories } from "./evo-scene-install";
+import { archiveIdentity, discoversHostInstalls, evoArchiveOverride, findEvoSceneArchive, isLocalAbsolute, steamGameDirectories } from "./evo-scene-install";
 import { f1CarArchive, f1GameRoots, f1TracksDirectory } from "./f1-scene-install";
 import { manualGameDirectory, saveManualGameDirectory } from "./game-install-settings";
 
@@ -27,7 +27,7 @@ function hasGameAssets(game: GameId, directory: string): boolean {
 
 function* otherGameRoots(game: keyof typeof installMarkers) {
   yield* steamGameDirectories(installMarkers[game].steam);
-  if (process.platform !== "win32") return;
+  if (process.platform !== "win32" || !discoversHostInstalls) return;
   if (game === "iracing") {
     yield join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "iRacing");
     yield join(process.env.ProgramFiles ?? "C:\\Program Files", "iRacing");

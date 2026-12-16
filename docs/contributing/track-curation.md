@@ -124,7 +124,7 @@ Every cell is `n/total (pct%)`, optionally `+N stale`.
 Denominator notes:
 
 - **Tracks is per game, not global.** Same circuit in four games = four rows' worth of work. Totals are a sum of rows, not a count of distinct circuits.
-- **Forza slugs are de-ordinalised.** `brands-hatch-860-centerline.csv` → `brands-hatch`, since the roster is keyed by slug, not by in-game ordinal (`canonicalSlug()`).
+- **Forza slugs are de-ordinalised.** `brands-hatch-860.track.svg` → `brands-hatch`, since the roster is keyed by slug, not by in-game ordinal (`canonicalSlug()`).
 - **Curated roster is the honest metric.** Counting `<slug>-segments.json` files would read ~100% and measure nothing, because the fallback detector writes one for essentially every centerline.
 - Both verified columns use **Tracks** as the denominator, not Curated — so they never flatter themselves by shrinking the base.
 

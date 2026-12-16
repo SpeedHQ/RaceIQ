@@ -98,6 +98,7 @@ export interface AssistantUiMessages {
   aipanel_no_analysis: () => string;
   aipanel_no_text_error: () => string;
   aipanel_outdated_report: () => string;
+  aipanel_outdated_report_lap_redetected: () => string;
   aipanel_preparing_model: () => string;
   aipanel_retryable: () => string;
   aipanel_reviewing_data: () => string;

@@ -25,7 +25,7 @@ const calibrationSchema = z.object({
 const activeCalibrations = new Map<string, Promise<IRacingTrackCalibration | null>>();
 
 export function iracingGeometryHash(trackId: string, map: IRacingSvgTrackMap, projectionPoints: readonly Point[]): string {
-  const geometry = JSON.stringify({ trackId, points: map.points, ribbonEdges: map.ribbonEdges, projectionPoints, startFinishAligned: map.startFinishAligned, forwardDirectionKnown: map.forwardDirectionKnown });
+  const geometry = JSON.stringify({ frame: "canonical-z-south", trackId, points: map.points, ribbonEdges: map.ribbonEdges, projectionPoints, startFinishAligned: map.startFinishAligned, forwardDirectionKnown: map.forwardDirectionKnown });
   return createHash("sha256").update(geometry).digest("hex");
 }
 
@@ -150,7 +150,7 @@ async function calibrateFromLap(trackId: string, hash: string, projectionPoints:
       const radians = Math.PI / 180, earthRadiusM = 6_378_137;
       const target = gps.map((row) => ({
         x: (row.x - origin.longitude) * radians * earthRadiusM * Math.cos(origin.latitude * radians),
-        z: (row.z - origin.latitude) * radians * earthRadiusM,
+        z: -(row.z - origin.latitude) * radians * earthRadiusM,
       }));
       const projectionDistances = cumulativeDistances(projectionPoints);
       const projectionLength = projectionDistances[projectionDistances.length - 1]!;

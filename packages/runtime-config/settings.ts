@@ -69,6 +69,11 @@ const AppSettingsSchema = z.object({
   // size of the per-lap TelemetryPacket[] cache used by analyse/compare/chat
   // workflows. LRU eviction kicks in once the budget is exceeded.
   cacheMaxMB: z.number().int().min(16).max(2048).default(256),
+  radioSpotterEnabled: z.boolean().default(false),
+  radioRaceEngineerEnabled: z.boolean().default(false),
+  radioTextCalloutsEnabled: z.boolean().default(true),
+  radioVolume: z.number().min(0).max(1).default(0.8),
+  // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
   recordLmuOpponents: z.boolean().default(true),
@@ -87,11 +92,20 @@ const AppSettingsSchema = z.object({
   // Keyed by workspace (`replay-panel-width`, `spectate-panel-width`). A malformed
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
+  // Game instrument overlays. The layout is stored raw and validated leniently on read
+  // (apps/backend/src/overlays/layout-store.ts), so an unknown value never fails the file.
+  overlayLayout: z.unknown().default(null),
+  // Named layout presets, stored raw and validated leniently on read
+  // (apps/backend/src/overlays/preset-store.ts).
+  overlayPresets: z.unknown().default(null),
+  // Whether overlay windows were running when the app last closed.
+  overlayHostRunning: z.boolean().default(false),
 });
+
+const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
-const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 
 function ensureSettingsDir(): void {
   if (!existsSync(SETTINGS_DIR)) {
@@ -222,6 +236,9 @@ export function setCommunityTunesSyncState(version: string): void {
   saveSettings(s);
 }
 
-/** Schema for partial updates from the API */
-export const PartialSettingsSchema = AppSettingsSchema.partial();
+/**
+ * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
+ * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
+ */
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

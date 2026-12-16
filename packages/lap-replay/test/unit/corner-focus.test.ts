@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { dispatchCornerAction, resolveCornerActionRanges, segmentToDistanceRange, startCornerFocus } from "../../ui/corner-focus";
-import type { SpectateSegment, TurnIdentity } from "../../contracts";
-import type { SpectateController, SpectateSnapshot } from "../../contracts/spectate";
+import type { SpectateSegment, TurnIdentity } from "@raceiq/lap-replay-contracts";
+import type { SpectateController, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 
 function fakeController() {
   const calls: string[] = [];

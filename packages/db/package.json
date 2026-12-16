@@ -14,9 +14,11 @@
     "./experiment-queries": "./experiment-queries.ts",
     "./experiment-version-queries": "./experiment-version-queries.ts",
     ".": "./index.ts",
+    "./init": "./init.ts",
     "./lap-eligibility": "./lap-eligibility.ts",
     "./lap-meta": "./lap-meta.ts",
     "./line-spread-cache-queries": "./line-spread-cache-queries.ts",
+    "./racing-line-cache-queries": "./racing-line-cache-queries.ts",
     "./migration-plan": "./migration-plan.ts",
     "./migrations": "./migrations.ts",
     "./schema": "./schema.ts",
@@ -28,14 +30,13 @@
     "./write-coordination": "./write-coordination.ts"
   },
   "dependencies": {
-    "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
-    "effect": "4.1.5"
+    "effect": "4.2.1"
   },
   "scripts": {
     "lint": "oxlint .",

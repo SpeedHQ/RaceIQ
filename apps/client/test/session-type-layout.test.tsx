@@ -5,7 +5,12 @@ import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { host, m } from "@raceiq/sessions-page/test-support/host";
 
-mock.module("@tanstack/react-router", () => ({ useNavigate: () => () => undefined }));
+mock.module("@tanstack/react-router", () => ({
+  useNavigate: () => () => undefined,
+  useSearch: () => ({}),
+  useLocation: () => ({ pathname: "/", search: {}, hash: "" }),
+  Link: ({ children }: { children?: unknown }) => <a>{children as never}</a>,
+}));
 mock.module("@/components/ui/badge", () => ({
   Badge: ({ children, title }: { children: string; title?: string }) => <span data-session-type="" title={title}>{children}</span>,
 }));
@@ -57,9 +62,9 @@ function render(gameId: GameId, sessionType?: string) {
   );
 
   return {
-    desktop: markup(<SessionDesktopTable {...shared} pageItems={[session]} sortKey="date" sortDir="asc"
+    desktop: markup(<SessionDesktopTable {...shared} pageItems={[{ kind: "session", session }]} sortKey="date" sortDir="asc"
       toggleSort={noop} setSelectedSessions={noop} setSelectedLaps={noop} />),
-    mobile: markup(<SessionMobileList {...shared} sessions={[session]} />),
+    mobile: markup(<SessionMobileList {...shared} rows={[{ kind: "session", session }]} />),
   };
 }
 

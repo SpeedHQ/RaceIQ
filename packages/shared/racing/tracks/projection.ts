@@ -1,20 +1,9 @@
 /**
  * Single source of truth for projecting track-space points into SVG space.
  *
- * Before this existed there were two independent implementations with opposite
- * conventions: the UI (`packages/setups/ui/tunes/track-map-geometry.ts`)
- * projected `(maxX - x, z - minZ)` while the e2e segment renderer
- * (`test/support/tracks/segment-svg.ts`) projected `(x - minX, maxZ - z)`. Those are
- * exact negations of each other, so the same track came out rotated 180°
- * between the app and the generated SVGs.
- *
- * The canonical orientation is the UI's, which itself matches TrackDetail /
- * `lib/canvas/draw-track.ts` with `flipX=true`:
- *   - X is mirrored with (maxX - x), because inputs are in negated-X
- *     telemetry space.
- *   - Z maps straight down, NOT inverted.
- * Do not "fix" one axis in isolation — that mirrors the map on one axis
- * relative to track detail.
+ * Canonical orientation: plan view, real-world handedness. X maps straight
+ * right with (x - minX), Z maps straight down with (z - minZ). Inputs are
+ * already canonical, so no axis is mirrored here.
  */
 
 export interface Pt {
@@ -97,7 +86,7 @@ export function makeTrackProjection(points: Iterable<Pt>, opts: ProjectionOption
     scale,
     bounds: { minX, maxX, minZ, maxZ },
     project: (p: Pt) => ({
-      x: offX + (maxX - p.x) * scale,
+      x: offX + (p.x - minX) * scale,
       y: offZ + (p.z - minZ) * scale,
     }),
   };

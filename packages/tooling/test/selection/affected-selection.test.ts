@@ -56,10 +56,9 @@ function writeWorkspace(root: string) {
   }
   put("packages/leaf/test/shared-helper.js", "export const helper = true;\n");
   mkdirSync(resolve(root, "packages/tooling/test"), { recursive: true });
-  copyFileSync(resolve(project, "packages/tooling/test/run-turbo.ts"), resolve(root, "packages/tooling/test/run-turbo.ts"));
-  copyFileSync(resolve(project, "packages/tooling/test/owners.ts"), resolve(root, "packages/tooling/test/owners.ts"));
-  copyFileSync(resolve(project, "packages/tooling/test/check-shards.ts"), resolve(root, "packages/tooling/test/check-shards.ts"));
-  copyFileSync(resolve(project, "packages/tooling/test/turbo-inputs.ts"), resolve(root, "packages/tooling/test/turbo-inputs.ts"));
+  for (const file of ["run-turbo", "owners", "check-shards", "turbo-inputs", "import-graph"]) {
+    copyFileSync(resolve(project, `packages/tooling/test/${file}.ts`), resolve(root, `packages/tooling/test/${file}.ts`));
+  }
 }
 
 // The repository history is identical for every test, so build it once and copy it.

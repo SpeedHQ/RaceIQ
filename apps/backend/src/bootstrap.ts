@@ -7,10 +7,11 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { systemSummary } from "./runtime/system-summary";
 
 function crashLog(err: unknown): void {
   const detail = err instanceof Error ? err.stack ?? err.message : String(err);
-  const msg = `[${new Date().toISOString()}] FATAL: ${detail}\n`;
+  const msg = `[${new Date().toISOString()}] FATAL (${systemSummary()}): ${detail}\n`;
   try {
     process.stderr.write(msg);
   } catch {}

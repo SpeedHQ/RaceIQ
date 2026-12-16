@@ -5,7 +5,7 @@ import { f1CarArchive, f1DirectoryOverride, f1GameRoots, f1TracksDirectory } fro
 import { gameInstallRevision } from "./game-install-settings";
 import { f1CarGlb } from "./f1-car-glb";
 import { f1SceneResources } from "./f1-scene-resources";
-import { decodeOnPool } from "./scene-engine/decode-pool";
+import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
 import { sceneError, sceneHeaders } from "./scene-engine/packet";
 import { createSceneVenues, type SceneInstall } from "./scene-engine/venues";
 
@@ -85,7 +85,7 @@ export const f1SceneRoutes = new Hono()
         current: () => identity(common, variant) === installed,
         buildError: "Cannot decode F1 track layout",
         build: async () => ({
-          resources: f1SceneResources(await decodeOnPool("f1-circuit", { common, variant: archiveIdentity(variant) ? variant : undefined })),
+          resources: f1SceneResources(await decodeSceneOnPool("f1-circuit", { common, variant: archiveIdentity(variant) ? variant : undefined })),
         }),
       };
     });

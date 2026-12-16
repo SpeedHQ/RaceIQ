@@ -355,10 +355,6 @@ describe("migration regressions", () => {
        VALUES (1, 'ac-evo', 51001, 41001, 1), (2, 'ac-evo', 51002, 41002, 1)`,
     );
     await client.execute(
-      `INSERT INTO track_outlines (id, track_ordinal, game_id, outline)
-       VALUES (1, 41001, 'ac-evo', X'010203'), (2, 41002, 'ac-evo', X'040506')`,
-    );
-    await client.execute(
       `INSERT INTO track_corners (id, track_ordinal, game_id, corner_index, label, distance_start, distance_end)
        VALUES (1, 41001, 'ac-evo', 0, 'Old Turn 1', 0, 100),
               (2, 41002, 'ac-evo', 0, 'Turn 1', 0, 120)`,
@@ -404,11 +400,8 @@ describe("migration regressions", () => {
       id: 2, car_id: "RaceIQ Migration Historical Car",
       track_id: '["RaceIQ Migration Historical Circuit","Historical Layout"]', tune_id: 1,
     });
-    const outline = await client.execute("SELECT id,track_id,outline FROM track_outlines WHERE game_id='ac-evo'");
-    expect(outline.rows).toHaveLength(1);
-    expect(outline.rows[0]).toMatchObject({ id: 2, track_id: '["RaceIQ Migration Historical Circuit","Historical Layout"]' });
-    const outlineBytes = outline.rows[0].outline as ArrayBuffer | Uint8Array;
-    expect(Array.from(outlineBytes instanceof ArrayBuffer ? new Uint8Array(outlineBytes) : outlineBytes)).toEqual([4, 5, 6]);
+    const droppedTables = await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('track_outlines','frame_backfills')");
+    expect(droppedTables.rows).toHaveLength(0);
     const corner = await client.execute("SELECT id,track_id,corner_index,label FROM track_corners WHERE game_id='ac-evo'");
     expect(corner.rows).toHaveLength(1);
     expect(corner.rows[0]).toMatchObject({
@@ -453,7 +446,7 @@ describe("migration regressions", () => {
       ["sessions", "car_ordinal"], ["sessions", "track_ordinal"],
       ["tunes", "car_ordinal"], ["tunes", "track_ordinal"],
       ["tune_assignments", "car_ordinal"], ["tune_assignments", "track_ordinal"],
-      ["track_outlines", "track_ordinal"], ["track_corners", "track_ordinal"],
+      ["track_corners", "track_ordinal"],
       ["discovered_cars", "ordinal"], ["discovered_tracks", "ordinal"],
       ["community_tunes", "car_ordinal"], ["community_tunes", "track_ordinal"],
       ["driver_profiles", "car_ordinal"], ["driver_profiles", "track_ordinal"],

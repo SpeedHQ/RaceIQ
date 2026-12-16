@@ -44,7 +44,8 @@ import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initMotecTargets } from "../../src/games/motec-init";
-import { decodeLMUSourceFrame, encodeLMUSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SHARED_MEMORY_SIZE, LMU_GAME_VERSION_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLES_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 import { stageIbtUpload, commitStagedIbt } from "../../src/imports/iracing-ibt";
@@ -313,7 +314,7 @@ describe("lap export → import round-trip (real capture)", () => {
     const original = await queryLapTelemetryBySemanticId(cooldown.id, ["motion.speed"]);
     expect(original?.envelopes.length).toBeGreaterThan(100);
     const { bytes, manifest } = await buildLapsZip([cooldown.id]);
-    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false }]);
+    expect(manifest.entries[0]?.laps).toEqual([{ lapNumber: 6, lapTime: 0, isValid: false, sectorTimes: null }]);
     const imported = await importLapsZip(bytes);
     createdSessions.push(...imported.laps.map(lap => lap.sessionId));
     expect(imported.errors).toEqual([]);
@@ -682,6 +683,30 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(result.laps.some((l) => Math.abs(l.lapTime - rows[0]!.lapTime) < 0.001)).toBe(true);
     for (const l of result.laps) createdSessions.push(l.sessionId);
   }, 120000);
+
+  for (const [label, tampered] of [
+    ["an empty sectorTimes array", (_lapTime: number) => [] as number[]],
+    ["sectorTimes that do not add up to the lap time", (lapTime: number) => [lapTime, lapTime]],
+  ] as const) {
+    test(`${label} in the manifest keeps the detected sector times`, async () => {
+      const { rows } = await seedSession();
+      const exported = rows.findLast((lap) =>
+        lap.sectorTimes !== null && lap.sectorTimes.length >= 2 && lap.sectorTimes.every((time) => time > 0));
+      if (!exported) throw new Error("fixture has no lap with complete sector times");
+      const { bytes: zip } = await buildLapsZip([exported.id]);
+      const entries = unzipSync(zip);
+      const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"])) as LapsZipManifest;
+      for (const lap of manifest.entries[0]!.laps) lap.sectorTimes = tampered(lap.lapTime);
+      const tamperedZip = zipSync({ ...entries, "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)) });
+      const result = await importLapsZip(tamperedZip);
+      expect(result.errors).toEqual([]);
+      for (const lap of result.laps) createdSessions.push(lap.sessionId);
+      const imported = result.laps.find((lap) => lap.lapNumber === exported.lapNumber)!;
+      const importedRows = await db.select().from(laps).where(eq(laps.sessionId, imported.sessionId)).all();
+      const importedRow = importedRows.find((lap) => lap.lapNumber === exported.lapNumber);
+      expect(importedRow!.sectorTimes).toEqual(exported.sectorTimes);
+    }, 120000);
+  }
 
   test("a corrupt capture member does not prevent importing later valid members", async () => {
     const { rows } = await seedSession({ minimumLaps: 1 });

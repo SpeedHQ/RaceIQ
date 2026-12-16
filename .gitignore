@@ -1,5 +1,10 @@
 node_modules/
+.venv/
+.venv-qwen/
+**/__pycache__/
 dist/
+/live-engineer-qwen-v3-*.zip
+/live-engineer-qwen-v3-*.json
 .turbo/
 /data/*
 !/data/diagnostics/
@@ -74,6 +79,7 @@ hero-compare.png
 raceiq-home.png
 
 /.superpowers/
+.cache/
 packages/test-fixtures/e2e/output/
 
 # Local agent checkpoints and verification evidence
@@ -105,3 +111,4 @@ packages/test-fixtures/e2e/output/
 /packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz
 /packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz
 .fallow/
+.bun-cache/

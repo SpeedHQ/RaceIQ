@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
+import { deleteOrphanedRacingLines, getRacingLineKeysForLap, type RacingLineKey } from "@raceiq/db/racing-line-cache-queries";
+import { removeRacingLineSvg } from "../racing-line/svg";
 import { revokeUnreferencedLmuOpponentIndexes } from "./session-queries";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
@@ -127,11 +129,18 @@ export async function setLapTyreCompound(lapId: number, tyreCompound: string): P
 
 /** Delete one transient lap row without deleting its still-active parent session. */
 export async function deleteLapOnly(id: number): Promise<void> {
+  const lines = await getRacingLineKeysForLap(id);
   await withDatabaseWrite(() => db.delete(laps).where(eq(laps.id, id)).run());
   cacheDelete(id);
+  await removeOrphanedRacingLines(lines);
+}
+
+async function removeOrphanedRacingLines(keys: RacingLineKey[]): Promise<void> {
+  for (const filePath of await deleteOrphanedRacingLines(keys)) await removeRacingLineSvg(filePath);
 }
 
 export async function deleteLap(id: number): Promise<boolean> {
+  const lines = await getRacingLineKeysForLap(id);
   const deletion = await withSessionCaptureMaintenanceLock(() => withDatabaseWrite(() =>
     db.transaction(async (tx) => {
       const lap = await tx.select({ sessionId: laps.sessionId }).from(laps).where(eq(laps.id, id)).get();
@@ -156,6 +165,7 @@ export async function deleteLap(id: number): Promise<boolean> {
   ));
   if (!deletion) return false;
   cacheDelete(id);
+  await removeOrphanedRacingLines(lines);
   if (deletion.indexSourcePath) await revokeUnreferencedLmuOpponentIndexes([deletion.indexSourcePath]);
   return true;
 }

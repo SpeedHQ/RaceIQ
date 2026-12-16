@@ -86,7 +86,7 @@ function isCircuitGeometryVisible(element: Element, layers: Exclude<TrackMapLaye
   return (path && classes.includes("racing-line")) || DEBUG_GEOMETRY_CLASSES.some((name) => classes.includes(name));
 }
 
-function renderCircuitSvg(root: Element, parsed: Document, layers: Exclude<TrackMapLayers, "roads">): void {
+function renderCircuitSvg(root: Element, layers: Exclude<TrackMapLayers, "roads">): void {
   root.querySelectorAll("*").forEach((element) => {
     if (!isCircuitGeometryVisible(element, layers)) element.remove();
   });
@@ -107,12 +107,6 @@ function renderCircuitSvg(root: Element, parsed: Document, layers: Exclude<Track
     circle.setAttribute("stroke", "none");
     circle.setAttribute("r", "1.5");
   });
-
-  // LMU exports native world X/Z with +Z down-screen; flip Z so the map reads the right way up.
-  const mirrored = parsed.createElementNS("http://www.w3.org/2000/svg", "g");
-  mirrored.setAttribute("transform", "scale(1 -1)");
-  while (root.firstChild) mirrored.appendChild(root.firstChild);
-  root.appendChild(mirrored);
 }
 
 /** Brighten the roads and put a dark casing under them; call after the aerial photo is added. */
@@ -155,7 +149,7 @@ function renderTrackSvg(svg: string, layers: TrackMapLayers, interactive: boolea
       emphasizeRoads(root);
     }
   }
-  else renderCircuitSvg(root, parsed, layers);
+  else renderCircuitSvg(root, layers);
 
   root.setAttribute("width", "100%");
   root.setAttribute("height", "100%");

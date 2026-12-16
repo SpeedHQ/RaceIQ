@@ -30,6 +30,10 @@ import {
   type F1SessionHistoryData,
   type F1EventData,
 } from "./f1-packet-decoders";
+const F1_FORMULA_NAMES: Readonly<Record<number, string>> = { 0: "F1", 1: "F2", 2: "F1 classic", 3: "F1 2025" };
+const f1PitState = (status: number): "out" | "pit_lane" | "in_pit" => status === 1 ? "pit_lane" : status === 2 ? "in_pit" : "out";
+const f1FlagStatus = (flag: number): "invalid" | "none" | "green" | "blue" | "yellow" | "red" =>
+  ({ [-1]: "invalid", 0: "none", 1: "green", 2: "blue", 3: "yellow", 4: "red" } as const)[flag] ?? "invalid";
 import { getF1CompoundName } from "@raceiq/game-f1-2025-metadata/racing/compounds";
 
 /**
@@ -77,230 +81,257 @@ function optionalFinite(value: unknown, fields: string[]): boolean {
   return fields.every((field) => record[field] === undefined || (typeof record[field] === "number" && Number.isFinite(record[field])));
 }
 
+function sessionTimeLeftMs(session: F1SessionData | null | undefined): number | undefined {
+  return session?.sessionTimeLeft === undefined ? undefined : session.sessionTimeLeft * 1000;
+}
+
+const F1_STATE_FIELDS: Record<string, string[]> = {
+  motion: ["posX", "posY", "posZ", "velX", "velY", "velZ", "gForceX", "gForceY", "gForceZ", "yaw", "pitch", "roll"],
+  session: [
+    "trackId",
+    "weather",
+    "trackTemp",
+    "airTemp",
+    "sessionType",
+    "totalLaps",
+    "rainPercentage",
+    "safetyCarStatus",
+    "trackLength",
+    "pitSpeedLimit",
+    "formula",
+    "sector2LapDistanceStart",
+    "sector3LapDistanceStart",
+    "pitStopWindowIdealLap",
+    "pitStopWindowLatestLap",
+  ],
+  lapData: [
+    "currentLapTime",
+    "lastLapTime",
+    "bestLapTime",
+    "currentLapNum",
+    "position",
+    "totalDistance",
+    "lapDistance",
+    "sector",
+    "sector1Time",
+    "sector2Time",
+    "currentLapInvalid",
+    "penalties",
+    "totalWarnings",
+    "cornerCuttingWarnings",
+    "driverStatus",
+    "resultStatus",
+    "pitLaneTimerActive",
+    "pitLaneTimeInLaneInMS",
+    "speedTrapFastestSpeed",
+    "gridPosition",
+  ],
+  finalClassification: ["position", "gridPosition", "resultStatus", "resultReason", "bestLapTime", "numPitStops"],
+  carTelemetry: [
+    "speed",
+    "throttle",
+    "brake",
+    "steer",
+    "gear",
+    "rpm",
+    "clutch",
+    "tyreTempFL",
+    "tyreTempFR",
+    "tyreTempRL",
+    "tyreTempRR",
+    "tyresInnerTempFL",
+    "tyresInnerTempFR",
+    "tyresInnerTempRL",
+    "tyresInnerTempRR",
+    "brakeTempFL",
+    "brakeTempFR",
+    "brakeTempRL",
+    "brakeTempRR",
+    "tyrePressureFL",
+    "tyrePressureFR",
+    "tyrePressureRL",
+    "tyrePressureRR",
+    "engineTemperature",
+    "surfaceTypeFL",
+    "surfaceTypeFR",
+    "surfaceTypeRL",
+    "surfaceTypeRR",
+    "suggestedGear",
+  ],
+  carStatus: [
+    "fuelRemaining",
+    "fuelCapacity",
+    "tyreCompound",
+    "tyreVisualCompound",
+    "tyreAge",
+    "ersStore",
+    "ersDeployMode",
+    "ersDeployedThisLap",
+    "ersHarvestedThisLap",
+    "tractionControl",
+    "antiLockBrakes",
+    "fuelMix",
+    "frontBrakeBias",
+    "pitLimiterStatus",
+    "fuelRemainingLaps",
+    "maxRPM",
+    "idleRPM",
+    "maxGears",
+    "drsActivationDistance",
+    "actualTyreCompound",
+    "vehicleFIAFlags",
+    "enginePowerICE",
+    "enginePowerMGUK",
+  ],
+  carDamage: [
+    "tyreWearFL",
+    "tyreWearFR",
+    "tyreWearRL",
+    "tyreWearRR",
+    "tyresDamageFL",
+    "tyresDamageFR",
+    "tyresDamageRL",
+    "tyresDamageRR",
+    "brakesDamageFL",
+    "brakesDamageFR",
+    "brakesDamageRL",
+    "brakesDamageRR",
+    "tyreBlistersFL",
+    "tyreBlistsFR",
+    "tyreBlistersRL",
+    "tyreBlistersRR",
+    "frontLeftWingDamage",
+    "frontRightWingDamage",
+    "rearWingDamage",
+    "floorDamage",
+    "diffuserDamage",
+    "sidepodDamage",
+    "drsFault",
+    "ersFault",
+    "gearBoxDamage",
+    "engineDamage",
+    "engineMGUHWear",
+    "engineESWear",
+    "engineCEWear",
+    "engineICEWear",
+    "engineMGUKWear",
+    "engineTCWear",
+  ],
+  carSetup: [
+    "frontWing",
+    "rearWing",
+    "onThrottle",
+    "offThrottle",
+    "frontCamber",
+    "rearCamber",
+    "frontToe",
+    "rearToe",
+    "frontSuspension",
+    "rearSuspension",
+    "frontAntiRollBar",
+    "rearAntiRollBar",
+    "frontRideHeight",
+    "rearRideHeight",
+    "brakePressure",
+    "brakeBias",
+    "engineBraking",
+    "rearLeftTyrePressure",
+    "rearRightTyrePressure",
+    "frontLeftTyrePressure",
+    "frontRightTyrePressure",
+    "fuelLoad",
+  ],
+  motionEx: [
+    "suspensionPositionRL",
+    "suspensionPositionRR",
+    "suspensionPositionFL",
+    "suspensionPositionFR",
+    "suspensionVelocityRL",
+    "suspensionVelocityRR",
+    "suspensionVelocityFL",
+    "suspensionVelocityFR",
+    "wheelSpeedRL",
+    "wheelSpeedRR",
+    "wheelSpeedFL",
+    "wheelSpeedFR",
+    "wheelSlipRatioRL",
+    "wheelSlipRatioRR",
+    "wheelSlipRatioFL",
+    "wheelSlipRatioFR",
+    "wheelSlipAngleRL",
+    "wheelSlipAngleRR",
+    "wheelSlipAngleFL",
+    "wheelSlipAngleFR",
+    "wheelLatForceRL",
+    "wheelLatForceRR",
+    "wheelLatForceFL",
+    "wheelLatForceFR",
+    "wheelLongForceRL",
+    "wheelLongForceRR",
+    "wheelLongForceFL",
+    "wheelLongForceFR",
+    "wheelVertForceRL",
+    "wheelVertForceRR",
+    "wheelVertForceFL",
+    "wheelVertForceFR",
+    "heightOfCOGAboveGround",
+    "localVelocityX",
+    "localVelocityY",
+    "localVelocityZ",
+    "angularVelocityX",
+    "angularVelocityY",
+    "angularVelocityZ",
+    "angularAccelerationX",
+    "angularAccelerationY",
+    "angularAccelerationZ",
+    "frontWheelsAngle",
+    "frontAeroHeight",
+    "rearAeroHeight",
+    "frontRollAngle",
+    "rearRollAngle",
+    "chassisYaw",
+    "chassisPitch",
+  ],
+};
+const F1_STATE_BOOLEAN_FIELDS: Record<string, string[]> = {
+  carTelemetry: ["drs"],
+  carStatus: ["drsAllowed"],
+};
+
+const F1_STATE_OPTIONAL_FIELDS: Record<string, string[]> = {
+  session: ["sessionTimeLeft"],
+};
+
+function validLapDataCars(record: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(record.allCars) && record.allCars.every((car) =>
+      hasFiniteFields(car, ["currentLapTime", "lastLapTime", "bestLapTime", "position", "pitStatus", "numPitStops", "totalDistance"])
+      && optionalFinite(car, ["deltaToCarInFront", "deltaToRaceLeader"]))
+  );
+}
+
+function validCarStatusCars(record: Record<string, unknown>): boolean {
+  return Array.isArray(record.allCars) && record.allCars.every((car) => hasFiniteFields(car, ["tyreCompound", "tyreVisualCompound", "tyreAge"]));
+}
+
+function validCarDamageEngineFlags(record: Record<string, unknown>): boolean {
+  return (record.engineBlown === undefined || typeof record.engineBlown === "boolean")
+    && (record.engineSeized === undefined || typeof record.engineSeized === "boolean");
+}
+
+const F1_STATE_COLLECTION_CHECKS: Record<string, (record: Record<string, unknown>) => boolean> = {
+  lapData: validLapDataCars,
+  carStatus: validCarStatusCars,
+  carDamage: validCarDamageEngineFlags,
+};
+
 function validF1StateObject(key: string, value: unknown): boolean {
   if (value === null) return true;
-  const fields: Record<string, string[]> = {
-    motion: ["posX", "posY", "posZ", "velX", "velY", "velZ", "gForceX", "gForceY", "gForceZ", "yaw", "pitch", "roll"],
-    session: [
-      "trackId",
-      "weather",
-      "trackTemp",
-      "airTemp",
-      "sessionType",
-      "totalLaps",
-      "rainPercentage",
-      "safetyCarStatus",
-      "trackLength",
-      "pitSpeedLimit",
-      "formula",
-      "sector2LapDistanceStart",
-      "sector3LapDistanceStart",
-      "pitStopWindowIdealLap",
-      "pitStopWindowLatestLap",
-    ],
-    lapData: [
-      "currentLapTime",
-      "lastLapTime",
-      "bestLapTime",
-      "currentLapNum",
-      "position",
-      "totalDistance",
-      "lapDistance",
-      "sector",
-      "sector1Time",
-      "sector2Time",
-      "currentLapInvalid",
-      "penalties",
-      "totalWarnings",
-      "cornerCuttingWarnings",
-      "driverStatus",
-      "resultStatus",
-      "pitLaneTimerActive",
-      "pitLaneTimeInLaneInMS",
-      "speedTrapFastestSpeed",
-      "gridPosition",
-    ],
-    finalClassification: ["position", "gridPosition", "resultStatus", "resultReason", "bestLapTime", "numPitStops"],
-    carTelemetry: [
-      "speed",
-      "throttle",
-      "brake",
-      "steer",
-      "gear",
-      "rpm",
-      "clutch",
-      "tyreTempFL",
-      "tyreTempFR",
-      "tyreTempRL",
-      "tyreTempRR",
-      "tyresInnerTempFL",
-      "tyresInnerTempFR",
-      "tyresInnerTempRL",
-      "tyresInnerTempRR",
-      "brakeTempFL",
-      "brakeTempFR",
-      "brakeTempRL",
-      "brakeTempRR",
-      "tyrePressureFL",
-      "tyrePressureFR",
-      "tyrePressureRL",
-      "tyrePressureRR",
-      "engineTemperature",
-      "surfaceTypeFL",
-      "surfaceTypeFR",
-      "surfaceTypeRL",
-      "surfaceTypeRR",
-      "suggestedGear",
-    ],
-    carStatus: [
-      "fuelRemaining",
-      "fuelCapacity",
-      "tyreCompound",
-      "tyreVisualCompound",
-      "tyreAge",
-      "ersStore",
-      "ersDeployMode",
-      "ersDeployedThisLap",
-      "ersHarvestedThisLap",
-      "tractionControl",
-      "antiLockBrakes",
-      "fuelMix",
-      "frontBrakeBias",
-      "pitLimiterStatus",
-      "fuelRemainingLaps",
-      "maxRPM",
-      "idleRPM",
-      "maxGears",
-      "drsActivationDistance",
-      "actualTyreCompound",
-      "vehicleFIAFlags",
-      "enginePowerICE",
-      "enginePowerMGUK",
-    ],
-    carDamage: [
-      "tyreWearFL",
-      "tyreWearFR",
-      "tyreWearRL",
-      "tyreWearRR",
-      "tyresDamageFL",
-      "tyresDamageFR",
-      "tyresDamageRL",
-      "tyresDamageRR",
-      "brakesDamageFL",
-      "brakesDamageFR",
-      "brakesDamageRL",
-      "brakesDamageRR",
-      "tyreBlistersFL",
-      "tyreBlistsFR",
-      "tyreBlistersRL",
-      "tyreBlistersRR",
-      "frontLeftWingDamage",
-      "frontRightWingDamage",
-      "rearWingDamage",
-      "floorDamage",
-      "diffuserDamage",
-      "sidepodDamage",
-      "drsFault",
-      "ersFault",
-      "gearBoxDamage",
-      "engineDamage",
-      "engineMGUHWear",
-      "engineESWear",
-      "engineCEWear",
-      "engineICEWear",
-      "engineMGUKWear",
-      "engineTCWear",
-    ],
-    carSetup: [
-      "frontWing",
-      "rearWing",
-      "onThrottle",
-      "offThrottle",
-      "frontCamber",
-      "rearCamber",
-      "frontToe",
-      "rearToe",
-      "frontSuspension",
-      "rearSuspension",
-      "frontAntiRollBar",
-      "rearAntiRollBar",
-      "frontRideHeight",
-      "rearRideHeight",
-      "brakePressure",
-      "brakeBias",
-      "engineBraking",
-      "rearLeftTyrePressure",
-      "rearRightTyrePressure",
-      "frontLeftTyrePressure",
-      "frontRightTyrePressure",
-      "fuelLoad",
-    ],
-    motionEx: [
-      "suspensionPositionRL",
-      "suspensionPositionRR",
-      "suspensionPositionFL",
-      "suspensionPositionFR",
-      "suspensionVelocityRL",
-      "suspensionVelocityRR",
-      "suspensionVelocityFL",
-      "suspensionVelocityFR",
-      "wheelSpeedRL",
-      "wheelSpeedRR",
-      "wheelSpeedFL",
-      "wheelSpeedFR",
-      "wheelSlipRatioRL",
-      "wheelSlipRatioRR",
-      "wheelSlipRatioFL",
-      "wheelSlipRatioFR",
-      "wheelSlipAngleRL",
-      "wheelSlipAngleRR",
-      "wheelSlipAngleFL",
-      "wheelSlipAngleFR",
-      "wheelLatForceRL",
-      "wheelLatForceRR",
-      "wheelLatForceFL",
-      "wheelLatForceFR",
-      "wheelLongForceRL",
-      "wheelLongForceRR",
-      "wheelLongForceFL",
-      "wheelLongForceFR",
-      "wheelVertForceRL",
-      "wheelVertForceRR",
-      "wheelVertForceFL",
-      "wheelVertForceFR",
-      "heightOfCOGAboveGround",
-      "localVelocityX",
-      "localVelocityY",
-      "localVelocityZ",
-      "angularVelocityX",
-      "angularVelocityY",
-      "angularVelocityZ",
-      "angularAccelerationX",
-      "angularAccelerationY",
-      "angularAccelerationZ",
-      "frontWheelsAngle",
-      "frontAeroHeight",
-      "rearAeroHeight",
-      "frontRollAngle",
-      "rearRollAngle",
-      "chassisYaw",
-      "chassisPitch",
-    ],
-  };
-  const booleans: Record<string, string[]> = {
-    carTelemetry: ["drs"],
-    carStatus: ["drsAllowed"],
-  };
-  const record = value as Record<string, unknown>;
-  if (!fields[key] || !hasFiniteFields(value, fields[key], booleans[key] ?? [])) return false;
-  if (key === "lapData")
-    return (
-      Array.isArray(record.allCars) && record.allCars.every((car) =>
-        hasFiniteFields(car, ["currentLapTime", "lastLapTime", "bestLapTime", "position", "pitStatus", "numPitStops", "totalDistance"])
-        && optionalFinite(car, ["deltaToCarInFront", "deltaToRaceLeader"]))
-    );
-  if (key === "carStatus") return Array.isArray(record.allCars) && record.allCars.every((car) => hasFiniteFields(car, ["tyreCompound", "tyreVisualCompound", "tyreAge"]));
-  return true;
+  const fields = F1_STATE_FIELDS[key];
+  if (!fields || !hasFiniteFields(value, fields, F1_STATE_BOOLEAN_FIELDS[key] ?? [])) return false;
+  const optional = F1_STATE_OPTIONAL_FIELDS[key];
+  if (optional && !optionalFinite(value, optional)) return false;
+  return F1_STATE_COLLECTION_CHECKS[key]?.(value as Record<string, unknown>) ?? true;
 }
 
 function validDriverHistory(value: unknown): boolean {
@@ -609,19 +640,34 @@ export class F1StateAccumulator {
         const car = ld.allCars[i];
         const participant = this.participants[i];
         const csEntry = cs?.allCars[i];
-
         const history = this.driverHistory.get(i);
+        const motion = m.allCars[i];
+        const formulaClassId = String(sess?.formula ?? 0);
+        const formulaClassName = F1_FORMULA_NAMES[sess?.formula ?? 0] ?? `formula-${formulaClassId}`;
+
         grid.push({
           position: car.position,
           driverId: participant.driverId,
           teamId: participant.teamId,
           name: participant.name,
+          carIndex: i,
+          classId: formulaClassId,
+          className: formulaClassName,
+          classPosition: car.position,
+          isPlayer: i === this.playerCarIndex,
+          connected: car.resultStatus === 2 || car.resultStatus === 3,
+          currentLapNum: car.currentLapNum,
+          completedLapNumber: history?.lastLapNumber ?? Math.max(0, car.currentLapNum - 1),
+          completionSourceSequence: header.overallFrameIdentifier,
+          lapValidBitFlags: history?.lastLapValidBitFlags ?? 0,
+          lastLapValid: history ? (history.lastLapValidBitFlags & 1) !== 0 : undefined,
           currentLapTime: car.currentLapTime,
           lastLapTime: car.lastLapTime,
           bestLapTime: history?.bestLapTime ?? car.bestLapTime,
           gapToLeader: car.deltaToRaceLeader,
           gapToCarAhead: car.deltaToCarInFront,
           pitStatus: car.pitStatus,
+          pitState: f1PitState(car.pitStatus),
           numPitStops: car.numPitStops,
           tyreCompound: csEntry ? getF1CompoundName(csEntry.tyreVisualCompound) : "unknown",
           tyreAge: csEntry?.tyreAge ?? 0,
@@ -632,12 +678,19 @@ export class F1StateAccumulator {
           lastS1: history?.lastS1 ?? 0,
           lastS2: history?.lastS2 ?? 0,
           lastS3: history?.lastS3 ?? 0,
+          ...(motion ? { posX: motion.posX, posY: motion.posY, posZ: motion.posZ, velX: motion.velX, velY: motion.velY, velZ: motion.velZ, yaw: motion.yaw, speed: Math.hypot(motion.velX, motion.velY, motion.velZ) } : {}),
         });
       }
 
-      grid.sort((a, b) => a.position - b.position);
-    }
 
+    }
+    const playerCar = ld.allCars[this.playerCarIndex];
+    const playerFormulaClassId = String(sess?.formula ?? 0);
+    const playerCurrentLapValid = ld.currentLapInvalid === 0;
+    const playerPitStatus = playerCar ? f1PitState(playerCar.pitStatus) : undefined;
+    const vehicleFIAFlags = cs?.vehicleFIAFlags ?? -1;
+    const flagStatus = f1FlagStatus(vehicleFIAFlags);
+    const weatherType = String(sess?.weather ?? 0);
     const f1: F1ExtendedData = {
       ...(header.packetFormat === 2026 ? { packetFormat: 2026 as const } : {}),
       ...(this.carTelemetry2 ? { carTelemetry2: { ...this.carTelemetry2 } } : {}),
@@ -653,6 +706,13 @@ export class F1StateAccumulator {
           }
         : {}),
       ...(cs?.ersHarvestLimitPerLap === undefined ? {} : { ersHarvestLimitPerLap: cs.ersHarvestLimitPerLap }),
+      isSpectating: sess?.isSpectating ?? false,
+      playerCarIndex: this.playerCarIndex,
+      playerFormulaClassId,
+      playerCurrentLapValid,
+      playerPitStatus,
+      flagStatus,
+      weatherType,
       tyreCompound: cs ? getF1CompoundName(cs.tyreVisualCompound) : "unknown",
       tyreVisualCompound: cs?.tyreVisualCompound ?? 0,
       tyreAge: cs?.tyreAge ?? 0,
@@ -722,6 +782,8 @@ export class F1StateAccumulator {
       engineICEWear: cd?.engineICEWear,
       engineMGUKWear: cd?.engineMGUKWear,
       engineTCWear: cd?.engineTCWear,
+      engineBlown: cd?.engineBlown,
+      engineSeized: cd?.engineSeized,
       // Extended CarTelemetry fields
       tyresInnerTempFL: ct.tyresInnerTempFL,
       tyresInnerTempFR: ct.tyresInnerTempFR,
@@ -757,6 +819,7 @@ export class F1StateAccumulator {
       sector3LapDistanceStart: sess?.sector3LapDistanceStart,
       pitStopWindowIdealLap: sess?.pitStopWindowIdealLap,
       pitStopWindowLatestLap: sess?.pitStopWindowLatestLap,
+      sessionTimeLeftMs: sessionTimeLeftMs(sess),
       grid,
       setup: this.carSetup ?? undefined,
       motionEx: mx
@@ -804,7 +867,7 @@ export class F1StateAccumulator {
       AccelerationY: m.gForceY * 9.81,
       AccelerationZ: m.gForceZ * 9.81,
 
-      VelocityX: -m.velX,
+      VelocityX: m.velX,
       VelocityY: m.velY,
       VelocityZ: m.velZ,
 
@@ -812,7 +875,7 @@ export class F1StateAccumulator {
       AngularVelocityY: mx?.angularVelocityY ?? 0,
       AngularVelocityZ: mx?.angularVelocityZ ?? 0,
 
-      Yaw: -m.yaw, // negate to match Forza display convention
+      Yaw: m.yaw,
       Pitch: m.pitch,
       Roll: m.roll,
 
@@ -894,8 +957,7 @@ export class F1StateAccumulator {
       DrivetrainType: 2, // AWD (hybrid with MGU-K)
       NumCylinders: 6, // V6 turbo hybrid
 
-      // Negate X to match Forza's coordinate convention (and flipped extracted outlines)
-      PositionX: -m.posX,
+      PositionX: m.posX,
       PositionY: m.posY,
       PositionZ: m.posZ,
 
@@ -940,7 +1002,6 @@ export class F1StateAccumulator {
       ErsHarvested: cs?.ersHarvestedThisLap,
 
       // Weather/track conditions
-      WeatherType: sess?.weather ?? 0,
       TrackTemp: sess?.trackTemp ?? 0,
       AirTemp: sess?.airTemp ?? 0,
       RainPercent: sess?.rainPercentage ?? 0,

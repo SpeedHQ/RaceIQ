@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
 import { cleanDisposables, importDisposableLaps, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
 
-test("sessions filter, analysis, notes, export, and deletion confirmation preserve seeded data", async ({ page, request }) => {
+test("sessions filter, analysis, notes, export, deletion confirmation, true-empty tabs and pagination preserve seeded data", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
   const seededBefore = await sessionsFor(request, "fm-2023");
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
@@ -65,25 +65,22 @@ test("sessions filter, analysis, notes, export, and deletion confirmation preser
       expect(restored.ok(), "restore seeded note after failure").toBe(true);
     }
   }
-});
 
-test("sessions recorded and imported tabs expose true-empty state", async ({ page }) => {
-  const browserErrors = collectBrowserErrors(page);
-  await page.goto("/ac-evo/sessions?tab=others", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Others", exact: true })).toHaveAttribute("aria-pressed", "true");
-  const search = page.getByPlaceholder("Search track, car, notes…");
-  await search.fill("definitely-no-imported-session");
-  await expect(page.getByText("No sessions from other drivers yet", { exact: true }).last()).toBeVisible();
-  await search.fill("");
-  await page.getByRole("button", { name: "Mine", exact: true }).click();
-  await expect(page).toHaveURL(/\/ac-evo\/sessions(?:\?.*)?$/);
-  await expect(page.getByRole("button", { name: "Mine", exact: true })).toHaveAttribute("aria-pressed", "true");
-  expect(browserErrors.errors).toEqual([]);
-});
+  // Other drivers' tab of another game shows its own true-empty state.
+  {
+    await page.goto("/ac-evo/sessions?tab=others", { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Others", exact: true })).toHaveAttribute("aria-pressed", "true");
+    const search = page.getByPlaceholder("Search track, car, notes…");
+    await search.fill("definitely-no-imported-session");
+    await expect(page.getByText("No sessions from other drivers yet", { exact: true }).last()).toBeVisible();
+    await search.fill("");
+    await page.getByRole("button", { name: "Mine", exact: true }).click();
+    await expect(page).toHaveURL(/\/ac-evo\/sessions(?:\?.*)?$/);
+    await expect(page.getByRole("button", { name: "Mine", exact: true })).toHaveAttribute("aria-pressed", "true");
+  }
 
-test("sessions pagination advances and filtering resets to the first page", async ({ page, request }) => {
-  const browserErrors = collectBrowserErrors(page);
+  // Pagination advances and filtering resets to the first page.
   const label = `pagination-${crypto.randomUUID()}`;
   const disposable: DisposableImport[] = [];
   const sessionIdsBefore = (await sessionsFor(request, "fm-2023")).map((session) => session.id).sort((a, b) => a - b);

@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { frontRearHeave, isTravelQuad, leftRightHeave, normalizeSuspensionTravel, normalizeTravelToStops, sceneSuspensionHeaveProfile, suspensionHeave, type SuspensionHeaveProfile } from "@raceiq/scene-3d/suspension";
-import type { SpectateLap, SpectateReading, SpectateSample } from "../contracts/spectate";
+import type { SpectateLap, SpectateReading, SpectateSample } from "@raceiq/lap-replay-contracts";
 
 /**
  * Scene projection of each game's native pitch/roll. Telemetry keeps native signs;

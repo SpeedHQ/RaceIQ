@@ -1,7 +1,8 @@
 import { eq, ne } from "drizzle-orm";
 import { realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { initDb, closeDb, readDb } from "@raceiq/db";
+import { closeDb, readDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { laps, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
 import { deleteEmptySessions, recoverSessionCaptureSplitJobs } from "@raceiq/backend-core/db/session-queries";
 import {
@@ -20,8 +21,13 @@ async function verifySplitFixtures(): Promise<void> {
     if (!fixtures.some(({ gameId }) => gameId === game)) throw new Error(`No seed sessions for ${game}`);
   }
   for (const fixture of fixtures) {
-    const { id, gameId, captureFormatVersion, captureLayoutVersion, captureManifestFile } = fixture;
+    const { id, gameId, source, captureFormatVersion, captureLayoutVersion, captureManifestFile } = fixture;
     const label = `game=${gameId} session=${id}`;
+    // Imported .ibt sessions replay from the .ibt file itself and never get a per-lap capture.
+    if (source === "ibt") {
+      console.log(`[Split Seed] ${label} reads its imported .ibt file`);
+      continue;
+    }
     if (captureFormatVersion !== 1 || captureLayoutVersion !== 1 || !captureManifestFile) {
       throw new Error(`${label} has no published per-lap capture`);
     }

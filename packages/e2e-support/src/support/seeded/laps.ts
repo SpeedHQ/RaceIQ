@@ -3,7 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 
-interface SeededLapListItem {
+export interface SeededLap {
   id: number;
   sessionId: number;
   lapNumber: number;
@@ -14,14 +14,14 @@ interface SeededLapListItem {
   carSetup: LapMeta["carSetup"];
 }
 
-export interface SeededLapTarget extends SeededLapListItem {
+export interface SeededLapTarget extends SeededLap {
   telemetry: TelemetryPacket[];
 }
 
-export async function getSeededLapMeta(request: APIRequestContext, gameId: GameId): Promise<SeededLapListItem> {
+export async function getSeededLapMeta(request: APIRequestContext, gameId: GameId): Promise<SeededLap> {
   const listResponse = await request.get(`/api/laps?gameId=${gameId}`);
   expect(listResponse.ok(), `${gameId} seeded lap list`).toBe(true);
-  const laps = (await listResponse.json()) as SeededLapListItem[];
+  const laps = (await listResponse.json()) as SeededLap[];
   // Some checked-in recordings intentionally contain only invalid complete
   // laps. They still provide the telemetry needed by route/UI coverage.
   const selected =

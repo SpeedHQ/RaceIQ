@@ -6,14 +6,18 @@
     "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/game-ac-evo-metadata": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*"
   },
+  "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*"
+  },
   "scripts": {
     "lint": "oxlint .",
-    "typecheck": "bun check --project tsconfig.json"
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-kunos",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-kunos"
   },
   "exports": {
     "./ai-context": "./src/ai-context.ts",

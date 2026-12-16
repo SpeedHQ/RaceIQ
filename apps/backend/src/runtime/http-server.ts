@@ -3,8 +3,10 @@ import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
+import { isLiveEngineerAudioPath, serveLiveEngineerAudio } from "@raceiq/live-engineer/server";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { beginRequestAuthorization, endRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
+import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
 type HttpApp = {
   fetch: (request: Request) => Response | Promise<Response>;
@@ -19,7 +21,7 @@ export function staticAssetHeaders(filePath: string): HeadersInit | undefined {
   };
 }
 
-export interface HttpServerOptions {
+interface HttpServerOptions {
   app: HttpApp;
   port: number;
   staticDir: string | null;
@@ -47,23 +49,6 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
   authorize: (request) => httpAccess.authorize(request),
   allowsOrigin: (origin, request) => httpAccess.allowsOrigin(origin, request),
 } }: HttpServerOptions): Bun.Server<WSData> {
-  // Also disconnect already-open sockets after logout/password replacement,
-  // including resets performed by another process against the shared DB.
-  const sockets = new Map<Bun.ServerWebSocket<WSData>, Request>();
-  const sessionCheck = setInterval(() => {
-    if (!access.usesSessions) return;
-    for (const [socket, request] of sockets) {
-      endRequestAuthorization(request);
-      void access
-        .authorize(request)
-        .then((denied) => {
-          if (denied) socket.close(1008, "Authentication required");
-        })
-        .catch(() => socket.close(1008, "Authentication unavailable"));
-    }
-  }, 1000);
-  sessionCheck.unref();
-  const requests = new WeakMap<WSData, Request>();
   const server = Bun.serve<WSData>({
     port,
     hostname: access.hostname,
@@ -77,14 +62,17 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       if (denied) return denied;
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
-        const data = { createdAt: Date.now(), devTelemetrySubscribed: false };
-        requests.set(data, req);
-        const upgraded = server.upgrade(req, { data });
+        // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
+        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });
         if (upgraded) return undefined as unknown as Response;
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
+      }
+
+      if (isLiveEngineerAudioPath(url.pathname)) {
+        return featureFlags().liveSpotterEngineer ? serveLiveEngineerAudio(url.pathname) : new Response("Not Found", { status: 404 });
       }
 
       if (staticDir) {
@@ -148,12 +136,9 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
     },
     websocket: {
       open(ws) {
-        const request = requests.get(ws.data);
-        if (request) sockets.set(ws, request);
         wsManager.addClient(ws);
       },
       close(ws) {
-        sockets.delete(ws);
         wsManager.removeClient(ws);
       },
       message(ws, msg) {
@@ -161,10 +146,5 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       },
     },
   });
-  const stop = server.stop.bind(server);
-  server.stop = (closeActiveConnections) => {
-    clearInterval(sessionCheck);
-    return stop(closeActiveConnections);
-  };
   return server;
 }

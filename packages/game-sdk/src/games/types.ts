@@ -1,24 +1,11 @@
+import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { GameAdapter } from "@raceiq/shared/games/types";
+import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapDetectorFactory } from "../lap-detection/types";
 import type { LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
-import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
-import type { Transform } from "../tracks/calibration";
-
-export interface TrackCalibration {
-  feedCalibrationPosition(trackId: string, position: Point, lap: number, outline: Point[], progress?: number, boundary?: TrackBoundary): void;
-  resetLiveCalibration(trackId: string): void;
-  calibrateFromPositions(trackId: string, positions: Point[], outline: Point[], boundary?: TrackBoundary): boolean;
-  computeStaticAlignment(trackId: string, outline: Point[], source: Point[]): void;
-  transformToSourceSpace(trackId: string, points: Point[]): Point[] | null;
-  getCalibrationStatus(trackId: string): { calibrated: boolean; collecting: boolean; pointsCollected: number; transform: Transform | null };
-  getCalibrationComparison(trackId: string): {
-    calibrated: boolean; pointsCollected: number; current: Transform | null;
-    history: { sequence: number; lapNumber: number; transform: Transform; rmse: number | null; points: number }[];
-  };
-}
-
 
 export interface ImportedPacketWindow { offset: number; count: number }
 export interface ImportedTelemetryRow {
@@ -40,7 +27,17 @@ export interface ServerGameRuntimePolicy {
   /** Override packet BestLap from session detector state when native field is weak. */
   bestLapFromSession: boolean;
 
-  trackCalibration?: TrackCalibration;
+  /** Per-pipeline tracker of the route the player is driving, shown in the live header. */
+  createLiveRunRouteTracker?: () => (packet: TelemetryPacket) => LiveRunRoute | null;
+}
+
+export interface CarSetupRange { min: number; max: number; step: number }
+export interface FixedSetupRange { status: "fixed" }
+export type SetupRange = CarSetupRange | FixedSetupRange | null;
+
+/** Game-owned per-car setup ranges, addressed by slug or display name. */
+export interface SetupRangeProvider {
+  forCar(carModel: string): Record<string, SetupRange> | null;
 }
 
 /** Server-only extensions for game adapters — parsing, AI prompts. */
@@ -112,4 +109,63 @@ export interface ServerGameAdapter extends GameAdapter {
    * (e.g. f1-2025, whose setups only exist as telemetry snapshots).
    */
   getSetupsDirCandidates?(home: string): string[];
+
+  /** Game-owned per-car setup ranges narrowing the shared rule table; omitted when the game ships none. */
+  setupRanges?: SetupRangeProvider;
+
+  /** Game-owned track geometry; omitted when the game ships none. */
+  trackGeometry?: TrackGeometryProvider;
+}
+
+export interface TrackRouteSegments {
+  segments: NamedSegment[];
+  totalDist?: number;
+  source?: "route";
+}
+
+export interface TrackOutlineDetails {
+  points: Point[];
+  closed: boolean;
+  source: "free-roam-route" | "none";
+}
+
+export interface TrackOutlineMap {
+  points: Point[];
+  labels: (Point & { text: string })[];
+  pitLines: { kind: "pit-road" | "merge-line"; points: Point[] }[];
+  startFinishAligned: boolean;
+  forwardDirectionKnown: boolean;
+  ribbonEdges: { leftEdge: Point[]; rightEdge: Point[] } | null;
+}
+
+export interface TrackGeometry {
+  leftEdge: Point[];
+  rightEdge: Point[];
+  centerLine: Point[] | null;
+  pitLane: Point[] | null;
+  raceLine: Point[] | null;
+  additionalSections?: TrackBoundary["additionalSections"];
+}
+
+/** Game-owned track geometry source; coordinates are returned exactly as the game's assets hold them. */
+export interface TrackGeometryProvider {
+  boundaries(trackId: string, options?: { routeId?: string }): TrackGeometry | null;
+  outline(trackId: string, options?: { routeId?: string; sharedName?: string }): Point[] | null;
+  raceLine(trackId: string): Point[] | null;
+  altitude?(trackId: string): number[] | null;
+  /** Bundled reference centre line for the catalogue map and corner detection; defers to `outline` when absent. */
+  referenceOutline?(trackId: string): Point[] | null;
+  /** Authoritative lap length for catalogue-shared segment fractions. */
+  sharedSegmentLengthMeters?(trackId: string): number | null;
+  /** Game-published sector split fractions and lap length; `null` when the catalogue does not know the track. */
+  sectorBoundaries?(trackId: string): { s1End: number; s2End: number; trackLength: number } | null;
+  /** Corner/straight segments of a game-defined route on this map; `undefined` when the track has no routes. */
+  routeSegments?(trackId: string, routeId: string | undefined): TrackRouteSegments | undefined;
+  /**
+   * Game-specific outline resolution with open/closed semantics. `undefined` defers to `outline`;
+   * `null` means the game has no outline for this request.
+   */
+  outlineDetails?(trackId: string, options?: { routeId?: string }): TrackOutlineDetails | null | undefined;
+  /** Published map asset (labels, pit lines, ribbon edges) resolved asynchronously. */
+  map?(trackId: string): Promise<TrackOutlineMap | null>;
 }

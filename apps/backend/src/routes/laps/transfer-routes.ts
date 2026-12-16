@@ -12,7 +12,8 @@ import { importSessionBin, detectGameIdFromBuffer } from "@raceiq/backend-core/s
 import { cancelStagedIbt, commitStagedIbt, stageIbtUpload } from "../../imports/iracing-ibt";
 import { IbtImportError } from "@raceiq/game-iracing/ibt-preview";
 import { importLMUDuckDB } from "../../imports/lmu-duckdb";
-import { isDuckDBFile, previewLMUDuckDB } from "@raceiq/game-lmu/import-duckdb";
+import { isDuckDBFile } from "@raceiq/game-lmu/duckdb-signature";
+import { previewLMUDuckDB } from "@raceiq/game-lmu/duckdb-client";
 import { importMotec, resolveMotecTarget } from "@raceiq/backend-core/motec/import";
 import { getMotecTargets } from "@raceiq/backend-core/motec/targets";
 import { initMotecTargets } from "../../games/motec-init";

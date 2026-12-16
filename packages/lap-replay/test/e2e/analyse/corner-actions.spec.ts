@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
 import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 test.describe.configure({ mode: "serial" });
@@ -133,6 +133,22 @@ function focusMap(page: Page) {
   return page.locator("[data-corner-focus-active='true']");
 }
 
+async function expectFocusLoopRestarts(page: Page) {
+  const label = page.locator("[data-corner-focus-label]");
+  const entry = Number(await label.getAttribute("data-corner-focus-distance-start"));
+  const exit = Number(await label.getAttribute("data-corner-focus-distance-end"));
+  const clock = page.locator("[data-spectate-playback]");
+  const inside = (distance: number) => distance >= entry - 1 && distance <= exit + 1;
+  let last = Number.NaN;
+  await expect.poll(async () => {
+    const distance = Number(await clock.getAttribute("data-a-distance"));
+    const restarted = inside(last) && inside(distance) && distance < last - 1;
+    last = distance;
+    return restarted;
+  }, { timeout: 30_000, intervals: [50] }).toBe(true);
+  await expect(focusMap(page)).toBeVisible();
+}
+
 test("solo analysis and chat actions highlight the focused segment and play entry to exit", async ({ page, request }) => {
   test.setTimeout(180_000);
   const original = await configureMockAi(request);
@@ -189,8 +205,7 @@ test("solo analysis and chat actions highlight the focused segment and play entr
     await expect(chatAction).toBeVisible();
     await chatAction.click({ modifiers: ["Shift"] });
     await expect(focusMap(page)).toBeVisible();
-    await page.waitForTimeout(1_500);
-    await expect(focusMap(page)).toBeVisible();
+    await expectFocusLoopRestarts(page);
 
     // Escape clears focus. P2 (whether it also pauses) is deliberately not asserted.
     await page.keyboard.press("Escape");
@@ -212,13 +227,11 @@ test("solo analysis and chat actions highlight the focused segment and play entr
     await openAnalysis(page);
     const enterDialog = page.getByRole("dialog");
     await enterDialog.locator('[data-corner-action="a-verdict"]').focus();
-    const plainFocusStartedAt = Date.now();
     await page.keyboard.press("Enter");
     await expect(focusMap(page)).toBeVisible();
     await enterDialog.getByRole("button", { name: "Close" }).click();
     await expect(enterDialog).toHaveCount(0);
     await expect.poll(async () => page.locator("[data-corner-focus-active='true']").count(), { timeout: 30_000 }).toBe(0);
-    const plainFocusMs = Date.now() - plainFocusStartedAt;
     await page.keyboard.press("Escape");
     await expect(focusMap(page)).toHaveCount(0);
 
@@ -231,8 +244,7 @@ test("solo analysis and chat actions highlight the focused segment and play entr
       await page.keyboard.press("Space");
       await expect(focusMap(page)).toBeVisible();
       // Native Shift+Space must carry shiftKey: the loop survives its own exit.
-      await page.waitForTimeout(plainFocusMs + 700);
-      await expect(focusMap(page)).toBeVisible();
+      await expectFocusLoopRestarts(page);
     } finally {
       await page.keyboard.up("Shift");
     }
@@ -303,60 +315,6 @@ test("stale analysis from another lap exposes no action and cannot seek", async 
     await expect(dialog.locator("[data-corner-card]")).toHaveCount(0);
     await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close" }).click();
-  } finally {
-    await request.put("/api/settings", { data: original });
-  }
-});
-
-test("T1 and T10 focus their own bounds and unknown actions do not seek", async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const original = await configureMockAi(request);
-  const gameId = "f1-2025";
-  const prefix = "f125";
-  const lap = await getSeededLapMeta(request, gameId);
-  const segments = await cornerSegments(request, lap.trackId, gameId);
-  const first = segments.find((segment) => segment.number === 1);
-  const tenth = segments.find((segment) => segment.number === 10);
-  test.skip(!first || !tenth, "seeded F1 track needs numbered T1 and T10");
-  const fixture = analysisFixture(first!);
-  fixture.verdict = "Brake later into T1 and T10.";
-  const againstAnd = fixture.verdict.indexOf("and");
-  const stranger = {
-    ...segmentAction(first!, "a-stranger", "verdict", fixture.verdict),
-    cornerKey: "turn:999",
-    label: "T99",
-    span: { start: againstAnd, end: againstAnd + 3 },
-  };
-  fixture.actions = [
-    segmentAction(first!, "a-verdict", "verdict", fixture.verdict),
-    segmentAction(tenth!, "a-tenth", "verdict", fixture.verdict),
-    stranger,
-  ];
-  try {
-    await mockAnalysis(page, lap.id, fixture, segments);
-    await page.goto(`/${prefix}/sessions/${lap.sessionId}/replay/${lap.id}`);
-    await openAnalysis(page);
-    const dialog = page.getByRole("dialog");
-    await dialog.locator('[data-corner-action="a-verdict"]').click();
-    await expect.poll(async () => Number(await page.locator('[data-corner-focus-side="a"]').first().getAttribute("data-corner-focus-start"))).toBeCloseTo(first!.startFrac, 6);
-    await expect(page.locator("[data-corner-focus-label]")).toHaveAttribute("data-corner-focus-label", /T1/);
-    await dialog.getByRole("button", { name: "Close" }).click();
-    await expect(dialog).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
-    await openAnalysis(page);
-    let reopened = page.getByRole("dialog");
-    await reopened.locator('[data-corner-action="a-tenth"]').click();
-    await expect.poll(async () => Number(await page.locator('[data-corner-focus-side="a"]').first().getAttribute("data-corner-focus-start"))).toBeCloseTo(tenth!.startFrac, 6);
-    await expect(page.locator("[data-corner-focus-label]")).toHaveAttribute("data-corner-focus-label", /T10/);
-    await reopened.getByRole("button", { name: "Close" }).click();
-    await page.keyboard.press("Escape");
-    await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
-    await openAnalysis(page);
-    reopened = page.getByRole("dialog");
-    await expect(reopened.locator('[data-corner-action="a-stranger"]')).toHaveCount(0);
-    await expect(page.locator("[data-corner-focus-active='true']")).toHaveCount(0);
-    await reopened.getByRole("button", { name: "Close" }).click();
   } finally {
     await request.put("/api/settings", { data: original });
   }

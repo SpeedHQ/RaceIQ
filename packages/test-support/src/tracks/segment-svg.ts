@@ -1,7 +1,5 @@
 import { writeFileSync } from "node:fs";
-import type { GameId } from "@raceiq/shared/games/ids";
-import { tryGetGame } from "@raceiq/shared/games/registry";
-import { flipPoints, needsTrackFlip, type Pt } from "@raceiq/shared/racing/tracks/coords";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { turnNumbers } from "@raceiq/shared/racing/tracks/segment-label";
 import { makeTrackProjection } from "@raceiq/shared/racing/tracks/projection";
@@ -20,30 +18,13 @@ const STRAIGHT_COLOR = "#9ca3af";
  * reviewable diffs in packages/test-fixtures/e2e/output.
  */
 export function generateSegmentSvg(
-  rawOutline: Pt[],
+  outline: Point[],
   segments: NamedSegment[],
   sectors: { s1End: number; s2End: number } | null,
   title: string,
   outFile: string,
-  gameId: GameId,
 ): void {
-  if (rawOutline.length < 2) return;
-
-  // Centerline CSVs hold RAW game coordinates. The UI never projects those
-  // directly: it projects telemetry, which the pipeline has already X-negated
-  // for standard-xyz games, and flips bundled outline/boundary data to match
-  // (AnalyseTrackMap, CompareTrackMap, TrackFocusView). Skipping this step fed
-  // raw coords into a projection expecting display space — the SVGs came out
-  // mirrored horizontally. Same helpers as the UI, so the two cannot diverge.
-  // needsTrackFlip() returns false for an unregistered game, which would
-  // silently skip the flip and mirror the output. Fail loudly instead.
-  if (!tryGetGame(gameId)) {
-    throw new Error(
-      `game "${gameId}" is not registered (call initGameAdapters() before rendering): ` +
-        `cannot determine coordinate system for "${title}"`,
-    );
-  }
-  const outline = needsTrackFlip(gameId) ? flipPoints(rawOutline) : rawOutline;
+  if (outline.length < 2) return;
 
   // Cumulative distance → fraction per outline point
   const cum: number[] = [0];
@@ -67,17 +48,14 @@ export function generateSegmentSvg(
   };
 
   const svgWidth = 1000, svgHeight = 800;
-  // Orientation comes from @shared/racing/tracks/projection, the same projection the
-  // app uses (TrackFocusMap / TrackDetail). This renderer used to invert Z and
-  // leave X unmirrored, which is the exact negation of the app's convention —
-  // generated SVGs came out rotated 180° from what users see. Do not fork it.
+  // Orientation comes from @shared/racing/tracks/projection, the same projection the app uses.
   const projection = makeTrackProjection(outline, {
     width: svgWidth,
     height: svgHeight,
     padFrac: 0.12,
   });
   if (!projection) throw new Error(`degenerate outline for "${title}" (${outFile}): cannot project`);
-  const toSvg = (p: Pt) => projection.project(p);
+  const toSvg = (p: Point) => projection.project(p);
 
   // Track centroid for outward label offsets
   const centroid = toSvg({

@@ -148,11 +148,19 @@ export function SectorsWidget({ data }: { data: OverlayData }) {
   const sectors = data.sectors;
   return (
     <OverlayPanel title={m.streaming_sectors_title()} meta={data.lapNumber === undefined ? undefined : `${m.streaming_lap()} ${data.lapNumber}`}>
-      {!sectors ? <OverlayNotice>{m.streaming_sectors_waiting()}</OverlayNotice> : (
-        <div className="grid h-full gap-2 p-2.5" style={{ gridTemplateColumns: `repeat(${sectors.count}, minmax(0, 1fr))` }}>
-          {Array.from({ length: sectors.count }, (_, index) => <SectorCell key={index} sectors={sectors} index={index} />)}
-        </div>
-      )}
+      {data.sectorsDataStatus === "unsupported" ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+        : !sectors ? <OverlayNotice>{m.streaming_sectors_waiting()}</OverlayNotice> : (
+          <div className="flex h-full flex-col gap-2 p-2.5">
+            <div className="grid min-h-0 flex-1 gap-2" style={{ gridTemplateColumns: `repeat(${sectors.count}, minmax(0, 1fr))` }}>
+              {Array.from({ length: sectors.count }, (_, index) => <SectorCell key={index} sectors={sectors} index={index} />)}
+            </div>
+            <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-app-border pt-1.5 font-mono text-app-caption tabular-nums text-app-text-muted">
+              <span className="truncate">{m.streaming_current_time()} <span className="text-app-text">{formatOverlayLapTime(data.currentLapS)}</span></span>
+              <span className="truncate text-center">{m.streaming_last_lap()} <span className="text-app-text">{formatOverlayLapTime(sectors.lastLapS)}</span></span>
+              <span className="truncate text-right">{m.streaming_best_lap()} <span style={{ color: "var(--lap-record)" }}>{formatOverlayLapTime(sectors.bestLapS)}</span></span>
+            </div>
+          </div>
+        )}
     </OverlayPanel>
   );
 }

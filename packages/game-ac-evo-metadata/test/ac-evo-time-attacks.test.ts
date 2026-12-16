@@ -80,20 +80,23 @@ describe("AC EVO Time Attack run matching", () => {
     }
   });
 
-  test("every shipped route has a road edge either side of each path point, left of travel on the left", () => {
+  test("every shipped route has paired road edges at least every few metres, left of travel on the left", () => {
     for (const kind of ["time-attack", "sprint-race"] as const) {
       for (const { id, path, leftEdge, rightEdge } of getAcEvoFreeRoamRoutes(AC_EVO_FREE_ROAM_MAPS[0]!, kind)) {
-        expect(leftEdge, id).toHaveLength(path.length);
-        expect(rightEdge, id).toHaveLength(path.length);
+        expect(leftEdge.length, id).toBeGreaterThanOrEqual(path.length);
+        expect(rightEdge, id).toHaveLength(leftEdge.length);
+        const middle = (i: number) => ({ x: (leftEdge[i]!.x + rightEdge[i]!.x) / 2, z: (leftEdge[i]!.z + rightEdge[i]!.z) / 2 });
         let leftSide = 0;
-        for (let i = 1; i < path.length; i++) {
-          const dx = path[i]!.x - path[i - 1]!.x, dz = path[i]!.z - path[i - 1]!.z;
+        for (let i = 1; i < leftEdge.length; i++) {
+          const a = middle(i - 1), b = middle(i);
+          const dx = b.x - a.x, dz = b.z - a.z;
+          expect(Math.hypot(dx, dz), id).toBeLessThanOrEqual(5);
           const width = Math.hypot(leftEdge[i]!.x - rightEdge[i]!.x, leftEdge[i]!.z - rightEdge[i]!.z);
           expect(width, id).toBeLessThanOrEqual(30);
           // Left of travel in the EVO plan: the cross product of travel and the offset to the left edge is negative.
-          if (dx * (leftEdge[i]!.z - path[i]!.z) - dz * (leftEdge[i]!.x - path[i]!.x) < 0) leftSide++;
+          if (dx * (leftEdge[i]!.z - b.z) - dz * (leftEdge[i]!.x - b.x) < 0) leftSide++;
         }
-        expect(leftSide / (path.length - 1), id).toBeGreaterThan(0.95);
+        expect(leftSide / (leftEdge.length - 1), id).toBeGreaterThan(0.95);
       }
     }
   });

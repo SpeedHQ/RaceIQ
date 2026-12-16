@@ -8,7 +8,7 @@ import { rm, stat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { cacheDelete } from "./telemetry-replay-storage";
-import { eq, desc, and, or, sql, inArray, notInArray, isNull, lt, lte, asc, gt, notExists } from "drizzle-orm";
+import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, lt, lte, asc, gt, notExists, exists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
@@ -20,13 +20,16 @@ import { invalidateClassificationMigrationSource } from "../session-capture/clas
 import { tryGetGame } from "@raceiq/shared/games/registry";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
-import { getTrackLengthMetersById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
+import { deleteOrphanedRacingLines, getRacingLineKeysForSession } from "@raceiq/db/racing-line-cache-queries";
+import { removeRacingLineSvg } from "../racing-line/svg";
 import { wsManager } from "../runtime/websocket-manager";
 import type { SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import { getLapById } from "./lap-read-queries";
 import type { PublishedManifest } from "@raceiq/capture-splitting";
+import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
 import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
@@ -495,31 +498,65 @@ export async function updateSessionCaptureSplitProgress(update: SessionCaptureSp
  * cards and per-game pages now both report the full picture.
  */
 
+/** Games whose telemetry carries a tyre compound channel. */
+export const COMPOUND_GAMES: GameId[] = ["f1-2025", "acc", "ac-evo", "lmu"];
+
+/**
+ * A session needs a full replay when any derived output is missing or outdated:
+ * lap detector version, race result processor, or tyre compound.
+ * Identity is not a staleness signal: a capture that lacks it would be replayed on every startup.
+ * Historical captures below the classification cutoff are never stale.
+ */
+export function staleSessionCondition(currentDetectorIds: string | string[], reprocessableGameIds: GameId[]) {
+  const ids = Array.isArray(currentDetectorIds) ? currentDetectorIds : [currentDetectorIds];
+  return and(
+    gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),
+    notExists(db.select({ value: sql`1` }).from(classificationMigrationRecordings).where(eq(
+      classificationMigrationRecordings.sourceKey,
+      sql`CASE WHEN ${sessions.rawFile} IS NULL THEN 'session:' || ${sessions.id} ELSE 'file:' || ${sessions.rawFile} END`,
+    ))),
+    inArray(sessions.gameId, reprocessableGameIds),
+    isNotNull(sessions.rawFile),
+    or(eq(sessions.captureFormatVersion, 1), eq(sessions.source, MOTEC_SESSION_SOURCE), eq(sessions.source, "ibt")),
+    or(
+      isNull(sessions.lapDetectorVersion),
+      notInArray(sessions.lapDetectorVersion, ids),
+      notExists(db.select({ value: sql`1` }).from(sessionResults).where(and(
+        eq(sessionResults.sessionId, sessions.id),
+        eq(sessionResults.processorVersion, RACE_RESULT_PROCESSOR_ID),
+      ))),
+      and(
+        inArray(sessions.gameId, COMPOUND_GAMES),
+        exists(db.select({ value: sql`1` }).from(laps).where(and(eq(laps.sessionId, sessions.id), isNull(laps.tyreCompound)))),
+      ),
+    ),
+  );
+}
+
+/** Stale session rows above the cutoff, id-ordered, optionally paged. The raw file may be missing. */
+export async function selectStaleSessionRows(
+  currentDetectorIds: string | string[],
+  reprocessableGameIds: GameId[],
+  page?: { afterId: number; limit: number; throughSessionId?: number },
+): Promise<{ id: number; rawFile: string | null; lapDetectorVersion: string | null }[]> {
+  const condition = staleSessionCondition(currentDetectorIds, reprocessableGameIds);
+  const query = readDb.select({ id: sessions.id, rawFile: sessions.rawFile, lapDetectorVersion: sessions.lapDetectorVersion }).from(sessions)
+    .where(and(
+      condition,
+      page ? gt(sessions.id, page.afterId) : undefined,
+      page?.throughSessionId == null ? undefined : lte(sessions.id, page.throughSessionId),
+    ))
+    .orderBy(sessions.id);
+  return page ? query.limit(page.limit).all() : query.all();
+}
+
 async function getAvailableStaleSessionRows(
   currentIds: string | string[],
   reprocessableGameIds: GameId[],
 ): Promise<{ id: number; rawFile: string }[]> {
-  const ids = Array.isArray(currentIds) ? currentIds : [currentIds];
-  const rows = await readDb.select({ id: sessions.id, rawFile: sessions.rawFile })
-    .from(sessions)
-    .where(
-      and(
-        // Historical captures belong to the non-destructive classification pass,
-        // not the stale-session repair queue or its startup completion gate.
-        gt(sessions.id, sql`coalesce((select ${classificationMigrationMeta.cutoffSessionId} from ${classificationMigrationMeta} where ${classificationMigrationMeta.id}=1), 0)`),
-        notExists(db.select({ value: sql`1` }).from(classificationMigrationRecordings).where(eq(
-          classificationMigrationRecordings.sourceKey,
-          sql`CASE WHEN ${sessions.rawFile} IS NULL THEN 'session:' || ${sessions.id} ELSE 'file:' || ${sessions.rawFile} END`,
-        ))),
-        sql`${sessions.rawFile} IS NOT NULL`,
-        inArray(sessions.gameId, reprocessableGameIds),
-        or(eq(sessions.captureFormatVersion, 1), eq(sessions.source, MOTEC_SESSION_SOURCE)),
-        or(isNull(sessions.lapDetectorVersion), notInArray(sessions.lapDetectorVersion, ids))
-      )
-    )
-    .all();
+  const rows = await selectStaleSessionRows(currentIds, reprocessableGameIds);
   return rows.filter(
-    (row): row is { id: number; rawFile: string } =>
+    (row): row is typeof row & { rawFile: string } =>
       row.rawFile != null && existsSync(row.rawFile),
   );
 }
@@ -688,6 +725,7 @@ export async function revokeUnreferencedLmuOpponentIndexes(sourcePaths: readonly
  * Delete a session and its laps. Refuse deletion while a split attempt owns its source.
  */
 async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: number; indexSourcePath: string | null } | null> {
+  const racingLines = await getRacingLineKeysForSession(sessionId);
   const deleted = await withDatabaseWrite(() => db.transaction(async (tx) => {
     const session = await tx.select({
       rawFile: sessions.rawFile,
@@ -720,6 +758,7 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
     ? await canonicalLmuOpponentSourcePath(deletedSourcePath)
     : null;
   for (const lapId of deleted.lapIds) cacheDelete(lapId);
+  for (const filePath of await deleteOrphanedRacingLines(racingLines)) await removeRacingLineSvg(filePath);
   await unlinkOwnedSessionRawFile(deleted.rawFile);
   await unlinkUnsharedCaptureBundle(deleted.manifestFile, deleted.archiveFile);
   return { lapCount: deleted.lapIds.length, indexSourcePath };
@@ -1043,7 +1082,7 @@ export async function getSessionRecapData(
 
   const trackLengthM = gameId === "lmu" && sessionRow.trackId
     ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
-    : getTrackLengthMetersById(sessionRow.trackId, gameId);
+    : getTrackLengthMeters(gameId, sessionRow.trackId);
   const sessionSectorCount =
     lapRows.find(
       (lap) =>

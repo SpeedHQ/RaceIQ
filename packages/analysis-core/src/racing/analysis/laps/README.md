@@ -13,6 +13,7 @@ Deterministic telemetry analysis owned by `@raceiq/analysis-core`, used by serve
 - `insights/tires.ts`, `insights/suspension.ts`, and `insights/mechanical.ts` detect component-specific conditions.
 - `insights/electronics.ts` observes native/inferred driver-aid intervention and F1 DRS/ERS opportunities.
 - `insights/types.ts` defines insight contracts and timestamp-based evidence grouping. Unlike display-oriented `frame-time.ts`, invalid or discontinuous intervals contribute zero evidence and split events.
+- `track-excursions.ts` counts wheels beyond the track edges per frame from position, yaw and paired boundary edges; `insights/track-limits.ts` turns those runs into the Wheels Off Track insight.
 
 ## Runtime boundary
 

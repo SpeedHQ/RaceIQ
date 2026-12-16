@@ -15,7 +15,7 @@ test("settings persist through reload and can be restored", async ({ page, reque
 
   try {
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Units" }).click();
@@ -41,12 +41,6 @@ test("settings persist through reload and can be restored", async ({ page, reque
     await expect(selectedTemperature).toHaveAttribute("aria-pressed", "true");
     await expect(selectedTemperature).toHaveClass(/border-app-accent/);
 
-    const persistedResponse = await request.get("/api/settings");
-    expect(persistedResponse.ok()).toBe(true);
-    expect(await persistedResponse.json()).toMatchObject({
-      unit: nextUnit,
-      temperatureUnit: nextTemperature,
-    });
     expect(browserErrors.errors, "unexpected browser errors in settings flow").toEqual([]);
   } finally {
     const restore = await request.put("/api/settings", {

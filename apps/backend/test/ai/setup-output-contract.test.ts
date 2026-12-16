@@ -7,6 +7,9 @@ import { getSetupCapabilities } from "@raceiq/game-sdk/setups/rules/catalog";
 import { sanitizeAnalystOutput, validateSetupRecommendations } from "@raceiq/game-sdk/ai/schemas";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import type { GameAdapter } from "@raceiq/shared/games/types";
+import { initServerGameAdapters } from "../../src/games/init";
+
+initServerGameAdapters();
 
 const fixturePath = resolve(import.meta.dir, "../../../../packages/test-fixtures/artifacts/carsetup/Default-12312.carsetup");
 const gameId = "ac-evo" as const;

@@ -1,6 +1,7 @@
 export { AssistantUiProvider } from "./host";
 export { AiPanel, type AiPanelHandle } from "./ai/AiPanel";
 export { AnalysisResultCard, AnalysisSummaryRow, AnalysisModalShell } from "./ai/analysis-summary";
+export { OutdatedReportNotice } from "./ai/outdated-report-notice";
 export { AnalysisDisplay } from "./ai/analysis-display";
 export { SetupList } from "./ai/analysis-primitives";
 export type { AnalysisData, AnalysisHighlight, Segment } from "./ai/analysis-types";

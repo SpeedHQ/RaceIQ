@@ -1,6 +1,6 @@
 import type { ComparisonRangeData } from "@raceiq/shared/racing/comparison/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary, SpectateSegment } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapCatalog, OpponentLapComparison, OpponentLapSummary, SpectateSegment } from "@raceiq/lap-replay-contracts";
 import { useLapComparison, useLapComparisonRange, useLaps } from "@/hooks/laps";
 import { useNavigate } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";

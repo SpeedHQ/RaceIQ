@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { useCarName, useResolveNames } from "../../hooks/catalog-queries";
-import type { SpectateSegment } from "@raceiq/lap-replay/contracts"
+import type { SpectateSegment } from "@raceiq/lap-replay-contracts"
 import { useLapSemanticTelemetry, useLaps as useLapsQuery, useSessionLaps } from "../../hooks/laps";
 import { useTrackName, useTrackOutline, useTrackSectors } from "../../hooks/track-queries";
 import type { AnalyseSearch } from "@raceiq/session-analyse/contracts";
@@ -48,7 +48,8 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: GameId, sess
     if (selectedCar == null && selectedLap) setSelectedCar(lapCarKey(selectedLap));
   }, [selectedLap, selectedTrack, selectedCar]);
   const trackId = selectedTrack ?? (selectedLap ? lapTrackKey(selectedLap) : null);
-  const { data: outlineRaw } = useTrackOutline(trackId ?? undefined, gameId);
+  const routeId = selectedLap?.freeRoamRun?.routeId;
+  const { data: outlineRaw } = useTrackOutline(trackId ?? undefined, gameId, routeId);
   const outline = useMemo(() => {
     if (!outlineRaw) return null;
     if (Array.isArray(outlineRaw)) return outlineRaw as Point[];
@@ -57,7 +58,7 @@ export function useAnalyseSelections(search: AnalyseSearch, gameId: GameId, sess
     return Array.isArray(d.points) ? (d.points as Point[]) : null;
   }, [outlineRaw]);
   const trackProjection = outlineRaw && !Array.isArray(outlineRaw) ? outlineRaw.projection ?? null : null;
-  const { data: segmentsRaw } = useTrackSectors(trackId ?? undefined);
+  const { data: segmentsRaw } = useTrackSectors(trackId ?? undefined, routeId);
   const segments = useMemo(() => {
     if (!segmentsRaw || typeof segmentsRaw !== "object") return null;
     const s = segmentsRaw as { segments?: unknown };

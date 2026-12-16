@@ -36,7 +36,7 @@ function readLegacyPackets(buf: Buffer): TelemetryPacket[] {
     if (packet) packets.push(packet);
   }
   for (const packet of packets) {
-    normalizeTelemetryPacket(packet, game.coordSystem === "standard-xyz", game.suspensionTravelRangeMm);
+    normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
   }
   return packets;
 }

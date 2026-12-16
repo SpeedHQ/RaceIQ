@@ -160,11 +160,13 @@ interface CatalogMetadata {
   schemaVersion: string;
   generator: {
     name: string;
-    version: string;
-    sourceHash: string;
   };
-  sourceHashes: Record<string, string>;
   contentHash: string;
+}
+
+interface CatalogProvenance {
+  generatorSourceHash: string;
+  sourceHashes: Record<string, string>;
 }
 
 export interface BuiltTelemetryCatalog {
@@ -265,6 +267,10 @@ const OUTPUT_PATH = resolve(
   GENERATED_OUTPUT_DIRECTORY,
   "telemetry-catalog.generated.json",
 );
+const OUTPUT_PROVENANCE_PATH = resolve(
+  GENERATED_OUTPUT_DIRECTORY,
+  "telemetry-catalog.provenance.json",
+);
 const OUTPUT_TS_PATH = resolve(
   GENERATED_OUTPUT_DIRECTORY,
   "telemetry-catalog.generated.ts",
@@ -289,15 +295,11 @@ const IRACING_SESSION_INFO_CAPTURE_DIRECTORY = resolve(
   ROOT,
   "data/diagnostics/iracing-session-info",
 );
-const PACKAGE_JSON_PATH = resolve(ROOT, "package.json");
-
-const PACKAGE_VERSION = JSON.parse(
-  await Bun.file(PACKAGE_JSON_PATH).text(),
-).version as string;
 const GENERATOR_NAME = "RaceIQ telemetry-catalog generator";
 const CATALOG_FORMAT = "raceiq-semantic-telemetry-catalog-v7";
 const CATALOG_SCHEMA_VERSION = "v7";
-const DERIVATION_VERSION = `${PACKAGE_VERSION}`;
+// Hand-bumped when derivation semantics change; never tied to the app release version so releases leave generated output untouched.
+const DERIVATION_VERSION = "1";
 
 const PARSER_FILES: Record<GameId, string> = {
   "fm-2023": "packages/game-fm-2023/src/parser.ts",
@@ -314,13 +316,13 @@ export {
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
   OUTPUT_PATH,
+  OUTPUT_PROVENANCE_PATH,
   OUTPUT_TS_PATH,
   OUTPUT_TYPES_PATH,
   OUTPUT_MARKDOWN_PATH,
   OUTPUT_MATRIX_PATH,
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
-  PACKAGE_VERSION,
   GENERATOR_NAME,
   CATALOG_FORMAT,
   CATALOG_SCHEMA_VERSION,
@@ -346,6 +348,7 @@ export type {
   CatalogGroup,
   CatalogVariable,
   CatalogMetadata,
+  CatalogProvenance,
   FieldInfo,
   ExtensionFieldSet,
   SemanticDefinition,

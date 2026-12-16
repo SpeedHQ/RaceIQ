@@ -25,11 +25,14 @@ import { loadSessionCapture } from "@raceiq/backend-core/session-capture/source-
 import { iterateSessionCaptureRecordsFromSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { getLiveLapCaptureSnapshot } from "@raceiq/backend-core/db/live-capture-queries";
 import { resolveLiveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
-import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame, isLMUPartitionPrimary, isLMUPartitionCompanion, LMU_COMPANION_SHA256_VERSION } from "@raceiq/capture-formats/lmu/partition";
+import { isLMUPartitionCompanion, isLMUPartitionPrimary, LMU_COMPANION_SHA256_VERSION } from "@raceiq/capture-formats/lmu/partition-format";
+import { getLMUPartitionKey, partitionLMUSourceFrame, restoreLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame, lmuSparseSourceIdentity } from "@raceiq/capture-formats/session/lmu-sparse";
-import { canHandleLMUSourceFrame, decodeLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { canHandleLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { ACC_PACKED_MAGIC, ACEVO_PACKED_MAGIC } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { encodeKunosSparseFrame } from "@raceiq/capture-formats/session/kunos-sparse";
+import { ACC_BROADCAST_CAPTURE_MAGIC } from "@raceiq/capture-formats/acc/broadcast-capture";
 import { decodeGenericSparseFrame, encodeGenericSparseFrame, genericFrameIdentity, isGenericSparseFrame } from "@raceiq/capture-formats/session/generic-sparse";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { isCatalogCarId, isCatalogTrackId } from "../games/session-identity";
@@ -65,7 +68,6 @@ import {
   gzipBufferSync,
   decompressIfGzipSync,
   iterateSessionCaptureRecords,
-  iterateSessionFrameRecords,
   type SessionCaptureRecord,
 } from "@raceiq/capture-formats/session/framing";
 import {
@@ -85,6 +87,8 @@ export interface ManifestLap {
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
+  /** Saved sector times; absent from archives written before they were preserved. */
+  sectorTimes?: number[] | null;
 }
 
 export interface ManifestEntry {
@@ -122,6 +126,44 @@ const MANIFEST_FILE_NAME = "manifest.json";
 const manifestTextEncoder = new TextEncoder();
 const manifestTextDecoder = new TextDecoder();
 
+function isValidExportedLapTiming(metadata: ManifestLap): boolean {
+  return Number.isFinite(metadata.lapTime) && metadata.lapTime >= 0 && typeof metadata.isValid === "boolean"
+    && (metadata.sectorTimes == null || Array.isArray(metadata.sectorTimes));
+}
+
+const SECTOR_SUM_TOLERANCE_SECONDS = 0.05;
+const SECTOR_SUM_TOLERANCE_RATIO = 0.001;
+
+function restorableSectorTimes(metadata: ManifestLap): number[] | null {
+  const sectors = metadata.sectorTimes;
+  if (!Array.isArray(sectors) || sectors.length === 0) return null;
+  if (!sectors.every((s) => Number.isFinite(s) && s > 0)) return null;
+  if (!(metadata.lapTime > 0)) return null;
+  const sum = sectors.reduce((total, s) => total + s, 0);
+  const tolerance = Math.max(SECTOR_SUM_TOLERANCE_SECONDS, metadata.lapTime * SECTOR_SUM_TOLERANCE_RATIO);
+  return Math.abs(sum - metadata.lapTime) <= tolerance ? sectors : null;
+}
+
+async function restoreExportedSectorTimes(
+  imported: readonly { lapId: number; lapNumber: number }[],
+  entry: ManifestEntry | undefined,
+): Promise<void> {
+  if (!entry || !Array.isArray(entry.laps)) return;
+  const updates: { lapId: number; sectorTimes: number[] }[] = [];
+  for (const lap of imported) {
+    const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
+    if (matches.length !== 1) continue;
+    const sectorTimes = restorableSectorTimes(matches[0]!);
+    if (sectorTimes) updates.push({ lapId: lap.lapId, sectorTimes });
+  }
+  if (updates.length === 0) return;
+  await withDatabaseWrite(() => db.transaction(async (tx) => {
+    for (const update of updates) {
+      await tx.update(storedLaps).set({ sectorTimes: update.sectorTimes }).where(eq(storedLaps.id, update.lapId)).run();
+    }
+  }));
+}
+
 function parseManifestFile(files: Record<string, Uint8Array>): LapsZipManifest | null {
   const manifestBytes = files[MANIFEST_FILE_NAME];
   if (!manifestBytes) return null;
@@ -145,7 +187,7 @@ async function readCapture(row: RawLapRow): Promise<Buffer | null> {
     if (!row.rawFile) return null;
     return await loadSessionCapture({
       rawFile: row.rawFile, source: row.source ?? null, gameId: row.gameId as GameId,
-      carId: row.carId, trackId: row.trackId,
+      carId: row.carId, trackId: row.trackId, captureFormatVersion: row.captureFormatVersion,
     });
   } catch {
     return null;
@@ -542,6 +584,8 @@ function buildParserContextRecords(buf: Buffer, beforeOffset: number): Buffer[] 
       context.length = 0;
     } else if (record.kind === "frame") {
       context.push(Buffer.concat([encodeFrameLength(record.frame.length, record.frameTimeMs), record.frame]));
+    } else if ("bytes" in record) {
+      context.push(record.bytes);
     }
   }
   return context;
@@ -567,7 +611,7 @@ function firstFrameOffsetAcrossContext(buf: Buffer, offset: number): number | nu
         at = payloadEnd;
         continue;
       } else if (size >= 4 && buf.readUInt32LE(at + 8) === PARSER_BOOTSTRAP_MAGIC) return null;
-      else return null;
+      else if (size < 4 || buf.readUInt32LE(at + 8) !== ACC_BROADCAST_CAPTURE_MAGIC) return null;
       at = payloadEnd;
       continue;
     }
@@ -598,8 +642,18 @@ function sparseLapRecords(
   let emitted = 0;
   const firstFrameOffset = firstFrameOffsetAcrossContext(buf, start);
   if (firstFrameOffset === null) return parts;
-  for (const record of iterateSessionFrameRecords(buf, firstFrameOffset)) {
+  if (firstFrameOffset > start) {
+    parts.push(buf.subarray(start, firstFrameOffset));
+    outputOffset += firstFrameOffset - start;
+  }
+  for (const record of iterateSessionCaptureRecords(buf, firstFrameOffset)) {
     if (record.offset >= end) break;
+    if ("bytes" in record) {
+      parts.push(record.bytes);
+      outputOffset += record.bytes.length;
+      continue;
+    }
+    if (record.kind !== "frame") continue;
     const isLmu = gameId === "lmu" && record.frame.length >= LMU_SOURCE_FRAME_V2_SIZE &&
       canHandleLMUSourceFrame(record.frame);
     const partition = isLmu ? partitionLMUSourceFrame(record.frame) : null;
@@ -650,7 +704,7 @@ function sparseLapRecords(
       parts.push(marker);
       outputOffset += marker.length;
     }
-    previous = canDelta ? record.frame : null;
+    previous = canDelta ? frameSource : null;
     emitted++;
   }
   return parts;
@@ -741,7 +795,7 @@ export async function buildLapsZip(
         file: fileName, gameId: "iracing", sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -770,7 +824,7 @@ export async function buildLapsZip(
         file: fileName, gameId, sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -791,7 +845,7 @@ export async function buildLapsZip(
           : null;
       const f1Context = first.gameId === "f1-2025" ? buildF1ContextRecords(buf, start) : null;
       if (f1Context) parserBootstrap = f1Context.bootstrap;
-      const context = f1Context?.records ?? (first.gameId === "ac-evo" || (first.gameId === "iracing" && parserBootstrap)
+      const context = f1Context?.records ?? (first.gameId === "ac-evo" || first.gameId === "acc" || (first.gameId === "iracing" && parserBootstrap)
         ? buildParserContextRecords(buf, start)
         : []);
       const ownedEnd = advanceLapFramesAcrossContext(buf, start, frameCount);
@@ -1006,7 +1060,7 @@ export async function buildLapsZip(
           frames: opponentRows!,
         },
       } : {}),
-      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid })),
+      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
     });
   }
   if (entries.length === 0) {
@@ -1101,6 +1155,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
           continue;
         }
         const result = await commitStagedIbt(staged.token, options.ownership);
+        await restoreExportedSectorTimes(result.laps, entry);
         laps.push(...result.laps);
       } catch (error) {
         skipped++;
@@ -1128,6 +1183,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
           trackId,
           ownership: options.ownership,
         });
+        await restoreExportedSectorTimes(result.laps, entry);
         laps.push(...result.laps);
       } catch (err) {
         skipped++;
@@ -1170,13 +1226,15 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               const matches = entry.laps.filter((metadata) => metadata.lapNumber === lap.lapNumber);
               if (matches.length !== 1) continue;
               const metadata = matches[0]!;
-              if (!Number.isFinite(metadata.lapTime) || metadata.lapTime < 0 || typeof metadata.isValid !== "boolean") {
-                throw new Error("Invalid exported lap timing or validity");
-              }
+              if (!isValidExportedLapTiming(metadata)) throw new Error("Invalid exported lap timing or validity");
               // Detector owns frame windows; archive metadata preserves saved timing/validity,
-              // including delayed SDK finish timing absent from the selected native artifact.
-              await tx.update(storedLaps).set({ lapTime: metadata.lapTime, isValid: metadata.isValid, ...(metadata.isValid ? { invalidReason: null } : {}) })
-                .where(eq(storedLaps.id, lap.lapId)).run();
+              // including finish timing reported after the selected native artifact ends.
+              const sectorTimes = restorableSectorTimes(metadata);
+              await tx.update(storedLaps).set({
+                lapTime: metadata.lapTime, isValid: metadata.isValid,
+                ...(sectorTimes ? { sectorTimes } : {}),
+                ...(metadata.isValid ? { invalidReason: null } : {}),
+              }).where(eq(storedLaps.id, lap.lapId)).run();
               lap.lapTime = metadata.lapTime;
               lap.isValid = metadata.isValid;
             }

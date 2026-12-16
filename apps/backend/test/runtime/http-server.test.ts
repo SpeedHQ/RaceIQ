@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { request as httpRequest } from "node:http";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startHttpServer, staticAssetHeaders } from "../../src/runtime/http-server";
+import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { createHttpAccess } from "../../src/runtime/http-access";
+import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
 
 describe("static asset headers", () => {
   test("marks gzip JSON assets for transparent browser decompression", () => {
@@ -38,10 +40,12 @@ describe("HTTP listener access controls", () => {
     try {
       const base = `http://127.0.0.1:${server.port}`;
       expect(server.hostname).toBe("0.0.0.0");
-      for (const path of ["/", "/api/settings", "/studio-api", "/ws"]) {
+      for (const path of ["/", "/api/settings", "/studio-api"]) {
         expect((await fetch(`${base}${path}`)).status).toBe(401);
         expect((await fetch(`${base}${path}`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       }
+      // `/ws` is a public overlay read; origin checks still apply.
+      expect((await fetch(`${base}/ws`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       expect(calls).toBe(0);
       const headers = { authorization: `Basic ${Buffer.from(`raceiq:${password}`).toString("base64")}` };
       expect((await fetch(`${base}/api/status`, { headers })).status).toBe(200);
@@ -133,6 +137,67 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
   } finally {
     server.stop(true);
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+test("serves installed live-engineer assets and returns 404 without SPA fallback", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "raceiq-voice-pack-"));
+  const install = join(USER_VOICE_PACKS_DIR, "live-engineer", "qwen-v3");
+  const hadInstallDir = existsSync(install);
+  mkdirSync(install, { recursive: true });
+  const fixture = join(install, "fixture-test.flac");
+  const oldContents = await Bun.file(fixture).exists() ? await Bun.file(fixture).arrayBuffer() : null;
+  writeFileSync(join(directory, "index.html"), "<h1>SPA fallback</h1>");
+  const previousFlags = featureFlags();
+  setFeatureFlags({ ...featureFlags(), liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
+  const server = startHttpServer({
+    port: 0,
+    staticDir: directory,
+    devPublicDir: null,
+    access: await createHttpAccess({ NODE_ENV: "production" }),
+    app: { fetch: () => Response.json({ ok: true }) },
+  });
+  try {
+    await Bun.write(fixture, new Uint8Array([1, 2, 3]));
+    const base = `http://127.0.0.1:${server.port}`;
+    const asset = await fetch(`${base}/audio/live-engineer/qwen-v3/fixture-test.flac`);
+    expect(asset.status).toBe(200);
+    expect(new Uint8Array(await asset.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    const missing = await fetch(`${base}/audio/live-engineer/qwen-v3/missing.flac`);
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).not.toContain("SPA fallback");
+  } finally {
+    setFeatureFlags(previousFlags);
+    server.stop(true);
+    if (oldContents) await Bun.write(fixture, oldContents);
+    else rmSync(fixture, { force: true });
+    if (!hadInstallDir) rmSync(install, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("does not serve live-engineer audio when the feature is disabled", async () => {
+  const install = join(USER_VOICE_PACKS_DIR, "live-engineer", "qwen-v3");
+  const hadInstallDir = existsSync(install);
+  mkdirSync(install, { recursive: true });
+  const fixture = join(install, "fixture-disabled-test.flac");
+  const previousFlags = featureFlags();
+  setFeatureFlags({ ...featureFlags(), liveSpotterEngineer: false, liveSpotterEngineerGameIds: ["acc"] });
+  const server = startHttpServer({
+    port: 0,
+    staticDir: null,
+    devPublicDir: null,
+    access: await createHttpAccess({ NODE_ENV: "production" }),
+    app: { fetch: () => Response.json({ ok: true }) },
+  });
+  try {
+    await Bun.write(fixture, new Uint8Array([1, 2, 3]));
+    const response = await fetch(`http://127.0.0.1:${server.port}/audio/live-engineer/qwen-v3/fixture-disabled-test.flac`);
+    expect(response.status).toBe(404);
+  } finally {
+    setFeatureFlags(previousFlags);
+    server.stop(true);
+    rmSync(fixture, { force: true });
+    if (!hadInstallDir) rmSync(install, { recursive: true, force: true });
   }
 });
 

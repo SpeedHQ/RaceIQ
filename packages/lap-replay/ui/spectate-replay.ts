@@ -2,10 +2,11 @@ import { getGame } from "@raceiq/shared/games/registry";
 import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 import { steeringAngleRadians } from "@raceiq/scene-3d/wireframe-utils";
 import type { ComparisonData } from "@raceiq/shared/racing/comparison/types";
-import type { SemanticLapTelemetry, SemanticReplayFrame } from "../contracts/replay";
-import type { OpponentSemanticLapTelemetry } from "../contracts/opponents";
+import { findCarriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
+import type { SemanticLapTelemetry, SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
+import type { OpponentSemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { hasTelemetryGap, recordedTelemetryGapSeconds } from "./telemetry-gap";
-import type { SpectateController, SpectateFrameSelection, SpectateLap, SpectatePose, SpectateReading, SpectateSample, SpectateSeekTransition, SpectateSnapshot } from "../contracts/spectate";
+import type { SpectateController, SpectateFrameSelection, SpectateLap, SpectatePose, SpectateReading, SpectateSample, SpectateSeekTransition, SpectateSnapshot } from "@raceiq/lap-replay-contracts";
 import { calibratedProjection, resolveScenePoses, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 const OPPONENT_SAMPLE_GAP_SECONDS = 0.3;
 const AC_EVO_LAP_CLOCK_JITTER_SECONDS = 0.25;
@@ -92,6 +93,38 @@ function lowerBound<T>(items: readonly T[], target: number, value: (item: T) => 
   return lo;
 }
 
+// Some simulators refresh lap distance far slower than position (LMU: 5 Hz against 100 Hz), so the raw
+// value holds for ~9 m and then jumps. Spread each held step along the driven path between refreshes.
+function spreadHeldDistance(samples: SpectateSample[]): void {
+  let start = 0;
+  for (let next = 1; next < samples.length; next++) {
+    const anchor = samples[start]!, sample = samples[next]!;
+    if (sample.run !== anchor.run || !Number.isFinite(anchor.distance)) { start = next; continue; }
+    if (sample.distance === anchor.distance) continue;
+    if (next - start > 1 && Number.isFinite(sample.distance)) spreadSpan(samples, start, next);
+    start = next;
+  }
+}
+
+function drivenPath(samples: SpectateSample[], start: number, end: number): number[] {
+  const path = [0];
+  for (let i = start + 1; i <= end; i++) {
+    const a = spectateSamplePosition(samples[i - 1]!), b = spectateSamplePosition(samples[i]!);
+    path.push(path.at(-1)! + (a && b ? Math.hypot(b.x - a.x, b.z - a.z) : 0));
+  }
+  return path;
+}
+
+function spreadSpan(samples: SpectateSample[], start: number, next: number): void {
+  const anchor = samples[start]!, sample = samples[next]!;
+  const path = drivenPath(samples, start, next);
+  const total = path.at(-1)!, span = sample.distance - anchor.distance, duration = sample.time - anchor.time;
+  for (let i = start + 1; i < next; i++) {
+    const fraction = total > 0 ? path[i - start]! / total : (samples[i]!.time - anchor.time) / duration;
+    samples[i] = { ...samples[i]!, distance: anchor.distance + span * fraction };
+  }
+}
+
 /** Register native samples to aligned comparison path when supplied. */
 export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemanticLapTelemetry, comparison?: ComparisonData, side: "a" | "b" = "a", options?: { preserveLapDistance: boolean }): SpectateLap {
   // iRacing live captures can briefly stall between otherwise contiguous SDK samples.
@@ -145,19 +178,25 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   };
   const firstObserved = replay.envelopes.find((frame) => Number.isFinite(frame.observedAt.milliseconds))?.observedAt;
   const useObservedInterval = isOpponentReplay(replay) && comparison === undefined && !options?.preserveLapDistance;
+  // A lap split at the line can open with frames still on the previous lap's clock.
+  const carried = findCarriedLapFrames(replay.envelopes[0]?.simulator, replay.envelopes, frame => readNumber(frame, "timing.current-lap"), frame => readNumber(frame, "timing.last-lap"));
+  const lapClock = replay.envelopes.map((frame, index) => {
+    const native = readNumber(frame, "timing.current-lap");
+    return native !== null && carried && index < carried.count ? native - carried.lineClock : native;
+  });
   let clockAdvances = false,
     previousNative: number | null = null;
-  for (const frame of replay.envelopes) {
-    const native = readNumber(frame, "timing.current-lap");
+  for (const native of lapClock) {
     if (native !== null && previousNative !== null && native > previousNative + 0.001) {
       clockAdvances = true;
       break;
     }
     if (native !== null) previousNative = native;
   }
-  let nativeOrigin: number | null = null;
-  for (const frame of clockAdvances && !useObservedInterval ? replay.envelopes : []) {
-    const native = readNumber(frame, "timing.current-lap");
+  // Carried frames already read seconds since the line, so the lap clock is the replay clock.
+  let nativeOrigin: number | null = carried && clockAdvances && !useObservedInterval ? 0 : null;
+  for (const [index, frame] of (nativeOrigin === null && clockAdvances && !useObservedInterval ? replay.envelopes : []).entries()) {
+    const native = lapClock[index]!;
     if (native === null || native < 0) continue;
     const observedElapsed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : 0;
     nativeOrigin = native - Math.max(0, observedElapsed);
@@ -170,11 +209,11 @@ export function prepareSpectateLap(replay: SemanticLapTelemetry | OpponentSemant
   const samples: SpectateSample[] = [];
   const entries: [string, unknown][] = [];
   let previousSequence: number | null = null;
-  for (const frame of replay.envelopes) {
+  for (const [frameIndex, frame] of replay.envelopes.entries()) {
     const sourceGap = frame.simulator === "lmu" && previousSequence !== null && frame.sequence > previousSequence + 1;
     if (sourceGap || (frame.simulator === "lmu" && previousSequence !== null && frame.sequence <= previousSequence)) run++;
     previousSequence = frame.sequence;
-    const native = readNumber(frame, "timing.current-lap");
+    const native = lapClock[frameIndex]!;
     const observed = firstObserved && frame.observedAt.domain === firstObserved.domain ? (frame.observedAt.milliseconds - firstObserved.milliseconds) / 1000 : null;
     let time = useObservedInterval ? observed : native !== null && native >= 0 && nativeOrigin !== null ? native - nativeOrigin : observed;
     // AC EVO can briefly report an older lap-clock reading within the same lap.
@@ -215,6 +254,10 @@ if (hasSourceAwareGap(previousTime, time, isOpponentReplay(replay), maximumGapSe
     else samples.push(sample);
     previousTime = time;
   }
+  // The first carried frame was sampled just past the line; hold its pose from the crossing at t=0.
+  const firstSample = samples[0];
+  if (carried && firstSample && firstSample.time > 0) samples.unshift({ ...firstSample, time: 0 });
+  if (aligned.length < 2) spreadHeldDistance(samples);
   // F1 lap-data and motion arrive independently. A held pose on a new lap tick
   // is not a stop: retain its telemetry, but interpolate motion to the next update.
   const motionSamples = replay.envelopes[0]?.simulator === "f1-2025" ? samples.filter((sample, index) => {
@@ -255,7 +298,7 @@ export function placeIRacingSpectateLaps(laps: readonly [SpectateLap, SpectateLa
     }
     const frameScenePoses = new Map(lap.replay.envelopes.map((frame, index) => {
       const pose = lapPoses[index];
-      return [frame, pose ? { ...pose, x: 0 - pose.x, y: pose.y ?? 0, yaw: 0 - pose.yaw } : null] as const;
+      return [frame, pose ? { ...pose, y: pose.y ?? 0 } : null] as const;
     }));
     return {
       ...lap,

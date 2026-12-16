@@ -4,9 +4,6 @@
   "type": "module",
   "dependencies": {
     "@raceiq/analysis-core": "workspace:*",
-    "@raceiq/game-ac-evo-metadata": "workspace:*",
-    "@raceiq/game-catalogs": "workspace:*",
-    "@raceiq/game-iracing-metadata": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "zod": "^4.6.7"

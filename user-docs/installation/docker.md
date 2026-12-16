@@ -1,6 +1,8 @@
 # Run with Docker on Linux
 
-Run RaceIQ as a container on a Linux machine or home server. You get the full dashboard, UDP telemetry, imports and analysis. Live capture from ACC, AC EVO, iRacing, Le Mans Ultimate and Automobilista 2 needs [Windows](windows.md).
+Run RaceIQ as a container on a Linux machine or home server. You get the full dashboard, imports and analysis.
+
+> **The Docker container only records UDP telemetry, on both Windows and Linux hosts.** It can record games that send UDP packets over the network, such as Forza Motorsport and F1 25. Live capture from ACC, AC EVO, iRacing, Le Mans Ultimate and Automobilista 2 reads Windows shared memory and needs the [Windows app](windows.md).
 
 ## Before you start
 
@@ -8,9 +10,10 @@ Run RaceIQ as a container on a Linux machine or home server. You get the full da
 
 ## Install
 
-1. Start the container:
+1. Pull the image and start the container:
 
    ```bash
+   docker pull ghcr.io/speedhq/raceiq:latest
    docker run --detach --name raceiq --restart unless-stopped \
      --publish 127.0.0.1:3117:3117/tcp \
      --publish 5301:5301/udp \

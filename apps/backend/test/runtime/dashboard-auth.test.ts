@@ -198,7 +198,7 @@ describe("persistent dashboard authentication", () => {
       const cookie = session.cookie.split(";")[0];
       for (const origin of ["http://localhost:3117", "http://127.0.0.1:3117", "http://raceiq.tailnet.ts.net:3117"]) {
         expect(await policy.authorize(new Request(`${origin}/`))).toBeUndefined();
-        for (const path of ["/api/laps", "/ws"]) {
+        for (const path of ["/api/laps", "/api/settings"]) {
           expect((await policy.authorize(new Request(`${origin}${path}`, { headers: { origin } })))?.status).toBe(401);
           expect(await policy.authorize(new Request(`${origin}${path}`, { headers: { origin, cookie } }))).toBeUndefined();
         }
@@ -220,7 +220,7 @@ describe("persistent dashboard authentication", () => {
       await f.db.execute({ sql: "UPDATE dashboard_access SET network_json = ? WHERE id = 1", args: [JSON.stringify({ hosts: ["127.0.0.1", "192.0.2.15"], origins: [], originsEnabled: true })] });
       const policy = await createHttpAccess({ NODE_ENV: "development" }, f.auth);
       const session = await f.auth.login("abcdefgh", request());
-      for (const path of ["/api/laps", "/ws"]) {
+      for (const path of ["/api/laps", "/api/settings"]) {
         const url = `http://localhost:3117${path}`;
         const origin = "http://192.0.2.15:4118";
         expect((await policy.authorize(new Request(url, { headers: { origin } })))?.status).toBe(401);
@@ -256,7 +256,7 @@ describe("persistent dashboard authentication", () => {
       await f.close();
     }
   });
-  test("password recovery rejects old HTTP sessions and disconnects an already authenticated WebSocket", async () => {
+  test("password recovery rejects old HTTP sessions; the overlay WebSocket opens without signing in", async () => {
     const f = await fixture();
     let server: Bun.Server<WSData> | undefined;
     let socket: WebSocket | undefined;
@@ -276,18 +276,14 @@ describe("persistent dashboard authentication", () => {
       const session = await f.auth.login("abcdefgh", new Request(url));
       const headers = { cookie: session.cookie.split(";")[0] };
       expect((await fetch(`${url}/api/status`, { headers })).status).toBe(200);
-      socket = new BunWebSocket(`${url.replace("http:", "ws:")}/ws`, { headers });
-      const closed = new Promise<number>((resolve) => {
-        socket!.onclose = (event) => resolve(event.code);
-      });
-      await new Promise<void>((resolve, reject) => {
-        socket!.onopen = () => resolve();
-        socket!.onerror = () => reject(new Error("Authenticated WebSocket did not open"));
-      });
       await recoverPassword(f.path, "ijklmnop");
       expect((await fetch(`${url}/api/status`, { headers })).status).toBe(401);
-      // Live server must observe cross-process session invalidation and close this socket.
-      expect(await closed).toBe(1008);
+      // Stream overlays (OBS browser sources) read live telemetry without a session.
+      socket = new WebSocket(`${url.replace("http:", "ws:")}/ws`);
+      const opened = Promise.withResolvers<void>();
+      socket.onopen = () => opened.resolve();
+      socket.onerror = () => opened.reject(new Error("Overlay WebSocket did not open without a session"));
+      await opened.promise;
     } finally {
       socket?.close();
       await server?.stop(true);
@@ -361,7 +357,7 @@ describe("persistent dashboard authentication", () => {
       await f.auth.initialize(false);
       const policy = await createHttpAccess({ NODE_ENV: "production" }, f.auth);
       expect(policy.hostname).toBe("127.0.0.1");
-      for (const path of ["/api/laps", "/api/settings", "/studio-api", "/ws"]) expect((await policy.authorize(request(path)))?.status).toBe(423);
+      for (const path of ["/api/laps", "/api/settings", "/studio-api"]) expect((await policy.authorize(request(path)))?.status).toBe(423);
       expect(await policy.authorize(request("/api/auth/status"))).toBeUndefined();
       await expect(f.auth.setup(null, false)).rejects.toThrow("confirm_exposure");
       await f.auth.setup(null, true);
@@ -399,7 +395,7 @@ describe("persistent dashboard authentication", () => {
       expect(hash).not.toContain("abcdefgh");
       const policy = await createHttpAccess({ NODE_ENV: "production" }, f.auth);
       expect((await policy.authorize(request()))?.status).toBe(401);
-      expect((await policy.authorize(request("/ws")))?.status).toBe(401);
+      expect((await policy.authorize(request("/api/settings")))?.status).toBe(401);
       await expect(f.auth.login("wrongpass", request())).rejects.toThrow("incorrect_password");
       const session = await f.auth.login("abcdefgh", request());
       expect(session.cookie).toContain("HttpOnly; SameSite=Strict");
