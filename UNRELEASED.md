@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
 - Recordings save, close and replay correctly on Windows.
 - Recording storage upgrades on Windows no longer fail while showing progress.
 - Keep ACC laps readable and exportable when recordings include opponent data.
