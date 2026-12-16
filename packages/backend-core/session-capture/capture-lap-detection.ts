@@ -146,8 +146,11 @@ export async function detectCaptureLaps(
         options.onOwnedPacket?.(packet);
         lastOwnedPacket = packet;
         options.observer?.ensure(packet);
-        ownedOrdinals.set(record.offset, ordinal);
-        await detector.feed(packet, record.offset, ordinal);
+        const byteOffset = record.prefixOffset ?? record.offset;
+        ownedOrdinals.set(byteOffset, ordinal);
+        const startingSession = !detector.session;
+        await detector.feed(packet, byteOffset, ordinal);
+        if (startingSession) detector.setCurrentLapByteOffset?.(byteOffset);
         options.observer?.observe(packet);
         recordClosedLaps();
       }

@@ -8,6 +8,8 @@ import { ForzaLiveDashboard } from "./ForzaLiveDashboard";
 import { F1LiveDashboard } from "./f1/F1LiveDashboard";
 import { AccLiveDashboard } from "./acc/AccLiveDashboard";
 import { LMULiveDashboard } from "./lmu/LMULiveDashboard";
+import { RadioDock } from "@raceiq/live-engineer/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { IRacingLiveDashboard } from "./iracing/IRacingLiveDashboard";
 import type { DashboardMode } from "./LiveTelemetry";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -41,6 +43,7 @@ function SavedStrategyHistory({ preferredGameId, currentSessionId }: { preferred
 }
 
 export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
+  const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   const detectedId = useTelemetryStore((s) => s.serverStatus?.detectedGame?.id);
   const view = useTelemetryStore((s) => s.telemetryView);
   const currentSessionId = useTelemetryStore((s) => s.serverStatus?.currentSession?.id ?? null);
@@ -53,14 +56,16 @@ export function LiveDashboardPage({ mode }: { mode: DashboardMode }) {
     setGameId(game?.id ?? null);
     return () => setGameId(null);
   }, [game?.id, setGameId]);
-  if (!game || (game.id !== "iracing" && (!view || view.simulator !== game.id))) return mode === "pitcrew"
-    ? <div className="flex-1 min-h-0 overflow-y-auto"><SavedStrategyHistory preferredGameId={game?.id ?? null} currentSessionId={currentSessionId} /><NoDataView /></div>
-    : <NoDataView />;
-  switch (liveDashboardForGame(game.id)) {
-    case "forza": return <ForzaLiveDashboard mode={mode} />;
-    case "f1": return <F1LiveDashboard />;
-    case "acc": return <AccLiveDashboard gameId={game.id} />;
-    case "iracing": return <IRacingLiveDashboard />;
-    case "lmu": return <LMULiveDashboard />;
-  }
+  const dashboard = !game || (game.id !== "iracing" && (!view || view.simulator !== game.id)) ? (mode === "pitcrew"
+    ? <div className="h-full min-h-0 overflow-y-auto"><SavedStrategyHistory preferredGameId={game?.id ?? null} currentSessionId={currentSessionId} /><NoDataView /></div>
+    : <NoDataView />) : (() => {
+    switch (liveDashboardForGame(game.id)) {
+      case "forza": return <ForzaLiveDashboard mode={mode} />;
+      case "f1": return <F1LiveDashboard />;
+      case "acc": return <AccLiveDashboard gameId={game.id} />;
+      case "iracing": return <IRacingLiveDashboard />;
+      case "lmu": return <LMULiveDashboard />;
+    }
+  })();
+  return <div className="relative h-full">{liveSpotterEngineer && <RadioDock />}{dashboard}</div>;
 }

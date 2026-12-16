@@ -2,8 +2,6 @@ import { Cloud, CloudLightning, CloudRain, CloudSun, Sun } from "lucide-react";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { severityColor } from "@raceiq/scene-3d/colors";
-import { CarDamageDiagram } from "../telemetry/CarDamageDiagram";
-import { isUndamaged } from "@/lib/car-damage";
 import { m } from "@/paraglide/messages";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
@@ -17,6 +15,7 @@ import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useUnits } from "../../hooks/useUnits";
 import { Button } from "../ui/button";
+import { F1CarDamageSection, type F1CarDamageLabels } from "./F1CarDamageSection";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -36,6 +35,11 @@ const DEPLOY_MODES: Record<number, { label: string; color: string }> = {
   1: { label: m.f1live_ers_mode_medium(), color: "var(--telemetry-ers-mode-medium)" },
   2: { label: m.f1live_ers_mode_hotlap(), color: "var(--telemetry-ers-mode-hotlap)" },
   3: { label: m.f1live_ers_mode_overtake(), color: "var(--telemetry-ers-mode-overtake)" },
+};
+
+const DAMAGE_LABELS: F1CarDamageLabels = {
+  title: m.f1live_section_damage(),
+  allClear: m.f1live_damage_all_clear(),
 };
 
 function formatGap(gap: number): string {
@@ -91,7 +95,7 @@ export function F1LiveDashboard() {
           </div>
         </div>
         <div className="border-b border-app-border">
-          <CarDamageSection damage={view.damage} />
+          <F1CarDamageSection damage={view.damage} labels={DAMAGE_LABELS} />
         </div>
         <GridSection competitors={view.competitors} playerPosition={view.timing.racePosition} />
       </div>
@@ -141,21 +145,6 @@ function DrsIndicator({ aero }: { aero: LiveTelemetryView["aero"] }) {
   );
 }
 
-// ── Car Damage Section ──────────────────────────────────────────────────────
-
-function CarDamageSection({ damage }: { damage: LiveTelemetryView["damage"] }) {
-  const carDamage = { variant: "open-wheel", ...damage } as const;
-
-  return (
-    <div className="border-b border-app-border">
-      <div className="h-8 px-2 border-b border-app-border flex items-center justify-between">
-        <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.f1live_section_damage()}</h2>
-        {isUndamaged(carDamage) && <span className="text-xs text-status-success">{m.f1live_damage_all_clear()}</span>}
-      </div>
-      <CarDamageDiagram damage={carDamage} className="mx-auto w-full max-w-sm px-1 pt-1" />
-    </div>
-  );
-}
 
 // ── ERS Section ──────────────────────────────────────────────────────────────
 

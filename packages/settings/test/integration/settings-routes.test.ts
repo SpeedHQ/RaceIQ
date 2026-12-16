@@ -19,6 +19,7 @@ const settingsRoutes = createSettingsRoutes({
   chatGptAccounts: null,
   isTrustedLocalRequest: () => true,
   hasDirectLocalAiAccess: () => true,
+  checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
 });
 
 // Follows DATA_DIR so this never mutates the real dev settings.json —
@@ -120,6 +121,20 @@ describe("desktop startup ownership", () => {
     });
     expect(response.status).toBe(200);
     expect(loadSettings({ syncLaunchOnLogin: false }).launchOnLogin).toBe(true);
+  });
+
+  test("hides keep-running without the desktop host and rejects setting it", async () => {
+    delete process.env.RACEIQ_DESKTOP;
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port }));
+
+    expect(await (await settingsRoutes.request("/api/settings")).json()).not.toHaveProperty("keepRunningWhenClosed");
+    const response = await settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepRunningWhenClosed: true }),
+    });
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("KEEP_RUNNING_UNSUPPORTED");
+    expect(JSON.parse(readFileSync(SETTINGS_PATH, "utf-8"))).not.toHaveProperty("keepRunningWhenClosed");
   });
 });
 

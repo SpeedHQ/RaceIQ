@@ -159,6 +159,16 @@ test("a bootstrap without a recorder header is preserved by both decoders", asyn
   }]);
 });
 
+test("non-strict framing stops at an oversized frame length like sync framing", async () => {
+  const bad = Buffer.alloc(4);
+  bad.writeUInt32LE(16 * 1024 * 1024 + 1, 0);
+  const bytes = Buffer.concat([encodeRecord(lmuFrame(0)), bad]);
+  const streamed: SessionCaptureRecord[] = [];
+  for await (const record of iterateSessionCaptureRecordsAsync(splitAtSmallBoundaries(bytes), { strict: false })) streamed.push(record);
+  expect(streamed).toEqual([...iterateSessionCaptureRecords(bytes, undefined, { strict: false })]);
+  expect(streamed.filter((record) => record.kind === "frame")).toHaveLength(1);
+});
+
 test("strict framing preserves encoded empty payloads and timestamp zero", async () => {
   const bytes = Buffer.concat([
     encodeMetaFrame(3), encodeFrameLength(0), encodeFrameLength(0, 0), encodeRecord(Buffer.from([1])),

@@ -379,7 +379,7 @@ describe("lap chat route context and targeted removal", () => {
       const response = await app.request(`/api/laps/${fixture.id}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: [{ id: "openai-turn", role: "user", parts: [{ type: "text", text: "Hello" }] }] }),
+        body: JSON.stringify({ messages: [{ id: `openai-turn-${fixture.id}`, role: "user", parts: [{ type: "text", text: "Hello" }] }] }),
       });
       expect(response.status).toBe(200);
       const body = await response.text();

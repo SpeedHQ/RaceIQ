@@ -71,6 +71,11 @@ const AppSettingsSchema = z.object({
   // size of the per-lap TelemetryPacket[] cache used by analyse/compare/chat
   // workflows. LRU eviction kicks in once the budget is exceeded.
   cacheMaxMB: z.number().int().min(16).max(2048).default(256),
+  radioSpotterEnabled: z.boolean().default(false),
+  radioRaceEngineerEnabled: z.boolean().default(false),
+  radioTextCalloutsEnabled: z.boolean().default(true),
+  radioVolume: z.number().min(0).max(1).default(0.8),
+  // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
   recordLmuOpponents: z.boolean().default(true),
@@ -108,9 +113,10 @@ const AppSettingsSchema = z.object({
   overlayHostRunning: z.boolean().default(false),
 });
 
+const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
+
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
-const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 let cachedSettings = DEFAULTS;
 
 /** In-memory settings view for live consumers; never performs filesystem I/O. */
@@ -254,5 +260,5 @@ export function setCommunityTunesSyncState(version: string): void {
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
  * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial();
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

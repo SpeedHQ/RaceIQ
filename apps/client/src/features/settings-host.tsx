@@ -38,9 +38,11 @@ import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
+import { LiveEngineerPackageStep, LiveEngineerSection, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
 
 const settingsHost: SettingsHost = {
-  m, getLocale, client, authenticatedFetch, queryKeys, uiStore, telemetryStore,
+  m, getLocale, client,
+  authenticatedFetch, queryKeys, uiStore, telemetryStore,
   Button, Label, Input, Switch, SearchSelect, Badge, Alert, AlertDescription, AlertTitle,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   Tabs, TabsContent, TabsList, TabsTrigger,
@@ -48,10 +50,11 @@ const settingsHost: SettingsHost = {
   Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
   RecordingLayoutMigration, SessionCleanupDialog, SessionDownsampleDialog, SessionDownsampleSkipSummary,
   ReleaseNotes, ClassificationMigrationMaintenance, ProcessingMaintenance, AccessSection, AccessSetupForm,
+  LiveEngineerSection, LiveEngineerPackageStep,
   useSettings, useSaveSettings, useTelemetryStore, useDashboardAuth,
   useSelectRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useStartRecordingLayoutMigration,
   useMoveRecordingDirectory, usePreflightRecordingDirectory, useSessionDownsampleStatus, useSessions,
-  useOpponentRemovalStatus, useStartOpponentRemoval,
+  useOpponentRemovalStatus, useStartOpponentRemoval, useLiveEngineerVoicePackOnboarding,
   formatBytes, previewRecordingDirectories, previewOpponentRemoval, applyLocale,
   getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY,
   getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl,

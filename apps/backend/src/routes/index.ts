@@ -34,6 +34,7 @@ import { miscRoutes } from "./system/index";
 import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
+import { liveEngineerVoicePack, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { overlaysLayoutRoutes } from "./overlays-layout-routes";
 import { overlaysPresetsRoutes } from "./overlays-presets-routes";
 import { overlaysHostRoutes } from "./overlays-host-routes";
@@ -65,7 +66,8 @@ const app = new Hono()
     service: chatGptAccounts,
     ...(chatGptAccounts ? { codexUsage: readCodexUsage } : {}),
   }))
-  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }))
+  .route("/", createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate: () => liveEngineerVoicePack.checkAutomatic() }))
+  .route("/", liveEngineerVoicePackRoutes)
   .route("/", overlaysLayoutRoutes)
   .route("/", overlaysPresetsRoutes)
   .route("/", overlaysHostRoutes)

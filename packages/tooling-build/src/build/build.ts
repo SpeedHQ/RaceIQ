@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { releaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
 import { copyLibsqlAddon, libsqlTarget } from "./copy-libsql-addon";
 import { buildInputKey, missingOutputs, readStamp, writeStamp } from "./build-stamp";
 
@@ -21,10 +20,6 @@ async function run(cmd: string[], opts: { cwd?: string; env?: Record<string, str
 }
 
 async function main() {
-  releaseFeatureFlags({
-    RACEIQ_FEATURE_F1_EXPERIMENTS: process.env.RACEIQ_FEATURE_F1_EXPERIMENTS,
-    RACEIQ_FEATURE_GAME_OVERLAYS: process.env.RACEIQ_FEATURE_GAME_OVERLAYS,
-  });
   // Skip the clean + compile when dist/ was produced from exactly these inputs. RACEIQ_FORCE_BUILD=1 bypasses.
   const key = existsSync(join(root, "apps", "client", "dist", "index.html")) ? buildInputKey(root) : undefined;
   if (key && process.env.RACEIQ_FORCE_BUILD !== "1" && readStamp(distDir) === key) {
@@ -58,12 +53,7 @@ async function main() {
     "--external",
     "@duckdb/node-bindings-*",
   ];
-  compileArgs.push(
-    "--define",
-    `process.env.RACEIQ_FEATURE_F1_EXPERIMENTS=${JSON.stringify(process.env.RACEIQ_FEATURE_F1_EXPERIMENTS)}`,
-    "--define",
-    `process.env.RACEIQ_FEATURE_GAME_OVERLAYS=${JSON.stringify(process.env.RACEIQ_FEATURE_GAME_OVERLAYS)}`,
-  );
+
   if (process.env.RACEIQ_DOCKER_BUILD === "1") {
     compileArgs.push("--define", 'process.env.RACEIQ_DISABLE_IN_APP_UPDATE="1"', "--define", 'process.env.RACEIQ_DOCKER_BUILD="1"');
   }
@@ -83,7 +73,7 @@ async function main() {
   compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
     "packages/lap-replay/server/scene-worker.ts", "packages/lap-replay/server/scene-engine/decode-worker.ts",
-    "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "--outfile", join(distDir, "raceiq"));
+    "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "--outfile", join(distDir, "raceiq"));
 
   await run(compileArgs, { env: { NODE_ENV: "production" } });
   // Bun's compiled Mach-O can retain an invalid linker signature after bundling.

@@ -316,22 +316,100 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
   return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
 }
 
-// A lockfile edit is covered by the manifests that caused it when it only rewrites entries of workspaces whose
-// package.json also changed and only adds resolved packages. Any other lockfile edit can change installed code
-// that no manifest diff names, so it still selects the full inventory.
+type LockPackage = [string, string?, Record<string, Record<string, string> | undefined>?, string?];
+type Lockfile = { workspaces?: Record<string, Record<string, unknown>>; packages?: Record<string, LockPackage> } & Record<string, unknown>;
+const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+function lockKeySegments(key: string) {
+  const parts = key.split("/");
+  const segments: string[] = [];
+  for (let i = 0; i < parts.length; i++) segments.push(parts[i]!.startsWith("@") ? `${parts[i]}/${parts[++i]}` : parts[i]!);
+  return segments;
+}
+
+// Bun nests a non-hoisted copy under its parent's key ("libsql/detect-libc"); resolution walks up to the hoisted entry.
+function resolveLockKey(packages: Record<string, LockPackage>, parent: string, name: string) {
+  for (let scope = lockKeySegments(parent); scope.length; scope = scope.slice(0, -1)) {
+    const key = `${scope.join("/")}/${name}`;
+    if (key in packages) return key;
+  }
+  return name in packages ? name : undefined;
+}
+
+// Installed packages reachable from the given workspaces, stopping at workspace links: a linked workspace's own
+// dependencies belong to that workspace.
+function lockClosure(lock: Lockfile, workspaces: string[]) {
+  const packages = lock.packages ?? {};
+  const seen = new Set<string>();
+  const stack: Array<[string, Record<string, unknown> | undefined]> = [];
+  for (const path of workspaces) {
+    const entry = lock.workspaces?.[path];
+    if (entry) stack.push([String(entry.name ?? path), entry]);
+  }
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const [parent, declaration] = next;
+    for (const field of dependencyFields) {
+      for (const name of Object.keys((declaration?.[field] ?? {}) as Record<string, string>)) {
+        const key = resolveLockKey(packages, parent, name);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        const entry = packages[key]!;
+        if (!entry[0].includes("@workspace:")) stack.push([key, entry[2]]);
+      }
+    }
+  }
+  return seen;
+}
+
+// A lockfile edit is covered by the manifests that caused it when every rewritten workspace entry has a changed
+// package.json and every added, changed or removed package is installed only for those workspaces. Turbo then
+// selects them and their dependents from the manifest edits. Anything reachable from the root workspace (shared
+// tooling) or from a workspace whose manifest did not change still selects the full inventory.
 function lockfileCoveredByManifests(paths: string[], base: string, head: string) {
-  const [before, after] = [base, head].map((ref) => Bun.JSONC.parse(command(["git", "show", `${ref}:bun.lock`])) as Record<string, unknown>);
+  const [before, after] = [base, head].map((ref) => Bun.JSONC.parse(command(["git", "show", `${ref}:bun.lock`])) as Lockfile);
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  const record = (value: unknown) => (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (key !== "workspaces" && key !== "packages" && !same(before[key], after[key])) return false;
   }
-  const [oldPackages, newPackages] = [record(before.packages), record(after.packages)];
-  if (Object.keys(oldPackages).some((name) => !same(oldPackages[name], newPackages[name]))) return false;
   const manifests = new Set(paths.filter((path) => /(?:^|\/)package\.json$/.test(path)));
-  const [oldWorkspaces, newWorkspaces] = [record(before.workspaces), record(after.workspaces)];
-  return [...new Set([...Object.keys(oldWorkspaces), ...Object.keys(newWorkspaces)])].every((workspace) =>
-    same(oldWorkspaces[workspace], newWorkspaces[workspace]) || manifests.has(workspace ? `${workspace}/package.json` : "package.json"));
+  const [oldWorkspaces, newWorkspaces] = [before.workspaces ?? {}, after.workspaces ?? {}];
+  const workspaces = [...new Set([...Object.keys(oldWorkspaces), ...Object.keys(newWorkspaces)])];
+  const covered = (workspace: string) => workspace !== "" && manifests.has(`${workspace}/package.json`);
+  if (!workspaces.every((workspace) => same(oldWorkspaces[workspace], newWorkspaces[workspace]) || covered(workspace) ||
+    (workspace === "" && manifests.has("package.json")))) return false;
+  const [oldPackages, newPackages] = [before.packages ?? {}, after.packages ?? {}];
+  const changed = [...new Set([...Object.keys(oldPackages), ...Object.keys(newPackages)])]
+    .filter((key) => !same(oldPackages[key], newPackages[key]));
+  if (changed.length === 0) return true;
+  const guarded = workspaces.filter((workspace) => !covered(workspace));
+  const [oldGuarded, newGuarded] = [lockClosure(before, guarded), lockClosure(after, guarded)];
+  return changed.every((key) => !oldGuarded.has(key) && !newGuarded.has(key));
+}
+
+// Workflows that run or consume the affected plan on pull requests, plus every local workflow and action they call.
+// Other .github files (issue templates, notices, release-only workflows) cannot change what verification runs.
+const verificationWorkflowRoots = [".github/workflows/build-test.yml", ".github/workflows/bench.yml"];
+
+function verificationContractFiles(refs: string[]) {
+  const files = new Set<string>();
+  const prefixes: string[] = [];
+  for (const ref of refs) {
+    const stack = [...verificationWorkflowRoots];
+    const seen = new Set<string>();
+    for (let path = stack.pop(); path; path = stack.pop()) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      files.add(path);
+      const shown = Bun.spawnSync(["git", "show", `${ref}:${path}`], { cwd: root, stdout: "pipe", stderr: "ignore" });
+      if (shown.exitCode !== 0) continue;
+      for (const [, target] of shown.stdout.toString().matchAll(/uses:\s*["']?\.\/(\.github\/[^\s"'@#]+)/g)) {
+        const local = target!.replace(/\/+$/, "");
+        if (/\.ya?ml$/.test(local)) stack.push(local);
+        else prefixes.push(`${local}/`);
+      }
+    }
+  }
+  return (path: string) => files.has(path) || prefixes.some((prefix) => path.startsWith(prefix));
 }
 
 function select(base: string | undefined, head: string | undefined, checkout: string, scope: Scope) {
@@ -352,11 +430,13 @@ function select(base: string | undefined, head: string | undefined, checkout: st
     const desktop = desktopPackagingChanged(diffPaths, mergeBase, headCommit);
     const current: string[] = [];
     const previous: string[] = [];
+    let inContract: ((path: string) => boolean) | undefined;
     for (let i = 0; i < diff.length - 1; i += 2) {
       const [status, path] = [diff[i], diff[i + 1]];
       if (!path || !status || !["A", "D", "M", "T"].includes(status)) throw new Error("invalid Git change inventory");
       if (path === "UNRELEASED.md" || path === "AGENTS.md" || ((path.startsWith("docs/") || path.startsWith("user-docs/")) && path.endsWith(".md"))) continue;
       if (path === "bun.lock" && status === "M" && lockfileCoveredByManifests(diffPaths, mergeBase, headCommit)) continue;
+      if (path.startsWith(".github/") && !(inContract ??= verificationContractFiles([mergeBase, headCommit]))(path)) continue;
       if (path.startsWith(".github/") || path.startsWith("packages/tooling/ci/affected-verification") ||
           path === "turbo.json" || path === "bun.lock") throw new Error(`verification contract changed: ${path}`);
       if (status !== "D") current.push(path);

@@ -21,7 +21,6 @@ export async function captureResponsive(
   try {
     await run(["bun", "run", "build"], {
       cwd: revisionRoot,
-      env: { RACEIQ_FEATURE_F1_EXPERIMENTS: "true" },
     });
     await run(
       [nodePath, playwrightCli, "test", "--config=responsive-screenshots.config.ts"],
@@ -32,7 +31,6 @@ export async function captureResponsive(
           PW_SERVER_SET: "seeded",
           PW_SCREENSHOT_ONLY: "1",
           PW_SEED_SCREENSHOTS: "1",
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true",
           RACEIQ_APP_ROOT: revisionRoot,
           RACEIQ_SCREENSHOT_DIR: screenshotDir,
           PW_SEEDED_E2E_PORT: String(serverPort),

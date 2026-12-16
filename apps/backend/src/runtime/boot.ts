@@ -28,6 +28,7 @@ import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./nati
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
 import { handleOverlayHostMessage, startOverlayHostChannel } from "../overlays/host-channel";
+import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
 import { startClassificationMigrationWorker, type ClassificationMigrationWorkerHandle } from "@raceiq/backend-core/session-capture/classification-migration-worker";
@@ -47,6 +48,7 @@ import { startEventLoopMonitor } from "./event-loop-monitor";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
+import { liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -166,11 +168,13 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
+  let stopLiveEngineerVoicePackChecks: (() => void) | null = null;
   const stopEventLoopMonitor = startEventLoopMonitor();
   const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopLiveEngineerVoicePackChecks: () => stopLiveEngineerVoicePackChecks?.(),
     stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
@@ -186,6 +190,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
     );
+    stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
@@ -220,7 +225,9 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
-    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), handleOverlayHostMessage);
+    startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
+      if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
+    });
   }
   startOverlayHostChannel();
   process.send?.({ type: "shutdown-ready" });
