@@ -19,6 +19,7 @@
 - On the Session Analyse page, the new Coaching view compares your selected lap with your personal racing line on a synced track map and speed chart, showing your cumulative time delta and total time left on the table.
 
 - Sessions recorded before a lap detection or race result update are now updated automatically when RaceIQ starts, with progress shown in the corner instead of a prompt to confirm. AI reports for updated laps are kept and marked as out of date instead of being deleted.
+- RaceIQ Desktop is now available for Linux as an AppImage, and macOS releases also include the standalone RaceIQ server.
 
 ### Fixes
 
@@ -66,3 +67,4 @@
 - `bun run test:e2e --project=<name>` now starts only that project's servers, and `--workers=N` limits how many seeded servers start, so a single spec no longer boots every E2E server.
 - ACC and Assetto Corsa Evo capture now reads the game's timing and position page on every sample, so captured frames no longer lag the game by up to two updates or skip updates.
 - Updated workspace dependencies to their latest versions and adapted code to upstream API and typing changes.
+- The release upgrade smoke test again prepares split recordings on releases that predate the separate database initialization module.

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./build/appimage-tools": "./src/build/appimage-tools.ts",
     "./build/copy-duckdb-runtime": "./src/build/copy-duckdb-runtime.ts"
   },
   "dependencies": {
