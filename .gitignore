@@ -105,3 +105,4 @@ packages/test-fixtures/e2e/output/
 /packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz
 /packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz
 .fallow/
+.bun-cache/
