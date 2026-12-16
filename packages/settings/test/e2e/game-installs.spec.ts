@@ -50,6 +50,9 @@ test("Game settings detect installs, validate and persist a folder, and keep pat
     await expect(page.getByRole("heading", { name: "Game install locations" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: /install folder/ })).toHaveCount(7);
     await expect(page.getByRole("region", { name: "Automobilista 2", exact: true }).getByRole("textbox")).toBeVisible();
+    const gt7 = page.getByRole("region", { name: "Gran Turismo 7", exact: true });
+    await expect(gt7.getByRole("switch", { name: "Gran Turismo 7", exact: true })).toBeVisible();
+    await expect(gt7.getByRole("textbox", { name: /install folder/ })).toHaveCount(0);
     const visibility = f1.getByRole("switch", { name: "F1 2025", exact: true });
     await expect(visibility).toBeVisible();
     const initiallyVisible = (await visibility.getAttribute("aria-checked")) === "true";
