@@ -93,10 +93,43 @@ FunctionEnd
 ; DATA_DIR is the user-level environment variable or %APPDATA%\RaceIQ.
 ; Result in $0: "0" server shut down, "10" server not running (no pipe file or pipe will not
 ; open), "11" refused or no reply, "12" timeout, anything else is a script failure.
+; The script goes to a file because nsExec truncates command lines at NSIS_MAX_STRLEN (1024).
 Function RiqStopStandalone
-  nsExec::ExecToStack `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$ErrorActionPreference = 'Stop'; $$dir = [Environment]::GetEnvironmentVariable('DATA_DIR', 'User'); if (-not $$dir) { $$dir = Join-Path $$env:APPDATA 'RaceIQ' }; $$file = Join-Path $$dir '.raceiq-server-pipe'; if (-not (Test-Path -LiteralPath $$file)) { exit 10 }; $$name = (Get-Content -LiteralPath $$file -Raw).Trim() -replace '^\\\\[.]\\pipe\\', ''; function Open-Pipe { $$p = New-Object System.IO.Pipes.NamedPipeClientStream('.', $$name, [System.IO.Pipes.PipeDirection]::InOut); try { $$p.Connect(500); return $$p } catch { $$p.Dispose(); return $$null } }; $$pipe = Open-Pipe; if (-not $$pipe) { exit 10 }; $$writer = New-Object System.IO.StreamWriter($$pipe); $$writer.Write('shutdown' + [char]10); $$writer.Flush(); $$reader = New-Object System.IO.StreamReader($$pipe); $$task = $$reader.ReadLineAsync(); if (-not $$task.Wait(10000) -or $$task.Result -ne 'ok') { exit 11 }; $$pipe.Dispose(); $$deadline = (Get-Date).AddSeconds(120); while ((Get-Date) -lt $$deadline) { Start-Sleep -Milliseconds 500; $$probe = Open-Pipe; if (-not $$probe) { exit 0 }; $$probe.Dispose() }; exit 12"`
+  InitPluginsDir
+  StrCpy $2 "$PLUGINSDIR\riq-stop-standalone.ps1"
+  FileOpen $3 $2 w
+  FileWrite $3 `$$ErrorActionPreference = 'Stop'$\r$\n`
+  FileWrite $3 `$$dir = [Environment]::GetEnvironmentVariable('DATA_DIR', 'User')$\r$\n`
+  FileWrite $3 `if (-not $$dir) { $$dir = Join-Path $$env:APPDATA 'RaceIQ' }$\r$\n`
+  FileWrite $3 `$$file = Join-Path $$dir '.raceiq-server-pipe'$\r$\n`
+  FileWrite $3 `if (-not (Test-Path -LiteralPath $$file)) { exit 10 }$\r$\n`
+  FileWrite $3 `$$name = (Get-Content -LiteralPath $$file -Raw).Trim() -replace '^\\\\[.]\\pipe\\', ''$\r$\n`
+  FileWrite $3 `function Open-Pipe {$\r$\n`
+  FileWrite $3 `  $$p = New-Object System.IO.Pipes.NamedPipeClientStream('.', $$name, [System.IO.Pipes.PipeDirection]::InOut)$\r$\n`
+  FileWrite $3 `  try { $$p.Connect(500); return $$p } catch { $$p.Dispose(); return $$null }$\r$\n`
+  FileWrite $3 `}$\r$\n`
+  FileWrite $3 `$$pipe = Open-Pipe$\r$\n`
+  FileWrite $3 `if (-not $$pipe) { exit 10 }$\r$\n`
+  FileWrite $3 `$$writer = New-Object System.IO.StreamWriter($$pipe)$\r$\n`
+  FileWrite $3 `$$writer.Write('shutdown' + [char]10)$\r$\n`
+  FileWrite $3 `$$writer.Flush()$\r$\n`
+  FileWrite $3 `$$reader = New-Object System.IO.StreamReader($$pipe)$\r$\n`
+  FileWrite $3 `$$task = $$reader.ReadLineAsync()$\r$\n`
+  FileWrite $3 `if (-not $$task.Wait(10000) -or $$task.Result -ne 'ok') { exit 11 }$\r$\n`
+  FileWrite $3 `$$pipe.Dispose()$\r$\n`
+  FileWrite $3 `$$deadline = (Get-Date).AddSeconds(120)$\r$\n`
+  FileWrite $3 `while ((Get-Date) -lt $$deadline) {$\r$\n`
+  FileWrite $3 `  Start-Sleep -Milliseconds 500$\r$\n`
+  FileWrite $3 `  $$probe = Open-Pipe$\r$\n`
+  FileWrite $3 `  if (-not $$probe) { exit 0 }$\r$\n`
+  FileWrite $3 `  $$probe.Dispose()$\r$\n`
+  FileWrite $3 `}$\r$\n`
+  FileWrite $3 `exit 12$\r$\n`
+  FileClose $3
+  nsExec::ExecToStack `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$2"`
   Pop $0
   Pop $1
+  Delete $2
 FunctionEnd
 
 ; Sets $RiqLoginEnabled to "1" when the standalone server starts at login: a HKCU Run value
