@@ -20,3 +20,6 @@ packages/lap-replay/test/unit/corner-action.test.ts
 packages/lap-replay/test/unit/corner-focus-band.test.ts
 packages/lap-replay/test/unit/corner-focus-session.test.ts
 packages/lap-replay/test/unit/corner-focus.test.ts
+packages/lap-replay/test/unit/fm-car-glb.test.ts
+packages/lap-replay/test/unit/fm-scene-formats.test.ts
+packages/lap-replay/test/unit/fm-scene-routes.test.ts

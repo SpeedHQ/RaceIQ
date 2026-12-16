@@ -382,7 +382,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
   const paint = installedBodyPaint(archive, root, model);
   const bodyLength = bounds[5] - bounds[2];
-  const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
+  const installedChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
   // EVO +Z forward becomes replay +X forward.
   // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.
   const rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
@@ -401,7 +401,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   const { materials, textures, images, useTransform, binLength, bufferViews, accessors } = state;
   const json = Buffer.from(JSON.stringify({
     asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0], extras: { evoChassis } }], nodes: [{ mesh: 0, rotation, translation }],
+    scenes: [{ nodes: [0], extras: { installedChassis } }], nodes: [{ mesh: 0, rotation, translation }],
     meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
     ...(materials.length ? { materials } : {}),
     ...(textures.length ? { textures, images } : {}),

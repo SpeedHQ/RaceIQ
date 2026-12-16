@@ -26,6 +26,7 @@ const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 type RacingLineMode = "off" | "track" | "generated" | "personal";
 const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "track", "generated", "personal"];
+const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport" } as const;
 
 function personalLineStatus(m: ReplayMessages, line: PersonalRacingLine | undefined): string {
   if (!line || line.status === "computing") return m.racing_line_status_computing();
@@ -122,7 +123,7 @@ const sceneSettled = useRef(onSceneSettled);
 sceneSettled.current = onSceneSettled;
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
-const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
+const sceneGame = Object.hasOwn(sceneGameLabels, pair.gameId) ? sceneGameLabels[pair.gameId as keyof typeof sceneGameLabels] : null;
 const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
 const showEvoScene = sceneGame !== null && evoSceneEnabled;
