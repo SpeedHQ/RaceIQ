@@ -921,6 +921,7 @@
         "@raceiq/backend-core": "workspace:*",
         "@raceiq/runtime-config": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/tooling-build": "workspace:*",
         "@raceiq/tooling-release": "workspace:*",
         "libsql": "^0.5.29",
       },
