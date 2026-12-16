@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "d8290ca2b10c19bbfb548601eb7d36180460ee3b25508f71fd2b3d7ff4141e00"
+    "contentHash": "5aa209569f57e97f446fda24e9d54fb8821cb7a628871cd91df4b2a7ad3cd740"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -58322,30 +58322,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "normalized",
-          "nativeUnit": "s",
+          "kind": "direct",
+          "nativeUnit": "ms",
           "sources": [
             "acc.acEvo.gapAheadMs"
           ],
           "freshness": "continuous",
           "description": "ac-evo parser exposes 1 linked field.",
-          "normalization": "convert s to ms",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "ac-evo:timing.gap-ahead-ms:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "acc.acEvo.gapAheadMs"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "a3e648f2a850cc83dd02ff91c9f05dc0c5e82f340436b44d7cae8fa7e4e06ed5"
-          }
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -58405,30 +58393,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "normalized",
-          "nativeUnit": "s",
+          "kind": "direct",
+          "nativeUnit": "ms",
           "sources": [
             "acc.acEvo.gapBehindMs"
           ],
           "freshness": "continuous",
           "description": "ac-evo parser exposes 1 linked field.",
-          "normalization": "convert s to ms",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "ac-evo:timing.gap-behind-ms:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "acc.acEvo.gapBehindMs"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "ab1497a8d219f7fd30931c5f6d20fa11176cd38e55249d1e81d9385830a35e49"
-          }
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -85660,10 +85636,10 @@
       {
         "path": "acc.acEvo.gapAheadMs",
         "label": "Gap Ahead Ms",
-        "unit": "s",
+        "unit": "ms",
         "dataType": "number",
         "count": 1,
-        "description": "Race gaps (GRAPHICS_EVO)",
+        "description": "AC Evo time gap to car ahead in milliseconds.",
         "semanticId": "timing.gap-ahead-ms",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -85672,10 +85648,10 @@
       {
         "path": "acc.acEvo.gapBehindMs",
         "label": "Gap Behind Ms",
-        "unit": "s",
+        "unit": "ms",
         "dataType": "number",
         "count": 1,
-        "description": "Gap Behind Ms source value reported by ac-evo in s.",
+        "description": "AC Evo time gap to car behind in milliseconds.",
         "semanticId": "timing.gap-behind-ms",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,

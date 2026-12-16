@@ -148,6 +148,8 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.rainIntensityCode": "weather.rain-intensity-code",
   "acc.gapAheadMs": "timing.gap-ahead-ms",
   "acc.gapBehindMs": "timing.gap-behind-ms",
+  "acc.acEvo.gapAheadMs": "timing.gap-ahead-ms",
+  "acc.acEvo.gapBehindMs": "timing.gap-behind-ms",
   "acc.flagStatus": "race.flag-status",
   "acc.pitStatus": "race.pit-status",
   "acc.isValidLap": "timing.current-lap-valid",

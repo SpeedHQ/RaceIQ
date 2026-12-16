@@ -1,5 +1,5 @@
 {
-  "generatorSourceHash": "beeed5e238bffe67cd9bcc6809338d4a979fc8f925532eaefd4d864d39bfe775",
+  "generatorSourceHash": "5cd8a585ac55b53f61587d047508eea1f5da95de579d6a8b7ac9bdea95a0a6be",
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
     "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
