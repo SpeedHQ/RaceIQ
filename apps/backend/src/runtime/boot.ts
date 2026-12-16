@@ -1,4 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
+import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -221,7 +222,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   if (!dumpMode) startMaintenanceJobs();
 
-  console.log("[Server] RaceIQ Server is ready!");
+  console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
