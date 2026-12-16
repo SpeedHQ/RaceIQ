@@ -3,8 +3,8 @@ import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { useLiveEngineerHost } from "./host";
 
-export const liveEngineerVoicePackQueryKey = ["live-engineer-voice-pack"] as const;
-export const liveEngineerVoicePackInstallKey = ["live-engineer-voice-pack-install"] as const;
+const liveEngineerVoicePackQueryKey = ["live-engineer-voice-pack"] as const;
+const liveEngineerVoicePackInstallKey = ["live-engineer-voice-pack-install"] as const;
 
 export function useLiveEngineerVoicePackStatus(enabled = true) {
   const { voicePack } = useLiveEngineerHost();

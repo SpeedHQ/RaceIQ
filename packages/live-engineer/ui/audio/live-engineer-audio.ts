@@ -2,6 +2,7 @@ import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/
 const QWEN_CATALOG_URL = "/audio/live-engineer/qwen-v3/manifest.json";
 const QWEN_CATALOG_VERSION = LIVE_ENGINEER_AUDIO_CATALOG_VERSION;
 export const DEFAULT_JOIN_GAP_MS = 0;
+// fallow-ignore-next-line unused-export -- used by playback-controller test
 export const DEFAULT_RADIO_FILTER = { lowCutHz: 250, highCutHz: 3000 } as const;
 export const DEFAULT_RADIO_COMPRESSOR = { thresholdDb: -24, ratio: 6 } as const;
 export const AUDIO_START_LEAD_MS = 250;
@@ -14,9 +15,9 @@ export function speechBoundsMs(samples: Float32Array, sampleRate: number): { sta
 
 interface CatalogSegment { segmentId: string; path: string; sha256: string; durationMs: number; }
 interface CatalogFullLine { lineId: string; path: string; sha256: string; durationMs: number; }
-export interface CatalogOracle { oracleId: string; text: string; path: string; sha256: string; durationMs: number; recipeSegmentIds: readonly string[]; }
+interface CatalogOracle { oracleId: string; text: string; path: string; sha256: string; durationMs: number; recipeSegmentIds: readonly string[]; }
 interface QwenCatalog { catalogVersion: string; sampleRate: number; channels: number; assembly?: { mode: string; gapMs: number }; listeningStatus?: string; approvals?: { fixed?: Record<string, string>; recipes?: Array<{ status: string }> }; clips: CatalogSegment[]; fullLines: CatalogFullLine[]; oracles?: CatalogOracle[]; }
-export type LiveEngineerAudioErrorCode = "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch";
+type LiveEngineerAudioErrorCode = "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch";
 export class LiveEngineerAudioError extends Error { readonly code: LiveEngineerAudioErrorCode; constructor(code: LiveEngineerAudioErrorCode, message: string) { super(message); this.code = code; } }
 export interface ScheduledAudioClip { id: string; startMs: number; endMs: number }
 export interface LiveEngineerAudioOptions { fetchImpl?: (...args: Parameters<typeof fetch>) => Promise<Response>; audioContext?: AudioContext; radioEffect?: boolean; catalog?: { url: string; version: string }; onSchedule?: (clips: readonly ScheduledAudioClip[]) => void; }
@@ -50,6 +51,7 @@ export class LiveEngineerAudioPlayer {
   setVolume(value: number): void { this.gainNode.gain.value = Math.min(1, Math.max(0, value)); }
   stop(): void { this.generation += 1; this.stopSources(); }
   clearAssets(): void { this.generation += 1; this.abortController.abort(); this.abortController = new AbortController(); this.catalog = null; this.buffers.clear(); this.stopSources(); }
+  // fallow-ignore-next-line unused-class-member -- called through LiveEngineerAudioPort
   dispose(): void { this.clearAssets(); void this.context.close().catch(() => {}); }
   private stopSources(): void { for (const source of this.active) { try { source.stop(); } catch {} } this.active.clear(); this.completion?.(); this.completion = null; }
   async play(segmentIds: readonly string[], volume = this.gainNode.gain.value): Promise<void> { const generation = this.generation; const catalog = await this.loadCatalog(); this.assertCurrent(generation); const segments = segmentIds.map((id) => { const segment = catalog.clips.find((entry) => entry.segmentId === id); if (!segment) throw new LiveEngineerAudioError("asset-missing", `Audio segment unavailable: ${id}`); return segment; }); return this.playEntries(segments, volume, catalog.assembly?.gapMs ?? DEFAULT_JOIN_GAP_MS, generation); }

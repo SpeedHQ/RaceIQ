@@ -224,7 +224,7 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 - `packages/live-engineer-core/src/race-engineer-triggers/` — event trigger catalog and implementations
 - `packages/live-engineer-core/contracts/engineer-contracts.ts` — WebSocket message contracts
 - `packages/telemetry-core/src/telemetry/live/semantics.ts` — per-game semantic requirements
-- `packages/tooling-catalog/src/catalog/race-engineer-callout-coverage.ts` — reference event/group coverage matrix
+- `packages/shared/telemetry/live/race-engineer-coverage.ts` — reference event/group coverage matrix
 - `packages/capture-formats/src/acc/broadcast-protocol.ts` — ACC Broadcasting Network Protocol v4 binary parser/encoder
 - `packages/game-acc/src/broadcast-client.ts` — ACC UDP registration and receive lifecycle
 - `packages/capture-formats/src/acc/broadcast-state.ts` — ACC entry-list/realtime join and semantic snapshot

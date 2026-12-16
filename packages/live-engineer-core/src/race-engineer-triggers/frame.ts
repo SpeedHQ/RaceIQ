@@ -29,6 +29,7 @@ export class RaceEngineerTriggerFrame {
   }
   resolved<T = unknown>(id: string): ResolvedValue<T> | undefined { const slot = this.slots[id]; return slot === undefined ? undefined : this.source.values[slot] as ResolvedValue<T>; }
   ok<T = unknown>(id: string): T | undefined { const value = this.resolved<T>(id); return value?.state === "ok" && value.freshness === "fresh" ? value.value ?? undefined : undefined; }
+  // fallow-ignore-next-line unused-class-member -- used by trigger modules
   hasFresh(id: string): boolean { const value = this.resolved(id); return value?.state === "ok" && value.freshness === "fresh"; }
   context(): RaceEngineerTriggerContextV1 {
     const phase = this.ok<unknown>("session.session-state");

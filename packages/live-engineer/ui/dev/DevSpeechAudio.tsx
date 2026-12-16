@@ -6,10 +6,10 @@ import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/
 export const DEV_QWEN_CATALOG = { url: "/api/dev/live-engineer/audio/manifest.json", version: LIVE_ENGINEER_AUDIO_CATALOG_VERSION };
 
 export type SpeechClip = { segmentId: string; spokenText: string; path: string; durationMs: number; sha256: string };
-export type SpeechQwenClip = SpeechClip & { url: string };
-export type SpeechFullLine = { lineId: string; spokenText: string; path: string; url: string; durationMs: number; sha256: string };
-export type SpeechOracle = { oracleId: string; text: string; path: string; durationMs: number; sha256: string; recipeSegmentIds: string[] };
-export type SpeechCatalog = { catalogVersion: string; model: string | null; qwenClips: SpeechQwenClip[]; fullLines: SpeechFullLine[]; oracles?: SpeechOracle[]; validation: boolean; fullLineValidation: { passed: boolean; failures: string[] } | null };
+type SpeechQwenClip = SpeechClip & { url: string };
+type SpeechFullLine = { lineId: string; spokenText: string; path: string; url: string; durationMs: number; sha256: string };
+type SpeechOracle = { oracleId: string; text: string; path: string; durationMs: number; sha256: string; recipeSegmentIds: string[] };
+type SpeechCatalog = { catalogVersion: string; model: string | null; qwenClips: SpeechQwenClip[]; fullLines: SpeechFullLine[]; oracles?: SpeechOracle[]; validation: boolean; fullLineValidation: { passed: boolean; failures: string[] } | null };
 
 export interface DevSpeechAudio {
   catalog: SpeechCatalog | null;

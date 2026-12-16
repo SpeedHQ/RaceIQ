@@ -6,7 +6,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 
 import { DEV_QWEN_CATALOG } from "./DevSpeechAudio";
 const FALLBACK_CLIP_MS = 1_000;
-export const AUDIO_TIMELINE_WINDOW_MS = 10_000;
+const AUDIO_TIMELINE_WINDOW_MS = 10_000;
 
 type CatalogEntry = { segmentId?: string; lineId?: string; durationMs: number; path?: string };
 type DurationCatalog = { clips?: CatalogEntry[]; fullLines?: CatalogEntry[] };
@@ -57,7 +57,7 @@ const AudioWaveform = memo(function AudioWaveform({ path }: { path?: string }) {
   );
 });
 
-export interface ReplayAudioTimelineProps {
+interface ReplayAudioTimelineProps {
   events: readonly LiveEngineerReplayAnnotationV1[];
   startTimeMs: number;
   endTimeMs: number;
@@ -76,7 +76,8 @@ function formatTimelineTime(ms: number): string {
   const seconds = totalSeconds - minutes * 60;
   return `${minutes}:${seconds.toFixed(3).padStart(6, "0")}`;
 }
-export interface AudioTimelineSlice { id: string; kind: "lead" | "clip" | "pause"; durationMs: number; }
+
+interface AudioTimelineSlice { id: string; kind: "lead" | "clip" | "pause"; durationMs: number; }
 
 export function audioEventSlices(event: LiveEngineerReplayAnnotationV1, durations: Readonly<Record<string, number>>): AudioTimelineSlice[] {
   const ids = event.audioLineId ? [event.audioLineId] : event.segmentIds;

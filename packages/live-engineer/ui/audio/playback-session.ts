@@ -1,8 +1,8 @@
 import type { LiveEngineerVoiceLineMessageV3, LiveEngineerDeliveryStatusV3, LiveEngineerVoiceRequestV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 type Control = LiveEngineerDeliveryStatusV3 | LiveEngineerVoiceRequestV3;
-export interface LiveEngineerAudioPort { play(segmentIds: readonly string[]): Promise<void>; stop(): void; clearAssets(): void; dispose(): void; setVolume(value: number): void; }
-export interface LiveEngineerPlaybackCallbacks { enqueueControl(message: Control): void; finishVoiceLine(deliveryId: string): void; setPlayback(playback: "idle" | "playing" | "failed"): void; }
+interface LiveEngineerAudioPort { play(segmentIds: readonly string[]): Promise<void>; stop(): void; clearAssets(): void; dispose(): void; setVolume(value: number): void; }
+interface LiveEngineerPlaybackCallbacks { enqueueControl(message: Control): void; finishVoiceLine(deliveryId: string): void; setPlayback(playback: "idle" | "playing" | "failed"): void; }
 export class LiveEngineerPlaybackSession {
   private generation = 0;
   private activeDeliveryId: string | null = null;

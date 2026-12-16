@@ -1,4 +1,4 @@
-export interface F1MotionCarData {
+interface F1MotionCarData {
   carIndex: number; posX: number; posY: number; posZ: number;
   velX: number; velY: number; velZ: number; yaw: number;
 }

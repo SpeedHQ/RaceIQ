@@ -1,4 +1,4 @@
-import { useLiveEngineerStore, type LiveEngineerCallout } from "../store";
+import { useLiveEngineerStore } from "../store";
 import { useMessages, useSettings } from "../bindings";
 import { renderOpponentPaceText } from "@raceiq/live-engineer-core/live-engineer-renderer";
 export function LiveEngineerOverlay({ enabled = true }: { enabled?: boolean }) {
@@ -20,5 +20,3 @@ export function LiveEngineerOverlay({ enabled = true }: { enabled?: boolean }) {
     </div>
   </aside>;
 }
-
-export type { LiveEngineerCallout };

@@ -2,9 +2,9 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-export const MAX_VOICE_PACK_ARCHIVE_BYTES = 128 * 1024 * 1024;
-export const VOICE_PACK_FETCH_TIMEOUT_MS = 30_000;
-export const VOICE_PACK_ARCHIVE_TIMEOUT_MS = 10 * 60_000;
+const MAX_VOICE_PACK_ARCHIVE_BYTES = 128 * 1024 * 1024;
+const VOICE_PACK_FETCH_TIMEOUT_MS = 30_000;
+const VOICE_PACK_ARCHIVE_TIMEOUT_MS = 10 * 60_000;
 const SHA = /^[a-f0-9]{64}$/;
 
 export type VoicePackFetch = (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => Promise<Response>;
@@ -13,11 +13,11 @@ export function voicePackFetchSignal(timeoutMs = VOICE_PACK_FETCH_TIMEOUT_MS): A
   return AbortSignal.timeout(timeoutMs);
 }
 
-export function voicePackMetadataUrl(archiveUrl: string): string {
+function voicePackMetadataUrl(archiveUrl: string): string {
   return archiveUrl.replace(/\.zip$/i, ".json");
 }
 
-export async function fetchVoicePackSha256(metadataUrl: string, fetchImpl: VoicePackFetch): Promise<string> {
+async function fetchVoicePackSha256(metadataUrl: string, fetchImpl: VoicePackFetch): Promise<string> {
   const response = await fetchImpl(metadataUrl, { headers: { Accept: "application/json" }, signal: voicePackFetchSignal() });
   if (!response.ok) throw new Error(`Voice package metadata request failed (${response.status})`);
   const metadata: unknown = await response.json();

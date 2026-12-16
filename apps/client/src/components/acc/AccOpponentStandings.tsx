@@ -5,7 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import type { LiveCompetitorView } from "@/lib/live-telemetry-view";
 import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
 
-export interface AccOpponentStandingsProps {
+interface AccOpponentStandingsProps {
   competitors: readonly LiveCompetitorView[];
   playerCarIndex?: number;
   opponentSource: OpponentSourceStatusV1 | null | undefined;
