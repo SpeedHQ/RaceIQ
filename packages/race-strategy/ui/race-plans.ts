@@ -1,9 +1,63 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "../contracts/race-plan";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanStintInputSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "../contracts/race-plan";
+import { PlanProjectionSchema, WetnessBucketSchema, type PaceEvidence, type RankedPlan } from "../contracts/race-time-strategy";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "../contracts/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRaceStrategyHost } from "./host";
+
+export const PaceCellSchema = z.object({
+  compound: z.string().nullable(),
+  wetness: WetnessBucketSchema,
+  baseLapSeconds: z.number().finite(),
+  wearSlope: z.number().finite().nullable(),
+  fuelSlope: z.number().finite().nullable(),
+  laps: z.number().int().nonnegative(),
+  validLaps: z.number().int().nonnegative(),
+  standardError: z.number().finite().nonnegative(),
+  confidence: z.enum(["measured", "low"]),
+}).strict();
+
+export const PitTimeModelSchema = z.object({
+  inLapLossSeconds: z.number().finite(),
+  outLapLossSeconds: z.number().finite(),
+  laneLossSeconds: z.number().finite(),
+  serviceBaseSeconds: z.number().finite(),
+  fuelSecondsPerUnit: z.number().finite(),
+  tyreChangeSeconds: z.number().finite(),
+  energySecondsPerFraction: z.number().finite(),
+  serviceComposition: z.enum(["sum", "max"]),
+  standardError: z.number().finite(),
+  stops: z.number().int().nonnegative(),
+  source: z.enum(["measured", "settings"]),
+}).strict();
+
+export const PaceEvidenceSchema = z.object({
+  cells: z.array(PaceCellSchema).max(400),
+  pitTime: PitTimeModelSchema,
+  asOf: z.string(),
+  backfill: z.object({ pending: z.number().int().nonnegative(), done: z.boolean() }).strict(),
+}).strict() satisfies z.ZodType<PaceEvidence>;
+
+export const RankedPlanSchema = z.object({
+  stints: z.array(RacePlanStintInputSchema).min(1).max(100),
+  conditionsSource: z.array(z.enum(["forecast", "driver", "default"])),
+  projection: PlanProjectionSchema,
+  deltaSeconds: z.number().finite(),
+  label: z.string(),
+  tags: z.array(z.enum(["recommended", "fastest", "fewest-stops"])),
+  stopWindows: z.array(z.object({ earliest: z.number().int(), ideal: z.number().int(), latest: z.number().int() }).strict()),
+  repairAtStop: z.array(z.boolean()),
+}).strict().superRefine((plan, context) => {
+  if (plan.conditionsSource.length !== plan.stints.length) {
+    context.addIssue({ code: "custom", message: "conditionsSource must match stints", path: ["conditionsSource"] });
+  }
+}) satisfies z.ZodType<RankedPlan>;
+
+export const OptimizeRacePlansResponseSchema = z.object({
+  plans: z.array(RankedPlanSchema).max(4),
+  forecastSource: z.enum(["game", "none"]),
+}).strict();
 
 export const racePlanKeys = {
   prefix: ["race-plans"] as const,
@@ -12,7 +66,18 @@ export const racePlanKeys = {
   plan: (id: string) => ["race-plans", "plan", id] as const,
   active: ["race-plans", "active"] as const,
   session: (gameId: GameId | null, sessionId: number | null) => ["race-plans", "session", gameId, sessionId] as const,
+  paceEvidence: (gameId: GameId, carId: string, trackId: string, pi: number | null) => ["race-plans", gameId, "pace-evidence", carId, trackId, pi] as const,
 };
+
+export function usePaceEvidence(gameId: GameId, carId: string, trackId: string, pi: number | null) {
+  const { api } = useRaceStrategyHost();
+  return useQuery({
+    queryKey: racePlanKeys.paceEvidence(gameId, carId, trackId, pi),
+    enabled: !!(gameId && carId && trackId),
+    queryFn: async () => PaceEvidenceSchema.parse(await api.getPaceEvidence(gameId, { carId, trackId, pi })),
+    refetchInterval: (query) => query.state.data?.backfill.pending ? 2000 : false,
+  });
+}
 
 export function useRacePlans(gameId: GameId | null) {
   const { api } = useRaceStrategyHost();

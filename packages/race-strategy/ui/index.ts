@@ -1,6 +1,11 @@
 export { RaceStrategyProvider, useRaceStrategyHost } from "./host";
 export { RaceStrategyPlanner } from "./RaceStrategyPlanner";
 export { RaceStrategiesPage } from "./RaceStrategiesPage";
+export { RacePlanOptions, RacePlanOptionRow, formatRaceTime, formatDelta } from "./RacePlanOptions";
+export { PaceEvidencePanel } from "./PaceEvidencePanel";
+export { plannerMessages, conditionLabel } from "./planner-messages";
+export { usePaceEvidence } from "./race-plans";
+export { useLiveSessionId } from "./live-session";
 export { LiveRaceStrategy, CompactRaceStrategy } from "./LiveRaceStrategy";
 export { StrategyHistory } from "./StrategyHistory";
 export { StrategyStints } from "./StrategyStints";

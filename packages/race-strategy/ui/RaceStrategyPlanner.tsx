@@ -5,11 +5,13 @@ import { getGame } from "@raceiq/shared/games/registry";
 import { getTireCompoundOptions, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { estimateRaceLaps, type RacePlan, type RacePlanBaseline, type RacePlanInput, type RacePlanStintInput, type RacePlanLength } from "../contracts/race-plan";
+import type { RankedPlan, WetnessBucket } from "../contracts/race-time-strategy";
+import { compoundFeasibleForWetness, defaultMinPitStops } from "../contracts/race-rules";
 import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { StintsResponseSchema } from "../contracts/strategy-schemas";
-import { useSaveRacePlan, useSetActiveRacePlan } from "./race-plans";
+import { useSaveRacePlan, useSetActiveRacePlan, usePaceEvidence, OptimizeRacePlansResponseSchema } from "./race-plans";
 import { strategyKeys } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
 import { projectRacePlan, type StintForecast, type TireForecast } from "./race-plan-projection";
@@ -23,6 +25,10 @@ import { derivePlanOverview, stintAlerts, wheels, worstTireOf } from "./plan-ove
 import { validDraft, validStintFuel } from "../contracts/plan-validation";
 import { draftHolds, emptyStint, withCarriedCompounds, withChangeTires, withFinalEnd, writeDraftChanges, type DraftChange } from "../contracts/draft-ops";
 import { StrategistPanel, type StrategistBridge, type StrategistEdit } from "./StrategistPanel";
+import { plannerMessages } from "./planner-messages";
+import { RacePlanOptions } from "./RacePlanOptions";
+import { PaceEvidencePanel } from "./PaceEvidencePanel";
+import { useLiveSessionId } from "./live-session";
 
 type PlannerDraft = RacePlanInput & { id?: string };
 type RetryAction = { type: "save" };
@@ -38,19 +44,19 @@ function sourceKey(sourceSessionId: number | null, sourceStintId: string | null)
   return `${sourceSessionId}:${sourceStintId}`;
 }
 function toDraft(plan: RacePlan): PlannerDraft {
-  const { id, name, gameId, carId, trackId, pi, totalLaps, raceLength, fuelUnit, notes, generation } = plan;
-  return { id, name, gameId, carId, trackId, pi, totalLaps, raceLength: raceLength ?? { mode: "laps" }, weather: plan.weather, fuelUnit, notes, generation, stints: plan.stints.map(({ evidence: _evidence, baseline: _baseline, ...stint }) => stint) };
+  const { id, name, gameId, carId, trackId, pi, totalLaps, raceLength, fuelUnit, notes, generation, minPitStops, maxPitStops } = plan;
+  return { id, name, gameId, carId, trackId, pi, totalLaps, raceLength: raceLength ?? { mode: "laps" }, weather: plan.weather, fuelUnit, notes, generation, minPitStops: minPitStops ?? (defaultMinPitStops(gameId, totalLaps) || undefined), maxPitStops, stints: plan.stints.map(({ evidence: _evidence, baseline: _baseline, ...stint }) => stint) };
 }
 function makeDraft(gameId: GameId, carId: string, trackId: string, pi: number | null): PlannerDraft {
   const fuelUnit = getGame(gameId).telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L";
-  return { name: "", gameId, carId, trackId, pi, totalLaps: 20, raceLength: { mode: "laps" }, fuelUnit, notes: "", stints: [emptyStint(20)] };
+  return { name: "", gameId, carId, trackId, pi, totalLaps: 20, raceLength: { mode: "laps" }, fuelUnit, notes: "", minPitStops: defaultMinPitStops(gameId, 20) || undefined, stints: [emptyStint(20)] };
 }
 
 function draftKey(draft: PlannerDraft) {
   return JSON.stringify(draft);
 }
 
-type IssueField = "name" | "car" | "track" | "pi" | "totalLaps" | "duration" | "stintEnd" | "stintFuel" | "source";
+type IssueField = "name" | "car" | "track" | "pi" | "totalLaps" | "duration" | "capacity" | "reserve" | "stintEnd" | "stintFuel" | "source" | "minPitStops" | "maxPitStops" | "compound";
 interface DraftIssue { field: IssueField; stintIndex?: number; message: string }
 
 function issueFor(issues: readonly DraftIssue[], field: IssueField, stintIndex?: number) {
@@ -93,8 +99,46 @@ function piIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
   return collectIssues([["pi", draft.gameId === "fm-2023" && draft.pi == null && m.race_plan_error_pi_required()]]);
 }
 
+function pitStopLimitIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  const pm = plannerMessages(m);
+  return collectIssues([
+    ["minPitStops", draft.minPitStops != null && draft.maxPitStops != null && draft.minPitStops > draft.maxPitStops && pm.race_plan_error_min_above_max()],
+  ]);
+}
+
+function pitStopLimitsValid(draft: PlannerDraft) {
+  return draft.minPitStops == null || draft.maxPitStops == null || draft.minPitStops <= draft.maxPitStops;
+}
+
+function capacityValid(draft: PlannerDraft) {
+  const capacity = draft.generation?.fuelCapacity;
+  return capacity != null && Number.isFinite(capacity) && capacity > 0 && (draft.fuelUnit !== "tankFraction" || capacity <= 1);
+}
+
+function reserveValid(draft: PlannerDraft) {
+  const reserve = draft.generation?.fuelReserve;
+  const capacity = draft.generation?.fuelCapacity;
+  return reserve != null && capacity != null && Number.isFinite(reserve) && reserve >= 0 && reserve < capacity;
+}
+
+function generationValid(draft: PlannerDraft) {
+  return capacityValid(draft) && reserveValid(draft);
+}
+
+function generationIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
+  if (!capacityValid(draft)) return collectIssues([["capacity", m.race_plan_error_capacity_invalid()]]);
+  const reserve = draft.generation?.fuelReserve;
+  if (reserve == null || !Number.isFinite(reserve) || reserve < 0) return collectIssues([["reserve", m.race_plan_error_reserve_invalid()]]);
+  if (!reserveValid(draft)) return collectIssues([["reserve", m.race_plan_error_reserve_too_high()]]);
+  return [];
+}
+
+function compoundConditionsValid(draft: PlannerDraft) {
+  return draft.stints.every((stint) => stint.compounds.every((compound) => compoundFeasibleForWetness(draft.gameId, compound, stint.expectedConditions ?? "unknown")));
+}
+
 function headerIssues(draft: PlannerDraft, m: RaceStrategyMessages): DraftIssue[] {
-  return [...nameIssues(draft.name.trim(), m), ...identityIssues(draft, m), ...piIssues(draft, m)];
+  return [...nameIssues(draft.name.trim(), m), ...identityIssues(draft, m), ...piIssues(draft, m), ...generationIssues(draft, m), ...pitStopLimitIssues(draft, m)];
 }
 
 function validTotalLaps(totalLaps: number) {
@@ -136,10 +180,13 @@ function stintFuelMessage(draft: PlannerDraft, startFuel: number | null, stintNu
 }
 
 function stintIssues(draft: PlannerDraft, stint: RacePlanStintInput, index: number, sourceAvailable: (stint: RacePlanStintInput) => boolean, m: RaceStrategyMessages): DraftIssue[] {
+  const pm = plannerMessages(m);
+  const conditions = stint.expectedConditions ?? "unknown";
   return collectIssues([
     ["stintEnd", stintEndMessage(draft, stint, index, m)],
     ["stintFuel", stintFuelMessage(draft, stint.startFuel, index + 1, m)],
     ["source", !sourceAvailable(stint) && m.race_plan_source_unavailable()],
+    ["compound", stint.compounds.some((compound) => !compoundFeasibleForWetness(draft.gameId, compound, conditions)) && pm.race_plan_error_compound_conditions()],
   ], index);
 }
 
@@ -474,7 +521,22 @@ function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId
   update(patch: Partial<PlannerDraft>): void; setRaceLength(raceLength: RacePlanLength): void; selectSession(value: string): void;
 }) {
   const { m, Input, Select, Textarea, SearchSelect } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
   const nameIssue = issueFor(issues, "name"), carIssue = issueFor(issues, "car"), trackIssue = issueFor(issues, "track");
+  const minStopsIssue = issueFor(issues, "minPitStops"), maxStopsIssue = issueFor(issues, "maxPitStops");
+  const capacityIssue = issueFor(issues, "capacity"), reserveIssue = issueFor(issues, "reserve");
+  const fractional = draft.fuelUnit === "tankFraction";
+  const scale = fractional ? 100 : 1;
+  const capacityValue = draft.generation == null ? null : draft.generation.fuelCapacity * scale;
+  const reserveValue = draft.generation == null ? null : draft.generation.fuelReserve * scale;
+  const setCapacity = (value: number) => {
+    const fuelCapacity = value / scale;
+    const existing = draft.generation;
+    update({ generation: existing ? { ...existing, fuelCapacity } : { fuelCapacity, fuelReserve: 0, energyReserveFraction: 0 } });
+  };
+  const setReserve = (value: number) => {
+    if (draft.generation) update({ generation: { ...draft.generation, fuelReserve: value / scale } });
+  };
   const carOptions = useCatalogOptions(labels.cars, draft.carId, labels.carLabel);
   const trackOptions = useCatalogOptions(labels.tracks, draft.trackId, labels.trackLabel);
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -487,6 +549,10 @@ function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId
     <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_car_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.carId} options={carOptions} placeholder={m.race_plan_select_car()} ariaLabel={m.analyse_car_label()} disabled={disabled} {...invalidProps(carIssue)} onChange={(carId) => update({ carId })} /><FieldError issue={carIssue} /></div>
     <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_track_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.trackId} options={trackOptions} placeholder={m.race_plan_select_track()} ariaLabel={m.analyse_track_label()} disabled={disabled} {...invalidProps(trackIssue)} onChange={(trackId) => update({ trackId })} /><FieldError issue={trackIssue} /></div>
     <PiField gameId={gameId} draft={draft} issue={issueFor(issues, "pi")} disabled={disabled} update={update} />
+    <div className="min-w-0"><NumberField label={`${m.race_plan_capacity()} (${fractional ? "%" : "L"})`} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} min={0.001} max={fractional ? 100 : undefined} value={capacityValue} {...invalidProps(capacityIssue)} onCommit={setCapacity} onClear={() => update({ generation: null })} /><FieldError issue={capacityIssue} /></div>
+    <div className="min-w-0"><NumberField label={`${m.race_plan_reserve()} (${fractional ? "%" : "L"})`} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled || draft.generation == null} min={0} max={fractional ? 100 : undefined} value={reserveValue} {...invalidProps(reserveIssue)} onCommit={setReserve} onClear={() => draft.generation && update({ generation: { ...draft.generation, fuelReserve: 0 } })} /><FieldError issue={reserveIssue} /></div>
+    <div className="min-w-0"><NumberField label={pm.race_plan_min_pit_stops()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} integer min={0} max={10000} value={draft.minPitStops ?? null} invalidMessage={pm.race_plan_error_pit_stops_invalid()} {...invalidProps(minStopsIssue)} onCommit={(minPitStops) => update({ minPitStops })} onClear={() => update({ minPitStops: undefined })} /><FieldError issue={minStopsIssue} /></div>
+    <div className="min-w-0"><NumberField label={pm.race_plan_max_pit_stops()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} integer min={0} max={10000} value={draft.maxPitStops ?? null} invalidMessage={pm.race_plan_error_pit_stops_invalid()} {...invalidProps(maxStopsIssue)} onCommit={(maxPitStops) => update({ maxPitStops })} onClear={() => update({ maxPitStops: undefined })} /><FieldError issue={maxStopsIssue} /></div>
     <label className="min-w-0 text-app-detail sm:col-span-2">{m.race_plan_notes()}<Textarea className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={disabled} maxLength={4000} rows={2} value={draft.notes} onChange={(event) => update({ notes: event.target.value })} /></label>
   </div>;
 }
@@ -505,6 +571,8 @@ interface StintEditorContext {
   chooseSource(index: number, value: string): void;
   setStint(index: number, patch: Partial<RacePlanStintInput>): void;
   setChangeTires(index: number, change: boolean): void;
+  conditionsSourceAt(index: number): "forecast" | "driver" | "default" | undefined;
+  setExpectedConditions(index: number, conditions: WetnessBucket | undefined): void;
   removeStint(index: number): void;
   fuelText(value: number): string;
   anchorId(index: number): string;
@@ -517,6 +585,20 @@ function SourceSelect({ ctx, index, stint }: { ctx: StintEditorContext; index: n
   const missing = sourceValue && !compatible.some(({ stint: source }) => source.id === stint.sourceStintId);
   const issue = issueFor(ctx.issues, "source", index);
   return <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_evidence()}<Select className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={ctx.disabled} value={sourceValue} {...invalidProps(issue)} onChange={(event) => ctx.chooseSource(index, event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{missing && <option value={sourceValue}>{m.race_plan_source_unavailable()}</option>}{compatible.map(({ session, stint: source }) => <option key={`${session.id}:${source.id}`} value={`${session.id}:${source.id}`}>{sourceLabel(source, ctx.labels)} · {m.strategy_stint({ ordinal: source.ordinal })} · {m.review_session()} {session.id}</option>)}</Select></label><FieldError issue={issue} /></div>;
+}
+
+function ExpectedConditionsSelect({ ctx, index, stint }: { ctx: StintEditorContext; index: number; stint: RacePlanStintInput }) {
+  const { m, Select } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
+  if (ctx.gameId === "fm-2023" || ctx.gameId === "ac-evo") return null;
+  const issue = issueFor(ctx.issues, "compound", index);
+  const source = ctx.conditionsSourceAt(index);
+  const value = stint.expectedConditions ?? "";
+  return <div className="min-w-0 space-y-1">
+    <label className="min-w-0 text-app-detail">{pm.race_plan_conditions()}<Select className="mt-1 w-full bg-app-bg text-app-detail" disabled={ctx.disabled} value={value} {...invalidProps(issue)} onChange={(event) => ctx.setExpectedConditions(index, event.target.value === "" ? undefined : event.target.value as WetnessBucket)}><option value="">{pm.race_plan_conditions_default()}</option><option value="dry">{pm.race_plan_condition_dry()}</option><option value="damp">{pm.race_plan_condition_damp()}</option><option value="wet">{pm.race_plan_condition_wet()}</option><option value="very-wet">{pm.race_plan_condition_very_wet()}</option></Select></label>
+    {source === "forecast" && <p data-testid="conditions-from-forecast" className="text-app-compact text-app-text-muted">{pm.race_plan_conditions_from_forecast()}</p>}
+    <FieldError issue={issue} />
+  </div>;
 }
 
 function CompoundSelects({ ctx, index, stint }: { ctx: StintEditorContext; index: number; stint: RacePlanStintInput }) {
@@ -605,6 +687,7 @@ function StintEditor({ ctx, index, stint }: { ctx: StintEditorContext; index: nu
       <div className="min-w-0"><NumberField label={`${m.race_plan_start_fuel()} (${fuelUnitText})`} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} min={0} value={fuelInputValue(draft.fuelUnit, stint.startFuel)} {...invalidProps(fuelIssue)} onCommit={(value) => ctx.setStint(index, { startFuel: fuelFromInput(draft.fuelUnit, value) })} onClear={() => ctx.setStint(index, { startFuel: null })} /><FieldError issue={fuelIssue} /></div>
     </div>
     {index > 0 && <label className="flex items-center gap-2 text-app-detail"><input type="checkbox" checked={stint.changeTires !== false} disabled={disabled} onChange={(event) => ctx.setChangeTires(index, event.target.checked)} />{m.race_plan_change_tires()}</label>}
+    <ExpectedConditionsSelect ctx={ctx} index={index} stint={stint} />
     <CompoundSelects ctx={ctx} index={index} stint={stint} />
     <StintEvidence ctx={ctx} stint={stint} />
     <StintForecastView ctx={ctx} stint={stint} forecast={forecast} />
@@ -693,7 +776,9 @@ function usePlanThresholds(gameId: GameId) {
 
 type PlannerProps = {
   gameId: GameId; sessionId?: number | null; carId?: string | null; trackId?: string | null; pi?: number | null;
-  initialPlan?: RacePlan; initialDraft?: RacePlanInput; initialBaseline?: RacePlanBaseline; cloneName?: string; initialSources?: StintSummary[]; onSavingChange?: (pending: boolean) => void; onDirtyChange?: (dirty: boolean) => void;
+  initialPlan?: RacePlan; initialDraft?: RacePlanInput; initialBaseline?: RacePlanBaseline; cloneName?: string; initialSources?: StintSummary[];
+  initialOptions?: RankedPlan[]; initialOptionIndex?: number;
+  onSavingChange?: (pending: boolean) => void; onDirtyChange?: (dirty: boolean) => void;
 };
 
 function startsDirty(props: PlannerProps) {
@@ -992,7 +1077,7 @@ function usePlannerDraftActions({ state, m, sessions, thresholds, livePace, sour
   const setRaceLength = (raceLength: RacePlanLength) => setDraft((current) => withRaceLength(current, raceLength));
   const compatibleSources = (targetIndex: number) => compatibleSourcesFor(draft, sources, selectedSessionId, targetIndex, sourceFor);
   const draftSourcesValid = draftSourcesAvailable(draft, sources);
-  const draftValid = validDraft(draft) && draftSourcesValid;
+  const draftValid = validDraft(draft) && draftSourcesValid && pitStopLimitsValid(draft) && compoundConditionsValid(draft);
   const issues = draftIssues(draft, (stint) => stintSourceAvailable(draft, stint, sources), m);
   const { chooseSource, selectSession } = useSourceActions({ draft, setDraft, sources, sessions, selectedSessionId, setSelectedSessionId, setSourceSnapshots, sourceFor, compatibleSources, onUnavailable: () => setError(m.race_plan_source_unavailable()), clearMessages });
   const setStint = (index: number, patch: Partial<RacePlanStintInput>) => update({ stints: withStintPatch(draft.stints, index, patch) });
@@ -1005,12 +1090,17 @@ function usePlannerDraftActions({ state, m, sessions, thresholds, livePace, sour
   return { draft, update, sourceFor, baselineFor, compatibleSources, chooseSource, setStint, measuredPace, timedLength, estimatedLaps, setRaceLength, draftSourcesValid, draftValid, issues, selectSession, forecasts, fuelText, overview, splitIndex, sourcesFailed, retrySources, unloadableCombo };
 }
 
-function useStintEditorContext(editor: ReturnType<typeof usePlannerDraftActions>, labels: ReturnType<typeof useCatalogLabels>, gameId: GameId, savePending: boolean) {
+function useStintEditorContext(editor: ReturnType<typeof usePlannerDraftActions>, labels: ReturnType<typeof useCatalogLabels>, gameId: GameId, savePending: boolean, conditionsSources: readonly ("forecast" | "driver" | "default")[], setConditionsSources: (update: (current: ("forecast" | "driver" | "default")[]) => ("forecast" | "driver" | "default")[]) => void) {
   const planUid = useId();
   const { draft, update, fuelText, timedLength, forecasts, issues, sourceFor, baselineFor, compatibleSources, chooseSource, setStint } = editor;
   const ctx: StintEditorContext = {
     gameId, draft, disabled: savePending, timed: timedLength != null, forecasts, labels, issues, sourceFor, baselineFor, compatibleSources, chooseSource, setStint, fuelText,
     setChangeTires: (index, change) => update({ stints: withChangeTires(draft.stints, index, change) }),
+    conditionsSourceAt: (index) => conditionsSources[index],
+    setExpectedConditions: (index, conditions) => {
+      setStint(index, { expectedConditions: conditions });
+      setConditionsSources((current) => current.map((source, slot) => slot === index ? (conditions ? "driver" : "default") : source));
+    },
     removeStint: (index) => update({ stints: withoutStint(draft, index) }),
     anchorId: (index) => `${planUid}-stint-${index}`,
   };
@@ -1020,13 +1110,19 @@ function useStintEditorContext(editor: ReturnType<typeof usePlannerDraftActions>
 
 export function RaceStrategyPlanner(props: PlannerProps) {
   const { gameId, sessionId, onSavingChange, onDirtyChange } = props;
-  const { m } = useRaceStrategyHost();
+  const { m, api, Button } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
   const labels = useCatalogLabels(gameId);
   const { sessionsQuery, sessions } = useOwnSessions(gameId);
   const save = usePlanMutation(onSavingChange);
   const thresholds = usePlanThresholds(gameId);
   const state = usePlannerState(props, sessions);
   const { draft, cleanKey, selectedSessionId, messages } = state;
+  const [options, setOptions] = useState<RankedPlan[]>(() => props.initialOptions ?? []);
+  const [optionIndex, setOptionIndex] = useState(() => props.initialOptionIndex ?? 0);
+  const [conditionsSources, setConditionsSources] = useState<("forecast" | "driver" | "default")[]>(() => props.initialOptions?.[props.initialOptionIndex ?? 0]?.conditionsSource ?? []);
+  const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   useDirtyNotification(cleanKey == null || cleanKey !== draftKey(draft), onDirtyChange);
   const livePace = useLivePace(sessionId);
   const { error, setError, notice, setNotice, retryAction, clearMessages } = messages;
@@ -1037,12 +1133,66 @@ export function RaceStrategyPlanner(props: PlannerProps) {
   const applySavedDraft = useApplySaved(state, m);
   const strategist = useStrategistBridge(state);
   const { draftId, chatPlanId, savePlan } = usePlannerSaveActions(props, state, actions.draftValid, actions.draftSourcesValid, save.mutateAsync, applySavedDraft);
-  const { ctx } = useStintEditorContext(actions, labels, gameId, save.isPending);
+  const liveSessionId = useLiveSessionId(sessionId ?? null);
+  const paceEvidence = usePaceEvidence(gameId, draft.carId, draft.trackId, draft.pi);
+  const pitTimeSource = paceEvidence.data?.pitTime.source ?? "settings";
+  const { ctx } = useStintEditorContext(actions, labels, gameId, save.isPending, conditionsSources, setConditionsSources);
   const raceFieldsChanged = hasRaceFieldChanges(strategist.changed);
+  function selectOption(index: number) {
+    const option = options[index];
+    if (!option) return;
+    setOptionIndex(index);
+    setConditionsSources(option.conditionsSource);
+    setGenerateError(null);
+    clearMessages();
+    actions.update({ stints: option.stints, generation: draft.generation });
+  }
+  const canGenerate = actions.draftValid && generationValid(draft);
+  async function runGenerate() {
+    if (generating || !canGenerate) return;
+    setGenerateError(null);
+    setGenerating(true);
+    try {
+      const input = { ...draft } as Partial<PlannerDraft>;
+      delete input.id;
+      const result = await api.optimizeRacePlan(gameId, { input: input as RacePlanInput, sessionId: liveSessionId ?? undefined });
+      if (!result.ok) {
+        setGenerateError(result.body?.limit === "maxPitStops"
+          ? pm.race_plan_error_max_pit_stops()
+          : result.body?.field === "minPitStops" && result.body.error?.toLowerCase().includes("minimum")
+            ? pm.race_plan_error_min_above_max()
+            : result.body?.error ?? pm.race_plan_optimize_failed());
+        return;
+      }
+      const parsed = OptimizeRacePlansResponseSchema.safeParse(result.data);
+      if (!parsed.success || parsed.data.plans.length === 0) {
+        setGenerateError(pm.race_plan_optimize_failed());
+        return;
+      }
+      const nextOptions = parsed.data.plans;
+      const recommended = nextOptions.findIndex((plan) => plan.tags.includes("recommended"));
+      const nextIndex = recommended >= 0 ? recommended : 0;
+      const selected = nextOptions[nextIndex]!;
+      setOptions(nextOptions);
+      setOptionIndex(nextIndex);
+      setConditionsSources(selected.conditionsSource);
+      actions.update({ stints: selected.stints });
+    } catch {
+      setGenerateError(pm.race_plan_optimize_failed());
+    } finally {
+      setGenerating(false);
+    }
+  }
   return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
   <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded-2xl border border-app-border bg-app-bg p-4 sm:p-5" aria-labelledby="race-plan-title">
     <div><h2 id="race-plan-title" className="text-app-heading font-semibold">{m.race_plan_title()}</h2><p className="mt-1 text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p></div>
     <SourcesAlert failed={actions.sourcesFailed} onRetry={actions.retrySources} />
+    {generateError && <p role="alert" data-testid="planner-generate-error" className="text-app-detail text-status-danger">{generateError}</p>}
+    <PaceEvidencePanel gameId={gameId} carId={draft.carId} trackId={draft.trackId} pi={draft.pi} />
+    {options.length > 0 && <RacePlanOptions options={options} selectedIndex={optionIndex} onSelect={selectOption} gameId={gameId} timed={actions.timedLength != null} pitTimeSource={pitTimeSource} backfillPending={paceEvidence.data?.backfill.pending} />}
+    <div className="flex flex-wrap gap-2">
+      <Button variant="app-outline" type="button" disabled={save.isPending || generating || !canGenerate} onClick={() => void runGenerate()}>{generating ? m.common_loading() : m.race_plan_generate()}</Button>
+    </div>
     <PlanPreview plan={draft} evidenceFor={(stint) => actions.baselineFor(stint) ?? actions.sourceFor(stint) ?? null} anchorId={ctx.anchorId} />
       <BaselineSources draft={draft} baselineFor={actions.baselineFor} labels={labels} />
       <div className="min-w-0 space-y-3">

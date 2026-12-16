@@ -6,7 +6,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
+import type { RacePlan, RacePlanStintInput } from "@raceiq/race-strategy/contracts/race-plan";
+import type { RankedPlan } from "@raceiq/race-strategy/contracts/race-time-strategy";
+import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy/contracts/strategy-adherence";
@@ -304,4 +306,78 @@ export const CompactPlan: Story = {
 export const StintAveragesMobile: Story = {
   ...StintAverages,
   parameters: { viewport: { defaultViewport: "iphone14" } },
+};
+
+function optionStint(endLap: number, compound: string, conditions?: RacePlanStintInput["expectedConditions"]): RacePlanStintInput {
+  return { endLap, startFuel: 20, compounds: [compound, compound, compound, compound], sourceSessionId: null, sourceStintId: null, expectedConditions: conditions };
+}
+
+function optionFixture(overrides: Partial<RankedPlan> = {}): RankedPlan {
+  const stints = [optionStint(14, "soft", "dry"), optionStint(28, "medium", "dry")];
+  return {
+    stints,
+    conditionsSource: ["forecast", "default"],
+    projection: { raceSeconds: 3812.4, laps: 28, stops: 1, pitSeconds: 21.35, marginSeconds: 2.1, confidence: "measured", basis: "race-time" },
+    deltaSeconds: 0,
+    label: "1 stop · soft → medium",
+    tags: ["recommended", "fewest-stops"],
+    stopWindows: [{ earliest: 12, ideal: 14, latest: 17 }],
+    repairAtStop: [false],
+    ...overrides,
+  };
+}
+
+function OptionsStateStory({ options, timed = false, pitTimeSource = "measured", selectedIndex = 0 }: { options: RankedPlan[]; timed?: boolean; pitTimeSource?: "measured" | "settings"; selectedIndex?: number }) {
+  const [selected, setSelected] = useState(selectedIndex);
+  return <div className="max-w-3xl p-4"><RacePlanOptions options={options} selectedIndex={selected} onSelect={setSelected} gameId={gameId} timed={timed} pitTimeSource={pitTimeSource} /></div>;
+}
+
+function OptionLimitErrorStory() {
+  const { m } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
+  return <div className="max-w-xl space-y-3 p-4">
+    <p role="alert" data-testid="planner-generate-error" className="text-app-detail text-status-danger">{pm.race_plan_error_max_pit_stops()}</p>
+    <div className="rounded-xl border border-app-border bg-app-bg p-3 text-app-detail text-app-text-muted">{pm.race_plan_generate_help()}</div>
+  </div>;
+}
+
+/** Three ranked strategies with compound bars, stop windows and delta to the recommended option. */
+export const RacePlanOptionsNormal: Story = {
+  render: () => <OptionsStateStory options={[
+    optionFixture(),
+    optionFixture({ label: "2 stops · soft → medium → medium", tags: ["fastest"], deltaSeconds: -4.2, stints: [optionStint(10, "soft", "dry"), optionStint(20, "medium", "dry"), optionStint(28, "medium", "dry")], stopWindows: [{ earliest: 8, ideal: 10, latest: 12 }, { earliest: 18, ideal: 20, latest: 23 }], repairAtStop: [false, false], projection: { raceSeconds: 3808.2, laps: 28, stops: 2, pitSeconds: 40.8, marginSeconds: 1.8, confidence: "measured", basis: "race-time" } }),
+    optionFixture({ label: "1 stop · hard → hard", deltaSeconds: 6.8, tags: [], stints: [optionStint(16, "hard", "dry"), optionStint(28, "hard", "dry")], stopWindows: [{ earliest: 13, ideal: 16, latest: 19 }], projection: { raceSeconds: 3819.2, laps: 28, stops: 1, pitSeconds: 18.9, marginSeconds: 2.6, confidence: "measured", basis: "race-time" } }),
+  ]} />,
+};
+
+/** Cold-start optimization has no learned pace: time is not estimated yet and confidence is low. */
+export const RacePlanOptionsColdStart: Story = {
+  render: () => <OptionsStateStory pitTimeSource="settings" options={[
+    optionFixture({ label: "0 stops · medium", tags: ["recommended", "fastest", "fewest-stops"], stints: [optionStint(28, "medium", "dry")], conditionsSource: ["default"], stopWindows: [], repairAtStop: [], projection: { raceSeconds: null, laps: 28, stops: 0, pitSeconds: 0, marginSeconds: 0, confidence: "low", basis: "fewest-stops" } }),
+  ]} />,
+};
+
+/** Single feasible option is limited by pit stop rules and has no comparison columns. */
+export const RacePlanOptionsSingle: Story = {
+  render: () => <OptionsStateStory options={[optionFixture({ label: "1 stop · medium → soft", tags: ["recommended"] })]} />,
+};
+
+/** Timed race shows laps completed alongside the total race time. */
+export const RacePlanOptionsTimedRace: Story = {
+  render: () => <OptionsStateStory timed options={[optionFixture(), optionFixture({ label: "2 stops · soft → medium → soft", deltaSeconds: 1.25, tags: ["fastest"], stints: [optionStint(9, "soft", "dry"), optionStint(19, "medium", "dry"), optionStint(28, "soft", "dry")], stopWindows: [{ earliest: 7, ideal: 9, latest: 11 }, { earliest: 17, ideal: 19, latest: 21 }], repairAtStop: [false, false] })]} />,
+};
+
+/** Fewer measured laps leaves the optimized time at low confidence. */
+export const RacePlanOptionsFewLaps: Story = {
+  render: () => <OptionsStateStory options={[optionFixture({ projection: { raceSeconds: 3815.1, laps: 28, stops: 1, pitSeconds: 21.35, marginSeconds: 6.2, confidence: "low", basis: "race-time" } })]} />,
+};
+
+/** Forecast-driven conditions are labelled per stint and can be overridden by the driver. */
+export const RacePlanOptionsWetForecast: Story = {
+  render: () => <OptionsStateStory options={[optionFixture({ label: "1 stop · inter → inter", conditionsSource: ["forecast", "forecast"], stints: [optionStint(14, "inter", "wet"), optionStint(28, "inter", "wet")] })]} />,
+};
+
+/** Server 422 max-limit failure blocks strategy generation with the pit-stop message. */
+export const RacePlanOptionsLimitError: Story = {
+  render: () => <OptionLimitErrorStory />,
 };

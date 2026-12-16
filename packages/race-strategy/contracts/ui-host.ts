@@ -18,9 +18,23 @@ export interface RaceStrategyLiveState {
   serverStatus: { detectedGame: { id: string } | null; currentSession: { id: number } | null } | null;
 }
 
+export interface RaceStrategyApiErrorBody {
+  error?: string;
+  code?: string;
+  field?: string;
+  limit?: string | null;
+  constraint?: string | null;
+}
+
+export type RaceStrategyApiResult =
+  | { ok: true; data: unknown }
+  | { ok: false; status: number; body: RaceStrategyApiErrorBody | null };
+
 /** Host retains inferred authenticated RPC; feature validates untrusted response bodies with shared schemas. */
 export interface RaceStrategyApi {
   generationEvidence(gameId: GameId, carId: string, trackId: string, weather: RacePlanWeather, signal?: AbortSignal): Promise<unknown>;
+  optimizeRacePlan(gameId: GameId, request: { input: RacePlanInput; sessionId?: number }): Promise<RaceStrategyApiResult>;
+  getPaceEvidence(gameId: GameId, query: { carId: string; trackId: string; pi: number | null }): Promise<unknown>;
   /** Full plans; prefer listPlanSummaries for list views. */
   listPlans(gameId: GameId, signal?: AbortSignal): Promise<unknown>;
   listPlanSummaries(gameId: GameId, signal?: AbortSignal): Promise<unknown>;

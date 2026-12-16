@@ -1091,3 +1091,53 @@ export const timeAttackRuns = sqliteTable("time_attack_runs", {
 }, (table) => [
 	index("time_attack_runs_route").on(table.map, table.routeId),
 ]);
+
+export const lapConditions = sqliteTable("lap_conditions", {
+	lapId: integer("lap_id").primaryKey().references(() => laps.id, { onDelete: "cascade" }),
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	lapSeconds: real("lap_seconds").notNull(),
+	valid: integer("valid", { mode: "boolean" }).notNull().default(true),
+	classification: text("classification").$type<LapClassification | null>(),
+	compounds: text("compounds"),
+	wetness: text("wetness"),
+	fuelStart: real("fuel_start"),
+	fuelEnd: real("fuel_end"),
+	fuelUnit: text("fuel_unit"),
+	wearStart: text("wear_start"),
+	wearEnd: text("wear_end"),
+	recordedAt: text("recorded_at").notNull(),
+	status: text("status", { enum: ["ok", "unavailable"] }).notNull().default("ok"),
+	derivationVersion: text("derivation_version").notNull(),
+	damaged: integer("damaged", { mode: "boolean" }).notNull().default(false),
+}, (table) => [
+	index("lap_conditions_identity_wetness_idx").on(table.gameId, table.carId, table.trackId, table.wetness),
+]);
+
+export const pitStopMeasurements = sqliteTable("pit_stop_measurements", {
+	sessionId: integer("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+	lap: integer("lap").notNull(),
+	gameId: text("game_id").notNull(),
+	carId: text("car_id").notNull(),
+	trackId: text("track_id").notNull(),
+	pi: real("pi"),
+	referenceLapSeconds: real("reference_lap_seconds").notNull(),
+	referenceSource: text("reference_source").notNull(),
+	inLapSeconds: real("in_lap_seconds").notNull(),
+	outLapSeconds: real("out_lap_seconds").notNull(),
+	inLapLossSeconds: real("in_lap_loss_seconds").notNull(),
+	outLapLossSeconds: real("out_lap_loss_seconds").notNull(),
+	stationarySeconds: real("stationary_seconds").notNull(),
+	stationaryIn: text("stationary_in").notNull(),
+	totalLossSeconds: real("total_loss_seconds").notNull(),
+	fuelAdded: real("fuel_added"),
+	tyresChanged: text("tyres_changed"),
+	energyAdded: real("energy_added"),
+	recordedAt: text("recorded_at").notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.sessionId, table.lap] }),
+	index("pit_stop_measurements_identity_idx").on(table.gameId, table.carId, table.trackId),
+]);

@@ -61,6 +61,28 @@ const baseHost = {
   useSessions, useTracksForGame, useCarsForGame, useSettings, useTelemetryState: useTelemetryStore,
   api: {
     generationEvidence: async (gameId, carId, trackId, weather, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { gameId, carId, trackId, weather } }, { init: { signal } })),
+    optimizeRacePlan: async (gameId, request) => {
+      const response = await client.api["race-plans"].optimize.$post({ json: request }, { headers: { "X-Game-Id": gameId } });
+      const body = await response.json().catch(() => null) as unknown;
+      if (response.ok) return { ok: true, data: body };
+      const failure = typeof body === "object" && body !== null ? body as {
+        error?: unknown; code?: unknown; field?: unknown; limit?: unknown; constraint?: unknown;
+      } : null;
+      return {
+        ok: false,
+        status: response.status,
+        body: failure ? {
+          error: typeof failure.error === "string" ? failure.error : undefined,
+          code: typeof failure.code === "string" ? failure.code : undefined,
+          field: typeof failure.field === "string" ? failure.field : undefined,
+          limit: typeof failure.limit === "string" || failure.limit === null ? failure.limit : undefined,
+          constraint: typeof failure.constraint === "string" || failure.constraint === null ? failure.constraint : undefined,
+        } : null,
+      };
+    },
+    getPaceEvidence: async (gameId, query) => rpcJson<unknown>(await client.api["race-strategy"]["pace-evidence"].$get({
+      query: { carId: query.carId, trackId: query.trackId, pi: query.pi == null ? undefined : String(query.pi) },
+    }, { headers: { "X-Game-Id": gameId } })),
     listPlans: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].$get({ query: { gameId } }, { init: { signal } })),
     listPlanSummaries: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].summaries.$get({ query: { gameId } }, { init: { signal } })),
     getPlan: async (id, signal) => rpcJson<unknown>(await client.api["race-plans"][":id"].$get({ param: { id } }, { init: { signal } })),

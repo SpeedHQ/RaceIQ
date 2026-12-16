@@ -2,6 +2,7 @@ import { z } from "zod";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { CompatibilityContextSchema, MetricRateSchema, StintSummarySchema } from "./strategy-schemas";
 import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
+import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-time-strategy";
 
 const finite = z.number();
 const fourCompounds = z.tuple([z.string().nullable(), z.string().nullable(), z.string().nullable(), z.string().nullable()]);
@@ -63,6 +64,7 @@ export const RacePlanStintInputSchema = z.object({
   sourceStints: z.array(z.object({ sessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), stintId: z.string().min(1).max(200) }).strict()).min(1).max(100).optional(),
   /** False keeps the previous stint's tires at this stop; absent means fresh tires. Ignored on the first stint. */
   changeTires: z.boolean().optional(),
+  expectedConditions: WetnessBucketSchema.optional(),
 }).strict().superRefine((stint, context) => {
   if ((stint.sourceSessionId === null) !== (stint.sourceStintId === null)) {
     context.addIssue({ code: "custom", message: "Source session and stint must both be set or null", path: ["sourceStintId"] });
@@ -83,6 +85,7 @@ export type RacePlanStintInput = {
   sourceStintId: string | null;
   sourceStints?: { sessionId: number; stintId: string }[];
   changeTires?: boolean;
+  expectedConditions?: WetnessBucket;
 };
 
 const racePlanFields = {
@@ -97,14 +100,22 @@ const racePlanFields = {
   fuelUnit: z.enum(["L", "tankFraction"]),
   notes: z.string().max(4_000),
   generation: RacePlanGenerationSchema.nullable().default(null),
+  minPitStops: z.number().int().min(0).max(10_000).optional(),
+  maxPitStops: z.number().int().min(0).max(10_000).nullable().optional(),
   stints: z.array(RacePlanStintInputSchema).min(1).max(100),
 };
 
 /** An in-progress planner draft: unnamed and with unordered stints allowed, identity still required. */
-export const RacePlanDraftSchema = z.object({ ...racePlanFields, name: z.string().max(120) }).strict();
+function checkPitStopLimits(plan: { minPitStops?: number; maxPitStops?: number | null }, context: z.RefinementCtx) {
+  if (plan.minPitStops != null && plan.maxPitStops != null && plan.minPitStops > plan.maxPitStops) {
+    context.addIssue({ code: "custom", message: "Minimum pit stops cannot exceed maximum pit stops", path: ["minPitStops"] });
+  }
+}
+
+export const RacePlanDraftSchema = z.object({ ...racePlanFields, name: z.string().max(120) }).strict().superRefine(checkPitStopLimits);
 
 export const RacePlanInputSchema = z.object(racePlanFields).strict().superRefine((plan, context) => {
-
+  checkPitStopLimits(plan, context);
   if (plan.raceLength.mode === "time" &&
       estimateRaceLaps(plan.raceLength.durationSeconds, plan.raceLength.averageLapSeconds) !== plan.totalLaps) {
     context.addIssue({ code: "custom", message: "Timed race laps must match duration and average lap time", path: ["totalLaps"] });
@@ -141,6 +152,8 @@ export type RacePlanInput = {
   fuelUnit: StrategyFuelUnit;
   notes: string;
   generation?: RacePlanGeneration | null;
+  minPitStops?: number;
+  maxPitStops?: number | null;
   stints: RacePlanStintInput[];
 };
 
@@ -151,13 +164,29 @@ export const RacePlanStintSchema = RacePlanStintInputSchema.safeExtend({
 export type RacePlanStint = RacePlanStintInput & { evidence: StintSummary | null; baseline?: RacePlanBaseline | null };
 
 const utcIsoDate = z.string().regex(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/).refine((value) => Number.isFinite(Date.parse(value)));
+export const RacePlanDerivedFromSchema = z.object({
+  planId: z.string().min(1),
+  sessionId: z.number().int().positive(),
+  lap: z.number().int().nonnegative(),
+  reason: OffPlanReasonSchema,
+}).strict();
+export type RacePlanDerivedFrom = z.infer<typeof RacePlanDerivedFromSchema>;
 export const RacePlanSchema = RacePlanInputSchema.safeExtend({
   id: z.string().min(1),
   createdAt: utcIsoDate,
   updatedAt: utcIsoDate,
   stints: z.array(RacePlanStintSchema).min(1).max(100),
+  projection: PlanProjectionSchema.nullable().optional(),
+  derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
 }).strict();
-export type RacePlan = Omit<RacePlanInput, "stints"> & { id: string; createdAt: string; updatedAt: string; stints: RacePlanStint[] };
+export type RacePlan = Omit<RacePlanInput, "stints"> & {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  stints: RacePlanStint[];
+  projection?: PlanProjection | null;
+  derivedFrom?: { planId: string; sessionId: number; lap: number; reason: OffPlanReason } | null;
+};
 
 export const RacePlanComboSchema = z.object({
   gameId: GameIdSchema,

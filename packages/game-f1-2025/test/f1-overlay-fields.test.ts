@@ -26,10 +26,73 @@ test("Session decoder reads native sessionTimeLeft seconds at body offset 9", ()
   expect(decodeF1Session(body)).toMatchObject({ sessionTimeLeft: 1234, pitSpeedLimit: 80 });
 });
 
+test("Session decoder reads native weather forecast samples and rejects truncated samples", () => {
+  const body = Buffer.alloc(127 + 16);
+  body[126] = 5;
+  body[127] = 15;
+  body[128] = 0;
+  body[129] = 3;
+  body.writeInt8(-5, 130);
+  body[131] = 0;
+  body.writeInt8(21, 132);
+  body[133] = 2;
+  body[134] = 40;
+  body[135] = 16;
+  body[136] = 10;
+  body[137] = 4;
+  body[138] = 4;
+  body[139] = 1;
+  body[140] = -2;
+  body[141] = 0;
+  body[142] = 80;
+
+  expect(decodeF1Session(body)?.weatherForecastSamples).toEqual([
+    {
+      sessionType: 15,
+      timeOffsetMinutes: 0,
+      weather: 3,
+      trackTemperature: -5,
+      trackTemperatureChange: 0,
+      airTemperature: 21,
+      airTemperatureChange: 2,
+      rainPercentage: 40,
+    },
+    {
+      sessionType: 16,
+      timeOffsetMinutes: 10,
+      weather: 4,
+      trackTemperature: 4,
+      trackTemperatureChange: 1,
+      airTemperature: -2,
+      airTemperatureChange: 0,
+      rainPercentage: 80,
+    },
+  ]);
+  expect(decodeF1Session(body)?.rainPercentage).toBe(40);
+  expect(decodeF1Session(Buffer.alloc(126))?.weatherForecastSamples).toEqual([]);
+});
+
 test("parser publishes session time left in milliseconds", () => {
   const state = f1Parser.createParserState();
   const session = frame(1, 926);
   session.writeUInt16LE(900, 29 + 9);
+  session[29 + 126] = 2;
+  session[29 + 127] = 15;
+  session[29 + 128] = 0;
+  session[29 + 129] = 3;
+  session[29 + 130] = 24;
+  session[29 + 131] = 0;
+  session[29 + 132] = 21;
+  session[29 + 133] = 2;
+  session[29 + 134] = 40;
+  session[29 + 135] = 16;
+  session[29 + 136] = 10;
+  session[29 + 137] = 4;
+  session[29 + 138] = 20;
+  session[29 + 139] = 1;
+  session[29 + 140] = 18;
+  session[29 + 141] = 0;
+  session[29 + 142] = 80;
   const motion = frame(0, 1325);
   const lap = frame(2, 1399);
   lap[29 + 23 * 57 + 32] = 2;
@@ -47,4 +110,26 @@ test("parser publishes session time left in milliseconds", () => {
   const status = frame(7, 1445);
   const packet = f1Parser.tryParse(status, state);
   expect(packet?.f1?.sessionTimeLeftMs).toBe(900_000);
+  expect(packet?.f1?.weatherForecastSamples).toEqual([
+    {
+      sessionType: 15,
+      timeOffsetMinutes: 0,
+      weather: 3,
+      trackTemperature: 24,
+      trackTemperatureChange: 0,
+      airTemperature: 21,
+      airTemperatureChange: 2,
+      rainPercentage: 40,
+    },
+    {
+      sessionType: 16,
+      timeOffsetMinutes: 10,
+      weather: 4,
+      trackTemperature: 20,
+      trackTemperatureChange: 1,
+      airTemperature: 18,
+      airTemperatureChange: 0,
+      rainPercentage: 80,
+    },
+  ]);
 });

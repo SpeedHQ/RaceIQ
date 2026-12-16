@@ -4,7 +4,8 @@ import {
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LMUExtendedData } from "@raceiq/shared/telemetry/lmu";
+import type { LMUExtendedData, LmuLiveContext, LmuWeatherForecast } from "@raceiq/shared/telemetry/lmu";
+import { isLmuRestValue, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
 import {
   LMU_SCORING_INFO,
   LMU_SCORING_VEHICLE,
@@ -178,6 +179,23 @@ function weatherType(raining: number, cloudCoverage: number): number {
   if (cloudCoverage >= 4) return 2;
   if (cloudCoverage > 0) return 1;
   return 0;
+}
+
+function lmuWeatherForecast(context: LmuLiveContext | undefined): LmuWeatherForecast | undefined {
+  if (!context?.supplemental.length) return undefined;
+  const forecast: LmuWeatherForecast = {};
+  for (const entry of context.supplemental) {
+    if (entry.observation.state !== "ok" || entry.observation.value === null) continue;
+    if (entry.semanticId !== "lmu.rest.forecast.practice"
+      && entry.semanticId !== "lmu.rest.forecast.qualify"
+      && entry.semanticId !== "lmu.rest.forecast.race") continue;
+    if (!isLmuRestValue(entry.semanticId, entry.observation.value)) continue;
+    const value = entry.observation.value as LmuForecast;
+    if (entry.semanticId === "lmu.rest.forecast.practice") forecast.practice = value;
+    else if (entry.semanticId === "lmu.rest.forecast.qualify") forecast.qualify = value;
+    else forecast.race = value;
+  }
+  return forecast.practice || forecast.qualify || forecast.race ? forecast : undefined;
 }
 
 export function identityFromLMUSourceFrame(
@@ -357,7 +375,9 @@ export function normalizeLMUSourceFrame(
   };
   const telemetryElapsedTime = telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
   const scoringElapsedTime = scoringInfo.readDoubleLE(LMU_SCORING_INFO.currentElapsedTime);
+  const weatherForecast = lmuWeatherForecast(frame.lmuContext);
   const lmu: LMUExtendedData = {
+    ...(weatherForecast ? { weatherForecast } : {}),
     carId: identity.carId,
     trackId: identity.trackId,
     gameVersion: frame.gameVersion,

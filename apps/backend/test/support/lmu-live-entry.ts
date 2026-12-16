@@ -8,11 +8,15 @@ import { NativeLmuMemory, type NativeLmuInput } from "./lmu-live-source";
 // persistence, HTTP, WebSocket, client and native context encoding are production code.
 await bootServer();
 const fixture = new NativeLmuMemory();
+const restBaseUrl = process.env.LMU_REST_BASE_URL;
 const source = new LMUTelemetrySource({
   reader: { start() {}, async stop() {}, readLatest: () => fixture.memory },
-  rest: false,
+  rest: restBaseUrl ? { baseUrl: restBaseUrl, timeoutMs: 500 } : false,
   ports: backendGameHostPorts,
+  ...(restBaseUrl ? { pollIntervalMs: 2_147_483_647 } : {}),
 });
+// REST activation needs a started source; the fixture still drives every poll through stdin.
+if (restBaseUrl) source.start();
 // Runner owns this source; the OS process supervisor must not stop it on Windows.
 for await (const line of createInterface({ input: process.stdin })) {
   try {

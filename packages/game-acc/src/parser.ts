@@ -388,6 +388,10 @@ export function parseAccBuffers(
     waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
     ...(graphicsBuf.length >= GRAPHICS.rainIntensity.offset + 4
       ? { rainIntensityCode: graphicsBuf.readInt32LE(GRAPHICS.rainIntensity.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn10min.offset + 4
+      ? { rainIntensityIn10min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn10min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn30min.offset + 4
+      ? { rainIntensityIn30min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn30min.offset) } : {}),
     ...(graphicsBuf.length >= GRAPHICS.gapBehind.offset + 4
       ? {
           gapAheadMs: graphicsBuf.readInt32LE(GRAPHICS.gapAhead.offset),

@@ -8,6 +8,9 @@ import { admitStrategyObservation, closeStrategyStint, persistStrategyLapMetrics
 import { getStrategyBaseline } from "./strategy-baseline-queries";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { aggregateLapMetrics, STRATEGY_ALGORITHM_VERSION } from "./lap-metrics";
+import { buildLapConditions, sampleLapConditions, saveLapConditions } from "./lap-conditions-queries";
+import { invalidatePaceEvidence } from "./pace-evidence";
+import { clearSessionForecast, rememberSessionForecast } from "./weather-forecast";
 import { StintMetricAccumulator } from "./stint-accumulator";
 import { strategyContext, strategyBoundaryReason, strategyBoundarySplits, strategyContinuousWear, strategyPitState, StrategyBoundary, StrategyBoundaryTracker } from "./strategy-context";
 import { getPacketTireCompound, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -178,6 +181,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   observe(packet: TelemetryPacket): void {
     const state = this.active;
     if (!state || !this.session || packet.gameId !== this.session.gameId) return;
+    rememberSessionForecast(this.session.sessionId, packet);
     const previous = this.previous;
     if (previous) this.applyBoundary(state, previous, packet);
     this.previous = packet;
@@ -209,6 +213,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     const metrics = aggregateLapMetrics(event.packets, { valid: event.isValid, lapTimeSeconds: event.lapTime,
       fuelUnit: adapter.telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L",
       allowContinuousWear: strategyContinuousWear(adapter), serviceBoundary: this.crossedLaps.delete(first.LapNumber) });
+    const conditionSample = sampleLapConditions(event.packets);
     let resolve!: (event: LapSavedEvent) => void;
     let reject!: (error: Error) => void;
     const saved = new Promise<LapSavedEvent>((accept, fail) => { resolve = accept; reject = fail; });
@@ -234,6 +239,17 @@ export class DurableStrategyTracker implements DurableStrategyPort {
         ? this.estimate(stagedState, last, sourceOrder, "lap-completed", observedAt, savedEvent.lapId, staged) : undefined;
       await persistStrategyLapMetrics({ sessionId: session.sessionId, driverKey: state.live.driverKey, lapId: savedEvent.lapId,
         stintId: state.live.stintId, algorithmVersion: STRATEGY_ALGORITHM_VERSION, contribution: metrics }, snapshot, staged.totals(), estimate);
+      await saveLapConditions(buildLapConditions({
+        lapId: savedEvent.lapId,
+        sessionId: session.sessionId,
+        lapSeconds: savedEvent.lapTime,
+        valid: savedEvent.isValid,
+        classification: savedEvent.classification,
+        recordedAt: observedAt,
+        identity: { gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: Number.isFinite(session.carPI) ? session.carPI : null },
+        sample: conditionSample,
+      }));
+      invalidatePaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: Number.isFinite(session.carPI) ? session.carPI : null });
       state.accumulator = staged;
       this.updateLive(state);
       this.processedLaps.add(savedEvent.lapId);
@@ -390,6 +406,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     });
   }
   async finish(): Promise<void> {
+    if (this.session) clearSessionForecast(this.session.sessionId);
     if (this.active) { this.close(this.active, "session-ended", "observed"); this.active = null; }
     this.abandonPendingLaps();
     await this.drain();
@@ -409,6 +426,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     if (this.active) this.active.sourceEpoch = `${epoch}:${this.epoch}`;
   }
   discardSession(sessionId: number): void {
+    clearSessionForecast(sessionId);
     this.rejectAdmissions(sessionId);
     for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;
     for (const [key, queue] of this.pending) this.rejectPending(key, queue, sessionId);

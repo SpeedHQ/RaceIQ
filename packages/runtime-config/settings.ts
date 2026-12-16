@@ -84,6 +84,11 @@ const AppSettingsSchema = z.object({
   sessionDownsampleEnabled: z.boolean().default(false),
   sessionDownsampleAgeDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(30),
   sessionDownsampleFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(50),
+  pitLaneLossSeconds: z.number().finite().min(0).max(100_000).default(20),
+  pitServiceBaseSeconds: z.number().finite().min(0).max(100_000).default(5),
+  pitFuelSecondsPerUnit: z.number().finite().min(0).max(100_000).default(0),
+  pitTyreChangeSeconds: z.number().finite().min(0).max(100_000).default(0),
+  pitEnergySecondsPerFraction: z.number().finite().min(0).max(100_000).default(0),
   tireThresholdOverrides: z.partialRecord(
     GameIdSchema,
     z.record(z.string(), z.object({

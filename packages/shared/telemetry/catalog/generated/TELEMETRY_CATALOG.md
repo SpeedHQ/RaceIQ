@@ -8,18 +8,18 @@
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
 - Generator source SHA-256: `fc5ef73c42ef29918572abf825916b6af282e67a9ff5ff7d9429fcdcddd0d150`
-- Content SHA-256: `808cd3d81c0fec2293438bc9b831058a416b32d44878e2ce75afacdebe71f239`
+- Content SHA-256: `cc12b4e9113afa1dd31632641277507c27051eac1ded159ad35ce7b70b53a9ef`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 332 | 332 | 119 | 213 | 0 | 0 | 0 |
-| acc | 237 | 204 | 125 | 79 | 0 | 0 | 33 |
-| ac-evo | 293 | 261 | 127 | 134 | 0 | 0 | 32 |
+| f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
+| acc | 239 | 206 | 125 | 81 | 0 | 0 | 33 |
+| ac-evo | 295 | 263 | 127 | 136 | 0 | 0 | 32 |
 | iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
-| lmu | 254 | 254 | 127 | 127 | 0 | 0 | 0 |
+| lmu | 257 | 257 | 127 | 130 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
 
 ## Semantic variables
@@ -911,6 +911,8 @@
 | `weather.minimum-path-wetness` | Minimum Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity` | Rain intensity | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity-code` | Rain Intensity Code | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5 |  |
+| `weather.rain-intensity-in10min` | Rain Intensity In10min | number | dimensionless | count | scalar |  |  |  |
+| `weather.rain-intensity-in30min` | Rain Intensity In30min | number | dimensionless | count | scalar |  |  |  |
 | `weather.rain-percent` | Rain Percent | number | dimensionless | % | scalar |  |  |  |
 | `weather.relative-humidity` | Current relative humidity | number | dimensionless | % | scalar |  |  |  |
 | `weather.skies` | Current skies | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, clear, partly cloudy, mostly cloudy, overcast |  |
@@ -924,6 +926,17 @@
 | `weather.track-wetness` | Track Wetness | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather` | Weather | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather-declared-wet` | Weather Declared Wet | boolean | dimensionless | boolean | scalar |  |  |  |
+| `weather.weather-forecast-practice` | Weather Forecast practice | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-qualify` | Weather Forecast qualify | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-race` | Weather Forecast race | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-samples-air-temperature` | Weather Forecast Samples air Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-air-temperature-change` | Weather Forecast Samples air Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-rain-percentage` | Weather Forecast Samples rain Percentage | structured | dimensionless | % | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-session-type` | Weather Forecast Samples session Type | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-time-offset-minutes` | Weather Forecast Samples time Offset Minutes | structured | time | s | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature` | Weather Forecast Samples track Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature-change` | Weather Forecast Samples track Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-weather` | Weather Forecast Samples weather | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
 | `weather.weather-type` | Current weather type | string | unit:enum | enum | scalar |  |  |  |
 | `weather.wind` | Wind | structured | length × time^-1 | m/s | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `weather.wind-dir` | Wind Dir | number | angle | rad | scalar |  |  |  |

@@ -96,6 +96,13 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
   const missing = () => Promise.reject(new Error("Race plan not found"));
   return {
     generationEvidence: async (_game, car, track) => ({ baseline: hasEvidence && car === carId && track === trackId ? baseline : null }),
+    optimizeRacePlan: async () => ({ ok: true, data: { plans: [], forecastSource: "none" } }),
+    getPaceEvidence: async () => ({
+      cells: [],
+      pitTime: { inLapLossSeconds: 0, outLapLossSeconds: 0, laneLossSeconds: 20, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 0, energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0, stops: 0, source: "settings" },
+      asOf: "2026-12-01T18:30:00.000Z",
+      backfill: { pending: 0, done: true },
+    }),
     listPlans: async () => ({ plans: [...store.plans.values()] }),
     listPlanSummaries: async () => ({ plans: [...store.plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf) }),
     getPlan: async (id) => store.plans.get(id) ?? missing(),

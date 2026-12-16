@@ -9,18 +9,90 @@ import { fuelRefillThreshold } from "./lap-metrics";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { StintIdentity } from "./stint-accumulator";
 
-type WeatherCategory = "dry" | "wet";
-function f1WeatherCategory(weather: number): WeatherCategory | null {
-  if (weather >= 0 && weather <= 2) return "dry";
-  return weather >= 3 && weather <= 5 ? "wet" : null;
+import type { WetnessBucket } from "../contracts/race-time-strategy";
+
+export type WeatherCategory = "dry" | "wet";
+type WetnessRank = 0 | 1 | 2 | 3;
+const wetnessRank: Record<Exclude<WetnessBucket, "unknown">, WetnessRank> = {
+  dry: 0, damp: 1, wet: 2, "very-wet": 3,
+};
+
+function wettest(buckets: WetnessBucket[]): WetnessBucket {
+  let best: Exclude<WetnessBucket, "unknown"> | null = null;
+  for (const bucket of buckets) {
+    if (bucket === "unknown") continue;
+    if (best === null || wetnessRank[bucket] > wetnessRank[best]) best = bucket;
+  }
+  return best ?? "unknown";
 }
-function lmuRainCategory(rain: number | undefined): WeatherCategory | null {
-  if (rain == null || !Number.isFinite(rain) || rain < 0 || rain > 1) return null;
-  return rain === 0 ? "dry" : "wet";
+function normalizedFraction(value: number): number | null {
+  if (!Number.isFinite(value) || value < 0) return null;
+  return value > 1 ? Math.min(1, value / 100) : value;
 }
-function weatherCategory(packet: TelemetryPacket): WeatherCategory | null {
-  const f1 = packet.f1 ? f1WeatherCategory(packet.f1.weather) : null;
-  return f1 ?? lmuRainCategory(packet.gameId === "lmu" ? packet.lmu?.rainIntensity : undefined);
+function accGripBucket(status: string | undefined): WetnessBucket {
+  const value = (status ?? "").trim().toLowerCase();
+  if (!value || value === "unknown") return "unknown";
+  if (value.includes("flood")) return "very-wet";
+  if (value.includes("wet")) return "wet";
+  if (value.includes("damp") || value.includes("greasy") || value.includes("slippery")) return "damp";
+  if (value.includes("dry") || value.includes("optimum") || value.includes("optimal") || value.includes("fast") || value.includes("green")) return "dry";
+  return "unknown";
+}
+function accWetnessBucket(packet: TelemetryPacket): WetnessBucket {
+  if (packet.gameId !== "acc" || !packet.acc) return "unknown";
+  const signals: WetnessBucket[] = [accGripBucket(packet.acc.trackGripStatus)];
+  const code = packet.acc.rainIntensityCode;
+  if (code != null && Number.isFinite(code) && code >= 0) {
+    signals.push(code === 0 ? "dry" : code <= 1 ? "damp" : code <= 3 ? "wet" : "very-wet");
+  }
+  const rain = normalizedFraction(packet.acc.rainIntensity);
+  if (rain !== null) {
+    signals.push(rain === 0 ? "dry" : rain <= 0.25 ? "damp" : rain <= 0.6 ? "wet" : "very-wet");
+  }
+  return wettest(signals);
+}
+function iracingWetnessBucket(packet: TelemetryPacket): WetnessBucket {
+  const wetness = packet.iracing?.trackWetness;
+  if (wetness == null || !Number.isFinite(wetness)) return "unknown";
+  if (wetness <= 0) return "unknown";
+  if (wetness <= 2) return "dry";
+  if (wetness <= 3) return "damp";
+  if (wetness <= 5) return "wet";
+  return "very-wet";
+}
+function f1WetnessBucket(packet: TelemetryPacket): WetnessBucket {
+  const weather = packet.f1?.weather;
+  if (weather == null || !Number.isFinite(weather) || weather < 0 || weather > 5) return "unknown";
+  if (weather <= 2) return "dry";
+  const rain = normalizedFraction(packet.f1?.rainPercentage ?? 0) ?? 0;
+  if (weather === 3) return rain >= 0.35 ? "wet" : "damp";
+  if (weather === 4) return rain >= 0.7 ? "very-wet" : "wet";
+  return "very-wet";
+}
+function lmuWetnessBucket(packet: TelemetryPacket): WetnessBucket {
+  if (packet.gameId !== "lmu") return "unknown";
+  const rain = packet.lmu?.rainIntensity;
+  if (rain == null || !Number.isFinite(rain) || rain < 0 || rain > 1) return "unknown";
+  if (rain === 0) return "dry";
+  if (rain <= 0.25) return "damp";
+  if (rain <= 0.6) return "wet";
+  return "very-wet";
+}
+
+export function wetnessBucket(packet: TelemetryPacket): WetnessBucket {
+  if (packet.f1) return f1WetnessBucket(packet);
+  if (packet.gameId === "acc") return accWetnessBucket(packet);
+  if (packet.gameId === "iracing") return iracingWetnessBucket(packet);
+  if (packet.gameId === "lmu") return lmuWetnessBucket(packet);
+  return "unknown";
+}
+export function weatherCategoryForWetness(bucket: WetnessBucket): WeatherCategory | null {
+  if (bucket === "unknown") return null;
+  return bucket === "dry" ? "dry" : "wet";
+}
+export function weatherCategory(packet: TelemetryPacket): WeatherCategory | null {
+  if (!packet.f1 && packet.gameId !== "lmu") return null;
+  return weatherCategoryForWetness(wetnessBucket(packet));
 }
 
 function axleCompounds(packet: TelemetryPacket): [string | null, string | null] {

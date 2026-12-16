@@ -1,5 +1,6 @@
 import { useRaceStrategyHost } from "./host";
 import type { PlanOverview } from "./plan-overview";
+import { plannerMessages } from "./planner-messages";
 
 const EM_DASH = "—";
 
@@ -8,6 +9,14 @@ function Stat({ label, value, detail }: { label: string; value: string; detail?:
     <dt className="text-app-detail text-app-text-muted">{label}</dt>
     <dd className="mt-0.5 break-words text-xl font-semibold tabular-nums text-app-text">{value}{detail && <span className="mt-0.5 block text-app-detail font-normal text-app-text-muted">{detail}</span>}</dd>
   </div>;
+}
+
+export function PitTimeTotal({ pitSeconds, source }: { pitSeconds: number; source: "measured" | "settings" }) {
+  const { m } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
+  return <span data-testid="plan-pit-time" className="tabular-nums text-app-detail text-app-text-muted">
+    {pm.race_plan_pit_total({ time: `${pitSeconds.toFixed(3)} s` })} · {source === "measured" ? pm.race_plan_pit_time_measured() : pm.race_plan_pit_time_settings()}
+  </span>;
 }
 
 export function PlanSummary({ overview, timed, fuelText }: { overview: PlanOverview; timed: boolean; fuelText(value: number): string }) {

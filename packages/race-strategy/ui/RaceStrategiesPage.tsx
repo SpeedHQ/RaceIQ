@@ -11,7 +11,11 @@ import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { useRaceStrategyHost } from "./host";
-import { racePlanKeys, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
+import { racePlanKeys, OptimizeRacePlansResponseSchema, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
+import type { RankedPlan } from "../contracts/race-time-strategy";
+import { plannerMessages } from "./planner-messages";
+import { PaceEvidencePanel } from "./PaceEvidencePanel";
+import { useLiveSessionId } from "./live-session";
 import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
 import { useCatalogLabels } from "./catalog-labels";
 import { aggregateRacePlanEvidence } from "../contracts/race-plan-evidence";
@@ -298,30 +302,60 @@ function generatorTotalLaps(form: { mode: "laps" | "time"; minutes: number | nul
 }
 
 type GeneratorSubmissionArgs = {
-  gameId: GameId; source: RacePlanBaseline | null; fractional: boolean; generatorForm: GeneratorForm;
-  form: ReturnType<typeof useGeneratorForm>; errors: GeneratorErrors; inputsKey: string;
-  onGenerate(input: RacePlanInput, baseline: RacePlanBaseline): void;
+  gameId: GameId; sessionId?: number; source: RacePlanBaseline | null; fractional: boolean; generatorForm: GeneratorForm;
+  form: ReturnType<typeof useGeneratorForm>; errors: GeneratorErrors; inputsKey: string; minPitStops?: number; maxPitStops?: number; pitLimitError?: string;
+  onGenerate(input: RacePlanInput, baseline: RacePlanBaseline, options: RankedPlan[], optionIndex: number): void;
 };
 
-function useGeneratorSubmission({ gameId, source, fractional, generatorForm, form, errors, inputsKey, onGenerate }: GeneratorSubmissionArgs) {
-  const { m, useSettings } = useRaceStrategyHost();
+function useGeneratorSubmission({ gameId, sessionId, source, fractional, generatorForm, form, errors, inputsKey, minPitStops, maxPitStops, pitLimitError, onGenerate }: GeneratorSubmissionArgs) {
+  const { m, api, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();
+  const pm = plannerMessages(m);
+  const liveSessionId = useLiveSessionId(sessionId ?? null);
+  const [optimizing, setOptimizing] = useState(false);
+  const [optimizeError, setOptimizeError] = useState<string | null>(null);
   const thresholds = (compound: string) => getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, gameId, compound);
   const generate = () => {
     form.setSubmitted(true);
+    setOptimizeError(null);
     const generation = parseConstraints(fractional, generatorForm.values);
-    if (Object.keys(errors).length > 0 || !source || !generation) return;
-    const draft = generatedDraft(gameId, source, generatorForm, generation, thresholds);
-    if (draft) onGenerate(draft, source);
-    else form.setNoFitKey(inputsKey);
+    if (Object.keys(errors).length > 0 || !source || !generation || pitLimitError || optimizing) return;
+    const generated = generatedDraft(gameId, source, generatorForm, generation, thresholds);
+    if (!generated) { form.setNoFitKey(inputsKey); return; }
+    const input: RacePlanInput = { ...generated, ...(minPitStops == null ? {} : { minPitStops }), ...(maxPitStops == null ? {} : { maxPitStops }) };
+    setOptimizing(true);
+    void (async () => {
+      try {
+        const result = await api.optimizeRacePlan(gameId, { input, sessionId: liveSessionId ?? undefined });
+        if (!result.ok) {
+          setOptimizeError(result.body?.limit === "maxPitStops"
+            ? pm.race_plan_error_max_pit_stops()
+            : result.body?.field === "minPitStops" && result.body.error?.toLowerCase().includes("minimum")
+              ? pm.race_plan_error_min_above_max()
+              : result.body?.error ?? pm.race_plan_optimize_failed());
+          return;
+        }
+        const parsed = OptimizeRacePlansResponseSchema.safeParse(result.data);
+        if (!parsed.success || parsed.data.plans.length === 0) { setOptimizeError(pm.race_plan_optimize_failed()); return; }
+        const recommended = parsed.data.plans.findIndex((plan) => plan.tags.includes("recommended"));
+        onGenerate(input, source, parsed.data.plans, recommended >= 0 ? recommended : 0);
+      } catch {
+        setOptimizeError(pm.race_plan_optimize_failed());
+      } finally {
+        setOptimizing(false);
+      }
+    })();
   };
   const shown = form.submitted ? errors : {};
   const fitError = form.noFitKey === inputsKey ? m.race_plan_error_no_fit() : undefined;
-  return { generate, shown, fitError };
+  return { generate, shown, fitError, optimizing, optimizeError };
 }
 
-function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gameId: GameId; sessionId?: number; examplePlan?: RacePlan | null; onGenerate(input: RacePlanInput, baseline: RacePlanBaseline): void }) {
-  const { m, Button, useSettings } = useRaceStrategyHost();
+function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gameId: GameId; sessionId?: number; examplePlan?: RacePlan | null; onGenerate(input: RacePlanInput, baseline: RacePlanBaseline, options: RankedPlan[], optionIndex: number): void }) {
+  const { m, Button, Input, useSettings } = useRaceStrategyHost();
+  const pm = plannerMessages(m);
+  const [minPitStopsText, setMinPitStopsText] = useState(gameId === "f1-2025" ? "1" : "");
+  const [maxPitStopsText, setMaxPitStopsText] = useState("");
   const { displaySettings } = useSettings();
   const catalog = useCatalogLabels(gameId);
   const seedSession = sessionId == null ? undefined : catalog.sessions.data?.find((session) => session.id === sessionId && session.ownership === "mine");
@@ -347,8 +381,26 @@ function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gam
   const noEvidenceId = `${uid}-no-evidence`;
   const generatorForm: GeneratorForm = { name, mode, minutes, totalLaps, weather, values: resources.values };
   const errors = generatorErrors(m, source, generatorForm, energy);
-  const inputsKey = JSON.stringify([trackId, carId, weather, name, mode, minutes, totalLaps, resources.values]);
-  const { generate, shown, fitError } = useGeneratorSubmission({ gameId, source, fractional, generatorForm, form, errors, inputsKey, onGenerate });
+  const inputsKey = JSON.stringify([trackId, carId, weather, name, mode, minutes, totalLaps, resources.values, minPitStopsText, maxPitStopsText]);
+  const parsePitLimit = (text: string): number | undefined | null => {
+    const trimmed = text.trim();
+    if (trimmed === "") return undefined;
+    if (!/^\d+$/.test(trimmed)) return null;
+    const value = Number(trimmed);
+    return Number.isInteger(value) && value >= 0 && value <= 10000 ? value : null;
+  };
+  const parsedMin = parsePitLimit(minPitStopsText);
+  const parsedMax = parsePitLimit(maxPitStopsText);
+  const minPitStops = typeof parsedMin === "number" ? parsedMin : undefined;
+  const maxPitStops = typeof parsedMax === "number" ? parsedMax : undefined;
+  const pitLimitError = parsedMin === null || parsedMax === null
+    ? pm.race_plan_error_pit_stops_invalid()
+    : minPitStops != null && maxPitStops != null && minPitStops > maxPitStops
+      ? pm.race_plan_error_min_above_max()
+      : undefined;
+  const { generate, shown, fitError, optimizing, optimizeError } = useGeneratorSubmission({
+    gameId, sessionId, source, fractional, generatorForm, form, errors, inputsKey, minPitStops, maxPitStops, pitLimitError, onGenerate,
+  });
   const selected = !!trackId && !!carId;
   const { loading, blocked, missingEvidence } = generatorReadiness(catalog, evidence, selected, source);
   const thresholds = (compound: string) => getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, gameId, compound);
@@ -373,11 +425,18 @@ function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gam
         <GeneratorAlerts gameId={gameId} catalog={catalog} evidence={evidence} />
         <form noValidate onSubmit={(event) => { event.preventDefault(); generate(); }} className="space-y-4">
           <GeneratorFields catalog={catalog} conditions={conditions} form={form} resources={resources} shown={shown} nameErrorId={nameErrorId} fractional={fractional} energy={energy} disabledResources={!source} onSelect={selectConditions} onWeather={(next) => changeConditions({ weather: next })} />
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            <label className="min-w-0 text-app-detail">{pm.race_plan_min_pit_stops()}<Input className={fieldClass} type="number" min={0} max={10000} step={1} value={minPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMinPitStopsText(event.target.value)} /></label>
+            <label className="min-w-0 text-app-detail">{pm.race_plan_max_pit_stops()}<Input className={fieldClass} type="number" min={0} max={10000} step={1} value={maxPitStopsText} aria-invalid={pitLimitError ? true : undefined} onChange={(event) => setMaxPitStopsText(event.target.value)} /></label>
+          </div>
+          {pitLimitError && <p role="alert" data-testid="pit-stop-limit-error" className="text-app-detail text-status-danger">{pitLimitError}</p>}
+          {optimizeError && <p role="alert" data-testid="optimize-error" className="text-app-detail text-status-danger">{optimizeError}</p>}
           <GeneratorStatus gameId={gameId} weather={weather} source={source} loading={loading} missingEvidence={missingEvidence} missingEvidenceId={noEvidenceId} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
-          <Button variant="app-primary" type="submit" className="max-sm:min-h-11" disabled={blocked} aria-describedby={fitError ? fitErrorId : missingEvidence ? noEvidenceId : undefined}>{m.race_plan_generate()}</Button>
+          <Button variant="app-primary" type="submit" className="max-sm:min-h-11" disabled={blocked || optimizing || !!pitLimitError} aria-describedby={fitError ? fitErrorId : missingEvidence ? noEvidenceId : undefined}>{optimizing ? m.common_loading() : m.race_plan_generate()}</Button>
         </form>
       </div>
-      <aside className="min-w-0">
+      <aside className="min-w-0 space-y-4">
+        {source && <PaceEvidencePanel gameId={gameId} carId={carId} trackId={trackId} pi={source.pi} />}
         {previewPlan ? <PlanPreview plan={previewPlan} baseline={source} /> : <div className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-app-border p-6 text-center text-app-subtext text-app-text-muted">{m.race_plan_empty()}</div>}
       </aside>
     </div>
@@ -436,7 +495,7 @@ function StrategyRecalculator({ plan, onGenerate }: { plan: RacePlan; onGenerate
   </section>;
 }
 
-type Editor = { plan?: RacePlan; cloneName?: string; draft?: RacePlanInput; baseline?: RacePlanBaseline; sources?: StintSummary[]; original?: RacePlan };
+type Editor = { plan?: RacePlan; cloneName?: string; draft?: RacePlanInput; baseline?: RacePlanBaseline; sources?: StintSummary[]; original?: RacePlan; options?: RankedPlan[]; optionIndex?: number };
 
 function sourceFuelRate(source: StintSummary, m: RaceStrategyMessages): string {
   const value = source.fuel.value;
@@ -488,7 +547,7 @@ function PlanEditor({ editing, gameId, sessionId, saving, onSavingChange, onClos
     <ConfirmDialog open={blocker.status === "blocked"} title={m.race_plan_discard_title()} description={m.race_plan_discard_description()} confirmLabel={m.race_plan_discard_confirm()} cancelLabel={m.race_plan_keep_editing()} onConfirm={() => blocker.proceed?.()} onOpenChange={(open) => { if (!open) blocker.reset?.(); }} />
     {original && draft && <p data-testid="recalculation-summary" className="text-app-detail tabular-nums">{m.race_plan_recalculated_summary({ beforeLaps: original.totalLaps, afterLaps: draft.totalLaps, beforeStops: original.stints.length - 1, afterStops: draft.stints.length - 1 })}</p>}
     {editing.sources && <LatestEvidence gameId={gameId} sources={editing.sources} />}
-    <RaceStrategyPlanner key={editing.plan?.id ?? "generated"} gameId={gameId} sessionId={sessionId} initialPlan={editing.plan} cloneName={editing.cloneName} initialDraft={draft} initialBaseline={editing.baseline} initialSources={editing.sources} onSavingChange={onSavingChange} onDirtyChange={setDirty} />
+    <RaceStrategyPlanner key={editing.plan?.id ?? "generated"} gameId={gameId} sessionId={sessionId} initialPlan={editing.plan} cloneName={editing.cloneName} initialDraft={draft} initialBaseline={editing.baseline} initialSources={editing.sources} initialOptions={editing.options} initialOptionIndex={editing.optionIndex} onSavingChange={onSavingChange} onDirtyChange={setDirty} />
   </>;
 }
 
@@ -642,7 +701,10 @@ export function RaceStrategiesPage({ gameId, sessionId }: { gameId: GameId; sess
       {(!generating || recalculating) && <Button variant="app-primary" onClick={() => { setGenerating(true); setRecalculating(null); }}>{m.race_plan_generate()}</Button>}
     </div></header>
     {recalculating && <StrategyRecalculator key={recalculating.id} plan={recalculating} onGenerate={(draft, sources) => openEditor({ draft, sources, baseline: aggregateRacePlanEvidence(sources, draft.weather ?? "any") ?? undefined, original: recalculating })} />}
-    {generating && !recalculating && <StrategyGenerator gameId={gameId} sessionId={sessionId} examplePlan={previewPlan.data ?? null} onGenerate={(draft, baseline) => openEditor({ draft, baseline })} />}
+    {generating && !recalculating && <StrategyGenerator gameId={gameId} sessionId={sessionId} examplePlan={previewPlan.data ?? null} onGenerate={(draft, baseline, options, optionIndex) => {
+      const selected = options[optionIndex] ?? options[0];
+      openEditor({ draft: selected ? { ...draft, stints: selected.stints } : draft, baseline, options, optionIndex });
+    }} />}
     <SavedPlans gameId={gameId} onOpen={(plan) => openEditor({ plan })} onRecalculate={(plan) => { setRecalculating(plan); setGenerating(false); }}
       onDuplicate={(plan) => openEditor({ plan, cloneName: m.race_plan_copy_name({ name: plan.name }).slice(0, 120) })} />
   </section>;

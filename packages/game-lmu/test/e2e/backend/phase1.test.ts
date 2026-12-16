@@ -3,7 +3,7 @@ import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent
 import { lmuSnapshotsCoherent } from "@raceiq/game-lmu/test-support/memory-reader";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { isLmuRestValue } from "@raceiq/shared/telemetry/lmu-rest-channels";
+import { isLmuRestValue, LMU_FORECAST_NODES, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { LmuSupplementalRest } from "@raceiq/game-lmu/test-support/supplemental-rest";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
@@ -568,4 +568,56 @@ test("retains distinct scoring time/lap gaps and remote pit limitations, includi
   expect(invalid["race.competitor.time-behind-leader"]).toMatchObject({ value: null, state: "invalid" });
   expect(invalid["race.competitor.laps-behind-leader"]).toMatchObject({ value: null, state: "invalid" });
   expect(invalid["race.competitor.pit-state"]).toMatchObject({ value: null, state: "invalid" });
+});
+
+test("exposes LMU REST weather forecast natively without inventing absent sessions", async () => {
+  const forecast: LmuForecast = {
+    START: { sky: 0, temperatureC: 22, rainChance: 0 },
+    NODE_25: { sky: 1, temperatureC: 21.5, rainChance: 0.25 },
+    NODE_50: { sky: 2, temperatureC: 20, rainChance: 0.5 },
+    NODE_75: { sky: 3, temperatureC: 19, rainChance: 0.75 },
+    FINISH: { sky: 4, temperatureC: 18, rainChance: 1 },
+  };
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      if (new URL(req.url).pathname === "/rest/sessions/weather") {
+        const nodes = Object.fromEntries(LMU_FORECAST_NODES.map((node) => [node, {
+          WNV_RAIN_CHANCE: { currentValue: forecast[node].rainChance * 100 },
+          WNV_SKY: { currentValue: forecast[node].sky },
+          WNV_TEMPERATURE: { currentValue: forecast[node].temperatureC },
+        }]));
+        return Response.json({ RACE: nodes });
+      }
+      return Response.json({});
+    },
+  });
+  const bare = normalizeLMUSourceFrame(decodeLMUSourceFrame(encodeLMUSourceFrame(playerMemory(), 1000)!)!);
+  expect(bare?.lmu?.weatherForecast).toBeUndefined();
+  const poller = new LmuSupplementalRest({ baseUrl: `http://127.0.0.1:${server.port}` });
+  try {
+    poller.activate({ sessionKey: "forecast", vehicleId: 42 });
+    await poller.refresh();
+    const context: LmuLiveContext = {
+      schemaVersion: 1,
+      key: {
+        sessionKey: "forecast",
+        captureSequence: "1",
+        frameTime: { domain: "wall-clock", milliseconds: 1000 },
+      },
+      playerVehicleId: 42,
+      status: "active",
+      supplemental: poller.snapshot(),
+    };
+    const frame = decodeLMUSourceFrame(encodeLMUSourceFrame(playerMemory(), 1000, { context })!)!;
+    const packet = normalizeLMUSourceFrame(frame);
+    expect(packet?.lmu?.weatherForecast).toEqual({ race: forecast });
+    expect(packet?.lmu?.weatherForecast?.practice).toBeUndefined();
+    expect(packet?.lmuContext?.supplemental.find((entry) => entry.semanticId === "lmu.rest.forecast.race")?.observation)
+      .toMatchObject({ value: forecast, state: "ok" });
+  } finally {
+    poller.stop();
+    await server.stop(true);
+  }
 });

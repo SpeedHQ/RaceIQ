@@ -319,10 +319,22 @@ function validCarDamageEngineFlags(record: Record<string, unknown>): boolean {
     && (record.engineSeized === undefined || typeof record.engineSeized === "boolean");
 }
 
+function validSessionCollection(record: Record<string, unknown>): boolean {
+  const samples = record.weatherForecastSamples;
+  return samples === undefined || (
+    Array.isArray(samples) && samples.every((sample) =>
+      hasFiniteFields(sample, [
+        "sessionType", "timeOffsetMinutes", "weather", "trackTemperature", "trackTemperatureChange",
+        "airTemperature", "airTemperatureChange", "rainPercentage",
+      ]))
+  );
+}
+
 const F1_STATE_COLLECTION_CHECKS: Record<string, (record: Record<string, unknown>) => boolean> = {
   lapData: validLapDataCars,
   carStatus: validCarStatusCars,
   carDamage: validCarDamageEngineFlags,
+  session: validSessionCollection,
 };
 
 function validF1StateObject(key: string, value: unknown): boolean {
@@ -819,6 +831,7 @@ export class F1StateAccumulator {
       sector3LapDistanceStart: sess?.sector3LapDistanceStart,
       pitStopWindowIdealLap: sess?.pitStopWindowIdealLap,
       pitStopWindowLatestLap: sess?.pitStopWindowLatestLap,
+      weatherForecastSamples: sess?.weatherForecastSamples,
       sessionTimeLeftMs: sessionTimeLeftMs(sess),
       grid,
       setup: this.carSetup ?? undefined,

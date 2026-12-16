@@ -101,6 +101,10 @@ export interface KunosExtendedData {
   waterTempC?: number;
   /** ACC current rain enum (0..5), absent in truncated recordings. */
   rainIntensityCode?: number;
+  /** ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings. */
+  rainIntensityIn10min?: number;
+  /** ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings. */
+  rainIntensityIn30min?: number;
   gapAheadMs?: number;
   gapBehindMs?: number;
 

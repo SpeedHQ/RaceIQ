@@ -379,6 +379,17 @@ export type ZeroArgMessageKey =
   | "threshold_saved"
   | "threshold_settings_title"
   | "threshold_validation_error"
+  | "pit_fallback_title"
+  | "pit_fallback_desc"
+  | "pit_fallback_lane_loss"
+  | "pit_fallback_service_base"
+  | "pit_fallback_fuel_unit"
+  | "pit_fallback_tyre_change"
+  | "pit_fallback_energy_fraction"
+  | "pit_fallback_save"
+  | "pit_fallback_saved"
+  | "pit_fallback_save_failed"
+  | "pit_fallback_invalid"
   | "wheel_no_images";
 
 export type SettingsMessages = Record<ZeroArgMessageKey, () => string> & {

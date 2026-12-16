@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "808cd3d81c0fec2293438bc9b831058a416b32d44878e2ce75afacdebe71f239"
+    "contentHash": "cc12b4e9113afa1dd31632641277507c27051eac1ded159ad35ce7b70b53a9ef"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -1376,6 +1376,8 @@
         "weather.is-static-weather",
         "weather.rain-intensity",
         "weather.rain-intensity-code",
+        "weather.rain-intensity-in10min",
+        "weather.rain-intensity-in30min",
         "weather.rain-percent",
         "weather.relative-humidity",
         "weather.skies",
@@ -1388,6 +1390,17 @@
         "weather.track-temp-crew",
         "weather.weather",
         "weather.weather-declared-wet",
+        "weather.weather-forecast-practice",
+        "weather.weather-forecast-qualify",
+        "weather.weather-forecast-race",
+        "weather.weather-forecast-samples-air-temperature",
+        "weather.weather-forecast-samples-air-temperature-change",
+        "weather.weather-forecast-samples-rain-percentage",
+        "weather.weather-forecast-samples-session-type",
+        "weather.weather-forecast-samples-time-offset-minutes",
+        "weather.weather-forecast-samples-track-temperature",
+        "weather.weather-forecast-samples-track-temperature-change",
+        "weather.weather-forecast-samples-weather",
         "weather.weather-type",
         "weather.wind",
         "weather.wind-dir",
@@ -73961,6 +73974,148 @@
       "limitations": []
     },
     {
+      "id": "weather.rain-intensity-in10min",
+      "label": "Rain Intensity In10min",
+      "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn10min"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn10min"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.rain-intensity-in30min",
+      "label": "Rain Intensity In30min",
+      "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn30min"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn30min"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "weather.rain-percent",
       "label": "Rain Percent",
       "description": "Current precipitation percentage.",
@@ -74998,6 +75153,892 @@
       ],
       "cardinality": {
         "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-practice",
+      "label": "Weather Forecast practice",
+      "description": "Weather Forecast practice source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.practice"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-qualify",
+      "label": "Weather Forecast qualify",
+      "description": "Weather Forecast qualify source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.qualify"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-race",
+      "label": "Weather Forecast race",
+      "description": "Weather Forecast race source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.race"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-air-temperature",
+      "label": "Weather Forecast Samples air Temperature",
+      "description": "Weather Forecast Samples air Temperature source value reported by f1-2025 in °C.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].airTemperature"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-air-temperature-change",
+      "label": "Weather Forecast Samples air Temperature Change",
+      "description": "0 = up, 1 = down, 2 = no change.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].airTemperatureChange"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-rain-percentage",
+      "label": "Weather Forecast Samples rain Percentage",
+      "description": "Weather Forecast Samples rain Percentage source value reported by f1-2025 in %.",
+      "parentId": "weather",
+      "canonicalUnit": "%",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "%",
+          "sources": [
+            "f1.weatherForecastSamples[].rainPercentage"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
+      },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-session-type",
+      "label": "Weather Forecast Samples session Type",
+      "description": "Weather Forecast Samples session Type source value reported by f1-2025 in count.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weatherForecastSamples[].sessionType"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-time-offset-minutes",
+      "label": "Weather Forecast Samples time Offset Minutes",
+      "description": "Weather Forecast Samples time Offset Minutes source value reported by f1-2025 in s.",
+      "parentId": "weather",
+      "canonicalUnit": "s",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "s",
+          "sources": [
+            "f1.weatherForecastSamples[].timeOffsetMinutes"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "time"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "time"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-track-temperature",
+      "label": "Weather Forecast Samples track Temperature",
+      "description": "Weather Forecast Samples track Temperature source value reported by f1-2025 in °C.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].trackTemperature"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-track-temperature-change",
+      "label": "Weather Forecast Samples track Temperature Change",
+      "description": "0 = up, 1 = down, 2 = no change.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].trackTemperatureChange"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-weather",
+      "label": "Weather Forecast Samples weather",
+      "description": "0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weatherForecastSamples[].weather"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
       },
       "limitations": []
     },
@@ -80644,6 +81685,102 @@
         "retention": "exact"
       },
       {
+        "path": "f1.weatherForecastSamples[].airTemperature",
+        "label": "Air Temperature",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples air Temperature source value reported by f1-2025 in °C.",
+        "semanticId": "weather.weather-forecast-samples-air-temperature",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].airTemperatureChange",
+        "label": "Air Temperature Change",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = up, 1 = down, 2 = no change.",
+        "semanticId": "weather.weather-forecast-samples-air-temperature-change",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].rainPercentage",
+        "label": "Rain Percentage",
+        "unit": "%",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples rain Percentage source value reported by f1-2025 in %.",
+        "semanticId": "weather.weather-forecast-samples-rain-percentage",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].sessionType",
+        "label": "Session Type",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples session Type source value reported by f1-2025 in count.",
+        "semanticId": "weather.weather-forecast-samples-session-type",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].timeOffsetMinutes",
+        "label": "Time Offset Minutes",
+        "unit": "s",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples time Offset Minutes source value reported by f1-2025 in s.",
+        "semanticId": "weather.weather-forecast-samples-time-offset-minutes",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].trackTemperature",
+        "label": "Track Temperature",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples track Temperature source value reported by f1-2025 in °C.",
+        "semanticId": "weather.weather-forecast-samples-track-temperature",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].trackTemperatureChange",
+        "label": "Track Temperature Change",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = up, 1 = down, 2 = no change.",
+        "semanticId": "weather.weather-forecast-samples-track-temperature-change",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].weather",
+        "label": "Weather",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm.",
+        "semanticId": "weather.weather-forecast-samples-weather",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "f1.weatherType",
         "label": "Weather Type",
         "unit": "enum",
@@ -83180,6 +84317,30 @@
         "count": 1,
         "description": "ACC current rain intensity enum, zero through five.",
         "semanticId": "weather.rain-intensity-code",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn10min",
+        "label": "Rain Intensity In10min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in10min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn30min",
+        "label": "Rain Intensity In30min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in30min",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -86681,6 +87842,30 @@
         "count": 1,
         "description": "ACC-only native source; AC Evo has a different shared-memory layout.",
         "semanticId": "weather.rain-intensity-code",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn10min",
+        "label": "Rain Intensity In10min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in10min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn30min",
+        "label": "Rain Intensity In30min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in30min",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -101626,6 +102811,42 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.weatherForecast.practice",
+        "label": "Practice",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast practice source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-practice",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.weatherForecast.qualify",
+        "label": "Qualify",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast qualify source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-qualify",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.weatherForecast.race",
+        "label": "Race",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast race source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-race",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.wheelDetached",
         "label": "Wheel Detached",
         "unit": "1",
@@ -103031,7 +104252,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 904,
+    "semanticVariables": 917,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -103043,31 +104264,31 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 332,
+        "total": 340,
         "packet": 119,
-        "extension": 213,
+        "extension": 221,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 332
+        "recorded": 340
       },
       "acc": {
-        "total": 237,
+        "total": 239,
         "packet": 125,
-        "extension": 79,
+        "extension": 81,
         "sdk": 0,
         "yaml": 0,
         "setup": 33,
-        "recorded": 204
+        "recorded": 206
       },
       "ac-evo": {
-        "total": 293,
+        "total": 295,
         "packet": 127,
-        "extension": 134,
+        "extension": 136,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 261
+        "recorded": 263
       },
       "iracing": {
         "total": 980,
@@ -103079,13 +104300,13 @@
         "recorded": 730
       },
       "lmu": {
-        "total": 254,
+        "total": 257,
         "packet": 127,
-        "extension": 127,
+        "extension": 130,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 254
+        "recorded": 257
       },
       "ams2": {
         "total": 113,

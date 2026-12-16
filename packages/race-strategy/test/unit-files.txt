@@ -6,3 +6,8 @@ packages/race-strategy/test/unit/race-plan-projection.test.ts
 packages/race-strategy/test/unit/race-planner-state.test.ts
 packages/race-strategy/test/unit/stint-percentile.test.ts
 packages/race-strategy/test/unit/draft-ops.test.ts
+packages/race-strategy/test/unit/lap-conditions.test.ts
+packages/race-strategy/test/unit/optimize-race-plan.test.ts
+packages/race-strategy/test/unit/race-strategy-contract.test.ts
+packages/race-strategy/test/unit/pace-evidence.test.ts
+packages/race-strategy/test/unit/weather-forecast.test.ts

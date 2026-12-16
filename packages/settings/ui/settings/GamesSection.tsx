@@ -6,6 +6,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
 import { IRacingCapture } from "./IRacingCapture";
 import { TireThresholdControls } from "./TireThresholdControls";
+import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
 
 const games = gameAdapters();
 
@@ -44,6 +45,7 @@ export function GamesSection() {
       <div className="mt-6 space-y-3 border-t border-app-border pt-5">
         <h3 className="text-base font-semibold text-app-text">{m.threshold_games_title()}</h3>
         <TireThresholdControls />
+        <PitTimeFallbackControls />
       </div>
     </section>
   );

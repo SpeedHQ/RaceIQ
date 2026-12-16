@@ -7,3 +7,6 @@ packages/race-strategy/test/integration/in-lap-attribution.test.ts
 packages/race-strategy/test/integration/audit-gaps.test.ts
 packages/race-strategy/test/integration/durable-strategy-review.test.ts
 packages/race-strategy/test/integration/evidence-queries-review.test.ts
+packages/race-strategy/test/integration/lap-conditions.test.ts
+packages/race-strategy/test/integration/lap-conditions-migration.test.ts
+packages/race-strategy/test/integration/pace-evidence-routes.test.ts

@@ -60,7 +60,7 @@ const ROUTE_FEATURES: Record<GameRouteFeature, readonly string[]> = {
   experiments: ["f125", "acc", "ac-evo"],
   raw: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   setups: ["fm23", "f125", "acc", "ac-evo"],
-  strategy: ["fm23", "acc", "ac-evo", "iracing", "lmu"],
+  strategy: ["fm23", "f125", "acc", "ac-evo", "iracing", "lmu"],
 };
 
 export function gameIdForRoutePrefix(prefix: string): GameId | undefined {

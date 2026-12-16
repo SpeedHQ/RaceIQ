@@ -20,12 +20,12 @@ export class StrategyRuntime {
   private readonly logs: string[] = [];
   private backendLogStart = 0;
   private inputSequence = 0;
-  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string) {}
+  private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string, private readonly extraEnv: Record<string, string> = {}) {}
   get baseURL(): string { return this.apiURL; }
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
 
   private env(): NodeJS.ProcessEnv {
-    return { ...process.env, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
+    return { ...process.env, ...this.extraEnv, DATA_DIR: this.dataDir, SERVER_PORT: String(this.backendPort), UDP_PORT: String(this.udpPort), NODE_ENV: "test", RACEIQ_E2E: "1", PW_ACCESS_MODE: "disabled", RACEIQ_SETUP_HOME: resolve(this.dataDir, "setup-home") };
   }
   private launch(args: string[], cwd = this.root, env = this.env(), command = "bun", input = false): ChildProcess {
     const child = spawn(command, args, { cwd, env, stdio: [input ? "pipe" : "ignore", "pipe", "pipe"] });
@@ -53,9 +53,9 @@ export class StrategyRuntime {
       if (child.signalCode === "SIGKILL") throw new Error(`Runtime failed to drain before shutdown: ${this.logs.slice(-12).join("")}`);
     } finally { clearTimeout(timer); }
   }
-  static async start(dataDir: string, binaryPath?: string): Promise<StrategyRuntime> {
+  static async start(dataDir: string, binaryPath?: string, extraEnv: Record<string, string> = {}): Promise<StrategyRuntime> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath);
+    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath, extraEnv);
     await mkdir(dataDir, { recursive: true });
     await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true, udpPort: runtime.udpPort }));
     const initialize = runtime.launch(["apps/e2e/support/server/initialize-access.ts"]);

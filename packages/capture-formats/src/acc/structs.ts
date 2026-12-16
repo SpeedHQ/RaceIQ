@@ -236,6 +236,8 @@ export const GRAPHICS = {
   missingMandatoryPits: { offset: 1484, type: "i32" },
   clock:            { offset: 1488, type: "f32" },   // seconds
   rainIntensity:    { offset: 1560, type: "i32" }, // ACC_RAIN_INTENSITY, 0..5
+  rainIntensityIn10min: { offset: 1564, type: "i32" },
+  rainIntensityIn30min: { offset: 1568, type: "i32" },
   gapAhead:         { offset: 1580, type: "i32" }, // milliseconds
   gapBehind:        { offset: 1584, type: "i32" }, // milliseconds
 } as const;

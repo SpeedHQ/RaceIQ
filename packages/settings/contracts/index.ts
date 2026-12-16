@@ -89,6 +89,11 @@ export interface DisplaySettings {
   keepRunningWhenClosed?: boolean;
   /** Desktop Replay/Spectate right-panel layouts by workspace key. */
   panelLayouts?: Record<string, ReplayPanelLayout>;
+  pitLaneLossSeconds?: number;
+  pitServiceBaseSeconds?: number;
+  pitFuelSecondsPerUnit?: number;
+  pitTyreChangeSeconds?: number;
+  pitEnergySecondsPerFraction?: number;
 }
 
 export interface ReleaseInfo {

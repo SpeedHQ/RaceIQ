@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import type { Row, Transaction } from "@libsql/client";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import {
+  RacePlanDerivedFromSchema,
   RacePlanInputSchema,
   RacePlanSchema,
   type RacePlan,
@@ -11,6 +13,7 @@ import {
   RacePlanSummarySchema,
   type RacePlanSummary,
 } from "../contracts/race-plan";
+import { PlanProjectionSchema } from "../contracts/race-time-strategy";
 import { StintSummarySchema } from "../contracts/strategy-schemas";
 import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "../contracts/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../contracts/race-plan-evidence";
@@ -24,6 +27,12 @@ export class RacePlanNotFoundError extends Error {}
 export class RacePlanSourceNotFoundError extends Error {}
 export class InvalidRacePlanSourceError extends Error {}
 export class InvalidRacePlanError extends Error {}
+
+export const RacePlanSaveSchema = RacePlanInputSchema.safeExtend({
+  projection: PlanProjectionSchema.nullable().optional(),
+  derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
+}).strict();
+export type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
 
 /** Coordinate with live capture without wrapping domain errors in Effect failures. */
 async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
@@ -148,7 +157,7 @@ async function resolveEvidence(tx: Transaction, input: RacePlanInput, previous?:
   return output;
 }
 
-async function persist(tx: Transaction, id: string, input: RacePlanInput, createdAt: string, updatedAt: string, previous?: RacePlan): Promise<RacePlan> {
+async function persist(tx: Transaction, id: string, input: RacePlanSaveInput, createdAt: string, updatedAt: string, previous?: RacePlan): Promise<RacePlan> {
   const stints = await resolveEvidence(tx, input, previous);
   const plan = RacePlanSchema.parse({ ...input, id, createdAt, updatedAt, stints });
   await tx.execute({
@@ -265,7 +274,7 @@ export async function listRacePlans(gameId: string): Promise<RacePlan[]> {
 }
 
 export async function createRacePlan(value: unknown): Promise<RacePlan> {
-  const result = RacePlanInputSchema.safeParse(value);
+  const result = RacePlanSaveSchema.safeParse(value);
   if (!result.success) throw new InvalidRacePlanError();
   return racePlanTransaction(async (tx) => {
     const now = new Date().toISOString();
@@ -274,7 +283,7 @@ export async function createRacePlan(value: unknown): Promise<RacePlan> {
 }
 
 export async function updateRacePlan(id: string, value: unknown): Promise<RacePlan> {
-  const result = RacePlanInputSchema.safeParse(value);
+  const result = RacePlanSaveSchema.safeParse(value);
   if (!result.success) throw new InvalidRacePlanError();
   return racePlanTransaction(async (tx) => {
     const existing = await tx.execute({ sql: "SELECT created_at, game_id, car_id, track_id, payload FROM race_plans WHERE id = ?", args: [id] });

@@ -313,7 +313,7 @@ Every value the strategy measures or decides is published in one `RaceStrategySn
 
 ## Strategy events
 
-**Built on the race engineer branch.** The app's central event system is the Race Engineer trigger and callout engine on branch `Snazzie/add-crewchief-style-opponent-lap-pace-announceme-3` ([`docs/architecture/live-voice-engine.md`](../architecture/live-voice-engine.md) there), which merges before this work. This work targets that branch and adds no event system, speech route or voice setting of its own.
+**Strategy events come from the race planner; the race engineer only listens.** The race planner engine (`packages/race-strategy`) is the sole source of strategy events: it detects, stores and publishes them on its own feed. The Race Engineer trigger and callout engine ([`docs/architecture/live-voice-engine.md`](../architecture/live-voice-engine.md)) is one consumer of that feed. The separation is strict: `packages/race-strategy` never imports, names or shapes race engineer types, and the race engineer never computes, re-detects or stores strategy facts. The only code that knows both sides is a one-way adapter owned by the race engineer side. This work adds no speech route or voice setting.
 
 What that system already provides, and this work uses unchanged:
 
@@ -323,7 +323,7 @@ What that system already provides, and this work uses unchanged:
 
 How strategy plugs in:
 
-- **Strategy is a trigger source, and every strategy event goes on the feed.** Each strategy event below, without exception, is stored, then sent to the engine as a trigger event with `family: "Strategy"` and the `eventKey`, `severity` and `payload` of the stored record, in the order stored. Strategy filters nothing, renders no text, picks no clips and does not talk to the browser.
+- **The planner publishes every strategy event; the engineer subscribes.** Each strategy event below, without exception, is stored, then published in stored order on the race planner's strategy event feed (`StrategyEvent` values, see Shared types). The feed knows nothing about its subscribers. A race engineer adapter, owned and wired outside `packages/race-strategy`, subscribes and maps each event to a trigger event with `family: "Strategy"` and the `eventKey`, `severity` and `payload` of the stored record, in the same order. Strategy filters nothing, renders no text, picks no clips and does not talk to the browser.
 - **Consumers pick what they want.** The feed carries everything; each consumer chooses. The callout renderer speaks only keys it has a line for, so an event with no line is silent. The event list picks the strategy events to show. Agents read them all. This work adds exactly one line, as the test of the path: `replacement-plan-created` → "New plan created." (below). Lines for other keys are the race engineer's to add later, with no change to strategy.
 - **No double callouts**: the engine's own pit, damage and conditions detectors keep their lines. Strategy's events about the same facts (`pit-stop`, `damage-detected`, `conditions-changed`) are on the feed under their own keys and have no line, so nothing is said twice.
 - **Works without the engine.** The engine is kept out of production builds on that branch. Where it is absent or the voice pack is not installed, strategy behaves identically and only the callout is missing.
@@ -369,7 +369,7 @@ The work ships in three milestones. Each is usable on its own, passes its own cr
 |---|---|---|---|
 | M1 — Planner | Lap conditions captured and backfilled; pace, pit-time and forecast models; planner returns strategy options with total race time, compound choice for the distance, and minimum and maximum pit stops | C1–C6, C12–C14, C18 (planner part) | P0, P1, P2 |
 | M2 — Live race | Live execution, on plan and off plan, replacement plans, pit lap-loss data, pit-lane entries and tyre changes, limits live, strategy snapshot pushed over the WebSocket | C7–C11, C15–C17, C18 (live part), C19, C21, C22 | P3, P5 (pit-lane entries, published state) |
-| M3 — Damage and events | Damage cost and repair advice; strategy events stored, listed and sent to the race engineer engine; new plan callout | C20, C23–C25 | P5 (damage, events, trigger source, new plan line) |
+| M3 — Damage and events | Damage cost and repair advice; strategy events stored, listed and published on the planner's feed, which the race engineer subscribes to; new plan callout | C20, C23–C25 | P5 (damage, events, trigger source, new plan line) |
 
 - M3's event work needs the race engineer branch merged (or is built on it). M1 and M2 do not depend on it.
 - The v97 migration ships in M1 and v98 in M2; M3's tables (`race_strategy_events`) move to a new v99 migration, since a released migration is never edited.
@@ -518,7 +518,7 @@ Live cases start from the S1 plan (stops on laps 20 and 40) under R.
 | L19 | L17 with `repairSeconds` 40.0 | `advice: "carry"`, no `repairAtStop`; remaining projection = undamaged projection + 32.0. With no repair time from any source: cost shown, `advice: null`. |
 | L20 | L3 (stop on lap 14, planned lap 20) | Events, in order, all on lap 14 and in one revision: `pit-stop` (planned lap 20), `off-plan` (reason `early-stop`), `replacement-plan-created` (remaining stop lap 37, projected remaining 4215.6 s). Lap-loss numbers join the `pit-stop` event after lap 15. No other events. |
 | L21 | L1 (every stop on plan) | Two `pit-stop` events, laps 20 and 40; nothing else. L7 (drive-through): one `drive-through` event, nothing else. L18: `damage-detected` lap 25, `damage-measured` lap 27, `repair-advice` and `faster-plan-offered` lap 28. |
-| L22 | L3 (stop on lap 14, planned lap 20) | Three trigger events to the engine, in order, all `family: "Strategy"`: `pit-stop`, `off-plan`, `replacement-plan-created` (`severity: "warning"`, payload `reason: "early-stop"`, `nextStopLap: 37`); the same three, same order, as the stored list in L20. Only `replacement-plan-created` renders: text "New plan created.", clip `race-engineer.replacement-plan-created`. The other two render nothing. |
+| L22 | L3 (stop on lap 14, planned lap 20) | Three events published on the strategy feed and, through the race engineer adapter, three trigger events to the engine, in order, all `family: "Strategy"`: `pit-stop`, `off-plan`, `replacement-plan-created` (`severity: "warning"`, payload `reason: "early-stop"`, `nextStopLap: 37`); the same three, same order, as the stored list in L20. Only `replacement-plan-created` renders: text "New plan created.", clip `race-engineer.replacement-plan-created`. The other two render nothing. |
 
 
 ## Edge cases
