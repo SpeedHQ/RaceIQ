@@ -617,29 +617,18 @@ function packetNativeMetadata(
 }
 
 
+const PACKET_DERIVED_FIELDS: Partial<Record<GameId, readonly string[]>> = {
+  gt7: ["CurrentLap", "DistanceTraveled", "TireSlipRatio", "Yaw", "Pitch", "Roll", "trackId"],
+  iracing: ["CurrentLap", "DistanceTraveled", "TireWear"],
+  "f1-2025": ["Power", "TireCombinedSlip"],
+};
+
 function isPacketSemanticDerivation(
   gameId: GameId,
   key: string,
   expressions: readonly string[],
 ): boolean {
-  if (
-    gameId === "gt7" &&
-    ["CurrentLap", "DistanceTraveled", "TireSlipRatio", "Yaw", "Pitch", "Roll", "trackId"].includes(key)
-  ) {
-    return true;
-  }
-  if (
-    gameId === "iracing" &&
-    (key === "CurrentLap" || key === "DistanceTraveled" || key === "TireWear")
-  ) {
-    return true;
-  }
-  if (
-    gameId === "f1-2025" &&
-    (key === "Power" || key === "TireCombinedSlip")
-  ) {
-    return true;
-  }
+  if (PACKET_DERIVED_FIELDS[gameId]?.includes(key)) return true;
   return expressions.some((expression) =>
     /integrateDistance|tireWear|sector boundary|lap start/i.test(
       expression,
