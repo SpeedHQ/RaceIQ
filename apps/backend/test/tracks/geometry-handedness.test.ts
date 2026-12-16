@@ -114,6 +114,7 @@ const FIXTURES: FixtureSpec[] = [
   { game: "fm-2023", name: "fm-2023-2026-04-09T21-53-00-102Z", source: { file: `${SESSIONS}/fm-2023-2026-04-09T21-53-00-102Z.bin.gz` } },
   { game: "fm-2023", name: "fm-2023-2026-04-09T21-55-03-186Z", source: { index: `${SESSIONS}/fm-2023-2026-04-09T21-55-03-186Z/fixture.json` } },
   { game: "fm-2023", name: "fm-2023-with-pitting", source: { index: `${SESSIONS}/fm-2023-with-pitting/fixture.json` } },
+  { game: "fm-2023", name: "fm-2023-2026-09-21T02-02-34-009Z", source: { file: `${SESSIONS}/fm-2023-2026-09-21T02-02-34-009Z.bin.gz` } },
   { game: "f1-2025", name: "f1-2025-2026-04-09T21-34-10-190Z", source: { file: `${SESSIONS}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz` } },
   { game: "f1-2025", name: "f1-2025-2026-04-22T11-42-43-029Z", source: { index: `${SESSIONS}/f1-2025-2026-04-22T11-42-43-029Z/fixture.json` } },
   { game: "acc", name: "acc-2026-04-12T21-16-07-841Z", source: { file: `${SESSIONS}/acc-2026-04-12T21-16-07-841Z.bin.gz` } },
