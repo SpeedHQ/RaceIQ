@@ -66,7 +66,7 @@ function EditCard({ edit }: { edit: StrategistEdit }) {
   }, [edit.editId]);
   const fields = [...new Set(edit.changes.map((change) => changeLabel(change.path, m)))];
   const canUndo = status === "applied" && bridge.holds(edit.changes, "to");
-  return <div data-testid="strategist-edit" data-status={status ?? "pending"} className="my-2 space-y-2 rounded border border-app-border bg-app-surface-alt p-3 text-app-subtext">
+  return <div data-testid="strategist-edit" data-status={status ?? "pending"} className="my-2 space-y-2 rounded border border-app-border bg-app-bg p-3 text-app-subtext">
     <p className="font-medium">{edit.summary}</p>
     {fields.length > 0 && <p className="text-app-text-muted">{m.race_strategist_changed({ fields: fields.join(", ") })}</p>}
     <p className={status === "stale" ? "text-status-warning" : "text-app-text-muted"}>
@@ -110,7 +110,7 @@ export function StrategistPanel({ planId, draftId, bridge, body }: { planId?: st
     statuses,
     setStatus: (editId, status) => setStatuses((current) => new Map(current).set(editId, status)),
   };
-  return <aside data-testid="race-strategist" aria-labelledby="race-strategist-title" className="flex min-h-[28rem] min-w-0 flex-col rounded border border-app-border bg-app-surface">
+  return <aside data-testid="race-strategist" aria-labelledby="race-strategist-title" className="flex min-h-[28rem] min-w-0 flex-col rounded border border-app-border bg-app-bg">
     <h2 id="race-strategist-title" className="border-b border-app-border px-4 py-3 text-app-heading font-semibold">{m.race_strategist_title()}</h2>
     <StrategistContext.Provider value={value}>
       <StrategistChat

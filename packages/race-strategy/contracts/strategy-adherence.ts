@@ -17,6 +17,7 @@ export interface AdherenceResource {
   state: AdherenceState;
   basis: AdherenceBasis;
   plannedRate: number | null;
+  thresholdRate: number | null;
   observedRate: number | null;
   eligibleLaps: number;
   actual: readonly AdherencePoint[];
@@ -47,6 +48,8 @@ export interface ResolveAdherenceCheckpointsInput {
   estimates: readonly PitEstimateRecord[];
   laps: readonly Pick<LapMeta, "id" | "sessionId" | "lapNumber">[];
 }
+export type ResolveSessionAdherenceCheckpointsInput = Omit<ResolveAdherenceCheckpointsInput, "stintId">;
+export type ResolveSessionAdherenceCheckpoints = (input: ResolveSessionAdherenceCheckpointsInput) => AdherenceCheckpoint[];
 export interface BuildStrategyAdherenceInput {
   plan: RacePlan;
   currentLap: number | null;

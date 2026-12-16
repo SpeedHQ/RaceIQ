@@ -499,11 +499,14 @@ describe("telemetry capability UI", () => {
 
     expect(fakeAccSemanticFixture.view.fuel.capacity).toBe(120);
     expect(accMarkup).not.toContain("Fuel capacity unavailable");
-    expect(accMarkup).toContain(`>${((fakeAccPacket.Fuel / fakeAccPacket.FuelCapacity) * 100).toFixed(0)}%<`);
+    expect(accMarkup).toContain(`>${fakeAccPacket.Fuel.toFixed(1)}<`);
+    expect(accMarkup).toContain("15.2 laps remaining");
+    expect(accMarkup).not.toContain(">%</span>");
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeGreaterThan(0);
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeLessThanOrEqual(1);
-    expect(f1Markup).toContain(">39<span");
-    expect(f1Markup).toContain(">%</span>");
+    expect(f1Markup).toContain(">39<");
+    expect(f1Markup).toContain("15.2 laps remaining");
+    expect(f1Markup).not.toContain(">%</span>");
     expect(f1Markup).not.toContain("4250%");
   });
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema } from "../contracts/race-plan";
+import { ActiveRacePlansResponseSchema, ActiveRacePlanResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlanSummariesResponseSchema, RacePlansResponseSchema, SessionRaceStrategyResponseSchema } from "../contracts/race-plan";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "../contracts/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ export const racePlanKeys = {
   summaries: (gameId: GameId | null) => ["race-plans", gameId, "summaries"] as const,
   plan: (id: string) => ["race-plans", "plan", id] as const,
   active: ["race-plans", "active"] as const,
+  session: (gameId: GameId | null, sessionId: number | null) => ["race-plans", "session", gameId, sessionId] as const,
 };
 
 export function useRacePlans(gameId: GameId | null) {
@@ -48,6 +49,16 @@ export function useActiveRacePlans() {
     queryFn: async ({ signal }) => ActiveRacePlansResponseSchema.parse(await api.activePlans(signal)),
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
+  });
+}
+
+export function useSessionRaceStrategy(gameId: GameId | null, sessionId: number | null) {
+  const { api } = useRaceStrategyHost();
+  return useQuery({
+    queryKey: racePlanKeys.session(gameId, sessionId),
+    enabled: gameId != null && sessionId != null,
+    refetchOnMount: "always",
+    queryFn: async () => SessionRaceStrategyResponseSchema.parse(await api.sessionStrategy(gameId!, sessionId!)),
   });
 }
 

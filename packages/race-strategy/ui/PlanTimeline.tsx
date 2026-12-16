@@ -4,9 +4,9 @@ import { stintAlerts, stintStatus, type StintStatus } from "./plan-overview";
 import type { StintForecast } from "./race-plan-projection";
 
 const statusClass: Record<StintStatus, string> = {
-  ok: "border-app-border bg-app-surface-alt text-app-text hover:border-app-accent",
-  warning: "border-status-warning bg-status-warning/15 text-app-text hover:bg-status-warning/25",
-  danger: "border-status-danger bg-status-danger/15 text-app-text hover:bg-status-danger/25",
+  ok: "border-app-border bg-app-bg text-app-text hover:border-app-accent",
+  warning: "border-status-warning/70 bg-status-warning/10 text-app-text hover:bg-status-warning/20",
+  danger: "border-status-danger/70 bg-status-danger/10 text-app-text hover:bg-status-danger/20",
 };
 
 function focusStint(anchorId: string) {
@@ -17,7 +17,7 @@ function focusStint(anchorId: string) {
   target.focus({ preventScroll: true });
 }
 
-export function PlanTimeline({ endLaps, forecasts, anchorId }: { endLaps: readonly number[]; forecasts: readonly StintForecast[]; anchorId(index: number): string }) {
+export function PlanTimeline({ endLaps, forecasts, anchorId, readOnly = false }: { endLaps: readonly number[]; forecasts: readonly StintForecast[]; anchorId(index: number): string; readOnly?: boolean }) {
   const { m } = useRaceStrategyHost();
   const uid = useId();
   return <div role="group" aria-label={m.race_plan_timeline_label()} data-testid="race-plan-timeline" className="min-w-0 overflow-x-auto pb-1">
@@ -34,10 +34,15 @@ export function PlanTimeline({ endLaps, forecasts, anchorId }: { endLaps: readon
             <span aria-hidden="true" className="h-3 w-px bg-app-text-muted" />
             <span><span className="sr-only">{m.race_plan_timeline_stop({ lap: startLap - 1 })}</span><span aria-hidden="true">{startLap - 1}</span></span>
           </span>}
-          <button type="button" className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded border px-2 py-1 text-left text-app-compact focus-visible:outline-2 focus-visible:outline-app-accent ${statusClass[status]}`} aria-describedby={cues ? cueId : undefined} onClick={() => focusStint(anchorId(index))}>
-            <span className="min-w-0 break-words">{m.race_plan_timeline_stint({ ordinal: index + 1, start: startLap, end: endLap })}</span>
-            {cues && <span aria-hidden="true" className={`shrink-0 font-bold ${status === "danger" ? "text-status-danger" : "text-status-warning"}`}>⚠</span>}
-          </button>
+          {readOnly
+            ? <div className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded border px-2 py-1 text-left text-app-compact ${statusClass[status]}`} aria-describedby={cues ? cueId : undefined}>
+                <span className="min-w-0 break-words">{m.race_plan_timeline_stint({ ordinal: index + 1, start: startLap, end: endLap })}</span>
+                {cues && <span aria-hidden="true" className={`shrink-0 font-bold ${status === "danger" ? "text-status-danger" : "text-status-warning"}`}>⚠</span>}
+              </div>
+            : <button type="button" className={`flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded border px-2 py-1 text-left text-app-compact focus-visible:outline-2 focus-visible:outline-app-accent ${statusClass[status]}`} aria-describedby={cues ? cueId : undefined} onClick={() => focusStint(anchorId(index))}>
+                <span className="min-w-0 break-words">{m.race_plan_timeline_stint({ ordinal: index + 1, start: startLap, end: endLap })}</span>
+                {cues && <span aria-hidden="true" className={`shrink-0 font-bold ${status === "danger" ? "text-status-danger" : "text-status-warning"}`}>⚠</span>}
+              </button>}
           {cues && <span id={cueId} className="sr-only">{cues}</span>}
         </li>;
       })}

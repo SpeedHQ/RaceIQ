@@ -65,6 +65,7 @@ const baseHost = {
     listPlanSummaries: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].summaries.$get({ query: { gameId } }, { init: { signal } })),
     getPlan: async (id, signal) => rpcJson<unknown>(await client.api["race-plans"][":id"].$get({ param: { id } }, { init: { signal } })),
     activePlans: async (signal) => rpcJson<unknown>(await client.api["race-plans"].active.$get({}, { init: { signal } })),
+    sessionStrategy: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-strategy"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
     savePlan: async (input, id) => rpcJson<unknown>(id
       ? await client.api["race-plans"][":id"].$put({ param: { id }, json: input })
       : await client.api["race-plans"].$post({ json: input })),

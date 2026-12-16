@@ -100,6 +100,7 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
     listPlanSummaries: async () => ({ plans: [...store.plans.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(summaryOf) }),
     getPlan: async (id) => store.plans.get(id) ?? missing(),
     activePlans: async () => ({ plans: [...store.active].flatMap((id) => store.plans.get(id) ?? []) }),
+    sessionStrategy: async () => ({ strategy: null }),
     savePlan: async (input, id) => {
       const existing = id ? store.plans.get(id) : undefined;
       const plan = planFromInput(input, id ?? `storybook-plan-${store.next++}`, existing?.createdAt ?? new Date().toISOString());

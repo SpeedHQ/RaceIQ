@@ -70,8 +70,10 @@ test("LMU-L1-L4 native live energy independently limits windows and actual servi
       expect(RacePlansResponseSchema.parse(await response.json()).plans.find((plan) => plan.id === saved.id)).toEqual(saved);
     };
     await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
-    const graph = page.getByTestId("strategy-adherence");
-    const window = graph.getByTestId("strategy-adherence-window");
+    await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const graph = dialog.getByTestId("strategy-adherence-widget");
+    const window = graph.getByTestId("strategy-adherence-widget-window");
     const tire = graph.getByRole("figure", { name: /^Tire wear FL:/ });
     await expect(graph).toHaveAttribute("data-adherence-state", "within");
     await expect(window).toHaveAttribute("data-window-state", /^(upcoming|open)$/);
@@ -162,15 +164,15 @@ test("LMU-L1-L4 native live energy independently limits windows and actual servi
     await runtime.nativeInput({ sessionEvent: 4, laps: 1, rainIntensity: 0 });
     await page.setViewportSize({ width: 1365, height: 1000 });
     await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
-    const liveSummary = page.getByTestId("race-strategy-summary");
+    await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
+    const planDialog = page.getByRole("dialog");
+    await planDialog.locator("summary").filter({ hasText: "Race plan" }).click();
+    const liveSummary = planDialog.getByTestId("race-strategy-summary");
     await expect(liveSummary).toBeVisible();
     const currentStintLaps = aggregatePlan.stints[0]!.endLap;
     await expect(liveSummary).toContainText((dry.fuel.value! * currentStintLaps).toFixed(1));
     await expect(liveSummary.getByTestId("race-strategy-tire-life").first()).toContainText(((1 - 70 / 100) / dry.tires[0]!.value!).toFixed(1));
-    await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.locator("summary").filter({ hasText: "Race strategy" }).click();
-    const liveStrategy = dialog.getByTestId("live-race-strategy");
+    const liveStrategy = planDialog.getByTestId("live-race-strategy");
     await expect(liveStrategy).toContainText(aggregatePlan.name);
     for (const source of dry.sources) await expect(liveStrategy).toContainText(`Session ${source.sessionId}`);
   } finally {

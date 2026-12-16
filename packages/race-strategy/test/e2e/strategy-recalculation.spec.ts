@@ -216,7 +216,7 @@ test("E1 native LMU energy independently limits stops and missing energy refuses
     await generator.getByLabel("Fuel tank capacity (L)").fill(String(capacity));
     await generator.getByLabel("Fuel reserve at each stop (L)").fill(String(reserve));
     await generator.getByLabel("Virtual energy reserve (%)").fill("10");
-    await generator.getByRole("button", { name: "Generate race strategy", exact: true }).click();
+    await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
     const planner = page.getByTestId("race-strategy-planner");
     await expect(planner.getByLabel("Pit / finish lap").first()).toHaveValue(String(firstStintLaps));
     await expect(planner.getByTestId("race-plan-required-energy").first()).toContainText((firstStintLaps * high.virtualEnergy!.value! * 100).toFixed(1));
@@ -379,7 +379,7 @@ test.describe("AF live LMU generator", () => {
         await generator.getByLabel("Fuel tank capacity (L)").fill(String(capacity));
         await generator.getByLabel("Fuel reserve at each stop (L)").fill(String(reserve));
         if (typedMargin) await generator.getByLabel("Safety margin (%)").fill(typedMargin);
-        await generator.getByRole("button", { name: "Generate race strategy", exact: true }).click();
+        await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
         const stintEnds = page.getByTestId("race-strategy-planner").getByLabel("Pit / finish lap");
         const expected = endLaps(margin);
         await expect(stintEnds).toHaveCount(expected.length);

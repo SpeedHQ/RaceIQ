@@ -1053,6 +1053,14 @@ export const activeRacePlans = sqliteTable("active_race_plans", {
 	planId: text("plan_id").notNull().references(() => racePlans.id, { onDelete: "cascade" }),
 }, (table) => [primaryKey({ columns: [table.gameId, table.carId, table.trackId] })]);
 
+export const sessionRacePlans = sqliteTable("session_race_plans", {
+	sessionId: integer("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+	planId: text("plan_id").notNull(),
+	driverKey: text("driver_key").notNull(),
+	capturedAt: text("captured_at").notNull(),
+	payload: text("payload").notNull(),
+}, (table) => [index("session_race_plans_plan_idx").on(table.planId)]);
+
 export const classificationMigrationRecordings = sqliteTable("classification_migration_recordings", {
 	recordingId: text("recording_id").primaryKey(),
 	sourceKey: text("source_key").notNull(),

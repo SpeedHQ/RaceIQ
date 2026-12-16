@@ -15,6 +15,7 @@ export { getStrategyBaseline } from "./strategy-baseline-queries";
 export { StaleStrategyIdentityError, InvalidStrategyCursorError, strategyHistoryChanges, publishStrategyChanges, persistStrategyLapMetrics, saveStrategyStint, closeStrategyStint, interruptActiveStrategyStints, getStrategyHistoryRevision, strategySessionExists, getStrategyStints, admitStrategyObservation, savePitEstimate, clearPitEstimates, getPitEstimatePage, activateStrategyRebuild } from "./strategy-queries";
 export type { PersistStrategyLapInput } from "./strategy-queries";
 export { RacePlanNotFoundError, RacePlanSourceNotFoundError, InvalidRacePlanSourceError, InvalidRacePlanError, listRacePlans, createRacePlan, updateRacePlan, deleteRacePlan, getActiveRacePlans, setActiveRacePlan, getRacePlanGenerationEvidence, getRacePlan } from "./race-plan-queries";
+export { captureSessionRacePlan, getSessionRaceStrategy, type SessionRacePlanScope } from "./session-race-plan-queries";
 export { recalculateRacePlan, RacePlanEvidenceUnavailableError } from "./race-plan-recalculation";
 export { simulateRacePlan, loadPlanEvidence, planningRates } from "./race-plan-simulation";
 export type { PlanEvidenceLoader } from "./race-plan-simulation";

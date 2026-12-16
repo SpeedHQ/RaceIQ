@@ -14,6 +14,9 @@ import {
   racePlanRoutes,
   setActiveRacePlan,
   updateRacePlan,
+  captureSessionRacePlan,
+  getSessionRaceStrategy,
+  strategySessionRoutes,
 } from "@raceiq/race-strategy/server";
 import { estimateRaceLaps, RacePlanInputSchema } from "../../contracts/race-plan";
 
@@ -100,6 +103,43 @@ async function aggregateSourceSession(fuel: number, laps: number): Promise<numbe
 
 
 describe("saved race plan persistence", () => {
+  test("captures the selected active plan per session without changing its snapshot", async () => {
+    const sourceId = await sourceSession();
+    const savedSession = await insertSession("642", "5", "fm-2023", undefined, undefined, "mine");
+    sessions.push(savedSession);
+    const scope = { sessionId: savedSession, driverKey: "local-player", gameId: "fm-2023" as const, carId: "642", trackId: "5", pi: 800 };
+    expect(await captureSessionRacePlan(scope)).toBe(false);
+    const created = await createRacePlan(planInput(sourceId));
+    plans.push(created.id);
+    await setActiveRacePlan({ gameId: "fm-2023", carId: "642", trackId: "5", planId: created.id });
+    expect(await captureSessionRacePlan(scope)).toBe(true);
+    expect(await captureSessionRacePlan(scope)).toBe(false);
+    expect((await getSessionRaceStrategy(savedSession))?.plan.id).toBe(created.id);
+    expect((await getSessionRaceStrategy(savedSession))?.driverKey).toBe("local-player");
+    await updateRacePlan(created.id, { ...planInput(sourceId), name: "Changed plan" });
+    expect((await getSessionRaceStrategy(savedSession))?.plan.name).toBe("Race plan");
+    const response = await strategySessionRoutes.request(`/api/sessions/${savedSession}/race-strategy`, {
+      headers: { "X-Game-Id": "fm-2023" },
+    });
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { strategy: { plan: { id: string }; driverKey: string } | null };
+    expect(payload.strategy?.plan.id).toBe(created.id);
+    expect(payload.strategy?.driverKey).toBe("local-player");
+    const wrongGame = await strategySessionRoutes.request(`/api/sessions/${savedSession}/race-strategy`, {
+      headers: { "X-Game-Id": "acc" },
+    });
+    expect(wrongGame.status).toBe(404);
+    const unplanned = await insertSession("642", "5", "fm-2023", undefined, undefined, "mine");
+    sessions.push(unplanned);
+    const unplannedResponse = await strategySessionRoutes.request(`/api/sessions/${unplanned}/race-strategy`, {
+      headers: { "X-Game-Id": "fm-2023" },
+    });
+    expect(await unplannedResponse.json()).toEqual({ strategy: null });
+    await deleteRacePlan(created.id);
+    plans.splice(plans.indexOf(created.id), 1);
+    expect((await getSessionRaceStrategy(savedSession))?.plan.id).toBe(created.id);
+  });
+
   test("freezes owned source evidence, preserves zero and null, and survives source deletion", async () => {
     const sessionId = await sourceSession();
     const created = await createRacePlan(planInput(sessionId));

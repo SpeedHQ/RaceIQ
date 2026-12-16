@@ -18,8 +18,7 @@ import { compoundLabel, formatLapSeconds, parseLapTime, useStrategyFormat } from
 import { aggregateRacePlanEvidence } from "../contracts/race-plan-evidence";
 import type { RaceStrategyMessages } from "../contracts";
 import { NumberField } from "./NumberField";
-import { PlanSummary } from "./PlanSummary";
-import { PlanTimeline } from "./PlanTimeline";
+import { PlanPreview } from "./PlanPreview";
 import { derivePlanOverview, stintAlerts, wheels, worstTireOf } from "./plan-overview";
 import { validDraft, validStintFuel } from "../contracts/plan-validation";
 import { draftHolds, emptyStint, withCarriedCompounds, withChangeTires, withFinalEnd, writeDraftChanges, type DraftChange } from "../contracts/draft-ops";
@@ -367,7 +366,7 @@ function BaselineSources({ draft, baselineFor, labels }: { draft: PlannerDraft; 
     return key && baseline ? [[key, baseline] as const] : [];
   })).values()];
   if (baselines.length === 0) return null;
-  return <>{baselines.map((baseline) => <section key={sourceGroupKey(baseline.sources.map((source) => ({ sessionId: source.sessionId, stintId: source.id }))) ?? "sources"} aria-label={m.race_plan_sources_label()} className="rounded border border-app-border bg-app-surface-alt p-3 text-app-detail text-app-text-muted">
+  return <>{baselines.map((baseline) => <section key={sourceGroupKey(baseline.sources.map((source) => ({ sessionId: source.sessionId, stintId: source.id }))) ?? "sources"} aria-label={m.race_plan_sources_label()} className="rounded border border-app-border bg-app-bg p-3 text-app-detail text-app-text-muted">
     <h3 className="font-semibold">{m.race_plan_sources_count({ count: new Set(baseline.sources.map((source) => source.sessionId)).size })} · {weatherText(draft.weather ?? "any")}</h3>
     <ul>{baseline.sources.map((source) => <li key={`${source.sessionId}:${source.id}`}>{sourceLabel(source, labels)} · {m.review_session()} {source.sessionId} · {m.strategy_eligible_laps({ count: source.fuel.eligibleLaps })}</li>)}</ul>
   </section>)}</>;
@@ -389,7 +388,7 @@ function LapTimeInput({ value, disabled, onCommit }: { value: number; disabled: 
   }, [value]);
   const invalid = lapTimeValue(text) == null;
   return <div className="min-w-0">
-    <label className="min-w-0 text-app-detail">{m.strategy_average_lap()}<Input className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} inputMode="decimal" placeholder="m:ss.sss" value={text} aria-invalid={invalid || undefined} aria-describedby={invalid ? "race-plan-error-lap-time" : undefined} onChange={(event) => {
+    <label className="min-w-0 text-app-detail">{m.strategy_average_lap()}<Input className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} inputMode="decimal" placeholder="m:ss.sss" value={text} aria-invalid={invalid || undefined} aria-describedby={invalid ? "race-plan-error-lap-time" : undefined} onChange={(event) => {
       setText(event.target.value);
       const parsed = lapTimeValue(event.target.value);
       if (parsed != null) onCommit(parsed);
@@ -421,8 +420,8 @@ function TimedLengthFields({ timedLength, estimatedLaps, measuredPace, disabled,
     onChange({ ...timedLength, durationSeconds: joinDuration(next) });
   };
   return <>
-    <NumberField label={m.race_plan_duration_hours()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} integer min={0} max={168} value={parts.hours} {...invalidProps(issue)} onCommit={(value) => commit({ ...parts, hours: value })} onClear={() => commit({ ...parts, hours: null })} />
-    <NumberField label={m.race_plan_duration_mins()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} min={0} value={parts.minutes} {...invalidProps(issue)} onCommit={(value) => commit({ ...parts, minutes: value })} onClear={() => commit({ ...parts, minutes: null })} />
+    <NumberField label={m.race_plan_duration_hours()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} integer min={0} max={168} value={parts.hours} {...invalidProps(issue)} onCommit={(value) => commit({ ...parts, hours: value })} onClear={() => commit({ ...parts, hours: null })} />
+    <NumberField label={m.race_plan_duration_mins()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} min={0} value={parts.minutes} {...invalidProps(issue)} onCommit={(value) => commit({ ...parts, minutes: value })} onClear={() => commit({ ...parts, minutes: null })} />
     <div className="min-w-0 sm:col-span-2"><FieldError issue={issue} /></div>
     <LapTimeInput value={timedLength.averageLapSeconds} disabled={disabled} onCommit={(averageLapSeconds) => onChange({ ...timedLength, averageLapSeconds })} />
     <div className="min-w-0 text-app-detail sm:col-span-2">
@@ -456,18 +455,18 @@ function SourceSessionField({ draft, sessions, labels, disabled, selectedSession
 }) {
   const { m, Select } = useRaceStrategyHost();
   if (draft.stints.some((stint) => stint.sourceStints?.length)) return null;
-  return <label className="min-w-0 text-app-detail">{m.race_plan_source_session()}<Select className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} value={selectedSessionId ?? ""} onChange={(event) => selectSession(event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{sessions.map((session) => <option key={session.id} value={session.id}>{new Date(session.createdAt).toLocaleString()} · {labels.carLabel(session.carId)} / {labels.trackLabel(session.trackId)} · {m.review_session()} {session.id}</option>)}</Select></label>;
+  return <label className="min-w-0 text-app-detail">{m.race_plan_source_session()}<Select className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={disabled} value={selectedSessionId ?? ""} onChange={(event) => selectSession(event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{sessions.map((session) => <option key={session.id} value={session.id}>{new Date(session.createdAt).toLocaleString()} · {labels.carLabel(session.carId)} / {labels.trackLabel(session.trackId)} · {m.review_session()} {session.id}</option>)}</Select></label>;
 }
 
 function TotalLapsField({ draft, issue, disabled, update }: { draft: PlannerDraft; issue: DraftIssue | undefined; disabled: boolean; update(patch: Partial<PlannerDraft>): void }) {
   const { m } = useRaceStrategyHost();
-  return <div className="min-w-0"><NumberField label={m.race_plan_total_laps()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} integer min={1} max={10000} value={draft.totalLaps} invalidMessage={m.race_plan_error_total_laps()} {...invalidProps(issue)} onCommit={(totalLaps) => update({ totalLaps, stints: withFinalEnd(draft.stints, totalLaps) })} /><FieldError issue={issue} /></div>;
+  return <div className="min-w-0"><NumberField label={m.race_plan_total_laps()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} integer min={1} max={10000} value={draft.totalLaps} invalidMessage={m.race_plan_error_total_laps()} {...invalidProps(issue)} onCommit={(totalLaps) => update({ totalLaps, stints: withFinalEnd(draft.stints, totalLaps) })} /><FieldError issue={issue} /></div>;
 }
 
 function PiField({ gameId, draft, issue, disabled, update }: { gameId: GameId; draft: PlannerDraft; issue: DraftIssue | undefined; disabled: boolean; update(patch: Partial<PlannerDraft>): void }) {
   const { m } = useRaceStrategyHost();
   if (gameId !== "fm-2023") return null;
-  return <div className="min-w-0"><NumberField label={m.cars_pi()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} integer min={0} value={draft.pi} {...invalidProps(issue)} onCommit={(pi) => update({ pi })} onClear={() => update({ pi: null })} /><FieldError issue={issue} /></div>;
+  return <div className="min-w-0"><NumberField label={m.cars_pi()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} integer min={0} value={draft.pi} {...invalidProps(issue)} onCommit={(pi) => update({ pi })} onClear={() => update({ pi: null })} /><FieldError issue={issue} /></div>;
 }
 
 function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId, timedLength, estimatedLaps, measuredPace, disabled, update, setRaceLength, selectSession }: {
@@ -479,16 +478,16 @@ function PlanFields({ gameId, draft, sessions, labels, issues, selectedSessionId
   const carOptions = useCatalogOptions(labels.cars, draft.carId, labels.carLabel);
   const trackOptions = useCatalogOptions(labels.tracks, draft.trackId, labels.trackLabel);
   return <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-    <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_name()}<Input className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} value={draft.name} {...invalidProps(nameIssue)} onChange={(event) => update({ name: event.target.value })} /></label><FieldError issue={nameIssue} /></div>
+    <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_name()}<Input className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={disabled} value={draft.name} {...invalidProps(nameIssue)} onChange={(event) => update({ name: event.target.value })} /></label><FieldError issue={nameIssue} /></div>
     <SourceSessionField draft={draft} sessions={sessions} labels={labels} disabled={disabled} selectedSessionId={selectedSessionId} selectSession={selectSession} />
-    <label className="min-w-0 text-app-detail">{m.race_plan_length_mode()}<Select aria-label={m.race_plan_length_mode()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} value={timedLength ? "time" : "laps"} onChange={(event) => setRaceLength(event.target.value === "time" ? { mode: "time", durationSeconds: 0, averageLapSeconds: measuredPace ?? 0 } : { mode: "laps" })}><option value="laps">{m.label_laps()}</option><option value="time">{m.race_plan_time()}</option></Select></label>
+    <label className="min-w-0 text-app-detail">{m.race_plan_length_mode()}<Select aria-label={m.race_plan_length_mode()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} value={timedLength ? "time" : "laps"} onChange={(event) => setRaceLength(event.target.value === "time" ? { mode: "time", durationSeconds: 0, averageLapSeconds: measuredPace ?? 0 } : { mode: "laps" })}><option value="laps">{m.label_laps()}</option><option value="time">{m.race_plan_time()}</option></Select></label>
     {timedLength ? <TimedLengthFields timedLength={timedLength} estimatedLaps={estimatedLaps} measuredPace={measuredPace} disabled={disabled} issue={issueFor(issues, "duration")} onChange={setRaceLength} />
       : <TotalLapsField draft={draft} issue={issueFor(issues, "totalLaps")} disabled={disabled} update={update} />}
-    <label className="min-w-0 text-app-detail">{m.race_plan_fuel_unit()}<Select className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} value={draft.fuelUnit} onChange={(event) => update({ fuelUnit: event.target.value as StrategyFuelUnit, generation: null })}><option value="L">{m.race_plan_unit_litres()}</option><option value="tankFraction">{m.race_plan_tank_fraction()}</option></Select></label>
+    <label className="min-w-0 text-app-detail">{m.race_plan_fuel_unit()}<Select className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} value={draft.fuelUnit} onChange={(event) => update({ fuelUnit: event.target.value as StrategyFuelUnit, generation: null })}><option value="L">{m.race_plan_unit_litres()}</option><option value="tankFraction">{m.race_plan_tank_fraction()}</option></Select></label>
     <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_car_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.carId} options={carOptions} placeholder={m.race_plan_select_car()} ariaLabel={m.analyse_car_label()} disabled={disabled} {...invalidProps(carIssue)} onChange={(carId) => update({ carId })} /><FieldError issue={carIssue} /></div>
     <div className="min-w-0 text-app-detail"><span className="block">{m.analyse_track_label()}</span><SearchSelect className="mt-1 w-full min-w-0" value={draft.trackId} options={trackOptions} placeholder={m.race_plan_select_track()} ariaLabel={m.analyse_track_label()} disabled={disabled} {...invalidProps(trackIssue)} onChange={(trackId) => update({ trackId })} /><FieldError issue={trackIssue} /></div>
     <PiField gameId={gameId} draft={draft} issue={issueFor(issues, "pi")} disabled={disabled} update={update} />
-    <label className="min-w-0 text-app-detail sm:col-span-2">{m.race_plan_notes()}<Textarea className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={disabled} maxLength={4000} rows={2} value={draft.notes} onChange={(event) => update({ notes: event.target.value })} /></label>
+    <label className="min-w-0 text-app-detail sm:col-span-2">{m.race_plan_notes()}<Textarea className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={disabled} maxLength={4000} rows={2} value={draft.notes} onChange={(event) => update({ notes: event.target.value })} /></label>
   </div>;
 }
 
@@ -517,7 +516,7 @@ function SourceSelect({ ctx, index, stint }: { ctx: StintEditorContext; index: n
   const sourceValue = stint.sourceSessionId == null || stint.sourceStintId == null ? "" : `${stint.sourceSessionId}:${stint.sourceStintId}`;
   const missing = sourceValue && !compatible.some(({ stint: source }) => source.id === stint.sourceStintId);
   const issue = issueFor(ctx.issues, "source", index);
-  return <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_evidence()}<Select className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={ctx.disabled} value={sourceValue} {...invalidProps(issue)} onChange={(event) => ctx.chooseSource(index, event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{missing && <option value={sourceValue}>{m.race_plan_source_unavailable()}</option>}{compatible.map(({ session, stint: source }) => <option key={`${session.id}:${source.id}`} value={`${session.id}:${source.id}`}>{sourceLabel(source, ctx.labels)} · {m.strategy_stint({ ordinal: source.ordinal })} · {m.review_session()} {session.id}</option>)}</Select></label><FieldError issue={issue} /></div>;
+  return <div className="min-w-0"><label className="min-w-0 text-app-detail">{m.race_plan_evidence()}<Select className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={ctx.disabled} value={sourceValue} {...invalidProps(issue)} onChange={(event) => ctx.chooseSource(index, event.target.value)}><option value="">{m.race_plan_manual_source()}</option>{missing && <option value={sourceValue}>{m.race_plan_source_unavailable()}</option>}{compatible.map(({ session, stint: source }) => <option key={`${session.id}:${source.id}`} value={`${session.id}:${source.id}`}>{sourceLabel(source, ctx.labels)} · {m.strategy_stint({ ordinal: source.ordinal })} · {m.review_session()} {session.id}</option>)}</Select></label><FieldError issue={issue} /></div>;
 }
 
 function CompoundSelects({ ctx, index, stint }: { ctx: StintEditorContext; index: number; stint: RacePlanStintInput }) {
@@ -528,7 +527,7 @@ function CompoundSelects({ ctx, index, stint }: { ctx: StintEditorContext; index
   const setCompounds = (compounds: RacePlanStintInput["compounds"]) => ctx.setStint(index, { compounds, sourceStints: undefined });
   const setCompound = (wheelIndex: number, value: string) => setCompounds(stint.compounds.map((current, slot) => slot === wheelIndex ? value || null : current) as RacePlanStintInput["compounds"]);
   return <div className="space-y-2">
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{wheels.map((wheel, wheelIndex) => <label key={wheel} className="min-w-0 text-app-detail">{wheel} {m.label_tires()}<Select aria-label={`${wheel} ${m.label_tires()}`} className="mt-1 w-full min-w-0 bg-app-surface-alt text-app-detail" disabled={locked} value={stint.compounds[wheelIndex] ?? ""} onChange={(event) => { setCompound(wheelIndex, event.target.value); }}><option value="">{m.strategy_unknown()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}</Select></label>)}</div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{wheels.map((wheel, wheelIndex) => <label key={wheel} className="min-w-0 text-app-detail">{wheel} {m.label_tires()}<Select aria-label={`${wheel} ${m.label_tires()}`} className="mt-1 w-full min-w-0 bg-app-bg text-app-detail" disabled={locked} value={stint.compounds[wheelIndex] ?? ""} onChange={(event) => { setCompound(wheelIndex, event.target.value); }}><option value="">{m.strategy_unknown()}</option>{compoundOptions.map((compound) => <option key={compound} value={compound}>{compoundLabel(compound, m)}</option>)}</Select></label>)}</div>
     <div className="flex flex-wrap gap-2">
       <Button variant="app-outline" size="app-sm" type="button" disabled={locked} onClick={() => { const first = stint.compounds[0]; setCompounds([first, first, first, first]); }}>{m.race_plan_apply_fl_all()}</Button>
       {previous && <Button variant="app-outline" size="app-sm" type="button" disabled={locked} onClick={() => setCompounds([...previous.compounds])}>{m.race_plan_copy_previous_stint()}</Button>}
@@ -601,9 +600,9 @@ function StintEditor({ ctx, index, stint }: { ctx: StintEditorContext; index: nu
   return <fieldset id={ctx.anchorId(index)} tabIndex={-1} className="min-w-0 space-y-3 rounded border border-app-border p-3 focus-visible:outline-2 focus-visible:outline-app-accent">
     <legend className="px-1 text-app-detail font-medium">{m.race_plan_stint({ ordinal: index + 1 })}</legend>
     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <div className="min-w-0"><NumberField label={m.race_plan_end_lap()} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled || lastTimed} integer min={0} value={stint.endLap} invalidMessage={m.race_plan_error_stint_end_order({ stint: index + 1 })} {...invalidProps(endIssue)} onCommit={(endLap) => ctx.setStint(index, { endLap })} /><FieldError issue={endIssue} /></div>
+      <div className="min-w-0"><NumberField label={m.race_plan_end_lap()} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled || lastTimed} integer min={0} value={stint.endLap} invalidMessage={m.race_plan_error_stint_end_order({ stint: index + 1 })} {...invalidProps(endIssue)} onCommit={(endLap) => ctx.setStint(index, { endLap })} /><FieldError issue={endIssue} /></div>
       {!stint.sourceStints?.length && <SourceSelect ctx={ctx} index={index} stint={stint} />}
-      <div className="min-w-0"><NumberField label={`${m.race_plan_start_fuel()} (${fuelUnitText})`} className="mt-1 w-full bg-app-surface-alt text-app-detail" disabled={disabled} min={0} value={fuelInputValue(draft.fuelUnit, stint.startFuel)} {...invalidProps(fuelIssue)} onCommit={(value) => ctx.setStint(index, { startFuel: fuelFromInput(draft.fuelUnit, value) })} onClear={() => ctx.setStint(index, { startFuel: null })} /><FieldError issue={fuelIssue} /></div>
+      <div className="min-w-0"><NumberField label={`${m.race_plan_start_fuel()} (${fuelUnitText})`} className="mt-1 w-full bg-app-bg text-app-detail" disabled={disabled} min={0} value={fuelInputValue(draft.fuelUnit, stint.startFuel)} {...invalidProps(fuelIssue)} onCommit={(value) => ctx.setStint(index, { startFuel: fuelFromInput(draft.fuelUnit, value) })} onClear={() => ctx.setStint(index, { startFuel: null })} /><FieldError issue={fuelIssue} /></div>
     </div>
     {index > 0 && <label className="flex items-center gap-2 text-app-detail"><input type="checkbox" checked={stint.changeTires !== false} disabled={disabled} onChange={(event) => ctx.setChangeTires(index, event.target.checked)} />{m.race_plan_change_tires()}</label>}
     <CompoundSelects ctx={ctx} index={index} stint={stint} />
@@ -1038,14 +1037,13 @@ export function RaceStrategyPlanner(props: PlannerProps) {
   const applySavedDraft = useApplySaved(state, m);
   const strategist = useStrategistBridge(state);
   const { draftId, chatPlanId, savePlan } = usePlannerSaveActions(props, state, actions.draftValid, actions.draftSourcesValid, save.mutateAsync, applySavedDraft);
-  const { ctx, endLaps } = useStintEditorContext(actions, labels, gameId, save.isPending);
+  const { ctx } = useStintEditorContext(actions, labels, gameId, save.isPending);
   const raceFieldsChanged = hasRaceFieldChanges(strategist.changed);
   return <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-  <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded border border-app-border bg-app-surface p-4" aria-labelledby="race-plan-title">
+  <section data-testid="race-strategy-planner" className="min-w-0 space-y-4 rounded-2xl border border-app-border bg-app-bg p-4 sm:p-5" aria-labelledby="race-plan-title">
     <div><h2 id="race-plan-title" className="text-app-heading font-semibold">{m.race_plan_title()}</h2><p className="mt-1 text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p></div>
     <SourcesAlert failed={actions.sourcesFailed} onRetry={actions.retrySources} />
-    <PlanSummary overview={actions.overview} timed={actions.timedLength != null} fuelText={actions.fuelText} />
-    <PlanTimeline endLaps={endLaps} forecasts={actions.forecasts} anchorId={ctx.anchorId} />
+    <PlanPreview plan={draft} evidenceFor={(stint) => actions.baselineFor(stint) ?? actions.sourceFor(stint) ?? null} anchorId={ctx.anchorId} />
       <BaselineSources draft={draft} baselineFor={actions.baselineFor} labels={labels} />
       <div className="min-w-0 space-y-3">
         <StrategistChangedGroup changed={raceFieldsChanged}>

@@ -2,9 +2,17 @@ import { classifyRacePlanWeather } from "../contracts/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useMemo } from "react";
 import type { RaceStrategyMessages } from "../contracts/messages";
+import type { RacePlannerFuelUnit } from "../contracts/race-planner-state";
 import { useRaceStrategyHost } from "./host";
 
 const pad = (value: number, width: number) => String(value).padStart(width, "0");
+
+export function fuelValueText(value: number | null, unit: RacePlannerFuelUnit, m: RaceStrategyMessages): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  if (unit === "L") return `${value.toFixed(1)} ${m.race_plan_unit_litres()}`;
+  if (unit === "tankFraction") return `${(value * 100).toFixed(1)}${m.race_plan_unit_percent()}`;
+  return `${value.toFixed(0)} ${m.race_plan_unit_percent()}`;
+}
 
 export function formatLapSeconds(seconds: number): string {
   if (!Number.isFinite(seconds)) return "—";

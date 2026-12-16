@@ -16,6 +16,7 @@ import { subscribeStrategyHistory } from "./history-events";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { subscribeRacePlans } from "./race-plan-events";
 import { getActivePlanFuelReserve, type ActivePlanFuelReserve } from "./active-plan-reserve";
+import { captureSessionRacePlan } from "./session-race-plan-queries";
 
 interface StintState {
   accumulator: StintMetricAccumulator; baseline: HistoricalBaseline | null; live: LiveStrategy;
@@ -72,7 +73,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     });
     this.unsubscribePlans = subscribeRacePlans((gameId) => {
       const state = this.active;
-      if (state && this.session?.gameId === gameId) void this.loadReserve(state);
+      if (state && this.session?.gameId === gameId) {
+        void this.loadReserve(state);
+        void this.capturePlan(state);
+      }
     });
   }
   async start(session: SessionState, packet: TelemetryPacket, captureEpoch: string): Promise<void> {
@@ -101,6 +105,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
       console.error("[Strategy] Stint ordinal unavailable:", error);
     }
     this.createStint(packet);
+    if (this.active) await this.capturePlan(this.active);
     await this.drain();
   }
   private createStint(packet: TelemetryPacket): void {
@@ -278,6 +283,15 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private async loadReserve(state: StintState): Promise<void> {
     try { state.fuelReserve = await getActivePlanFuelReserve(state.accumulator.snapshot()); }
     catch (error) { state.fuelReserve = null; console.error("[Strategy] Active plan reserve unavailable:", error); }
+  }
+  private async capturePlan(state: StintState): Promise<void> {
+    const summary = state.accumulator.snapshot();
+    try {
+      await captureSessionRacePlan({ sessionId: summary.sessionId, driverKey: summary.driverKey,
+        gameId: summary.gameId, carId: summary.carId, trackId: summary.trackId, pi: summary.pi });
+    } catch (error) {
+      console.error("[Strategy] Session race plan unavailable:", error);
+    }
   }
   private async refreshBaseline(state: StintState): Promise<void> {
     const generation = ++state.generation;

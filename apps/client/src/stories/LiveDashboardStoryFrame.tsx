@@ -1,6 +1,8 @@
-import type { HistoricalBaseline, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
-import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
+import { type QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
@@ -13,28 +15,95 @@ interface LiveDashboardStoryFrameProps {
   story: ComponentType;
   activePlans?: RacePlan[];
   strategyEvidence?: { stints: StintSummary[]; estimates: PitEstimateRecord[]; baseline: HistoricalBaseline };
+  analysisTelemetry?: AnalysisTelemetryModel;
 }
 
-function StoryActivePlansHost({ children, activePlans, strategyEvidence }: { children: ReactNode; activePlans?: RacePlan[]; strategyEvidence?: LiveDashboardStoryFrameProps["strategyEvidence"] }) {
+const emptyRate: MetricRate = { value: null, unit: "L/lap", eligibleLaps: 0, source: null, provisional: false, unavailableReason: "no-history" };
+const emptyBaseline: HistoricalBaseline = {
+  fuel: emptyRate,
+  tires: [emptyRate, emptyRate, emptyRate, emptyRate],
+  evidence: [],
+  lastObservedAt: null,
+  limitations: [],
+  historyRevision: 0,
+};
+
+function useStorySessions() {
+  return useQuery<SessionMeta[]>({
+    queryKey: ["storybook-sessions"],
+    queryFn: async () => [],
+    initialData: [],
+    enabled: false,
+  });
+}
+
+function useStoryTracks() {
+  return useQuery<{ id: string; name: string; variant?: string }[]>({
+    queryKey: ["storybook-tracks"],
+    queryFn: async () => [],
+    initialData: [],
+    enabled: false,
+  });
+}
+
+function useStoryCars() {
+  return useQuery<{ id: string; name: string }[]>({
+    queryKey: ["storybook-cars"],
+    queryFn: async () => [],
+    initialData: [],
+    enabled: false,
+  });
+}
+
+function StoryOfflineHost({ children, activePlans, strategyEvidence, analysisTelemetry }: { children: ReactNode; activePlans?: RacePlan[]; strategyEvidence?: LiveDashboardStoryFrameProps["strategyEvidence"]; analysisTelemetry?: AnalysisTelemetryModel }) {
   const host = useRaceStrategyHost();
-  if (!activePlans && !strategyEvidence) return children;
   const storyHost: RaceStrategyHost = {
     ...host,
+    ...(analysisTelemetry ? { analysisTelemetry } : {}),
+    useSessions: useStorySessions,
+    useTracksForGame: useStoryTracks,
+    useCarsForGame: useStoryCars,
     api: {
-      ...host.api,
-      ...(activePlans ? { activePlans: async () => ({ plans: activePlans }) } : {}),
-      ...(strategyEvidence ? {
-        stints: async () => ({ stints: strategyEvidence.stints }),
-        estimates: async () => ({ estimates: strategyEvidence.estimates, nextCursor: "older" }),
-        baseline: async () => ({ baseline: strategyEvidence.baseline }),
-      } : {}),
+      generationEvidence: async () => ({ sources: [] }),
+      listPlans: async () => ({ plans: activePlans ?? [] }),
+      listPlanSummaries: async () => ({
+        plans: (activePlans ?? []).map((plan) => ({
+          id: plan.id,
+          name: plan.name,
+          gameId: plan.gameId,
+          carId: plan.carId,
+          trackId: plan.trackId,
+          pi: plan.pi,
+          totalLaps: plan.totalLaps,
+          stintCount: plan.stints.length,
+          weather: plan.weather ?? "any",
+          createdAt: plan.createdAt,
+          updatedAt: plan.updatedAt,
+        })),
+      }),
+      getPlan: async (id) => {
+        const plan = activePlans?.find((candidate) => candidate.id === id);
+        if (!plan) throw new Error("Storybook plan fixture unavailable");
+        return { plan };
+      },
+      activePlans: async () => ({ plans: activePlans ?? [] }),
+      sessionStrategy: async () => ({ strategy: null }),
+      savePlan: async () => { throw new Error("Storybook data is read-only"); },
+      deletePlan: async () => { throw new Error("Storybook data is read-only"); },
+      setActivePlan: async () => { throw new Error("Storybook data is read-only"); },
+      recalculatePlan: async () => { throw new Error("Storybook data is read-only"); },
+      stints: async () => ({ stints: strategyEvidence?.stints ?? [] }),
+      lapMetrics: async () => ({ laps: [] }),
+      estimates: async () => ({ estimates: strategyEvidence?.estimates ?? [], nextCursor: strategyEvidence ? "older" : null }),
+      baseline: async () => ({ baseline: strategyEvidence?.baseline ?? emptyBaseline }),
+      clearEstimates: async () => { throw new Error("Storybook data is read-only"); },
+      adoptChat: async () => { throw new Error("Storybook data is read-only"); },
     },
   };
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
 }
 
-
-export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans, strategyEvidence }: LiveDashboardStoryFrameProps) {
+export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans, strategyEvidence, analysisTelemetry }: LiveDashboardStoryFrameProps) {
   const [router] = useState(() => {
     const rootRoute = createRootRoute({ component: () => <Story /> });
     return createRouter({
@@ -48,7 +117,7 @@ export function LiveDashboardStoryFrame({ queryClient, story: Story, activePlans
       <div className="h-screen bg-app-bg text-app-text">
         <ResponsiveWorkspace>
           <RaceStrategyHostProvider>
-            <StoryActivePlansHost activePlans={activePlans} strategyEvidence={strategyEvidence}><RouterProvider router={router} /></StoryActivePlansHost>
+            <StoryOfflineHost activePlans={activePlans} strategyEvidence={strategyEvidence} analysisTelemetry={analysisTelemetry}><RouterProvider router={router} /></StoryOfflineHost>
           </RaceStrategyHostProvider>
         </ResponsiveWorkspace>
       </div>

@@ -7,7 +7,7 @@ function checkPaths(assertions: string) {
   const libsql = pathToFileURL(Bun.resolveSync("libsql", resolve(import.meta.dir, "../../../../packages/e2e-support"))).href;
   const source = `
     import assert from "node:assert/strict";
-    import { FIXTURES, LMU_MULTIPLAYER_FIXTURE_PARTS, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/test-support/src/data/fixture-paths";
+    import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "./packages/test-support/src/data/fixture-paths";
     import { DEFAULT_GAMES } from "./packages/test-support/src/data/seed-db-options";
     import { portableCapturePath } from "./packages/e2e-support/src/server/seeded-database";
     const libsqlUrl = ${JSON.stringify(libsql)};
@@ -21,7 +21,7 @@ function checkPaths(assertions: string) {
 
 test("demo seed defaults retain the full LMU multiplayer recording", () => {
   checkPaths(`
-    assert.deepEqual(FIXTURES.lmu, LMU_MULTIPLAYER_FIXTURE_PARTS);
+    assert.deepEqual(FIXTURES.lmu, ["packages/test-fixtures/artifacts/sessions/lmu-2026-10-22T21-59-41-929Z/fixture.json"]);
     assert.notDeepEqual(FIXTURES.lmu, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS);
   `);
 });

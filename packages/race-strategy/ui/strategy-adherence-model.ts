@@ -1,6 +1,6 @@
 import type { FourWheels, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan } from "../contracts/race-plan";
-import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
+import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, ResolveSessionAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { ADHERENCE_MIN_BAND_FRACTION, overPlanThreshold, type PlanningMetric } from "../contracts/planning-rate";
 
@@ -24,7 +24,7 @@ function uniformValue(values: readonly number[]): number | null {
   return values.length > 0 && values.every((value) => value === values[0]) ? values[0]! : null;
 }
 function emptyResource(): AdherenceResource {
-  return { state: "unknown", basis: "unknown", plannedRate: null, observedRate: null, eligibleLaps: 0, actual: [], reference: [] };
+  return { state: "unknown", basis: "unknown", plannedRate: null, thresholdRate: null, observedRate: null, eligibleLaps: 0, actual: [], reference: [] };
 }
 function makeWindow(reason: AdaptivePitWindow["reason"] = "evidence"): AdaptivePitWindow {
   return { state: "unknown", earliestLap: null, latestLap: null, stopsRemaining: null, limitedBy: null, basis: "unknown", reason };
@@ -41,8 +41,9 @@ function estimateMatchesPlan(record: PitEstimateRecord, plan: RacePlan): boolean
   if (plan.gameId === "fm-2023" && (plan.pi === null || record.pi !== plan.pi)) return false;
   return record.gameId === plan.gameId && record.carId === plan.carId && record.trackId === plan.trackId;
 }
-function estimateBelongsToStint(record: PitEstimateRecord, input: ResolveAdherenceCheckpointsInput): boolean {
-  return record.trigger === "lap-completed" && record.sessionId === input.sessionId && record.driverKey === input.driverKey && record.stintId === input.stintId
+function estimateBelongsToScope(record: PitEstimateRecord, sessionId: number | null, driverKey: string | null, stintId: string | null): boolean {
+  return record.trigger === "lap-completed" && record.sessionId === sessionId && record.driverKey === driverKey
+    && (stintId === null || record.stintId === stintId)
     && Number.isSafeInteger(record.sourceOrder.epochOrdinal) && Number.isSafeInteger(record.sourceOrder.sequence);
 }
 function isLatestEstimate(record: PitEstimateRecord, previous: PitEstimateRecord | undefined): boolean {
@@ -57,18 +58,27 @@ function toCheckpoint(lap: number, record: PitEstimateRecord, plan: RacePlan): A
   return { lap, fuelRemaining, tireWear, compounds };
 }
 
-export const resolveAdherenceCheckpoints: ResolveAdherenceCheckpoints = (input: ResolveAdherenceCheckpointsInput) => {
+function resolveCheckpoints(input: ResolveAdherenceCheckpointsInput): AdherenceCheckpoint[] {
   const { plan, sessionId } = input;
-  if (sessionId === null || !input.driverKey || !input.stintId) return [];
+  if (sessionId === null || !input.driverKey) return [];
   const lapNumbers = validLapNumbers(input, sessionId);
   const latest = new Map<number, PitEstimateRecord>();
   for (const record of input.estimates) {
     const lap = record.sourceSnapshot.lapId === null ? undefined : lapNumbers.get(record.sourceSnapshot.lapId);
-    if (lap === undefined || !estimateBelongsToStint(record, input) || !estimateMatchesPlan(record, plan)) continue;
+    if (lap === undefined || !estimateBelongsToScope(record, sessionId, input.driverKey, input.stintId) || !estimateMatchesPlan(record, plan)) continue;
     if (isLatestEstimate(record, latest.get(lap))) latest.set(lap, record);
   }
   return [...latest.entries()].sort((a, b) => a[0] - b[0]).map(([lap, record]) => toCheckpoint(lap, record, plan));
+}
+
+export const resolveAdherenceCheckpoints: ResolveAdherenceCheckpoints = (input: ResolveAdherenceCheckpointsInput) => {
+  if (!input.stintId) return [];
+  return resolveCheckpoints(input);
 };
+
+export function resolveSessionAdherenceCheckpoints(input: ResolveSessionAdherenceCheckpointsInput): AdherenceCheckpoint[] {
+  return resolveCheckpoints({ ...input, stintId: null });
+}
 
 function metricValue(checkpoint: AdherenceCheckpoint, metric: Metric): number | null {
   return metric === "fuel" ? checkpoint.fuelRemaining : checkpoint.tireWear[metric];
@@ -173,7 +183,7 @@ function makeMetricResource(checkpoints: readonly AdherenceCheckpoint[], metric:
   const observed = measured ? inputs.observed : null;
   const limitReached = current !== null && actualLimit !== null && (inputs.overAtOrBeyondLimit ? current >= actualLimit : current <= actualLimit);
   const state = resourceState(current, position, limitReached, observed, planned.threshold);
-  return { state, basis: measured ? "measured" : planned.rate !== null ? "plan" : "unknown", plannedRate: planned.rate,
+  return { state, basis: measured ? "measured" : planned.rate !== null ? "plan" : "unknown", plannedRate: planned.rate, thresholdRate: planned.threshold,
     observedRate: observed, eligibleLaps: measured ? inputs.eligible : 0, actual: series.actual, reference: series.reference };
 }
 

@@ -120,6 +120,17 @@ export function projectRacePlanStint(stint: RacePlanStintInput, previousEnd: num
   return projectStint(stint, previousEnd, plan, evidence, null, 0, thresholds).forecast;
 }
 
+export function planRefuelAtStop(plan: RacePlan, stintIndex: number): number | null {
+  const stint = plan.stints[stintIndex];
+  const next = plan.stints[stintIndex + 1];
+  if (!stint || !next || stint.startFuel == null || next.startFuel == null) return null;
+  const previousEnd = stintIndex === 0 ? 0 : plan.stints[stintIndex - 1]?.endLap ?? 0;
+  const evidence = stint.evidence ?? stint.baseline ?? null;
+  const matched = evidenceMatchesPlan(evidence, plan) ? evidence : null;
+  const fuelEnd = projectUsage(stint, matched, plan, stint.endLap - previousEnd).fuelEnd;
+  return fuelEnd == null ? null : Math.max(0, next.startFuel - fuelEnd);
+}
+
 type ProjectedPlan = ProjectionPlan & { stints: readonly RacePlanStintInput[]; generation?: { fuelReserve: number } | null };
 
 export function projectRacePlan(plan: ProjectedPlan, evidenceFor: (stint: RacePlanStintInput, index: number) => PlanEvidence | null, thresholds: (compound: string) => TireThresholds): StintForecast[] {

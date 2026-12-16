@@ -103,13 +103,13 @@ test("S1 strategist edits the unsaved draft, supports undo and re-apply, and its
     expect((await api.put("/api/settings", { data: { chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: model.endpoint } })).ok()).toBe(true);
 
     await page.goto(`${runtime.baseURL}/fm23/strategy?sessionId=${sessionId}`);
-    await page.getByRole("button", { name: "Generate race strategy", exact: true }).click();
+    await page.getByRole("button", { name: "Generate race plan", exact: true }).click();
     const generator = page.getByTestId("race-strategy-generator");
     await generator.getByLabel("Plan name").fill("Strategist plan");
     await generator.getByLabel("Total laps").fill("10");
     await generator.getByLabel("Fuel tank capacity (%)").fill("100");
     await generator.getByLabel("Fuel reserve at each stop (%)").fill("1");
-    await generator.getByRole("button", { name: "Generate race strategy", exact: true }).click();
+    await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
     const planner = page.getByTestId("race-strategy-planner");
     const pits = planner.getByLabel("Pit / finish lap");
     await expect(planner).toBeVisible();

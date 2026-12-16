@@ -2409,6 +2409,20 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `ALTER TABLE strategy_session_state ADD COLUMN backfill_failed_version TEXT`,
     ],
   },
+  {
+    version: 96,
+    name: "snapshot selected race plan per session",
+    sql: [
+      `CREATE TABLE session_race_plans (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        plan_id TEXT NOT NULL,
+        driver_key TEXT NOT NULL,
+        captured_at TEXT NOT NULL,
+        payload TEXT NOT NULL
+      )`,
+      `CREATE INDEX session_race_plans_plan_idx ON session_race_plans(plan_id)`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

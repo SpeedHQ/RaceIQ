@@ -1,5 +1,10 @@
 export interface RaceStrategyMessages {
   race_plan_use_in_race: () => string;
+  race_plan_choose: () => string;
+  race_plan_generate_from_session: () => string;
+  race_plan_choose_help: () => string;
+  race_plan_choose_empty: () => string;
+  race_plan_choose_error: () => string;
   race_plan_edit: () => string;
   race_plan_more_actions: (inputs: { name: string | number }) => string;
   race_plan_duplicate_latest: () => string;
@@ -49,6 +54,7 @@ export interface RaceStrategyMessages {
   common_error: () => string;
   common_loading: () => string;
   label_fuel: () => string;
+  race_plan_fuel_current: () => string;
   label_driver: () => string;
   label_laps: () => string;
   label_pit_window: () => string;
@@ -99,6 +105,7 @@ export interface RaceStrategyMessages {
   pit_timeline_tires_first: () => string;
   pit_timeline_title: () => string;
   pit_wear_lap: () => string;
+  pitwindow_in: () => string;
   pitwindow_laps: () => string;
   race_plan_add_stop: () => string;
   race_plan_cliff_warning: () => string;
@@ -168,6 +175,7 @@ export interface RaceStrategyMessages {
   race_plan_unloaded: () => string;
   race_plan_use_measured_pace: () => string;
   race_result_provisional: () => string;
+  race_status: () => string;
   review_session: () => string;
   strategy_amount_litres: (inputs: { value: string | number }) => string;
   strategy_amount_points: (inputs: { value: string | number }) => string;

@@ -984,7 +984,9 @@ test.describe("AF9 live fuel band", () => {
       expect(pinned.ok(), await pinned.text()).toBe(true);
       await runtime.nativeInput({ laps: 0, fuelPerLap: 2.04 });
       await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
-      const adherence = page.getByTestId("strategy-adherence");
+      await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      const adherence = dialog.getByTestId("strategy-adherence-widget");
       const fuel = adherence.getByTestId("adherence-plot-fuel");
       await expect(fuel).toHaveAttribute("aria-label", /Within strategy/);
       await expect(adherence).not.toHaveAttribute("data-adherence-state", "over");
@@ -1060,7 +1062,10 @@ test("C10 Forza's zero-based lap counter shows the first lap as plan lap 1", asy
     expect(pinned.ok(), await pinned.text()).toBe(true);
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, firstLap: 0, timestampMs: 1_000_000, laps: [] }, runtime.udpPort);
     await page.goto(`${runtime.baseURL}/live/pit`);
-    const summary = page.getByTestId("race-strategy-summary");
+    await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("summary").filter({ hasText: "Race plan" }).click();
+    const summary = dialog.getByTestId("race-strategy-summary");
     await expect(summary).toContainText("Next planned pit: lap 10 · 10 laps remaining");
     await expect(summary).not.toContainText("Current lap unavailable");
   } finally {

@@ -4,22 +4,23 @@ import { NumberField } from "./NumberField";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { estimateRaceLaps, RacePlanGenerationEvidenceResponseSchema, RacePlanGenerationSchema, type RacePlan, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput, type RacePlanSummary, type RacePlanWeather } from "../contracts/race-plan";
+import { estimateRaceLaps, RacePlanGenerationEvidenceResponseSchema, RacePlanGenerationSchema, RacePlanSchema, type RacePlan, type RacePlanBaseline, type RacePlanGeneration, type RacePlanInput, type RacePlanSummary, type RacePlanWeather } from "../contracts/race-plan";
 import { generateRacePlanStints } from "../contracts/generate-race-plan";
 import { planningRate } from "../contracts/planning-rate";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { useRaceStrategyHost } from "./host";
-import { useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
+import { racePlanKeys, useActiveRacePlans, useDeleteRacePlan, useFetchRacePlan, useRacePlanSummaries, useRecalculateRacePlan, useSetActiveRacePlan } from "./race-plans";
 import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
 import { useCatalogLabels } from "./catalog-labels";
 import { aggregateRacePlanEvidence } from "../contracts/race-plan-evidence";
 import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { PlanPreview } from "./PlanPreview";
 import type { RaceStrategyMessages } from "../contracts";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 
-const fieldClass = "mt-1 w-full bg-app-surface-alt text-app-detail";
+const fieldClass = "mt-1 w-full border border-app-border-input bg-app-bg text-app-detail text-app-text";
 
 type ResourceField = "capacity" | "reserve" | "energyReserve" | "margin";
 type ResourceValues = Record<ResourceField, string>;
@@ -118,14 +119,18 @@ function GenerationEvidence({ gameId, source, safetyMarginFraction }: { gameId: 
   const energy = source.virtualEnergy?.value;
   const planned = planningRate(source, "fuel", safetyMarginFraction);
   const plannedText = planned == null ? m.strategy_unavailable() : source.fuelUnit === "L" ? m.strategy_rate_litres({ value: planned.toFixed(2) }) : m.strategy_rate_points({ value: (planned * 100).toFixed(2) });
-  return <div className="text-app-detail text-app-text-muted" data-testid="generation-evidence">
-    <p>{carLabel(source.carId)} / {trackLabel(source.trackId)} · {m.race_plan_sources_count({ count: new Set(source.sources.map((item) => item.sessionId)).size })}</p>
-    <p>{m.strategy_completed_laps({ count: source.sources.reduce((total, item) => total + item.completedLaps, 0) })}</p>
-    <p>{m.strategy_fuel_rate()} · {strategyRateText(source.fuel)} · {m.strategy_eligible_laps({ count: source.fuel.eligibleLaps })}</p>
-    <p>{m.race_plan_planning_rate()} · {plannedText}</p>
-    {source.tires.map((rate, index) => <p key={index}>{["FL", "FR", "RL", "RR"][index]} · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {compoundLabel(source.compounds[index] ?? null, m)}</p>)}
-    {gameId === "lmu" && <p>{m.race_plan_energy_rate({ value: energy == null ? m.strategy_unavailable() : (energy * 100).toFixed(2) })}</p>}
-    <ul aria-label={m.race_plan_sources_label()}>{source.sources.map((item) => <li key={`${item.sessionId}:${item.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(item.sessionId) }} hash={`stint-${encodeURIComponent(item.id)}`}>{new Date(item.endedAt ?? item.startedAt).toLocaleDateString()} <span className="text-app-text-muted">· {m.review_session()} {item.sessionId}</span> · {m.strategy_eligible_laps({ count: item.fuel.eligibleLaps })}</Link></li>)}</ul>
+  return <div className="space-y-2 border-l-2 border-app-accent/60 pl-3 text-app-detail text-app-text-muted" data-testid="generation-evidence">
+    <p className="font-semibold text-app-text">{carLabel(source.carId)} / {trackLabel(source.trackId)} <span className="font-normal text-app-text-muted">· {m.race_plan_sources_count({ count: new Set(source.sources.map((item) => item.sessionId)).size })}</span></p>
+    <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+      <p>{m.strategy_completed_laps({ count: source.sources.reduce((total, item) => total + item.completedLaps, 0) })}</p>
+      <p>{m.strategy_fuel_rate()} · {strategyRateText(source.fuel)} · {m.strategy_eligible_laps({ count: source.fuel.eligibleLaps })}</p>
+      <p>{m.race_plan_planning_rate()} · {plannedText}</p>
+      {gameId === "lmu" && <p>{m.race_plan_energy_rate({ value: energy == null ? m.strategy_unavailable() : (energy * 100).toFixed(2) })}</p>}
+    </div>
+    <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+      {source.tires.map((rate, index) => <p key={index}><span className="text-app-text-secondary">{["FL", "FR", "RL", "RR"][index]}</span> · {strategyRateText(rate)} · {m.strategy_eligible_laps({ count: rate.eligibleLaps })} · {compoundLabel(source.compounds[index] ?? null, m)}</p>)}
+    </div>
+    <ul className="space-y-0.5" aria-label={m.race_plan_sources_label()}>{source.sources.map((item) => <li key={`${item.sessionId}:${item.id}`}><Link className="text-app-text-secondary underline decoration-app-border underline-offset-2 hover:text-app-accent" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(item.sessionId) }} hash={`stint-${encodeURIComponent(item.id)}`}>{new Date(item.endedAt ?? item.startedAt).toLocaleDateString()} <span className="text-app-text-muted">· {m.review_session()} {item.sessionId}</span> · {m.strategy_eligible_laps({ count: item.fuel.eligibleLaps })}</Link></li>)}</ul>
   </div>;
 }
 
@@ -315,10 +320,12 @@ function useGeneratorSubmission({ gameId, source, fractional, generatorForm, for
   return { generate, shown, fitError };
 }
 
-function StrategyGenerator({ gameId, onGenerate }: { gameId: GameId; onGenerate(input: RacePlanInput, baseline: RacePlanBaseline): void }) {
-  const { m, Button } = useRaceStrategyHost();
+function StrategyGenerator({ gameId, sessionId, examplePlan, onGenerate }: { gameId: GameId; sessionId?: number; examplePlan?: RacePlan | null; onGenerate(input: RacePlanInput, baseline: RacePlanBaseline): void }) {
+  const { m, Button, useSettings } = useRaceStrategyHost();
+  const { displaySettings } = useSettings();
   const catalog = useCatalogLabels(gameId);
-  const { conditions, changeConditions } = useGeneratorConditions(catalog.latest);
+  const seedSession = sessionId == null ? undefined : catalog.sessions.data?.find((session) => session.id === sessionId && session.ownership === "mine");
+  const { conditions, changeConditions } = useGeneratorConditions(seedSession ?? catalog.latest);
   const { trackId, carId, weather } = conditions;
   const evidence = useGenerationEvidence(gameId, carId, trackId, weather);
   const source = evidence.data?.baseline ?? null;
@@ -344,15 +351,36 @@ function StrategyGenerator({ gameId, onGenerate }: { gameId: GameId; onGenerate(
   const { generate, shown, fitError } = useGeneratorSubmission({ gameId, source, fractional, generatorForm, form, errors, inputsKey, onGenerate });
   const selected = !!trackId && !!carId;
   const { loading, blocked, missingEvidence } = generatorReadiness(catalog, evidence, selected, source);
-  return <section data-testid="race-strategy-generator" className="space-y-3 rounded border border-app-border bg-app-surface p-4">
-    <h2 className="text-app-heading font-semibold">{m.race_plan_generate()}</h2>
-    <p className="max-w-prose text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p>
-    <GeneratorAlerts gameId={gameId} catalog={catalog} evidence={evidence} />
-    <form noValidate onSubmit={(event) => { event.preventDefault(); generate(); }} className="space-y-3">
-      <GeneratorFields catalog={catalog} conditions={conditions} form={form} resources={resources} shown={shown} nameErrorId={nameErrorId} fractional={fractional} energy={energy} disabledResources={!source} onSelect={selectConditions} onWeather={(next) => changeConditions({ weather: next })} />
-      <GeneratorStatus gameId={gameId} weather={weather} source={source} loading={loading} missingEvidence={missingEvidence} missingEvidenceId={noEvidenceId} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
-      <Button variant="app-primary" type="submit" disabled={blocked} aria-describedby={fitError ? fitErrorId : missingEvidence ? noEvidenceId : undefined}>{m.race_plan_generate()}</Button>
-    </form>
+  const thresholds = (compound: string) => getTireThresholds(displaySettings.tireThresholdOverrides ?? {}, gameId, compound);
+  const previewPlan = (() => {
+    if (source && totalLaps != null) {
+      const generation = parseConstraints(fractional, resources.values);
+      if (generation) {
+        const draft = generatedDraft(gameId, source, { name: name.trim(), mode, minutes, totalLaps, weather, values: resources.values }, generation, thresholds);
+        if (draft) return draft;
+      }
+    }
+    return examplePlan ?? null;
+  })();
+  return <section data-testid="race-strategy-generator" className="min-w-0 rounded-2xl border border-app-border bg-app-bg p-4 sm:p-5">
+    <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+      <div className="min-w-0 space-y-4">
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className="mt-1 h-5 w-0.5 shrink-0 rounded-full bg-app-accent" />
+          <div><h2 className="text-app-heading font-semibold tracking-tight">{m.race_plan_generate()}</h2></div>
+        </div>
+        <p className="max-w-prose text-app-subtext text-app-text-muted">{m.race_plan_generate_help()}</p>
+        <GeneratorAlerts gameId={gameId} catalog={catalog} evidence={evidence} />
+        <form noValidate onSubmit={(event) => { event.preventDefault(); generate(); }} className="space-y-4">
+          <GeneratorFields catalog={catalog} conditions={conditions} form={form} resources={resources} shown={shown} nameErrorId={nameErrorId} fractional={fractional} energy={energy} disabledResources={!source} onSelect={selectConditions} onWeather={(next) => changeConditions({ weather: next })} />
+          <GeneratorStatus gameId={gameId} weather={weather} source={source} loading={loading} missingEvidence={missingEvidence} missingEvidenceId={noEvidenceId} mode={mode} totalLaps={totalLaps} safetyMarginFraction={marginFraction(resources.values.margin)} evidenceErrorId={evidenceErrorId} evidenceError={shown.evidence} fitError={fitError} fitErrorId={fitErrorId} />
+          <Button variant="app-primary" type="submit" className="max-sm:min-h-11" disabled={blocked} aria-describedby={fitError ? fitErrorId : missingEvidence ? noEvidenceId : undefined}>{m.race_plan_generate()}</Button>
+        </form>
+      </div>
+      <aside className="min-w-0">
+        {previewPlan ? <PlanPreview plan={previewPlan} baseline={source} /> : <div className="flex min-h-64 items-center justify-center rounded-2xl border border-dashed border-app-border p-6 text-center text-app-subtext text-app-text-muted">{m.race_plan_empty()}</div>}
+      </aside>
+    </div>
   </section>;
 }
 
@@ -396,14 +424,14 @@ function StrategyRecalculator({ plan, onGenerate }: { plan: RacePlan; onGenerate
     if (!result || !mounted.current) return;
     onGenerate({ ...result.draft, name: m.race_plan_copy_name({ name: result.draft.name }).slice(0, 120) }, result.sources);
   };
-  return <section data-testid="race-strategy-recalculator" className="space-y-3 rounded border border-app-border bg-app-surface p-4">
-    <h2 className="text-app-heading font-semibold">{m.race_plan_recalculate()} · {plan.name}</h2>
+  return <section data-testid="race-strategy-recalculator" className="space-y-3 rounded-2xl border border-app-border bg-app-bg p-4 sm:p-5">
+    <h2 className="text-app-heading font-semibold tracking-tight">{m.race_plan_recalculate()} · {plan.name}</h2>
     <p className="max-w-prose text-app-subtext text-app-text-muted">{m.race_plan_recalculate_help()}</p>
     {plan.gameId === "lmu" && <p className="max-w-prose text-app-detail text-app-text-muted">{m.race_plan_energy_assumption()}</p>}
     <form noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3"><ResourceFields fractional={fractional} energy={energy} values={resources.values} errors={submitted ? errors : {}} onChange={resources.change} disabled={recalculate.isPending} /></div>
       {recalculate.isError && <p role="alert" className="text-app-detail text-status-danger">{m.race_plan_recalculate_error()}</p>}
-      <Button type="submit" variant="app-primary" disabled={recalculate.isPending}>{recalculate.isPending ? m.common_loading() : m.race_plan_recalculate()}</Button>
+      <Button type="submit" variant="app-primary" className="max-sm:min-h-11" disabled={recalculate.isPending}>{recalculate.isPending ? m.common_loading() : m.race_plan_recalculate()}</Button>
     </form>
   </section>;
 }
@@ -420,7 +448,7 @@ function LatestEvidence({ gameId, sources }: { gameId: GameId; sources: StintSum
   const { m } = useRaceStrategyHost();
   const { carLabel, trackLabel } = useCatalogLabels(gameId);
   const rateText = (value: number | null) => value == null ? m.strategy_unavailable() : m.strategy_rate_points({ value: (value * 100).toFixed(2) });
-  return <section aria-label={m.race_plan_latest_evidence()} className="space-y-2 rounded border border-app-border bg-app-surface-alt p-3 text-app-detail">
+  return <section aria-label={m.race_plan_latest_evidence()} className="space-y-2 border-l-2 border-app-accent/60 pl-3 text-app-detail">
     <h2 className="font-semibold">{m.race_plan_latest_evidence()}</h2>
     {sources.map((source) => <div key={source.id} className="space-y-1 break-words tabular-nums">
       <p>{new Date(source.endedAt ?? source.startedAt).toLocaleString()} · {m.strategy_stint({ ordinal: source.ordinal })} <span className="text-app-text-muted">· {m.review_session()} {source.sessionId}</span></p>
@@ -545,7 +573,7 @@ function SavedPlansStatus({ plans, active, error }: { plans: ReturnType<typeof u
     {plans.isLoading && <p role="status" className="text-app-detail">{m.common_loading()}</p>}
     <RetryAlert when={plans.isError} message={m.race_plan_load_error()} onRetry={() => void plans.refetch()} />
     <RetryAlert when={active.isError} message={m.race_plan_live_error()} onRetry={() => void active.refetch()} />
-    {noPlans && <p className="rounded border border-app-border bg-app-surface p-4 text-app-subtext text-app-text-muted">{m.race_plan_empty()}</p>}
+    {noPlans && <p className="rounded-xl border border-dashed border-app-border p-4 text-app-subtext text-app-text-muted">{m.race_plan_empty()}</p>}
     {error && <p role="alert" className="text-app-detail text-status-danger">{error}</p>}
   </>;
 }
@@ -554,9 +582,9 @@ function SavedPlanList({ savedCount, visible, filter, onFilter, renderRow }: { s
   const { m, Input } = useRaceStrategyHost();
   const hasSaved = savedCount > 0;
   return <>
-    {hasSaved && <Input type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} className="w-full max-w-sm bg-app-surface-alt text-app-detail" value={filter} onChange={(event) => onFilter(event.target.value)} />}
-    {hasSaved && visible.length === 0 && <p role="status" className="rounded border border-app-border bg-app-surface p-4 text-app-subtext text-app-text-muted">{m.race_plan_filter_empty()}</p>}
-    {visible.length > 0 && <div data-testid="saved-strategies-table" className="overflow-hidden rounded border border-app-border bg-app-surface"><ul className="divide-y divide-app-border">
+    {hasSaved && <Input type="search" aria-label={m.race_plan_filter_label()} placeholder={m.race_plan_filter_label()} className="w-full max-w-sm border border-app-border-input bg-app-bg text-app-detail text-app-text" value={filter} onChange={(event) => onFilter(event.target.value)} />}
+    {hasSaved && visible.length === 0 && <p role="status" className="rounded-xl border border-dashed border-app-border p-4 text-app-subtext text-app-text-muted">{m.race_plan_filter_empty()}</p>}
+    {visible.length > 0 && <div data-testid="saved-strategies-table" className="overflow-hidden rounded-2xl border border-app-border bg-app-bg"><ul className="divide-y divide-app-border">
       {visible.map(renderRow)}
     </ul></div>}
   </>;
@@ -584,25 +612,37 @@ function SavedPlans({ gameId, onOpen, onRecalculate, onDuplicate }: { gameId: Ga
   </section>;
 }
 
+function usePreviewPlan(gameId: GameId) {
+  const { api } = useRaceStrategyHost();
+  const summaries = useRacePlanSummaries(gameId);
+  const first = summaries.data?.plans[0];
+  return useQuery({
+    queryKey: racePlanKeys.plan(first?.id ?? `preview:${gameId}`),
+    enabled: first != null,
+    queryFn: async ({ signal }) => RacePlanSchema.parse(await api.getPlan(first!.id, signal)),
+  });
+}
+
 export function RaceStrategiesPage({ gameId, sessionId }: { gameId: GameId; sessionId?: number }) {
   const { m, Button } = useRaceStrategyHost();
   const [generating, setGenerating] = useState(sessionId != null);
   const [recalculating, setRecalculating] = useState<RacePlan | null>(null);
   const [editing, setEditing] = useState<Editor | null>(null);
   const [saving, setSaving] = useState(false);
+  const previewPlan = usePreviewPlan(gameId);
   const openEditor = (editor: Editor) => { setEditing(editor); setGenerating(false); setRecalculating(null); };
   if (editing) {
     return <section className="min-w-0 space-y-4" data-testid="race-strategies-page">
-      <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-app-title font-semibold">{m.race_plan_strategies()}</h1></header>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-app-border pb-3"><h1 className="text-app-title font-semibold tracking-tight">{m.race_plan_strategies()}</h1></header>
       <PlanEditor editing={editing} gameId={gameId} sessionId={sessionId} saving={saving} onSavingChange={setSaving} onClose={() => setEditing(null)} />
     </section>;
   }
-  return <section className="min-w-0 space-y-4" data-testid="race-strategies-page">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-app-title font-semibold">{m.race_plan_strategies()}</h1><div className="flex flex-wrap gap-2">
+  return <section className="min-w-0 space-y-5" data-testid="race-strategies-page">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-app-border pb-4"><div className="flex items-baseline gap-3"><h1 className="text-app-title font-semibold tracking-tight">{m.race_plan_strategies()}</h1><span aria-hidden="true" className="h-px w-10 bg-app-accent" /></div><div className="flex flex-wrap gap-2">
       {(!generating || recalculating) && <Button variant="app-primary" onClick={() => { setGenerating(true); setRecalculating(null); }}>{m.race_plan_generate()}</Button>}
     </div></header>
     {recalculating && <StrategyRecalculator key={recalculating.id} plan={recalculating} onGenerate={(draft, sources) => openEditor({ draft, sources, baseline: aggregateRacePlanEvidence(sources, draft.weather ?? "any") ?? undefined, original: recalculating })} />}
-    {generating && !recalculating && <StrategyGenerator gameId={gameId} onGenerate={(draft, baseline) => openEditor({ draft, baseline })} />}
+    {generating && !recalculating && <StrategyGenerator gameId={gameId} sessionId={sessionId} examplePlan={previewPlan.data ?? null} onGenerate={(draft, baseline) => openEditor({ draft, baseline })} />}
     <SavedPlans gameId={gameId} onOpen={(plan) => openEditor({ plan })} onRecalculate={(plan) => { setRecalculating(plan); setGenerating(false); }}
       onDuplicate={(plan) => openEditor({ plan, cloneName: m.race_plan_copy_name({ name: plan.name }).slice(0, 120) })} />
   </section>;

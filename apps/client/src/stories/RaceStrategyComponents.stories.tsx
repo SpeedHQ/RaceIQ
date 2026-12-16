@@ -4,12 +4,13 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
-import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
-import { CompactRaceStrategy, LiveRaceStrategy, PitWindow, RaceStrategyProvider, StrategyHistory, StrategyStints, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
+import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy/contracts/strategy-adherence";
+import { CompactRaceStrategy, LiveRaceStrategy, PitWindow, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { fakeFuelOnlyPit, fakePit } from "./fakeData";
@@ -63,6 +64,10 @@ const stintSpecs: StintSpec[] = [
   { ordinal: 2, driver: teammateKey, firstLap: 13, lastLap: 24, fuelPerLap: 2.94, wearPerLap: [0.0051, 0.0058, 0.0036, 0.0039], lapSeconds: 139.02 },
 ];
 const stints = stintSpecs.map(stint);
+const performanceStints: StintSummary[] = stints.map((item, index) => index === 0 ? {
+  ...item, fuel: { ...item.fuel, source: "current-stint" },
+  tires: item.tires.map((rate) => ({ ...rate, source: "current-stint" })) as StintSummary["tires"],
+} : item);
 
 /** Per-lap fuel and wear with a cold out-lap and slight noise, so stint averages and spreads are visible. */
 function lapMetrics(specs: StintSpec[]): StrategyLapMetric[] {
@@ -110,6 +115,14 @@ const sessions: SessionMeta[] = [
   { id: 6, gameId, trackId, carId, lapCount: 8, bestLapTime: 138.204, sessionType: "practice", ownership: "mine", processing: { state: "ready", stage: null, error: null }, createdAt: "2026-11-30T17:00:00.000Z" },
 ];
 
+const sessionLaps: LapMeta[] = Array.from({ length: 12 }, (_, index) => {
+  const lapNumber = index + 1;
+  return {
+    id: 1000 + lapNumber, sessionId, lapNumber, lapTime: 138.4, isValid: true, classification: null,
+    createdAt: fixtureTimestamp, carId, trackId, processing: { state: "ready", stage: null, error: null },
+  };
+});
+
 const activePlan: RacePlan = {
   id: "storybook-live-plan", name: "Spa 3 hours, three stops", gameId, carId, trackId, pi: null, totalLaps: 78,
   raceLength: { mode: "laps" }, weather: "dry", fuelUnit: "L", notes: "",
@@ -137,6 +150,7 @@ function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactN
       baseline: async () => ({ baseline }),
       clearEstimates: async () => ({ cleared: fixture.estimates.length }),
       activePlans: async () => ({ plans: fixture.activePlans }),
+      sessionStrategy: async () => ({ strategy: fixture.activePlans[0] ? { plan: fixture.activePlans[0], driverKey } : null }),
     },
   }));
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
@@ -191,6 +205,17 @@ export const NoStints: Story = {
   parameters: { fixture: { ...fullFixture(), stints: [], laps: [] } },
 };
 
+/** Session review: performance against the race strategy selected during the session. */
+export const SessionStrategyPerformance: Story = {
+  render: () => <div className="max-w-2xl"><SessionRaceStrategy gameId={gameId} sessionId={sessionId} laps={sessionLaps} /></div>,
+  parameters: { fixture: { ...fullFixture(), stints: performanceStints } },
+};
+
+export const SessionStrategyUnplanned: Story = {
+  ...SessionStrategyPerformance,
+  parameters: { fixture: { ...fullFixture(), activePlans: [] } },
+};
+
 /** Persisted pit estimates for a session, filterable by driver, with paging and clear. */
 export const PitEstimateHistory: Story = {
   render: () => <div className="max-w-xl rounded-xl border border-app-border bg-app-surface p-4"><StrategyHistory gameId={gameId} currentSessionId={sessionId} defaultDriverKey={driverKey} /></div>,
@@ -216,6 +241,48 @@ export const PitWindowStates: Story = {
       <PitWindow pit={pit} />
     </div>)}
   </div>,
+};
+
+const statusResource: AdherenceResource = {
+  state: "within", basis: "measured", plannedRate: 3, thresholdRate: 3.2, observedRate: 3, eligibleLaps: 7, actual: [], reference: [],
+};
+
+function raceStatusModel(window: StrategyAdherenceModel["window"]): StrategyAdherenceModel {
+  return {
+    state: "within", currentPosition: 7, plannedStopLaps: [12], fuel: statusResource,
+    tires: [statusResource, statusResource, statusResource, statusResource] as StrategyAdherenceModel["tires"], window,
+  };
+}
+
+function raceStatus(window: StrategyAdherenceModel["window"]) {
+  return deriveRacePlannerState({
+    plan: activePlan,
+    model: raceStatusModel(window),
+    currentLap: 7,
+    fuel: { raw: 38.2, available: true, display: { amount: 38.2, unit: "L", fillRatio: 38.2 / 120 }, capacity: 120, hasCapacity: true },
+    packetUnit: "litre",
+  }).status;
+}
+
+function RaceStatusStoryCards() {
+  const { m } = useRaceStrategyHost();
+  return <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+    <div className="rounded-xl border border-app-border bg-app-surface p-3">
+      <RaceStatusPanel pit={fakePit} status={raceStatus({
+        state: "upcoming", earliestLap: 12, latestLap: 15, stopsRemaining: 1, limitedBy: "fuel", basis: "plan", reason: null,
+      })} pitBadge={null} m={m} />
+    </div>
+    <div className="rounded-xl border border-app-border bg-app-surface p-3">
+      <RaceStatusPanel pit={null} status={raceStatus({
+        state: "finish", earliestLap: null, latestLap: null, stopsRemaining: 0, limitedBy: null, basis: "plan", reason: null,
+      })} pitBadge={null} m={m} />
+    </div>
+  </div>;
+}
+
+/** Race status with a required stop and a completed strategy that needs no further fuel. */
+export const RaceStatusStates: Story = {
+  render: () => <RaceStatusStoryCards />,
 };
 
 /** Active saved plan matched to the live car and track, mid second stint. */

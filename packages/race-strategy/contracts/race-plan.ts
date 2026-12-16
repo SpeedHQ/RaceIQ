@@ -172,6 +172,9 @@ export type SetActiveRacePlanInput = z.infer<typeof SetActiveRacePlanInputSchema
 export const ActiveRacePlansResponseSchema = z.object({ plans: z.array(RacePlanSchema) }).strict();
 export const RacePlansResponseSchema = z.object({ plans: z.array(RacePlanSchema) }).strict();
 export const ActiveRacePlanResponseSchema = z.object({ plan: RacePlanSchema.nullable() }).strict();
+export interface SessionRaceStrategy { plan: RacePlan; driverKey: string }
+export const SessionRaceStrategySchema: z.ZodType<SessionRaceStrategy> = z.object({ plan: RacePlanSchema, driverKey: z.string().min(1) }).strict();
+export const SessionRaceStrategyResponseSchema: z.ZodType<{ strategy: SessionRaceStrategy | null }> = z.object({ strategy: SessionRaceStrategySchema.nullable() }).strict();
 export const RacePlanRecalculationResponseSchema = z.object({
   draft: RacePlanInputSchema,
   sources: z.array(StintSummarySchema),

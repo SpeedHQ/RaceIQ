@@ -97,7 +97,7 @@ function adherenceFixture(scenario: string) {
     : metricRate(fuelOver ? 0.06 : 0.035, "tankFraction/lap", "current-stint");
   const tireRates = [0, 1, 2, 3].map((wheel) => partial && wheel === 3
     ? { ...metricRate(0.02, "wearFraction/lap", null), value: null, eligibleLaps: 0, unavailableReason: "no-current-samples" }
-    : metricRate(tireOver && wheel === 0 ? 0.05 : 0.02, "wearFraction/lap", "current-stint")) as StintSummary["tires"];
+    : metricRate(tireOver ? (wheel === 0 ? 0.05 : 0.015) : 0.02, "wearFraction/lap", "current-stint")) as StintSummary["tires"];
   const strategy: LiveStrategy = { sessionId, driverKey, stintId, revision: 1, historyRevision: 1, fuel, tires: tireRates, baseline, persistence: "ok" };
   const currentStint: StintSummary = { ...evidence, fuel: metricRate(0.035, "tankFraction/lap", "current-stint"), tires: tireRates };
   const plan: RacePlan = {

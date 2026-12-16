@@ -7,6 +7,8 @@ import { clearStrategyHistory } from "@raceiq/backend-core/telemetry/live-pipeli
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getStrategyStints, getStrategyStint, getStrategyLapMetrics, getPitEstimatePage, strategySessionExists, InvalidStrategyCursorError } from "./strategy-queries";
 import { getStrategyBaseline } from "./strategy-baseline-queries";
+import { getSessionRaceStrategy } from "./session-race-plan-queries";
+import { SessionRaceStrategyResponseSchema } from "../contracts/race-plan";
 
 const strategyValidation = (result: { success: boolean }, c: Context) => {
   if (!result.success) return c.json({ code: "INVALID_STRATEGY_REQUEST", error: "Malformed strategy request" }, 400);
@@ -64,6 +66,18 @@ export const strategySessionRoutes = new Hono()
       const cleared = await clearStrategyHistory(id, driverKey);
       wsManager.broadcastNotification({ type: "strategy-estimates-cleared", gameId: game.data, sessionId: id, driverKey });
       return c.json({ cleared });
+    } catch {
+      return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
+    }
+  })
+  .get("/api/sessions/:id/race-strategy", zValidator("param", IdParamSchema, strategyValidation), async (c) => {
+    const id = c.req.valid("param").id;
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ code: "INVALID_STRATEGY_REQUEST", error: "Valid X-Game-Id is required" }, 400);
+    try {
+      if (!await strategySessionExists(id, game.data)) return c.json({ code: "STRATEGY_NOT_FOUND", error: "Session not found" }, 404);
+      const strategy = await getSessionRaceStrategy(id);
+      return c.json(SessionRaceStrategyResponseSchema.parse({ strategy: strategy?.plan.gameId === game.data ? strategy : null }));
     } catch {
       return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
     }

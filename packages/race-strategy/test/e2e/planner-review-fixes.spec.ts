@@ -35,7 +35,7 @@ test("R7 save locks draft edits and navigation until real API request settles", 
     await planner.getByRole("button", { name: "Save changes" }).click();
     await held.promise;
 
-    await expect(page.getByRole("button", { name: "Back to strategies", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Back to race plans", exact: true })).toBeDisabled();
     await expect(planner.getByLabel("History session")).toBeDisabled();
     await expect(planner.getByLabel("Plan name")).toBeDisabled();
     await expect(planner.getByLabel("Total laps")).toBeDisabled();
@@ -52,7 +52,7 @@ test("R7 save locks draft edits and navigation until real API request settles", 
     await expect(planner.getByRole("button", { name: "Stop using in race" })).toBeDisabled();
     gate.resolve();
     await expect(planner.getByRole("status")).toContainText("Plan saved");
-    await expect(page.getByRole("button", { name: "Back to strategies", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Back to race plans", exact: true })).toBeEnabled();
     await expect(planner.getByLabel("Plan name")).toBeEnabled();
     await expect(planner.getByLabel("History session")).toBeEnabled();
     await expect(planner.getByLabel("Car")).toBeEnabled();

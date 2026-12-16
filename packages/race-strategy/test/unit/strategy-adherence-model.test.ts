@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { aggregateRacePlanEvidence } from "../../contracts/race-plan-evidence";
 import type { RacePlan } from "../../contracts/race-plan";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { buildStrategyAdherence, resolveAdherenceCheckpoints } from "../../ui/strategy-adherence-model";
+import { buildStrategyAdherence, resolveAdherenceCheckpoints, resolveSessionAdherenceCheckpoints } from "../../ui/strategy-adherence-model";
 import { projectRacePlanStint } from "../../ui/race-plan-projection";
 import type { BuildStrategyAdherenceInput, ResolveAdherenceCheckpointsInput } from "../../contracts/strategy-adherence";
 
@@ -93,6 +93,14 @@ describe("strategy adherence model", () => {
     const checkpoints = resolveAdherenceCheckpoints(resolverInput([record(1, 1, 40, 0.1), record(1, 3, 39, 0.12), record(2, 2, 37, 0.14), record(3, 4, 35, 0.16), record(4, 5, 33, 0.18)]));
     expect(checkpoints.map((item) => [item.lap, item.fuelRemaining])).toEqual([[1, 39], [2, 37], [3, 35], [4, 33]]);
     expect(resolveAdherenceCheckpoints(resolverInput([record(1, 1, 40, 0.1, { driverKey: "other" })]))).toEqual([]);
+  });
+  test("resolves checkpoints across every stint for saved session analysis", () => {
+    const first = record(1, 1, 40, 0.1, { stintId: "stint-1" });
+    const second = record(2, 2, 37, 0.14, { stintId: "stint-2" });
+    const input = resolverInput([first, second]);
+    expect(resolveAdherenceCheckpoints(input)).toEqual([]);
+    const sessionInput = { plan: input.plan, sessionId: input.sessionId, driverKey: input.driverKey, estimates: input.estimates, laps: input.laps };
+    expect(resolveSessionAdherenceCheckpoints(sessionInput).map((item) => [item.lap, item.fuelRemaining])).toEqual([[1, 40], [2, 37]]);
   });
   test("keeps incompatible fuel unit and invalid wheel readings missing", () => {
     const recordOne = record(1, 1, 40, 0.2, { sourceSnapshot: { fuelRemaining: 0.5, fuelUnit: "tankFraction", wear: [0.2, 2, -1, NaN], lapId: 1 } });

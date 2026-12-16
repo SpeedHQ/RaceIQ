@@ -4,7 +4,7 @@ import { openStory } from "./storybook-ready";
 const STORY_IDS = [
   "dashboards-f1livedashboard--visual-contract",
   "dashboards-forzalivedashboard--visual-contract",
-  "dashboards-acclivedashboard--visual-contract",
+  "dashboards-acclivedashboard--selected-strategy",
   "dashboards-home-dashboard--per-game",
   "dashboards-sessions--recorded",
   "dashboards-sessions--imported",

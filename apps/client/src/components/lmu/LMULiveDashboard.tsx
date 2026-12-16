@@ -1,19 +1,15 @@
-import { getGame } from "@raceiq/shared/games/registry"
 import { useCarName } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
-import { primaryTireTemperatureC } from "@raceiq/frontend-pure/live-telemetry-view";
 import { useTelemetryStore } from "../../stores/telemetry";
 import { LapTimeChart } from "../LapTimeChart";
 import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
-import { TireGrid } from "../telemetry/TireGrid";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { LmuLiveOpponents, LmuPlayerData } from "./LmuPlayerData";
 
 
 export function LMULiveDashboard() {
-  const lmuGame = getGame("lmu");
   const view = useTelemetryStore((state) => state.telemetryView);
   const lmuLiveContext = useTelemetryStore((state) => state.lmuLiveContext);
   const sessionLaps = useTelemetryStore((state) => state.sessionLaps);
@@ -31,30 +27,9 @@ export function LMULiveDashboard() {
     );
   }
 
-  const wheelData = (corner: "fl" | "fr" | "rl" | "rr") => ({
-    tempC: primaryTireTemperatureC(view.tires, corner) ?? 0,
-    wear: view.tires.wear?.[corner] ?? 0,
-    ...(view.tires.brakeTemperatureC ? { brakeTemp: view.tires.brakeTemperatureC[corner] } : {}),
-    ...(view.tires.brakePadRemainingMm ? { brakePadMm: view.tires.brakePadRemainingMm[corner] } : {}),
-    ...(view.tires.pressurePsi ? { pressure: view.tires.pressurePsi[corner] } : {}),
-  });
-
   return (
     <div data-live-dashboard-layout data-live-dashboard-game="lmu" className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
       <div className="border-r border-app-border overflow-auto">
-        <div className="p-3">
-          <TireGrid
-            fl={wheelData("fl")}
-            fr={wheelData("fr")}
-            rl={wheelData("rl")}
-            rr={wheelData("rr")}
-            healthThresholds={lmuGame.tireHealthThresholds}
-            tempThresholds={{ blue: 70, orange: 100, red: 110 }}
-            brakeTempThresholds={lmuGame.brakeTempThresholds}
-            compound={typeof view.tires.compound === "string" ? view.tires.compound : undefined}
-            healthAvailable={view.tires.wear !== undefined}
-          />
-        </div>
         <div className="border-b border-app-border">
           <div>
             <PitEstimate view={view} pit={pit} />

@@ -4,6 +4,7 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 
 interface PitWindowProps {
   pit: LivePitData | null;
+  showCountdown?: boolean;
 }
 
 /**
@@ -30,22 +31,26 @@ function limiterText(pit: LivePitData | null, hasCountdown: boolean, m: RaceStra
   return limiter === "tires" ? m.strategy_limited_tires() : noLimiterText(limiter, hasCountdown, m);
 }
 
-export function PitWindow({ pit }: PitWindowProps) {
+export function PitWindow({ pit, showCountdown = true }: PitWindowProps) {
   const { m } = useRaceStrategyHost();
 
   const pitIn = validLaps(pit?.pitInLaps);
   const fuelLaps = validLaps(pit?.fuelLapsRemaining);
+  const limiterColor = pit?.limitedBy === "fuel" ? "var(--status-warning)" : pit?.limitedBy === "tires" ? "var(--status-info)" : "var(--app-text-dim)";
+  const showFuelLaps = fuelLaps != null && pit?.limitedBy !== "fuel" && (pitIn == null || Math.abs(fuelLaps - pitIn) >= 0.05);
 
   return (
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-baseline gap-1.5">
-        <span className={`text-3xl font-mono font-black tabular-nums leading-none ${urgencyColor(pitIn)}`}>{pitIn != null ? `~${pitIn.toFixed(1)}` : "—"}</span>
-        <span className="text-xs text-app-text-muted">{m.pitwindow_laps()}</span>
-      </div>
-      <p className="mt-1 text-xs text-app-text-muted">
+    <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+      {showCountdown && <div className="flex flex-wrap items-baseline justify-center gap-1.5">
+        {pitIn != null && <span className="text-sm font-medium text-app-text-muted">{m.pitwindow_in()}</span>}
+        <span className={`text-4xl font-mono font-black tabular-nums leading-none ${urgencyColor(pitIn)}`}>{pitIn != null ? pitIn.toFixed(1) : "—"}</span>
+        <span className="text-sm font-medium text-app-text-muted">{m.pitwindow_laps()}</span>
+      </div>}
+      <p className="inline-flex items-center gap-1.5 rounded-full border border-app-border px-2 py-0.5 text-xs font-medium text-app-text-secondary">
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: limiterColor }} />
         {limiterText(pit, pitIn != null, m)}
       </p>
-      {fuelLaps != null && <p className="text-xs text-app-text-muted">{m.pit_timeline_laps_remaining({ laps: fuelLaps.toFixed(1) })}</p>}
+      {showFuelLaps && <p className="text-sm text-app-text-muted">{m.pit_timeline_laps_remaining({ laps: fuelLaps.toFixed(1) })}</p>}
     </div>
   );
 }

@@ -15,7 +15,7 @@ import type { LineSpreadTrace } from "@raceiq/analysis-core/racing/laps/consiste
 import { useSessionLineSpread } from "./queries";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { ArmHeadline, ReviewOverviewSkeleton, ReviewTrackStats } from "./OverviewSkeleton";
-import { StrategyStints } from "@raceiq/race-strategy/ui";
+import { SessionRaceStrategy, StrategyStints } from "@raceiq/race-strategy/ui";
 import { tireSnapshotFromAlignedTrace } from "./tire-snapshot";
 import { semanticTuneSamplesFromAlignedTrace, wheelValue, type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildOpenLapContext } from "./open-lap-context";
@@ -568,7 +568,10 @@ export function SessionReviewDashboard({
               </div>
             )}
             {isOverview && stayOnSessionReview && sessionId != null && (
-              <StrategyStints key={`${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} />
+              <>
+                <SessionRaceStrategy key={`strategy-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} laps={laps} />
+                <StrategyStints key={`stints-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} />
+              </>
             )}
           </>
         )}

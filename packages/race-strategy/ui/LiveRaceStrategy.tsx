@@ -3,6 +3,7 @@ import type { RaceStrategyMessages } from "../contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import { useActiveRacePlans } from "./race-plans";
+import { RacePlanPicker } from "./RacePlanPicker";
 import { useRaceStrategyHost } from "./host";
 import type { RacePlan } from "../contracts/race-plan";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -58,7 +59,7 @@ export function LiveRaceStrategy({ gameId, carId, trackId, pi, currentLap, onMan
   const baseline = currentStint?.baseline;
   const body = <LivePlanBody loading={query.isLoading} failed={query.isError} onRetry={() => void query.refetch()} plan={plan} applicable={applicable} finished={finished} currentStint={currentStint} currentLap={currentLap} m={m} />;
   return <section data-testid="live-race-strategy" className="min-w-0 space-y-2 rounded-xl border border-app-border bg-app-surface p-3" aria-labelledby="live-race-strategy-title">
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 id="live-race-strategy-title" className="text-sm font-semibold">{m.race_plan_live_title()}</h2>{body}</div>{onManage && <Button variant="app-outline" size="app-sm" className="shrink-0" onClick={onManage}>{m.race_plan_manage()}</Button>}</div>
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 id="live-race-strategy-title" className="text-sm font-semibold">{m.race_plan_live_title()}</h2>{body}</div><div className="flex shrink-0 flex-wrap items-center gap-2"><RacePlanPicker gameId={gameId} carId={carId} trackId={trackId} pi={pi} />{onManage && <Button variant="app-outline" size="app-sm" className="shrink-0" onClick={onManage}>{m.race_plan_manage()}</Button>}</div></div>
     {baseline && <ul aria-label={m.race_plan_sources_label()} className="flex flex-wrap gap-x-3 text-xs text-app-text-muted">
       {baseline.sources.map((source) => <li key={`${source.sessionId}:${source.id}`}><Link className="underline" to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(source.sessionId) }} hash={`stint-${encodeURIComponent(source.id)}`}>{m.review_session()} {source.sessionId} · {new Date(source.endedAt ?? source.startedAt).toLocaleDateString()}</Link></li>)}
     </ul>}

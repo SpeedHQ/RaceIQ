@@ -7,6 +7,7 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "./race-plan";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
 import type { RaceStrategyMessages } from "./messages";
 interface RaceStrategySearchOption { value: string; label: string }
 interface RaceStrategyMenuItem { key: string; label: string; onClick(): void; disabled?: boolean; className?: string }
@@ -25,6 +26,7 @@ export interface RaceStrategyApi {
   listPlanSummaries(gameId: GameId, signal?: AbortSignal): Promise<unknown>;
   getPlan(id: string, signal?: AbortSignal): Promise<unknown>;
   activePlans(signal?: AbortSignal): Promise<unknown>;
+  sessionStrategy(gameId: GameId, sessionId: number): Promise<unknown>;
   savePlan(input: RacePlanInput, id?: string): Promise<unknown>;
   deletePlan(id: string): Promise<unknown>;
   setActivePlan(input: SetActiveRacePlanInput): Promise<unknown>;
@@ -56,6 +58,7 @@ export interface RaceStrategyChatProps {
 export interface RaceStrategyHost {
   m: RaceStrategyMessages;
   supportsStrategy: boolean;
+  analysisTelemetry?: AnalysisTelemetryModel;
   api: RaceStrategyApi;
   useSessions(options?: { allGames?: boolean; gameId?: GameId }): UseQueryResult<SessionMeta[], Error>;
   useTracksForGame(gameId: GameId): UseQueryResult<{ id: string; name: string; variant?: string }[], Error>;

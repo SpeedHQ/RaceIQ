@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+
 import { isStrategyHistoryCurrent, useStrategyBaseline, useStrategyHistoryRevision } from "./stint-strategy";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -12,16 +12,21 @@ import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-vie
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { HistoricalBaseline, LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan } from "../contracts/race-plan";
+import type { RacePlannerFuelInput } from "../contracts/race-planner-state";
+import type { AdherenceResource, StrategyAdherenceModel } from "../contracts/strategy-adherence";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { AnalysisTelemetryModel as AnalysisTelemetry, GameAdapter } from "@raceiq/shared/games/types";
 import type { RaceStrategyLiveState, RaceStrategyMessages } from "../contracts";
-import { PitWindow } from "./PitWindow";
 import { PitEstimateDialog, type TireReading } from "./PitEstimateDialog";
-import { useStrategyFormat } from "./strategy-format";
+import { PitEstimateHeader } from "./PitEstimateHeader";
+import { RaceStatusPanel } from "./RaceStatusPanel";
+import { fuelValueText, useStrategyFormat } from "./strategy-format";
 import { useActiveRacePlans } from "./race-plans";
+import { RacePlanPicker } from "./RacePlanPicker";
 import { isRacePlanApplicable } from "./race-plan-projection";
-import { StrategyAdherencePanel } from "./StrategyAdherence";
-import { CompactRaceStrategy } from "./LiveRaceStrategy";
+import { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state";
+import { supportsRaceRefueling } from "../contracts/race-rules";
+import { StrategyAdherence, tirePace, useStrategyAdherenceModel, type TirePace } from "./StrategyAdherence";
 
 interface PitEstimateProps {
   packet?: TelemetryPacket;
@@ -117,6 +122,10 @@ function tireHealthAvailable(view: LiveTelemetryView | undefined, packet: Teleme
   return packet != null && hasTireHealthData(packet, analysis.tireHealth);
 }
 
+function liveTireWear(wears: Wears, healthAvailable: boolean): [number | null, number | null, number | null, number | null] {
+  return wears.map((wear) => healthAvailable && Number.isFinite(wear) && wear >= 0 && wear <= 1 ? wear : null) as [number | null, number | null, number | null, number | null];
+}
+
 function liveFuel(view: LiveTelemetryView | undefined, packet: TelemetryPacket | undefined, fuelModel: GameAdapter["telemetry"]["fuel"]): LiveFuel {
   const raw = view ? view.fuel.amount : packet?.Fuel;
   const capacity = view?.fuel.capacity ?? packet?.FuelCapacity;
@@ -130,16 +139,46 @@ function liveFuel(view: LiveTelemetryView | undefined, packet: TelemetryPacket |
   };
 }
 
-function alternateFuelText(fuel: LiveFuel): string | null {
-  if (!fuel.available) return null;
-  if (fuel.display.unit !== "%") return fuel.display.fillRatio != null ? `${(fuel.display.fillRatio * 100).toFixed(0)}%` : null;
-  return fuel.hasCapacity ? `${(fuel.raw! * fuel.capacity!).toFixed(1)} L` : null;
-}
-
 function fuelSeverity(display: FuelDisplay): 0 | 1 | 3 {
   const critical = display.fillRatio === undefined ? display.amount < 5 : display.fillRatio < 0.2;
   if (critical) return 3;
   return (display.fillRatio === undefined ? display.amount < 15 : display.fillRatio < 0.4) ? 1 : 0;
+}
+
+function FuelGauge({ fuel, adherence, m }: { fuel: LiveFuel; adherence?: AdherenceResource; m: RaceStrategyMessages }) {
+  const available = fuel.available;
+  const fillPct = available && fuel.display.fillRatio != null ? Math.max(0, Math.min(100, fuel.display.fillRatio * 100)) : null;
+  const color = available ? severityColor(fuelSeverity(fuel.display)) : "var(--app-text-dim)";
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const amount = available ? fuel.display.amount.toFixed(fuel.display.unit === "L" ? 1 : 0) : "—";
+  const pace = tirePace(adherence);
+  const paceLabel = !available || pace === "neutral" ? null : pace === "fast" ? m.race_adherence_over() : m.race_adherence_within();
+  const paceRadius = 13.5;
+  const paceCircumference = 2 * Math.PI * paceRadius;
+  const paceVisible = paceCircumference * 0.75;
+  const paceGap = paceCircumference - paceVisible;
+  const hasThreshold = adherence?.thresholdRate != null && Number.isFinite(adherence.thresholdRate) && adherence.thresholdRate > 0;
+  const ratio = hasThreshold && adherence.observedRate != null && Number.isFinite(adherence.observedRate)
+    ? Math.max(0, adherence.observedRate / adherence.thresholdRate!)
+    : null;
+  const observedLength = ratio == null ? 0 : paceVisible * Math.min(1, ratio / 2);
+  const paceColor = pace === "fast" ? "var(--status-danger)" : pace === "room" ? "var(--status-success)" : "var(--app-text-muted)";
+  const paceFill = available && pace !== "neutral" ? paceColor : null;
+  const label = `${m.pit_timeline_fuel_remaining()}: ${amount} ${available ? fuel.display.unit : ""}${fillPct == null ? "" : `, ${Math.round(fillPct)}%`}${paceLabel ? `, ${paceLabel}` : ""}`.trim();
+  return <div role="img" aria-label={label} title={paceLabel ?? undefined} data-pace={pace} className="relative size-24 shrink-0">
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="size-full">
+      <circle cx="24" cy="24" r={radius} fill="none" stroke="var(--app-surface-alt)" strokeWidth="4" />
+      {fillPct != null && <circle cx="24" cy="24" r={radius} fill="none" stroke={color} strokeWidth="4" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - fillPct / 100)} transform="rotate(-90 24 24)" />}
+      {paceFill && <circle cx="24" cy="24" r="11.5" fill={paceFill} fillOpacity={pace === "fast" ? 0.26 : 0.18} />}
+      <circle cx="24" cy="24" r={paceRadius} fill="none" stroke="var(--app-surface-alt)" strokeWidth="2.5" strokeDasharray={`${paceVisible} ${paceGap}`} transform="rotate(135 24 24)" />
+      {observedLength > 0 && <circle cx="24" cy="24" r={paceRadius} fill="none" stroke={paceColor} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${observedLength} ${paceCircumference}`} transform="rotate(135 24 24)" />}
+      {hasThreshold && <line x1="24" y1="6.5" x2="24" y2="14.5" stroke="var(--app-text)" strokeWidth="1.5" strokeLinecap="round" />}
+    </svg>
+    <span className="absolute inset-0 flex items-center justify-center font-mono text-lg font-bold tabular-nums" style={{ color }}>
+      {amount}
+    </span>
+  </div>;
 }
 
 function wearHealth(wear: number, healthAvailable: boolean): number | null {
@@ -178,13 +217,6 @@ function tireRows(wears: Wears, healthAvailable: boolean, analysis: AnalysisTele
   });
 }
 
-function thresholdText(label: string, values: (number | null)[], m: RaceStrategyMessages): string {
-  const present = values.filter((value): value is number => value != null && Number.isFinite(value));
-  const unique = [...new Set(present)];
-  if (present.length === values.length && unique.length === 1) return `${label} ${unique[0]}%`;
-  return `${label} ${present.length ? m.pit_mixed_thresholds() : "—"}`;
-}
-
 /** Hides a stale history projection and any fuel-limited pit lap when live fuel is unavailable. */
 function dialogPitData(pit: LivePitData | null, received: LiveStrategy | null, revisionCurrent: boolean, fuelAvailable: boolean): LivePitData | null {
   const usesHistory = received?.fuel.source === "history" || received?.tires.some((rate) => rate.source === "history");
@@ -214,24 +246,22 @@ function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPack
   };
 }
 
-function useLiveRacePlan(gameId: GameId, identity: LiveIdentity): RacePlan | null {
+function useLiveRacePlan(gameId: GameId, identity: LiveIdentity): { plan: RacePlan | null; mismatch: boolean } {
   const activePlanQuery = useActiveRacePlans();
-  if (activePlanQuery.isError || identity.carId == null || identity.trackId == null) return null;
+  if (activePlanQuery.isError || identity.carId == null || identity.trackId == null) return { plan: null, mismatch: false };
   const selected = activePlanQuery.data?.plans.find((plan) => plan.gameId === gameId && plan.carId === identity.carId && plan.trackId === identity.trackId) ?? null;
-  return isRacePlanApplicable(selected, { gameId, carId: identity.carId, trackId: identity.trackId, pi: identity.pi }) ? selected : null;
+  const plan = isRacePlanApplicable(selected, { gameId, carId: identity.carId, trackId: identity.trackId, pi: identity.pi }) ? selected : null;
+  return { plan, mismatch: selected != null && plan == null };
 }
 
-/** Converts live fuel into the plan's unit: litres, or a fraction of the tank. */
-function planFuelRemaining(plan: RacePlan, fuel: LiveFuel, packetUnit: GameAdapter["telemetry"]["fuel"]["packetUnit"]): number | null {
-  if (!fuel.available) return null;
-  const raw = fuel.raw!;
-  const fractionPacket = packetUnit === "fraction";
-  if (plan.fuelUnit === "L") {
-    if (!fractionPacket) return raw;
-    return fuel.hasCapacity ? raw * fuel.capacity! : null;
-  }
-  if (fractionPacket) return raw;
-  return fuel.hasCapacity ? raw / fuel.capacity! : null;
+function plannerFuel(fuel: LiveFuel): RacePlannerFuelInput {
+  return {
+    raw: fuel.raw ?? null,
+    available: fuel.available,
+    display: fuel.display,
+    capacity: fuel.capacity ?? null,
+    hasCapacity: fuel.hasCapacity,
+  };
 }
 
 function planFuelCapacity(plan: RacePlan, fuel: LiveFuel): number | null {
@@ -246,83 +276,223 @@ function fuelRateText(fuel: LiveFuel, strategy: LiveStrategy | null, pit: LivePi
   return fuel.display.unit === "L" ? m.strategy_rate_litres({ value: pit.fuelPerLap.toFixed(2) }) : m.strategy_rate_points({ value: (pit.fuelPerLap * 100).toFixed(1) });
 }
 
-function FuelSummary({ fuel, pit, fuelRate, m }: { fuel: LiveFuel; pit: LivePitData | null; fuelRate: string; m: RaceStrategyMessages }) {
-  const alternate = alternateFuelText(fuel);
-  const color = fuel.available ? severityColor(fuelSeverity(fuel.display)) : "var(--app-text-dim)";
-  return <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
-    <div className="min-w-0">
-      <p className="mb-1 text-xs text-app-text-muted">{m.pit_timeline_estimate_current()}</p>
-      <PitWindow pit={pit} />
-    </div>
-    <div className="min-w-0 text-right">
-      <p className="font-mono text-xl font-bold tabular-nums" style={{ color }}>
-        {fuel.available ? fuel.display.amount.toFixed(fuel.display.unit === "L" ? 1 : 0) : "—"}<span className="ml-1 text-xs font-normal text-app-text-muted">{fuel.display.unit}</span>
-        {alternate && <span className="ml-2 text-sm font-semibold text-app-text-secondary">{alternate}</span>}
-      </p>
-      <p className="text-xs text-app-text-muted">{m.pit_timeline_fuel_remaining()}</p>
-      <p className="mt-1 font-mono text-sm font-bold tabular-nums text-app-text-secondary">{fuelRate}</p>
-    </div>
-  </div>;
-}
-
-function TireEstimateTable({ tires, m }: { tires: TireReading[]; m: RaceStrategyMessages }) {
-  const cliffHeader = thresholdText(m.pit_cliff(), tires.map((tire) => tire.cliffPct), m);
-  const deadHeader = thresholdText(m.pit_dead(), tires.map((tire) => tire.deadPct), m);
-  return <div>
-    <table className="w-full table-fixed text-xs">
-      <thead className="text-app-text-muted">
-        <tr className="border-b border-app-border">
-          <th scope="col" className="w-10 py-1 text-left font-normal">{m.pit_timeline_corner()}</th>
-          <th scope="col" className="py-1 text-right font-normal">{m.pit_wear_lap()}</th>
-          <th scope="col" className="py-1 text-right font-normal">{m.tune_tire()} {cliffHeader}<span className="block text-app-text-dim">{m.pitwindow_laps()}</span></th>
-          <th scope="col" className="py-1 text-right font-normal">{m.tune_tire()} {deadHeader}<span className="block text-app-text-dim">{m.pitwindow_laps()}</span></th>
-        </tr>
-      </thead>
-      <tbody className="font-mono tabular-nums">
-        {tires.map((tire) => (
-          <tr key={tire.label} className="border-b border-app-border/50 last:border-0">
-            <th scope="row" className="py-1 text-left font-semibold">{tire.label}</th>
-            <td className="py-1 text-right">{tire.wearPerLap == null ? "—" : `${tire.wearPerLap}%`}</td>
-            <td className="py-1 text-right text-(--severity-caution)">{tire.toCliff == null ? "—" : tire.toCliff.toFixed(1)}</td>
-            <td className="py-1 text-right text-(--severity-critical)">{tire.toDead == null ? "—" : tire.toDead.toFixed(1)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>;
-}
-
-function PlanAdherence({ plan, gameId, identity, view, strategy, fuel, packetUnit, wears, healthAvailable, m }: {
-  plan: RacePlan; gameId: GameId; identity: LiveIdentity; view: LiveTelemetryView | undefined; strategy: LiveStrategy | null; fuel: LiveFuel;
-  packetUnit: GameAdapter["telemetry"]["fuel"]["packetUnit"]; wears: Wears; healthAvailable: boolean; m: RaceStrategyMessages;
+function FuelRemainingPanel({ fuel, fuelRate, fuelLapsRemaining, adherence, startingFuel, m }: {
+  fuel: LiveFuel; fuelRate: string; fuelLapsRemaining: number | null; adherence?: AdherenceResource; startingFuel: string; m: RaceStrategyMessages;
 }) {
-  const tireWear = wears.map((wear) => healthAvailable && Number.isFinite(wear) && wear >= 0 && wear <= 1 ? wear : null) as [number | null, number | null, number | null, number | null];
+  const lapsRemaining = fuelLapsRemaining != null && Number.isFinite(fuelLapsRemaining) && fuelLapsRemaining >= 0 ? fuelLapsRemaining : null;
+  return <section data-testid="fuel-remaining-panel" className="min-w-0 border-b border-app-border sm:border-r sm:border-b-0 sm:border-app-border">
+    <PitEstimateHeader title={m.label_fuel()} />
+    <div className="flex flex-col items-center gap-1.5 p-3">
+      <dl className="flex items-baseline justify-center gap-2 text-sm">
+        <dt className="text-app-text-secondary">{m.race_plan_start_fuel()}</dt>
+        <dd className="font-mono text-base font-semibold tabular-nums text-app-text">{startingFuel}</dd>
+      </dl>
+      <FuelGauge fuel={fuel} adherence={adherence} m={m} />
+      <p className="font-mono text-xl font-bold tabular-nums text-app-text-secondary">{m.pit_timeline_fuel_rate({ rate: fuelRate })}</p>
+      {lapsRemaining != null && <p data-testid="fuel-laps-remaining" className="text-sm text-app-text-muted">{m.pit_timeline_laps_remaining({ laps: lapsRemaining.toFixed(1) })}</p>}
+    </div>
+  </section>;
+}
+
+function TireHealthGauge({ tire, size = 72, showPercent = true, pace = "neutral", paceLabel = null, observedRate = null, thresholdRate = null }: {
+  tire: TireReading; size?: number; showPercent?: boolean; pace?: TirePace; paceLabel?: string | null; observedRate?: number | null; thresholdRate?: number | null;
+}) {
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const pct = tire.health === null ? 0 : Math.max(0, Math.min(100, tire.health));
+  const paceRadius = 12.5;
+  const paceCircumference = 2 * Math.PI * paceRadius;
+  const paceVisible = paceCircumference * 0.75;
+  const paceGap = paceCircumference - paceVisible;
+  const hasThreshold = thresholdRate != null && Number.isFinite(thresholdRate) && thresholdRate > 0;
+  const ratio = hasThreshold && observedRate != null && Number.isFinite(observedRate) ? Math.max(0, observedRate / thresholdRate) : null;
+  const paceFraction = ratio == null ? 0 : Math.min(1, ratio / 2);
+  const observedLength = paceVisible * paceFraction;
+  const paceColor = pace === "fast" ? "var(--status-danger)" : pace === "room" ? "var(--status-success)" : "var(--app-text-muted)";
+  const paceFill = tire.health !== null && pace !== "neutral" ? paceColor : null;
+  return <div className="relative shrink-0" style={{ width: size, height: size }} data-pace={pace} data-threshold={hasThreshold ? "true" : "false"} title={paceLabel ?? undefined}>
+    <svg aria-hidden="true" viewBox="0 0 48 48" className="size-full">
+      <circle cx="24" cy="24" r={radius} fill="none" stroke="var(--app-surface-alt)" strokeWidth="4" />
+      {tire.health !== null && <circle cx="24" cy="24" r={radius} fill="none" stroke={tire.healthColor} strokeWidth="4" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - pct / 100)} transform="rotate(-90 24 24)" />}
+      {paceFill && <circle cx="24" cy="24" r="10.5" fill={paceFill} fillOpacity={pace === "fast" ? 0.26 : 0.18} />}
+      <circle cx="24" cy="24" r={paceRadius} fill="none" stroke="var(--app-surface-alt)" strokeWidth="2.5" strokeDasharray={`${paceVisible} ${paceGap}`} transform="rotate(135 24 24)" />
+      {observedLength > 0 && <circle cx="24" cy="24" r={paceRadius} fill="none" stroke={paceColor} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={`${observedLength} ${paceCircumference}`} transform="rotate(135 24 24)" />}
+      {hasThreshold && <line x1="24" y1="7.5" x2="24" y2="15" stroke="var(--app-text)" strokeWidth="1.5" strokeLinecap="round" />}
+    </svg>
+    {showPercent && <span className="absolute inset-0 flex items-center justify-center font-mono font-semibold tabular-nums" style={{ color: paceFill ? "var(--app-text)" : tire.healthColor, fontSize: Math.max(10, Math.round(size * 0.22)) }}>
+      {tire.health === null ? "—" : `${tire.health.toFixed(0)}%`}
+    </span>}
+    {paceLabel && <span className="sr-only">{paceLabel}</span>}
+  </div>;
+}
+
+function TireLimitRow({ label, value, tone, m }: { label: string; value: number | null; tone: string; m: RaceStrategyMessages }) {
+  const available = value != null && Number.isFinite(value);
+  return <div className="flex flex-col items-center leading-tight">
+    <dt className="font-sans text-sm text-app-text-dim">{label}</dt>
+    <dd className={`font-mono text-sm font-semibold tabular-nums ${available ? tone : "text-app-text-muted"}`}>
+      {available ? `${value.toFixed(1)} ${m.pitwindow_laps()}` : "—"}
+    </dd>
+  </div>;
+}
+
+function TireHealthGauges({ tires, m, adherence }: { tires: TireReading[]; m: RaceStrategyMessages; adherence?: readonly AdherenceResource[] }) {
+  const allUnavailable = tires.every((tire) => tire.health === null);
+  return <div className="min-w-0 space-y-1.5">
+    <div className="flex items-baseline justify-between gap-2">
+      <p className="text-xs font-semibold text-app-text-muted">{m.pit_health()}</p>
+      {allUnavailable && <p className="text-xs text-app-text-muted">{m.strategy_unavailable()}</p>}
+    </div>
+    <div className="grid grid-cols-4 gap-2">
+      {tires.map((tire, index) => {
+        const resource = adherence?.[index];
+        const pace = tirePace(resource);
+        const paceLabel = tire.health === null || pace === "neutral" ? null : pace === "fast" ? m.race_adherence_over() : m.race_adherence_within();
+        return <div key={tire.label} className="flex min-w-0 flex-col items-center gap-1">
+          <TireHealthGauge tire={tire} size={72} pace={pace} paceLabel={paceLabel} observedRate={resource?.observedRate ?? null} thresholdRate={resource?.thresholdRate ?? null} />
+          <span className="text-sm font-semibold text-app-text-muted">{tire.label}</span>
+          <dl className="flex flex-col items-center gap-1.5">
+            {tire.cliffPct != null && <TireLimitRow label={m.pit_cliff()} value={tire.toCliff} tone="text-(--severity-caution)" m={m} />}
+            {tire.deadPct != null && <TireLimitRow label={m.pit_dead()} value={tire.toDead} tone="text-(--severity-critical)" m={m} />}
+          </dl>
+        </div>;
+      })}
+    </div>
+  </div>;
+}
+
+function PlanAdherence({ plan, model, tires, m, emptyMessage }: {
+  plan: RacePlan | null; model: StrategyAdherenceModel | null; tires: TireReading[]; m: RaceStrategyMessages; emptyMessage: string;
+}) {
   return <>
-    <StrategyAdherencePanel
-      plan={plan}
-      gameId={gameId}
-      currentLap={identity.lap}
-      view={view}
-      strategy={strategy}
-      fuelRemaining={planFuelRemaining(plan, fuel, packetUnit)}
-      fuelUnit={plan.fuelUnit}
-      fuelCapacity={planFuelCapacity(plan, fuel)}
-      tireWear={tireWear}
-    />
-    <div className="min-w-0">
-      <p className="mb-1 text-xs font-semibold text-app-text-muted">{m.race_adherence_saved_plan()}</p>
-      <CompactRaceStrategy plan={plan} currentLap={identity.lap} />
+    <p className="truncate text-xs font-medium text-app-text-muted">{plan ? plan.name : emptyMessage}</p>
+    <div className="space-y-3">
+      <TireHealthGauges tires={tires} m={m} adherence={model?.tires} />
     </div>
   </>;
 }
 
+interface PitEstimatePanelsProps {
+  gameId: GameId;
+  sessionId: number | null;
+  historyDriverKey: string | null;
+  identity: LiveIdentity;
+  dialogPit: LivePitData | null;
+  pitBadge: { label: string; color: string } | null;
+  fuel: LiveFuel;
+  fuelRate: string;
+  packetUnit: GameAdapter["telemetry"]["fuel"]["packetUnit"];
+  tires: TireReading[];
+  strategy: LiveStrategy | null;
+  activePlan: RacePlan | null;
+  model: StrategyAdherenceModel | null;
+  historyRecent: boolean;
+  failed: boolean;
+  planMismatch: boolean;
+  m: RaceStrategyMessages;
+}
+
+function PitEstimatePanels({
+  gameId, sessionId, historyDriverKey, identity, dialogPit, pitBadge, fuel, fuelRate, packetUnit, tires, strategy,
+  activePlan, model, historyRecent, failed, planMismatch, m,
+}: PitEstimatePanelsProps) {
+  const adherenceWidget = activePlan && model ? (
+    <StrategyAdherence
+      model={model}
+      currentLap={model.currentPosition}
+      currentFuelUnit={activePlan.fuelUnit === "L" ? " L" : "%"}
+      historyRecent={historyRecent}
+      historyWarning={failed}
+      usesFuel={supportsRaceRefueling(gameId)}
+      testId="strategy-adherence-widget"
+      windowTestId="strategy-adherence-widget-window"
+    />
+  ) : null;
+
+  const dialog = (
+    <PitEstimateDialog
+      gameId={gameId}
+      sessionId={sessionId}
+      currentLap={identity.lap}
+      carId={identity.carId}
+      trackId={identity.trackId}
+      pi={identity.pi}
+      pit={dialogPit}
+      fuelAmount={fuel.available ? fuel.display.amount : null}
+      fuelUnit={fuel.display.unit}
+      strategy={strategy}
+      tires={tires}
+      historyDriverKey={historyDriverKey}
+      activePlan={activePlan}
+      adherence={adherenceWidget}
+    />
+  );
+
+  const plannerState = deriveRacePlannerState({ plan: activePlan, model, currentLap: identity.lap, fuel: plannerFuel(fuel), packetUnit });
+  const startingFuel = fuelValueText(plannerState.fuel.startingFuel, plannerState.fuel.unit, m);
+
+  return (
+    <div data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
+      <PitEstimateHeader title={m.race_plan_title()}>
+        <div className="flex items-center gap-2">
+          <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} />
+          {dialog}
+        </div>
+      </PitEstimateHeader>
+      <div data-testid="pit-overview-row" className="grid min-w-0 grid-cols-1 border-b border-app-border sm:grid-cols-2">
+        <FuelRemainingPanel fuel={fuel} fuelRate={fuelRate} fuelLapsRemaining={dialogPit?.fuelLapsRemaining ?? null} adherence={model?.fuel} startingFuel={startingFuel} m={m} />
+        <RaceStatusPanel pit={dialogPit} status={plannerState.status} pitBadge={pitBadge} m={m} />
+      </div>
+      <section data-testid="pit-estimate-panel" className="min-w-0">
+        <div className="space-y-2 p-3">
+        {strategy?.persistence === "error" && <p role="alert" data-testid="strategy-persistence-error" className="text-status-danger">{m.strategy_persistence_error()}</p>}
+        <PlanAdherence plan={activePlan} model={model} tires={tires} m={m} emptyMessage={planMismatch ? m.race_plan_mismatch() : m.race_plan_none_loaded()} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ActiveStrategyBody({ plan, view, packetUnit, wears, healthAvailable, ...props }: PitEstimatePanelsProps & {
+  plan: RacePlan | null;
+  view: LiveTelemetryView | undefined;
+  packetUnit: GameAdapter["telemetry"]["fuel"]["packetUnit"];
+  wears: Wears;
+  healthAvailable: boolean;
+}) {
+  if (!plan) return <PitEstimatePanels {...props} packetUnit={packetUnit} activePlan={null} model={null} />;
+  return <MeasuredStrategyBody {...props} plan={plan} view={view} packetUnit={packetUnit} wears={wears} healthAvailable={healthAvailable} />;
+}
+
+function MeasuredStrategyBody({ plan, view, packetUnit, wears, healthAvailable, ...props }: PitEstimatePanelsProps & {
+  plan: RacePlan;
+  view: LiveTelemetryView | undefined;
+  packetUnit: GameAdapter["telemetry"]["fuel"]["packetUnit"];
+  wears: Wears;
+  healthAvailable: boolean;
+}) {
+  const tireWear = liveTireWear(wears, healthAvailable);
+  const { model, historyRecent, failed } = useStrategyAdherenceModel({
+    plan,
+    gameId: props.gameId,
+    currentLap: props.identity.lap,
+    view,
+    strategy: props.strategy,
+    fuelRemaining: planFuelRemaining(plan, plannerFuel(props.fuel), packetUnit),
+    fuelUnit: plan.fuelUnit,
+    fuelCapacity: planFuelCapacity(plan, props.fuel),
+    tireWear,
+  });
+  return <PitEstimatePanels {...props} packetUnit={packetUnit} activePlan={plan} model={model} historyRecent={historyRecent} failed={failed} />;
+}
+
 function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimateProps & { gameId: GameId; resolved: ResolvedPitStrategy }) {
-  const { m } = useRaceStrategyHost();
+  const { m, analysisTelemetry } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const { strategy, receivedStrategy, receivedRevisionCurrent } = resolved;
   const adapter = getGame(gameId);
   const telemetryModel = adapter.telemetry;
-  const analysis = resolveAnalysisTelemetry(adapter);
+  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(adapter);
   const wears = liveWears(view, packet);
   const healthAvailable = tireHealthAvailable(view, packet, wears, analysis);
   const fuel = liveFuel(view, packet, telemetryModel.fuel);
@@ -331,46 +501,28 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
   const dialogPit = dialogPitData(pit, receivedStrategy, receivedRevisionCurrent, fuel.available);
   const pitBadge = telemetryModel.pitStatus ? pitBadgeFor(livePitStatus(view, packet), m) : null;
   const identity = liveIdentity(view, packet, telemetryModel.lapNumberBase ?? 1);
-  const activePlan = useLiveRacePlan(gameId, identity);
-
-  return (
-    <section data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
-      <PitEstimateHeader title={activePlan ? m.race_plan_title() : m.label_pit_window()} pitBadge={pitBadge}>
-        <PitEstimateDialog
-          gameId={gameId}
-          sessionId={resolved.sessionId}
-          currentLap={identity.lap}
-          carId={identity.carId}
-          trackId={identity.trackId}
-          pi={identity.pi}
-          pit={dialogPit}
-          fuelAmount={fuel.available ? fuel.display.amount : null}
-          fuelUnit={fuel.display.unit}
-          strategy={strategy}
-          tires={tireData}
-          historyDriverKey={resolved.historyDriverKey}
-        />
-      </PitEstimateHeader>
-      <div className="space-y-2 p-3">
-      {strategy?.persistence === "error" && <p role="alert" data-testid="strategy-persistence-error" className="text-status-danger">{m.strategy_persistence_error()}</p>}
-      {activePlan
-        ? <PlanAdherence plan={activePlan} gameId={gameId} identity={identity} view={view} strategy={strategy} fuel={fuel} packetUnit={telemetryModel.fuel.packetUnit} wears={wears} healthAvailable={healthAvailable} m={m} />
-        : <>
-          <FuelSummary fuel={fuel} pit={dialogPit} fuelRate={fuelRateText(fuel, strategy, pit, m, strategyRateText)} m={m} />
-          <TireEstimateTable tires={tireData} m={m} />
-        </>}
-      </div>
-    </section>
-  );
-}
-
-function PitEstimateHeader({ title, pitBadge, children }: { title: string; pitBadge: { label: string; color: string } | null; children: ReactNode }) {
-  return (
-    <header className="flex min-h-8 items-center justify-between gap-2 border-b border-app-border px-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-app-text-muted">{title}{pitBadge && <span className="ml-2" style={{ color: pitBadge.color }}>{pitBadge.label}</span>}</h3>
-      {children}
-    </header>
-  );
+  const { plan: activePlan, mismatch } = useLiveRacePlan(gameId, identity);
+  const fuelRate = fuelRateText(fuel, strategy, pit, m, strategyRateText);
+  const panelProps: PitEstimatePanelsProps = {
+    gameId,
+    sessionId: resolved.sessionId,
+    historyDriverKey: resolved.historyDriverKey,
+    identity,
+    dialogPit,
+    pitBadge,
+    fuel,
+    fuelRate,
+    packetUnit: telemetryModel.fuel.packetUnit,
+    tires: tireData,
+    strategy,
+    activePlan: null,
+    model: null,
+    historyRecent: false,
+    failed: false,
+    planMismatch: mismatch,
+    m,
+  };
+  return <ActiveStrategyBody {...panelProps} plan={activePlan} view={view} packetUnit={telemetryModel.fuel.packetUnit} wears={wears} healthAvailable={healthAvailable} />;
 }
 
 /**
