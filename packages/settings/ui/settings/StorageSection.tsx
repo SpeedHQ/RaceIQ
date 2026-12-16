@@ -207,6 +207,7 @@ function StorageFilesSection() {
 
   return (
     <section className="space-y-6">
+      <CacheSection />
       <div>
         <div className="mb-1 flex items-center justify-between gap-4">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-app-text">

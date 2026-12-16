@@ -18,7 +18,7 @@
  * Run: bun run e2e:overlays   (from apps/desktop)
  *
  * Each run uses an isolated temp data directory (RACEIQ_DESKTOP_DATA_DIR), a free
- * non-default SERVER_PORT and RACEIQ_FEATURE_GAME_OVERLAYS=true.
+ * non-default SERVER_PORT.
  *
  * Not externally triggerable (reported NOT-RUN): forcing an overlay window-creation
  * failure and a host that never answers `apply`. Both are covered by the backend
@@ -369,7 +369,6 @@ function baseEnv(): Record<string, string> {
   for (const [key, value] of Object.entries(process.env)) if (value !== undefined) env[key] = value;
   for (const key of ["RACEIQ_TEST_MODE", "RACEIQ_E2E", "RACEIQ_DEV_UDP_PORT", "RACEIQ_DESKTOP", "RACEIQ_DESKTOP_OVERLAYS"])
     delete env[key];
-  env.RACEIQ_FEATURE_GAME_OVERLAYS = "true";
   return env;
 }
 

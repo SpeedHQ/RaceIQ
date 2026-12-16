@@ -232,6 +232,7 @@ describe("generic settings write path", () => {
       chatGptAccounts: null,
       isTrustedLocalRequest: () => true,
       hasDirectLocalAiAccess: () => true,
+      checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
     });
     const response = await settingsRoutes.request("http://localhost/api/settings", {
       method: "PUT",

@@ -7,8 +7,7 @@
       "dependsOn": ["client#build"]
     },
     "build:e2e": {
-      "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
+      "cache": false
     }
   }
 }

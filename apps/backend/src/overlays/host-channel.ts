@@ -1,6 +1,6 @@
 import type { OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
-import { serverReleaseFeatures } from "@raceiq/runtime-config/release-features";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import {
   getOverlayHostRemembered,
@@ -184,7 +184,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
 export const overlayHostChannel = createOverlayHostChannel({
   platform: process.platform,
   env: process.env,
-  featureEnabled: serverReleaseFeatures.gameOverlays,
+  featureEnabled: featureFlags().gameOverlays,
   write: (line) => { process.stdout.write(line); },
   broadcast: (message) => wsManager.broadcastNotification(message),
   setTimer: (fn, ms) => {

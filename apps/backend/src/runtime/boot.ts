@@ -47,6 +47,7 @@ import { startEventLoopMonitor } from "./event-loop-monitor";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
+import { liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -164,11 +165,13 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
+  let stopLiveEngineerVoicePackChecks: (() => void) | null = null;
   const stopEventLoopMonitor = startEventLoopMonitor();
   const requestShutdown = installShutdown({
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopLiveEngineerVoicePackChecks: () => stopLiveEngineerVoicePackChecks?.(),
     stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
@@ -183,6 +186,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
     );
+    stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);

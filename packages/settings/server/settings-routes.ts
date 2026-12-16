@@ -47,6 +47,7 @@ export interface SettingsRoutesDeps {
   } | null;
   isTrustedLocalRequest(request: Request): boolean;
   hasDirectLocalAiAccess(): boolean;
+  checkAutomaticLiveEngineerVoicePackUpdate(): Promise<unknown>;
 }
 
 const subscriptionFeatures = ["analysis", "chat", "autoTune", "driverProfile"] as const satisfies readonly AiFeature[];
@@ -75,7 +76,7 @@ function shouldCheckCredentialStatus(env: NodeJS.ProcessEnv = process.env): bool
 }
 
 
-export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess }: SettingsRoutesDeps) {
+export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLocalRequest, hasDirectLocalAiAccess, checkAutomaticLiveEngineerVoicePackUpdate }: SettingsRoutesDeps) {
   return new Hono()
   // GET /api/status
   .get("/api/status", (c) => {
@@ -453,6 +454,9 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       }
       saveSettings(merged);
       setRecordingFrequencyHz(merged.recordingFrequencyHz);
+      const audioJustEnabled = !(current.radioSpotterEnabled || current.radioRaceEngineerEnabled) &&
+        (merged.radioSpotterEnabled || merged.radioRaceEngineerEnabled);
+      if (audioJustEnabled) void checkAutomaticLiveEngineerVoicePackUpdate().catch(() => {});
       if (provided.onboardingComplete) {
         wsManager.broadcastNotification({ type: "onboarding_complete" });
       }

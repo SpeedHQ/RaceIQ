@@ -48,8 +48,8 @@ try {
     chatDatabase.close();
   }
   // Verify generated captures before replacing producer-specific absolute paths.
-  initGameAdapters({ iracingAdapter: true, f1Experiments: true });
-  initServerGameAdapters({ iracingAdapter: true, f1Experiments: true });
+  initGameAdapters();
+  initServerGameAdapters();
   const captures = database.prepare("SELECT raw_file, game_id, car_id, track_id, source FROM sessions")
     .all() as { raw_file: string; game_id: string; car_id: string; track_id: string; source: string | null }[];
   for (const capture of captures) {
