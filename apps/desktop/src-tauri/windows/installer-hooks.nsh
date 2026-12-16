@@ -192,6 +192,13 @@ FunctionEnd
         ExecShellWait "open" "$RiqStandaloneUninstall" "/VERYSILENT /NORESTART" SW_HIDE
       ${EndIf}
 
+      ; The standalone uninstaller deletes every Start menu shortcut it recorded, including a
+      ; "RaceIQ.lnk" with the same path as the one this installer just created; even a failed
+      ; uninstall may have removed it.
+      !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
+        Call CreateOrUpdateStartMenuShortcut
+      !insertmacro MUI_STARTMENU_WRITE_END
+
       Call RiqFindStandalone
       ${If} $RiqStandaloneUninstall != ""
         MessageBox MB_OK|MB_ICONEXCLAMATION "The standalone RaceIQ server could not be removed, so it was not replaced. RaceIQ Desktop is installed and the standalone server still works. Remove it later from Windows Settings > Apps."
