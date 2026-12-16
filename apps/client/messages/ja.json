@@ -101,7 +101,7 @@
   "desktop_crash_dialog_message": "テレメトリーのバックエンドが予期せず停止しました（{status}）。RaceIQ を再起動してください。保存済みの記録はデータディレクトリに残っています。",
   "settings_launch_on_login_desc": "Windowsへのログイン時にRaceIQを自動起動します。",
   "settings_connection_title": "Forza接続",
-  "settings_connection_desc": "待ち受けるUDPポートを設定します。Forzaで「設定」>「ゲームプレイ」>「データ出力」を開き、IPをこのマシンのアドレス、ポートを下記の値に設定してください。",
+  "settings_connection_desc": "RaceIQが待ち受けるUDPポートを設定します。Forza MotorsportとF1 25はどちらもこのポートにテレメトリを送信します。下のセットアップガイドを参照してください。",
   "settings_listening_on": "待ち受け中：",
   "settings_live_refresh_rate": "ライブ更新頻度",
   "settings_live_refresh_rate_desc": "ライブテレメトリーのWebSocket更新頻度。値を下げるとCPU使用量が減ります。",

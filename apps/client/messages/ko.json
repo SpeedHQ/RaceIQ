@@ -99,7 +99,7 @@
   "desktop_crash_dialog_message": "원격 측정 백엔드가 예기치 않게 중지되었습니다({status}). RaceIQ를 다시 시작하세요. 저장된 녹화는 데이터 디렉터리에 남아 있습니다.",
   "settings_launch_on_login_desc": "Windows에 로그인하면 RaceIQ가 자동으로 시작됩니다.",
   "settings_connection_title": "포르자 연결",
-  "settings_connection_desc": "수신할 UDP 포트를 설정합니다. Forza: 설정 > 게임 플레이 > 데이터 출력 > IP를 이 컴퓨터의 주소와 아래 포트로 설정합니다.",
+  "settings_connection_desc": "RaceIQ가 수신 대기할 UDP 포트를 설정하세요. Forza Motorsport와 F1 25는 모두 이 포트로 텔레메트리를 전송합니다. 아래 설정 가이드를 참조하세요.",
   "settings_listening_on": "듣는 중",
   "settings_live_refresh_rate": "라이브 재생률",
   "settings_live_refresh_rate_desc": "실시간 원격 측정을 위한 WebSocket 새로 고침 빈도입니다. 값이 낮을수록 CPU 사용량이 줄어듭니다.",

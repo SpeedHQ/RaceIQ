@@ -99,7 +99,7 @@
   "desktop_crash_dialog_message": "Телеметрический бэкенд неожиданно остановился ({status}). Перезапустите RaceIQ; сохранённые записи останутся в каталоге данных.",
   "settings_launch_on_login_desc": "Автоматически запускать RaceIQ при входе в Windows.",
   "settings_connection_title": "Подключение Forza",
-  "settings_connection_desc": "Укажите UDP-порт для прослушивания. В Forza откройте Settings > Gameplay > Data Out, укажите IP-адрес этого компьютера и порт ниже.",
+  "settings_connection_desc": "Укажите UDP-порт, который прослушивает RaceIQ. Forza Motorsport и F1 25 отправляют телеметрию на этот порт — см. инструкции по настройке ниже.",
   "settings_listening_on": "Прослушивание порта",
   "settings_live_refresh_rate": "Частота обновления в реальном времени",
   "settings_live_refresh_rate_desc": "Частота обновления телеметрии в реальном времени через WebSocket. Меньшие значения снижают нагрузку на процессор.",

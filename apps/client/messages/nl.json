@@ -101,7 +101,7 @@
   "desktop_crash_dialog_message": "De telemetriebackend is onverwacht gestopt ({status}). Start RaceIQ opnieuw; opgeslagen opnamen blijven in de datamap staan.",
   "settings_launch_on_login_desc": "RaceIQ automatisch starten wanneer je je aanmeldt bij Windows.",
   "settings_connection_title": "Forza-verbinding",
-  "settings_connection_desc": "Stel de UDP-poort in waarop geluisterd wordt. Ga in Forza naar Settings > Gameplay > Data Out > stel het IP-adres in op dat van deze machine en gebruik de onderstaande poort.",
+  "settings_connection_desc": "Stel de UDP-poort in waarop RaceIQ luistert. Zowel Forza Motorsport als F1 25 verstuurt telemetrie naar deze poort. Bekijk de installatiehandleidingen hieronder.",
   "settings_listening_on": "Luistert op",
   "settings_live_refresh_rate": "Verversingssnelheid live",
   "settings_live_refresh_rate_desc": "Verversingssnelheid van de WebSocket voor live-telemetrie. Lagere waarden verminderen het CPU-gebruik.",

@@ -101,7 +101,7 @@
   "desktop_crash_dialog_message": "Il backend della telemetria si è arrestato inaspettatamente ({status}). Riavvia RaceIQ; le registrazioni salvate restano nella sua directory dei dati.",
   "settings_launch_on_login_desc": "Avvia automaticamente RaceIQ quando accedi a Windows.",
   "settings_connection_title": "Connessione a Forza",
-  "settings_connection_desc": "Imposta la porta UDP su cui restare in ascolto. In Forza: Impostazioni > Gameplay > Data Out > imposta l'IP sull'indirizzo di questo computer e la porta indicata qui sotto.",
+  "settings_connection_desc": "Imposta la porta UDP su cui RaceIQ è in ascolto. Sia Forza Motorsport che F1 25 inviano i dati telemetrici a questa porta: consulta le guide di configurazione qui sotto.",
   "settings_listening_on": "In ascolto su",
   "settings_live_refresh_rate": "Frequenza aggiornamento live",
   "settings_live_refresh_rate_desc": "Frequenza di aggiornamento WebSocket per la telemetria in tempo reale. Valori più bassi riducono l'uso della CPU.",
