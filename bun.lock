@@ -53,7 +53,6 @@
         "@raceiq/game-fm-2023": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-gt7": "workspace:*",
-        "@raceiq/game-gt7-metadata": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-kunos": "workspace:*",
@@ -73,7 +72,6 @@
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tooling-catalog": "workspace:*",
         "@raceiq/tooling-data": "workspace:*",
-        "@raceiq/tooling-release": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
         "ai": "7.1.5",
         "drizzle-orm": "^0.45.4",
@@ -87,7 +85,6 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@raceiq/test-fixtures": "workspace:*",
         "@raceiq/test-support": "workspace:*",
       },
     },
