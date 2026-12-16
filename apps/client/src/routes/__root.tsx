@@ -218,6 +218,7 @@ function AppShell() {
         <ResponsiveWorkspace className="overflow-hidden">
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
+        <LapReprocessProgress />
       </div>
     );
   }
