@@ -109,7 +109,7 @@
         "!$TURBO_ROOT$/apps/client/src/components/{home,forza,driver}/**",
         "!$TURBO_ROOT$/apps/client/src/components/ActivityHeatmap.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/SessionRecap.{tsx,css}",
-        "!$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,portable.index,portable.combo-1,portable.combo-2}.tsx",
+        "!$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,overlays.index,overlays.dashboards,overlays.streaming,overlays.game,overlays.combo-1,overlays.combo-2}.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
         "!$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
         "!$TURBO_ROOT$/apps/client/src/components/{acc,dashes,dev,f1,live-track,lmu,streaming}/**",
@@ -153,7 +153,7 @@
     },
     "browser:area-live:impact": {
       "inputs": [
-        "$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,portable.index,portable.combo-1,portable.combo-2}.tsx",
+        "$TURBO_ROOT$/apps/client/src/routes/{live.index,live.pit,overlay,dev,overlays.index,overlays.dashboards,overlays.streaming,overlays.game,overlays.combo-1,overlays.combo-2}.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/iracing/live.tsx",
         "$TURBO_ROOT$/apps/client/src/routes/$gameid/raw.tsx",
         "$TURBO_ROOT$/apps/client/src/components/{acc,dashes,dev,f1,live-track,lmu,streaming}/**",
@@ -380,7 +380,7 @@
       ],
       "inputs": [
         "responsive-screenshots.config.ts",
-        "tests/responsive/**",
+        "ui-screenshots/responsive.spec.ts",
         "$TURBO_ROOT$/packages/tooling/ci/workflow-ops.ts",
         "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts"
       ]

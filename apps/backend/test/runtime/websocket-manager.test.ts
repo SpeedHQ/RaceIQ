@@ -69,6 +69,20 @@ describe("WebSocketManager controls", () => {
     expect(manager.connectedClients).toBe(0);
   });
 
+  test("voice line reaches next client after the first client's send fails", () => {
+    const manager = new WebSocketManager();
+    const broken = socket(() => { throw new Error("socket closed"); });
+    const healthy = socket();
+    manager.addClient(broken);
+    manager.addClient(healthy);
+
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
+
+    expect(manager.connectedClients).toBe(1);
+    expect(healthy.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(2);
+  });
+
   test("ignores duplicate disconnect callbacks", () => {
     const manager = new WebSocketManager();
     const ws = socket();

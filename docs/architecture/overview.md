@@ -21,6 +21,7 @@ graph LR
 - `packages/shared/` holds neutral telemetry types, game identities, adapter contracts, and mutable registries, with no concrete metadata dependency.
 - `packages/backend-core/` (`@raceiq/backend-core`) owns neutral telemetry pipelines, authoritative session computation, persistence, and shared runtime services.
 - `packages/capture-formats/` owns persisted capture layouts and codecs without live-reader dependencies.
+- `packages/live-engineer-core/` owns semantic voice triggers, opponent pace and spotter state, rendering, delivery policy, diagnostic replay, and the Live Engineer wire contracts. It depends on shared contracts and telemetry projection, not application transport or persistence. `packages/live-engineer/` is the feature package: voice-pack and dev replay routes (backend injects broadcast and session storage) and the radio, settings and dev-tool UI (client injects a host). Voice audio is a separately installed download, not a bundled application asset.
 - Six `packages/game-<id>/` workspaces own backend adapters, parsers, native sources, recorders, and game-local replay helpers.
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
@@ -46,10 +47,12 @@ Six metadata and backend adapters are available. Metadata adapters are composed 
 
 Each shared `GameAdapter` owns identity, route prefix, telemetry capabilities, coordinate conventions, and car/track resolution. Each server `ServerGameAdapter` adds parsing and parser-state contracts, runtime policy, a lap-detector factory, and analysis context. Source lifecycle is composed separately: `apps/backend/src/runtime/native-sources.ts` supervises native readers, `live-readers.ts` holds their active instances, and `udp-listener.ts` receives UDP frames.
 
+Track geometry (boundaries, outlines, lengths, maps) is served per game by a `TrackGeometryProvider` on `ServerGameAdapter.trackGeometry`; server consumers resolve it only through `getTrackGeometry(gameId)` in `packages/tracks-catalogue/server/track-geometry.ts`. Geometry and parsed positions share one canonical frame (real-world handedness, X right, Z down); extractors and parsers own each game's mirroring quirk, so no loader, projection or renderer flips coordinates. See [track data](../../packages/shared/data/tracks/README.md#coordinate-frame).
+
 ## Telemetry data flow
 
 1. UDP sources enter through `apps/backend/src/runtime/udp-listener.ts`; native sources enter through their adapter-owned readers.
-2. Adapter parsing produces typed `TelemetryPacket` values using each source's coordinate conventions.
+2. Adapter parsing produces typed `TelemetryPacket` values with world positions in the canonical frame.
 3. `packages/backend-core/telemetry/live-pipeline.ts` applies coordinate normalization, lap detection, sector and pit tracking, track calibration, persistence callbacks, and live broadcast.
 4. Completed sessions and laps are stored in SQLite; raw telemetry is retained through game-specific recording paths for replay and reprocessing.
 5. `packages/backend-core/runtime/websocket-manager.ts` broadcasts live telemetry to `apps/client/src/stores/telemetry.ts`.

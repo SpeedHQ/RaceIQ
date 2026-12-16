@@ -19,7 +19,7 @@ import { existsSync } from "node:fs";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { createAcEvoParserCache } from "../../src/parser";
@@ -57,7 +57,7 @@ beforeAll(async () => {
 	carModel = result.carModel;
 	trackName = result.trackName;
 	// Also run through the full pipeline so we get lap detection + outlap/inlap classification
-	const dump = await parseDump(acEvoRecordingSupport, recording);
+	const dump = await parseDumpOnce(acEvoRecordingSupport, recording);
 	if (dump.laps.some((lap) => lap.packets === undefined)) {
 		throw new Error("parseDump returned a lap without test packets");
 	}
@@ -130,10 +130,7 @@ describe("AC Evo v0.6 recording", () => {
 	test("npos (normalized track position) ramps 0→1", () => {
 		if (!recording) return;
 		const nposValues = packets
-			.map(
-				(p) =>
-					(p.acc as { normalizedCarPosition?: number })?.normalizedCarPosition,
-			)
+			.map((p) => p.acc?.acEvo?.normalizedCarPosition)
 			.filter((v): v is number => typeof v === "number" && v > 0);
 		expect(nposValues.length).toBeGreaterThan(100);
 		const maxNpos = Math.max(...nposValues);
@@ -164,7 +161,7 @@ describe("AC Evo v0.6 recording", () => {
 		expect(positive).toBe("right");
 		for (const corner of corners) {
 			const inCorner = packets.filter((p) => {
-				const npos = (p.acc as { normalizedCarPosition?: number } | undefined)?.normalizedCarPosition ?? NaN;
+				const npos = p.acc?.acEvo?.normalizedCarPosition ?? NaN;
 				return p.Speed > 10 && npos >= corner.from && npos <= corner.to;
 			});
 			expect(inCorner.length).toBeGreaterThan(50);

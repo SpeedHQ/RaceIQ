@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./import-duckdb": "./src/import-duckdb.ts",
     "./normalizer": "./src/normalizer.ts",
     "./source": "./src/source.ts",
@@ -14,9 +15,12 @@
     "./test-support/supplemental-rest": "./src/supplemental-rest.ts",
     "./test-support/recorder": "./src/recorder.ts",
     "./dump-reader": "./src/dump-reader.ts",
-    "./game-parser": "./src/game-parser.ts"
+    "./game-parser": "./src/game-parser.ts",
+    "./duckdb-client": "./src/duckdb-client.ts",
+    "./duckdb-signature": "./src/duckdb-signature.ts"
   },
   "dependencies": {
+    "@raceiq/game-catalogs": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",
@@ -36,6 +40,7 @@
     "testOwner": false
   },
   "devDependencies": {
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   }
 }

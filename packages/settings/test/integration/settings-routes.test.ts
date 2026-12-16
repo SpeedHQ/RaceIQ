@@ -19,6 +19,7 @@ const settingsRoutes = createSettingsRoutes({
   chatGptAccounts: null,
   isTrustedLocalRequest: () => true,
   hasDirectLocalAiAccess: () => true,
+  checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
 });
 
 // Follows DATA_DIR so this never mutates the real dev settings.json —
@@ -120,6 +121,20 @@ describe("desktop startup ownership", () => {
     });
     expect(response.status).toBe(200);
     expect(loadSettings({ syncLaunchOnLogin: false }).launchOnLogin).toBe(true);
+  });
+
+  test("hides keep-running without the desktop host and rejects setting it", async () => {
+    delete process.env.RACEIQ_DESKTOP;
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port }));
+
+    expect(await (await settingsRoutes.request("/api/settings")).json()).not.toHaveProperty("keepRunningWhenClosed");
+    const response = await settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keepRunningWhenClosed: true }),
+    });
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBe("KEEP_RUNNING_UNSUPPORTED");
+    expect(JSON.parse(readFileSync(SETTINGS_PATH, "utf-8"))).not.toHaveProperty("keepRunningWhenClosed");
   });
 });
 
@@ -357,6 +372,20 @@ describe("recording frequency settings", () => {
       });
       expect(unrelated.status).toBe(200);
       expect(loadSettings().recordLmuOpponents).toBe(enabled);
+    }
+  });
+
+  test("PUT /api/settings persists the unit preferences that GET returns", async () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ unit: "metric", temperatureUnit: "C", udpPort: 5301 }));
+    for (const [unit, temperatureUnit] of [["imperial", "F"], ["metric", "C"]] as const) {
+      const saved = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unit, temperatureUnit }),
+      });
+      expect(saved.status).toBe(200);
+      const read = await (await settingsRoutes.request("/api/settings")).json();
+      expect(read).toMatchObject({ unit, temperatureUnit });
+      expect(loadSettings()).toMatchObject({ unit, temperatureUnit });
     }
   });
 

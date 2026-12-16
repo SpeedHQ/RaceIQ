@@ -2,7 +2,7 @@ import { severityRangeColor } from "@raceiq/scene-3d/colors";
 import type { ReplayLineSpread as LineSpreadTrace } from "../contracts/host"
 import { useMessages } from "./host"
 import { useSyncExternalStore } from "react";
-import type { SpectateController, ReplaySession } from "../contracts/spectate";
+import type { SpectateController, ReplaySession } from "@raceiq/lap-replay-contracts";
 import { meanLineSpread, windowLineSpread, type RaceLineSpread } from "./spectate-line-spread";
 
 type LineScoreProps = { pair: ReplaySession; controller: SpectateController } & (

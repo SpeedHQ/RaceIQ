@@ -3,7 +3,8 @@
  * Usage: bun run apps/backend/scripts/telemetry/recordings/scan-lap-offsets.ts <sessionId>
  */
 import { readFileSync } from "node:fs";
-import { db, initDb } from "@raceiq/db";
+import { db } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { sessions } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";

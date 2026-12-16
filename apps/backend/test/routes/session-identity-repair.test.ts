@@ -16,7 +16,9 @@ import { trackRoutes } from "@raceiq/tracks-catalogue/server";
 import { registerAMS2Identity, ams2TrackCatalog } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { isSessionIdentityInCatalog } from "../../src/games/session-identity";
+import { initServerGameAdapters } from "../../src/games/init";
 
+initServerGameAdapters();
 const sessionRoutes = createSessionRoutes(isSessionIdentityInCatalog);
 
 const sessionIds: number[] = [];
@@ -50,7 +52,8 @@ describe("session identity repair", () => {
     expect(rows.some(track=>track.id===trackId && track.commonTrackName==="donington")).toBe(true);
     expect(rows.some(track=>track.id===official.id)).toBe(false);
     const child=Bun.spawn([process.execPath,"--eval",`
-      import {initDb,client} from "./packages/db/index.ts";
+      import {client} from "./packages/db/index.ts";
+      import {initDb} from "./packages/db/init.ts";
       import {listDiscoveredCars} from "./packages/db/discovered-cars.ts";
       import {listDiscoveredTracks} from "./packages/db/discovered-tracks.ts";
       import {injectDiscoveredAMS2Identity,ams2Adapter} from "./packages/game-ams2-metadata/src/index.ts";

@@ -11,6 +11,7 @@
     "./motec": "./src/motec.ts",
     "./parser": "./src/parser.ts",
     "./game-parser": "./src/game-parser.ts",
+    "./track-geometry": "./src/track-geometry.ts",
     "./shared-memory": "./src/shared-memory.ts",
     "./utils": "./src/utils.ts",
     "./test-support/recordings": "./test/support/recordings.ts"
@@ -33,9 +34,10 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/game-ac-evo"
   },
   "devDependencies": {
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*",
     "@raceiq/backend-core": "workspace:*",
-    "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*"
   },
   "raceiq": {

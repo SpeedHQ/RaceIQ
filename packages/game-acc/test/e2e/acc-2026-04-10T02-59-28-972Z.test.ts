@@ -2,7 +2,7 @@ import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertSectorTimesMatchLapTime, assertLapTimesProper, assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
 import { assertBrandHatchSectorBounds, lapSummary, RECORDINGS_DIR } from "./shared";
@@ -14,7 +14,7 @@ describe(recordingFile, () => {
   test("5 laps: valid outlap + 3 valid pace laps + incomplete tail", async () => {
     if (!existsSync(recording)) return;
 
-    const { laps, wsNotifications } = await parseDump(accRecordingSupport, recording);
+    const { laps, wsNotifications } = await parseDumpOnce(accRecordingSupport, recording);
     const lapSaved = wsNotifications.filter((n): n is LapSavedNotification => n.type === "lap-saved");
 
     console.log(`v2 detected ${laps.length} lap(s)`);

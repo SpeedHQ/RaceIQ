@@ -4,7 +4,7 @@ import type { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import type { Toggle as BaseToggle } from "@base-ui/react/toggle";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
-import type { OpponentLapCatalog } from "@raceiq/lap-replay/contracts";
+import type { OpponentLapCatalog } from "@raceiq/lap-replay-contracts";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import type { SessionsMessages } from "./messages";
 export type { SessionsMessages } from "./messages";

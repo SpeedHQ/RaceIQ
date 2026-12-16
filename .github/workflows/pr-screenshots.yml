@@ -99,6 +99,7 @@ jobs:
         with:
           node-version: 22
 
+      - uses: ./.github/actions/bun-cache
       - name: Install dependencies
         run: bun install
 
@@ -117,7 +118,6 @@ jobs:
         continue-on-error: true
         env:
           SHARD: ${{ matrix.shard }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bun packages/tooling/ci/workflow-ops.ts screenshot-current
 
       - name: Capture base responsive screenshots with current tests
@@ -126,7 +126,6 @@ jobs:
         timeout-minutes: 15
         env:
           SHARD: ${{ matrix.shard }}
-          RACEIQ_FEATURE_F1_EXPERIMENTS: "true"
         run: bun packages/tooling/ci/workflow-ops.ts screenshot-base
       - name: Save shard render outputs
         if: always()
@@ -169,6 +168,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
+      - uses: ./.github/actions/bun-cache
       - name: Install dependencies
         run: bun install --frozen-lockfile
 

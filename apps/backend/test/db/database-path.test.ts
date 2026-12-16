@@ -10,6 +10,7 @@ import { DashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 const DATABASE_SUFFIXES = ["", "-wal", "-shm"] as const;
 const REPO_ROOT = process.cwd();
 const DATABASE_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/index.ts")).href;
+const DATABASE_INIT_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/db/init.ts")).href;
 // Fixture subprocesses run from the repo root, which does not depend on @libsql/client; hand them the resolved module.
 const LIBSQL_CLIENT_MODULE_URL = pathToFileURL(Bun.resolveSync("@libsql/client/sqlite3", import.meta.dir)).href;
 const MIGRATIONS_MODULE_URL = pathToFileURL(join(REPO_ROOT, "packages/test-support/src/db/migrations.ts")).href;
@@ -43,6 +44,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
   // Child import must occur after isolated env setup; application and auth share its client.
   const source = `
     import * as database from ${JSON.stringify(DATABASE_MODULE_URL)};
+    import * as databaseInit from ${JSON.stringify(DATABASE_INIT_MODULE_URL)};
     import { DashboardAuth } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "packages/backend-core/runtime/dashboard-auth.ts")).href)};
     ${
       importRecording
@@ -58,7 +60,7 @@ async function runDbStartup(dataDir: string, importRecording = false, configureP
         : ""
     }
     try {
-      await database.initDb();
+      await databaseInit.initDb();
       const auth = await DashboardAuth.create(database.client, database.DB_PATH, process.env);
       ${configurePassword !== undefined ? `await auth.initialize(false); await auth.setup(${JSON.stringify(configurePassword)}, true);` : ""}
       if (${importRecording}) {

@@ -1,4 +1,6 @@
 
+packages/game-iracing/test/iracing-dump-recording.test.ts
 packages/game-iracing/test/iracing-recorder.test.ts
 packages/game-iracing/test/iracing-sdk-source-frame.test.ts
 packages/game-iracing/test/iracing-sdk-source-integration.test.ts
+packages/game-iracing/test/iracing-opponent-laps.test.ts

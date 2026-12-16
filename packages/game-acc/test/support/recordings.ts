@@ -13,10 +13,20 @@ import { gunzipSync } from "node:zlib";
 
 const DEFAULT_ACC_FRAME_STRIDE = 4;
 
+type KunosFrames = ReturnType<typeof readKunosFrames>;
+let lastFrames: { path: string; frames: KunosFrames } | null = null;
+
+function readKunosFramesOnce(dumpPath: string): KunosFrames {
+  if (lastFrames?.path === dumpPath) return lastFrames.frames;
+  const frames = readKunosFrames(dumpPath);
+  lastFrames = { path: dumpPath, frames };
+  return frames;
+}
+
 export function readAccPackets(dumpPath: string): ParsedFrames {
   let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
   try {
-    frames = readKunosFrames(dumpPath);
+    frames = readKunosFramesOnce(dumpPath);
   } catch {
     return { packets: [], carModel: null, trackName: null };
   }
@@ -45,7 +55,7 @@ export const accRecordingSupport: RecordingGameSupport = {
     let trackName: string | null = null;
     let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
     try {
-      frames = readKunosFrames(dumpPath);
+      frames = readKunosFramesOnce(dumpPath);
     } catch {
       return;
     }

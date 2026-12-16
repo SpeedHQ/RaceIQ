@@ -85,7 +85,7 @@ jobs:
 
       - name: Restore seeded database cache
         id: seed-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             apps/e2e/test-data-seed-producer/app.db
@@ -93,6 +93,8 @@ jobs:
             apps/e2e/test-data-seed-producer/sessions/
           key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
 
+      - uses: ./.github/actions/bun-cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
       - name: Install workspace dependencies
         if: steps.seed-cache.outputs.cache-hit != 'true'
         run: bun packages/tooling/ci/workflow-ops.ts install-retry
@@ -105,7 +107,7 @@ jobs:
 
       - name: Save seeded database cache
         if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             apps/e2e/test-data-seed-producer/app.db

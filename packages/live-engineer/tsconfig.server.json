@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ESNext", "DOM"], "types": ["bun"] },
+  "include": ["src/**/*", "server/**/*", "contracts/**/*", "test/**/*", "*.json"],
+  "exclude": ["test/ui/**/*"]
+}

@@ -9,6 +9,4 @@ export { InlineTrackMap } from "./track/InlineTrackMap";
 export { CommunityLeaderboard } from "./track/CommunityLeaderboard";
 export { CatalogTrackSetups } from "./track/CatalogTrackSetups";
 export { TrackDebugPanel } from "./track/debug/TrackDebugPanel";
-export { CalibrationComparisonSection } from "./track/debug/CalibrationComparisonSection";
-export { transformCalibrationPath } from "./track/debug/calibration-comparison";
 export { TracksCatalogueProvider, useTracksCatalogueHost } from "./host";

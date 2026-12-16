@@ -2,18 +2,18 @@ import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
-import { initDb, closeDb } from "@raceiq/db";
-import { backfillAllRaceResults } from "@raceiq/backend-core/race-results/reconcile";
-import { backfillLMUSessionIdentity } from "../imports/lmu-session-identity-backfill";
+import { closeDb } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/backend-core/session-capture/dashboard-processor";
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
-import { reconcileHistoricalSessions } from "@raceiq/backend-core/session-capture/reconcile";
-import { ALL_DETECTOR_IDS } from "./startup-jobs";
+import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
-import { hydrateDiscoveredAcEvoCars, listDiscoveredCars } from "@raceiq/db/discovered-cars";
-import { hydrateDiscoveredAcEvoTracks, listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
+import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
+import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 
@@ -60,7 +60,7 @@ const disconnectLeaseTransport = configureDatabaseWriteWorkerTransport({
     return () => leaseListeners.delete(listener);
   },
 });
-port.on("message", (message: { type: string }) => {
+port.on("message", (message: { type: string; requestId?: number }) => {
   if (message.type === "stop") {
     stopping = true;
     if (workerInitialized) void shutdown();
@@ -113,16 +113,16 @@ function formatFailure(error: unknown): string {
 }
 
 const startupStages = {
-  historical: registerStartupStage({
-    name: "Historical session reconciliation",
+  "replay-stale": registerStartupStage({
+    name: "Stale session replay",
     async run() {
-      const counts = await reconcileHistoricalSessions((reprocessed) => {
+      const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
       });
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },
-    isComplete: (counts) => counts.failed === 0 && counts.missingCapture === 0 && counts.stale === 0,
+    isComplete: (counts) => counts.failed === 0 && counts.missingCapture === 0,
     blockedReason(counts) {
       console.log("[SessionRepair] Historical session reconciliation incomplete:", counts);
       return `failed=${counts.failed}, missingCapture=${counts.missingCapture}, stale=${counts.stale}`;
@@ -134,34 +134,9 @@ const startupStages = {
       console.log("[SessionRepair] Historical session reconciliation complete:", counts);
     },
   }),
-  "lmu-identity": registerStartupStage({
-    name: "LMU session identity backfill",
-    async run() {
-      const counts = await backfillLMUSessionIdentity();
-      console.log("[LMU] Session identity backfill result:", counts);
-      return counts;
-    },
-    isComplete: (counts) => counts.unresolved === 0,
-    blockedReason: (counts) => `unresolved=${counts.unresolved}`,
-    onComplete: (counts) => { console.log("[LMU] Session identity backfill complete:", counts); },
-  }),
-  "race-results": registerStartupStage({
-    name: "Race-result backfill",
-    run: () => backfillAllRaceResults(),
-    isComplete: (counts) => counts.errors === 0 && counts.failedGames.length === 0,
-    blockedReason(counts) {
-      console.log("[RaceResults] Backfill incomplete:", counts);
-      return `errors=${counts.errors}, failedGames=${counts.failedGames.map(({ gameId, error }) => `${gameId}: ${error}`).join("; ") || "none"}`;
-    },
-    onComplete: (counts) => { console.log("[RaceResults] Backfill complete:", counts); },
-  }),
 } as const;
 
-const startupOrder = [
-  "historical",
-  "lmu-identity",
-  "race-results",
-] as const satisfies readonly StartupStageId[];
+const startupOrder = STARTUP_QUEUE.map(({ id }) => id) satisfies readonly StartupStageId[];
 
 const startupStageRunner = createStartupStageRunner(
   orderStartupStages(startupStages, startupOrder),
@@ -195,7 +170,9 @@ async function start(): Promise<void> {
     port.postMessage({ type: "ready" });
 
     backgroundTasks = [(async () => {
-      const complete = await startupStageRunner.run();
+      const complete = await startupStageRunner.run().finally(() => {
+        if (!stopping) port.postMessage({ type: "queue-finished" });
+      });
       if (!stopping && complete) {
         await testBarrier({ type: "stageEntered", stage: "dashboard" });
         if (stopping) return;

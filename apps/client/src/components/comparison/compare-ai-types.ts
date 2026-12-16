@@ -1,5 +1,5 @@
 import type { UIMessage } from "ai";
-import type { CornerAction } from "@raceiq/lap-replay/contracts";
+import type { CornerAction } from "@raceiq/lap-replay-contracts";
 
 export interface LapHeader {
   id: number;

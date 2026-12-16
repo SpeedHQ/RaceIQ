@@ -10,6 +10,20 @@ Windows gets every RaceIQ feature, including live telemetry from ACC, Assetto Co
 
 You can reopen the dashboard any time from the RaceIQ tray icon, or by going to <http://127.0.0.1:3117>.
 
+## RaceIQ Desktop (optional)
+
+RaceIQ Desktop is a separate Windows download that opens RaceIQ in its own app window and adds overlays you can draw over your game.
+
+1. Download **raceiq-desktop-windows-x64-setup.exe** from the [releases page](https://github.com/SpeedHQ/RaceIQ/releases/latest).
+2. Run it and follow the wizard.
+3. If the installer finds the standalone RaceIQ above, it asks **Replace the standalone RaceIQ server?** The default is **Yes**.
+
+**Replace** (Yes): the standalone server is exited and removed. Your laps and settings stay in `%APPDATA%\RaceIQ`, and RaceIQ Desktop uses them. If the standalone server started at login, RaceIQ Desktop now starts at login instead. If the standalone server is running, exit it from its tray icon first. If it cannot be removed, the installer tells you and leaves it in place.
+
+**Keep both** (No): both stay installed and share the same data.
+
+Only one RaceIQ server can run at a time. If the standalone server is running and you start RaceIQ Desktop, or the other way round, the second one shows "RaceIQ server is already running" and closes. Exit the first one and try again.
+
 ## First run
 
 The first screen asks whether to protect the dashboard with a password. Pick one. You can change it later in **Settings → Access & security**. See [Dashboard access and security](network-access.md).

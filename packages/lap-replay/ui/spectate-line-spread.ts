@@ -1,17 +1,17 @@
 import type { Point, ReplayLineSpread as LineSpreadTrace } from "../contracts/host";
-import type { SpectateLap } from "../contracts/spectate";
+import type { SpectateLap } from "@raceiq/lap-replay-contracts";
 import { projectFocusCenterline } from "./spectate-focus-lanes";
 import { hasTelemetryGap } from "./telemetry-gap";
 
 export type RaceLineSpread = { times: number[]; spreadM: number[] };
 
 /** Use the same aligned track line as the 3D overlay, without elevation or dot spacing. */
-export function buildRaceLineSpread(lap: SpectateLap, raceLine: readonly Point[], flipX: boolean): RaceLineSpread | null {
+export function buildRaceLineSpread(lap: SpectateLap, raceLine: readonly Point[]): RaceLineSpread | null {
   if (raceLine.length < 2) return null;
   const samples = lap.motionSamples ?? lap.samples;
   const positions = samples.map(({ values }) => {
     const x = values["motion.position-x"], z = values["motion.position-z"];
-    return { x: typeof x === "number" ? (flipX ? -x : x) : NaN, z: typeof z === "number" ? z : NaN };
+    return { x: typeof x === "number" ? x : NaN, z: typeof z === "number" ? z : NaN };
   });
   const projected = projectFocusCenterline(positions, raceLine);
   const maximumGap = "opponentLapId" in lap.replay ? 0.3 : lap.maximumGapSeconds;

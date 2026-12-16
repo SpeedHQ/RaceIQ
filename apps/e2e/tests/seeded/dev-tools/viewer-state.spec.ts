@@ -22,7 +22,7 @@ test("developer recording viewer loads source packets and scrubs values", async 
   expect(secondIndex).toBeGreaterThan(firstIndex);
 
   await page.goto("/dev", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "E2E Recordings" }).click();
+  await page.getByRole("link", { name: "E2E Recordings" }).click();
   await page.getByRole("button").filter({ hasText: recording!.name }).click();
   await expect(page.locator('main svg[viewBox="0 0 800 600"] path')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/\d+ packets/)).toBeVisible();
@@ -47,8 +47,8 @@ test("developer state pause and resume controls update state view", async ({ pag
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/dev", { waitUntil: "domcontentloaded" });
 
-  const stateTab = page.getByRole("button", { name: "State", exact: true });
-  await stateTab.click();
+  const stateLink = page.getByRole("link", { name: "State", exact: true });
+  await stateLink.click();
   const pauseSwitch = page.getByRole("switch", { name: "Pause", exact: true });
   await expect(pauseSwitch).toHaveAttribute("aria-checked", "false");
   await pauseSwitch.click();

@@ -29,6 +29,7 @@ export function parseAnalyseLapIds(value: string | undefined): number[] | null |
 export function validateAnalyseSearch(search: Record<string, unknown>): AnalyseSearch {
   const requestedTab = search.tab ?? search.trackTab;
   const tab = requestedTab === "consistency" || requestedTab === "braking" || requestedTab === "throttle" || requestedTab === "dynamics" || requestedTab === "fuel" || requestedTab === "suspension" ? requestedTab : undefined;
+  const view = requestedTab === "racing-line" ? "coaching" : typeof search.view === "string" ? search.view : undefined;
   return {
     session: parseOptionalNumber(search.session),
     track: parseOptionalIdentityKey(search.track),
@@ -39,7 +40,7 @@ export function validateAnalyseSearch(search: Record<string, unknown>): AnalyseS
     cursor: parseOptionalNumber(search.cursor),
     viz: typeof search.viz === "string" ? search.viz : undefined,
     ai: parseOptionalNumber(search.ai),
-    view: typeof search.view === "string" ? search.view : undefined,
+    view,
     tab,
   };
 }

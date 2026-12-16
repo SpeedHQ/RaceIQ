@@ -1,8 +1,9 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { checkTestShards } from "./check-shards";
+import type { OwnerSelection, SelectionPlan } from "./import-graph";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
 const args = process.argv.slice(2);
 const requested = args[0];
@@ -63,11 +64,91 @@ function resolvePreload(owner: (typeof owners)[number], specifier: string): stri
   return Bun.resolveSync(specifier, ownerDir);
 }
 
+async function prefixLines(stream: ReadableStream<Uint8Array>, target: NodeJS.WriteStream, label: string): Promise<void> {
+  const decoder = new TextDecoder();
+  let pending = "";
+  for await (const chunk of stream) {
+    pending += decoder.decode(chunk, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop()!;
+    if (lines.length > 0) target.write(lines.map((line) => `${label} ${line}\n`).join(""));
+  }
+  pending += decoder.decode();
+  if (pending) target.write(`${label} ${pending}\n`);
+}
+
+function loadSelectionPlan(): SelectionPlan | undefined {
+  const path = process.env.RACEIQ_TEST_SELECTION;
+  if (!path) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as SelectionPlan;
+  } catch {
+    console.error(`RACEIQ_TEST_SELECTION unreadable (${path}); running full suites.`);
+    return undefined;
+  }
+}
+
+const selectionPlan = loadSelectionPlan();
+
+function selectionFor(owner: (typeof owners)[number], suite: Suite): OwnerSelection | undefined {
+  if (!selectionPlan) return undefined;
+  if (selectionPlan.disabled) return undefined;
+  const selections = selectionPlan.owners[owner.name];
+  if (!selections) return undefined;
+  return selections[suite];
+}
+
+function selectionReason(selection: OwnerSelection | undefined): string {
+  if (!selection) return "no selection for owner";
+  if (selection.mode !== "all") return "no selection for owner";
+  return selection.reason;
+}
+
+function fullSelectionReason(selection: OwnerSelection | undefined): string {
+  if (!selectionPlan) return "no selection for owner";
+  if (selectionPlan.disabled) return selectionPlan.disabled;
+  return selectionReason(selection);
+}
+
+function filterSuiteFiles(files: string[], wantedFiles: string[]): string[] {
+  const wanted = new Set(wantedFiles);
+  return files.filter((file) => wanted.has(file));
+}
+
+function selectFiles(owner: (typeof owners)[number], suite: Suite, files: string[]): string[] {
+  if (!selectionPlan) return files;
+  const label = `[${owner.name}] ${suite}`;
+  const selection = selectionFor(owner, suite);
+  if (selection && selection.mode === "files") {
+    const selected = filterSuiteFiles(files, selection.files);
+    console.log(`${label}: selected ${selected.length}/${files.length} files (import closure)`);
+    return selected;
+  }
+  console.log(`${label}: selected ${files.length}/${files.length} files (${fullSelectionReason(selection)})`);
+  return files;
+}
+
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
+  const paths = selectFiles(owner, suite, readSuiteFiles(root, owner, suite)).map((file) => resolve(root, file));
+  if (paths.length === 0) return 0;
+  const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
+  if (shardCount === 1) return runFiles(owner, suite, paths);
+  // A shared queue balances shards without knowing file durations; a few files take most of the time.
+  const queue = [...paths];
+  let status = 0;
+  await Promise.all(Array.from({ length: shardCount }, async (_, shard) => {
+    for (let path = queue.shift(); path; path = queue.shift()) {
+      const fileStatus = await runFiles(owner, suite, [path], `[shard ${shard + 1}/${shardCount}]`);
+      if (status === 0) status = fileStatus;
+    }
+  }));
+  return status;
+}
+
+async function runFiles(owner: (typeof owners)[number], suite: Suite, paths: string[], label?: string): Promise<number> {
   const unit = suite === "unit";
   const isolatedDir = await mkdtemp(resolve(tmpdir(), `raceiq-${owner.name.replace(/[^a-zA-Z0-9-]/g, "-")}-${suite}-`));
   try {
-    const files = readSuiteFiles(root, owner, suite);
     const configPath = resolve(isolatedDir, "bunfig.toml");
     const tomlPath = isolatedDir.replaceAll("\\", "/");
     const preloads = [...owner.preloads.all, ...(unit ? [] : owner.preloads.nonUnit)].map((specifier) => resolvePreload(owner, specifier));
@@ -77,7 +158,6 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     writeFileSync(configPath, `[test]\nroot = "${tomlPath}"\n${preloadToml}timeout = 40000\n${unit ? "" : "maxConcurrency = 1\n"}`);
     const workers = process.env.BUN_TEST_WORKERS ?? "4";
     if (unit && (!/^\d+$/.test(workers) || Number(workers) < 1)) throw new Error("BUN_TEST_WORKERS must be a positive integer");
-    const paths = files.map((file) => resolve(root, file));
     const bunArgs = unit
       ? ["test", `--config=${configPath}`, "--timeout=20000", `--parallel=${workers}`, ...paths]
       : ["test", `--config=${configPath}`, "--timeout=20000", "--max-concurrency=1", ...paths];
@@ -88,7 +168,14 @@ async function run(owner: (typeof owners)[number], suite: Suite): Promise<number
     };
     if (unit) env.RACEIQ_UNIT_TESTS = "1";
     else delete env.RACEIQ_UNIT_TESTS;
-    const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: "inherit", stderr: "inherit" });
+    const output = label ? "pipe" : "inherit";
+    const proc = Bun.spawn([process.execPath, ...bunArgs], { cwd: root, env, stdout: output, stderr: output });
+    if (label) {
+      await Promise.all([
+        prefixLines(proc.stdout as ReadableStream<Uint8Array>, process.stdout, label),
+        prefixLines(proc.stderr as ReadableStream<Uint8Array>, process.stderr, label),
+      ]);
+    }
     return await proc.exited;
   } finally {
     await rm(isolatedDir, { recursive: true, force: true });

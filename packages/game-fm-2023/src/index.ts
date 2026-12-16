@@ -1,12 +1,12 @@
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
+import { forzaTrackGeometry } from "./track-geometry";
 import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
 import { fmCarCatalog } from "@raceiq/game-fm-2023-metadata/racing/cars/fm";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
-import { getForzaSharedOutline } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
+import { getForzaCommonTrackName } from "@raceiq/game-catalogs/racing/tracks/geometry/outlines";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { forzaParser } from "./game-parser";
-import * as trackCalibration from "./track-calibration";
 
 const FORZA_SYSTEM_PROMPT = `You are an expert Forza Motorsport racing engineer and driving coach. Analyse the telemetry data provided and give specific, actionable feedback.
 
@@ -37,6 +37,8 @@ export const forzaServerAdapter: ServerGameAdapter = {
 	parserStateIsFrameLocal: true,
 	...forzaAdapter,
 
+	trackGeometry: forzaTrackGeometry,
+
 	runtime: {
 		pit: {
 			seedFuelFromHistory: true,
@@ -44,7 +46,6 @@ export const forzaServerAdapter: ServerGameAdapter = {
 			useDistanceBasedWearCurves: false,
 		},
 		bestLapFromSession: false,
-		trackCalibration,
 	},
 
 	processNames: ["ForzaMotorsport.exe", "forza_steamworks_release_final"],
@@ -62,7 +63,7 @@ export const forzaServerAdapter: ServerGameAdapter = {
 	},
 
 	getSharedTrackName(trackId: string) {
-		return getForzaSharedOutline(Number(trackId));
+		return getForzaCommonTrackName(Number(trackId));
 	},
 
 	canHandle: forzaParser.canHandle,

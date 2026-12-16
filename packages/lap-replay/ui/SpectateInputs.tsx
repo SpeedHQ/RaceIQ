@@ -3,7 +3,7 @@ import { getTelemetryVariable } from "@raceiq/shared/telemetry/catalog/query";
 import { controlInputPercent, balanceColor, resolveTireStatuses } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useMessages, useReplayHost } from "./host"
 import { useUnits } from "./host"
-import type { SpectateController, ReplaySession, SpectateReading } from "../contracts/spectate";
+import type { SpectateController, ReplaySession, SpectateReading } from "@raceiq/lap-replay-contracts";
 import { channelValue, type SpectateChannel } from "./spectate-channels";
 import { getGame } from "@raceiq/shared/games/registry";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";

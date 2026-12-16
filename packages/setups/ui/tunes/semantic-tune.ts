@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
-import type { SemanticReplayFrame } from "@raceiq/lap-replay/contracts";
+import type { SemanticReplayFrame } from "@raceiq/lap-replay-contracts";
 import type { SemanticTuneSample, TuneWheelValues } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import type { LiveTelemetryView } from "../../contracts";
 

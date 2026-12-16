@@ -6,7 +6,7 @@
  * exercises.
  */
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readdirSync, existsSync } from "node:fs";
 import { resolve, basename } from "node:path";
 import { detectCornerRegions } from "./segment-align-detect";
 import { alignSegments, type AlignedCorner } from "./segment-align-match";
@@ -26,14 +26,15 @@ import { loadDetectHints } from "../detect-hints";
 import { gameAssetsDir, SHARED_DIR } from "../../../platform/runtime/data-paths";
 import type { GameId } from "../../../games/ids";
 import { loadAccSvgBoundaryByName } from "../geometry/acc-svg";
+import { loadNativeSvgBoundary } from "../geometry/native-svg";
 import { AC_EVO_TRACK_DIR, loadAcEvoCenterLineByName } from "../geometry/ac-evo-svg";
 
 export const TRACK_META_DIR = resolve(SHARED_DIR, "tracks", "meta");
 const NO_CENTERLINE_DIR = null;
 const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
-  "f1-2025": resolve(SHARED_DIR, "tracks", "f1-2025"),
+  "f1-2025": resolve(gameAssetsDir("f1-2025"), "tracks"),
   acc: resolve(gameAssetsDir("acc"), "tracks"),
-  "fm-2023": resolve(SHARED_DIR, "tracks", "fm-2023"),
+  "fm-2023": resolve(gameAssetsDir("fm-2023"), "tracks"),
   "ac-evo": AC_EVO_TRACK_DIR,
   iracing: NO_CENTERLINE_DIR,
   lmu: NO_CENTERLINE_DIR,
@@ -65,23 +66,19 @@ export function listCuratedSlugs(): string[] {
 }
 
 export function loadCenterline(filePath: string): { x: number; z: number }[] | null {
-  if (filePath.endsWith(".track.svg")) {
-    const slug = basename(filePath, ".track.svg");
-    return resolve(filePath, "..") === AC_EVO_TRACK_DIR ? loadAcEvoCenterLineByName(slug) : loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
+  const slug = basename(filePath, ".track.svg");
+  const dir = resolve(filePath, "..");
+  if (dir === AC_EVO_TRACK_DIR) return loadAcEvoCenterLineByName(slug);
+  if (dir === GAME_DIRS.acc) return loadAccSvgBoundaryByName(slug)?.centerLine ?? null;
+  for (const gameId of ["fm-2023", "f1-2025"] as const) {
+    if (dir !== GAME_DIRS[gameId]) continue;
+    const points = loadNativeSvgBoundary(gameId, slug)?.centerLine;
+    return points && points.length >= 20 ? points : null;
   }
-  try {
-    const lines = readFileSync(filePath, "utf-8").split("\n").filter(Boolean);
-    const pts = lines.slice(1).map((l) => {
-      const [x, z] = l.split(",").map(Number);
-      return { x, z };
-    });
-    return pts.length >= 20 ? pts : null;
-  } catch {
-    return null;
-  }
+  return null;
 }
 
-/** Find geometry sources per game: ACC and AC Evo track SVGs, CSV centerlines elsewhere. */
+/** Find geometry sources per game: each game's native track SVG. */
 export function findCenterlines(slug: string, gameFilter?: string): { gameId: GameId; file: string }[] {
   const found: { gameId: GameId; file: string }[] = [];
   for (const [gameId, dir] of Object.entries(GAME_DIRS) as [GameId, string | null][]) {
@@ -89,12 +86,12 @@ export function findCenterlines(slug: string, gameFilter?: string): { gameId: Ga
     if (dir === NO_CENTERLINE_DIR) continue;
     if (!existsSync(dir)) continue;
     if (gameId === "fm-2023") {
-      const re = new RegExp(`^${slug}-\\d+-centerline\\.csv$`);
+      const re = new RegExp(`^${slug}-\\d+\\.track\\.svg$`);
       for (const f of readdirSync(dir)) {
         if (re.test(f)) found.push({ gameId, file: resolve(dir, f) });
       }
     } else {
-      const f = resolve(dir, gameId === "acc" || gameId === "ac-evo" ? `${slug}.track.svg` : `${slug}-centerline.csv`);
+      const f = resolve(dir, `${slug}.track.svg`);
       if (existsSync(f)) found.push({ gameId, file: f });
     }
   }
@@ -373,7 +370,7 @@ export function listAllCenterlines(): { gameId: GameId; slug: string; file: stri
     if (dir === NO_CENTERLINE_DIR) continue;
     if (!existsSync(dir)) continue;
     for (const f of readdirSync(dir)) {
-      const suffix = gameId === "acc" || gameId === "ac-evo" ? ".track.svg" : "-centerline.csv";
+      const suffix = ".track.svg";
       if (!f.endsWith(suffix)) continue;
       found.push({ gameId, slug: f.slice(0, -suffix.length), file: resolve(dir, f) });
     }

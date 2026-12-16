@@ -53,6 +53,8 @@ bun run dev:client
 
 # Tests (bun run test executes all suites; bun test runs selected files)
 bun run test                        # full suite: unit, tooling, integration, recording E2E, Playwright E2E
+bun run test:affected-replay --commits 50   # compare owner-level vs file-level affected test selection over recent main commits
+bun run test:affected-canary --commits 20   # corrupt each commit's changed files and confirm tests skipped by file-level selection still pass
 bun run test:e2e --affected         # Playwright E2E for projects affected since the default-branch merge base (incl. uncommitted); reuses earlier local passes, --force ignores them
 bun test --timeout 60000 apps/backend/test/games/shared/parser.test.ts   # single test file
 
@@ -91,6 +93,9 @@ bun run mastra:studio          # Studio UI (localhost:3000) reading the running 
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
+bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor
+bun run tracks:racing-line-compare  # compare generated lines with game-supplied racing lines (crossing recall/precision, wrong side on long straights)
+bun run tracks:racelines          # rewrite the raceiq-racing-line path in each track/map SVG for every track/route with edges; rerun after boundary data changes
 ```
 
 ### Environment Variables
@@ -100,6 +105,10 @@ bun run lighthouse             # run Lighthouse audit on local dev server
 | `SERVER_PORT` | `3117` | HTTP/WebSocket server port |
 | `UDP_PORT` | `5301` | Game telemetry UDP listen port |
 | `DATA_DIR` | `./data` | Database and settings directory |
+
+### Shared Turbo cache
+
+Outside GitHub Actions, `postinstall` runs `scripts/dev/turbo-cache.ts`, which writes the gitignored `.turbo/config.json` so every worktree shares one Turbo cache at `<os tmpdir>/turbo-cache` (macOS `$TMPDIR`, Linux `/tmp`, Windows `%TEMP%`). Entries are keyed by task hash, so worktrees never overwrite each other's results. CI (`GITHUB_ACTIONS` set) keeps `turbo.json`'s `.turbo/cache` for `actions/cache`. Set `TURBO_CACHE_DIR` to override. `bun run turbo:clean` deletes the shared cache immediately.
 
 ### Development Onboarding Flag
 

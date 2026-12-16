@@ -9,6 +9,9 @@ pre-commit:
         - "*{lock,lockb}"
       run: bun run i18n:check-keys
 
+    - name: telemetry catalog
+      run: bun run telemetry:catalog && git add packages/shared/telemetry/catalog/generated
+
     - name: typecheck
       glob: *code_inputs
       run: bun run typecheck
@@ -21,6 +24,3 @@ pre-commit:
 
     - name: lint
       run: bun run lint
-
-    - name: telemetry catalog
-      run: bun run telemetry:catalog:check

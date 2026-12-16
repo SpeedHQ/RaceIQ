@@ -15,8 +15,8 @@ describe("HUD hostname override", () => {
     }
   });
   test("builds matching URLs without requiring a LAN address", () => {
-    expect(hudUrl("race-pc.example.ts.net", 3117, "/portable/combo-1")).toBe("http://race-pc.example.ts.net:3117/portable/combo-1");
-    expect(hudUrl("10.0.0.203", "3117", "/portable/combo-2")).toBe("http://10.0.0.203:3117/portable/combo-2");
+    expect(hudUrl("race-pc.example.ts.net", 3117, "/overlays/combo-1")).toBe("http://race-pc.example.ts.net:3117/overlays/combo-1");
+    expect(hudUrl("10.0.0.203", "3117", "/overlays/combo-2")).toBe("http://10.0.0.203:3117/overlays/combo-2");
     expect(hudUrl(undefined, 3117)).toBeNull();
   });
 });

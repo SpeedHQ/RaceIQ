@@ -3,10 +3,15 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@raceiq/game-acc-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
-    "@raceiq/shared": "workspace:*"
+    "@raceiq/shared": "workspace:*",
+    "effect": "4.2.1"
   },
   "exports": {
+    "./acc/broadcast-capture": "./src/acc/broadcast-capture.ts",
+    "./acc/broadcast-protocol": "./src/acc/broadcast-protocol.ts",
+    "./acc/broadcast-state": "./src/acc/broadcast-state.ts",
     "./ac-evo/structs": "./src/ac-evo/structs.ts",
     "./acc/structs": "./src/acc/structs.ts",
     "./f1-2025/f1-wire": "./src/f1-2025/f1-wire.ts",
@@ -37,7 +42,9 @@
     "./session/source-writer-worker": "./src/session/source-writer-worker.ts",
     "./session/durable-directory": "./src/session/durable-directory.ts",
     "./ams2/dump": "./src/ams2/dump.ts",
-    "./raw-dump": "./src/raw-dump.ts"
+    "./raw-dump": "./src/raw-dump.ts",
+    "./lmu/frame-header": "./src/lmu/frame-header.ts",
+    "./lmu/partition-format": "./src/lmu/partition-format.ts"
   },
   "scripts": {
     "lint": "oxlint .",

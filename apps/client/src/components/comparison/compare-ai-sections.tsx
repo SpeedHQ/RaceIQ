@@ -1,4 +1,4 @@
-import { AnalysisResultCard, AnalysisSummaryRow } from "@raceiq/assistant-ui/ui";
+import { AnalysisResultCard, AnalysisSummaryRow, OutdatedReportNotice } from "@raceiq/assistant-ui/ui";
 import { m } from "@/paraglide/messages";
 import { useAiRunAction, useInputsAnalysis } from "./compare-ai-hooks";
 import type { InputsAnalysis } from "./compare-ai-types";
@@ -18,7 +18,7 @@ export function InputsSection({
   configureAi: () => void;
   onView: (analysis: InputsAnalysis) => void;
 }) {
-  const { analysis, loading, error, deleting, run, remove } = useInputsAnalysis(lapAId, lapBId, panelOpen);
+  const { analysis, outdated, loading, error, deleting, run, remove } = useInputsAnalysis(lapAId, lapBId, panelOpen);
   const runAi = useAiRunAction(aiConfigured, run, configureAi);
 
   return (
@@ -38,6 +38,7 @@ export function InputsSection({
       deleteLabel="Delete inputs comparison"
       actionsDisabled={loading || deleting}
     >
+      {analysis && outdated && <OutdatedReportNotice reason={outdated.reason} onRegenerate={() => runAi(true)} disabled={loading || deleting} className="mb-1.5" />}
       {analysis && (
         <AnalysisSummaryRow title={m.compare_inputs_analysed()} detail={`${analysis.segments?.length ?? 0} segments · ${analysis.coaching?.length ?? 0} tips`} onView={() => onView(analysis)} />
       )}

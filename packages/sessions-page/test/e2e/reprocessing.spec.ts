@@ -1,134 +1,98 @@
 import { expect, type Page, test } from "@playwright/test";
 
-async function mockStaleSessionNotification(page: Page) {
+async function mockSocket(page: Page) {
   let sendToPage: ((message: string) => void) | null = null;
-  let markReady: (() => void) | null = null;
-  const ready = new Promise<void>((resolve) => {
-    markReady = resolve;
-  });
+  const { promise: ready, resolve: markReady } = Promise.withResolvers<void>();
 
   await page.routeWebSocket("**/ws", (socket) => {
     sendToPage = (message) => socket.send(message);
-    markReady?.();
+    markReady();
   });
+
+  const send = (payload: object) => {
+    if (!sendToPage) throw new Error("Mock WebSocket is not connected");
+    sendToPage(JSON.stringify(payload));
+  };
 
   return {
     ready,
-    send() {
-      if (!sendToPage) throw new Error("Mock WebSocket is not connected");
-      sendToPage(
-        JSON.stringify({
-          type: "stale-lap-detection",
-          sessionCount: 1,
-          currentVersion: "test",
-        }),
-      );
+    sendStale(sessionCount: number) {
+      send({ type: "stale-lap-detection", sessionCount, currentVersion: "test" });
     },
-    sendProgress() {
-      if (!sendToPage) throw new Error("Mock WebSocket is not connected");
-      sendToPage(JSON.stringify({ type: "lap-reprocessed" }));
+    sendProgress(done: number, total: number, failed = 0) {
+      send({ type: "lap-reprocess-progress", done, total, failed });
     },
   };
 }
 
-test("failed reprocessing exposes Retry and supports keyboard dismissal", async ({ page }) => {
-  const socket = await mockStaleSessionNotification(page);
-  await page.route("**/api/sessions/reprocess-stale", (route) =>
-    route.fulfill({
-      status: 503,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "temporarily unavailable" }),
+async function openRoot(page: Page) {
+  await page.clock.install();
+  // Seeded data would otherwise open the unrelated historical-classification dialog over the card.
+  await page.route("**/api/sessions/classification-migration-status", (route) => route.fulfill({
+    contentType: "application/json",
+    body: JSON.stringify({
+      version: 1, revision: 1_000_000, status: "complete", total: 0, pending: 0, running: 0,
+      completed: 0, limited: 0, failed: 0, aggregatesPending: false,
     }),
-  );
-
+  }));
+  const socket = await mockSocket(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
   await socket.ready;
-  socket.send();
+  return socket;
+}
 
-  await page.getByRole("button", { name: "Reparse 1 session" }).click();
+test("progress messages drive the card and it hides itself after completion", async ({ page }) => {
+  const socket = await openRoot(page);
 
-  const dialog = page.getByRole("dialog", { name: /^(?:Starting reprocessing…|Reprocessing (?:sessions…|failed|complete))$/ });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: "Reprocessing failed" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+  socket.sendProgress(0, 2);
+  const running = page.getByRole("status", { name: "Reprocessing sessions…" });
+  await expect(running).toBeVisible();
+  await expect(running.getByText("0 of 2 sessions processed.")).toBeVisible();
+  await expect(running.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+  await expect(running.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "2");
+  await expect(running.getByRole("button")).toHaveCount(0);
 
-  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press("Tab");
-  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  socket.sendProgress(1, 2);
+  await expect(running.getByText("1 of 2 sessions processed.")).toBeVisible();
+  await expect(running.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
 
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Reparse 1 session" })).toBeVisible();
+  socket.sendProgress(2, 2);
+  const complete = page.getByRole("status", { name: "Reprocessing complete" });
+  await expect(complete).toBeVisible();
+  await expect(complete.getByText("All sessions updated.")).toBeVisible();
+  await expect(complete.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Reparse/ })).toHaveCount(0);
+
+  await page.clock.fastForward(6000);
+  await expect(complete).toBeHidden();
 });
 
-test("Retry completes successfully and clears the stale-session action", async ({ page }) => {
-  const socket = await mockStaleSessionNotification(page);
-  let attempts = 0;
-  await page.route("**/api/sessions/reprocess-stale", async (route) => {
-    attempts += 1;
-    if (attempts === 1) {
-      await route.abort("failed");
-      return;
-    }
-    socket.sendProgress();
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ reprocessed: 1, results: [] }),
-    });
-  });
+test("partial failure stays visible until closed", async ({ page }) => {
+  const socket = await openRoot(page);
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
-  await socket.ready;
-  socket.send();
+  socket.sendProgress(0, 2);
+  socket.sendProgress(2, 2, 1);
 
-  await page.getByRole("button", { name: "Reparse 1 session" }).click();
-  const dialog = page.getByRole("dialog", { name: /^(?:Starting reprocessing…|Reprocessing (?:sessions…|failed|complete))$/ });
-  await expect(dialog.getByRole("heading", { name: "Reprocessing failed" })).toBeVisible();
+  const card = page.getByRole("status", { name: "Reprocessing complete" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("1 of 2 sessions could not be updated.")).toBeVisible();
 
-  await dialog.getByRole("button", { name: "Retry" }).click();
-  await expect(dialog.getByRole("heading", { name: "Reprocessing complete" })).toBeVisible();
-  await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
-  expect(attempts).toBe(2);
+  await page.clock.fastForward(6000);
+  await expect(card).toBeVisible();
 
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Reparse 1 session" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Close" }).click();
+  await expect(card).toBeHidden();
 });
 
-test("an in-flight request can be dismissed without exposing a duplicate action", async ({ page }) => {
-  const socket = await mockStaleSessionNotification(page);
-  const responseGate = Promise.withResolvers<void>();
+test("a stale-lap-detection message alone shows nothing at root", async ({ page }) => {
+  const socket = await openRoot(page);
 
-  await page.route("**/api/sessions/reprocess-stale", async (route) => {
-    await responseGate.promise;
-    socket.sendProgress();
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ reprocessed: 1, results: [] }),
-    });
-  });
+  socket.sendStale(1);
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Session" })).toBeVisible();
-  await socket.ready;
-  socket.send();
-
-  await page.getByRole("button", { name: "Reparse 1 session" }).click();
-  const dialog = page.getByRole("dialog", { name: /^(?:Starting reprocessing…|Reprocessing (?:sessions…|failed|complete))$/ });
-  await expect(dialog).toBeVisible();
-
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("button", { name: "Reparse 1 session" })).toHaveCount(0);
-
-  const responseFinished = page.waitForResponse((response) => response.url().endsWith("/api/sessions/reprocess-stale") && response.status() === 200);
-  responseGate.resolve();
-  await responseFinished;
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Reparse 1 session" })).toHaveCount(0);
+  await expect(page.getByRole("status", { name: /^Reprocessing/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Reparse/ })).toHaveCount(0);
 });

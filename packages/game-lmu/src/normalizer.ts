@@ -59,6 +59,8 @@ interface NormalizedWheel {
   carcassTemperatureC: number;
   wear: number;
   onRumbleStrip: number;
+  flat: number;
+  detached: number;
 }
 
 function finiteDouble(buffer: Buffer, offset: number, fallback = 0): number {
@@ -165,6 +167,8 @@ function wheel(telemetry: Buffer, index: number): NormalizedWheel {
     wear: 1 - clamp(finiteDouble(telemetry, offset + LMU_WHEEL.wear), 0, 1),
     onRumbleStrip:
       telemetry.readUInt8(offset + LMU_WHEEL.surfaceType) === 5 ? 1 : 0,
+    flat: telemetry.readUInt8(offset + LMU_WHEEL.flat),
+    detached: telemetry.readUInt8(offset + LMU_WHEEL.detached),
   };
 }
 
@@ -267,7 +271,6 @@ export function normalizeLMUSourceFrame(
     y: -orientation[1].z,
     z: -orientation[2].z,
   };
-  const yaw = Math.atan2(forward.x, forward.z);
   const pitch = Math.asin(clamp(forward.y, -1, 1));
   const roll = Math.atan2(-orientation[1].x, orientation[1].y);
   const wheels = Object.fromEntries(
@@ -368,6 +371,10 @@ export function normalizeLMUSourceFrame(
     vehicleClass,
     trackName: identity.trackName,
     trackLengthM,
+    ...(frame.schemaVersion !== 4 ? {
+      wheelFlat: [wheels.FL.flat, wheels.FR.flat, wheels.RL.flat, wheels.RR.flat],
+      wheelDetached: [wheels.FL.detached, wheels.FR.detached, wheels.RL.detached, wheels.RR.detached],
+    } : {}),
     ...(extensionAvailable("lapDistanceM") ? { lapDistanceM } : {}),
     ...(extensionAvailable("currentSectorIndex") ? { currentSectorIndex } : {}),
     ...(extensionAvailable("bestSector1") ? { bestSector1: positiveScoringTime(LMU_SCORING_VEHICLE.bestSector1) } : {}),
@@ -536,7 +543,8 @@ export function normalizeLMUSourceFrame(
     AngularVelocityX: localRotation.x,
     AngularVelocityY: localRotation.y,
     AngularVelocityZ: localRotation.z,
-    Yaw: yaw,
+    // LMU world frame is a half turn from canonical (x = east, z = south); position and yaw are rotated once here so all consumers see the canonical frame.
+    Yaw: Math.atan2(forward.x, -forward.z),
     Pitch: pitch,
     Roll: roll,
     NormSuspensionTravelFL: 0,
@@ -668,7 +676,7 @@ export function normalizeLMUSourceFrame(
     Torque: extensionAvailable("engineTorque") ? engineTorque : NaN,
     PositionX: position.x,
     PositionY: position.y,
-    PositionZ: position.z,
+    PositionZ: -position.z,
     Speed: Math.hypot(
       localVelocity.x,
       localVelocity.y,

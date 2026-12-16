@@ -11,11 +11,13 @@
 import type { ServerWebSocket } from "bun";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveSectorData, LivePitData } from "@raceiq/shared/racing/live/types";
+import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import type { LapMeta, SessionCaptureSplitStatus } from "@raceiq/shared/racing/sessions/types";
 import type { DashboardUpdatedMessage } from "@raceiq/shared/racing/sessions/dashboard";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ClassificationMigrationStatusNotification } from "@raceiq/shared/racing/laps/classification-migration";
+import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
 
 import {
   isDevTelemetryControlMessageV1,
@@ -23,6 +25,13 @@ import {
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
+import {
+  isLiveEngineerVoiceRequestV3,
+  isLiveEngineerDeliveryStatusV3,
+  type LiveEngineerVoiceRequestV3,
+  type LiveEngineerDeliveryStatusV3,
+  type LiveEngineerVoiceLineMessageV3,
+} from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
@@ -95,9 +104,9 @@ export class WebSocketManager {
   private _getSessionLaps: (() => readonly LapMeta[]) | null = null;
   /** Stale lap detection notification — sent to each new client on connect */
   private _staleSessionsNotification: Record<string, unknown> | null = null;
-  /** Stale race-result notification — sent to each new client on connect */
-  private _staleRaceResultsNotification: Record<string, unknown> | null = null;
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
+  /** In-flight lap reprocess progress — sent to each new client on connect */
+  private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
@@ -140,12 +149,17 @@ export class WebSocketManager {
   setSessionLapsProvider(fn: () => readonly LapMeta[]): void {
     this._getSessionLaps = fn;
   }
+  private _liveEngineerMessageHandler: ((message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => LiveEngineerVoiceLineMessageV3 | void) | null = null;
+  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => LiveEngineerVoiceLineMessageV3 | void) | null): void {
+    this._liveEngineerMessageHandler = handler;
+  }
 
   setStaleSessionsNotification(payload: Record<string, unknown> | null): void {
     this._staleSessionsNotification = payload;
   }
-  setStaleRaceResultsNotification(payload: Record<string, unknown> | null): void {
-    this._staleRaceResultsNotification = payload;
+  setLapReprocessProgress(progress: LapReprocessProgressNotification): void {
+    this._lapReprocessProgress = progress.done < progress.total ? progress : null;
+    this.broadcastNotification(progress);
   }
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
@@ -206,11 +220,11 @@ export class WebSocketManager {
     if (this._staleSessionsNotification) {
       try { ws.send(JSON.stringify(this._staleSessionsNotification)); } catch { sendFailed = true; }
     }
-    if (this._staleRaceResultsNotification) {
-      try { ws.send(JSON.stringify(this._staleRaceResultsNotification)); } catch { sendFailed = true; }
-    }
     if (this._classificationMigrationStatusNotification) {
       try { ws.send(JSON.stringify(this._classificationMigrationStatusNotification)); } catch { sendFailed = true; }
+    }
+    if (this._lapReprocessProgress) {
+      try { ws.send(JSON.stringify(this._lapReprocessProgress)); } catch { sendFailed = true; }
     }
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }
@@ -285,6 +299,12 @@ export class WebSocketManager {
     this.retainLiveCaptureLifecycle(payload);
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
+    if (payload.type === "live-engineer-voice-line") {
+      for (const client of this.clients) {
+        try { client.send(json); return; } catch { this.dropClient(client); }
+      }
+      return;
+    }
     for (const client of this.clients) {
       try { client.send(json); } catch { this.dropClient(client); }
     }
@@ -297,7 +317,7 @@ export class WebSocketManager {
     for (const client of this.devStateSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
   }
 
-  publishTelemetry(projection: LiveProjection): void {
+  publishTelemetry(projection: Pick<LiveProjection, "schema" | "frame">): void {
     if (projection.schema) {
       this.liveSimulator = projection.schema.simulator;
       this.lastSchemaJson = JSON.stringify(projection.schema);
@@ -349,6 +369,11 @@ export class WebSocketManager {
   handleMessage(ws: ServerWebSocket<WSData>, message: string | Buffer): void {
     let parsed: unknown;
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
+    if (isLiveEngineerVoiceRequestV3(parsed) || isLiveEngineerDeliveryStatusV3(parsed)) {
+      const result = this._liveEngineerMessageHandler?.(parsed, ws);
+      if (result) ws.send(JSON.stringify(result));
+      return;
+    }
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
@@ -384,6 +409,7 @@ export class WebSocketManager {
     _sectors?: LiveSectorData | null,
     _pit?: LivePitData | null,
     _liveIssues?: TuneIssue[],
+    _inputMarkers?: LiveInputMarkers | null,
   ): void {
     this._packetCount++;
 

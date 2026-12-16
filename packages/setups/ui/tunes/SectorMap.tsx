@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { flipPoints, needsTrackFlip } from "@raceiq/shared/racing/tracks/coords"
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import type { SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { buildGeometry, extractEdges, type ProjPt, VIEW } from "./track-map-geometry";
@@ -48,11 +47,7 @@ interface SectorMapProps {
 export function SectorMap({ telemetry, sectorTimes, highlight, showTimes = true, trackId, gameId, readout, onHover, issueMarkers = [], markFraction }: SectorMapProps) {
   const { m, useTrackBoundaries } = useSetupsHost();
   const { data: bounds } = useTrackBoundaries(trackId, gameId);
-  const edges = useMemo(() => {
-    const extracted = extractEdges(bounds);
-    if (!extracted || !gameId || !needsTrackFlip(gameId)) return extracted;
-    return { left: flipPoints(extracted.left), right: flipPoints(extracted.right) };
-  }, [bounds, gameId]);
+  const edges = useMemo(() => extractEdges(bounds), [bounds]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<ProjPt | null>(null);
 

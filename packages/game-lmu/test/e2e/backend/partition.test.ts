@@ -5,7 +5,8 @@ import {
   LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO,
   LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE_SIZE, LMU_SCORING_VEHICLE,
 } from "@raceiq/capture-formats/lmu/layout";
-import { createLMUSourceFrameDecoder, decodeLMUSourceFrame, encodeLMUSourceFrame, LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { createLMUSourceFrameDecoder, decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMUPartitionContextCache, partitionLMUSourceFrame, restoreLMUSourceFrame, getLMUPartitionSourceLength, getLMUPartitionKey } from "@raceiq/capture-formats/lmu/partition";
 import { SparseCaptureEncoder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { encodeFrameLength, encodeMetaFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";

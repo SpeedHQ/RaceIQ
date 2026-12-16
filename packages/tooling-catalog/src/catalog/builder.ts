@@ -8,7 +8,6 @@ import {
   IRACING_DIAGNOSTIC,
   IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
   IRACING_SESSION_INFO_SOURCE_FILES,
-  PACKAGE_VERSION,
   PARSER_FILES,
   ROOT,
   TELEMETRY_TYPE_SOURCE_FILES,
@@ -17,6 +16,7 @@ import {
   IRACING_SESSION_INFO_CATALOG_FIELDS,
 } from "@raceiq/game-iracing-metadata/session-info/catalog";
 import { getSchemaForGame } from "@raceiq/shared/racing/setups/schema";
+import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import {
   assertIRacingSessionInfoCaptureCoverage,
   readIRacingSessionInfoCaptures,
@@ -72,6 +72,7 @@ import type {
   BuiltTelemetryCatalog,
   CatalogGroup,
   CatalogMetadata,
+  CatalogProvenance,
   CatalogVariable,
   GameId,
   GameLink,
@@ -105,7 +106,10 @@ const CATALOG_GENERATOR_SOURCE_FILES = [
 "packages/tooling-catalog/src/catalog/setup-link-mapping.ts",
 ] as const;
 
-export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
+export async function buildTelemetryCatalog(): Promise<{
+  catalog: BuiltTelemetryCatalog;
+  provenance: CatalogProvenance;
+}> {
   const iracingSessionInfoCaptures =
     await readIRacingSessionInfoCaptures(
       IRACING_SESSION_INFO_CAPTURE_DIRECTORY,
@@ -653,6 +657,16 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   }
 
   addCrossSourceProjections(variables, groups);
+  const semanticCapabilityIds = new Set([...RACE_ENGINEER_CALLOUT_SEMANTIC_IDS, "timing.sector.current-lap.times"]);
+  for (const id of semanticCapabilityIds) {
+    if (id === "timing.sector.current-lap.times") continue;
+    if (variables.has(id)) continue;
+    const definition = SEMANTIC_DEFINITIONS[id];
+    if (!definition) continue;
+    const variable: CatalogVariable = { id, ...definition, games: unavailableGames("No source mapping is currently exposed by RaceIQ.") };
+    variables.set(id, variable);
+    attachChild(groups, variable.parentId, id);
+  }
   addSectorDerivedVariables(variables, groups);
 
   for (const variable of variables.values()) {
@@ -726,14 +740,9 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   );
 
   const metadataWithoutHash: Omit<CatalogMetadata, "contentHash"> = {
-    catalogVersion: PACKAGE_VERSION,
+    catalogVersion: CATALOG_SCHEMA_VERSION,
     schemaVersion: CATALOG_SCHEMA_VERSION,
-    generator: {
-      name: GENERATOR_NAME,
-      version: PACKAGE_VERSION,
-      sourceHash: generatorSourceHash,
-    },
-    sourceHashes,
+    generator: { name: GENERATOR_NAME },
   };
   const catalogWithoutHash: Omit<BuiltTelemetryCatalog, "metadata"> & {
     metadata: Omit<CatalogMetadata, "contentHash">;
@@ -764,10 +773,13 @@ export async function buildTelemetryCatalog(): Promise<BuiltTelemetryCatalog> {
   };
 
   return {
-    ...catalogWithoutHash,
-    metadata: {
-      ...metadataWithoutHash,
-      contentHash: contentHash(catalogWithoutHash),
+    catalog: {
+      ...catalogWithoutHash,
+      metadata: {
+        ...metadataWithoutHash,
+        contentHash: contentHash(catalogWithoutHash),
+      },
     },
+    provenance: { generatorSourceHash, sourceHashes },
   };
 }

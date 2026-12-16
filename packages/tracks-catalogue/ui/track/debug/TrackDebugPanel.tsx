@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
 import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
 import { InlineTrackMap } from "../InlineTrackMap";
-import { CalibrationComparisonSection } from "./CalibrationComparisonSection";
-import type { CalibrationComparison } from "../../../contracts/calibration";
 import { TrackDebugCanvas } from "./TrackDebugCanvas";
 
 /**
@@ -14,7 +12,6 @@ export function TrackDebugPanel({
   trackId,
   outline,
   mapUrl,
-  flipX = false,
   displaySectors,
   sectorBounds,
   editingSegments,
@@ -27,7 +24,6 @@ export function TrackDebugPanel({
   trackId: string;
   outline: Point[] | null;
   mapUrl?: string | null;
-  flipX?: boolean;
   displaySectors?: TrackSectors | null;
   sectorBounds?: { s1End: number; s2End: number } | null;
   editingSegments?: boolean;
@@ -40,19 +36,13 @@ export function TrackDebugPanel({
   const { m, useGameId, operations } = useTracksCatalogueHost();
   const gid = useGameId() ?? undefined;
   const [boundaries, setBoundaries] = useState<TrackBoundaries | null>(null);
-  const [calibrationComparison, setCalibrationComparison] = useState<CalibrationComparison | null>(null);
-  const [showCalibrationHistory, setShowCalibrationHistory] = useState(true);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!gid) return;
     setLoading(true);
-    Promise.all([
-      operations.boundaries(trackId, gid).catch(() => null),
-      gid === "fm-2023" ? operations.calibrationComparison(trackId).catch(() => null) : null,
-    ]).then(([b, comparison]) => {
+    operations.boundaries(trackId, gid).catch(() => null).then((b) => {
       setBoundaries(b);
-      setCalibrationComparison(comparison);
       setLoading(false);
     });
   }, [trackId, gid]);
@@ -71,7 +61,6 @@ export function TrackDebugPanel({
         <TrackDebugCanvas
           outline={outline}
           boundaries={boundaries}
-          flipX={flipX}
           displaySectors={displaySectors}
           sectorBounds={sectorBounds}
           editingSegments={editingSegments}
@@ -80,8 +69,6 @@ export function TrackDebugPanel({
           trackCreatedAt={trackCreatedAt}
           corners={corners}
           straights={straights}
-          calibrationComparison={calibrationComparison}
-          showCalibrationHistory={showCalibrationHistory}
         />
       )}
 
@@ -126,8 +113,6 @@ export function TrackDebugPanel({
             )}
           </div>
         </div>
-
-        <CalibrationComparisonSection comparison={calibrationComparison} showHistory={showCalibrationHistory} onShowHistoryChange={setShowCalibrationHistory} />
       </div>
     </div>
   );

@@ -14,7 +14,8 @@ import { importSessionFrames } from "@raceiq/backend-core/session-capture/import
 import { getLapReplaySource, parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { buildLapsZip, importLapsZip } from "@raceiq/backend/test-support/lap-archive";
-import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { LMU_SHARED_MEMORY_SIZE, LMU_GAME_VERSION_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLES_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -26,7 +27,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { replayRoutes } from "@raceiq/lap-replay/server";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
 import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";

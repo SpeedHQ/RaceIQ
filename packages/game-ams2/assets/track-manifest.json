@@ -8,944 +8,944 @@
   },
   "files": {
     "tracks/adelaide-historic.track.svg": {
-      "bytes": 58511,
-      "sha256": "bb67ebd64c92a1d7308ea51e75518d98307b02e9c4232fd2da3adbeba17fbf58"
+      "bytes": 90679,
+      "sha256": "cdd80de521134bb03c883209f7a5723889267318189238877f30e50c44e941b8"
     },
     "tracks/adelaide-modern.track.svg": {
-      "bytes": 49710,
-      "sha256": "0aa473725086dcf85bc8a3d498f226995c02f5d216bb29bd448e318c78a1b5d7"
+      "bytes": 77014,
+      "sha256": "7c3391a6fc61f3dd81e3de3e1bddc512ee17132b8043e388e356c83e2aeb10db"
     },
     "tracks/adelaide-modern-stt.track.svg": {
-      "bytes": 50007,
-      "sha256": "885735bc36735efa7b8c5d4b6e1b5fcf47c83a6a4587989569e0fb3ebb042b79"
+      "bytes": 77246,
+      "sha256": "b8fc99014c73e6ce761fb67e54d7883bcbf153697840b51fa0313c8e85d7cfa9"
     },
     "tracks/ascurra-dirt.track.svg": {
-      "bytes": 34289,
-      "sha256": "96f8dcf35484a330fe8cb76c943658b53c7c082938da756d4c05f4edce824d5b"
+      "bytes": 50133,
+      "sha256": "9745a2aa8c3cf48e328fcc7529c9ec87279ffcb095b8f183598099b11047efd5"
     },
     "tracks/ascurra-rx.track.svg": {
-      "bytes": 34289,
-      "sha256": "96f8dcf35484a330fe8cb76c943658b53c7c082938da756d4c05f4edce824d5b"
+      "bytes": 50133,
+      "sha256": "9745a2aa8c3cf48e328fcc7529c9ec87279ffcb095b8f183598099b11047efd5"
     },
     "tracks/azure-circuit-2021.track.svg": {
-      "bytes": 50045,
-      "sha256": "644876cab4939dc3ae77653837316ba0c0efadec07b3de20527294c728021319"
+      "bytes": 76928,
+      "sha256": "e8a814e4420a724ed21e4283ef66beb388aeb21358250e4fafc996fdaddcabf9"
     },
     "tracks/barcelona-1991.track.svg": {
-      "bytes": 74493,
-      "sha256": "93649905be94b781f402d8007f1c16ee4f25e5044c2a2833f4fc6c951f4fea2e"
+      "bytes": 112741,
+      "sha256": "142e66831edb34238466bdf49ad25bd2c9b51794bf62fce0445b0f6d9b103495"
     },
     "tracks/barcelona-gp.track.svg": {
-      "bytes": 61739,
-      "sha256": "53636de5287101ab758975d1d8dfe0aab11669e301242707243e5efb7fe727c5"
+      "bytes": 99226,
+      "sha256": "6c3fe7306c54b33505d5e6ec73f1d324020aa4d3f81c15267c83f858fbc4e03f"
     },
     "tracks/barcelona-gp-1999.track.svg": {
-      "bytes": 76503,
-      "sha256": "141ece463f2aab45ef60a9cc94e9c00c30741b258a3f7e6c1ab575dae5ebfd97"
+      "bytes": 114596,
+      "sha256": "d9e221babf2cef500647796db3076e5ce36f8078273fccd8d912b25ae28c86b8"
     },
     "tracks/barcelona-gp-2001.track.svg": {
-      "bytes": 76503,
-      "sha256": "141ece463f2aab45ef60a9cc94e9c00c30741b258a3f7e6c1ab575dae5ebfd97"
+      "bytes": 114596,
+      "sha256": "d9e221babf2cef500647796db3076e5ce36f8078273fccd8d912b25ae28c86b8"
     },
     "tracks/barcelona-gp-nc.track.svg": {
-      "bytes": 61887,
-      "sha256": "cfca1e0d9facf295efec9b17972c1efac9c656cdf26f6120aa35b0a3e8ce1ba2"
+      "bytes": 99283,
+      "sha256": "5aa624f3a98c97d88a54c4e58e3b269fb0365861e0cb78735c4350b2f931e375"
     },
     "tracks/barcelona-natl-nc.track.svg": {
-      "bytes": 39437,
-      "sha256": "f4278a803f7ec97cb5389be7034447ec2b43a35cfe8a827c542f91c8b4bd737a"
+      "bytes": 63939,
+      "sha256": "b1a3cd1ba07ab78ac25e91f1bc210be1e1d6dadd1af2817ecc6526fbd4044f3b"
     },
     "tracks/barcelona-rx.track.svg": {
-      "bytes": 17625,
-      "sha256": "5557eef9948d600101bbe4d637be1ce19def80abfed8740bcb3415dc65afda50"
+      "bytes": 27406,
+      "sha256": "dcbdf9697f902aac9a9db24cdf40035a580c25c78fb57238595015883e4245e1"
     },
     "tracks/bathurst-1983.track.svg": {
-      "bytes": 95073,
-      "sha256": "4d19f117e5acca881223f99d87d3f772deb2bc5846a36d76ff5145893bdfe584"
+      "bytes": 145457,
+      "sha256": "7f1e6e453159f420a5e0bfc364053d284d509cea87a78637514334baa64ec818"
     },
     "tracks/bathurst-2020.track.svg": {
-      "bytes": 96541,
-      "sha256": "2b2a5bbcef91d2f11870630a5f7a7ef910b5cab647ae46ed0c169d8beb3bc8fc"
+      "bytes": 147172,
+      "sha256": "19fe1c110f2a314c319cafe8c3a344a7084ffd07429aed11a69b9daa2959957a"
     },
     "tracks/brandshatch-gp.track.svg": {
-      "bytes": 61134,
-      "sha256": "6069e34cfa14fef57a06e28593be32e873e1b7bb30e0491265e2aa7063bcba66"
+      "bytes": 90136,
+      "sha256": "be615a30018cb41a76b4d7f19a8d2ea60d833b4196f640d94534925a912f9f0b"
     },
     "tracks/brandshatch-indy.track.svg": {
-      "bytes": 30889,
-      "sha256": "c1d5ee15d008af12272eec831fb3897e8ebf27cde4156c35f917989fa3f25160"
+      "bytes": 45430,
+      "sha256": "2d54bbccfaf4d32b3853169e7bc9be12e25a6dbf374416e829a00ba54bda9582"
     },
     "tracks/brasilia.track.svg": {
-      "bytes": 86947,
-      "sha256": "039f39716e66dec40f0c8b9abf99397b6c55861f883e479d7f54de051838ffbf"
+      "bytes": 127911,
+      "sha256": "ca8eadf5e3f41c32aa3db8c344a75ddc36d9356833c763ed30deb9ab69d10e83"
     },
     "tracks/brasilia-outer.track.svg": {
-      "bytes": 45446,
-      "sha256": "2b0a87777e50f7eef25424edf8936461a6fe8ea29fdc0ed116760b7b74a6ac62"
+      "bytes": 67845,
+      "sha256": "27fecef14a1be94e37188783eee11366e1be95d0be89be990a14d83c3817aaf2"
     },
     "tracks/buenos-aires-12.track.svg": {
-      "bytes": 77351,
-      "sha256": "69b5263971e5d6738d4bd8a09793b16b71809078033d33e3def49b7c39405834"
+      "bytes": 123282,
+      "sha256": "9a90691f680a4ee69c0ecd49622e432a4bf92fb4bd205862d5d8bef6dbeb7014"
     },
     "tracks/buenos-aires-15.track.svg": {
-      "bytes": 90336,
-      "sha256": "c72657ffc5daecbdf2354ada4b9b168528f7cf548d76b0ecc23052f199eaf482"
+      "bytes": 141925,
+      "sha256": "f6ba77cd1542e7022cce4729b9aa1634f079a9b14075dba08c0d8443b7c827c1"
     },
     "tracks/buenos-aires-6.track.svg": {
-      "bytes": 64846,
-      "sha256": "6c80fec6cc4850fdf1145e6afa3b8ca458f2c4dd21b66641a7ef2c1b7aec92d7"
+      "bytes": 98829,
+      "sha256": "976cc82a80d251d484b808c15cbcd29ac35e723c770c3eeefa62af3cb22302d5"
     },
     "tracks/buenos-aires-6t.track.svg": {
-      "bytes": 63645,
-      "sha256": "90450a15f7faa1273398943b17bdd6683b2738445be2eb48cee02d0a1d295dd2"
+      "bytes": 97006,
+      "sha256": "4d72e9e1d6b2f03a64c011f59edb7a673322af2b6f6f29009ba6f0422c1c872d"
     },
     "tracks/buenos-aires-7.track.svg": {
-      "bytes": 41209,
-      "sha256": "e77b8990f395188e590ba2ef86364787d572fd9b40678b70c1ab7ef7d8b0a06f"
+      "bytes": 62783,
+      "sha256": "184dffbfcd649214781a6eed9a8c885e57354e1f5a413084e3a92635955d2a01"
     },
     "tracks/buenos-aires-8.track.svg": {
-      "bytes": 52198,
-      "sha256": "fa7fffd672e8cb1c8f4b49a8c2c0ca133ff7e1d2f8e82841c49f7bcae691dc30"
+      "bytes": 79936,
+      "sha256": "5833db20891a47f41dd8f42deb38cef0dba681c2eae25627634973dcfa4edffa"
     },
     "tracks/buenos-aires-9.track.svg": {
-      "bytes": 52826,
-      "sha256": "f19dba64729628a033f7b7440374b7197a496e075de1e093a2277f451c108fbe"
+      "bytes": 80043,
+      "sha256": "db031095a6070a10de04d7dfd770948f4a4429b77d36afef5e064a851b807f25"
     },
     "tracks/buskerud-long.track.svg": {
-      "bytes": 45683,
-      "sha256": "91ef796af00e8ced23f602a69794db9b509ec51a35f849bb8f4796e7c0bdb39b"
+      "bytes": 59292,
+      "sha256": "c8deacb49246402d977a41910a2e26db80c7fc328ded47690f84cc27ad9a383b"
     },
     "tracks/buskerud-short.track.svg": {
-      "bytes": 28836,
-      "sha256": "57aaf9f93763548b5ad28b4f9cbf3ec08043ce6a14d9fefb83492f1d62ddfb76"
+      "bytes": 37120,
+      "sha256": "4e7a8d2b4534cd6687b8f7cfdf6b103fc8adf2e09d7f1c5c7b440b308ade39c6"
     },
     "tracks/cadwellpark.track.svg": {
-      "bytes": 55855,
-      "sha256": "47328a4d07a0c20dd91083ed934b700e785a64dd860418aacbcabc8b42f002a6"
+      "bytes": 83090,
+      "sha256": "466ce8211c48f1267fcf937ca414d5c4dfcc69318f717dfe8629fae39db6c534"
     },
     "tracks/campogrande.track.svg": {
-      "bytes": 53575,
-      "sha256": "d3148fa8d4bedc859dcc73b1f1ad033760d1f282dac37e478f5328e9ac1c020f"
+      "bytes": 81492,
+      "sha256": "11d7def93f88f4eb5f9ce1156263b0a622016c0d0c0e79cebb86cd559023f1b9"
     },
     "tracks/cascavel.track.svg": {
-      "bytes": 46208,
-      "sha256": "aa8b8af0fa91c8134d06aa117c1623260a6b3da7114b4d27491f3d1977eade41"
+      "bytes": 69921,
+      "sha256": "d00d595953b9219d8d0053e52ba471d97f9ed845a4873eac214e3d36d07c8667"
     },
     "tracks/cleveland-gp.track.svg": {
-      "bytes": 53101,
-      "sha256": "ce8baca0e7256730d80ad16d14e2ff7ebe72bc9f9d7d75624cf455241c75dd62"
+      "bytes": 78943,
+      "sha256": "cf51b6ee3de6749c33f3034b84b813455476fad6121b6d5d2fc1d71e6a65bb59"
     },
     "tracks/cleveland-stt.track.svg": {
-      "bytes": 52774,
-      "sha256": "e3b2ffdd944f807714682270f73594e2685de9abcfce22a3963ec2befb2f66d6"
+      "bytes": 78660,
+      "sha256": "61ed838c2a544ac0a92057b9fa84129e8fc06e1e2b528a276138e9206c17d853"
     },
     "tracks/cordoba.track.svg": {
-      "bytes": 55369,
-      "sha256": "d57563811ddeb8c41975d903cd60459c84822d849eb71a0ca6dbd985ef6f96d7"
+      "bytes": 83237,
+      "sha256": "3241e8eff7d18429d2df4f38463e90ce9c0c8f9389d983e14f58f850a5948ff3"
     },
     "tracks/cordoba-gp.track.svg": {
-      "bytes": 62096,
-      "sha256": "ba0beaac4d6e6c1909cecd0fc42072888d625d71a116b4488ba1e0cd03d58899"
+      "bytes": 92984,
+      "sha256": "823fcc5654a28b71ff3e1c5427d3c96c3cf9aa90a58f6f5ed95a6b42fd607e05"
     },
     "tracks/cordoba-natl.track.svg": {
-      "bytes": 35584,
-      "sha256": "b09a606931e116bae9883acf6fc503ebb5ce187852222f795e7ad528f3e9f085"
+      "bytes": 53441,
+      "sha256": "02c4c6ae717274eff8482b00adde7cc7fb464562c3ad000b04a7749953cd0699"
     },
     "tracks/curitiba.track.svg": {
-      "bytes": 55831,
-      "sha256": "4a5b5b655a6546f7cf63347df50f8183a73bded6ddc61ceda3b7252329e14dc1"
+      "bytes": 83659,
+      "sha256": "f3dc7c164da86f6938e78e60383bafcc3cdfebb1a05ba1f67d5767a7532319b3"
     },
     "tracks/curitiba-outer.track.svg": {
-      "bytes": 38310,
-      "sha256": "de715e1e99167184adc413f5c74f3578c93352557f948f01639511c35b0cfee9"
+      "bytes": 58059,
+      "sha256": "e411b04dafecee9aaac205a66e2bd3620e09acf2beadf73f37f692d8879be0cf"
     },
     "tracks/curvelo.track.svg": {
-      "bytes": 67837,
-      "sha256": "19861167d7fde77663b33648b2b7b0f5f90336729038772a0a86fe6d7d318a55"
+      "bytes": 104183,
+      "sha256": "a7b72a8f8259849e07271a1cc17820e0f7aac92e05f3d4e24d712255e40a4157"
     },
     "tracks/curvelob.track.svg": {
-      "bytes": 51795,
-      "sha256": "6216d2614100e3703673975c52129d47a52f058e4abee9da45e9a9b5b635f35d"
+      "bytes": 79180,
+      "sha256": "080054475ab137e7a1b09b3e2c1b966f470162207841cdbdb132d09a19ea9655"
     },
     "tracks/daytona.track.svg": {
-      "bytes": 59337,
-      "sha256": "9b635fbe3df0de854e5c666d1d0d238b34bba0739be300ab276bc010edc20d06"
+      "bytes": 92647,
+      "sha256": "9a157a401fbb3c47a3ef81e93acce3c3ad4f638d6e3fbcf9bf94c0be8bc6d27c"
     },
     "tracks/daytona-circuit.track.svg": {
-      "bytes": 88717,
-      "sha256": "546ab4c91d3da3573ac285d1d9f4c5dd52c772a032fa0effd69eee5de57f8616"
+      "bytes": 134964,
+      "sha256": "d410611f5acbd9db0316b44b04a124d0d3e7c88612260de6ec1a159b7a7ef8c1"
     },
     "tracks/daytona-nascar-road.track.svg": {
-      "bytes": 87985,
-      "sha256": "df89923e30f8caf19fc63009ed5114d69203515de59d33e377caa8ec9ea673bd"
+      "bytes": 134235,
+      "sha256": "550b794ee401838c42041d57633fa64795b255f863cd09dff434f944679b5634"
     },
     "tracks/donington-gp.track.svg": {
-      "bytes": 60411,
-      "sha256": "a9ee20250fad2d8e9ef19c0e5c8de7381f49a6a618d857bb5e257588afa3f685"
+      "bytes": 92441,
+      "sha256": "3196c62cc0b1eca70c7e257e55cfc3a6678f829c63de48a1811437ac81798ebf"
     },
     "tracks/donington-nat.track.svg": {
-      "bytes": 47826,
-      "sha256": "aebd36e76854706d06a02e500d2d520bfad2766e2dba76da334f4c40ef53ecbf"
+      "bytes": 74138,
+      "sha256": "ba981dab489e80ffdbef9281d6dff8c44cd1862ca4d6a1d76f5ceb4def52e93b"
     },
     "tracks/enna-pergusa.track.svg": {
-      "bytes": 74220,
-      "sha256": "7f287791f42af7d44096bb4ba7f0f0736efd2250955df0cc26cf2b059a4f717b"
+      "bytes": 115294,
+      "sha256": "bfac62b9b67d151b2548d8d08d1a3ad61dab77df1c6552ee514fafeb9c7fc840"
     },
     "tracks/estoril-1988.track.svg": {
-      "bytes": 65088,
-      "sha256": "15b1f429f001d26e516d3f3ee69d2cfb3c2c4c987c57c09f9c4f2e3a8165d953"
+      "bytes": 100476,
+      "sha256": "2f1bc50b88304b0ba6aefca935fa8ff66cfff69fcbf1c16e684347a54a8e12b9"
     },
     "tracks/estoril-2019.track.svg": {
-      "bytes": 65674,
-      "sha256": "586224c73f94e8f090baae131f3ad80cb3b3ff2b59b6de10a949fb3aa7e45435"
+      "bytes": 99531,
+      "sha256": "e5542ec7d45033f242d7921db8cec83289a3b992be5893772cedf810db5dfd73"
     },
     "tracks/estoril-2019-t.track.svg": {
-      "bytes": 65349,
-      "sha256": "f4e236bd67beb199503861bd5b6ed8c74a4223e5059a7cba0697161a49d209b4"
+      "bytes": 99216,
+      "sha256": "89670448385a8f95fb6b92687d54ef8ddda05ca8ca0bfd85833e40de0144c1db"
     },
     "tracks/fontana-oval.track.svg": {
-      "bytes": 48007,
-      "sha256": "e57128bc95bcdb7ca365aed3920fc659f92d5539eef982f19d51940811b3078b"
+      "bytes": 74597,
+      "sha256": "3836bf54276898364dc3800f9681f903c2cd1dccf3014d8fe2cf74e310c6f507"
     },
     "tracks/fontana-oval-historic.track.svg": {
-      "bytes": 48007,
-      "sha256": "e57128bc95bcdb7ca365aed3920fc659f92d5539eef982f19d51940811b3078b"
+      "bytes": 74597,
+      "sha256": "3836bf54276898364dc3800f9681f903c2cd1dccf3014d8fe2cf74e310c6f507"
     },
     "tracks/fontana-scc.track.svg": {
-      "bytes": 67532,
-      "sha256": "b1a53fd1871f868f3273f24fac1e6942250e9163b4327200a33a78373c623600"
+      "bytes": 105091,
+      "sha256": "81fbb2e5ab8f320b83565ec04ae0458fdeecb73a9d8c8feccac9932ade082f79"
     },
     "tracks/foz-rx.track.svg": {
-      "bytes": 15250,
-      "sha256": "397e27709776b13832b9b06972ad487c3c484d6f326bae1ba5818f4c70c4c507"
+      "bytes": 20749,
+      "sha256": "a75335fb30e0a687a836d2681b5a9d7bfefa7761b5e4bbb4bbc3247c1d60aa3d"
     },
     "tracks/fuji.track.svg": {
-      "bytes": 64296,
-      "sha256": "5155cfdda21ac657b8d381b1177644fc2436277b0d58318d7b189cd3a98d589a"
+      "bytes": 99231,
+      "sha256": "e97d866c85c899bc3ccf5d323e2e553ca809d6a915a4bf93a6a205bcf30465cc"
     },
     "tracks/galeao-airport.track.svg": {
-      "bytes": 49325,
-      "sha256": "56ed29839de862e36b4be8bd393959bb162e11f56cbe73b7894c4bd35bb66126"
+      "bytes": 75747,
+      "sha256": "df986e93f7b4742337e1a7cc0af4c0e6c084fa9892a507a2982835be700697e7"
     },
     "tracks/gateway-oval.track.svg": {
-      "bytes": 31743,
-      "sha256": "7dac5b4a43b02ee3554d37606a128f5a240f3013fb9a712e46fad8ed4e3dee9a"
+      "bytes": 48221,
+      "sha256": "3aa595ad074bda3cabf19a1dc8058b64a9a104a7dda3d60f94d61c4ba07d71d1"
     },
     "tracks/gateway-rc1.track.svg": {
-      "bytes": 40032,
-      "sha256": "0a1c95c6e77be5b1ad7f83f0fec72238a38a3893e4f590d83584aa627baaebfb"
+      "bytes": 61270,
+      "sha256": "443a453ac1d4ba3eaac364eac1be48ff9b9462670fd1d2bfa650cbae9b24210d"
     },
     "tracks/gateway-rc2.track.svg": {
-      "bytes": 47438,
-      "sha256": "65c5ac74eb348cd05a91d32d484d58c507de672e534a92b55d8162ab471e3aba"
+      "bytes": 72121,
+      "sha256": "194a5646078e5ae961ddc6d2990285fe4b0a5d262ad361111b06ca2d75db7568"
     },
     "tracks/goiania.track.svg": {
-      "bytes": 57447,
-      "sha256": "c8eace4184188a0b694d1bd29fa32ee1ff6ff83818ac2365cdba2726434f3d52"
+      "bytes": 89080,
+      "sha256": "8b1b1ddeee4a63bd0bd6ca78668738e3bf473b15a37aacb04e2cf3216e9b6b13"
     },
     "tracks/goianiaouter.track.svg": {
-      "bytes": 41382,
-      "sha256": "d477f3911fb98269af7c40ac2844029ddf76c7b1dd24f33649229d6841ef4057"
+      "bytes": 63674,
+      "sha256": "b13636277ce22f2fb58466c5cbcb2f95428ae9e16887e03077350eb6f5052baf"
     },
     "tracks/goianiashort.track.svg": {
-      "bytes": 29274,
-      "sha256": "23f23ea5fbad58f48e54375e7454b914ffa61ebfd089d87c75ce047ee82b0fed"
+      "bytes": 43881,
+      "sha256": "c572fca3d06c435d51972477768761e35df886f46af0465fbf1cb28121c583a7"
     },
     "tracks/granja-viana-csp2.track.svg": {
-      "bytes": 14977,
-      "sha256": "3b59582556007ece29481e69db138bfc031098f13a086410780a89a4d35fc9e3"
+      "bytes": 22199,
+      "sha256": "059bb7bcecc1a6b00f63d127eb618377285e82623e356059f1ee4a3b8cb78eeb"
     },
     "tracks/granja-viana-kgv101.track.svg": {
-      "bytes": 15310,
-      "sha256": "9e1bea7dfab149df49698948cd5be84e36ac39fa24e11a64980806d2464bb559"
+      "bytes": 22753,
+      "sha256": "1249fe048f67b8354bb0d08aa09cfd509050de468a8b07cce1035beff5b10e96"
     },
     "tracks/granja-viana-kgv102.track.svg": {
-      "bytes": 14878,
-      "sha256": "601109177a68cc4e32449551ed999d4e645edbd187af5c8949e1e659b05fdb2b"
+      "bytes": 22236,
+      "sha256": "e0cedecd9db594a493cbf0259b06bb3bdef22605a2ff03c941697f4c7cdfa139"
     },
     "tracks/granja-viana-kgv121.track.svg": {
-      "bytes": 12187,
-      "sha256": "fc6b6e9e45dfbf4013fdde8a76d407aeb28f4fba9c486c2c9e25ce30e94bd933"
+      "bytes": 18183,
+      "sha256": "36a416e6104dcf1603229b4669e471ca2a946573c2b6a0a5789e87fb02749633"
     },
     "tracks/guapore.track.svg": {
-      "bytes": 48376,
-      "sha256": "8201dec1f1e7463cde92ba2d0b4dfc79caa292f99ab1e7f749b01fbf260b4a1a"
+      "bytes": 71449,
+      "sha256": "fe672af40be702736a7014eaf0afefd52ad51ce851b5f9cbc24fd6c504e171df"
     },
     "tracks/guapore-stt.track.svg": {
-      "bytes": 48463,
-      "sha256": "ef0bc9132852cefb111bda77e7d24e57430b2195782e967e4fada5b61a702a42"
+      "bytes": 71537,
+      "sha256": "d2aa1a339e9c4708d33892f82b0d32443b6b2e6188e84ee6515fa7dbb3538e5b"
     },
     "tracks/heusden.track.svg": {
-      "bytes": 58984,
-      "sha256": "de4232ec65f28cadf247d8d6d1cb1334b667843079bb048ce1082420ae7e5fe1"
+      "bytes": 94196,
+      "sha256": "19590330573398ef223c3260a444cc033c57f98b1902270a0cf24e61d709ad46"
     },
     "tracks/hockenheim-1977.track.svg": {
-      "bytes": 101639,
-      "sha256": "c05d3e5921c7097edb16095056713ed3f3eff75b33f8c70a1ddc7bd2557f37fa"
+      "bytes": 160685,
+      "sha256": "6e890d58e5432a9592a347a45aa28fb479225a77fbad95d966f52d2514f4f157"
     },
     "tracks/hockenheim-1988.track.svg": {
-      "bytes": 100831,
-      "sha256": "f068f312663f8f7658ff31e931e3a25ce040dd3011e08f72e061191370edc0f7"
+      "bytes": 159947,
+      "sha256": "a74fd2d22347ae1750b2d27b44028a7ebd794a3405d967b5685b6002fd3584e9"
     },
     "tracks/hockenheim-1988-short.track.svg": {
-      "bytes": 39441,
-      "sha256": "1a51b05b3a2a5205d9d1cb8f98d097b8244c2fba9606ecfeca9082ec48b56e4b"
+      "bytes": 59868,
+      "sha256": "829decb66e25b66163edc5a21d601040a2a7027694c94a69b1c35a2929329185"
     },
     "tracks/hockenheim-2001.track.svg": {
-      "bytes": 101360,
-      "sha256": "29cd5d26f132633d53e624675b26024b8e71390daba6a717d3214dc34d9a9c2a"
+      "bytes": 160552,
+      "sha256": "9d4c77e87527a2aa7fe1f1a67c853d89d356dce8d46d3f7bb6bbdb53979e0e45"
     },
     "tracks/hockenheim-gp.track.svg": {
-      "bytes": 69207,
-      "sha256": "7a3d9098a94715f5c16944edd30313e867875c4ff7a26e02ba60bae017025338"
+      "bytes": 107029,
+      "sha256": "103d4757affea448cc002b92d766821b2701f0cd3a5f21881b0a8f287ae60266"
     },
     "tracks/hockenheim-national.track.svg": {
-      "bytes": 56005,
-      "sha256": "dd07cca590cee9ed7d3883a01ddc55edec2aba2aa91228f2abb16ebde390fff2"
+      "bytes": 85743,
+      "sha256": "6ebdc39eaf695e261529ac1f72b3e96155c61d678c73a7bc2aa87ee73787c881"
     },
     "tracks/hockenheim-rx.track.svg": {
-      "bytes": 20075,
-      "sha256": "9c5434e8a35270f3c06ce2ae6dd719d01ff3411f176a8dfe8d5a5bdb295176b6"
+      "bytes": 29039,
+      "sha256": "2f7e646f0fe2d65d569888e19c0877f9d1d81cc2d5ef2fd752872b82e5cb8875"
     },
     "tracks/hockenheim-stt.track.svg": {
-      "bytes": 40043,
-      "sha256": "3467594ab6f74d11fe2d5f18fc7ae43e4c0f96262edc38f35ac8be2503835771"
+      "bytes": 60221,
+      "sha256": "be177a4ef0660a31ad4890c88d405c4a2ea55e5a5b3602b10a24794e3354c78b"
     },
     "tracks/hockenheim-shorta.track.svg": {
-      "bytes": 38855,
-      "sha256": "74312b8802c86670fec28b7e277d26dba24e3191de5eba3e566ffa6839eb6757"
+      "bytes": 59004,
+      "sha256": "b3b0c1932be007d687b3f71d5222b969e2d8bcbb6daf3f2ea74dd7d509f10976"
     },
     "tracks/hockenheim-shortb.track.svg": {
-      "bytes": 38940,
-      "sha256": "0efa32ba51f3c0ae32e56912fbaee75badc7b1fcfa84b6825aee43eb94b59715"
+      "bytes": 58934,
+      "sha256": "d4e96501a82bbd5f33a9c110b28f0c9621130c1ba2d6971b48fcef943ec7bf1d"
     },
     "tracks/hungaroring-gp-2025.track.svg": {
-      "bytes": 57586,
-      "sha256": "e523ed3ffcbb1c85f3a6a47b1571e5c64054d8020ec1110715be1f661e6fafb9"
+      "bytes": 91793,
+      "sha256": "dd041cdcde2ce04d913051ba6273570700b8ec3ac2ee8dea3f39ecddc7da0132"
     },
     "tracks/ibarra.track.svg": {
-      "bytes": 54973,
-      "sha256": "4351f2c0cfe986d6bfbf15efa30b1fd349b7cfb115330764d4469082de926ce6"
+      "bytes": 84497,
+      "sha256": "23f0ecccdbe824fb7a6474835943addbad0449a87b507e74ddd1ce9c678101f8"
     },
     "tracks/ibarra-r.track.svg": {
-      "bytes": 53252,
-      "sha256": "f3458e23c31ab44327d4f342a9d3295136659974ad21d85389e4db09225c23fc"
+      "bytes": 82747,
+      "sha256": "5f5c0771a9057b0219a43269ad91c5de51dd795ed663a03e18adc55e084624fa"
     },
     "tracks/ibarra-stt.track.svg": {
-      "bytes": 55032,
-      "sha256": "ebe9d4d6ac40f2c9fa2e235931ed0e6b9398af72eab4001ea0f1fc9f57f1490d"
+      "bytes": 84558,
+      "sha256": "e17b28079cbecd5f0a3399d93e746b4014883e8bde6168e57e326962d0fa2b4d"
     },
     "tracks/imola.track.svg": {
-      "bytes": 79942,
-      "sha256": "b7f96241970ae4f9545070a7e47b0efdf75dc9e817fb3c2e33ada9712bba0dc2"
+      "bytes": 117236,
+      "sha256": "2c7c0b9057349a44bd56f6e1d2a7e7095e3e1e02644e2db44f7653f05c4b599a"
     },
     "tracks/imola-01.track.svg": {
-      "bytes": 78044,
-      "sha256": "e7e01a7a45f21c471e1a3822f04b786052b493ffd2f47ecadf71dfbafeb75ecd"
+      "bytes": 115445,
+      "sha256": "111e8ce6ef67a094c08e31bdff7cb3e1d5a7fc216d193a03f464353ec8dc4166"
     },
     "tracks/imola-05.track.svg": {
-      "bytes": 78044,
-      "sha256": "e7e01a7a45f21c471e1a3822f04b786052b493ffd2f47ecadf71dfbafeb75ecd"
+      "bytes": 115445,
+      "sha256": "111e8ce6ef67a094c08e31bdff7cb3e1d5a7fc216d193a03f464353ec8dc4166"
     },
     "tracks/imola-72.track.svg": {
-      "bytes": 77800,
-      "sha256": "91b54ccdb7fd0f6b76a9ccd12986d98f80fcbdf804d10936f18b15209d7e0ed4"
+      "bytes": 115539,
+      "sha256": "e19f0a9320ca3454595d8d08497bcdfb36a0cf339f03a039774167926164f86d"
     },
     "tracks/imola-88.track.svg": {
-      "bytes": 77715,
-      "sha256": "0bc7b876e7169bb27559a606ef6527121211c7c2408042b199e2e7f4e0575105"
+      "bytes": 115526,
+      "sha256": "735b00bf80592fd0ad8d46bf131b92e2a9d688699ffe107a90b8d00a801c0d61"
     },
     "tracks/indianapolis-2001-oval.track.svg": {
-      "bytes": 61428,
-      "sha256": "c9cffd462dccb6d86f5e407eeb90d63d830007cb5c83bfc8b217934a8ce913e4"
+      "bytes": 94565,
+      "sha256": "4cd4d0a68fadd9ed2c90451cf25cedbf762d35a87b892ad87d1f15cf97a13402"
     },
     "tracks/indianapolis-2001-rc.track.svg": {
-      "bytes": 64461,
-      "sha256": "2faac0b944fb4ace22af39247e2c0fd61b4384824ea9f2414b6f41078d7b7f12"
+      "bytes": 97691,
+      "sha256": "c8d81f4113b1652118208d8610e9735d48baa5e5df367a4fc662400355c0ee99"
     },
     "tracks/indianapolis-2022-oval.track.svg": {
-      "bytes": 61428,
-      "sha256": "c9cffd462dccb6d86f5e407eeb90d63d830007cb5c83bfc8b217934a8ce913e4"
+      "bytes": 94565,
+      "sha256": "4cd4d0a68fadd9ed2c90451cf25cedbf762d35a87b892ad87d1f15cf97a13402"
     },
     "tracks/indianapolis-2022-rc.track.svg": {
-      "bytes": 56216,
-      "sha256": "908c9d4c2ed0e53fbb9293fca2d7c52798dc6c68af918be401c76f7962a89014"
+      "bytes": 87100,
+      "sha256": "6e39dca94b17fad7dccb829aa4374500c2b0d9a38d3fae9024c529203d4a7017"
     },
     "tracks/interlagos.track.svg": {
-      "bytes": 66397,
-      "sha256": "943af09245fef8fd3e12d6b1ae100c42eaaa4816a3b549b36d696a73f088a8ff"
+      "bytes": 102344,
+      "sha256": "d1e08b3ecabed8490c251f36492249706b4b41aafdbba0deb18c29876637ed27"
     },
     "tracks/interlagoskart1.track.svg": {
-      "bytes": 35007,
-      "sha256": "41f4838043ab36aee629cbd1a9af36afabbd238ea108ebacd63aa7aa3e31e22e"
+      "bytes": 42339,
+      "sha256": "6e48765a62d2b0f157e54fc1ae15259c0486f70f7828f9c92c66a529d4f838bb"
     },
     "tracks/interlagoskart2.track.svg": {
-      "bytes": 34989,
-      "sha256": "ebc3c82a1137244fbdfde88a71a4d004dafb3bced6e613b3f2d8301b6342a918"
+      "bytes": 42316,
+      "sha256": "6edb31e97568d401f1e9fd24f55219fb3c5f04352f45ed4eb075b163b43b0d68"
     },
     "tracks/interlagoskart3.track.svg": {
-      "bytes": 22125,
-      "sha256": "3f602e9a38be357d8a5ad89271090db8b6850725a224db02f831341ae79befbb"
+      "bytes": 26833,
+      "sha256": "67756c11bdea4b9b875dd2fa262a07c39dc4af59ade2be2bfbb457bed18d5b96"
     },
     "tracks/interlagos-1991.track.svg": {
-      "bytes": 68006,
-      "sha256": "db1aa5a1253fedbc95a5e0992f80ce353cf4471a472a5e3f7de80a291c8f69df"
+      "bytes": 104058,
+      "sha256": "05691379698afb8a9fdf4422d6bdc807afae3a4ccf7e2011b8543d8a9b55a9c9"
     },
     "tracks/interlagos-1993.track.svg": {
-      "bytes": 68006,
-      "sha256": "db1aa5a1253fedbc95a5e0992f80ce353cf4471a472a5e3f7de80a291c8f69df"
+      "bytes": 104058,
+      "sha256": "05691379698afb8a9fdf4422d6bdc807afae3a4ccf7e2011b8543d8a9b55a9c9"
     },
     "tracks/interlagos-historic.track.svg": {
-      "bytes": 111465,
-      "sha256": "f18b0db97fb6753708f5780925b91a01c90dc0012b1a36d68b5e696c705c5931"
+      "bytes": 176601,
+      "sha256": "a1533aa6f869da428dbe0f889696c026a62ed251bad12d76bba26331e5e799f2"
     },
     "tracks/interlagos-historic-outer.track.svg": {
-      "bytes": 48924,
-      "sha256": "8cbba623f356a882977a19fbada1fb4298753627ce72374ec2218b401e6664f7"
+      "bytes": 75873,
+      "sha256": "7f139b7ed7367da6a5d75882e20c1cf10303017a0aa254be408263e5c2cf9e42"
     },
     "tracks/interlagos-scb.track.svg": {
-      "bytes": 66397,
-      "sha256": "943af09245fef8fd3e12d6b1ae100c42eaaa4816a3b549b36d696a73f088a8ff"
+      "bytes": 102344,
+      "sha256": "d1e08b3ecabed8490c251f36492249706b4b41aafdbba0deb18c29876637ed27"
     },
     "tracks/jacarepagua2005.track.svg": {
-      "bytes": 71056,
-      "sha256": "1fdcc361ec101596c86ae9e4e2daaef48594e116e56401fdac7906c0c3ca8d5b"
+      "bytes": 112296,
+      "sha256": "53f1788ba09cd98597449b6f52b69930602d663d082053d03128bb9c4b7967b0"
     },
     "tracks/jacarepaguaoval.track.svg": {
-      "bytes": 44538,
-      "sha256": "00253c2fad37cf70be1451f8c23fdfb370405a74cd43022c7d7fbe8fc6fea3e8"
+      "bytes": 69608,
+      "sha256": "362ed2093d739094c0a9d207cb6199f958bfdb0c82bbdef0f8cb48011a959d9b"
     },
     "tracks/jacarepaguascb.track.svg": {
-      "bytes": 50354,
-      "sha256": "788f091e5898f4d09684de6a3cc5e89481441e65e12bdc7b21bf006af8c86c3a"
+      "bytes": 78629,
+      "sha256": "edd93884f87e41d0ef61874bb1b34573ca21eccbadf6b3c9c1553ade0689133f"
     },
     "tracks/jacarepaguashort.track.svg": {
-      "bytes": 47930,
-      "sha256": "87006e0ac43d631261ba18e8f8cc4f2490e44d7cbd20d280b6b0d772327bcc14"
+      "bytes": 74058,
+      "sha256": "fe83623d3d6d7d0ae63e13bf7c10bcf6ad321b8bef26c2e5fb1706a837767568"
     },
     "tracks/jacarepagua-historic.track.svg": {
-      "bytes": 75134,
-      "sha256": "e544b78c789693aa3b15907963e402d34c10538ae12cecb57c70969b8d37dea9"
+      "bytes": 117248,
+      "sha256": "241d1f185b39aac10ee8ffb7a4c1b11a44917c3027959e5d4929dca75bac3803"
     },
     "tracks/jerez-1988.track.svg": {
-      "bytes": 66354,
-      "sha256": "4a1fdc35009c252599349f047197154f94bdfc9048b120f323daa4fe555974c1"
+      "bytes": 99506,
+      "sha256": "690d248c0d56d46133fbe449726c35f69dd308a091bd182e80051b3f4b168161"
     },
     "tracks/jerez-2019.track.svg": {
-      "bytes": 68978,
-      "sha256": "7e6f34bad40609f21917ad6514cb02fb500f27584f5c3ca16da289fcc5a31311"
+      "bytes": 103815,
+      "sha256": "036a4cf7b0d31c0fe90d1713e09237e2c04e47eb4e5112ff25931577816fa6f6"
     },
     "tracks/jerez-standard.track.svg": {
-      "bytes": 69040,
-      "sha256": "1299255f7d83445e1b70b1f25b63bef60acfcc5cb95e6184e34e49fe4f679bc8"
+      "bytes": 103879,
+      "sha256": "5b782dd9426660bf98e3c19563f43d33f3298d1d08d066d8126978ba76f69eff"
     },
     "tracks/kansai-classic.track.svg": {
-      "bytes": 86394,
-      "sha256": "8fa88eb4b1a7b4a3ec6e63d83c375fe1752d45879fbe5ac2467425bdc311c750"
+      "bytes": 134023,
+      "sha256": "18913dca2d993528d6374df8a01de9c71b8f2da8992d3500c95c8fc16353d55b"
     },
     "tracks/kansai-east.track.svg": {
-      "bytes": 33808,
-      "sha256": "067e88147b0beeaebb73b6841b7e5da48f1d1a9ae8313b3d9cc2d33d1ffbd53c"
+      "bytes": 50927,
+      "sha256": "e4ed706bbcd1e1f30cfdc57b4dd75b6054e7fc9de6abc0ecf0db12de222cbdc0"
     },
     "tracks/kansai-gp.track.svg": {
-      "bytes": 86231,
-      "sha256": "2fa8f8208bb64d7d230081c532bed0246bfe7230561176c67a4a3b953b734485"
+      "bytes": 133815,
+      "sha256": "1807d447d28978123615f2528f0ad4bb735d5709d28676263ad1105927341f51"
     },
     "tracks/kansai-west.track.svg": {
-      "bytes": 52412,
-      "sha256": "e449bfac33feac01401eaa025d4ecd748a5e998b02992c23426f55294f387823"
+      "bytes": 82203,
+      "sha256": "8c4a1027b2845cc7f3675834a9ad6ac6916d7a87155f8e48ff2e5dff36053c85"
     },
     "tracks/kyalami-2019.track.svg": {
-      "bytes": 69461,
-      "sha256": "a47a7ba0906cf3b9c2d0fbb8e61b8d866a35d0040775dbea87b0a02234ab23f3"
+      "bytes": 106880,
+      "sha256": "03c04f4bae3c363a735ac273fba38f84976b9c2128a77d329704d7f379643fb2"
     },
     "tracks/kyalami-historic.track.svg": {
-      "bytes": 64610,
-      "sha256": "ab819b9c0e10ed69ba2050a9d4c2d68af6995d1ab723e27bd5f0fa5b027a57b7"
+      "bytes": 96309,
+      "sha256": "bf20c69ad60728f439ae6eae62b134f1ac8e0bcd350945dab4a3b7a587148665"
     },
     "tracks/laguna-seca-2020.track.svg": {
-      "bytes": 55896,
-      "sha256": "d9534530baf72b7071d39a844ebab99ff2529307013793df9606bc4c51e959ab"
+      "bytes": 85024,
+      "sha256": "27bca727549eec8e6892482ba8272bf5c1e233cd180a1c44dbbe2f3d213f8e52"
     },
     "tracks/le-mans-24h.track.svg": {
-      "bytes": 179705,
-      "sha256": "6abfea521bf0e066448ac7d24a73206575e076ebd2f4b1d7f3b38a1ff74a9260"
+      "bytes": 296840,
+      "sha256": "a3ea76cb2d6431d1943ffb885b39352529733153131dd471a30040699f163f9f"
     },
     "tracks/le-mans-24h-2005.track.svg": {
-      "bytes": 220831,
-      "sha256": "790f6e1ce5d5bf67a5dc69c57a89fd425e0230ef412701c6f6c7621d4c603cc9"
+      "bytes": 338223,
+      "sha256": "e4863de0f8a9d4a478f2e043fd35a165a0dbe5d9fe624b0ae8340730fc3d83b4"
     },
     "tracks/le-mans-bugatti.track.svg": {
-      "bytes": 48948,
-      "sha256": "8ffaf987e43b2efd7579ce2e15b4aa14fa60e60a162383058c4449a899f44c41"
+      "bytes": 88239,
+      "sha256": "1fce8b183c6be8c24fc5ee811871c7d6a4a834ae0d83b757679eeae6c79142e6"
     },
     "tracks/londrina.track.svg": {
-      "bytes": 46874,
-      "sha256": "878c8cd92ec97de568b5d464ea6d5daa948c94d1e6ee6eb157d5ce8642270dea"
+      "bytes": 71118,
+      "sha256": "eefb9ae568f180a61f3d8e51e52ac5a2138e8e26b0773c9e4e6050404847d5cb"
     },
     "tracks/londrina-long.track.svg": {
-      "bytes": 48943,
-      "sha256": "c9f9e11fdf9b14c5c2a553f6dc3e160d6b65da5ca2cb9205317fb0b7fe85e599"
+      "bytes": 73936,
+      "sha256": "80e2fb0615758f3b8c543149f777c02bd3a6f9008b3348a65699ccccc72fea56"
     },
     "tracks/londrinakart1.track.svg": {
-      "bytes": 30115,
-      "sha256": "8c4ba42cdc44b3dbf0c16f7c7e341b14246d09d0b681a5a0f70b22427d573dfe"
+      "bytes": 36759,
+      "sha256": "f0c8ef5ef83e8ba43720a9acb3ac007c9a64d160295d8b7f68e128bc493dee04"
     },
     "tracks/londrinakart2.track.svg": {
-      "bytes": 26444,
-      "sha256": "c01a5e0be697916a42040864533d7301415044298e437095843ba212b59372e5"
+      "bytes": 32109,
+      "sha256": "2a433c0d9bb71abd5e0dd745f818c1b31e9f98f94e70f39fd578eee966127630"
     },
     "tracks/long-beach.track.svg": {
-      "bytes": 49307,
-      "sha256": "93221978b89f54e488bd4dfcb8e5e41fab480d043c6179b2d463e57ff42fb99c"
+      "bytes": 74824,
+      "sha256": "2260b47119dbb3cc9ec578b84f6f42e30fb574987b78ad852c78c4bc8e6adc20"
     },
     "tracks/long-beach-stt.track.svg": {
-      "bytes": 49363,
-      "sha256": "2874ab6026d1183cb8ef20c44f94ab1989b3ee73583f4278ee469b25a9551371"
+      "bytes": 74856,
+      "sha256": "912b06230a5e2137b93696cd7b45864ba4c24a383606c3f2ef7694e81b8c130a"
     },
     "tracks/montrealhistoric.track.svg": {
-      "bytes": 65078,
-      "sha256": "4230826cf9e54b1fdee1a5b97d22f1b32c931b49b5f317bd2cc11c3093f1e41d"
+      "bytes": 101656,
+      "sha256": "91f04e363875f913acaefc198b4ea30f8bd8802641eaa7fae0fda1e9dcaf5a42"
     },
     "tracks/montrealhistoric-1991.track.svg": {
-      "bytes": 69737,
-      "sha256": "769d877962a0d48946407a529470495c86f37cb661a2add5dc29440b47968e0c"
+      "bytes": 106388,
+      "sha256": "697fb42580854dd03c5ee54eb1d10225f8ba17ed677becc60f1a00309fa5d2e1"
     },
     "tracks/montrealmodern.track.svg": {
-      "bytes": 67365,
-      "sha256": "a69031b513c13a0771e9060219b350765bb5936529f15c4e0b025fd0a1534dac"
+      "bytes": 103295,
+      "sha256": "ef84d97288150b1bcdb6614767f27892a5594a8a64941bdbb198e9009686d370"
     },
     "tracks/monza-1971.track.svg": {
-      "bytes": 84516,
-      "sha256": "96477890479240c6e65e2daef9dde6bd79bbb8f8092123f9d0251c5ca75f7102"
+      "bytes": 132135,
+      "sha256": "f0aa13a2b32d26cd6f37fdb2e356be5a8e9a6b37a2b06f261c5e19fdccdbad41"
     },
     "tracks/monza-1971-10k.track.svg": {
-      "bytes": 155717,
-      "sha256": "fb594bbc7896394770268217a31d8a02e06f9056ddce7766f5cca67a73918a6d"
+      "bytes": 237203,
+      "sha256": "cfac857bed86371606c38802cadadf01af31c2d4cbb99e302a9524acd52606e1"
     },
     "tracks/monza-1971-10knc.track.svg": {
-      "bytes": 154382,
-      "sha256": "277259330fb4ae0da8905b700bb7d94f25d6164df329b0ad912704be035c5f1b"
+      "bytes": 235492,
+      "sha256": "cd0b24adccee33f49ad6faf0c96da1c12e7c02d8450699bba0859e29ad92a552"
     },
     "tracks/monza-1971-junior.track.svg": {
-      "bytes": 37663,
-      "sha256": "28f27f33ab056b27eac21614b582c339b11ac8b339ece75a8e47b536b85d5265"
+      "bytes": 55984,
+      "sha256": "1cea59d64b6bce2904104ac64bcf809e8eadd7506395d6fa19b9311dbf780ae3"
     },
     "tracks/monza-1991.track.svg": {
-      "bytes": 90521,
-      "sha256": "467dd191c0a37a89f394d91f3926a25fd9609637b76527ad0f2a06abbbacf245"
+      "bytes": 138359,
+      "sha256": "7dfce174c5365b15428b536e9c5d693a36617b50bf0e7d13b3c46ba5bddb126f"
     },
     "tracks/monza-2005.track.svg": {
-      "bytes": 73689,
-      "sha256": "b0ce70ee6332c3f6207eee5db1b46af5a5b1e20bad87b9fc539e99f4ac52d23b"
+      "bytes": 121287,
+      "sha256": "f22c951af516512e1a265735354ea12d1bfe40e9c5232703a0fa798e5cc07e0c"
     },
     "tracks/monza-2020.track.svg": {
-      "bytes": 73689,
-      "sha256": "b0ce70ee6332c3f6207eee5db1b46af5a5b1e20bad87b9fc539e99f4ac52d23b"
+      "bytes": 121287,
+      "sha256": "f22c951af516512e1a265735354ea12d1bfe40e9c5232703a0fa798e5cc07e0c"
     },
     "tracks/monza-2020-junior.track.svg": {
-      "bytes": 37907,
-      "sha256": "5f5a715cda5e873b5eb037762d4ee49f6d8f5b8acc5f4d853359fbea213b5573"
+      "bytes": 56217,
+      "sha256": "db913185bda0c901a61ce2bf9cfefc76284652e2fcce2a9b3b3d7138a903cb97"
     },
     "tracks/monza-2020-stt.track.svg": {
-      "bytes": 38032,
-      "sha256": "be7f574dcd0441959ba28e20e90cd584acb51a86f81044cece6fd9e0e040e254"
+      "bytes": 56340,
+      "sha256": "10a1c35b693907a148778308864fed1676aabf530645896904ae1e1228fe0389"
     },
     "tracks/moravia.track.svg": {
-      "bytes": 79818,
-      "sha256": "881866f83b953e5a61b0b744681e51c6bbae2e27280f3f348ee63db5648ac346"
+      "bytes": 121497,
+      "sha256": "1d7ba826f79389dccc63a6ecac759f0615f5d031c9ee16ab7cfdba8d217b59e1"
     },
     "tracks/mosport.track.svg": {
-      "bytes": 51591,
-      "sha256": "e5c1a16bcf78d2039dc4b310c0902e5665e71842bd09d416f12c7eb85fa41a71"
+      "bytes": 83426,
+      "sha256": "5679174ff2ab73f5e32b0e1ccb43376456dc7efe3eb18fbaa7b6b7f59f4befe1"
     },
     "tracks/nordschleife-2020.track.svg": {
-      "bytes": 331124,
-      "sha256": "11a54baadfa541aabfbb415b65531ad797b6274d617fa2bb89a1ac3d3fac10b7"
+      "bytes": 454118,
+      "sha256": "cd6a56eb2b109043bc2eb770ddf880a90de94e3594d8a8045f5fb38e8de74e79"
     },
     "tracks/nordschleife-2020-24hr.track.svg": {
-      "bytes": 389668,
-      "sha256": "421e96bc4de34cc1594f1d7daa9b2bf0fe97567047e82f5bd996ede9c6dab6c6"
+      "bytes": 534522,
+      "sha256": "b45fc566328534834a8cdd01f94111054128ef0596e2d6c87e2ecbcd7029a37e"
     },
     "tracks/nordschleife-2025.track.svg": {
-      "bytes": 331124,
-      "sha256": "11a54baadfa541aabfbb415b65531ad797b6274d617fa2bb89a1ac3d3fac10b7"
+      "bytes": 454118,
+      "sha256": "cd6a56eb2b109043bc2eb770ddf880a90de94e3594d8a8045f5fb38e8de74e79"
     },
     "tracks/nordschleife-2025-24hr.track.svg": {
-      "bytes": 389651,
-      "sha256": "2b7e0eead08764d7fc353fa0da48844f54d6ac36f6b5f61057460af0c28e8eac"
+      "bytes": 534503,
+      "sha256": "7d014308bc68425b22a7a1aa23730beb98c08eb5efc778d31a9d62fac45c08c4"
     },
     "tracks/nordschleife-2025-tourist.track.svg": {
-      "bytes": 331095,
-      "sha256": "51fcece18d965714303f1ff8c84031f5d322501c82e5b305967413469b1217f1"
+      "bytes": 454089,
+      "sha256": "ba8c634f6e06d2b16239787756700022df687b21d4cb779567cb08b75ff4e51c"
     },
     "tracks/nurb-1971-beton.track.svg": {
-      "bytes": 37437,
-      "sha256": "c8f2b18c4ae4f384ed71ce480e1faf309b0a36549aaca082ebfc4177a905ed3f"
+      "bytes": 57664,
+      "sha256": "9e074402ea55189aa976023264757d3159395d19ea6b792561aecbdce21aa1c7"
     },
     "tracks/nurb-1971-gesamt.track.svg": {
-      "bytes": 453840,
-      "sha256": "b6c33047870eed6a2feaf13e41b74c84b74c78659096801d7e28f83f189764e8"
+      "bytes": 611946,
+      "sha256": "d42b6c4b0b7efdb4885d19cd5a143a05a2342ab41a8ef32c844742fa8ab9f1b0"
     },
     "tracks/nurb-1971-nords.track.svg": {
-      "bytes": 364578,
-      "sha256": "96975a73d2c9d3823def7efeffa91b96093d2c52d616225110e0c36f905912a8"
+      "bytes": 498408,
+      "sha256": "c26f0fa16a0f51ff025f47f421d577977fb20da0c7cfede63f98b7b48df312fa"
     },
     "tracks/nurb-1971-suds.track.svg": {
-      "bytes": 126323,
-      "sha256": "8cc3c905f4a4040171754db88323837a3b21ea9f4c61bd76259831112a75e024"
+      "bytes": 189112,
+      "sha256": "2c81ae7a913e72b56afd9039e4ff1da756bac13597eb08819e3610a9dfdeb743"
     },
     "tracks/nurb-2020-rx.track.svg": {
-      "bytes": 17226,
-      "sha256": "274cff84b9bfba0d9f0903253ada44eb5388730ed09b561c38ad48784307d920"
+      "bytes": 24922,
+      "sha256": "1502332c31664aa362cac30e1abc64a27c582cb63652d859b7d03a23459423ba"
     },
     "tracks/nurb-gp-2020.track.svg": {
-      "bytes": 79699,
-      "sha256": "c84bfc89d30d8b654749fe80bffb3c3ef83878cafd2048bd826d7d5269da28c4"
+      "bytes": 121194,
+      "sha256": "39b550353568f19cc9bc84ec936186ab89ad1b0a61a3b0f2e8d653f9d82007fe"
     },
     "tracks/nurb-gp-2020-sprint.track.svg": {
-      "bytes": 55554,
-      "sha256": "fce9d7f43dbe0998020f6d9bf41067b39ac28330192947ece31558f7d1d08aa6"
+      "bytes": 85429,
+      "sha256": "3a931ca18a9a37e3df568da3c5b9689004ab798489d7d99e219dd0860ffdfdf3"
     },
     "tracks/nurb-gp-2020-sprint-s.track.svg": {
-      "bytes": 44816,
-      "sha256": "e73d7927487da4bd70ddf232145633063d02ad540dea93996be6bef2e86337ba"
+      "bytes": 70510,
+      "sha256": "ad0f3b6e7b2865110804f9a9cd43818dbf90cfa56ccbaf8687cfa2b78c79a265"
     },
     "tracks/nurb-gp-2020-veedol.track.svg": {
-      "bytes": 79459,
-      "sha256": "5fec8bf277cbe015e73b50fd3923833428842ab316de0b3209821dbf9242d7a1"
+      "bytes": 120851,
+      "sha256": "1850878bd284cdc84e51ab0aa505d5fc0ffd5d267859cf5c9399091ca331c36d"
     },
     "tracks/nurb-gp-2025.track.svg": {
-      "bytes": 79699,
-      "sha256": "c84bfc89d30d8b654749fe80bffb3c3ef83878cafd2048bd826d7d5269da28c4"
+      "bytes": 121194,
+      "sha256": "39b550353568f19cc9bc84ec936186ab89ad1b0a61a3b0f2e8d653f9d82007fe"
     },
     "tracks/ortona.track.svg": {
-      "bytes": 45068,
-      "sha256": "a741a0d62d8535e0fa8fac74c3c26d7bf65aa45e1794f283be47ad877dd1b0bb"
+      "bytes": 56059,
+      "sha256": "a473b94f0c2b7b7bb617bacef1c178dcbfcc21b5390e888d1b7eb324b0c6740d"
     },
     "tracks/ortona2.track.svg": {
-      "bytes": 33052,
-      "sha256": "62f48d10ae028da95d00da7b763eaabf20d1a46e9cd0cba8afec6096fc8c5ff0"
+      "bytes": 44418,
+      "sha256": "f01b76a7f3faa268df9ee8814638433d1331ed664c163ea70b48f215a29acfdd"
     },
     "tracks/ortona3.track.svg": {
-      "bytes": 33992,
-      "sha256": "52f24f827daecc7d1000a7ac5cf901847a38e2c0dc84cdef77238d55b754402f"
+      "bytes": 43717,
+      "sha256": "9e408da980047cf9dbd463855146af0844da2782370af7529a6795cd2b8fb1c6"
     },
     "tracks/ortona4.track.svg": {
-      "bytes": 22577,
-      "sha256": "fbe7f229a6f52938a1f84f2c81092b6847b7fd06c3136efe945491b138c88d1f"
+      "bytes": 29835,
+      "sha256": "1310d7ce9c05582679abca863a2bef2359b696af9923f7a8817f795bb84d01cd"
     },
     "tracks/oultonpark.track.svg": {
-      "bytes": 67179,
-      "sha256": "12f5e3300c6944f0aef83b74b57d6d722a45def6b61a8762dc6ed6b07123009e"
+      "bytes": 101289,
+      "sha256": "a8cc0de08923f11d73fa2721dd68d0a049e33646665ca6c030db891fa62a5928"
     },
     "tracks/oultonparkclassic.track.svg": {
-      "bytes": 66834,
-      "sha256": "a8922d777d2839c391445ed76292c37de8c97f260f8ddca5d1c1c05b5bc73a88"
+      "bytes": 100769,
+      "sha256": "9afc5c4d7c1751b1ddf2f76f9730521857137f9088c850abbf6dfca120254dcd"
     },
     "tracks/oultonparkfosters.track.svg": {
-      "bytes": 41492,
-      "sha256": "18da27b12797a2b1ff584dd8502207e2d03d110ef17eb2f17472c14a020d6508"
+      "bytes": 62979,
+      "sha256": "f578ab167f8c44db5568f14ae66deb45bb31b949fcb1480385f9e665d5aac8c1"
     },
     "tracks/oultonparkisland.track.svg": {
-      "bytes": 55765,
-      "sha256": "21b923dc31bcd8eb7ad62785bb0ddc94a0c8f179973a4a8a0c64bc74968b2717"
+      "bytes": 84143,
+      "sha256": "e66b03e5a9a87e57fbb7e9aa523e1b3b21b29d0a8f0fac582fd345a5061b2ca8"
     },
     "tracks/pocono-oval.track.svg": {
-      "bytes": 61959,
-      "sha256": "777d79e5aa729675e2d2857eae5236b3ae19604129b9a1838a8dccc39f137247"
+      "bytes": 95110,
+      "sha256": "2bae657251bde162199d5ebb26472901891601dfade0390f04a275d4aa0ae824"
     },
     "tracks/pocono-rc1.track.svg": {
-      "bytes": 64234,
-      "sha256": "1a655e01421e00df2a509984f1ad502c7603ff910f4722019a4af49606834a9f"
+      "bytes": 97339,
+      "sha256": "3c5ce6aa5ebfe5530de5117d222717b2748471b7f9b3326113e38700566f58e0"
     },
     "tracks/pocono-rc2.track.svg": {
-      "bytes": 56943,
-      "sha256": "57274c2bf5f5a045b13ce6836232f844ae5e5e56b2e65614a82a5331e431c193"
+      "bytes": 86520,
+      "sha256": "668057807f97744503e8193ca5501fb7b85a37b62c66b82156856d5ebe5b2749"
     },
     "tracks/pocono-rc3.track.svg": {
-      "bytes": 63605,
-      "sha256": "2a3bd20b8256007849c8257448d58538710cc4d575914500909824e2acc245ed"
+      "bytes": 96679,
+      "sha256": "5b9f50d61f92b72c6a5e71cf9000bf95e8d604f4e27dd4b6ff6a855408ae794f"
     },
     "tracks/pocono-rc4.track.svg": {
-      "bytes": 34258,
-      "sha256": "0d1e3a878f15ac49d69ca4b27ea823153510eb7a188be1068e014cbaa2b30bd5"
+      "bytes": 51071,
+      "sha256": "8db13c1f6e85a9bc6153219cec8e4415ee831e042ae33727aa525da780a2a5ea"
     },
     "tracks/pocono-rc5.track.svg": {
-      "bytes": 33813,
-      "sha256": "ee4c9c563324f715c6062325d61b940a1f52211850d0ee458e04e187e5d963a8"
+      "bytes": 51577,
+      "sha256": "7d7f28d6cba7265b33959847d4415828263fb2a22b85980000dbade171681598"
     },
     "tracks/pocono-rc6.track.svg": {
-      "bytes": 46494,
-      "sha256": "18a0bd15be5751947ceeb58747f872ae2467092308ee679e6a5f8c0c1cfba89c"
+      "bytes": 69949,
+      "sha256": "dd542a02d45c43e78e6be1d83e2d6ae9e59a5e1c998321e5161d62314daafdbc"
     },
     "tracks/red-bull-ring-club.track.svg": {
-      "bytes": 26352,
-      "sha256": "4befe7f8fa8093ba3875ec0487a998877a9716ca277cce5f6995f647cbbfcc21"
+      "bytes": 42991,
+      "sha256": "77358e7164946714c0de922b65108e7b4ffcaa75d61e681baab1f74532d657bf"
     },
     "tracks/road-america.track.svg": {
-      "bytes": 96704,
-      "sha256": "235bbefdaa040ca2675f0766be4a5bb9b4f8052240dd9bba97523b2c87774b42"
+      "bytes": 149293,
+      "sha256": "d20e7db12bea0499f0171ab10bfc1aa151dd7d3c7d2f56b5214f7bff661570b3"
     },
     "tracks/road-america-rcb.track.svg": {
-      "bytes": 97886,
-      "sha256": "7a7a6fc32f1614f8f9b456678fd7c9169eb2d104e02b7c6232818d9eb7942467"
+      "bytes": 150864,
+      "sha256": "2d89694697dbf8f3e26fe5805ae83d471247415b1d6866966f141a07d94a3d60"
     },
     "tracks/road-america-stt.track.svg": {
-      "bytes": 52259,
-      "sha256": "59c9e975da182768c76604d237f27027608bd2045926df75308f66384c9ff53e"
+      "bytes": 79706,
+      "sha256": "4d3161877b0d8106bedbe4d65e5d335c25d8db7867e2dd1c9652abc4eb2eeefb"
     },
     "tracks/road-atlanta.track.svg": {
-      "bytes": 65651,
-      "sha256": "90a4f24dd536dd8957f7365e3c3b0c78d8d0bc8a219a3cdb249e720a9cc6d202"
+      "bytes": 98012,
+      "sha256": "15cebaca7cc5145ef74dd74abd49337774d8123710ed0dc75f3a7d8b33d386fe"
     },
     "tracks/road-atlanta-2005.track.svg": {
-      "bytes": 65651,
-      "sha256": "90a4f24dd536dd8957f7365e3c3b0c78d8d0bc8a219a3cdb249e720a9cc6d202"
+      "bytes": 98012,
+      "sha256": "15cebaca7cc5145ef74dd74abd49337774d8123710ed0dc75f3a7d8b33d386fe"
     },
     "tracks/road-atlanta-2005-short.track.svg": {
-      "bytes": 45018,
-      "sha256": "b1b99081ed2ef2ac6446a299c8cfcd7514cc7ef20928c13141aab70bde4b959a"
+      "bytes": 67658,
+      "sha256": "010decc94bea65f2f968ef3773e1743bce3f90427019b6e65ebfe34f771ba636"
     },
     "tracks/road-atlanta-moto.track.svg": {
-      "bytes": 65353,
-      "sha256": "e218b013b05ae282de776a92e5be96b73f7fc59242c3d37e6afea04bc71d7bd0"
+      "bytes": 98147,
+      "sha256": "d5e35675c507e336207c79d31a4dacc036dfa556e3b4503b2ccda7a885be7aaf"
     },
     "tracks/salvador.track.svg": {
-      "bytes": 41840,
-      "sha256": "d7e73be0ef4406bbe12399ec475c6e9667defdfc465412403cd9e516019c6751"
+      "bytes": 61977,
+      "sha256": "9fbc0cf19fdf7a1d8f460c6f339a1c5430e31fac7909025d959af20266e27288"
     },
     "tracks/santacruz.track.svg": {
-      "bytes": 52428,
-      "sha256": "0ec3190af0b20a8666f5d4100274767def1757b1b2e4f1fe2421110995fed56c"
+      "bytes": 79442,
+      "sha256": "0381d87ea08f35eb8d86bd55471261531a0ac9157f46b2c7bf1da110e4be8af5"
     },
     "tracks/sebring.track.svg": {
-      "bytes": 90083,
-      "sha256": "c8947a8b9a4681d21bfa9169de9e6a4bde80c99df3cc80c4f1c406612597748e"
+      "bytes": 136023,
+      "sha256": "b0432982ad6f63f0b556526166ad4e435a15c839be4a971966cb0e684e0e8a48"
     },
     "tracks/sebring-club.track.svg": {
-      "bytes": 41481,
-      "sha256": "21de10bdec4157d780ce12457fbad9ab90b75c6ceeae9d83b34a3e57a7103ff4"
+      "bytes": 63984,
+      "sha256": "a88385bd92a2ca1aebaa68cab40732cae6ce8af004523e0b2563429308d2dfae"
     },
     "tracks/sebring-stt.track.svg": {
-      "bytes": 48526,
-      "sha256": "79abce1e35f985d877a4c9742a2e335473a255753749e29c7340d0ffa1f59e42"
+      "bytes": 71956,
+      "sha256": "27e2cd5f6c7a6f8ecade68c9e0d384fb25710d54f82b7b0436e77370a0d041c9"
     },
     "tracks/sebring-school.track.svg": {
-      "bytes": 48576,
-      "sha256": "902e6324b8e38acd79d2c5b6ffed8eed7f1b457f4198f1b5c2fca131830a7352"
+      "bytes": 72084,
+      "sha256": "15fb900de1050342a0c00cf0ee3c4912d8ea23940db12e8b981bb4c6e862cca7"
     },
     "tracks/silverstone-1975.track.svg": {
-      "bytes": 71247,
-      "sha256": "2a1a0bda5829eec4cec9b7ce4504a2bf641d2c26a9659a5f2cc0eb8b31bd8791"
+      "bytes": 110265,
+      "sha256": "ebe8643f30c0c1ea865415438b8b48260099df9bd88731c797edb16303836d26"
     },
     "tracks/silverstone-1975nc.track.svg": {
-      "bytes": 71248,
-      "sha256": "6d30079f1c21f1dd0a9163c9e24f7f01ab06297cf1313dd164b3b6b44ecac261"
+      "bytes": 110270,
+      "sha256": "5b77fabe2124014983a974fdd834779b24ea4950bffa2b0f51adb0d2a21d0d2a"
     },
     "tracks/silverstone-1991.track.svg": {
-      "bytes": 79070,
-      "sha256": "3071fb07a15737702321121e7089cc06730f42d950df573869b558383c361038"
+      "bytes": 121936,
+      "sha256": "945fc403a736cc8d908dc8360bf652802ac0fb605e3da57287f6a16d8b75c6c1"
     },
     "tracks/silverstone-2001.track.svg": {
-      "bytes": 78076,
-      "sha256": "fd666b1084371a759a465a22e0974aa095f5005466d090060737b60229b29ff3"
+      "bytes": 120372,
+      "sha256": "d4bb9ad6310530f2eb5507d1467335aecd4f448235cb81df373ad39104e70456"
     },
     "tracks/silverstone-2001-intl.track.svg": {
-      "bytes": 53710,
-      "sha256": "e1eb79c357ce591eb66757a0c098f9de4852397bde3d9985579dbb3b83dc9cc6"
+      "bytes": 85223,
+      "sha256": "a49b9dc5e6e4f91d6191a57256641f325d4acb2b9a249ad2a84aeb885fb6d573"
     },
     "tracks/silverstone-2001-nat.track.svg": {
-      "bytes": 39388,
-      "sha256": "cc36730313b6145be26ba91f747d358caa12b47df2f2e02931073a883453923c"
+      "bytes": 62803,
+      "sha256": "b5d1f93269e6150135eca8a14bd616f3e6588e9e4ec9cb080af21dab797e6c2c"
     },
     "tracks/silverstone-2019.track.svg": {
-      "bytes": 89043,
-      "sha256": "2500118e87b420eafa73c06f2dbf9e1bf0d29703a510ab87b7be325f6fa30610"
+      "bytes": 137232,
+      "sha256": "7ef41fcfc55033ae104d44ad907b44f9144868b11ba04ed50521c479d41df326"
     },
     "tracks/silverstone-intl-2019.track.svg": {
-      "bytes": 45545,
-      "sha256": "ab0686c636f5e6895588839df1b93afb396690b9987a008b8a3b6f82a9e95c4b"
+      "bytes": 68176,
+      "sha256": "58b580aabe482896580b9c2906c281ddb81c51dc67f3e58568d50cf1801381ab"
     },
     "tracks/silverstone-natl-2019.track.svg": {
-      "bytes": 38866,
-      "sha256": "e219cd07861a067659612c6c7447cb9156418b960e0db7cc33c305163b941a00"
+      "bytes": 62273,
+      "sha256": "9221e2f04b3b57f4e4e99d91e04ec0565dbd321de24c3ce09990d8517b493569"
     },
     "tracks/snetterton2019-100.track.svg": {
-      "bytes": 25081,
-      "sha256": "8453d9978b0ec917144f25da2e5ad8b7c5bdf81f590e46d1be19b2b907a639fc"
+      "bytes": 37913,
+      "sha256": "bd3d6196a4d5d46c88dadf5cd90ae59ea360411ef243d483341c073be929642a"
     },
     "tracks/snetterton2019-200.track.svg": {
-      "bytes": 49293,
-      "sha256": "a5c5904904741caaa4669f4f1342258a20bf30a915fcef8ff53c287081446f10"
+      "bytes": 75472,
+      "sha256": "64b43c328283746ff3568167c1548f37f368bdca5e79070517a4a1d3ed0ec77a"
     },
     "tracks/snetterton2019-300.track.svg": {
-      "bytes": 73248,
-      "sha256": "45238e07437b3317d649cf626995595e1e0ce885a32bd6edb9fc14c6502eef28"
+      "bytes": 112448,
+      "sha256": "15b1c298d8de64e8fd4b5872533f1e427c2d00ad4d8ea4af447a7e19fc44473a"
     },
     "tracks/spa-francorchamps-1970.track.svg": {
-      "bytes": 218253,
-      "sha256": "e2e09e5ee96fe095deb47d5c49c80be39e474c357d2ac0999e54154a4385dbe7"
+      "bytes": 332750,
+      "sha256": "1effe22a68a95a1c275ba071c6f5982a3200413a3268e51bf8c9d6347f04d84e"
     },
     "tracks/spa-francorchamps-1970-nc.track.svg": {
-      "bytes": 218305,
-      "sha256": "3ff478f89795a733ec1323824c73470e6815b61fbb0929c72dbec762eba0d239"
+      "bytes": 332648,
+      "sha256": "30158b4882786ca52567fafb02878fc8e0013ee46401fadf25193e070c55c136"
     },
     "tracks/spa-francorchamps-1993.track.svg": {
-      "bytes": 106336,
-      "sha256": "753e7e2cab5645504c6283e6665b68918b7d8a5cfa1b58cdf397306213fbf381"
+      "bytes": 161525,
+      "sha256": "c8f98a7ff4ce9ebcd2b78f520b30cc5106edc6800d2af8aaf86491d5bb0fd977"
     },
     "tracks/spa-francorchamps-2005.track.svg": {
-      "bytes": 108997,
-      "sha256": "41a20ad57666ad4cd439fdfb29f8a10061a209aea371bc97cbffecf7b93b2ebe"
+      "bytes": 164308,
+      "sha256": "e90071273d8737ad96732413b1ba37a125846d01c83455b70a9b01d554a23942"
     },
     "tracks/spa-francorchamps-2005-ec.track.svg": {
-      "bytes": 109007,
-      "sha256": "efdd6c407222d75544113dee32f45c06520e7533c96c05a232eb7d74b91e6628"
+      "bytes": 164368,
+      "sha256": "111691c3e0e96c47512176fa8ab61f1bdc0667ce0aec9b230b6ff53daf8580ca"
     },
     "tracks/spa-francorchamps-2020.track.svg": {
-      "bytes": 107188,
-      "sha256": "b0d013ad60faf022bf64bd7cb3184c293089f24a613b07a21d732665c9f93926"
+      "bytes": 162824,
+      "sha256": "4b5d6cabf6e9813b42ca969f561e1be982d8ed0498cc239b6de2181046aea00d"
     },
     "tracks/spa-francorchamps-2022.track.svg": {
-      "bytes": 110322,
-      "sha256": "9529b20dc452974d6e9b5790dcf3646154fd09c1c16b2bafe56c8da92d300e88"
+      "bytes": 165933,
+      "sha256": "f170702a0dae646cc091db7bdd393cc2c389544d9a7a4f448d785486cd3da87c"
     },
     "tracks/spa-francorchamps-2022-rx.track.svg": {
-      "bytes": 16936,
-      "sha256": "869f9573006858c127b5e47f6291d128328fde9b9636ddf3a093c7e6d322aade"
+      "bytes": 24743,
+      "sha256": "a9c3a8b261ba95721d16b7c15e02e1ea2dde89f222663356afdcae145ecfe6ae"
     },
     "tracks/speedland1.track.svg": {
-      "bytes": 23278,
-      "sha256": "0dbbd02674ee3f484349a059719b4e4dc2c3d584548dedb1f76bca5c0101c8f4"
+      "bytes": 31058,
+      "sha256": "9a6716174390815e540662c3c9f09678b8597f5622cda6de1ab6a07889ce1524"
     },
     "tracks/speedland2.track.svg": {
-      "bytes": 24085,
-      "sha256": "78c3f762293c8455520f44797362cd99e0a79af1cb129a74ec35481165077512"
+      "bytes": 32023,
+      "sha256": "d35520d46ec8cfe06c1d2f1c0418da2181fd21239d848eb39841061cf8444069"
     },
     "tracks/speedland3.track.svg": {
-      "bytes": 11258,
-      "sha256": "725e1c941fc2fb640e57bfb3ba1cf78f282e562f8f35548d0df7397943b35126"
+      "bytes": 14841,
+      "sha256": "9b285cedacc7e5f52f54e300fd1f353788a9e17b3f4a0eab210d0798fbca14a4"
     },
     "tracks/speedland4.track.svg": {
-      "bytes": 14312,
-      "sha256": "3e8b96c0de1cca346cb2b3c9128661cb237bcd4fa26e9dbee5ad5e2d57412983"
+      "bytes": 19205,
+      "sha256": "382dc1a5a1d62003bb612d810c41581f57eed80e848acccfc2e4462c4a3bcebf"
     },
     "tracks/spielberg-2001.track.svg": {
-      "bytes": 62875,
-      "sha256": "bf793439a3969477e3d9f07855af24e5e80686af986ef04fd64d83835ba78006"
+      "bytes": 101027,
+      "sha256": "366813c7758f63f0b3728753b25525f021a65379a33a95fcf69bfae171d4dd74"
     },
     "tracks/spielberg-gp.track.svg": {
-      "bytes": 62875,
-      "sha256": "bf793439a3969477e3d9f07855af24e5e80686af986ef04fd64d83835ba78006"
+      "bytes": 101027,
+      "sha256": "366813c7758f63f0b3728753b25525f021a65379a33a95fcf69bfae171d4dd74"
     },
     "tracks/spielberg-historic.track.svg": {
-      "bytes": 85499,
-      "sha256": "6fb5f051cfd6cb9ba1ddc00f4d093405ffa4a8981fb3f6cfbf4da89a7a3a0ec9"
+      "bytes": 137731,
+      "sha256": "3e8e415ccd5aabed68ac78dba4d90386943a06158131e8804df704da15039f2a"
     },
     "tracks/spielberg-stt.track.svg": {
-      "bytes": 34567,
-      "sha256": "c8392a0b5fe72c1029d98b99013817075022f6ee981d22077bdb69036c3b22c7"
+      "bytes": 54672,
+      "sha256": "44aaa17a6411b57a4002844afffa6fc8e75445c31fd9671fd262c716aa0913f9"
     },
     "tracks/spielberg-short.track.svg": {
-      "bytes": 34729,
-      "sha256": "38d5e3e5748f25176c06eaba086811c88286b7b6068fe8d4580734a10d0b4fd6"
+      "bytes": 54851,
+      "sha256": "abb1d1f00fdbc717f47eb51f17577c100c597140f56956efabf68cc760e85d0e"
     },
     "tracks/spielberg-vintage.track.svg": {
-      "bytes": 84390,
-      "sha256": "9321ae7463c762805e62fd1d9c410625f368dce5ee2eef133237b443fa4b1233"
+      "bytes": 136503,
+      "sha256": "d7cd177d809d0bdd88c2e32ae0e9b20a7503fe9b8aa33c985e395263ccb5fd3e"
     },
     "tracks/taruma.track.svg": {
-      "bytes": 48250,
-      "sha256": "644408605d78ddb961aa0ba15e0f9091eb8bcbb3f592706a0cbc7f4700dad8d9"
+      "bytes": 72873,
+      "sha256": "4dc414cfb86a7b84e729b173dffc4e3b70a64ed39bb717fdfdeca231343124fc"
     },
     "tracks/tarumac.track.svg": {
-      "bytes": 48757,
-      "sha256": "4040a1473026a044c9a0976ba41b174da009323eb49f14d4bf638e118772f80b"
+      "bytes": 73553,
+      "sha256": "ccebcdbcc2a756ca8a49efe6196525093e44e285a7a0c3fa56e1e1049a85afdb"
     },
     "tracks/termas-rio-hondo.track.svg": {
-      "bytes": 59964,
-      "sha256": "2e0214cc742da3c3e5ffdb679df078bb189e33dfb9f6d8dc22613bb0b0de2d88"
+      "bytes": 98023,
+      "sha256": "0f1f66db51729f20dec3226925d57fd4d1498e4b8bebf7fc1aadc9a7e78e5cea"
     },
     "tracks/tykki-dirt1.track.svg": {
-      "bytes": 14619,
-      "sha256": "8a7f38587972af35ce8d0ea7f08683469ab93867613266a248da2c97dcdb8bc4"
+      "bytes": 21477,
+      "sha256": "e3b197ae139c03c1b2cd048be982a37c1afcb1659091d3d732c2bdc7a5d5b672"
     },
     "tracks/tykki-dirt2.track.svg": {
-      "bytes": 26045,
-      "sha256": "bb0da788c41245c574106651132ee974f24609eee893e023e164cb6d8a8333d9"
+      "bytes": 38112,
+      "sha256": "e0d9be28de5582e6abcaa3000829cb787656873e116f96c38d5e1691837978d8"
     },
     "tracks/tykki-rx.track.svg": {
-      "bytes": 15715,
-      "sha256": "1228d62db219c43ab530265c7b9deb989b963fe0a06dbd2d34f1bbf403aee651"
+      "bytes": 22853,
+      "sha256": "3ca4434968f1d1e96da2caf9f3bf75cae203ba1d6ee9e7d9416d2f192dc4bf51"
     },
     "tracks/tykki-tarmac.track.svg": {
-      "bytes": 11866,
-      "sha256": "35a0501eee8f5edf9d07b212b83a9ed2f3c802862a2287c41af29e3f2ccf41f0"
+      "bytes": 16825,
+      "sha256": "dcfa74397186a51fe9c9b3d329a68854b4b50e7efca3a9d6771b75be534a19bb"
     },
     "tracks/velocitta.track.svg": {
-      "bytes": 51354,
-      "sha256": "337e6899fd6a590b40e9af5b187e0f850d5a2b12bdd238622ed0e44c695036ab"
+      "bytes": 76817,
+      "sha256": "5890cd5799dc7b4271f6d15c17649b632b0293ddaa4288c7b5dcd601cffa9b7a"
     },
     "tracks/velocittacd.track.svg": {
-      "bytes": 27102,
-      "sha256": "9158bdc558ba57f99ba8aa3a46373bc93a532dc62f75590e0242a34b649bef53"
+      "bytes": 40670,
+      "sha256": "e96994e458c92fa1fa6e53f44603196ce98c6e1510f7b4e0eb5c0481672bb4dd"
     },
     "tracks/velocittatd.track.svg": {
-      "bytes": 52741,
-      "sha256": "a02b9991851f6d4f63d11b0ea57befa9bb54d3072feed1f44a6738d8e0d93dea"
+      "bytes": 78436,
+      "sha256": "38778a49e95daa42c599496d8bc543dcb4e915b092d84e91e8158a14914870b3"
     },
     "tracks/velopark.track.svg": {
-      "bytes": 30691,
-      "sha256": "8776aab94c6e1b72e6a79542a92d70666e8814a215fcb3af3adf6127711cc681"
+      "bytes": 46566,
+      "sha256": "d8fdd0db36d115a5fd51a95e64e63d60838a4742109c4313af3f89625c0acc3f"
     },
     "tracks/velopark2.track.svg": {
-      "bytes": 32397,
-      "sha256": "4e004740eecdf08f619d42f20f67d2d6dd5e7480272d8056d9bd9929ad9318c8"
+      "bytes": 49124,
+      "sha256": "cc301f2973d7443ca64de55f0b0fa512450403627f01bc4774971dd94406b00e"
     },
     "tracks/velopark2-stt.track.svg": {
-      "bytes": 33280,
-      "sha256": "7fc6cf3cfbedc3592af51a2f872fa4fd75610cf21e96876771edb3b6928d38d3"
+      "bytes": 49900,
+      "sha256": "b95ef32a8da06ae9e8e6673c36fb63e7a20226df0ef6184d88c1b1f5781a3fd3"
     },
     "tracks/virginiafull.track.svg": {
-      "bytes": 86619,
-      "sha256": "0d04a1cb0334e09c9827a60842e09a252b5a7062e546b7f7503c2da5d6bc745c"
+      "bytes": 127864,
+      "sha256": "abee949ce88f513d1bb149b94c8607a683bc231dfafda3f66b62d4191364fc2a"
     },
     "tracks/virginiagrand.track.svg": {
-      "bytes": 106086,
-      "sha256": "760f9104050e21ad70822d356664013d517d1700c4bd01f15a3912842a00742c"
+      "bytes": 157300,
+      "sha256": "a5375a67d932d24833e84c0d2b2562e48d5313ffac99cf8b8d3a5af6b780de3a"
     },
     "tracks/virginianorth.track.svg": {
-      "bytes": 58429,
-      "sha256": "d9a41efa578c442ec53ce707d61e08828192a1fb03c3f0ef01f79f77c0ddacd3"
+      "bytes": 87411,
+      "sha256": "72e7ce19fe4c86fa8d7ef0b96f8bdd6b060b8079c8ae9b2bdd56d9085eebd7f2"
     },
     "tracks/virginiapatriot.track.svg": {
-      "bytes": 24765,
-      "sha256": "09d7797f7e8e986cf900466e60fa0816f922b49b2caae3011c2dc17367740185"
+      "bytes": 36279,
+      "sha256": "e39994f4cf6e68d2a72820581ca6e16e4f78a1a41ccbd125e95da12299de1040"
     },
     "tracks/virginiasouth.track.svg": {
-      "bytes": 41018,
-      "sha256": "c4d5552ba5a1ba825532386cd54726f779d504aec0f1599638f5508b6ca1f9f8"
+      "bytes": 60791,
+      "sha256": "49bf3451543376dd255a97401c4086160318672e4b20c345f358ad78c642afbf"
     },
     "tracks/watkins-glen.track.svg": {
-      "bytes": 83574,
-      "sha256": "2a4b756ed26351cceab6cd9b218098d543bbbf7f9e8cdaa9586df5ba09d5033b"
+      "bytes": 127407,
+      "sha256": "cadbb06cc673d93db68a05f2c84586de4709f5b2e6b0a9e39df4969feb682192"
     },
     "tracks/watkins-glen-gpil.track.svg": {
-      "bytes": 83826,
-      "sha256": "111683f1a13e40c13e892de2bf21bb9aec1d4c6e3770e02bafdb2d67ed52a5cb"
+      "bytes": 127720,
+      "sha256": "87a8fdd47e015ea5982673bd67b366d8338c3bce05882e8ddaa02627f669f520"
     },
     "tracks/watkins-glen-s.track.svg": {
-      "bytes": 59385,
-      "sha256": "bd492a7b3cb7a7384795d6cd989c5aa85b8c5f784b2591ed943dd90939fa1c1b"
+      "bytes": 91672,
+      "sha256": "63186c16b5eb7dba7e10f2e2d74ad23d80992ac5d253b7f7504a604056dde40e"
     },
     "tracks/watkins-glen-sil.track.svg": {
-      "bytes": 59954,
-      "sha256": "328696d9e3acff10ad8377f9f8c3751c638dca97a055e3ae1c0bc8643247a93c"
+      "bytes": 92328,
+      "sha256": "62933e563d9a09b392acf51d87a2a1db3832a0b12150c0d81a6f470f3d86c429"
     },
     "tracks/watkins-glen-stt.track.svg": {
-      "bytes": 60135,
-      "sha256": "bbdfdb6bb42b62d3055c077cba1f229aef58b1ae8948664957e72b393ffb9706"
+      "bytes": 92494,
+      "sha256": "977a8e1d6be8a4f15781d3def31c732a6e26ad98fa20a53a196daac99ada30d5"
     }
   }
 }

@@ -41,6 +41,17 @@ where
     Ok(())
 }
 
+/// Registry value under `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run`.
+/// `RaceIQ` belongs to the standalone raceiq.exe, so the desktop host uses its own name.
+#[cfg(any(windows, test))]
+pub const RUN_VALUE_NAME: &str = "RaceIQ Desktop";
+
+/// Quoted executable path so spaces in the install directory survive the Run key.
+#[cfg(any(windows, test))]
+pub fn run_command(executable: &Path) -> String {
+    format!("\"{}\"", executable.to_string_lossy().replace('"', ""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +98,14 @@ mod tests {
         assert_eq!(result.unwrap_err(), "launchctl disable failed");
         assert!(path.exists());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn run_command_quotes_path_with_spaces() {
+        assert_eq!(
+            run_command(Path::new(r"C:\Users\A B\AppData\Local\RaceIQ\raceiq-desktop.exe")),
+            r#""C:\Users\A B\AppData\Local\RaceIQ\raceiq-desktop.exe""#
+        );
+        assert_ne!(RUN_VALUE_NAME, "RaceIQ");
     }
 }

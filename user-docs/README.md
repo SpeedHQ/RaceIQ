@@ -9,6 +9,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 ## Installation
 
 - [Windows](installation/windows.md) — install RaceIQ and connect your sim.
+- [Linux](installation/linux.md) — run the RaceIQ AppImage on a Linux desktop.
 - [Docker on Linux](installation/docker.md) — run RaceIQ as a container on a Linux machine or home server.
 - [Dashboard access and security](installation/network-access.md) — set a password and open the dashboard from other devices.
 

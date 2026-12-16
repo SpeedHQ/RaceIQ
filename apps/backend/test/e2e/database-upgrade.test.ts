@@ -19,14 +19,24 @@ import { migrations } from "@raceiq/db/migrations";
 const COMPLETE = "[SessionRepair] Historical session reconciliation complete:";
 const DEFERRED = "[StartupWorker] Deferred until recording layout migration completes";
 const temporaryDirectories: string[] = [];
+const CLEANUP_DEADLINE_MS = 30_000;
 afterEach(async () => {
-  // Wait until the test's stack has returned before collecting libsql's native
-  // statement handles. Windows cannot unlink a database while those remain open.
-  if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(0); }
   for (const directory of temporaryDirectories.splice(0)) {
     const started = performance.now();
     console.log(`[Upgrade] Removing temporary data: ${directory}`);
-    await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    for (;;) {
+      // libsql statement handles close only when their native finalizers run. Windows cannot
+      // unlink an open database, and with a large shared heap (other test files in the same
+      // process) one collection does not reach every finalizer, so collect again until unlocked.
+      if (process.platform === "win32") { Bun.gc(true); await Bun.sleep(50); }
+      try {
+        await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        break;
+      } catch (error) {
+        const busy = process.platform === "win32" && (error as NodeJS.ErrnoException).code === "EBUSY";
+        if (!busy || performance.now() - started > CLEANUP_DEADLINE_MS) throw error;
+      }
+    }
     console.log(`[Upgrade] Temporary data removed in ${Math.round(performance.now() - started)}ms`);
   }
 }, 60_000);
@@ -73,7 +83,7 @@ async function command(args: string[], cwd = ROOT, env = process.env) {
   return stdout;
 }
 
-function startBranch(dataDir: string, pauseStage: "historical" | "lmu-identity" | "race-results" | "dashboard" | null = null, udpPort = 0): StartupBackend {
+function startBranch(dataDir: string, pauseStage: "replay-stale" | "dashboard" | null = null, udpPort = 0): StartupBackend {
   const proc = Bun.spawn([process.execPath, "--eval", `
     import { captureConsole } from "./packages/backend-core/runtime/logger";
     import { bootServer } from "./apps/backend/src/runtime/boot";
@@ -296,7 +306,7 @@ test("startup preserves ambiguous historical Tourist classification without chan
     `).run(collision, LAP_DETECTOR_AC_EVO_ID).lastInsertRowid;
     mkdirSync(dirname(collision), { recursive: true });
     writeFileSync(collision, "pre-existing user capture");
-    backend = startBranch(dataDir, "historical");
+    backend = startBranch(dataDir, "replay-stale");
     await backend.waitFor(DEFERRED);
     expect(await backend.organize()).toBe("failed");
     expect(readFileSync(collision, "utf8")).toBe("pre-existing user capture");
@@ -307,7 +317,7 @@ test("startup preserves ambiguous historical Tourist classification without chan
     database.prepare("DELETE FROM sessions WHERE id=?").run(collisionSessionId);
     await rm(collision);
     expect(await backend.organize()).toBe("success");
-    await backend.waitFor("[E2E] Stage entered: historical");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
     expect(backend.output()).toContain('[E2E] Stage resources: {"imports":0,"relocating":false}');
     expect(() => readFileSync(join(dataDir, "recording-layout-migration.json"))).toThrow();
     expect(database.prepare("SELECT DISTINCT raw_file FROM sessions").all()).toEqual([{ raw_file: collision }]);
@@ -433,13 +443,10 @@ test("stop drains a paused startup stage and suppresses every successor", async 
   mkdirSync(dataDir);
   let backend: StartupBackend | undefined;
   try {
-    backend = startBranch(dataDir, "historical");
-    await backend.waitFor("[E2E] Stage entered: historical");
+    backend = startBranch(dataDir, "replay-stale");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
     expect((await backend.request("/api/storage/layout-migration")).status).toBe(200);
     await Promise.all([backend.stop(), backend.stop()]);
-    expect(backend.output()).not.toContain("[E2E] Stage entered: lmu-identity");
-    expect(backend.output()).not.toContain("[LMU] Session identity backfill");
-    expect(backend.output()).not.toContain("[RaceResults] Backfill");
     expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
     expect(backend.output()).not.toContain("Shutdown grace expired");
   } finally {
@@ -448,7 +455,7 @@ test("stop drains a paused startup stage and suppresses every successor", async 
   }
 }, 60_000);
 
-test("current ambiguous and nonrace results remain terminal across real backend restart", async () => {
+test("sessions without a capture are left as they are across real backend restarts", async () => {
   const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-terminal-"));
   const dataDir = join(temporary, "data");
   mkdirSync(dataDir);
@@ -456,7 +463,8 @@ test("current ambiguous and nonrace results remain terminal across real backend 
   let database: InstanceType<typeof Database> | undefined;
   try {
     await command([process.execPath, "--eval", `
-      import { initDb, closeDb } from "./packages/db/index";
+      import { closeDb } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
       await initDb();
       closeDb();
     `], ROOT, environment(dataDir));
@@ -471,10 +479,9 @@ test("current ambiguous and nonrace results remain terminal across real backend 
     await backend.waitFor("[StartupWorker] Starting dashboard processor");
     await backend.stop();
     backend = undefined;
-    const terminal = database.prepare("SELECT session_id,session_type,outcome_status,processor_version,updated_at FROM session_results ORDER BY session_id").all() as Array<{ session_id: number; session_type: string; outcome_status: string; processor_version: string }>;
-    expect(terminal).toHaveLength(2);
-    expect(terminal.some((row) => row.session_type === "race" && row.outcome_status === "unavailable")).toBe(true);
-    expect(terminal.some((row) => row.session_type === "practice")).toBe(true);
+    const terminal = database.prepare("SELECT session_id,session_type,outcome_status,processor_version,updated_at FROM session_results ORDER BY session_id").all();
+    expect(terminal).toEqual([]);
+    expect(database.prepare("SELECT session_id,lap_number,lap_time FROM laps ORDER BY session_id").all()).toHaveLength(2);
     database.exec(`
       CREATE TRIGGER reject_completed_result_insert BEFORE INSERT ON session_results BEGIN SELECT RAISE(ABORT,'completed result replayed'); END;
       CREATE TRIGGER reject_completed_result_update BEFORE UPDATE ON session_results BEGIN SELECT RAISE(ABORT,'completed result replayed'); END;
@@ -501,7 +508,8 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
     let backend: StartupBackend | undefined;
     try {
       await command([process.execPath, "--eval", `
-        import { initDb, client } from "./packages/db/index";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         await initDb();
         await client.close();
       `], ROOT, environment(dataDir));
@@ -624,14 +632,12 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
     database.prepare("UPDATE sessions SET raw_file = ?, lap_detector_version = NULL").run(corruptCapture);
 
     backend = startBranch(dataDir);
-    await backend.waitFor("[StartupWorker] Historical session reconciliation failed: Startup reconciliation incomplete:");
+    await backend.waitFor("[StartupWorker] Stale session replay failed: Startup reconciliation incomplete:");
     expect(backend.output()).toContain("[Server] HTTP/WS server listening");
     expect((await backend.request("/api/storage/layout-migration")).status).toBe(200);
     expect(database.prepare("SELECT id,session_id,lap_time FROM laps ORDER BY id").all()).toEqual(history);
     const pending = database.prepare("SELECT lap_detector_version,notes,is_favorite,raw_file FROM sessions").all() as Array<{ lap_detector_version: string | null; notes: string; is_favorite: number; raw_file: string }>;
     expect(pending.every((row) => row.lap_detector_version === null && row.notes === "preserve repair annotation" && row.is_favorite === 1 && row.raw_file === corruptCapture)).toBe(true);
-    expect(backend.output()).not.toContain("[LMU] Session identity backfill");
-    expect(backend.output()).not.toContain("[RaceResults] Backfill");
     expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
     await backend.stop();
     writeFileSync(corruptCapture, originalCapture);
@@ -649,62 +655,42 @@ test(`${captureFailure} historical capture preserves pending repairs while HTTP 
 }, 240_000);
 }
 
-for (const failure of ["lmu", "lmu-numeric", "race"] as const) {
-  test(`${failure} incomplete result blocks dependent startup stages`, async () => {
-    const temporary = mkdtempSync(join(tmpdir(), `raceiq-startup-${failure}-blocked-`));
-    const dataDir = join(temporary, "data");
-    mkdirSync(dataDir);
-    let backend: StartupBackend | undefined;
-    let database: InstanceType<typeof Database> | undefined;
-    try {
-      await command([process.execPath, "--eval", `
-        import { initDb, client } from "./packages/db/index";
-        await initDb();
-        await client.close();
-      `], ROOT, environment(dataDir));
-      database = new Database(join(dataDir, "app.db"));
-      database.exec("PRAGMA busy_timeout=5000;");
-      database.prepare(`
-        INSERT INTO sessions (game_id, car_id, track_id, lap_detector_version, capture_format_version)
-        VALUES (?, ?, ?, ?, 1)
-      `).run(
-        failure !== "race" ? "lmu" : "ac-evo",
-        failure === "lmu-numeric" ? "12345" : failure === "lmu" ? "" : "Test car",
-        failure === "lmu-numeric" ? "67890" : failure === "lmu" ? "" : '["Nurburgring","Touristenfahrten"]',
-        failure !== "race" ? LAP_DETECTOR_ID : LAP_DETECTOR_AC_EVO_ID,
-      );
-      database.exec("INSERT INTO laps (session_id, lap_number, lap_time) VALUES (1, 1, 100)");
-      if (failure === "race") {
-        // Exercise the real result writer against a controlled persistence failure.
-        database.exec(`
-          CREATE TRIGGER reject_result_write BEFORE INSERT ON session_results BEGIN
-            SELECT RAISE(ABORT, 'controlled race-result write failure');
-          END;
-        `);
-      }
-      backend = startBranch(dataDir);
-      const stage = failure !== "race" ? "LMU session identity backfill" : "Race-result backfill";
-      await backend.waitFor(`[StartupWorker] ${stage} failed: Startup reconciliation incomplete:`);
-      await backend.stop();
-      expect(backend.output()).toContain(COMPLETE);
-      if (failure !== "race") {
-        expect(backend.output()).toContain("unresolved=1");
-        expect(backend.output()).not.toContain("[RaceResults] Backfill");
-      } else {
-        expect(database.prepare("SELECT session_id FROM session_results").all()).toEqual([]);
-        expect(backend.output()).toContain("errors=1");
-      }
-      expect(backend.output()).not.toContain("[StartupWorker] Starting dashboard processor");
-      expect(backend.output()).not.toContain("Shutdown grace expired");
-      backend = undefined;
-    } finally {
-      await backend?.stop();
-      database?.close();
-      database = undefined;
-      temporaryDirectories.push(temporary);
-    }
-  }, 60_000);
-}
+test("a detected session whose capture is gone keeps its data and does not block startup", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-unreplayable-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  let backend: StartupBackend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  try {
+    await command([process.execPath, "--eval", `
+      import { client } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
+      await initDb();
+      await client.close();
+    `], ROOT, environment(dataDir));
+    database = new Database(join(dataDir, "app.db"));
+    database.exec("PRAGMA busy_timeout=5000;");
+    database.prepare(`
+      INSERT INTO sessions (game_id, car_id, track_id, lap_detector_version, capture_format_version, raw_file)
+      VALUES ('ac-evo', 'Test car', '["Nurburgring","Touristenfahrten"]', ?, 1, ?)
+    `).run(LAP_DETECTOR_AC_EVO_ID, join(temporary, "deleted-capture.bin"));
+    database.exec("INSERT INTO laps (session_id, lap_number, lap_time) VALUES (1, 1, 100)");
+    database.prepare("UPDATE classification_migration_meta SET version=?,cutoff_session_id=0").run(CLASSIFICATION_MIGRATION_VERSION);
+    backend = startBranch(dataDir);
+    await backend.waitFor("[StartupWorker] Starting dashboard processor");
+    await backend.stop();
+    expect(backend.output()).toContain("[SessionRepair] Session 1 keeps its previous data");
+    expect(database.prepare("SELECT lap_number,lap_time FROM laps WHERE session_id=1").all()).toEqual([{ lap_number: 1, lap_time: 100 }]);
+    expect(database.prepare("SELECT lap_detector_version FROM sessions WHERE id=1").get()).toMatchObject({ lap_detector_version: LAP_DETECTOR_AC_EVO_ID });
+    expect(backend.output()).not.toContain("Shutdown grace expired");
+    backend = undefined;
+  } finally {
+    await backend?.stop();
+    database?.close();
+    database = undefined;
+    temporaryDirectories.push(temporary);
+  }
+}, 60_000);
 
 for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", "upstream-v80", "upstream-v81", "conflicting-v81"] as const) {
   test(`recording frequency migration upgrades ${history} through production initialization`, async () => {
@@ -755,7 +741,8 @@ for (const history of ["v75", "upstream-v76", "frequency-v76", "frequency-v77", 
       database.close();
       database = undefined;
       const initializeArgs = [process.execPath, "--eval", `
-        import { initDb, client } from "./packages/db/index";
+        import { client } from "./packages/db/index";
+        import { initDb } from "./packages/db/init";
         try { await initDb(); } finally { client.close(); }
       `];
       if (history === "conflicting-v81") {

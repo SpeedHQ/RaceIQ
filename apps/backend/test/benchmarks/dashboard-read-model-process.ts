@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { arch, cpus } from "node:os";
-import { DB_PATH, client, initDb } from "@raceiq/db";
+import { DB_PATH, client } from "@raceiq/db";
+import { initDb } from "@raceiq/db/init";
 import { runMitataBenchmarks } from "./mitata-harness";
 import { dashboardRoutes } from "../../src/routes/dashboard-routes";
 import { getDashboard } from "@raceiq/backend-core/db/dashboard-queries";

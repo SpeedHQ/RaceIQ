@@ -12,6 +12,12 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/demo-lap.json.gz", (route) => route.fulfill({ json: { frames: [] } }));
 });
 
+async function advanceWizard(page: Page) {
+  const button = page.getByRole("button", { name: /^(Next|Skip for now)$/ });
+  await expect(button).toBeEnabled();
+  await button.click();
+}
+
 // A retry reuses the server process, but dashboard access is persisted separately
 // from settings. Reset both stores inside this isolated E2E data directory.
 async function resetFreshInstallState() {
@@ -91,7 +97,11 @@ test.describe
       await page.getByRole("switch", { name: "Sector blip" }).click();
       await page.getByRole("button", { name: "Next" }).click();
 
-      // Step 6: Startup (Launch on Login)
+      // Step 6: Live Engineer voice package
+      await expect(page.getByRole("heading", { name: "Optional Live Engineer voice package" })).toBeVisible();
+      await advanceWizard(page);
+
+      // Step 7: Startup (Launch on Login)
       await expect(page.getByRole("heading", { name: "Launch on Login" })).toBeVisible();
       await page.getByRole("button", { name: "Next" }).click();
 
@@ -168,9 +178,9 @@ test.describe
       await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
       await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
       await page.getByRole("button", { name: "Next", exact: true }).click();
-      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Launch on Login"]) {
+      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Live Engineer voice package", "Launch on Login"]) {
         await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-        await page.getByRole("button", { name: "Next" }).click();
+        await advanceWizard(page);
       }
       await expect(page.getByRole("heading", { name: "Storage" })).toBeVisible();
       const storageResponse = await page.request.get("/api/storage/recording-directory");
@@ -216,7 +226,7 @@ test.describe
     await expect(navigation).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Games" })).toHaveText("Forza Motorsport 2023");
     for (const name of ["Dashboard", "Sessions", "Compare", "Driver", "Chats", "Tracks", "Cars", "Setups", "Raw"]) {
-      await expect(navigation.getByRole("link", { name })).toBeVisible();
+      await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
     }
     await expect(navigation.getByRole("link", { name: "Experiments" })).toHaveCount(0);
     await expect(navigation.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
@@ -245,11 +255,36 @@ test.describe
 
   test("dash catalogue lists dashboards", async ({ page }) => {
     const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
-    await page.goto("/portable", { waitUntil: "domcontentloaded" });
+    await page.goto("/overlays/dashboards", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
     await expect(page.getByText(/Combo Dash 1/)).toBeVisible();
     await expect(page.getByText(/Combo Dash 2/)).toBeVisible();
     await assertImagesLoaded(page);
+    expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
+  });
+
+  test("overlays button switches the sidebar to overlay pages", async ({ page }) => {
+    const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
+    const hostStatus = page.waitForResponse((response) => response.url().endsWith("/api/overlays/host"));
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const navigation = page.getByRole("navigation", { name: "Navigation" });
+    await expect(navigation.getByRole("link", { name: "Streaming", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Overlays", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/dashboards$/);
+    await expect(page.getByRole("heading", { name: "Dashboards" })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Forza Motorsport 2023" })).toHaveCount(0);
+    expect(await (await hostStatus).json()).toMatchObject({ state: "unsupported" });
+    await expect(navigation.getByRole("link", { name: "Game overlay", exact: true })).toHaveCount(0);
+
+    await navigation.getByRole("link", { name: "Streaming", exact: true }).click();
+    await expect(page).toHaveURL(/\/overlays\/streaming$/);
+    await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible();
+
+    await navigation.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(navigation.getByRole("link", { name: "Dashboards", exact: true })).toHaveCount(0);
     expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
   });
 
@@ -459,7 +494,7 @@ test("setup wizard applies native recording-folder choices immediately and safel
   }
   await page.goto("/onboarding?welcome=true", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Get Started", exact: true }).click();
-  for (let step = 0; step < 6; step++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  for (let step = 0; step < 7; step++) await advanceWizard(page);
   await expect(page.getByRole("heading", { name: "Storage", exact: true })).toBeVisible();
   const initialStatus = await (await page.request.get("/api/storage/recording-directory")).json() as { directory: string };
   const nestedDestination = resolve(initialStatus.directory, "raceiq");

@@ -26,7 +26,7 @@ Once a LAN interface is listening, **Open on another device** shows its dashboar
 
 The HUD catalogue uses the same active LAN addresses and dashboard port as dashboard sharing. If multiple addresses are available, choose the address reachable from the viewing device. Localhost-only installations do not offer remote IP links. Unsaved interface changes do not make an address available; save and restart first. A hostname override remains available for an externally configured address.
 
-The HUD hostname override changes links and QR codes only; it does not enable a network listener or authorize an external domain. When browser-origin whitelisting is enabled, include the HUD link's exact external origin (scheme, hostname, and port, without the `/portable/...` path) in **Settings → Access & security**. If `SERVER_ALLOWED_ORIGINS` is set, add the origin to that environment variable instead and restart. A nonempty `SERVER_ALLOWED_ORIGINS` explicitly enables the whitelist and overrides the UI setting.
+The HUD hostname override changes links and QR codes only; it does not enable a network listener or authorize an external domain. When browser-origin whitelisting is enabled, include the HUD link's exact external origin (scheme, hostname, and port, without the `/overlays/...` path) in **Settings → Access & security**. If `SERVER_ALLOWED_ORIGINS` is set, add the origin to that environment variable instead and restart. A nonempty `SERVER_ALLOWED_ORIGINS` explicitly enables the whitelist and overrides the UI setting.
 
 During `bun run dev`, dashboard URLs and sharing links use the Vite dashboard port rather than the backend port, whose root page returns `ok`. Development binds additional dashboard listeners only to selected LAN/Tailscale addresses. Keep localhost selected for Portless development; deselecting it refuses startup rather than silently enabling it. Restart the full development command after changing interfaces. Allow the dashboard port through Windows Firewall for development testing. If `SERVER_ALLOWED_ORIGINS` is set, include the exact development dashboard origin as well; explicit environment allowlists remain authoritative.
 
@@ -42,7 +42,7 @@ To enable the UI-managed whitelist:
 2. Add external browser origins to **Browser origins for MagicDNS or Cloudflare Tunnel**, one per line. Include the scheme and any non-default port, but no path, credentials, or wildcard.
 3. Save network access and restart RaceIQ.
 
-Origins for selected listening interfaces are included automatically in the UI-managed whitelist. Add domains such as `http://raceiq-host.example-tailnet.ts.net:3117` or `https://raceiq.example.com` yourself. A HUD URL such as `http://raceiq-host.example-tailnet.ts.net:3117/portable/combo-1` needs the origin `http://raceiq-host.example-tailnet.ts.net:3117`, not the full URL.
+Origins for selected listening interfaces are included automatically in the UI-managed whitelist. Add domains such as `http://raceiq-host.example-tailnet.ts.net:3117` or `https://raceiq.example.com` yourself. A HUD URL such as `http://raceiq-host.example-tailnet.ts.net:3117/overlays/combo-1` needs the origin `http://raceiq-host.example-tailnet.ts.net:3117`, not the full URL.
 
 A nonempty `SERVER_ALLOWED_ORIGINS` in `.env` **enables the whitelist even when the saved UI toggle is off**. It replaces the UI-managed list, and the toggle and origin field become read-only while the override is active:
 

@@ -9,20 +9,18 @@ import type { DriverProfileRun } from "@/hooks/driver-profile";
 import { DEFAULT_DISPLAY_SETTINGS } from "@/stores/telemetry";
 import type { DriverFingerprint } from "@raceiq/backend/driver-profile/fingerprint";
 import type { DriverTrend } from "@raceiq/backend-core/driver-profile/trend";
-import hakoneClubCenterlineCsv from "@raceiq/shared/data/tracks/fm-2023/hakone-s-1641-centerline.csv?raw";
+import hakoneClubTrackSvg from "@raceiq/game-fm-2023/assets/tracks/hakone-s-1641.track.svg?raw";
 import { GameStoryScope } from "./GameStoryScope";
 
 const GAME_ID = "fm-2023" as const;
 const SESSION_ID = 9001;
 const TRACK_ID = "1641";
-const HAKONE_CLUB_OUTLINE = hakoneClubCenterlineCsv
-  .trim()
-  .split("\n")
-  .slice(1)
-  .map((line) => {
-    const [x, z] = line.split(",").map(Number);
-    return { x, z };
-  });
+const HAKONE_CLUB_CENTER_LINE_PATH = hakoneClubTrackSvg.match(/class="center-line"[^>]*\sd="([^"]+)"/)![1];
+const HAKONE_CLUB_COORDINATES = HAKONE_CLUB_CENTER_LINE_PATH.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+const HAKONE_CLUB_OUTLINE = Array.from({ length: HAKONE_CLUB_COORDINATES.length / 2 }, (_, index) => ({
+  x: HAKONE_CLUB_COORDINATES[index * 2],
+  z: HAKONE_CLUB_COORDINATES[index * 2 + 1],
+}));
 const HAKONE_CLUB_TRACK_LENGTH = HAKONE_CLUB_OUTLINE.slice(1).reduce((length, point, index) => {
   const previous = HAKONE_CLUB_OUTLINE[index];
   return length + Math.hypot(point.x - previous.x, point.z - previous.z);
@@ -235,7 +233,7 @@ function createQueryClient() {
   queryClient.setQueryData(["dashboard-cars", GAME_ID], [{ id: recap.carId }]);
   queryClient.setQueryData(["car-name", recap.carId, GAME_ID], recap.carName);
   queryClient.setQueryData(["track-name", TRACK_ID, GAME_ID], "Hakone Club");
-  queryClient.setQueryData(["track-outline", TRACK_ID, GAME_ID], { points: HAKONE_CLUB_OUTLINE, source: "storybook", startYaw: null, flipX: false });
+  queryClient.setQueryData(["track-outline", TRACK_ID, GAME_ID], { points: HAKONE_CLUB_OUTLINE, source: "storybook" });
   const sectorBoundaries = { s1End: 1 / 3, s2End: 2 / 3, trackLength: HAKONE_CLUB_TRACK_LENGTH };
   queryClient.setQueryData(["track-sector-boundaries", TRACK_ID, GAME_ID], sectorBoundaries);
   queryClient.setQueryData(["track-sector-boundaries", 42, GAME_ID], sectorBoundaries);

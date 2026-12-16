@@ -16,7 +16,7 @@ export async function startLmuOpponentCapture(identity: string, options: { oppon
     });
   };
   const [{ initDb }, { initGameAdapters }, { initServerGameAdapters }, { registerDriverProfileLapNotifier }, settings, { makeLmuOpponentCapture }, { gunzipSync }, { iterateSessionCaptureRecords }] = await Promise.all([
-    load("db/index", import("@raceiq/db")),
+    load("db/init", import("@raceiq/db/init")),
     load("games/init", import("@raceiq/game-catalogs/games/init")),
     load("backend/test-support/games", import("@raceiq/backend/test-support/games")),
     load("driver-profile/lap-notifier", import("@raceiq/backend-core/driver-profile/lap-notifier")),

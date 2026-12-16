@@ -15,7 +15,7 @@ import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipel
 import { RealDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
-import { isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition";
+import { isLMUPartitionCompanion } from "@raceiq/capture-formats/lmu/partition-format";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";

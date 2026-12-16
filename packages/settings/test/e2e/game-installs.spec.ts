@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path";
+import { join } from "node:path";
 
 const f1Install = "/api/replay/game-installs/f1-2025";
 const accInstall = "/api/replay/game-installs/acc";
@@ -14,10 +14,10 @@ test("Game settings detect installs, validate and persist a folder, and keep pat
   const installation = new URL(f1Install, local);
   const start = await request.get(installation.href);
   expect(start.ok()).toBe(true);
-  const initial = await start.json();
+  const notFound = { directory: null, source: null, detected: false };
+  expect(await start.json()).toEqual(notFound);
   const accStart = await request.get(new URL(accInstall, local).href);
-  expect(accStart.ok()).toBe(true);
-  const initialAcc = await accStart.json();
+  expect(await accStart.json()).toEqual(notFound);
   const temporary = testInfo.outputPath("game folders");
   const candidate = join(temporary, "F1 25");
   const tracks = join(candidate, "2025_asset_groups", "environment_package", "tracks");
@@ -61,19 +61,10 @@ test("Game settings detect installs, validate and persist a folder, and keep pat
     };
     await toggleVisibility(!initiallyVisible);
     await toggleVisibility(initiallyVisible);
-    if (process.env.AC_EVO_KSPKG) {
-      await expect(evo.getByRole("status")).toHaveText("Found");
-      await expect(evo.getByText("Automatic", { exact: true })).toBeVisible();
-      await expect(evo.getByRole("textbox", { name: /install folder/ })).toHaveValue(normalize(dirname(process.env.AC_EVO_KSPKG)));
-      await expect(evo.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-    } else {
-      await expect(evo.getByRole("textbox")).toBeVisible();
-    }
-    if (!initial.detected) {
-      await expect(f1.getByRole("status")).toHaveText("Not found");
-      await expect(input).toBeEmpty();
-      expect((await request.get(new URL(f1Venue, local).href)).status()).toBe(503);
-    }
+    await expect(evo.getByRole("status")).toHaveText("Not found");
+    await expect(f1.getByRole("status")).toHaveText("Not found");
+    await expect(input).toBeEmpty();
+    expect((await request.get(new URL(f1Venue, local).href)).status()).toBe(503);
 
     await accInput.fill(accFolder);
     const accSaved = page.waitForResponse(response => new URL(response.url()).pathname === accInstall && response.request().method() === "PUT");
@@ -84,7 +75,7 @@ test("Game settings detect installs, validate and persist a folder, and keep pat
     await saveFolder("relative folder", 400);
     await expect(f1.getByRole("alert")).toContainText("missing the expected game assets");
     await saveFolder(temporary, 400);
-    expect(await (await request.get(installation.href)).json()).toEqual(initial);
+    expect(await (await request.get(installation.href)).json()).toEqual(notFound);
 
     await saveFolder(candidate, 200);
     await expect(f1.getByRole("status")).toHaveText("Found");
@@ -118,15 +109,12 @@ test("Game settings detect installs, validate and persist a folder, and keep pat
     const clear = page.waitForResponse(response => response.url() === installation.href && response.request().method() === "PUT");
     await f1.getByRole("button", { name: "Use automatic detection" }).click();
     expect((await clear).ok()).toBe(true);
-    await expect(f1.getByRole("status")).toHaveText(initial.detected ? "Found" : "Not found");
-    await expect(input).toHaveValue(initial.source === "automatic" ? initial.directory : "");
+    await expect(f1.getByRole("status")).toHaveText("Not found");
+    await expect(input).toHaveValue("");
   } finally {
-    const restored = await setDirectory(initial.source === "manual" && initial.detected ? initial.directory : null);
+    const restored = await setDirectory(null);
     expect(restored.ok()).toBe(true);
-    const accRestored = await request.put(new URL(accInstall, local).href, {
-      data: { directory: initialAcc.source === "manual" && initialAcc.detected ? initialAcc.directory : null },
-      headers: { Origin: local.origin },
-    });
+    const accRestored = await request.put(new URL(accInstall, local).href, { data: { directory: null }, headers: { Origin: local.origin } });
     expect(accRestored.ok()).toBe(true);
     await rm(temporary, { recursive: true, force: true });
   }
