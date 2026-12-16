@@ -340,7 +340,7 @@ function TireHealthGauges({ tires, m, adherence }: { tires: TireReading[]; m: Ra
   const allUnavailable = tires.every((tire) => tire.health === null);
   return <div className="min-w-0 space-y-1.5">
     <div className="flex items-baseline justify-between gap-2">
-      <p className="text-xs font-semibold text-app-text-muted">{m.pit_health()}</p>
+      <p className="text-xs font-semibold text-app-text-muted">{m.label_tires()}</p>
       {allUnavailable && <p className="text-xs text-app-text-muted">{m.strategy_unavailable()}</p>}
     </div>
     <div className="grid grid-cols-4 gap-2">
@@ -365,7 +365,7 @@ function PlanAdherence({ plan, model, tires, m, emptyMessage }: {
   plan: RacePlan | null; model: StrategyAdherenceModel | null; tires: TireReading[]; m: RaceStrategyMessages; emptyMessage: string;
 }) {
   return <>
-    <p className="truncate text-xs font-medium text-app-text-muted">{plan ? plan.name : emptyMessage}</p>
+    {!plan && <p className="truncate text-xs font-medium text-app-text-muted">{emptyMessage}</p>}
     <div className="space-y-3">
       <TireHealthGauges tires={tires} m={m} adherence={model?.tires} />
     </div>
