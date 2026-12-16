@@ -54,7 +54,10 @@ export async function assertRecordingChangesLiveChannels(page: Page, request: AP
     .poll(
       async () => {
         for (const channel of dynamicChannels) {
-          dynamicObserved.get(channel.label)!.add(await metricRowText(page, channel.label));
+          const section = "section" in channel ? channel.section : undefined;
+          // Section headings sit in a header row; the section body is the header's parent.
+          const root = section ? page.getByRole("heading", { name: section, exact: true }).locator("xpath=../..") : page;
+          dynamicObserved.get(channel.label)!.add(await metricRowText(root, channel.label));
         }
         for (const channel of eventChannels) {
           eventObserved.get(channel.label)!.add(await visibleState(page, channel.states));
