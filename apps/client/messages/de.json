@@ -93,7 +93,7 @@
   "settings_launch_desktop_owned": "Verwalte den Start bei der Anmeldung über das Menüleistensymbol der RaceIQ-Desktop-App.",
   "settings_launch_on_login_desc": "RaceIQ automatisch starten, wenn du dich bei Windows anmeldest.",
   "settings_connection_title": "Forza-Verbindung",
-  "settings_connection_desc": "Lege den UDP-Port fest, auf dem gelauscht wird. In Forza: Einstellungen > Gameplay > Data Out > setze die IP auf die Adresse dieses Computers und den Port unten.",
+  "settings_connection_desc": "Lege den UDP-Port fest, an dem RaceIQ lauscht. Forza Motorsport und F1 25 senden beide Telemetriedaten an diesen Port – siehe Setup-Anleitungen unten.",
   "settings_listening_on": "Lausche auf",
   "settings_live_refresh_rate": "Live-Aktualisierungsrate",
   "settings_live_refresh_rate_desc": "WebSocket-Aktualisierungsrate für Live-Telemetrie. Niedrigere Werte reduzieren die CPU-Auslastung.",

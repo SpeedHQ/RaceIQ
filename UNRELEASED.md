@@ -1,10 +1,13 @@
 ### Features
 
+- In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
+
 ### Fixes
 
 - Recordings save, close and replay correctly on Windows.
 - Recording storage upgrades on Windows no longer fail while showing progress.
 - Keep ACC laps readable and exportable when recordings include opponent data.
+- In Settings, the Connection page now explains that Forza Motorsport and F1 25 share the same UDP port.
 
 ### Internal
 

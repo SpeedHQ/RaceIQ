@@ -91,7 +91,7 @@
   "settings_launch_desktop_owned": "Hallitse kirjautumisen yhteydessä käynnistymistä RaceIQ-työpöytäsovelluksen valikkorivikuvakkeesta.",
   "settings_launch_on_login_desc": "Käynnistä RaceIQ automaattisesti, kun kirjaudut Windowsiin.",
   "settings_connection_title": "Forza-yhteys",
-  "settings_connection_desc": "Aseta kuunneltava UDP-portti. Forzassa: Asetukset > Pelattavuus > Data Out > aseta IP-osoitteeksi tämän laitteen osoite ja portiksi alla oleva portti.",
+  "settings_connection_desc": "Määritä UDP-portti, jota RaceIQ kuuntelee. Sekä Forza Motorsport että F1 25 lähettävät telemetriatiedot tähän porttiin – katso määritysoppaat alta.",
   "settings_listening_on": "Kuunnellaan portissa",
   "settings_live_refresh_rate": "Live-päivitystaajuus",
   "settings_live_refresh_rate_desc": "Live-telemetrian WebSocket-päivitystaajuus. Pienempi arvo vähentää suorittimen käyttöä.",
