@@ -44,16 +44,16 @@ export class LiveTtsPlaybackSession {
     const text = line.text;
     this.activeDeliveryId = deliveryId;
     const current = () => generation === this.generation && this.activeDeliveryId === deliveryId;
-    const status = (value: Omit<Extract<LiveEngineerDeliveryStatusV3, { deliveryId: string }>, "type" | "protocolVersion" | "deliveryId">) => this.callbacks.enqueueControl({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, ...value } as LiveEngineerDeliveryStatusV3);
+    const status = (value: { status: LiveEngineerDeliveryStatusV3["status"]; reason?: LiveEngineerDeliveryStatusV3["reason"] }) => this.callbacks.enqueueControl({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, ...value } as LiveEngineerDeliveryStatusV3);
     const fail = (reason: FailureReason) => {
-      status({ status: "failed", reason } as never);
+      status({ status: "failed", reason });
       this.callbacks.finishVoiceLine(deliveryId);
       this.callbacks.setPlayback("failed");
       this.activeDeliveryId = null;
     };
     const expired = () => (line.playbackDeadlineMs ?? line.expiresSessionTimeMs) <= this.now();
     if (!enabled) {
-      status({ status: "muted", reason: "radio-disabled" } as never);
+      status({ status: "muted", reason: "radio-disabled" });
       this.callbacks.finishVoiceLine(deliveryId);
       this.activeDeliveryId = null;
       return;
@@ -80,7 +80,7 @@ export class LiveTtsPlaybackSession {
       }
       if (!current()) return;
       if (expired()) return fail("expired");
-      status({ status: "started" } as never);
+      status({ status: "started" });
       try {
         await this.audio.play(buffer, radioStatic && line.family !== "spotter");
       } catch (error) {
@@ -89,7 +89,7 @@ export class LiveTtsPlaybackSession {
         return fail(code === "audio-blocked" ? "audio-blocked" : "decode-failed");
       }
       if (!current()) return;
-      status({ status: "completed" } as never);
+      status({ status: "completed" });
       this.callbacks.finishVoiceLine(deliveryId);
       this.callbacks.setPlayback("idle");
       this.activeDeliveryId = null;

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Button } from "./bindings";
 import { useDevSpeechAudio } from "./DevSpeechAudio";
+import { DevLiveTtsSwitch } from "./DevLiveTtsSwitch";
+import { useDevSpeechLiveTts } from "./dev-live-tts";
 
 const states = ["clear", "car-left", "still-there", "three-wide-left", "clear-left", "car-right", "three-wide-right", "clear-right"] as const;
 const flow = [
@@ -16,7 +18,7 @@ const flow = [
 
 export function DevSpotterSpeechPanel() {
   const [state, setState] = useState<(typeof states)[number]>("clear");
-  const audio = useDevSpeechAudio(true);
+  const audio = useDevSpeechLiveTts(useDevSpeechAudio(true), { radioStatic: false });
   const preview = async (nextState: (typeof states)[number]) => {
     const response = await fetch("/api/dev/live-engineer/preview", {
       method: "POST",
@@ -48,6 +50,7 @@ export function DevSpotterSpeechPanel() {
         </div>
         <Button onClick={() => void audio.loadCatalog()}>Refresh catalog</Button>
       </div>
+      <div className="mt-4"><DevLiveTtsSwitch /></div>
       <section className="mt-6 rounded border border-app-border p-4">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div>

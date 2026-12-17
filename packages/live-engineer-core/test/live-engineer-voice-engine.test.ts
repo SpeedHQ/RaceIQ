@@ -192,8 +192,9 @@ test("chains lap time and pace without repeating the lap lead", () => {
     "pace.tail.seconds-off-overall",
   ]);
   const lapText = (messagesOfType(emitted, "live-engineer-callout").find((m) => m.family === "race-engineer") as { render: { text: string } }).render.text;
-  expect(voiceLines[0]?.text).toStartWith(`${lapText} `);
-  expect((voiceLines[0]?.text as string).length).toBeGreaterThan(lapText.length + 1);
+  const chainedText = String(voiceLines[0]?.text ?? "");
+  expect(chainedText).toStartWith(`${lapText} `);
+  expect(chainedText.length).toBeGreaterThan(lapText.length + 1);
 });
 
 test("ACC broadcast semantics emit pace and spotter callouts", () => {

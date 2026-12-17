@@ -2,6 +2,8 @@ import { useLiveEngineerDevHost } from "./host";
 import { useMemo, useState } from "react";
 import { Button } from "./bindings";
 import { useDevSpeechAudio, type SpeechClip } from "./DevSpeechAudio";
+import { DevLiveTtsSwitch } from "./DevLiveTtsSwitch";
+import { useDevSpeechLiveTts } from "./dev-live-tts";
 import { DevLapTimeComparison } from "./DevLapTimeComparison";
 import { formatLiveEngineerDeltaText } from "@raceiq/live-engineer-core/contracts/time-text";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
@@ -81,7 +83,7 @@ export function DevRaceEngineerSpeechPanel() {
   const [activeScenarioStates, setActiveScenarioStates] = useState<ScenarioState[]>(["cross-finish"]);
   const [scenarioOutput, setScenarioOutput] = useState("No voice trigger selected.");
   const [scenarioDecision, setScenarioDecision] = useState("Waiting for trigger");
-  const audio = useDevSpeechAudio(false);
+  const audio = useDevSpeechLiveTts(useDevSpeechAudio(false), { radioStatic: true });
   const groups = useMemo(() => {
     const grouped = new Map<string, SpeechClip[]>();
     for (const clip of audio.visibleLines) {
@@ -240,6 +242,7 @@ export function DevRaceEngineerSpeechPanel() {
             {engineBusy ? "Evaluating" : "Engine online"}
           </span>
         </div>
+        <div className="mt-4"><DevLiveTtsSwitch /></div>
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div>
             <div className="grid gap-2 sm:grid-cols-3">

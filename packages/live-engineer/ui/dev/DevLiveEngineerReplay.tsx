@@ -15,6 +15,8 @@ import type {
 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { useLiveEngineerReplayAudio } from "./replay-audio";
+import { DevLiveTtsSwitch } from "./DevLiveTtsSwitch";
+import { useReplayLiveTts } from "./dev-live-tts";
 import { useLiveEngineerReplayPlayback, type ReplayFrameRange } from "./replay-playback";
 import { ReplayAudioTimeline } from "./ReplayAudioTimeline";
 import type { DevTrackPoint as Point, LiveEngineerDevHost } from "../../contracts/dev-host";
@@ -256,7 +258,7 @@ export function DevLiveEngineerReplay() {
   const requestRef = useRef(0);
   const timelineRef = useRef<HTMLDivElement>(null);
   const [timelineHeight, setTimelineHeight] = useState(0);
-  const audio = useLiveEngineerReplayAudio();
+  const audio = useReplayLiveTts(useLiveEngineerReplayAudio());
   const units = useUnits();
   const { normalizeAccCompetitors, authenticatedFetch } = useLiveEngineerDevHost();
 
@@ -471,6 +473,7 @@ export function DevLiveEngineerReplay() {
           <div className="mr-auto min-w-64">
             <h1 className="text-app-title font-semibold">Engineer Replay</h1>
             <p className="text-app-detail text-app-text-muted">Inspect availability, runtime decisions, track position, and generated speech from one persisted session.</p>
+            <div className="mt-2"><DevLiveTtsSwitch /></div>
           </div>
           <label className="flex min-w-48 flex-col gap-1 text-app-caption text-app-text-muted">Game
             <SearchSelect value={gameId} onChange={selectGame} options={gameOptions} placeholder="Select game" ariaLabel="Game" />

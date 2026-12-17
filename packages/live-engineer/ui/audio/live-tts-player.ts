@@ -76,6 +76,11 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
 
   dispose(): void { this.stop(); void this.context.close().catch(() => {}); }
 
+  /** Resume inside a user gesture so later playback is not blocked. */
+  async unlock(): Promise<void> {
+    if (this.context.state === "suspended") await this.context.resume().catch(() => {});
+  }
+
   async decode(wav: ArrayBuffer): Promise<AudioBuffer> {
     try { return await this.context.decodeAudioData(wav); } catch { throw new LiveTtsAudioError("decode-failed", "Synthesized audio could not be decoded"); }
   }

@@ -1,4 +1,4 @@
-/// <reference path="./tts-assets.d.ts" />
+import "./tts-assets";
 import { existsSync } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
