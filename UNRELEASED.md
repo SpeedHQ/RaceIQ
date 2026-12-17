@@ -1,6 +1,7 @@
 ### Features
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
+- Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
