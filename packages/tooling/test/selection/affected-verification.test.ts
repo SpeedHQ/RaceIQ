@@ -469,7 +469,8 @@ describe("affected verification selector", () => {
         expect(projects(shared).has(project), project).toBe(true);
       }
       expect(shared.nativeWebgpu).toBe(true);
-      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(7);
+      const { maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
+      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(maxShards);
     });
 
     scenario("a stale timing table fails planning instead of guessing", () => {

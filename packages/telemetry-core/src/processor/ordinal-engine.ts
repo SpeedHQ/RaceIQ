@@ -244,9 +244,9 @@ export class OrdinalDetectorEngine {
     if (s.lapNumber < 0 || s.lapByteOffset === null || frameCount <= 0) return null;
     return { revision: this.ownershipRevision + 1, lapNumber: s.lapNumber, startOffset: s.lapByteOffset, startOrdinal: this.lapStartOrdinal, frameCount, status, trailingContextFrameCount: 0, bounded: true };
   }
-  private observeRunningStartCandidate(packet: TelemetryPacket): void {
+  private observeRunningStartCandidate(packet: TelemetryPacket, allowCandidate: boolean): void {
     const previous = this.lastInputTelemetry;
-    if (previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && (this.effects.isRunningStart ?? isRunningStart)(previous, packet)) {
+    if (allowCandidate && previous && this.state.session?.gameId === packet.gameId && this.state.lapNumber >= 0 && (this.effects.isRunningStart ?? isRunningStart)(previous, packet)) {
       // Candidate is preparation-only; trimRunningStartPackets remains ownership authority.
       this.publishOwnership("candidate-start", {
         revision: this.ownershipRevision + 1,
@@ -270,7 +270,6 @@ export class OrdinalDetectorEngine {
     }
     if (rawByteOffset !== undefined) this.processingSourceOffset = rawByteOffset;
     s.currentRawByteOffset = rawByteOffset ?? s.currentRawByteOffset;
-    this.observeRunningStartCandidate(packet);
     const now = this.effects.now();
     s.recentPacketCount++;
     if (now - s.lastRateCheck >= 1000) {
@@ -285,6 +284,7 @@ export class OrdinalDetectorEngine {
     const previous = s.lapBuffer.at(-1);
     const reason = detectSessionBoundary(s.session, s.lapNumber, previous?.DistanceTraveled ?? null, s.lastPacketTime, packet, now);
     const startsNewSession = !(reason === "silence-timeout" && packet.gameId === "fm-2023") && reason !== null;
+    this.observeRunningStartCandidate(packet, !startsNewSession);
     if (reason) this.effects.log?.(`[Session] New session: ${reason}`);
     if (!startsNewSession && previous && s.session?.gameId === "fm-2023" && this.effects.pitTransition?.(previous, packet, s.forzaRaceOffObserved)) {
       s.currentPitCycleReason = mergePitCycleReason(s.currentPitCycleReason, "inlap");

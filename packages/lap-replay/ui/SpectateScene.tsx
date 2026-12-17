@@ -14,6 +14,7 @@ import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateScene
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
+import { readToolbarToggle } from "./spectate-preferences";
 import { useSceneMode } from "./useSceneMode";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { SpectateLineScore } from "./SpectateLineScore";
@@ -26,6 +27,7 @@ const CAR_MODEL_MODES: readonly CarModelMode[] = ["solid", "hidden", "wire"];
 const TIRE_TRAIL_MODES: readonly TireTrailMode[] = ["off", "short", "full"];
 type RacingLineMode = "off" | "track" | "generated" | "personal";
 const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "track", "generated", "personal"];
+const sceneGameLabels = { "ac-evo": "AC EVO", "f1-2025": "F1 25", "fm-2023": "Forza Motorsport" } as const;
 
 function personalLineStatus(m: ReplayMessages, line: PersonalRacingLine | undefined): string {
   if (!line || line.status === "computing") return m.racing_line_status_computing();
@@ -71,16 +73,7 @@ export interface SpectateSceneProps {
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
-  const [value, setValue] = useState(() => {
-    try {
-      const stored = localStorage.getItem(key);
-      if (stored === "true") return true;
-      if (stored === "false") return false;
-    } catch {
-      /* Storage may be unavailable. */
-    }
-    return defaultValue;
-  });
+  const [value, setValue] = useState(() => readToolbarToggle(key, defaultValue));
   useEffect(() => {
     try {
       localStorage.setItem(key, String(value));
@@ -122,7 +115,7 @@ const sceneSettled = useRef(onSceneSettled);
 sceneSettled.current = onSceneSettled;
 const zoomIndicator = useRef<HTMLDivElement>(null);
 const [ready, setReady] = useState(false);
-const sceneGame = pair.gameId === "ac-evo" ? "AC EVO" : pair.gameId === "f1-2025" ? "F1 25" : null;
+const sceneGame = Object.hasOwn(sceneGameLabels, pair.gameId) ? sceneGameLabels[pair.gameId as keyof typeof sceneGameLabels] : null;
 const [evoSceneEnabled, setEvoSceneEnabled] = useToolbarToggle(replayScenerySetting, false);
 const [evoSceneState, setEvoSceneState] = useState<EvoSceneState>("loading");
 const showEvoScene = sceneGame !== null && evoSceneEnabled;

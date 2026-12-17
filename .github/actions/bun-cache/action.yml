@@ -1,0 +1,32 @@
+name: Bun package cache
+description: Point Bun's install cache at a workspace-relative directory and restore it, keyed on OS, arch and bun.lock. Only jobs passing save=true upload it, so parallel jobs do not each re-upload the same ~500 MB archive.
+
+inputs:
+  save:
+    description: Save the cache after the job when the exact key missed
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # A workspace-relative path keeps the cache version identical across runner images whose home directories differ.
+    - name: Use workspace Bun install cache
+      shell: bash
+      run: echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE/.bun-cache" >> "$GITHUB_ENV"
+    - name: Restore and save Bun packages
+      if: inputs.save == 'true'
+      uses: actions/cache@v5
+      with:
+        path: .bun-cache
+        key: bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        restore-keys: |
+          bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore Bun packages
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: .bun-cache
+        key: bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+        restore-keys: |
+          bun-packages-v2-${{ runner.os }}-${{ runner.arch }}-

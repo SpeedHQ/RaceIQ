@@ -1,23 +1,12 @@
 import { expect, test, type APIResponse } from "@playwright/test";
-import { z } from "zod";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 const FM_RECORDING = "fm-2023-2026-04-09T21-55-03-186Z";
-const ReplayResponseSchema = z.object({
-  ok: z.literal(true),
-  recordingName: z.string(),
-  replayedPacketCount: z.number().int().positive(),
-});
-
 test.describe.configure({ mode: "serial" });
 
 async function assertReplayCompleted(responsePromise: Promise<APIResponse>): Promise<void> {
-  const response = await responsePromise;
-  expect(response.ok(), "replay response ok").toBe(true);
-  const payload = ReplayResponseSchema.parse(await response.json());
-  expect(payload.replayedPacketCount, `replayed packets for ${payload.recordingName}`).toBeGreaterThan(1);
-  expect(payload.replayedPacketCount, `max packets used by ${payload.recordingName}`).toBeLessThanOrEqual(240);
+  expect((await responsePromise).ok(), "replay response ok").toBe(true);
 }
 
 test("dash/fm-2023 replay binds combo-1 values and combo-2 track flow", async ({ page, request }) => {

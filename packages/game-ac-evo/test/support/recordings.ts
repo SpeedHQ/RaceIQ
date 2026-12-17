@@ -8,10 +8,20 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 export function* iterateAcEvoRecordingRecords(capture: Buffer): Generator<SessionCaptureRecord> {
   yield* iterateSessionCaptureRecords(capture);
 }
+type KunosFrames = ReturnType<typeof readKunosFrames>;
+let lastFrames: { path: string; frames: KunosFrames } | null = null;
+
+function readKunosFramesOnce(dumpPath: string): KunosFrames {
+  if (lastFrames?.path === dumpPath) return lastFrames.frames;
+  const frames = readKunosFrames(dumpPath);
+  lastFrames = { path: dumpPath, frames };
+  return frames;
+}
+
 export function readAcEvoPackets(dumpPath: string): ParsedFrames {
   let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
   try {
-    frames = readKunosFrames(dumpPath);
+    frames = readKunosFramesOnce(dumpPath);
   } catch {
     return { packets: [], carModel: null, trackName: null };
   }
@@ -33,7 +43,7 @@ export const acEvoRecordingSupport: RecordingGameSupport = {
   async *readPackets(dumpPath) {
   let frames: { physics: Buffer; graphics: Buffer; staticData: Buffer }[];
   try {
-    frames = readKunosFrames(dumpPath);
+    frames = readKunosFramesOnce(dumpPath);
   } catch {
     return;
   }

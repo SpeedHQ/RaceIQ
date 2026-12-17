@@ -8,7 +8,7 @@ import {
 } from "bun:test";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import type { DumpResult } from "@raceiq/test-support/recordings/parse-dump";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 
 const FIXTURE =
   "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
@@ -17,8 +17,8 @@ let recording: DumpResult;
 let roadAmericaRecording: DumpResult;
 
 beforeAll(async () => {
-  recording = await parseDump(iracingRecordingSupport, FIXTURE);
-  roadAmericaRecording = await parseDump(
+  recording = await parseDumpOnce(iracingRecordingSupport, FIXTURE);
+  roadAmericaRecording = await parseDumpOnce(
     iracingRecordingSupport,
     "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz",
   );
