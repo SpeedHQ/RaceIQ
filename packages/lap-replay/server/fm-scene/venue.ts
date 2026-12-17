@@ -2,7 +2,6 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fmMirrorsX } from "@raceiq/game-fm-2023-metadata/racing/tracks/frame";
 import { archiveIdentity } from "../evo-scene-install";
-import { decodeOnPool } from "../scene-engine/decode-pool";
 import { packet, type SceneResources } from "../scene-engine/packet";
 import type { SceneDecoder } from "../scene-engine/scene-decoder";
 import type { FmLayout } from "./layouts";
@@ -10,7 +9,7 @@ import { fmDedupePath } from "./install";
 import { fmTextureArchivePaths, resolveTrackSurfaces } from "./surfaces";
 import { instanceSurfaceSource, surfaceSourceKey, type FmSurface, type FmSurfaceSource } from "./texture";
 import { classifyFmMaterial, isFmHelperMaterial, type FmMaterialInfo, type FmMaterialKind } from "./materials";
-import { materialSlots, readMaterialSource } from "./modelbin";
+import { materialSlots, readMaterialSource, locateGeometryBuffers, readMeshHeader, readModelBounds, type GeometryBuffers, type MeshHeader } from "./modelbin";
 import {
   FmArchive,
   FmDedupe,
@@ -22,13 +21,12 @@ import {
   type AssetManifestRibbon,
   type BurgChunk,
   type DecodedModelbin,
-  type PvsFile,
   type PvsRecord,
 } from "./index";
 
-export type FmBounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
+type FmBounds = [minX: number, minY: number, minZ: number, maxX: number, maxY: number, maxZ: number];
 
-export interface FmMetaMesh {
+interface FmMetaMesh {
   name?: string;
   lod: number;
   lodMask: number;
@@ -40,7 +38,7 @@ export interface FmMetaMesh {
   triangles: number;
 }
 
-export interface FmModelMeta {
+interface FmModelMeta {
   member: string;
   error?: string;
   bbox?: FmBounds;
@@ -77,14 +75,14 @@ export interface FmMeshResult {
   uvs?: Float32Array;
 }
 
-export interface FmBasePart {
+interface FmBasePart {
   member: string;
   meshIndex: number;
   material: number;
   uv?: true;
   kerb?: true;
   tree?: true;
-  transform: number[];
+  transform: Transform12;
 }
 
 type BakedPart = FmBasePart & { tile: string; kind: FmMaterialKind };
@@ -136,12 +134,12 @@ export type FmMaterialResource = Blob | {
   texture: FmMeshTexture;
 };
 
-export interface FmMeshTexture extends FmSurface {
+interface FmMeshTexture extends FmSurface {
   /** Largest side, in pixels, to decode. */
   cap: number;
 }
 
-export type FmMeshResource = {
+type FmMeshResource = {
   member: string;
   meshIndex: number;
   reverse: boolean;
@@ -321,25 +319,8 @@ function readNameRecord(
 function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength = bytes.length): { bbox: FmBounds; meshes: FmMetaMesh[] } {
   const allChunks = chunks ?? readBurgChunks(bytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const modlChunk = allChunks.find(chunk => chunk.tag === "Modl");
-  if (!modlChunk) throw new Error("modelbin: missing Modl chunk");
-  const modlMeta = modlChunk.meta;
-  if (modlMeta + 8 > bytes.length || rev4CC(bytes, modlMeta) !== "BBox") {
-    throw new Error("modelbin: missing Modl BBox record");
-  }
-  const bboxHeaderSize = view.getUint16(modlMeta + 6, true);
-  if (bboxHeaderSize < 8 || bboxHeaderSize > 64 || modlMeta + bboxHeaderSize + 24 > bytes.length) {
-    throw new Error("modelbin: invalid Modl BBox header");
-  }
-  const bbox: FmBounds = [
-    view.getFloat32(modlMeta + bboxHeaderSize, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 4, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 8, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 12, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 16, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 20, true),
-  ];
-  if (!finiteBounds(bbox)) throw new Error("modelbin: non-finite Modl BBox");
+  const { min, max } = readModelBounds(bytes, view, allChunks);
+  const bbox: FmBounds = [...min, ...max];
 
   const indexChunk = allChunks.find(chunk => chunk.tag === "IndB");
   if (!indexChunk) throw new Error("modelbin: missing IndB chunk");
@@ -355,18 +336,9 @@ function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength =
   const overrides = instances.map(chunk => instanceSurfaceSource(bytes.subarray(chunk.offset, chunk.offset + chunk.size)));
   const meshes: FmMetaMesh[] = [];
   for (const chunk of allChunks) {
-    if (chunk.tag !== "Mesh" || chunk.offset + 37 > bytes.length) continue;
-    const offset = chunk.offset;
-    const materialIndex = view.getUint16(offset, true);
-    if (materialIndex === 0xffff) continue;
-    const lodMask = view.getUint16(offset + 4, true);
-    const lod = bytes[offset + 6]!;
-    const indexStart = view.getUint32(offset + 25, true);
-    const meshIndexCount = view.getUint32(offset + 33, true);
-    if (meshIndexCount === 0 || meshIndexCount % 3 !== 0) continue;
-    if (indexStart + meshIndexCount > indexCount) {
-      throw new Error("modelbin: mesh index range out of bounds");
-    }
+    const header = readMeshHeader(bytes, view, chunk, indexCount);
+    if (!header) continue;
+    const { materialIndex, lod, lodMask } = header;
     const material = materialIndex < materials.length ? materials[materialIndex] : undefined;
     const name = readNameRecord(bytes, view, chunk.meta, bytes.length, nameCache);
     const instance = overrides[materialIndex];
@@ -377,10 +349,24 @@ function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength =
       material: material || undefined,
       source: sources[materialIndex],
       ...(instance ? { instance } : {}),
-      triangles: meshIndexCount / 3,
+      triangles: header.indexCount / 3,
     });
   }
   return { bbox, meshes };
+}
+
+function includeMeshVertices(bounds: FmBounds, view: DataView, buffers: GeometryBuffers, header: MeshHeader, bbox: FmBounds): void {
+  for (let k = 0; k < header.indexCount; k++) {
+    const g = view.getUint32(buffers.indexDataStart + (header.indexStart + k) * 4, true);
+    if (g >= buffers.vertexBufferCount) throw new Error("modelbin: mesh index out of vertex range");
+    const p = buffers.posDataStart + g * 8;
+    for (let axis = 0; axis < 3; axis++) {
+      const raw = view.getInt16(p + axis * 2, true);
+      const value = Math.fround(bbox[axis]! + ((raw + 32767) / 65534) * (bbox[axis + 3]! - bbox[axis]!));
+      if (value < bounds[axis]!) bounds[axis] = value;
+      if (value > bounds[axis + 3]!) bounds[axis + 3] = value;
+    }
+  }
 }
 
 function roadBoundsFromRaw(
@@ -396,56 +382,17 @@ function roadBoundsFromRaw(
   }
   if (roadMeshes.size === 0) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const posChunks = chunks.filter(chunk => {
-    if (chunk.tag !== "VerB" || chunk.offset + 16 > bytes.length) return false;
-    return (
-      view.getUint16(chunk.offset + 8, true) === 8 &&
-      view.getUint16(chunk.offset + 10, true) === 1 &&
-      view.getUint16(chunk.offset + 12, true) === 13
-    );
-  });
-  if (posChunks.length === 0) throw new Error("modelbin: missing position VerB buffer");
-  if (posChunks.length > 1) throw new Error("modelbin: multiple position VerB buffers unsupported");
-  const posChunk = posChunks[0]!;
-  const posDataStart = posChunk.offset + 16;
-  const vertexBufferCount = view.getUint32(posChunk.offset, true);
-  if (posDataStart + vertexBufferCount * 8 > bytes.length) {
-    throw new Error("modelbin: position buffer out of bounds");
-  }
-  const indexChunk = chunks.find(chunk => chunk.tag === "IndB");
-  if (!indexChunk) throw new Error("modelbin: missing IndB chunk");
-  const indexCount = view.getUint32(indexChunk.offset, true);
-  const indexDataStart = indexChunk.offset + 16;
-  if (indexDataStart + indexCount * 4 > bytes.length) {
-    throw new Error("modelbin: index buffer out of bounds");
-  }
+  const buffers = locateGeometryBuffers(bytes, view, chunks);
   const bounds = emptyBounds();
   let found = false;
   let meshOrdinal = -1;
   for (const chunk of chunks) {
-    if (chunk.tag !== "Mesh" || chunk.offset + 37 > bytes.length) continue;
-    const o = chunk.offset;
-    if (view.getUint16(o, true) === 0xffff) continue;
-    const indexStart = view.getUint32(o + 25, true);
-    const meshIndexCount = view.getUint32(o + 33, true);
-    if (meshIndexCount === 0 || meshIndexCount % 3 !== 0) continue;
-    if (indexStart + meshIndexCount > indexCount) {
-      throw new Error("modelbin: mesh index range out of bounds");
-    }
+    const header = readMeshHeader(bytes, view, chunk, buffers.indexCount);
+    if (!header) continue;
     meshOrdinal++;
     if (!roadMeshes.has(meshOrdinal)) continue;
     found = true;
-    for (let k = 0; k < meshIndexCount; k++) {
-      const g = view.getUint32(indexDataStart + (indexStart + k) * 4, true);
-      if (g >= vertexBufferCount) throw new Error("modelbin: mesh index out of vertex range");
-      const p = posDataStart + g * 8;
-      for (let axis = 0; axis < 3; axis++) {
-        const raw = view.getInt16(p + axis * 2, true);
-        const value = Math.fround(bbox[axis]! + ((raw + 32767) / 65534) * (bbox[axis + 3]! - bbox[axis]!));
-        if (value < bounds[axis]!) bounds[axis] = value;
-        if (value > bounds[axis + 3]!) bounds[axis + 3] = value;
-      }
-    }
+    includeMeshVertices(bounds, view, buffers, header, bbox);
   }
   return found && finiteBounds(bounds) ? bounds : undefined;
 }
@@ -485,7 +432,14 @@ function readModelMetaMember(member: string, archive: FmArchive): FmModelMeta {
   return { member, bbox: parsed.bbox, meshes: parsed.meshes, roadBounds };
 }
 
-let workerContent: { binZip: string; dedupe?: string; archive: FmArchive; store?: FmDedupe } | undefined;
+interface WorkerContent {
+  binZip: string;
+  dedupe?: string;
+  archive: FmArchive;
+  store?: FmDedupe;
+}
+
+let workerContent: WorkerContent | undefined;
 let workerDecoded: { member: string; model: DecodedModelbin } | undefined;
 let workerDecodeCount = 0;
 const workerGc = typeof Bun === "undefined" ? undefined : Bun.gc;
@@ -503,7 +457,7 @@ function closeFmWorkerContent(): void {
   }
 }
 
-function fmWorkerContent(binZip: string, dedupe?: string) {
+function fmWorkerContent(binZip: string, dedupe?: string): WorkerContent {
   if (workerContent && workerContent.binZip === binZip && workerContent.dedupe === dedupe) return workerContent;
   closeFmWorkerContent();
   const store = dedupe ? FmDedupe.open(dedupe) : undefined;
@@ -568,59 +522,93 @@ function bufferTransfer(arrays: ArrayBufferView[]) {
   return [...buffers];
 }
 
+interface BaseTileGroup {
+  material: number;
+  kerb?: true;
+  tree?: true;
+  triangles: number[];
+}
+
+function baseTileGroup(groups: Map<string, BaseTileGroup>, part: FmBasePart): BaseTileGroup {
+  const key = `${part.material}|${part.kerb ? 1 : 0}|${part.tree ? 1 : 0}`;
+  let group = groups.get(key);
+  if (!group) {
+    group = {
+      material: part.material,
+      ...(part.kerb ? { kerb: true as const } : {}),
+      ...(part.tree ? { tree: true as const } : {}),
+      triangles: [],
+    };
+    groups.set(key, group);
+  }
+  return group;
+}
+
+function appendTransformedPositions(positions: number[], source: Float32Array, transform: Transform12): void {
+  const [m0, m1, m2, m4, m5, m6, m8, m9, m10, tx, ty, tz] = transform;
+  for (let i = 0; i < source.length; i += 3) {
+    const x = source[i]!, y = source[i + 1]!, z = source[i + 2]!;
+    positions.push(m0 * x + m4 * y + m8 * z + tx, m1 * x + m5 * y + m9 * z + ty, m2 * x + m6 * y + m10 * z + tz);
+  }
+}
+
+function appendTriangles(triangles: number[], indices: Uint32Array, base: number, reverse: boolean): void {
+  for (let i = 0; i < indices.length; i += 3) {
+    triangles.push(base + indices[i]!, base + indices[reverse ? i + 2 : i + 1]!, base + indices[reverse ? i + 1 : i + 2]!);
+  }
+}
+
+function packBaseTile(positions: number[], uvs: number[] | undefined, groups: ReadonlyMap<string, BaseTileGroup>): FmBaseTileResult {
+  const vertexCount = positions.length / 3;
+  let total = 0;
+  for (const group of groups.values()) total += group.triangles.length;
+  const indices = vertexCount > 0xffff ? new Uint32Array(total) : new Uint16Array(total);
+  const ranges: FmBaseTileResult["groups"] = [];
+  let start = 0;
+  for (const { material, kerb, tree, triangles } of groups.values()) {
+    indices.set(triangles, start);
+    ranges.push({ material, start, count: triangles.length, ...(kerb ? { kerb } : {}), ...(tree ? { tree } : {}) });
+    start += triangles.length;
+  }
+  return {
+    positions: new Float32Array(positions),
+    indices,
+    indexBytes: indices instanceof Uint32Array ? 4 : 2,
+    groups: ranges,
+    ...(uvs ? { uvs: new Float32Array(uvs) } : {}),
+  };
+}
+
+function reverseWinding(source: Uint32Array): Uint32Array {
+  const indices = new Uint32Array(source.length);
+  for (let i = 0; i < source.length; i += 3) {
+    indices[i] = source[i]!;
+    indices[i + 1] = source[i + 2]!;
+    indices[i + 2] = source[i + 1]!;
+  }
+  return indices;
+}
+
 export const fmBaseTileDecoder: SceneDecoder<FmBaseTileInput, FmBaseTileResult> = {
   decode({ binZip, dedupe, parts }) {
-    const groups = new Map<string, { material: number; kerb?: true; tree?: true; triangles: number[] }>();
+    const groups = new Map<string, BaseTileGroup>();
     const positions: number[] = [];
-    const uvs: number[] = [];
     const withUv = parts.some(part => part.uv);
+    const uvs: number[] | undefined = withUv ? [] : undefined;
     for (const part of parts) {
       const mesh = workerModel(binZip, dedupe, part.member).meshes[part.meshIndex];
       if (!mesh) throw new Error("modelbin: mesh index out of range");
-      const [m0, m1, m2, m4, m5, m6, m8, m9, m10, tx, ty, tz] = part.transform as [number, number, number, number, number, number, number, number, number, number, number, number];
+      const transform = part.transform;
       const base = positions.length / 3;
-      const source = mesh.positions;
-      for (let i = 0; i < source.length; i += 3) {
-        const x = source[i]!, y = source[i + 1]!, z = source[i + 2]!;
-        positions.push(m0 * x + m4 * y + m8 * z + tx, m1 * x + m5 * y + m9 * z + ty, m2 * x + m6 * y + m10 * z + tz);
+      appendTransformedPositions(positions, mesh.positions, transform);
+      if (uvs) {
+        for (let i = 0; i < mesh.positions.length / 3; i++) uvs.push(mesh.uvs?.[i * 2] ?? 0, mesh.uvs?.[i * 2 + 1] ?? 0);
       }
-      if (withUv) {
-        const source = mesh.uvs;
-        for (let i = 0; i < mesh.positions.length / 3; i++) uvs.push(source?.[i * 2] ?? 0, source?.[i * 2 + 1] ?? 0);
-      }
-      const key = `${part.material}|${part.kerb ? 1 : 0}|${part.tree ? 1 : 0}`;
-      let group = groups.get(key);
-      if (!group) {
-        groups.set(key, group = {
-          material: part.material,
-          ...(part.kerb ? { kerb: true as const } : {}),
-          ...(part.tree ? { tree: true as const } : {}),
-          triangles: [],
-        });
-      }
+      const [m0, m1, m2, m4, m5, m6, m8, m9, m10] = transform;
       const reverse = determinant3(m0, m1, m2, m4, m5, m6, m8, m9, m10) < 0;
-      const indices = mesh.indices;
-      for (let i = 0; i < indices.length; i += 3) {
-        group.triangles.push(base + indices[i]!, base + indices[reverse ? i + 2 : i + 1]!, base + indices[reverse ? i + 1 : i + 2]!);
-      }
+      appendTriangles(baseTileGroup(groups, part).triangles, mesh.indices, base, reverse);
     }
-    const vertexCount = positions.length / 3;
-    const total = [...groups.values()].reduce((sum, group) => sum + group.triangles.length, 0);
-    const indices = vertexCount > 0xffff ? new Uint32Array(total) : new Uint16Array(total);
-    const ranges: FmBaseTileResult["groups"] = [];
-    let start = 0;
-    for (const { material, kerb, tree, triangles } of groups.values()) {
-      indices.set(triangles, start);
-      ranges.push({ material, start, count: triangles.length, ...(kerb ? { kerb } : {}), ...(tree ? { tree } : {}) });
-      start += triangles.length;
-    }
-    return {
-      positions: new Float32Array(positions),
-      indices,
-      indexBytes: indices instanceof Uint32Array ? 4 : 2,
-      groups: ranges,
-      ...(withUv ? { uvs: new Float32Array(uvs) } : {}),
-    };
+    return packBaseTile(positions, uvs, groups);
   },
   transfer: ({ positions, indices, uvs }) => bufferTransfer(uvs ? [positions, indices, uvs] : [positions, indices]),
   retire: closeFmWorkerContent,
@@ -633,17 +621,7 @@ export const fmMeshDecoder: SceneDecoder<FmMeshInput, FmMeshResult> = {
     if (!mesh) throw new Error("modelbin: mesh index out of range");
     const positions = mesh.positions.slice();
     for (let i = mirrorX ? 0 : 2; i < positions.length; i += 3) positions[i] = -positions[i]!;
-    let indices: Uint32Array;
-    if (reverse) {
-      indices = new Uint32Array(mesh.indices.length);
-      for (let i = 0; i < mesh.indices.length; i += 3) {
-        indices[i] = mesh.indices[i]!;
-        indices[i + 1] = mesh.indices[i + 2]!;
-        indices[i + 2] = mesh.indices[i + 1]!;
-      }
-    } else {
-      indices = mesh.indices.slice();
-    }
+    const indices = reverse ? reverseWinding(mesh.indices) : mesh.indices.slice();
     const uvs = uv ? mesh.uvs?.slice() ?? new Float32Array(positions.length / 3 * 2) : undefined;
     if (indices.some(value => value >= 0xffff)) {
       return { positions, indices, indexBytes: 4, ...(uvs ? { uvs } : {}) };
@@ -727,17 +705,73 @@ function readTrackWaypoints(archive: FmArchive): Float32Array | undefined {
   }
 }
 
-async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> {
+type FmVenueDecode = <Input, Result extends object>(decoder: string, input: Input, lane?: "interactive" | "background") => Promise<Result>;
+
+interface ArchiveSources {
+  lowerEntries: Map<string, string>;
+  lowerBase: Map<string, string>;
+  memberSizes: Map<string, number>;
+  pvsRibbonId: number;
+  pvsBytes: Uint8Array;
+  waypoints: Float32Array | undefined;
+}
+
+function openArchive(path: string, dedupeStore: FmDedupe | undefined): FmArchive {
+  return FmArchive.open(path, dedupeStore ? { dedupe: dedupeStore } : undefined);
+}
+
+function findSiblingPvs(layout: FmLayout, ribbonArchive: FmArchive, dedupeStore: FmDedupe | undefined): { ribbonId: number; bytes: Uint8Array } | undefined {
+  const currentStats = readTrackGeoStats(ribbonArchive);
+  const directory = dirname(layout.ribbonZip);
+  const siblings = readdirSync(directory)
+    .filter(name => /^ribbon_\d{2}\.zip$/i.test(name))
+    .sort();
+  let bestScore = Infinity;
+  let best: { ribbonId: number; bytes: Uint8Array } | undefined;
+  for (const sibling of siblings) {
+    const siblingPath = join(directory, sibling);
+    if (siblingPath.toLowerCase() === layout.ribbonZip.toLowerCase()) continue;
+    const siblingRibbon = sibling.match(/^ribbon_(\d{2})\.zip$/i)![1]!;
+    const siblingArchive = openArchive(siblingPath, dedupeStore);
+    try {
+      const member = findPvsMember(siblingArchive, layout.venue, siblingRibbon);
+      if (!member) continue;
+      const stats = readTrackGeoStats(siblingArchive);
+      const score = currentStats && stats
+        ? Math.abs(stats.length - currentStats.length) + Math.abs(stats.count - currentStats.count) * 0.01
+        : stats ? 1 : 1e9;
+      if (score >= bestScore) continue;
+      bestScore = score;
+      best = { ribbonId: member.ribbonId, bytes: siblingArchive.read(member.name) };
+    } finally {
+      siblingArchive.close();
+    }
+  }
+  return best;
+}
+
+function readRibbonSources(layout: FmLayout, dedupeStore: FmDedupe | undefined): { pvsRibbonId: number; pvsBytes: Uint8Array; waypoints: Float32Array | undefined } {
+  const ribbonArchive = openArchive(layout.ribbonZip, dedupeStore);
+  try {
+    const waypoints = readTrackWaypoints(ribbonArchive);
+    const direct = findPvsMember(ribbonArchive, layout.venue, layout.ribbon);
+    const found = direct
+      ? { ribbonId: direct.ribbonId, bytes: ribbonArchive.read(direct.name) }
+      : findSiblingPvs(layout, ribbonArchive, dedupeStore);
+    if (!found) throw new Error("FM ribbon has no PVS member");
+    return { pvsRibbonId: found.ribbonId, pvsBytes: found.bytes, waypoints };
+  } finally {
+    ribbonArchive.close();
+  }
+}
+
+function readArchiveSources(layout: FmLayout, dedupeFile: string): ArchiveSources {
   const lowerEntries = new Map<string, string>();
   const lowerBase = new Map<string, string>();
   const memberSizes = new Map<string, number>();
-  const dedupeFile = fmDedupePath(root);
   const dedupeStore = archiveIdentity(dedupeFile) !== undefined ? FmDedupe.open(dedupeFile) : undefined;
-  let pvsRibbonId = Number(layout.ribbon);
-  let pvsBytes: Uint8Array | undefined;
-  let waypoints: Float32Array | undefined;
   try {
-    const binArchive = FmArchive.open(layout.binZip, dedupeStore ? { dedupe: dedupeStore } : undefined);
+    const binArchive = openArchive(layout.binZip, dedupeStore);
     try {
       for (const [name, entry] of binArchive.entries()) {
         if (!name.toLowerCase().endsWith(".modelbin")) continue;
@@ -746,64 +780,16 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
         const base = memberName(name).toLowerCase();
         if (!lowerBase.has(base)) lowerBase.set(base, name);
       }
-      const ribbonArchive = FmArchive.open(layout.ribbonZip, dedupeStore ? { dedupe: dedupeStore } : undefined);
-      try {
-        waypoints = readTrackWaypoints(ribbonArchive);
-        const direct = findPvsMember(ribbonArchive, layout.venue, layout.ribbon);
-        if (direct) {
-          pvsRibbonId = direct.ribbonId;
-          pvsBytes = ribbonArchive.read(direct.name);
-        } else {
-          const currentStats = readTrackGeoStats(ribbonArchive);
-          const directory = dirname(layout.ribbonZip);
-          const siblings = readdirSync(directory)
-            .filter(name => /^ribbon_\d{2}\.zip$/i.test(name))
-            .sort();
-          let bestScore = Infinity;
-          for (const sibling of siblings) {
-            const siblingPath = join(directory, sibling);
-            if (siblingPath.toLowerCase() === layout.ribbonZip.toLowerCase()) continue;
-            const siblingRibbon = sibling.match(/^ribbon_(\d{2})\.zip$/i)![1]!;
-            const siblingArchive = FmArchive.open(siblingPath, dedupeStore ? { dedupe: dedupeStore } : undefined);
-            try {
-              const member = findPvsMember(siblingArchive, layout.venue, siblingRibbon);
-              if (!member) continue;
-              const stats = readTrackGeoStats(siblingArchive);
-              const score = currentStats && stats
-                ? Math.abs(stats.length - currentStats.length) + Math.abs(stats.count - currentStats.count) * 0.01
-                : stats ? 1 : 1e9;
-              if (score >= bestScore) continue;
-              bestScore = score;
-              pvsRibbonId = member.ribbonId;
-              pvsBytes = siblingArchive.read(member.name);
-            } finally {
-              siblingArchive.close();
-            }
-          }
-        }
-        if (!pvsBytes) throw new Error("FM ribbon has no PVS member");
-      } finally {
-        ribbonArchive.close();
-      }
+      return { lowerEntries, lowerBase, memberSizes, ...readRibbonSources(layout, dedupeStore) };
     } finally {
       binArchive.close();
     }
   } finally {
     dedupeStore?.close();
   }
+}
 
-  const dedupe = archiveIdentity(dedupeFile) !== undefined ? dedupeFile : undefined;
-  const manifestPending = decodeOnPool<FmManifestInput, AssetManifestRibbon>(
-    "fm-venue-manifest",
-    { binZip: layout.binZip, dedupe, ribbonId: pvsRibbonId },
-    "background",
-  );
-  const metaPending = Promise.all(splitMembers([...memberSizes.keys()]).map(part =>
-    decodeOnPool<FmMetaInput, FmMetaResult>("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
-  const pvs = decodePvs(pvsBytes);
-  const [manifest, metaResults] = await Promise.all([manifestPending, metaPending]);
-  const metaByMember = new Map<string, FmModelMeta>();
-  for (const result of metaResults) for (const model of result.models) metaByMember.set(model.member, model);
+function collectSurfaceSources(metaByMember: ReadonlyMap<string, FmModelMeta>): { sources: Set<string>; instanceSources: FmSurfaceSource[] } {
   const sources = new Set<string>();
   const instanceSources: FmSurfaceSource[] = [];
   for (const model of metaByMember.values()) {
@@ -813,16 +799,16 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
       if (mesh.instance) instanceSources.push(mesh.instance);
     }
   }
-  const surfaces = resolveTrackSurfaces(root, layout.binZip, manifest.materials, sources, instanceSources);
+  return { sources, instanceSources };
+}
 
-  const byIndex = new Map<number, PvsRecord>();
-  for (const record of pvs.records) byIndex.set(record.index, record);
-  const stats: FmVenueStats = {
+function emptyVenueStats(pvsRecords: number): FmVenueStats {
+  return {
     instances: 0,
     placements: 0,
     meshCount: 0,
     triangles: 0,
-    pvsRecords: pvs.records.length,
+    pvsRecords,
     unresolved: 0,
     unresolvedGuids: 0,
     missingModelbinInstances: 0,
@@ -833,97 +819,129 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
     invalidTransforms: 0,
     failedModels: 0,
   };
+}
 
-  const headRefs: { member: string; matrix3: Float32Array; position: [number, number, number] }[] = [];
+function bestChainRecord(record: PvsRecord, byIndex: ReadonlyMap<number, PvsRecord>, manifest: AssetManifestRibbon): PvsRecord | undefined {
+  let best: PvsRecord | undefined;
+  let bestRank = Infinity;
+  const visited = new Set<number>();
+  let cursor: PvsRecord | undefined = record;
+  while (cursor && !visited.has(cursor.index) && visited.size < 64) {
+    visited.add(cursor.index);
+    const modelName = manifest.models.get(cursor.index);
+    const guid = manifest.guids.get(cursor.index);
+    if (modelName && guid && guid.toLowerCase() === cursor.guid.toLowerCase()) {
+      const rank = manifest.lods.get(cursor.index) ?? 1000;
+      if (!best || rank < bestRank) {
+        best = cursor;
+        bestRank = rank;
+      }
+    }
+    if (cursor.next === 0xffffffff) break;
+    const next = byIndex.get(cursor.next);
+    if (!next || next.guid !== record.guid) break;
+    cursor = next;
+  }
+  return best;
+}
+
+interface HeadRef {
+  member: string;
+  matrix3: Float32Array;
+  position: [number, number, number];
+}
+
+function continuesChain(record: PvsRecord, byIndex: ReadonlyMap<number, PvsRecord>): boolean {
+  if (record.prev === 0xffffffff) return false;
+  return byIndex.get(record.prev)?.guid === record.guid;
+}
+
+function resolveHeadRefs(
+  pvs: { records: PvsRecord[] },
+  manifest: AssetManifestRibbon,
+  sources: ArchiveSources,
+  stats: FmVenueStats,
+): { headRefs: HeadRef[]; memberCounts: Map<string, number> } {
+  const byIndex = new Map<number, PvsRecord>();
+  for (const record of pvs.records) byIndex.set(record.index, record);
+  const headRefs: HeadRef[] = [];
   const memberCounts = new Map<string, number>();
   for (const record of pvs.records) {
-    if (record.prev !== 0xffffffff) {
-      const previous = byIndex.get(record.prev);
-      if (previous && previous.guid === record.guid) continue;
-    }
-    let best: PvsRecord | undefined;
-    let bestRank = Infinity;
-    const visited = new Set<number>();
-    let cursor: PvsRecord | undefined = record;
-    while (cursor && !visited.has(cursor.index) && visited.size < 64) {
-      visited.add(cursor.index);
-      const modelName = manifest.models.get(cursor.index);
-      const guid = manifest.guids.get(cursor.index);
-      if (modelName && guid && guid.toLowerCase() === cursor.guid.toLowerCase()) {
-        const lod = manifest.lods.get(cursor.index);
-        const rank = lod === null || lod === undefined ? 1000 : lod;
-        if (!best || rank < bestRank) {
-          best = cursor;
-          bestRank = rank;
-        }
-      }
-      if (cursor.next === 0xffffffff) break;
-      const next = byIndex.get(cursor.next);
-      if (!next || next.guid !== record.guid) break;
-      cursor = next;
-    }
+    if (continuesChain(record, byIndex)) continue;
+    const best = bestChainRecord(record, byIndex, manifest);
     if (!best) {
       stats.unresolvedGuids++;
       continue;
     }
     const modelName = manifest.models.get(best.index)!;
-    const member = lowerEntries.get(modelName.toLowerCase()) ?? lowerBase.get(modelName.toLowerCase());
+    const member = sources.lowerEntries.get(modelName.toLowerCase()) ?? sources.lowerBase.get(modelName.toLowerCase());
     if (!member) {
       stats.missingModelbinInstances++;
       continue;
     }
-    let finite = true;
-    for (const value of best.matrix3) if (!Number.isFinite(value)) finite = false;
-    for (const value of best.position) if (!Number.isFinite(value)) finite = false;
-    if (!finite) {
+    if (!best.matrix3.every(Number.isFinite) || !best.position.every(Number.isFinite)) {
       stats.invalidTransforms++;
       continue;
     }
     headRefs.push({ member, matrix3: best.matrix3, position: best.position });
     memberCounts.set(member, (memberCounts.get(member) ?? 0) + 1);
   }
+  return { headRefs, memberCounts };
+}
 
-  const members = [...memberCounts.keys()];
+function buildRawMeshes(
+  metaMeshes: readonly FmMetaMesh[],
+  surfaces: ReturnType<typeof resolveTrackSurfaces>,
+): RawMesh[] {
+  const meshes: RawMesh[] = [];
+  for (const index of selectedRenderMeshes(metaMeshes)) {
+    const meshMeta = metaMeshes[index]!;
+    const material = classifyFmMaterial(meshMeta.material);
+    if (!material) continue;
+    const surface = meshMeta.source !== undefined && !material.transparent && !material.tree && material.kind !== "water" && material.kind !== "glass"
+      ? (meshMeta.instance && surfaces.byInstance.get(surfaceSourceKey(meshMeta.instance))) || surfaces.bySource.get(meshMeta.source)
+      : undefined;
+    meshes.push({
+      index,
+      material,
+      ...(surface ? { texture: { ...surface, cap: material.road || material.kerb ? ROAD_TEXTURE_CAP : SCENERY_TEXTURE_CAP } } : {}),
+      triangles: meshMeta.triangles,
+    });
+  }
+  return meshes;
+}
 
+function isFogOnlyModel(meshes: readonly FmMetaMesh[]): boolean {
+  return meshes.every(mesh => !mesh.material || isFmHelperMaterial(mesh.material)) && meshes.some(mesh => /fog/i.test(mesh.name ?? ""));
+}
+
+function buildRawModels(
+  memberCounts: ReadonlyMap<string, number>,
+  metaByMember: ReadonlyMap<string, FmModelMeta>,
+  surfaces: ReturnType<typeof resolveTrackSurfaces>,
+  stats: FmVenueStats,
+): { models: RawModel[]; modelByMember: Map<string, number>; fogModels: Map<string, FmBounds> } {
   const models: RawModel[] = [];
   const modelByMember = new Map<string, number>();
   const fogModels = new Map<string, FmBounds>();
-  for (const member of members) {
+  for (const [member, count] of memberCounts) {
     const meta = metaByMember.get(member);
-    const count = memberCounts.get(member) ?? 0;
     if (!meta || meta.error || !meta.bbox || !meta.meshes) {
       stats.failedModels++;
       stats.failedModelInstances += count;
       continue;
     }
-    const meshes: RawMesh[] = [];
-    for (const index of selectedRenderMeshes(meta.meshes)) {
-      const meshMeta = meta.meshes[index]!;
-      const material = classifyFmMaterial(meshMeta.material);
-      if (!material) continue;
-      const surface = meshMeta.source !== undefined && !material.transparent && !material.tree && material.kind !== "water" && material.kind !== "glass"
-        ? (meshMeta.instance && surfaces.byInstance.get(surfaceSourceKey(meshMeta.instance))) || surfaces.bySource.get(meshMeta.source)
-        : undefined;
-      meshes.push({
-        index,
-        material,
-        ...(surface ? { texture: { ...surface, cap: material.road || material.kerb ? ROAD_TEXTURE_CAP : SCENERY_TEXTURE_CAP } } : {}),
-        triangles: meshMeta.triangles,
-      });
-    }
+    const meshes = buildRawMeshes(meta.meshes, surfaces);
     if (meshes.length === 0) {
       stats.helperOnlyInstances += count;
-      if (meta.meshes.every(mesh => !mesh.material || isFmHelperMaterial(mesh.material)) && meta.meshes.some(mesh => /fog/i.test(mesh.name ?? ""))) {
-        fogModels.set(member, meta.bbox);
-      }
+      if (isFogOnlyModel(meta.meshes)) fogModels.set(member, meta.bbox);
       continue;
     }
     if (isSetDressing(meta.meshes, meta.bbox, meshes)) {
       stats.dressingInstances += count;
       continue;
     }
-    const modelIndex = models.length;
-    modelByMember.set(member, modelIndex);
+    modelByMember.set(member, models.length);
     models.push({
       member,
       bbox: meta.bbox,
@@ -932,17 +950,36 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
       roadBounds: meta.roadBounds && finiteBounds(meta.roadBounds) ? meta.roadBounds : undefined,
     });
   }
+  return { models, modelByMember, fogModels };
+}
 
+function worldBounds(matrix3: Float32Array, position: readonly [number, number, number], bbox: FmBounds): FmBounds {
+  const a = matrix3;
+  const [px, py, pz] = position;
+  return transformBounds([a[0]!, a[3]!, a[6]!, a[1]!, a[4]!, a[7]!, a[2]!, a[5]!, a[8]!, px, py, pz], bbox);
+}
+
+function withinLayoutReach(layoutDistance: NonNullable<ReturnType<typeof layoutDistanceQuery>>, head: HeadRef, model: RawModel): boolean {
+  const box = worldBounds(head.matrix3, head.position, model.bbox);
+  const reach = model.meshes.some(mesh => mesh.material.road) ? LAYOUT_ROAD_REACH : LAYOUT_SCENERY_REACH;
+  return layoutDistance(box, reach) <= reach;
+}
+
+function placeInstances(
+  headRefs: readonly HeadRef[],
+  models: readonly RawModel[],
+  modelByMember: ReadonlyMap<string, number>,
+  fogModels: ReadonlyMap<string, FmBounds>,
+  waypoints: Float32Array | undefined,
+  stats: FmVenueStats,
+): { instances: RawInstance[]; fogBounds: FmBounds[] } {
   const instances: RawInstance[] = [];
   const fogBounds: FmBounds[] = [];
   const layoutDistance = waypoints && layoutDistanceQuery(waypoints);
   for (const head of headRefs) {
     const fogBox = fogModels.get(head.member);
     if (fogBox) {
-      const a = head.matrix3;
-      const [px, py, pz] = head.position;
-      const matrix = [a[0]!, a[3]!, a[6]!, a[1]!, a[4]!, a[7]!, a[2]!, a[5]!, a[8]!, px, py, pz] as const;
-      fogBounds.push(transformBounds(matrix, fogBox));
+      fogBounds.push(worldBounds(head.matrix3, head.position, fogBox));
       continue;
     }
     const modelIndex = modelByMember.get(head.member);
@@ -953,25 +990,44 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
       stats.invalidTransforms++;
       continue;
     }
-    if (layoutDistance) {
-      const model = models[modelIndex]!;
-      const [px, py, pz] = head.position;
-      const box = transformBounds([matrix[0]!, matrix[3]!, matrix[6]!, matrix[1]!, matrix[4]!, matrix[7]!, matrix[2]!, matrix[5]!, matrix[8]!, px, py, pz], model.bbox);
-      const reach = model.meshes.some(mesh => mesh.material.road) ? LAYOUT_ROAD_REACH : LAYOUT_SCENERY_REACH;
-      if (layoutDistance(box, reach) > reach) {
-        stats.offLayoutInstances++;
-        continue;
-      }
+    const model = models[modelIndex]!;
+    if (layoutDistance && !withinLayoutReach(layoutDistance, head, model)) {
+      stats.offLayoutInstances++;
+      continue;
     }
     instances.push({ modelIndex, matrix3: matrix, position: head.position });
     stats.instances++;
-    stats.triangles += models[modelIndex]!.triangles;
+    stats.triangles += model.triangles;
   }
+  return { instances, fogBounds };
+}
+
+async function buildRawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
+  const dedupeFile = fmDedupePath(root);
+  const archiveSources = readArchiveSources(layout, dedupeFile);
+  const dedupe = archiveIdentity(dedupeFile) !== undefined ? dedupeFile : undefined;
+  const manifestPending = decodeOnPool<FmManifestInput, AssetManifestRibbon>(
+    "fm-venue-manifest",
+    { binZip: layout.binZip, dedupe, ribbonId: archiveSources.pvsRibbonId },
+    "background",
+  );
+  const metaPending = Promise.all(splitMembers([...archiveSources.memberSizes.keys()]).map(part =>
+    decodeOnPool<FmMetaInput, FmMetaResult>("fm-venue-meta", { binZip: layout.binZip, dedupe, members: part })));
+  const pvs = decodePvs(archiveSources.pvsBytes);
+  const [manifest, metaResults] = await Promise.all([manifestPending, metaPending]);
+  const metaByMember = new Map<string, FmModelMeta>();
+  for (const result of metaResults) for (const model of result.models) metaByMember.set(model.member, model);
+  const { sources, instanceSources } = collectSurfaceSources(metaByMember);
+  const surfaces = resolveTrackSurfaces(root, layout.binZip, manifest.materials, sources, instanceSources);
+  const stats = emptyVenueStats(pvs.records.length);
+  const { headRefs, memberCounts } = resolveHeadRefs(pvs, manifest, archiveSources, stats);
+  const { models, modelByMember, fogModels } = buildRawModels(memberCounts, metaByMember, surfaces, stats);
+  const { instances, fogBounds } = placeInstances(headRefs, models, modelByMember, fogModels, archiveSources.waypoints, stats);
   stats.unresolved = stats.unresolvedGuids + stats.missingModelbinInstances + stats.failedModelInstances;
   return { models, instances, stats, fogBounds, textureArchives: fmTextureArchivePaths(root, layout.binZip) };
 }
 
-function rawVenue(root: string, layout: FmLayout): Promise<RawVenue> {
+function rawVenue(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode): Promise<RawVenue> {
   const key = rawKey(layout);
   const existing = rawCache.get(key);
   if (existing) {
@@ -979,7 +1035,7 @@ function rawVenue(root: string, layout: FmLayout): Promise<RawVenue> {
     rawCache.set(key, existing);
     return existing;
   }
-  const pending = buildRawVenue(root, layout);
+  const pending = buildRawVenue(root, layout, decodeOnPool);
   rawCache.set(key, pending);
   if (rawCache.size > 2) {
     const oldest = rawCache.keys().next().value;
@@ -991,18 +1047,40 @@ function rawVenue(root: string, layout: FmLayout): Promise<RawVenue> {
   return pending;
 }
 
-function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: boolean): FmVenueIndex {
-  const sx = mirrorX ? -1 : 1;
-  const sz = mirrorX ? 1 : -1;
-  const materialIds = new Map<string, number>();
-  const materials: FmMaterialResource[] = [];
-  function materialId(info: FmMaterialInfo, texture?: FmMeshTexture): number {
+function tileOrder(a: BakedPart, b: BakedPart): number {
+  if (a.tile !== b.tile) return a.tile < b.tile ? -1 : 1;
+  if (a.member !== b.member) return a.member < b.member ? -1 : 1;
+  return 0;
+}
+
+const IDENTITY_MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+type Transform12 = Parameters<typeof transformBounds>[0];
+
+class VenueBuilder {
+  readonly materials: FmMaterialResource[] = [];
+  readonly meshes: FmMeshResource[] = [];
+  readonly meshKinds: FmMaterialKind[] = [];
+  readonly cells = new Map<string, Map<number, number[]>>([["base", new Map()]]);
+  readonly cellBounds: Record<string, FmBounds> = {};
+  readonly roadBounds = emptyBounds();
+  readonly allBounds = emptyBounds();
+  placements = 0;
+  private readonly materialIds = new Map<string, number>();
+  private readonly meshIds = new Map<string, number>();
+  private readonly baseParts: BakedPart[] = [];
+  private readonly detailPlacements: DetailPlacement[] = [];
+  private readonly placementCounts = new Map<string, number>();
+
+  constructor(private readonly sx: number, private readonly sz: number) {}
+
+  materialId(info: FmMaterialInfo, texture?: FmMeshTexture): number {
     const key = `${info.tint.join(",")}|${info.transparent ? 1 : 0}${texture ? `|${texture.hash}|${texture.cap}|${texture.repeat.join(",")}|${texture.cutout ? 1 : 0}` : ""}`;
-    let id = materialIds.get(key);
+    let id = this.materialIds.get(key);
     if (id === undefined) {
-      id = materials.length;
-      materialIds.set(key, id);
-      materials.push(texture
+      id = this.materials.length;
+      this.materialIds.set(key, id);
+      this.materials.push(texture
         ? { tint: info.tint, ...(info.transparent ? { transparent: true as const } : {}), texture }
         : packet(() => ({
           doubleSide: true,
@@ -1013,49 +1091,37 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
     return id;
   }
 
-  const meshes: FmMeshResource[] = [];
-  const meshKinds: FmMaterialKind[] = [];
-  const meshIds = new Map<string, number>();
-  const cells = new Map<string, Map<number, number[]>>([["base", new Map()]]);
-  const baseParts: BakedPart[] = [];
-  const detailPlacements: DetailPlacement[] = [];
-  const placementCounts = new Map<string, number>();
-  const cellBounds: Record<string, FmBounds> = {};
-  let roadBounds = emptyBounds();
-  let allBounds = emptyBounds();
-  let placements = 0;
-
-  function cellBatches(cell: string): Map<number, number[]> {
-    let batches = cells.get(cell);
+  cellBatches(cell: string): Map<number, number[]> {
+    let batches = this.cells.get(cell);
     if (!batches) {
       batches = new Map();
-      cells.set(cell, batches);
+      this.cells.set(cell, batches);
     }
     return batches;
   }
 
-  function includeCell(cell: string, worldBox: FmBounds): void {
-    const bounds = cellBounds[cell] ?? emptyBounds();
+  includeCell(cell: string, worldBox: FmBounds): void {
+    const bounds = this.cellBounds[cell] ?? emptyBounds();
     includeBounds(bounds, worldBox);
-    cellBounds[cell] = bounds;
+    this.cellBounds[cell] = bounds;
   }
 
   // Merging parts into one mesh per tile keeps draw calls low; a scene of single-use meshes otherwise costs
   // the renderer one object per placement every frame.
-  function bake(parts: BakedPart[], cellFor: (tile: string) => string): void {
-    parts.sort((a, b) => a.tile < b.tile ? -1 : a.tile > b.tile ? 1 : a.member < b.member ? -1 : a.member > b.member ? 1 : 0);
+  bake(parts: BakedPart[], cellFor: (tile: string) => string): void {
+    parts.sort(tileOrder);
     for (let start = 0; start < parts.length;) {
       let end = start + 1;
       while (end < parts.length && end - start < BASE_TILE_PARTS && parts[end]!.tile === parts[start]!.tile) end++;
-      cellBatches(cellFor(parts[start]!.tile)).set(meshes.length, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      meshes.push({ parts: parts.slice(start, end).map(({ tile: _tile, kind: _kind, ...part }) => part) });
-      meshKinds.push(parts[start]!.kind);
+      this.cellBatches(cellFor(parts[start]!.tile)).set(this.meshes.length, [...IDENTITY_MATRIX]);
+      this.meshes.push({ parts: parts.slice(start, end).map(({ tile: _tile, kind: _kind, ...part }) => part) });
+      this.meshKinds.push(parts[start]!.kind);
       start = end;
     }
   }
 
-  for (const instance of raw.instances) {
-    const model = raw.models[instance.modelIndex]!;
+  addInstance(instance: RawInstance, model: RawModel): void {
+    const { sx, sz } = this;
     const a = instance.matrix3;
     const [px, py, pz] = instance.position;
     const m0 = sx * a[0]!;
@@ -1068,62 +1134,71 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
     const m9 = a[5]!;
     const m10 = sz * a[8]!;
     const tx = sx * px;
-    const ty = py;
     const tz = sz * pz;
-    const det = determinant3(m0, m1, m2, m4, m5, m6, m8, m9, m10);
-    const reverse = det < 0;
-    const transform = [m0, m1, m2, m4, m5, m6, m8, m9, m10, tx, ty, tz] as const;
+    const reverse = determinant3(m0, m1, m2, m4, m5, m6, m8, m9, m10) < 0;
+    const transform = [m0, m1, m2, m4, m5, m6, m8, m9, m10, tx, py, tz] as const;
     const worldBox = transformBounds(transform, model.bbox);
-    includeBounds(allBounds, worldBox);
+    includeBounds(this.allBounds, worldBox);
     const originCell = `${Math.floor(tx / CELL_SIZE)},${Math.floor(tz / CELL_SIZE)}`;
     const centerCell = `${Math.floor((worldBox[0] + worldBox[3]) / 2 / CELL_SIZE)},${Math.floor((worldBox[2] + worldBox[5]) / 2 / CELL_SIZE)}`;
     // Instanced meshes are decoded pre-mirrored, so their matrices stay rotations the GPU can instance:
     // S·A·S applied to S·v equals S·A·v.
-    const matrix = [sx * m0, sx * m1, sx * m2, 0, m4, m5, m6, 0, sz * m8, sz * m9, sz * m10, 0, tx, ty, tz, 1];
+    const matrix = [sx * m0, sx * m1, sx * m2, 0, m4, m5, m6, 0, sz * m8, sz * m9, sz * m10, 0, tx, py, tz, 1];
     for (const mesh of model.meshes) {
-      const info = mesh.material;
-      placements++;
-      if (info.road && model.roadBounds) {
-        includeBounds(roadBounds, transformBounds(transform, model.roadBounds));
-      }
-      const part = {
-        member: model.member,
-        meshIndex: mesh.index,
-        material: materialId(info, mesh.texture),
-        ...(mesh.texture ? { uv: true as const } : {}),
-        ...(info.kerb ? { kerb: true as const } : {}),
-        ...(info.tree ? { tree: true as const } : {}),
-        transform: [...transform],
-      };
-      if (info.base) {
-        baseParts.push({ ...part, tile: `${Math.floor(tx / BASE_TILE_SIZE)},${Math.floor(tz / BASE_TILE_SIZE)}`, kind: "road" });
-        continue;
-      }
-      const resourceKey = `${instance.modelIndex}:${mesh.index}:${reverse ? 1 : 0}`;
-      const cellKey = `${originCell}|${resourceKey}`;
-      placementCounts.set(resourceKey, (placementCounts.get(resourceKey) ?? 0) + 1);
-      placementCounts.set(cellKey, (placementCounts.get(cellKey) ?? 0) + 1);
-      detailPlacements.push({
-        part, kind: info.kind, reverse, resourceKey, cellKey, triangles: mesh.triangles, originCell, centerCell, matrix, worldBox,
-      });
+      this.addMesh(instance, model, mesh, { transform, reverse, originCell, centerCell, matrix, worldBox, tx, tz });
     }
   }
 
-  const bakedParts: BakedPart[] = [];
-  for (const placement of detailPlacements) {
-    const { part, kind, reverse, resourceKey, cellKey, triangles, originCell, centerCell, matrix, worldBox } = placement;
-    // Bake geometry used once, and shared meshes whose copies in this cell stay small; each instanced batch costs
-    // a draw call every frame, while baking a large shared mesh would copy it into every tile that uses it.
-    if (placementCounts.get(resourceKey) === 1 || placementCounts.get(cellKey)! * triangles <= BAKE_CELL_TRIANGLES) {
-      bakedParts.push({ ...part, tile: centerCell, kind });
-      includeCell(centerCell, worldBox);
-      continue;
+  private addMesh(
+    instance: RawInstance,
+    model: RawModel,
+    mesh: RawMesh,
+    placed: {
+      transform: Transform12;
+      reverse: boolean;
+      originCell: string;
+      centerCell: string;
+      matrix: number[];
+      worldBox: FmBounds;
+      tx: number;
+      tz: number;
+    },
+  ): void {
+    const info = mesh.material;
+    this.placements++;
+    if (info.road && model.roadBounds) {
+      includeBounds(this.roadBounds, transformBounds(placed.transform, model.roadBounds));
     }
-    let meshId = meshIds.get(resourceKey);
+    const part = {
+      member: model.member,
+      meshIndex: mesh.index,
+      material: this.materialId(info, mesh.texture),
+      ...(mesh.texture ? { uv: true as const } : {}),
+      ...(info.kerb ? { kerb: true as const } : {}),
+      ...(info.tree ? { tree: true as const } : {}),
+      transform: placed.transform,
+    };
+    if (info.base) {
+      this.baseParts.push({ ...part, tile: `${Math.floor(placed.tx / BASE_TILE_SIZE)},${Math.floor(placed.tz / BASE_TILE_SIZE)}`, kind: "road" });
+      return;
+    }
+    const resourceKey = `${instance.modelIndex}:${mesh.index}:${placed.reverse ? 1 : 0}`;
+    const cellKey = `${placed.originCell}|${resourceKey}`;
+    this.placementCounts.set(resourceKey, (this.placementCounts.get(resourceKey) ?? 0) + 1);
+    this.placementCounts.set(cellKey, (this.placementCounts.get(cellKey) ?? 0) + 1);
+    this.detailPlacements.push({
+      part, kind: info.kind, reverse: placed.reverse, resourceKey, cellKey, triangles: mesh.triangles,
+      originCell: placed.originCell, centerCell: placed.centerCell, matrix: placed.matrix, worldBox: placed.worldBox,
+    });
+  }
+
+  private meshIdFor(placement: DetailPlacement): number {
+    const { part, kind, reverse, resourceKey } = placement;
+    let meshId = this.meshIds.get(resourceKey);
     if (meshId === undefined) {
-      meshId = meshes.length;
-      meshIds.set(resourceKey, meshId);
-      meshes.push({
+      meshId = this.meshes.length;
+      this.meshIds.set(resourceKey, meshId);
+      this.meshes.push({
         member: part.member,
         meshIndex: part.meshIndex,
         reverse,
@@ -1132,54 +1207,78 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
         ...(part.kerb ? { kerb: true } : {}),
         ...(part.tree ? { tree: true } : {}),
       });
-      meshKinds.push(kind);
+      this.meshKinds.push(kind);
     }
-    const batches = cellBatches(originCell);
-    let floats = batches.get(meshId);
-    if (!floats) {
-      floats = [];
-      batches.set(meshId, floats);
-    }
-    floats.push(...matrix);
-    includeCell(originCell, worldBox);
+    return meshId;
   }
-  bake(bakedParts, tile => tile);
-  bake(baseParts, () => "base");
 
-  if (placements === 0) throw new Error("Forza Motorsport venue has no geometry");
-  if (!finiteBounds(roadBounds)) roadBounds = allBounds;
+  finishPlacements(): void {
+    const bakedParts: BakedPart[] = [];
+    for (const placement of this.detailPlacements) {
+      const { part, kind, resourceKey, cellKey, triangles, originCell, centerCell, matrix, worldBox } = placement;
+      // Bake geometry used once, and shared meshes whose copies in this cell stay small; each instanced batch costs
+      // a draw call every frame, while baking a large shared mesh would copy it into every tile that uses it.
+      if (this.placementCounts.get(resourceKey) === 1 || this.placementCounts.get(cellKey)! * triangles <= BAKE_CELL_TRIANGLES) {
+        bakedParts.push({ ...part, tile: centerCell, kind });
+        this.includeCell(centerCell, worldBox);
+        continue;
+      }
+      const meshId = this.meshIdFor(placement);
+      const batches = this.cellBatches(originCell);
+      let floats = batches.get(meshId);
+      if (!floats) {
+        floats = [];
+        batches.set(meshId, floats);
+      }
+      floats.push(...matrix);
+      this.includeCell(originCell, worldBox);
+    }
+    this.bake(bakedParts, tile => tile);
+    this.bake(this.baseParts, () => "base");
+  }
+}
 
-  const detailCells = [...cells.keys()].filter(id => id !== "base").sort();
+function encodeCellBuffer(batches: ReadonlyMap<number, readonly number[]>): ArrayBuffer {
+  let size = 0;
+  for (const floats of batches.values()) size += 8 + floats.length * 4;
+  const buffer = new ArrayBuffer(size);
+  const view = new DataView(buffer);
+  let offset = 0;
+  for (const [meshId, floats] of batches) {
+    view.setUint32(offset, meshId, true);
+    view.setUint32(offset + 4, floats.length / 16, true);
+    offset += 8;
+    for (const value of floats) {
+      view.setFloat32(offset, value, true);
+      offset += 4;
+    }
+  }
+  return buffer;
+}
+
+function mirrorFogBounds(bounds: FmBounds, sx: number, sz: number): FmBounds {
+  const xa = bounds[0] * sx;
+  const xb = bounds[3] * sx;
+  const za = bounds[2] * sz;
+  const zb = bounds[5] * sz;
+  return [Math.min(xa, xb), bounds[1], Math.min(za, zb), Math.max(xa, xb), bounds[4], Math.max(za, zb)];
+}
+
+function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: boolean): FmVenueIndex {
+  const sx = mirrorX ? -1 : 1;
+  const sz = mirrorX ? 1 : -1;
+  const builder = new VenueBuilder(sx, sz);
+  for (const instance of raw.instances) builder.addInstance(instance, raw.models[instance.modelIndex]!);
+  builder.finishPlacements();
+
+  if (builder.placements === 0) throw new Error("Forza Motorsport venue has no geometry");
+  const roadBounds = finiteBounds(builder.roadBounds) ? builder.roadBounds : builder.allBounds;
+
+  const detailCells = [...builder.cells.keys()].filter(id => id !== "base").sort();
   const cellIds = ["base", ...detailCells];
   const cellBuffers = new Map<string, ArrayBuffer>();
-  for (const id of cellIds) {
-    const batches = cells.get(id)!;
-    let size = 0;
-    for (const floats of batches.values()) size += 8 + floats.length * 4;
-    const buffer = new ArrayBuffer(size);
-    const view = new DataView(buffer);
-    let offset = 0;
-    for (const [meshId, floats] of batches) {
-      const count = floats.length / 16;
-      view.setUint32(offset, meshId, true);
-      view.setUint32(offset + 4, count, true);
-      offset += 8;
-      for (const value of floats) {
-        view.setFloat32(offset, value, true);
-        offset += 4;
-      }
-    }
-    cellBuffers.set(id, buffer);
-  }
+  for (const id of cellIds) cellBuffers.set(id, encodeCellBuffer(builder.cells.get(id)!));
 
-  const stats: FmVenueStats = { ...raw.stats, placements, meshCount: meshes.length };
-  const fogBounds = raw.fogBounds.map(bounds => {
-    const xa = bounds[0] * sx;
-    const xb = bounds[3] * sx;
-    const za = bounds[2] * sz;
-    const zb = bounds[5] * sz;
-    return [Math.min(xa, xb), bounds[1], Math.min(za, zb), Math.max(xa, xb), bounds[4], Math.max(za, zb)] as FmBounds;
-  });
   const dedupePath = fmDedupePath(root);
   const dedupe = archiveIdentity(dedupePath) !== undefined ? dedupePath : undefined;
   return {
@@ -1190,21 +1289,21 @@ function buildVenue(root: string, layout: FmLayout, raw: RawVenue, mirrorX: bool
     directory: {
       cellSize: CELL_SIZE,
       cells: cellIds,
-      cellBounds,
-      meshCount: meshes.length,
-      placements,
+      cellBounds: builder.cellBounds,
+      meshCount: builder.meshes.length,
+      placements: builder.placements,
       roadBounds,
     },
     cells: cellBuffers,
-    meshes,
-    meshKinds,
-    materials,
-    stats,
-    fogBounds,
+    meshes: builder.meshes,
+    meshKinds: builder.meshKinds,
+    materials: builder.materials,
+    stats: { ...raw.stats, placements: builder.placements, meshCount: builder.meshes.length },
+    fogBounds: raw.fogBounds.map(bounds => mirrorFogBounds(bounds, sx, sz)),
   };
 }
 
-export async function fmVenueIndex(root: string, layout: FmLayout, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
+export async function fmVenueIndex(root: string, layout: FmLayout, decodeOnPool: FmVenueDecode, mirrorX = fmMirrorsX(layout.ordinal)): Promise<FmVenueIndex> {
   const key = `${rawKey(layout)}|${mirrorX ? 1 : 0}`;
   const cached = layoutCache.get(key);
   if (cached) {
@@ -1212,7 +1311,7 @@ export async function fmVenueIndex(root: string, layout: FmLayout, mirrorX = fmM
     layoutCache.set(key, cached);
     return cached;
   }
-  const raw = await rawVenue(root, layout);
+  const raw = await rawVenue(root, layout, decodeOnPool);
   const index = buildVenue(root, layout, raw, mirrorX);
   layoutCache.set(key, index);
   if (layoutCache.size > 2) {

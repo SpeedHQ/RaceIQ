@@ -4,6 +4,7 @@ import { decodeMesh, meshBounds } from "./mesh";
 import { block, fields } from "./scene-wire";
 import { decodeMaterial, type Surface } from "./texture";
 import { evoCarWheels } from "./car-wheels";
+import { packGlbContainer } from "../scene-engine/glb-container";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
@@ -342,24 +343,13 @@ function buildPrimitive(context: PrimitiveContext, group: { start: number; count
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */
 function packGlb(json: Buffer, state: GlbState): Buffer<ArrayBuffer> {
   const { buffers, bufferViews, binLength } = state;
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const bin = 20 + jsonLength;
-  const glb = Buffer.allocUnsafe(bin + 8 + binLength);
-  glb.write("glTF", 0, "ascii");
-  glb.writeUInt32LE(2, 4);
-  glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonLength, 12);
-  glb.write("JSON", 16, "ascii");
-  json.copy(glb, 20);
-  glb.fill(0x20, 20 + json.length, bin);
-  glb.writeUInt32LE(binLength, bin);
-  glb.write("BIN\0", bin + 4, "ascii");
-  for (let i = 0; i < buffers.length; i++) {
-    const { byteOffset, byteLength } = bufferViews[i]!;
-    glb.set(buffers[i]!, bin + 8 + byteOffset);
-    glb.fill(0, bin + 8 + byteOffset + byteLength, bin + 8 + byteOffset + Math.ceil(byteLength / 4) * 4);
-  }
-  return glb;
+  return packGlbContainer(json, binLength, (glb, binOffset) => {
+    for (let i = 0; i < buffers.length; i++) {
+      const { byteOffset, byteLength } = bufferViews[i]!;
+      glb.set(buffers[i]!, binOffset + byteOffset);
+      glb.fill(0, binOffset + byteOffset + byteLength, binOffset + byteOffset + Math.ceil(byteLength / 4) * 4);
+    }
+  });
 }
 
 export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {

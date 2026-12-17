@@ -1,21 +1,21 @@
 import { crc32 } from "node:zlib";
 import { decodeBcColorMip } from "../evo-scene/texture";
-import { readBurgChunks } from "./burg";
+import { readBurgChunks, type BurgChunk } from "./burg";
 import type { FmArchive } from "./zip";
 
-export interface FmMaterialTexture {
+interface FmMaterialTexture {
   slot: number;
   path: string;
   pathHash: number;
 }
 
-export interface FmMaterialParams {
+interface FmMaterialParams {
   textures: FmMaterialTexture[];
   scalars: Map<number, number>;
   vectors: Map<number, number[]>;
 }
 
-export const ALBEDO_SLOT_A = 0x810e7224;
+const ALBEDO_SLOT_A = 0x810e7224;
 const DIFFUSE_NAME = /diffuse|(?:^|_)diff(?:$|_)|albedo|basecolor|base_color/i;
 const NON_ALBEDO_NAME = /normal|nrml|rough|metal|mask|heightcone|grunge|_ao(?:$|_)|detail/i;
 
@@ -30,64 +30,81 @@ const TYPE_SAMPLER = 7;
 const TYPE_FUNCTION_RANGE = 9;
 const TYPE_VECTOR2 = 11;
 
+interface ParamHeader {
+  major: number;
+  minor: number;
+  slot: number;
+  type: number;
+}
+
+function readParamCount(bytes: Uint8Array, view: DataView, chunk: BurgChunk): { count: number; next: number } {
+  const major = chunk.flags & 0xff;
+  const minor = (chunk.flags >> 8) & 0xff;
+  if (major > 2 || (major === 2 && minor >= 1)) return { count: view.getUint16(chunk.offset, true), next: chunk.offset + 2 };
+  return { count: bytes[chunk.offset]!, next: chunk.offset + 1 };
+}
+
+function readTextureParam(bytes: Uint8Array, view: DataView, params: FmMaterialParams, header: ParamHeader, start: number): number {
+  let p = start;
+  let length = 0;
+  for (let shift = 0; ; shift += 7) {
+    const byte = bytes[p++]!;
+    length |= (byte & 0x7f) << shift;
+    if (!(byte & 0x80)) break;
+  }
+  const path = String.fromCharCode(...bytes.subarray(p, p + length));
+  p += length;
+  let pathHash = crc32(Buffer.from(path.toLowerCase(), "latin1")) >>> 0;
+  if (header.major >= 2) {
+    pathHash = view.getUint32(p, true);
+    p += 4;
+  }
+  params.textures.push({ slot: header.slot, path, pathHash });
+  return p;
+}
+
+function isFourComponentType(type: number): boolean {
+  return type === TYPE_VECTOR || type === TYPE_COLOR || type === TYPE_SWIZZLE || type === TYPE_FUNCTION_RANGE;
+}
+
+function readParamValue(bytes: Uint8Array, view: DataView, params: FmMaterialParams, header: ParamHeader, p: number): number | undefined {
+  const { type, slot } = header;
+  if (type === TYPE_TEXTURE) return readTextureParam(bytes, view, params, header, p);
+  if (isFourComponentType(type)) {
+    params.vectors.set(slot, [0, 1, 2, 3].map(k => view.getFloat32(p + k * 4, true)));
+    return p + 16;
+  }
+  if (type === TYPE_FLOAT) {
+    params.scalars.set(slot, view.getFloat32(p, true));
+    return p + 4;
+  }
+  if (type === TYPE_BOOL || type === TYPE_INT) return p + 4;
+  if (type === TYPE_VECTOR2) {
+    params.vectors.set(slot, [view.getFloat32(p, true), view.getFloat32(p + 4, true)]);
+    return p + (header.minor === 1 ? 16 : 8);
+  }
+  return type === TYPE_SAMPLER ? p + 12 : undefined;
+}
+
 /** Texture, scalar and vector parameters of a `.materialbin`, keyed by the CRC32 of their parameter names. */
 export function readMaterialParams(bytes: Uint8Array): FmMaterialParams {
   const params: FmMaterialParams = { textures: [], scalars: new Map(), vectors: new Map() };
   const chunk = readBurgChunks(bytes).find(c => c.tag === "MTPR");
   if (!chunk) return params;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const major = chunk.flags & 0xff;
-  const minor = (chunk.flags >> 8) & 0xff;
-  let p = chunk.offset;
-  let count: number;
-  if (major > 2 || (major === 2 && minor >= 1)) {
-    count = view.getUint16(p, true);
-    p += 2;
-  } else {
-    count = bytes[p]!;
-    p += 1;
-  }
+  const { count, next } = readParamCount(bytes, view, chunk);
+  let p = next;
   for (let i = 0; i < count; i++) {
-    const paramMajor = bytes[p]!;
-    const paramMinor = bytes[p + 1]!;
+    const major = bytes[p]!;
+    const minor = bytes[p + 1]!;
     const slot = view.getUint32(p + 2, true);
     p += 6;
-    if (paramMajor > 3 || (paramMajor === 3 && paramMinor >= 1)) {
-      if (bytes[p++]) p += 4;
-    }
+    if ((major > 3 || (major === 3 && minor >= 1)) && bytes[p++]) p += 4;
     const type = bytes[p++]!;
-    if (paramMajor >= 3) p += 16;
-    if (type === TYPE_TEXTURE) {
-      let length = 0;
-      for (let shift = 0; ; shift += 7) {
-        const byte = bytes[p++]!;
-        length |= (byte & 0x7f) << shift;
-        if (!(byte & 0x80)) break;
-      }
-      const path = String.fromCharCode(...bytes.subarray(p, p + length));
-      p += length;
-      let pathHash = crc32(Buffer.from(path.toLowerCase(), "latin1")) >>> 0;
-      if (paramMajor >= 2) {
-        pathHash = view.getUint32(p, true);
-        p += 4;
-      }
-      params.textures.push({ slot, path, pathHash });
-    } else if (type === TYPE_VECTOR || type === TYPE_COLOR || type === TYPE_SWIZZLE || type === TYPE_FUNCTION_RANGE) {
-      params.vectors.set(slot, [0, 1, 2, 3].map(k => view.getFloat32(p + k * 4, true)));
-      p += 16;
-    } else if (type === TYPE_FLOAT) {
-      params.scalars.set(slot, view.getFloat32(p, true));
-      p += 4;
-    } else if (type === TYPE_BOOL || type === TYPE_INT) {
-      p += 4;
-    } else if (type === TYPE_VECTOR2) {
-      params.vectors.set(slot, [view.getFloat32(p, true), view.getFloat32(p + 4, true)]);
-      p += paramMinor === 1 ? 16 : 8;
-    } else if (type === TYPE_SAMPLER) {
-      p += 12;
-    } else {
-      break;
-    }
+    if (major >= 3) p += 16;
+    const end = readParamValue(bytes, view, params, { major, minor, slot, type }, p);
+    if (end === undefined) break;
+    p = end;
   }
   return params;
 }
@@ -125,7 +142,7 @@ function albedoCandidates(params: FmMaterialParams): FmMaterialTexture[] {
   return [...primary, ...others];
 }
 
-export function swatchMemberName(pathHash: number, tier: number): string {
+function swatchMemberName(pathHash: number, tier: number): string {
   const hex = pathHash.toString(16).toUpperCase().padStart(8, "0");
   return tier === 0 ? `_0x${hex}.swatchbin` : `_0x${hex}_${tier}.swatchbin`;
 }
@@ -133,7 +150,7 @@ export function swatchMemberName(pathHash: number, tier: number): string {
 const SWATCH_TIERS = [0, 2, 3, 4, 5];
 const SWATCH_HEADER_BYTES = 0x100;
 
-export interface FmSwatchSource {
+interface FmSwatchSource {
   archive: FmArchive;
   member: string;
   width: number;
@@ -149,7 +166,7 @@ function swatchHeader(bytes: Uint8Array): { width: number; height: number } | un
 }
 
 /** Every stored quality tier of one texture across the archives, with their pixel sizes. */
-export function swatchTiers(archives: readonly FmArchive[], pathHash: number): FmSwatchSource[] {
+function swatchTiers(archives: readonly FmArchive[], pathHash: number): FmSwatchSource[] {
   const tiers: FmSwatchSource[] = [];
   for (const archive of archives) {
     for (const tier of SWATCH_TIERS) {
@@ -163,7 +180,7 @@ export function swatchTiers(archives: readonly FmArchive[], pathHash: number): F
 }
 
 /** The largest tier within `cap` pixels, else the smallest one stored. */
-export function pickSwatchTier(tiers: readonly FmSwatchSource[], cap: number): FmSwatchSource | undefined {
+function pickSwatchTier(tiers: readonly FmSwatchSource[], cap: number): FmSwatchSource | undefined {
   let best: FmSwatchSource | undefined;
   for (const tier of tiers) {
     const size = Math.max(tier.width, tier.height);
@@ -177,20 +194,17 @@ export function pickSwatchTier(tiers: readonly FmSwatchSource[], cap: number): F
   return best;
 }
 
-const ENCODING_BC1 = 0;
-const ENCODING_BC3 = 2;
-const ENCODING_BC4 = 3;
-const ENCODING_BC7 = 9;
 const ENCODING_RGBA8 = 13;
+const BC_FORMAT_BY_ENCODING = new Map<number, "bc1" | "bc3" | "bc4" | "bc7">([[0, "bc1"], [2, "bc3"], [3, "bc4"], [9, "bc7"]]);
 
-export interface FmDecodedSwatch {
+interface FmDecodedSwatch {
   width: number;
   height: number;
   rgba: Uint8Array;
 }
 
 /** Top mip of a swatchbin as RGBA8; undefined for encodings that are not colour images. */
-export function decodeSwatch(bytes: Uint8Array): FmDecodedSwatch | undefined {
+function decodeSwatch(bytes: Uint8Array): FmDecodedSwatch | undefined {
   const chunk = readBurgChunks(bytes).find(c => c.tag === "TXCB");
   if (!chunk) return undefined;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -207,7 +221,7 @@ export function decodeSwatch(bytes: Uint8Array): FmDecodedSwatch | undefined {
   if (encoding === ENCODING_RGBA8) {
     return size >= width * height * 4 ? { width, height, rgba: Uint8Array.from(data.subarray(0, width * height * 4)) } : undefined;
   }
-  const format = encoding === ENCODING_BC1 ? "bc1" : encoding === ENCODING_BC3 ? "bc3" : encoding === ENCODING_BC4 ? "bc4" : encoding === ENCODING_BC7 ? "bc7" : undefined;
+  const format = BC_FORMAT_BY_ENCODING.get(encoding);
   return format ? { width, height, rgba: decodeBcColorMip(data, width, height, format) } : undefined;
 }
 

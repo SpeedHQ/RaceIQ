@@ -2,12 +2,12 @@ import { readBurgChunks, rev4CC, type BurgChunk } from "./burg";
 
 export type Vec3 = [number, number, number];
 
-export interface ModelbinBbox {
+interface ModelbinBbox {
   min: Vec3;
   max: Vec3;
 }
 
-export interface DecodedModelMesh {
+interface DecodedModelMesh {
   name: string | undefined;
   lod: number;
   lodMask: number;
@@ -127,7 +127,7 @@ function halfToFloat(bits: number): number {
   return bits & 0x8000 ? -magnitude : magnitude;
 }
 
-function findPositionChunk(bytes: Uint8Array, view: DataView, chunks: BurgChunk[]): BurgChunk {
+function findPositionChunk(bytes: Uint8Array, view: DataView, chunks: readonly BurgChunk[]): BurgChunk {
   const matches = chunks.filter(c => {
     if (c.tag !== "VerB" || c.offset + 16 > bytes.length) return false;
     return (
@@ -141,11 +141,7 @@ function findPositionChunk(bytes: Uint8Array, view: DataView, chunks: BurgChunk[
   return matches[0];
 }
 
-export function decodeModelbin(bytes: Uint8Array): DecodedModelbin {
-  const chunks = readBurgChunks(bytes);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const nameCache = new Map<number, string | undefined>();
-
+export function readModelBounds(bytes: Uint8Array, view: DataView, chunks: readonly BurgChunk[]): ModelbinBbox {
   const modlChunk = chunks.find(c => c.tag === "Modl");
   if (!modlChunk) throw new Error("modelbin: missing Modl chunk");
   const modlMeta = modlChunk.meta;
@@ -156,43 +152,27 @@ export function decodeModelbin(bytes: Uint8Array): DecodedModelbin {
   if (bboxHeaderSize < 8 || bboxHeaderSize > 64 || modlMeta + bboxHeaderSize + 24 > bytes.length) {
     throw new Error("modelbin: invalid Modl BBox header");
   }
-  const bboxMin: Vec3 = [
-    view.getFloat32(modlMeta + bboxHeaderSize, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 4, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 8, true),
-  ];
-  const bboxMax: Vec3 = [
-    view.getFloat32(modlMeta + bboxHeaderSize + 12, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 16, true),
-    view.getFloat32(modlMeta + bboxHeaderSize + 20, true),
-  ];
+  const at = modlMeta + bboxHeaderSize;
+  const min: Vec3 = [view.getFloat32(at, true), view.getFloat32(at + 4, true), view.getFloat32(at + 8, true)];
+  const max: Vec3 = [view.getFloat32(at + 12, true), view.getFloat32(at + 16, true), view.getFloat32(at + 20, true)];
   for (let i = 0; i < 3; i++) {
-    if (!Number.isFinite(bboxMin[i]) || !Number.isFinite(bboxMax[i])) {
+    if (!Number.isFinite(min[i]) || !Number.isFinite(max[i])) {
       throw new Error("modelbin: non-finite Modl BBox");
     }
   }
-  const bboxRange: Vec3 = [bboxMax[0] - bboxMin[0], bboxMax[1] - bboxMin[1], bboxMax[2] - bboxMin[2]];
+  return { min, max };
+}
 
-  const posChunk = findPositionChunk(bytes, view, chunks);
-  const posDataStart = posChunk.offset + 16;
-  const vertexBufferCount = view.getUint32(posChunk.offset, true);
-  if (posDataStart + vertexBufferCount * POSITION_STRIDE > bytes.length) {
-    throw new Error("modelbin: position buffer out of bounds");
-  }
+interface AttributeBuffer {
+  chunk: BurgChunk;
+  start: number;
+  count: number;
+  stride: number;
+}
 
-  const indexChunk = chunks.find(c => c.tag === "IndB");
-  if (!indexChunk) throw new Error("modelbin: missing IndB chunk");
-  const indexCount = view.getUint32(indexChunk.offset, true);
-  const indexDataStart = indexChunk.offset + 16;
-  if (indexDataStart + indexCount * 4 > bytes.length) {
-    throw new Error("modelbin: index buffer out of bounds");
-  }
-
-  const materials = materialSlots(bytes, chunks)
-    .map(c => readNameRecord(bytes, view, c.meta, bytes.length, nameCache) ?? "");
-
-  // Attribute streams are laid end to end in the shared vertex index space; the position stream is the sum of them.
-  const attributeBuffers: { chunk: BurgChunk; start: number; count: number; stride: number }[] = [];
+/** Attribute streams are laid end to end in the shared vertex index space; the position stream is the sum of them. */
+function readAttributeBuffers(view: DataView, chunks: readonly BurgChunk[], posChunk: BurgChunk): AttributeBuffer[] {
+  const attributeBuffers: AttributeBuffer[] = [];
   let attributeVertices = 0;
   for (const chunk of chunks) {
     if (chunk.tag !== "VerB" || chunk === posChunk) continue;
@@ -200,99 +180,203 @@ export function decodeModelbin(bytes: Uint8Array): DecodedModelbin {
     attributeBuffers.push({ chunk, start: attributeVertices, count, stride: view.getUint16(chunk.offset + 8, true) });
     attributeVertices += count;
   }
-  const layoutChunks = chunks.filter(c => c.tag === "VLay");
-  const uvLayouts = new Map<number, UvSource | undefined>();
+  return attributeBuffers;
+}
 
+interface ModelContext {
+  bytes: Uint8Array;
+  view: DataView;
+  bbox: ModelbinBbox;
+  bboxRange: Vec3;
+  posDataStart: number;
+  vertexBufferCount: number;
+  indexCount: number;
+  indexDataStart: number;
+  attributeBuffers: AttributeBuffer[];
+  layoutChunks: BurgChunk[];
+  uvLayouts: Map<number, UvSource | undefined>;
+  seenStamps: Int32Array;
+  localOf: Int32Array;
+  stamp: number;
+}
+
+export interface MeshHeader {
+  materialIndex: number;
+  lodMask: number;
+  lod: number;
+  indexStart: number;
+  indexCount: number;
+}
+
+/** Header of a drawable `Mesh` chunk; undefined for chunks that draw nothing. */
+export function readMeshHeader(bytes: Uint8Array, view: DataView, chunk: BurgChunk, totalIndices: number): MeshHeader | undefined {
+  if (chunk.tag !== "Mesh" || chunk.offset + 37 > bytes.length) return undefined;
+  const o = chunk.offset;
+  const materialIndex = view.getUint16(o, true);
+  if (materialIndex === 0xffff) return undefined;
+  const indexStart = view.getUint32(o + 25, true);
+  const indexCount = view.getUint32(o + 33, true);
+  if (indexCount === 0 || indexCount % 3 !== 0) return undefined;
+  if (indexStart + indexCount > totalIndices) {
+    throw new Error("modelbin: mesh index range out of bounds");
+  }
+  return { materialIndex, lodMask: view.getUint16(o + 4, true), lod: bytes[o + 6]!, indexStart, indexCount };
+}
+
+export interface GeometryBuffers {
+  posChunk: BurgChunk;
+  posDataStart: number;
+  vertexBufferCount: number;
+  indexCount: number;
+  indexDataStart: number;
+}
+
+export function locateGeometryBuffers(bytes: Uint8Array, view: DataView, chunks: readonly BurgChunk[]): GeometryBuffers {
+  const posChunk = findPositionChunk(bytes, view, chunks);
+  const posDataStart = posChunk.offset + 16;
+  const vertexBufferCount = view.getUint32(posChunk.offset, true);
+  if (posDataStart + vertexBufferCount * POSITION_STRIDE > bytes.length) {
+    throw new Error("modelbin: position buffer out of bounds");
+  }
+  const indexChunk = chunks.find(c => c.tag === "IndB");
+  if (!indexChunk) throw new Error("modelbin: missing IndB chunk");
+  const indexCount = view.getUint32(indexChunk.offset, true);
+  const indexDataStart = indexChunk.offset + 16;
+  if (indexDataStart + indexCount * 4 > bytes.length) {
+    throw new Error("modelbin: index buffer out of bounds");
+  }
+  return { posChunk, posDataStart, vertexBufferCount, indexCount, indexDataStart };
+}
+
+function createModelContext(bytes: Uint8Array, view: DataView, chunks: BurgChunk[]): ModelContext {
+  const bbox = readModelBounds(bytes, view, chunks);
+  const { posChunk, posDataStart, vertexBufferCount, indexCount, indexDataStart } = locateGeometryBuffers(bytes, view, chunks);
+  return {
+    bytes,
+    view,
+    bbox,
+    bboxRange: [bbox.max[0] - bbox.min[0], bbox.max[1] - bbox.min[1], bbox.max[2] - bbox.min[2]],
+    posDataStart,
+    vertexBufferCount,
+    indexCount,
+    indexDataStart,
+    attributeBuffers: readAttributeBuffers(view, chunks, posChunk),
+    layoutChunks: chunks.filter(c => c.tag === "VLay"),
+    uvLayouts: new Map(),
+    seenStamps: new Int32Array(vertexBufferCount),
+    localOf: new Int32Array(vertexBufferCount),
+    stamp: 0,
+  };
+}
+
+/** Vertices a mesh references, in first-use order, with its indices remapped onto that local order. */
+function remapMeshIndices(ctx: ModelContext, indexStart: number, meshIndexCount: number): { globals: number[]; localIndices: Uint32Array } {
+  const { view } = ctx;
+  const mark = ++ctx.stamp;
+  const globals: number[] = [];
+  const localIndices = new Uint32Array(meshIndexCount);
+  for (let k = 0; k < meshIndexCount; k++) {
+    const g = view.getUint32(ctx.indexDataStart + (indexStart + k) * 4, true);
+    if (g >= ctx.vertexBufferCount) throw new Error("modelbin: mesh index out of vertex range");
+    let local: number;
+    if (ctx.seenStamps[g] === mark) {
+      local = ctx.localOf[g];
+    } else {
+      local = globals.length;
+      ctx.seenStamps[g] = mark;
+      ctx.localOf[g] = local;
+      globals.push(g);
+    }
+    localIndices[k] = local;
+  }
+  return { globals, localIndices };
+}
+
+function readMeshPositions(ctx: ModelContext, globals: readonly number[]): Float32Array {
+  const { view, bbox, bboxRange } = ctx;
+  const positions = new Float32Array(globals.length * 3);
+  for (let local = 0; local < globals.length; local++) {
+    const p = ctx.posDataStart + globals[local] * POSITION_STRIDE;
+    for (let axis = 0; axis < 3; axis++) {
+      const raw = view.getInt16(p + axis * 2, true);
+      positions[local * 3 + axis] = bbox.min[axis] + ((raw + POSITION_BIAS) / POSITION_DIVISOR) * bboxRange[axis];
+    }
+  }
+  return positions;
+}
+
+function readUvComponent(view: DataView, format: number, at: number, component: 0 | 1): number {
+  if (format === FORMAT_UNORM16X2) return view.getUint16(at + component * 2, true) / 65535;
+  if (format === FORMAT_FLOAT16X2) return halfToFloat(view.getUint16(at + component * 2, true));
+  return view.getFloat32(at + component * 4, true);
+}
+
+function decodeUvBuffer(
+  ctx: ModelContext,
+  chunk: BurgChunk,
+  source: UvSource,
+  bufferCount: number,
+  entry: number,
+  globals: readonly number[],
+): Float32Array | undefined {
+  const { bytes, view } = ctx;
+  const o = chunk.offset;
+  const positionStart = view.getUint32(o + 57 + 12, true) / POSITION_STRIDE;
+  const buffer = ctx.attributeBuffers.find(b => positionStart >= b.start && positionStart < b.start + b.count);
+  if (!buffer || buffer.stride !== view.getUint32(entry + 8, true) || buffer.chunk.offset + 16 + buffer.count * buffer.stride > bytes.length) return undefined;
+  const stride = buffer.stride;
+  // Mesh v1.5+ stores {uOffset, uScale, vOffset, vScale} per UV channel after the buffer usages and constant buffer ids.
+  const transformAt = o + 57 + bufferCount * 16 + 8 + 4 + Math.max(0, view.getInt32(o + 57 + bufferCount * 16 + 8, true)) * 4 + 4;
+  const hasTransform = transformAt + 16 <= chunk.offset + chunk.size;
+  const uOffset = hasTransform ? view.getFloat32(transformAt, true) : 0;
+  const uScale = hasTransform ? view.getFloat32(transformAt + 4, true) : 1;
+  const vOffset = hasTransform ? view.getFloat32(transformAt + 8, true) : 0;
+  const vScale = hasTransform ? view.getFloat32(transformAt + 12, true) : 1;
+  if (uScale === 0 && vScale === 0) return undefined;
+  const start = buffer.chunk.offset + 16 + source.offset - buffer.start * stride;
+  const uvs = new Float32Array(globals.length * 2);
+  for (let local = 0; local < globals.length; local++) {
+    const at = start + globals[local]! * stride;
+    uvs[local * 2] = uOffset + readUvComponent(view, source.format, at, 0) * uScale;
+    uvs[local * 2 + 1] = vOffset + readUvComponent(view, source.format, at, 1) * vScale;
+  }
+  return uvs;
+}
+
+function readMeshUvs(ctx: ModelContext, chunk: BurgChunk, globals: readonly number[]): Float32Array | undefined {
+  const { bytes, view } = ctx;
+  const o = chunk.offset;
+  const layoutIndex = o + 57 <= bytes.length ? view.getInt32(o + 49, true) : -1;
+  const layoutChunk = ctx.layoutChunks[layoutIndex];
+  if (!layoutChunk) return undefined;
+  if (!ctx.uvLayouts.has(layoutIndex)) ctx.uvLayouts.set(layoutIndex, readUvLayout(bytes, view, layoutChunk));
+  const source = ctx.uvLayouts.get(layoutIndex);
+  if (!source) return undefined;
+  const bufferCount = view.getInt32(o + 53, true);
+  for (let i = 0; i < bufferCount && o + 57 + (i + 1) * 16 <= bytes.length; i++) {
+    const entry = o + 57 + i * 16;
+    if (view.getUint32(entry + 4, true) === source.slot) return decodeUvBuffer(ctx, chunk, source, bufferCount, entry, globals);
+  }
+  return undefined;
+}
+
+export function decodeModelbin(bytes: Uint8Array): DecodedModelbin {
+  const chunks = readBurgChunks(bytes);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nameCache = new Map<number, string | undefined>();
+  const ctx = createModelContext(bytes, view, chunks);
+  const materials = materialSlots(bytes, chunks)
+    .map(c => readNameRecord(bytes, view, c.meta, bytes.length, nameCache) ?? "");
   const meshes: DecodedModelMesh[] = [];
-  const seenStamps = new Int32Array(vertexBufferCount);
-  const localOf = new Int32Array(vertexBufferCount);
-  let stamp = 0;
 
   for (const chunk of chunks) {
-    if (chunk.tag !== "Mesh" || chunk.offset + 37 > bytes.length) continue;
-    const o = chunk.offset;
-    const materialIndex = view.getUint16(o, true);
-    if (materialIndex === 0xffff) continue;
-    const lodMask = view.getUint16(o + 4, true);
-    const lod = bytes[o + 6];
-    const indexStart = view.getUint32(o + 25, true);
-    const meshIndexCount = view.getUint32(o + 33, true);
-    if (meshIndexCount === 0 || meshIndexCount % 3 !== 0) continue;
-    if (indexStart + meshIndexCount > indexCount) {
-      throw new Error("modelbin: mesh index range out of bounds");
-    }
-
-    stamp++;
-    const mark = stamp;
-    const globals: number[] = [];
-    const localIndices = new Uint32Array(meshIndexCount);
-    for (let k = 0; k < meshIndexCount; k++) {
-      const g = view.getUint32(indexDataStart + (indexStart + k) * 4, true);
-      if (g >= vertexBufferCount) throw new Error("modelbin: mesh index out of vertex range");
-      let local: number;
-      if (seenStamps[g] === mark) {
-        local = localOf[g];
-      } else {
-        local = globals.length;
-        seenStamps[g] = mark;
-        localOf[g] = local;
-        globals.push(g);
-      }
-      localIndices[k] = local;
-    }
+    const header = readMeshHeader(bytes, view, chunk, ctx.indexCount);
+    if (!header) continue;
+    const { materialIndex, lodMask, lod } = header;
+    const { globals, localIndices } = remapMeshIndices(ctx, header.indexStart, header.indexCount);
     if (globals.length === 0) continue;
-
-    const positions = new Float32Array(globals.length * 3);
-    for (let local = 0; local < globals.length; local++) {
-      const p = posDataStart + globals[local] * POSITION_STRIDE;
-      for (let axis = 0; axis < 3; axis++) {
-        const raw = view.getInt16(p + axis * 2, true);
-        positions[local * 3 + axis] =
-          bboxMin[axis] + ((raw + POSITION_BIAS) / POSITION_DIVISOR) * bboxRange[axis];
-      }
-    }
-
-    let uvs: Float32Array | undefined;
-    const layoutIndex = o + 57 <= bytes.length ? view.getInt32(o + 49, true) : -1;
-    const layoutChunk = layoutChunks[layoutIndex];
-    if (layoutChunk) {
-      if (!uvLayouts.has(layoutIndex)) uvLayouts.set(layoutIndex, readUvLayout(bytes, view, layoutChunk));
-      const source = uvLayouts.get(layoutIndex);
-      const bufferCount = view.getInt32(o + 53, true);
-      for (let i = 0; source && i < bufferCount && o + 57 + (i + 1) * 16 <= bytes.length; i++) {
-        const entry = o + 57 + i * 16;
-        if (view.getUint32(entry + 4, true) !== source.slot) continue;
-        const positionStart = view.getUint32(o + 57 + 12, true) / POSITION_STRIDE;
-        const buffer = attributeBuffers.find(b => positionStart >= b.start && positionStart < b.start + b.count);
-        if (!buffer || buffer.stride !== view.getUint32(entry + 8, true) || buffer.chunk.offset + 16 + buffer.count * buffer.stride > bytes.length) break;
-        const stride = buffer.stride;
-        // Mesh v1.5+ stores {uOffset, uScale, vOffset, vScale} per UV channel after the buffer usages and constant buffer ids.
-        const transformAt = o + 57 + bufferCount * 16 + 8 + 4 + Math.max(0, view.getInt32(o + 57 + bufferCount * 16 + 8, true)) * 4 + 4;
-        const hasTransform = transformAt + 16 <= chunk.offset + chunk.size;
-        const uOffset = hasTransform ? view.getFloat32(transformAt, true) : 0;
-        const uScale = hasTransform ? view.getFloat32(transformAt + 4, true) : 1;
-        const vOffset = hasTransform ? view.getFloat32(transformAt + 8, true) : 0;
-        const vScale = hasTransform ? view.getFloat32(transformAt + 12, true) : 1;
-        if (uScale === 0 && vScale === 0) break;
-        const start = buffer.chunk.offset + 16 + source.offset - buffer.start * stride;
-        uvs = new Float32Array(globals.length * 2);
-        for (let local = 0; local < globals.length; local++) {
-          const at = start + globals[local]! * stride;
-          if (source.format === FORMAT_UNORM16X2) {
-            uvs[local * 2] = uOffset + (view.getUint16(at, true) / 65535) * uScale;
-            uvs[local * 2 + 1] = vOffset + (view.getUint16(at + 2, true) / 65535) * vScale;
-          } else if (source.format === FORMAT_FLOAT16X2) {
-            uvs[local * 2] = uOffset + halfToFloat(view.getUint16(at, true)) * uScale;
-            uvs[local * 2 + 1] = vOffset + halfToFloat(view.getUint16(at + 2, true)) * vScale;
-          } else {
-            uvs[local * 2] = uOffset + view.getFloat32(at, true) * uScale;
-            uvs[local * 2 + 1] = vOffset + view.getFloat32(at + 4, true) * vScale;
-          }
-        }
-        break;
-      }
-    }
-
+    const positions = readMeshPositions(ctx, globals);
+    const uvs = readMeshUvs(ctx, chunk, globals);
     const materialName = materialIndex < materials.length ? materials[materialIndex] : undefined;
     meshes.push({
       name: readNameRecord(bytes, view, chunk.meta, bytes.length, nameCache),
@@ -306,5 +390,5 @@ export function decodeModelbin(bytes: Uint8Array): DecodedModelbin {
   }
 
   if (meshes.length === 0) throw new Error("modelbin: no geometry meshes");
-  return { bbox: { min: bboxMin, max: bboxMax }, materials, meshes };
+  return { bbox: ctx.bbox, materials, meshes };
 }

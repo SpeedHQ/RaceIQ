@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { FmArchive } from "./zip";
 import type { FmDedupe } from "./dedupe";
 import { readBurgChunks } from "./burg";
+import { packGlbContainer } from "../scene-engine/glb-container";
 import { decodeModelbin, type DecodedModelbin, type Vec3 } from "./modelbin";
 
 const CAR_ARCHIVE_DIR = ["media", "pcfamily", "cars"];
@@ -10,15 +11,15 @@ const WHEEL_ARCH_GAP = 0.04;
 const FALLBACK_RADIUS = 0.33;
 const FALLBACK_WIDTH = 0.25;
 
-export type AxleWheel = "FL" | "FR" | "RL" | "RR";
+type AxleWheel = "FL" | "FR" | "RL" | "RR";
 
-export interface CarOrigin {
+interface CarOrigin {
   sourceCenterX: number;
   sourceCenterZ: number;
   groundY: number;
 }
 
-export interface InstalledChassis {
+interface InstalledChassis {
   halfWheelbase: number;
   halfFrontTrack: number;
   halfRearTrack: number;
@@ -91,55 +92,55 @@ function readSkeletonBoneNames(bytes: Uint8Array): Set<string> {
   return names;
 }
 
+function readPrintableAscii(bytes: Uint8Array, start: number, length: number): string | undefined {
+  let text = "";
+  for (let k = 0; k < length; k++) {
+    const code = bytes[start + k]!;
+    if (code < 0x20 || code > 0x7e) return undefined;
+    text += String.fromCharCode(code);
+  }
+  return text;
+}
+
+function readFiniteMatrix(view: DataView, offset: number): number[] | undefined {
+  const matrix: number[] = [];
+  let finite = true;
+  for (let k = 0; k < 16; k++) {
+    const value = view.getFloat32(offset + k * 4, true);
+    if (!Number.isFinite(value)) finite = false;
+    matrix.push(value);
+  }
+  return finite ? matrix : undefined;
+}
+
+function readCarbinRecord(bytes: Uint8Array, view: DataView, i: number, bones: ReadonlySet<string>): { record: CarbinRecord; next: number } | undefined {
+  const pathLength = view.getUint32(i, true);
+  if (pathLength < 8 || pathLength >= 260 || i + 4 + pathLength > bytes.length) return undefined;
+  const path = readPrintableAscii(bytes, i + 4, pathLength);
+  if (path === undefined || !path.endsWith(".modelbin") || !path.startsWith("game:\\media\\cars\\")) return undefined;
+  const end = i + 4 + pathLength;
+  if (end + 70 > bytes.length) return undefined;
+  const matrix = readFiniteMatrix(view, end);
+  const flags = view.getUint16(end + 64, true);
+  const boneLength = view.getUint32(end + 66, true);
+  if (!matrix || boneLength <= 0 || boneLength >= 64 || end + 70 + boneLength > bytes.length) return undefined;
+  const bone = readPrintableAscii(bytes, end + 70, boneLength);
+  if (bone === undefined || !(bones.has(bone) || bone === "<root>")) return undefined;
+  return { record: { path, matrix, flags, bone }, next: end + 70 + boneLength };
+}
+
 function parseCarbin(bytes: Uint8Array, bones: ReadonlySet<string>): CarbinRecord[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const records: CarbinRecord[] = [];
   let i = 0;
   while (i + 4 <= bytes.length) {
-    const pathLength = view.getUint32(i, true);
-    if (pathLength >= 8 && pathLength < 260 && i + 4 + pathLength <= bytes.length) {
-      let printable = true;
-      for (let k = 0; k < pathLength; k++) {
-        const code = bytes[i + 4 + k]!;
-        if (code < 0x20 || code > 0x7e) {
-          printable = false;
-          break;
-        }
-      }
-      if (printable) {
-        let path = "";
-        for (let k = 0; k < pathLength; k++) path += String.fromCharCode(bytes[i + 4 + k]!);
-        if (path.endsWith(".modelbin") && path.startsWith("game:\\media\\cars\\")) {
-          const end = i + 4 + pathLength;
-          if (end + 70 <= bytes.length) {
-            const matrix: number[] = [];
-            let finite = true;
-            for (let k = 0; k < 16; k++) {
-              const value = view.getFloat32(end + k * 4, true);
-              if (!Number.isFinite(value)) finite = false;
-              matrix.push(value);
-            }
-            const flags = view.getUint16(end + 64, true);
-            const boneLength = view.getUint32(end + 66, true);
-            if (finite && boneLength > 0 && boneLength < 64 && end + 70 + boneLength <= bytes.length) {
-              let bone = "";
-              let bonePrintable = true;
-              for (let k = 0; k < boneLength; k++) {
-                const code = bytes[end + 70 + k]!;
-                if (code < 0x20 || code > 0x7e) bonePrintable = false;
-                bone += String.fromCharCode(code);
-              }
-              if (bonePrintable && (bones.has(bone) || bone === "<root>")) {
-                records.push({ path, matrix, flags, bone });
-                i = end + 70 + boneLength;
-                continue;
-              }
-            }
-          }
-        }
-      }
+    const found = readCarbinRecord(bytes, view, i, bones);
+    if (found) {
+      records.push(found.record);
+      i = found.next;
+    } else {
+      i++;
     }
-    i++;
   }
   return records;
 }
@@ -213,19 +214,22 @@ function rotorLocalCenter(decoded: DecodedModelbin): Vec3 {
   return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 }
 
+function archVertexHeight(positions: Float32Array, i: number, side: number, ty: number, tz: number): number | undefined {
+  const x = positions[i]!;
+  if (x * side <= 0.78 || Math.abs(x) > 1.05) return undefined;
+  const y = positions[i + 1]!;
+  if (y <= ty + 0.10 || y >= ty + 0.70) return undefined;
+  return Math.abs(positions[i + 2]! - tz) > 0.08 ? undefined : y;
+}
+
 function wheelArchRadius(center: Vec3, bodyPositions: readonly Float32Array[]): number | undefined {
   const [tx, ty, tz] = center;
   const side = tx >= 0 ? 1 : -1;
   let archTop = Infinity;
   for (const positions of bodyPositions) {
     for (let i = 0; i < positions.length; i += 3) {
-      const x = positions[i]!;
-      if (x * side <= 0.78 || Math.abs(x) > 1.05) continue;
-      const y = positions[i + 1]!;
-      if (y <= ty + 0.10 || y >= ty + 0.70) continue;
-      const z = positions[i + 2]!;
-      if (Math.abs(z - tz) > 0.08) continue;
-      if (y < archTop) archTop = y;
+      const y = archVertexHeight(positions, i, side, ty, tz);
+      if (y !== undefined && y < archTop) archTop = y;
     }
   }
   if (!Number.isFinite(archTop)) return undefined;
@@ -237,7 +241,7 @@ export function canonicalCarPoint(point: Vec3, origin: CarOrigin): Vec3 {
   return [point[2] - origin.sourceCenterZ, point[1] - origin.groundY, point[0] - origin.sourceCenterX];
 }
 
-export function computeCarNormals(positions: Float32Array, indices: Uint32Array): Float32Array {
+function computeCarNormals(positions: Float32Array, indices: Uint32Array): Float32Array {
   const normals = new Float32Array(positions.length);
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const ia = indices[t]! * 3;
@@ -353,6 +357,56 @@ function readCarMember(archive: FmArchive, lowerEntries: ReadonlyMap<string, str
   return archive.read(actual);
 }
 
+interface MergedPieces {
+  vertices: Float32Array;
+  indices: Uint32Array;
+  vertexCount: number;
+  indexCount: number;
+  min: Vec3;
+  max: Vec3;
+}
+
+function copyPieceVertices(piece: ConvertedMesh, vertices: Float32Array, vertexOffset: number, min: Vec3, max: Vec3): void {
+  const pieceVertices = piece.positions.length / 3;
+  for (let v = 0; v < pieceVertices; v++) {
+    const source = v * 3;
+    const target = (vertexOffset + v) * 6;
+    for (let axis = 0; axis < 3; axis++) {
+      const value = piece.positions[source + axis]!;
+      vertices[target + axis] = value;
+      if (value < min[axis]!) min[axis] = value;
+      if (value > max[axis]!) max[axis] = value;
+      const normal = piece.normals[source + axis]!;
+      if (!Number.isFinite(value) || !Number.isFinite(normal)) throw new Error("FM car: non-finite geometry");
+      vertices[target + 3 + axis] = normal;
+    }
+  }
+}
+
+function mergePieces(pieces: readonly ConvertedMesh[]): MergedPieces {
+  let vertexCount = 0;
+  let indexCount = 0;
+  for (const piece of pieces) {
+    vertexCount += piece.positions.length / 3;
+    indexCount += piece.indices.length;
+  }
+  const vertices = new Float32Array(vertexCount * 6);
+  const indices = new Uint32Array(indexCount);
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  let vertexOffset = 0;
+  let indexOffset = 0;
+  for (const piece of pieces) {
+    copyPieceVertices(piece, vertices, vertexOffset, min, max);
+    for (let i = 0; i < piece.indices.length; i++) {
+      indices[indexOffset + i] = piece.indices[i]! + vertexOffset;
+    }
+    vertexOffset += piece.positions.length / 3;
+    indexOffset += piece.indices.length;
+  }
+  return { vertices, indices, vertexCount, indexCount, min, max };
+}
+
 function packCarGlb(groups: ReadonlyMap<string, ConvertedMesh[]>, chassis: InstalledChassis): Uint8Array {
   const materialNames = [...groups.keys()].sort();
   const chunks: Uint8Array[] = [];
@@ -374,40 +428,7 @@ function packCarGlb(groups: ReadonlyMap<string, ConvertedMesh[]>, chassis: Insta
   }[] = [];
   const materialIndex = new Map(materialNames.map((name, index) => [name, index]));
   const primitives = materialNames.map(name => {
-    const pieces = groups.get(name)!;
-    let vertexCount = 0;
-    let indexCount = 0;
-    for (const piece of pieces) {
-      vertexCount += piece.positions.length / 3;
-      indexCount += piece.indices.length;
-    }
-    const vertices = new Float32Array(vertexCount * 6);
-    const indices = new Uint32Array(indexCount);
-    const min: Vec3 = [Infinity, Infinity, Infinity];
-    const max: Vec3 = [-Infinity, -Infinity, -Infinity];
-    let vertexOffset = 0;
-    let indexOffset = 0;
-    for (const piece of pieces) {
-      const pieceVertices = piece.positions.length / 3;
-      for (let v = 0; v < pieceVertices; v++) {
-        const source = v * 3;
-        const target = (vertexOffset + v) * 6;
-        for (let axis = 0; axis < 3; axis++) {
-          const value = piece.positions[source + axis]!;
-          vertices[target + axis] = value;
-          if (value < min[axis]!) min[axis] = value;
-          if (value > max[axis]!) max[axis] = value;
-          const normal = piece.normals[source + axis]!;
-          if (!Number.isFinite(value) || !Number.isFinite(normal)) throw new Error("FM car: non-finite geometry");
-          vertices[target + 3 + axis] = normal;
-        }
-      }
-      for (let i = 0; i < piece.indices.length; i++) {
-        indices[indexOffset + i] = piece.indices[i]! + vertexOffset;
-      }
-      vertexOffset += pieceVertices;
-      indexOffset += piece.indices.length;
-    }
+    const { vertices, indices, vertexCount, indexCount, min, max } = mergePieces(groups.get(name)!);
     const vertexBytes = new Uint8Array(vertices.buffer, vertices.byteOffset, vertices.byteLength);
     const vertexOffsetBytes = emit(vertexBytes);
     const vertexView = bufferViews.push({
@@ -457,24 +478,13 @@ function packCarGlb(groups: ReadonlyMap<string, ConvertedMesh[]>, chassis: Insta
     bufferViews,
     accessors,
   }));
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const binStart = 20 + jsonLength;
-  const glb = Buffer.allocUnsafe(binStart + 8 + binLength);
-  glb.write("glTF", 0, "ascii");
-  glb.writeUInt32LE(2, 4);
-  glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonLength, 12);
-  glb.write("JSON", 16, "ascii");
-  json.copy(glb, 20);
-  glb.fill(0x20, 20 + json.length, binStart);
-  glb.writeUInt32LE(binLength, binStart);
-  glb.write("BIN\0", binStart + 4, "ascii");
-  let cursor = binStart + 8;
-  for (const chunk of chunks) {
-    glb.set(chunk, cursor);
-    cursor += chunk.byteLength;
-  }
-  return glb;
+  return packGlbContainer(json, binLength, (glb, binOffset) => {
+    let cursor = binOffset;
+    for (const chunk of chunks) {
+      glb.set(chunk, cursor);
+      cursor += chunk.byteLength;
+    }
+  });
 }
 
 export function fmCarIndex(root: string): Map<number, string> {
@@ -498,6 +508,116 @@ export function fmCarIndex(root: string): Map<number, string> {
   return byOrdinal;
 }
 
+type WheelTransform = ReturnType<typeof parseWheelTransforms>[number];
+
+function nearestRotorRecords(carbinRecords: readonly CarbinRecord[], wheels: readonly WheelTransform[]): Map<AxleWheel, CarbinRecord> {
+  const rotorByCorner = new Map<AxleWheel, CarbinRecord>();
+  for (const record of carbinRecords) {
+    if (!wheelKeyFromBone(record.bone)) continue;
+    const lowerPath = normalizeCarPath(record.path).toLowerCase();
+    if (!lowerPath.includes("/rotors/") || !lowerPath.endsWith(".modelbin") || lowerPath.includes("__slod")) continue;
+    const rx = record.matrix[12]!, rz = record.matrix[14]!;
+    let nearest: { key: AxleWheel; distance: number } | undefined;
+    for (const wheel of wheels) {
+      const distance = (wheel.center[0] - rx) ** 2 + (wheel.center[2] - rz) ** 2;
+      if (!nearest || distance < nearest.distance) nearest = { key: wheel.key, distance };
+    }
+    if (nearest && !rotorByCorner.has(nearest.key)) rotorByCorner.set(nearest.key, record);
+  }
+  return rotorByCorner;
+}
+
+interface BodyGeometry {
+  meshes: CarMesh[];
+  positions: Float32Array[];
+  min: Vec3;
+  max: Vec3;
+}
+
+function extendBounds(positions: Float32Array, min: Vec3, max: Vec3): void {
+  for (let i = 0; i < positions.length; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      const value = positions[i + axis]!;
+      if (value < min[axis]!) min[axis] = value;
+      if (value > max[axis]!) max[axis] = value;
+    }
+  }
+}
+
+function collectBodyGeometry(archive: FmArchive, stockParts: readonly string[]): BodyGeometry {
+  const body: BodyGeometry = { meshes: [], positions: [], min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+  for (const partName of stockParts) {
+    const bytes = archive.read(partName);
+    if (!readBurgChunks(bytes).some(chunk => chunk.tag === "Mesh")) continue;
+    const decoded = decodeModelbin(bytes);
+    const highestDetail = Math.min(...decoded.meshes.map(mesh => mesh.lod));
+    for (const mesh of decoded.meshes) {
+      if (mesh.lod !== highestDetail) continue;
+      body.positions.push(mesh.positions);
+      extendBounds(mesh.positions, body.min, body.max);
+      body.meshes.push({ material: mesh.material && mesh.material.length ? mesh.material : "default", positions: mesh.positions, indices: mesh.indices });
+    }
+  }
+  if (body.meshes.length === 0) throw new Error("FM car: no stock exterior geometry");
+  if (![...body.min, ...body.max].every(Number.isFinite)) throw new Error("FM car: invalid body bounds");
+  return body;
+}
+
+function resolveWheelGround(wheels: readonly WheelTransform[], bodyPositions: readonly Float32Array[]): { groundY: number; radii: number[] } {
+  const archRadii = wheels.map(wheel => wheelArchRadius(wheel.center, bodyPositions));
+  const archGround = archRadii.flatMap((radius, index) => radius === undefined ? [] : [wheels[index]!.center[1] - radius]);
+  const radii = wheels.map(() => FALLBACK_RADIUS);
+  if (archGround.length === 0) {
+    return { groundY: Math.min(...wheels.map((wheel, index) => wheel.center[1] - radii[index]!)), radii };
+  }
+  const groundY = Math.min(...archGround);
+  for (let i = 0; i < wheels.length; i++) radii[i] = clamp(wheels[i]!.center[1] - groundY, 0.20, 0.45);
+  return { groundY, radii };
+}
+
+function axleOf(key: AxleWheel): "F" | "R" {
+  return key === "FL" || key === "FR" ? "F" : "R";
+}
+
+function measureRotorWidths(
+  archive: FmArchive,
+  lowerEntries: ReadonlyMap<string, string>,
+  wheels: readonly WheelTransform[],
+  rotorByCorner: ReadonlyMap<AxleWheel, CarbinRecord>,
+): { F?: number; R?: number } {
+  const widthRawByAxle: { F?: number; R?: number } = {};
+  const rotorCenters = new Map<string, Vec3>();
+  for (const wheel of wheels) {
+    const rotorRecord = rotorByCorner.get(wheel.key);
+    if (!rotorRecord) continue;
+    const relative = normalizeCarPath(rotorRecord.path).toLowerCase();
+    let localCenter = rotorCenters.get(relative);
+    if (!localCenter) {
+      localCenter = rotorLocalCenter(decodeModelbin(readCarMember(archive, lowerEntries, rotorRecord.path)));
+      rotorCenters.set(relative, localCenter);
+    }
+    const matrix = rotorRecord.matrix;
+    const rotorCenterX = matrix[0]! * localCenter[0] + matrix[4]! * localCenter[1] + matrix[8]! * localCenter[2] + matrix[12]!;
+    const rawWidth = 2 * Math.abs(wheel.center[0] - rotorCenterX);
+    if (rawWidth >= 0.12 && rawWidth <= 0.50) {
+      const axle = axleOf(wheel.key);
+      widthRawByAxle[axle] = Math.max(widthRawByAxle[axle] ?? 0, rawWidth);
+    }
+  }
+  return widthRawByAxle;
+}
+
+function groupByMaterial(meshes: readonly CarMesh[], origin: CarOrigin): Map<string, ConvertedMesh[]> {
+  const groups = new Map<string, ConvertedMesh[]>();
+  for (const mesh of meshes) {
+    const converted = canonicalizeCarGeometry(mesh.positions, mesh.indices, origin);
+    const list = groups.get(mesh.material) ?? [];
+    list.push(converted);
+    groups.set(mesh.material, list);
+  }
+  return groups;
+}
+
 export function fmCarGlb(carZip: string, dedupe: FmDedupe, _root: string): Uint8Array | undefined {
   const archive = FmArchive.open(carZip, { dedupe });
   try {
@@ -511,94 +631,19 @@ export function fmCarGlb(carZip: string, dedupe: FmDedupe, _root: string): Uint8
     const bones = readSkeletonBoneNames(archive.read(skeletonName));
     const carbinRecords = parseCarbin(archive.read(carbinName), bones);
     const wheels = parseWheelTransforms(carbinRecords);
-    const rotorByCorner = new Map<AxleWheel, CarbinRecord>();
-    for (const record of carbinRecords) {
-      if (!wheelKeyFromBone(record.bone)) continue;
-      const lowerPath = normalizeCarPath(record.path).toLowerCase();
-      if (!lowerPath.includes("/rotors/") || !lowerPath.endsWith(".modelbin") || lowerPath.includes("__slod")) continue;
-      const rx = record.matrix[12]!, rz = record.matrix[14]!;
-      let nearest: { key: AxleWheel; distance: number } | undefined;
-      for (const wheel of wheels) {
-        const distance = (wheel.center[0] - rx) ** 2 + (wheel.center[2] - rz) ** 2;
-        if (!nearest || distance < nearest.distance) nearest = { key: wheel.key, distance };
-      }
-      if (nearest && !rotorByCorner.has(nearest.key)) rotorByCorner.set(nearest.key, record);
-    }
-    const bodyMeshes: CarMesh[] = [];
-    const bodyPositions: Float32Array[] = [];
-    const boundsMin: Vec3 = [Infinity, Infinity, Infinity];
-    const boundsMax: Vec3 = [-Infinity, -Infinity, -Infinity];
-    for (const partName of stockParts) {
-      const bytes = archive.read(partName);
-      if (!readBurgChunks(bytes).some(chunk => chunk.tag === "Mesh")) continue;
-      const decoded = decodeModelbin(bytes);
-      let highestDetail = Infinity;
-      for (const mesh of decoded.meshes) if (mesh.lod < highestDetail) highestDetail = mesh.lod;
-      for (const mesh of decoded.meshes) {
-        if (mesh.lod !== highestDetail) continue;
-        const positions = mesh.positions;
-        bodyPositions.push(positions);
-        for (let i = 0; i < positions.length; i += 3) {
-          for (let axis = 0; axis < 3; axis++) {
-            const value = positions[i + axis]!;
-            if (value < boundsMin[axis]!) boundsMin[axis] = value;
-            if (value > boundsMax[axis]!) boundsMax[axis] = value;
-          }
-        }
-        bodyMeshes.push({ material: mesh.material && mesh.material.length ? mesh.material : "default", positions, indices: mesh.indices });
-      }
-    }
-    if (bodyMeshes.length === 0) throw new Error("FM car: no stock exterior geometry");
-    if (![...boundsMin, ...boundsMax].every(Number.isFinite)) throw new Error("FM car: invalid body bounds");
-    const bodyLength = boundsMax[2] - boundsMin[2];
-    const archRadii = wheels.map(wheel => wheelArchRadius(wheel.center, bodyPositions));
-    const archGround = archRadii.flatMap((radius, index) => radius === undefined ? [] : [wheels[index]!.center[1] - radius]);
-    let groundY: number;
-    const radii = wheels.map(() => FALLBACK_RADIUS);
-    if (archGround.length > 0) {
-      groundY = Math.min(...archGround);
-      for (let i = 0; i < wheels.length; i++) radii[i] = clamp(wheels[i]!.center[1] - groundY, 0.20, 0.45);
-    } else {
-      groundY = Math.min(...wheels.map((wheel, index) => wheel.center[1] - radii[index]!));
-    }
-    const widthRawByAxle: { F?: number; R?: number } = {};
-    const rotorCenters = new Map<string, Vec3>();
-    for (const wheel of wheels) {
-      const rotorRecord = rotorByCorner.get(wheel.key);
-      if (!rotorRecord) continue;
-      const relative = normalizeCarPath(rotorRecord.path).toLowerCase();
-      let localCenter = rotorCenters.get(relative);
-      if (!localCenter) {
-        localCenter = rotorLocalCenter(decodeModelbin(readCarMember(archive, lowerEntries, rotorRecord.path)));
-        rotorCenters.set(relative, localCenter);
-      }
-      const matrix = rotorRecord.matrix;
-      const rotorCenterX = matrix[0]! * localCenter[0] + matrix[4]! * localCenter[1] + matrix[8]! * localCenter[2] + matrix[12]!;
-      const rawWidth = 2 * Math.abs(wheel.center[0] - rotorCenterX);
-      if (rawWidth >= 0.12 && rawWidth <= 0.50) {
-        const axle = wheel.key === "FL" || wheel.key === "FR" ? "F" : "R";
-        widthRawByAxle[axle] = Math.max(widthRawByAxle[axle] ?? 0, rawWidth);
-      }
-    }
-    const measuredWheels: MeasuredWheel[] = wheels.map((wheel, index) => {
-      const axle = wheel.key === "FL" || wheel.key === "FR" ? "F" : "R";
-      const rawWidth = widthRawByAxle[axle];
-      return {
-        key: wheel.key,
-        center: wheel.center,
-        radius: radii[index]!,
-        width: clamp(rawWidth ?? FALLBACK_WIDTH, 0.21, 0.36),
-      };
-    });
+    const rotorByCorner = nearestRotorRecords(carbinRecords, wheels);
+    const body = collectBodyGeometry(archive, stockParts);
+    const bodyLength = body.max[2] - body.min[2];
+    const { groundY, radii } = resolveWheelGround(wheels, body.positions);
+    const widthRawByAxle = measureRotorWidths(archive, lowerEntries, wheels, rotorByCorner);
+    const measuredWheels: MeasuredWheel[] = wheels.map((wheel, index) => ({
+      key: wheel.key,
+      center: wheel.center,
+      radius: radii[index]!,
+      width: clamp(widthRawByAxle[axleOf(wheel.key)] ?? FALLBACK_WIDTH, 0.21, 0.36),
+    }));
     const { chassis, origin } = buildCarChassis(measuredWheels, bodyLength, groundY);
-    const groups = new Map<string, ConvertedMesh[]>();
-    for (const mesh of bodyMeshes) {
-      const converted = canonicalizeCarGeometry(mesh.positions, mesh.indices, origin);
-      const list = groups.get(mesh.material) ?? [];
-      list.push(converted);
-      groups.set(mesh.material, list);
-    }
-    return packCarGlb(groups, chassis);
+    return packCarGlb(groupByMaterial(body.meshes, origin), chassis);
   } finally {
     archive.close();
   }

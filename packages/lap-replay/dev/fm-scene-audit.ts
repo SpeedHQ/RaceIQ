@@ -122,6 +122,31 @@ function carDimensionsByOrdinal(): Map<number, number> {
   return map;
 }
 
+const CHASSIS_FIELDS = ["halfWheelbase", "halfFrontTrack", "halfRearTrack", "bodyLength"];
+
+function isPositiveNumber(value: unknown): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function positionBoundsX(gltf: GlbJson): { min: number; max: number }[] {
+  const bounds: { min: number; max: number }[] = [];
+  for (const mesh of gltf.meshes ?? []) {
+    for (const primitive of mesh.primitives ?? []) {
+      const accessorIndex = primitive.attributes?.POSITION;
+      const accessor = accessorIndex === undefined ? undefined : gltf.accessors?.[accessorIndex];
+      if (accessor?.min && accessor.max) bounds.push({ min: accessor.min[0]!, max: accessor.max[0]! });
+    }
+  }
+  return bounds;
+}
+
+function glbBodyLength(gltf: GlbJson): number | undefined {
+  const bounds = positionBoundsX(gltf);
+  const minX = Math.min(...bounds.map(entry => entry.min));
+  const maxX = Math.max(...bounds.map(entry => entry.max));
+  return Number.isFinite(minX) && Number.isFinite(maxX) ? maxX - minX : undefined;
+}
+
 function validateCarGlb(buffer: ArrayBuffer, expectedWheelbase: number | undefined): { error?: string; bodyLength?: number; halfWheelbase?: number; wheelbaseMatches?: boolean; chassisOk: boolean } {
   const view = new DataView(buffer);
   if (buffer.byteLength < 20) return { error: "truncated GLB", chassisOk: false };
@@ -136,27 +161,10 @@ function validateCarGlb(buffer: ArrayBuffer, expectedWheelbase: number | undefin
     return { error: `invalid GLB JSON: ${caught instanceof Error ? caught.message : String(caught)}`, chassisOk: false };
   }
   const chassis = gltf.scenes?.[0]?.extras?.installedChassis;
-  const required = ["halfWheelbase", "halfFrontTrack", "halfRearTrack", "bodyLength"];
   if (!chassis) return { error: "missing installedChassis", chassisOk: false };
-  for (const field of required) {
-    const value = chassis[field];
-    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-      return { error: `invalid installedChassis.${field}`, chassisOk: false };
-    }
-  }
-  let minX = Infinity;
-  let maxX = -Infinity;
-  for (const mesh of gltf.meshes ?? []) {
-    for (const primitive of mesh.primitives ?? []) {
-      const accessorIndex = primitive.attributes?.POSITION;
-      if (accessorIndex === undefined) continue;
-      const accessor = gltf.accessors?.[accessorIndex];
-      if (!accessor?.min || !accessor.max) continue;
-      if (accessor.min[0]! < minX) minX = accessor.min[0]!;
-      if (accessor.max[0]! > maxX) maxX = accessor.max[0]!;
-    }
-  }
-  const bodyLength = Number.isFinite(minX) && Number.isFinite(maxX) ? maxX - minX : undefined;
+  const invalidField = CHASSIS_FIELDS.find(field => !isPositiveNumber(chassis[field]));
+  if (invalidField) return { error: `invalid installedChassis.${invalidField}`, chassisOk: false };
+  const bodyLength = glbBodyLength(gltf);
   if (bodyLength === undefined) return { error: "missing body bbox", chassisOk: false };
   const halfWheelbase = chassis.halfWheelbase as number;
   const wheelbaseMatches = expectedWheelbase === undefined ? undefined : Math.abs(halfWheelbase * 2 - expectedWheelbase) / expectedWheelbase <= 0.05;
@@ -205,6 +213,19 @@ function findInstallRoot(): string | undefined {
   return undefined;
 }
 
+function readGeoFields(data: Uint8Array): Record<string, { count: number; offset: number }> {
+  const head = new TextDecoder().decode(data.subarray(0, Math.min(4096, data.byteLength)));
+  const start = head.indexOf("MLPDataStart:");
+  const end = head.indexOf("MLPDataEnd:");
+  if (start < 0) throw new Error("Track.geo: MLPDataStart missing");
+  const fields: Record<string, { count: number; offset: number }> = {};
+  for (const line of head.substring(start, end > 0 ? end : 4096).split("\n")) {
+    const match = line.trim().match(/^(\w+):(\w+):(\d+):(\d+):\s+(\d+)$/);
+    if (match) fields[match[1]!] = { count: Number(match[3]), offset: Number(match[5]) };
+  }
+  return fields;
+}
+
 function readTrackGeo(root: string, layout: FmLayout, mirrorX: boolean): TrackGeo {
   const dedupePath = fmDedupePath(root);
   const dedupe = existsSync(dedupePath) ? FmDedupe.open(dedupePath) : undefined;
@@ -215,15 +236,7 @@ function readTrackGeo(root: string, layout: FmLayout, mirrorX: boolean): TrackGe
     if (!name) throw new Error("AI/Track.geo missing from ribbon zip");
     const data = archive.read(name);
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const head = new TextDecoder().decode(data.subarray(0, Math.min(4096, data.byteLength)));
-    const start = head.indexOf("MLPDataStart:");
-    const end = head.indexOf("MLPDataEnd:");
-    if (start < 0) throw new Error("Track.geo: MLPDataStart missing");
-    const fields: Record<string, { count: number; offset: number }> = {};
-    for (const line of head.substring(start, end > 0 ? end : 4096).split("\n")) {
-      const match = line.trim().match(/^(\w+):(\w+):(\d+):(\d+):\s+(\d+)$/);
-      if (match) fields[match[1]!] = { count: Number(match[3]), offset: Number(match[5]) };
-    }
+    const fields = readGeoFields(data);
     const fx = fields.fWaypointX;
     const fy = fields.fWaypointY;
     const fz = fields.fWaypointZ;
@@ -296,9 +309,7 @@ interface CoverageGrid {
   maxZ: number;
 }
 
-function buildCoverageGrid(track: TrackGeo): CoverageGrid {
-  const cellSize = 4;
-  const radius = 150;
+function trackExtent(track: TrackGeo): { minX: number; maxX: number; minZ: number; maxZ: number } {
   let minX = Infinity;
   let maxX = -Infinity;
   let minZ = Infinity;
@@ -311,11 +322,10 @@ function buildCoverageGrid(track: TrackGeo): CoverageGrid {
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
   }
-  const pad = radius + cellSize * 4;
-  const originX = Math.floor((minX - pad) / cellSize) * cellSize;
-  const originZ = Math.floor((minZ - pad) / cellSize) * cellSize;
-  const width = Math.ceil((maxX + pad - originX) / cellSize) + 1;
-  const height = Math.ceil((maxZ + pad - originZ) / cellSize) + 1;
+  return { minX, maxX, minZ, maxZ };
+}
+
+function seedTrackCells(track: TrackGeo, originX: number, originZ: number, cellSize: number, width: number, height: number): Uint8Array {
   const seeds = new Uint8Array(width * height);
   for (let i = 0; i < track.count; i++) {
     const j = (i + 1) % track.count;
@@ -331,6 +341,10 @@ function buildCoverageGrid(track: TrackGeo): CoverageGrid {
       if (cx >= 0 && cx < width && cz >= 0 && cz < height) seeds[cz * width + cx] = 1;
     }
   }
+  return seeds;
+}
+
+function squaredDistanceField(seeds: Uint8Array, width: number, height: number): Float64Array {
   const infinity = 1e15;
   const lineSize = Math.max(width, height);
   const source = new Float64Array(lineSize);
@@ -348,6 +362,19 @@ function buildCoverageGrid(track: TrackGeo): CoverageGrid {
     edt1d(source, height, target, locations, boundaries);
     for (let z = 0; z < height; z++) distances[z * width + x] = target[z]!;
   }
+  return distances;
+}
+
+function buildCoverageGrid(track: TrackGeo): CoverageGrid {
+  const cellSize = 4;
+  const radius = 150;
+  const { minX, maxX, minZ, maxZ } = trackExtent(track);
+  const pad = radius + cellSize * 4;
+  const originX = Math.floor((minX - pad) / cellSize) * cellSize;
+  const originZ = Math.floor((minZ - pad) / cellSize) * cellSize;
+  const width = Math.ceil((maxX + pad - originX) / cellSize) + 1;
+  const height = Math.ceil((maxZ + pad - originZ) / cellSize) + 1;
+  const distances = squaredDistanceField(seedTrackCells(track, originX, originZ, cellSize, width, height), width, height);
   const threshold = (radius / cellSize) ** 2;
   const targetMask = new Uint8Array(width * height);
   const distanceM = new Float32Array(width * height);
@@ -426,40 +453,24 @@ function closestOnTriangleXZ(
   return { d2: bestD2, y: bestY };
 }
 
-function computeRoadGap(roadTris: number[], track: TrackGeo): RoadGapMetrics {
+interface TriangleIndex {
+  minX: number;
+  minZ: number;
+  cellSize: number;
+  gridW: number;
+  gridH: number;
+  cells: (number[] | undefined)[];
+}
+
+function indexRoadTriangles(roadTris: number[], track: TrackGeo): TriangleIndex {
   const triCount = roadTris.length / 9;
-  const result: RoadGapMetrics = {
-    waypoints: track.count,
-    matchedWaypoints: 0,
-    roadTriangles: triCount,
-    medianAbsGapM: null,
-    medianSignedGapM: null,
-    medianHorizontalM: null,
-    p90AbsGapM: null,
-    p95AbsGapM: null,
-    maxAbsGapM: null,
-  };
-  if (triCount === 0) return result;
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (let i = 0; i < track.count; i++) {
-    const x = track.x[i]!;
-    const z = track.z[i]!;
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
-  }
+  const extent = trackExtent(track);
   const cellSize = 64;
-  minX -= 256;
-  maxX += 256;
-  minZ -= 256;
-  maxZ += 256;
-  const gridW = Math.ceil((maxX - minX) / cellSize) + 1;
-  const gridH = Math.ceil((maxZ - minZ) / cellSize) + 1;
-  const cells: number[][] | undefined[] = new Array(gridW * gridH);
+  const minX = extent.minX - 256;
+  const minZ = extent.minZ - 256;
+  const gridW = Math.ceil((extent.maxX + 256 - minX) / cellSize) + 1;
+  const gridH = Math.ceil((extent.maxZ + 256 - minZ) / cellSize) + 1;
+  const cells: (number[] | undefined)[] = new Array(gridW * gridH);
   for (let t = 0; t < triCount; t++) {
     const o = t * 9;
     const x0 = roadTris[o]!;
@@ -475,71 +486,106 @@ function computeRoadGap(roadTris: number[], track: TrackGeo): RoadGapMetrics {
     for (let cz = cz0; cz <= cz1; cz++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const index = cz * gridW + cx;
-        let list = cells[index];
-        if (!list) cells[index] = list = [];
+        const list = cells[index] ?? (cells[index] = []);
         list.push(t);
       }
     }
   }
-  const visited = new Uint32Array(triCount);
-  let stamp = 0;
+  return { minX, minZ, cellSize, gridW, gridH, cells };
+}
+
+interface RoadSearch {
+  roadTris: number[];
+  index: TriangleIndex;
+  visited: Uint32Array;
+  stamp: number;
+}
+
+function searchRingCell(search: RoadSearch, cellIndex: number, wx: number, wz: number, altitude: number, best: RoadBest): void {
+  const list = search.index.cells[cellIndex];
+  if (!list) return;
+  const { roadTris, visited } = search;
+  for (const t of list) {
+    if (visited[t] === search.stamp) continue;
+    visited[t] = search.stamp;
+    const o = t * 9;
+    const closest = closestOnTriangleXZ(
+      wx,
+      wz,
+      roadTris[o]!,
+      roadTris[o + 2]!,
+      roadTris[o + 1]!,
+      roadTris[o + 3]!,
+      roadTris[o + 5]!,
+      roadTris[o + 4]!,
+      roadTris[o + 6]!,
+      roadTris[o + 8]!,
+      roadTris[o + 7]!,
+    );
+    if (closest.d2 < best.d2 - 1e-9 || (Math.abs(closest.d2 - best.d2) <= 1e-9 && Math.abs(closest.y - altitude) < Math.abs(best.y - altitude))) {
+      best.d2 = closest.d2;
+      best.y = closest.y;
+      best.found = true;
+    }
+  }
+}
+
+type RoadBest = { d2: number; y: number; found: boolean };
+
+function searchRing(search: RoadSearch, wcx: number, wcz: number, radius: number, wx: number, wz: number, altitude: number, best: RoadBest): void {
+  const { gridW, gridH } = search.index;
+  const x0 = Math.max(0, wcx - radius);
+  const x1 = Math.min(gridW - 1, wcx + radius);
+  const z0 = Math.max(0, wcz - radius);
+  const z1 = Math.min(gridH - 1, wcz + radius);
+  for (let cz = z0; cz <= z1; cz++) {
+    const fullRow = radius === 0 || cz === z0 || cz === z1;
+    const step = fullRow ? 1 : Math.max(1, x1 - x0);
+    for (let cx = x0; cx <= x1; cx += step) searchRingCell(search, cz * gridW + cx, wx, wz, altitude, best);
+  }
+}
+
+function nearestRoadPoint(search: RoadSearch, wx: number, wz: number, altitude: number): { d2: number; y: number } | undefined {
+  const { minX, minZ, cellSize, gridW, gridH } = search.index;
+  const wcx = Math.floor((wx - minX) / cellSize);
+  const wcz = Math.floor((wz - minZ) / cellSize);
+  const best: RoadBest = { d2: Infinity, y: 0, found: false };
+  const maxRadius = Math.max(gridW, gridH);
+  search.stamp++;
+  for (let radius = 0; radius <= maxRadius; radius++) {
+    if (best.found && radius >= 1 && Math.sqrt(best.d2) <= (radius - 1) * cellSize) break;
+    searchRing(search, wcx, wcz, radius, wx, wz, altitude, best);
+  }
+  return best.found ? best : undefined;
+}
+
+function computeRoadGap(roadTris: number[], track: TrackGeo): RoadGapMetrics {
+  const triCount = roadTris.length / 9;
+  const result: RoadGapMetrics = {
+    waypoints: track.count,
+    matchedWaypoints: 0,
+    roadTriangles: triCount,
+    medianAbsGapM: null,
+    medianSignedGapM: null,
+    medianHorizontalM: null,
+    p90AbsGapM: null,
+    p95AbsGapM: null,
+    maxAbsGapM: null,
+  };
+  if (triCount === 0) return result;
+  const search: RoadSearch = { roadTris, index: indexRoadTriangles(roadTris, track), visited: new Uint32Array(triCount), stamp: 0 };
   const gaps: number[] = [];
   const signedGaps: number[] = [];
   const horizontal: number[] = [];
   for (let i = 0; i < track.count; i++) {
-    const wx = track.x[i]!;
-    const wz = track.z[i]!;
     const altitude = track.altitude[i]!;
-    const wcx = Math.floor((wx - minX) / cellSize);
-    const wcz = Math.floor((wz - minZ) / cellSize);
-    let bestD2 = Infinity;
-    let bestY = 0;
-    let found = false;
-    const maxRadius = Math.max(gridW, gridH);
-    const currentStamp = ++stamp;
-    for (let radius = 0; radius <= maxRadius; radius++) {
-      if (found && radius >= 1 && Math.sqrt(bestD2) <= (radius - 1) * cellSize) break;
-      const x0 = Math.max(0, wcx - radius);
-      const x1 = Math.min(gridW - 1, wcx + radius);
-      const z0 = Math.max(0, wcz - radius);
-      const z1 = Math.min(gridH - 1, wcz + radius);
-      for (let cz = z0; cz <= z1; cz++) {
-        for (let cx = x0; cx <= x1; cx++) {
-          if (radius > 0 && cx !== x0 && cx !== x1 && cz !== z0 && cz !== z1) continue;
-          const list = cells[cz * gridW + cx];
-          if (!list) continue;
-          for (const t of list) {
-            if (visited[t] === currentStamp) continue;
-            visited[t] = currentStamp;
-            const o = t * 9;
-            const closest = closestOnTriangleXZ(
-              wx,
-              wz,
-              roadTris[o]!,
-              roadTris[o + 2]!,
-              roadTris[o + 1]!,
-              roadTris[o + 3]!,
-              roadTris[o + 5]!,
-              roadTris[o + 4]!,
-              roadTris[o + 6]!,
-              roadTris[o + 8]!,
-              roadTris[o + 7]!,
-            );
-            if (closest.d2 < bestD2 - 1e-9 || (Math.abs(closest.d2 - bestD2) <= 1e-9 && Math.abs(closest.y - altitude) < Math.abs(bestY - altitude))) {
-              bestD2 = closest.d2;
-              bestY = closest.y;
-              found = true;
-            }
-          }
-        }
-      }
-    }
-    if (!found) continue;
+    const nearest = nearestRoadPoint(search, track.x[i]!, track.z[i]!, altitude);
+    if (!nearest) continue;
     result.matchedWaypoints++;
-    const signed = bestY - altitude;
+    const signed = nearest.y - altitude;
     signedGaps.push(signed);
     gaps.push(Math.abs(signed));
-    horizontal.push(Math.sqrt(bestD2));
+    horizontal.push(Math.sqrt(nearest.d2));
   }
   gaps.sort((a, b) => a - b);
   signedGaps.sort((a, b) => a - b);
@@ -564,6 +610,14 @@ function pointInTriangle2D(px: number, pz: number, x0: number, z0: number, x1: n
   return !(hasNegative && hasPositive);
 }
 
+function boxOverlapsGrid(grid: CoverageGrid, minX: number, maxX: number, minZ: number, maxZ: number): boolean {
+  return !(maxX < grid.minX || minX > grid.maxX || maxZ < grid.minZ || minZ > grid.maxZ);
+}
+
+function cellRange(min: number, max: number, origin: number, cellSize: number, count: number): [number, number] {
+  return [Math.max(0, Math.floor((min - origin) / cellSize)), Math.min(count - 1, Math.floor((max - origin) / cellSize))];
+}
+
 function rasterizeTriangle(
   grid: CoverageGrid,
   x0: number,
@@ -579,11 +633,9 @@ function rasterizeTriangle(
   const maxX = Math.max(x0, x1, x2);
   const minZ = Math.min(z0, z1, z2);
   const maxZ = Math.max(z0, z1, z2);
-  if (maxX < grid.minX || minX > grid.maxX || maxZ < grid.minZ || minZ > grid.maxZ) return;
-  const cx0 = Math.max(0, Math.floor((minX - grid.originX) / grid.cellSize));
-  const cx1 = Math.min(grid.width - 1, Math.floor((maxX - grid.originX) / grid.cellSize));
-  const cz0 = Math.max(0, Math.floor((minZ - grid.originZ) / grid.cellSize));
-  const cz1 = Math.min(grid.height - 1, Math.floor((maxZ - grid.originZ) / grid.cellSize));
+  if (!boxOverlapsGrid(grid, minX, maxX, minZ, maxZ)) return;
+  const [cx0, cx1] = cellRange(minX, maxX, grid.originX, grid.cellSize, grid.width);
+  const [cz0, cz1] = cellRange(minZ, maxZ, grid.originZ, grid.cellSize, grid.height);
   for (let cz = cz0; cz <= cz1; cz++) {
     const pz = grid.originZ + (cz + 0.5) * grid.cellSize;
     for (let cx = cx0; cx <= cx1; cx++) {
@@ -592,8 +644,8 @@ function rasterizeTriangle(
       const px = grid.originX + (cx + 0.5) * grid.cellSize;
       if (!pointInTriangle2D(px, pz, x0, z0, x1, z1, x2, z2)) continue;
       grid.covered[index] = 1;
-      if (ground) grid.groundCovered[index] = 1;
-      if (terrain) grid.terrainCovered[index] = 1;
+      grid.groundCovered[index] |= Number(ground);
+      grid.terrainCovered[index] |= Number(terrain);
     }
   }
 }
@@ -601,18 +653,46 @@ function rasterizeTriangle(
 const groundKinds: Record<string, true> = { terrain: true, road: true, racing: true, kerb: true, water: true };
 const roadKinds: Record<string, true> = { road: true, racing: true };
 
-async function auditLayout(root: string, layout: FmLayout): Promise<LayoutAudit> {
-  const mirrorX = fmMirrorsX(layout.ordinal);
-  const rssStart = process.memoryUsage().rss;
-  let peakRss = rssStart;
-  const audit: LayoutAudit = {
+const BYTES_PER_MB = 1048576;
+
+function toMB(bytes: number): number {
+  return Math.round(bytes / BYTES_PER_MB);
+}
+
+function pct(part: number, whole: number): number {
+  return whole ? Math.round((part / whole) * 1000) / 10 : 0;
+}
+
+function recordError(audit: LayoutAudit, message: string): void {
+  audit.error = audit.error ?? message;
+}
+
+class RssTracker {
+  readonly start = process.memoryUsage().rss;
+  peak = this.start;
+
+  sample(): number {
+    const rss = process.memoryUsage().rss;
+    this.peak = Math.max(this.peak, rss);
+    return rss;
+  }
+
+  finish(audit: LayoutAudit): void {
+    this.sample();
+    audit.rssPeakMB = toMB(this.peak);
+    audit.rssGrowthMB = toMB(this.peak - this.start);
+  }
+}
+
+function newLayoutAudit(layout: FmLayout, mirrorX: boolean, rssStart: number): LayoutAudit {
+  return {
     ordinal: layout.ordinal,
     venue: layout.venue,
     ribbon: layout.ribbon,
     mirrorX,
     status: 0,
     coldVenueMs: 0,
-    rssStartMB: Math.round(rssStart / 1048576),
+    rssStartMB: toMB(rssStart),
     rssPeakMB: 0,
     rssGrowthMB: 0,
     rssAfterVenueMB: 0,
@@ -637,44 +717,20 @@ async function auditLayout(root: string, layout: FmLayout): Promise<LayoutAudit>
     bytesFetched: 0,
     cells: 0,
   };
-  const start = performance.now();
-  const response = await fmSceneRoutes.request(`/api/replay/fm-scene/venue?trackId=${layout.ordinal}`);
-  audit.coldVenueMs = Math.round((performance.now() - start) * 10) / 10;
-  audit.status = response.status;
-  peakRss = Math.max(peakRss, process.memoryUsage().rss);
-  if (response.status !== 200) {
-    audit.error = await response.text();
-    audit.rssPeakMB = Math.round(peakRss / 1048576);
-    audit.rssGrowthMB = Math.round((peakRss - rssStart) / 1048576);
-    return audit;
-  }
-  const directory = await response.json() as {
-    cellSize: number;
-    cells: string[];
-    cellBounds: Record<string, number[]>;
-    meshCount: number;
-    placements: number;
-    roadBounds: number[];
-    resourceBase: string;
-  };
-  const diagnostics = fmVenueDiagnostics(layout, mirrorX);
-  if (diagnostics) {
-    audit.instances = diagnostics.stats.instances;
-    audit.placements = diagnostics.stats.placements;
-    audit.meshCount = diagnostics.stats.meshCount;
-    audit.triangles = diagnostics.stats.triangles;
-    audit.unresolved = diagnostics.stats.unresolved;
-    audit.stats = diagnostics.stats;
-    audit.manifestFailedModels = diagnostics.stats.failedModels;
-    audit.manifestFailedInstances = diagnostics.stats.failedModelInstances;
-  }
-  audit.cells = directory.cells.length;
-  audit.placements = directory.placements;
-  audit.meshCount = directory.meshCount;
-  const fogBounds = diagnostics?.fogBounds ?? [];
-  peakRss = Math.max(peakRss, process.memoryUsage().rss);
-  audit.rssAfterVenueMB = Math.round(process.memoryUsage().rss / 1048576);
-  const manifestValid = Array.isArray(directory.cells)
+}
+
+interface VenueDirectory {
+  cellSize: number;
+  cells: string[];
+  cellBounds: Record<string, number[]>;
+  meshCount: number;
+  placements: number;
+  roadBounds: number[];
+  resourceBase: string;
+}
+
+function isValidManifest(directory: VenueDirectory): boolean {
+  return Array.isArray(directory.cells)
     && directory.cells.includes("base")
     && directory.cells.every(id => id === "base" || (Array.isArray(directory.cellBounds[id]) && directory.cellBounds[id]!.every(Number.isFinite)))
     && Number.isFinite(directory.cellSize)
@@ -683,340 +739,532 @@ async function auditLayout(root: string, layout: FmLayout): Promise<LayoutAudit>
     && Array.isArray(directory.roadBounds)
     && directory.roadBounds.length === 6
     && directory.roadBounds.every(Number.isFinite);
-  if (!manifestValid) audit.error = "invalid venue manifest";
+}
+
+function recordVenueStats(audit: LayoutAudit, stats: FmVenueStats): void {
+  audit.instances = stats.instances;
+  audit.placements = stats.placements;
+  audit.meshCount = stats.meshCount;
+  audit.triangles = stats.triangles;
+  audit.unresolved = stats.unresolved;
+  audit.stats = stats;
+  audit.manifestFailedModels = stats.failedModels;
+  audit.manifestFailedInstances = stats.failedModelInstances;
+}
+
+function parseCellBatches(
+  audit: LayoutAudit,
+  cellId: string,
+  buffer: ArrayBuffer,
+  meshCount: number,
+  placementsByMesh: Map<number, Float32Array[]>,
+): void {
+  const view = new DataView(buffer);
+  let cursor = 0;
+  while (cursor < buffer.byteLength) {
+    if (cursor + 8 > buffer.byteLength) {
+      audit.cellFailures++;
+      recordError(audit, `cell ${cellId}: truncated batch`);
+      return;
+    }
+    const meshId = view.getUint32(cursor, true);
+    const count = view.getUint32(cursor + 4, true);
+    cursor += 8;
+    if (meshId >= meshCount || count === 0 || cursor + count * 64 > buffer.byteLength) {
+      audit.cellFailures++;
+      recordError(audit, `cell ${cellId}: invalid batch`);
+      return;
+    }
+    const matrices = new Float32Array(buffer, cursor, count * 16);
+    cursor += count * 64;
+    const list = placementsByMesh.get(meshId);
+    if (list) list.push(matrices);
+    else placementsByMesh.set(meshId, [matrices]);
+  }
+}
+
+async function fetchCells(audit: LayoutAudit, directory: VenueDirectory, rss: RssTracker): Promise<Map<number, Float32Array[]>> {
   const placementsByMesh = new Map<number, Float32Array[]>();
   for (const cellId of directory.cells) {
     const cellResponse = await fmSceneRoutes.request(`${directory.resourceBase}/cell/${cellId}`);
     if (cellResponse.status !== 200) {
       audit.cellFailures++;
-      audit.error = audit.error ?? `cell ${cellId}: ${cellResponse.status}`;
+      recordError(audit, `cell ${cellId}: ${cellResponse.status}`);
       continue;
     }
     const buffer = await cellResponse.arrayBuffer();
     audit.bytesFetched += buffer.byteLength;
     if (buffer.byteLength % 8 !== 0) {
       audit.cellFailures++;
-      audit.error = audit.error ?? `cell ${cellId}: truncated`;
+      recordError(audit, `cell ${cellId}: truncated`);
       continue;
     }
-    const view = new DataView(buffer);
-    let cursor = 0;
-    while (cursor < buffer.byteLength) {
-      if (cursor + 8 > buffer.byteLength) {
-        audit.cellFailures++;
-        audit.error = audit.error ?? `cell ${cellId}: truncated batch`;
-        break;
-      }
-      const meshId = view.getUint32(cursor, true);
-      const count = view.getUint32(cursor + 4, true);
-      cursor += 8;
-      if (meshId >= directory.meshCount || count === 0 || cursor + count * 64 > buffer.byteLength) {
-        audit.cellFailures++;
-        audit.error = audit.error ?? `cell ${cellId}: invalid batch`;
-        break;
-      }
-      const matrices = new Float32Array(buffer, cursor, count * 16);
-      cursor += count * 64;
-      let list = placementsByMesh.get(meshId);
-      if (!list) placementsByMesh.set(meshId, list = []);
-      list.push(matrices);
-    }
-    peakRss = Math.max(peakRss, process.memoryUsage().rss);
+    parseCellBatches(audit, cellId, buffer, directory.meshCount, placementsByMesh);
+    rss.sample();
   }
-  peakRss = Math.max(peakRss, process.memoryUsage().rss);
-  audit.rssAfterCellsMB = Math.round(process.memoryUsage().rss / 1048576);
-  const trackGeo = readTrackGeo(root, layout, mirrorX);
-  const grid = buildCoverageGrid(trackGeo);
-  const roadTris: number[] = [];
+  return placementsByMesh;
+}
+
+interface MeshGeometry {
+  positions: Float32Array;
+  indices: Uint16Array | Uint32Array;
+  groups: { start: number; count: number }[];
+  bounds: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number };
+}
+
+function positionBounds(positions: Float32Array): MeshGeometry["bounds"] {
+  const bounds = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!;
+    const y = positions[i + 1]!;
+    const z = positions[i + 2]!;
+    if (x < bounds.minX) bounds.minX = x;
+    if (x > bounds.maxX) bounds.maxX = x;
+    if (y < bounds.minY) bounds.minY = y;
+    if (y > bounds.maxY) bounds.maxY = y;
+    if (z < bounds.minZ) bounds.minZ = z;
+    if (z > bounds.maxZ) bounds.maxZ = z;
+  }
+  return bounds;
+}
+
+function parseMeshPacket(buffer: ArrayBuffer): MeshGeometry | string {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 8) return "truncated packet";
+  const headerLength = view.getUint32(0, true);
+  if (4 + headerLength > buffer.byteLength) return "invalid header";
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength))) as {
+    positions: [number, number];
+    indices: [number, number];
+    indexBytes?: number;
+    groups?: { material: number; start: number; count: number; kerb?: boolean; tree?: boolean }[];
+  };
+  const prefix = 4 + Math.ceil(headerLength / 4) * 4;
+  const positionsOffset = prefix + header.positions[0];
+  const positionCount = header.positions[1];
+  const indicesOffset = prefix + header.indices[0];
+  const indexCount = header.indices[1];
+  const indexSize = header.indexBytes === 2 ? 2 : 4;
+  if (positionsOffset < 0 || positionsOffset + positionCount * 4 > buffer.byteLength || indicesOffset < 0 || indicesOffset + indexCount * indexSize > buffer.byteLength) {
+    return "invalid spans";
+  }
+  const positions = new Float32Array(buffer, positionsOffset, positionCount);
+  const indices = header.indexBytes === 2 ? new Uint16Array(buffer, indicesOffset, indexCount) : new Uint32Array(buffer, indicesOffset, indexCount);
+  return { positions, indices, groups: header.groups ?? [], bounds: positionBounds(positions) };
+}
+
+class Scratch {
+  x = new Float32Array(0);
+  y = new Float32Array(0);
+  z = new Float32Array(0);
+
+  ensure(vertexCount: number): void {
+    if (this.x.length >= vertexCount) return;
+    this.x = new Float32Array(vertexCount);
+    this.y = new Float32Array(vertexCount);
+    this.z = new Float32Array(vertexCount);
+  }
+}
+
+interface RasterContext {
+  grid: CoverageGrid;
+  roadTris: number[];
+  scratch: Scratch;
+}
+
+function placementOverlapsGrid(bounds: MeshGeometry["bounds"], m: Float32Array, mo: number, grid: CoverageGrid): boolean {
+  const worldX: number[] = [];
+  const worldZ: number[] = [];
+  for (let corner = 0; corner < 8; corner++) {
+    const lx = corner & 1 ? bounds.maxX : bounds.minX;
+    const ly = corner & 2 ? bounds.maxY : bounds.minY;
+    const lz = corner & 4 ? bounds.maxZ : bounds.minZ;
+    worldX.push(m[mo]! * lx + m[mo + 4]! * ly + m[mo + 8]! * lz + m[mo + 12]!);
+    worldZ.push(m[mo + 2]! * lx + m[mo + 6]! * ly + m[mo + 10]! * lz + m[mo + 14]!);
+  }
+  return boxOverlapsGrid(grid, Math.min(...worldX), Math.max(...worldX), Math.min(...worldZ), Math.max(...worldZ));
+}
+
+function transformVertices(positions: Float32Array, scratch: Scratch, m: Float32Array, mo: number): void {
+  const m0 = m[mo]!, m1 = m[mo + 1]!, m2 = m[mo + 2]!;
+  const m4 = m[mo + 4]!, m5 = m[mo + 5]!, m6 = m[mo + 6]!;
+  const m8 = m[mo + 8]!, m9 = m[mo + 9]!, m10 = m[mo + 10]!;
+  const tx = m[mo + 12]!, ty = m[mo + 13]!, tz = m[mo + 14]!;
+  for (let i = 0, v = 0; i < positions.length; i += 3, v++) {
+    const x = positions[i]!;
+    const y = positions[i + 1]!;
+    const z = positions[i + 2]!;
+    scratch.x[v] = m0 * x + m4 * y + m8 * z + tx;
+    scratch.y[v] = m1 * x + m5 * y + m9 * z + ty;
+    scratch.z[v] = m2 * x + m6 * y + m10 * z + tz;
+  }
+}
+
+function rasterizePlacement(ctx: RasterContext, geometry: MeshGeometry, isRoad: boolean, isTerrain: boolean, isGround: boolean): void {
+  const { grid, roadTris, scratch } = ctx;
+  const vertexCount = geometry.positions.length / 3;
+  const { indices } = geometry;
+  for (const group of geometry.groups) {
+    const end = group.start + group.count;
+    for (let i = group.start; i + 2 < end; i += 3) {
+      const ia = indices[i]!;
+      const ib = indices[i + 1]!;
+      const ic = indices[i + 2]!;
+      if (ia >= vertexCount || ib >= vertexCount || ic >= vertexCount) continue;
+      const ax = scratch.x[ia]!, ay = scratch.y[ia]!, az = scratch.z[ia]!;
+      const bx = scratch.x[ib]!, by = scratch.y[ib]!, bz = scratch.z[ib]!;
+      const cx = scratch.x[ic]!, cy = scratch.y[ic]!, cz = scratch.z[ic]!;
+      if (isRoad && !(Math.max(ax, bx, cx) < grid.minX || Math.min(ax, bx, cx) > grid.maxX || Math.max(az, bz, cz) < grid.minZ || Math.min(az, bz, cz) > grid.maxZ)) {
+        roadTris.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      }
+      rasterizeTriangle(grid, ax, az, bx, bz, cx, cz, isTerrain, isGround);
+    }
+  }
+}
+
+function rasterizeMesh(ctx: RasterContext, geometry: MeshGeometry, placements: readonly Float32Array[], kind: string | undefined): void {
+  ctx.scratch.ensure(geometry.positions.length / 3);
+  const isRoad = Boolean(kind && roadKinds[kind]);
+  const isTerrain = kind === "terrain";
+  const isGround = Boolean(kind && groundKinds[kind]);
+  for (const matrices of placements) {
+    for (let mo = 0; mo < matrices.length; mo += 16) {
+      if (!placementOverlapsGrid(geometry.bounds, matrices, mo, ctx.grid)) continue;
+      transformVertices(geometry.positions, ctx.scratch, matrices, mo);
+      rasterizePlacement(ctx, geometry, isRoad, isTerrain, isGround);
+    }
+  }
+}
+
+async function fetchAndRasterizeMeshes(
+  audit: LayoutAudit,
+  directory: VenueDirectory,
+  placementsByMesh: ReadonlyMap<number, Float32Array[]>,
+  meshKinds: readonly string[] | undefined,
+  ctx: RasterContext,
+  rss: RssTracker,
+): Promise<number[]> {
   const latencies: number[] = [];
-  let scratchX = new Float32Array(0);
-  let scratchY = new Float32Array(0);
-  let scratchZ = new Float32Array(0);
   const mainGc = typeof Bun === "undefined" ? undefined : Bun.gc;
   for (let meshId = 0; meshId < directory.meshCount; meshId++) {
-    const kind = diagnostics?.meshKinds[meshId];
     const meshStart = performance.now();
     const meshResponse = await fmSceneRoutes.request(`${directory.resourceBase}/mesh/${meshId}`);
     latencies.push(performance.now() - meshStart);
     audit.meshResources++;
     if (meshResponse.status !== 200) {
       audit.meshFailures++;
-      audit.error = audit.error ?? `mesh ${meshId}: ${meshResponse.status}`;
-      if (meshId % 128 === 0) peakRss = Math.max(peakRss, process.memoryUsage().rss);
+      recordError(audit, `mesh ${meshId}: ${meshResponse.status}`);
+      if (meshId % 128 === 0) rss.sample();
       continue;
     }
     const buffer = await meshResponse.arrayBuffer();
     audit.bytesFetched += buffer.byteLength;
     if ((meshId & 63) === 63) mainGc?.(true);
-    const view = new DataView(buffer);
-    if (buffer.byteLength < 8) {
+    const geometry = parseMeshPacket(buffer);
+    if (typeof geometry === "string") {
       audit.meshFailures++;
-      audit.error = audit.error ?? `mesh ${meshId}: truncated packet`;
+      recordError(audit, `mesh ${meshId}: ${geometry}`);
       continue;
-    }
-    const headerLength = view.getUint32(0, true);
-    if (4 + headerLength > buffer.byteLength) {
-      audit.meshFailures++;
-      audit.error = audit.error ?? `mesh ${meshId}: invalid header`;
-      continue;
-    }
-    const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength))) as {
-      positions: [number, number];
-      indices: [number, number];
-      indexBytes?: number;
-      groups?: { material: number; start: number; count: number; kerb?: boolean; tree?: boolean }[];
-    };
-    const prefix = 4 + Math.ceil(headerLength / 4) * 4;
-    const positionsOffset = prefix + header.positions[0];
-    const positionCount = header.positions[1];
-    const indicesOffset = prefix + header.indices[0];
-    const indexCount = header.indices[1];
-    if (positionsOffset < 0 || positionsOffset + positionCount * 4 > buffer.byteLength || indicesOffset < 0 || indicesOffset + indexCount * (header.indexBytes === 2 ? 2 : 4) > buffer.byteLength) {
-      audit.meshFailures++;
-      audit.error = audit.error ?? `mesh ${meshId}: invalid spans`;
-      continue;
-    }
-    const positions = new Float32Array(buffer, positionsOffset, positionCount);
-    const indices = header.indexBytes === 2 ? new Uint16Array(buffer, indicesOffset, indexCount) : new Uint32Array(buffer, indicesOffset, indexCount);
-    const groups = header.groups ?? [];
-    const vertexCount = positionCount / 3;
-    if (scratchX.length < vertexCount) {
-      scratchX = new Float32Array(vertexCount);
-      scratchY = new Float32Array(vertexCount);
-      scratchZ = new Float32Array(vertexCount);
-    }
-    let localMinX = Infinity;
-    let localMaxX = -Infinity;
-    let localMinY = Infinity;
-    let localMaxY = -Infinity;
-    let localMinZ = Infinity;
-    let localMaxZ = -Infinity;
-    for (let i = 0; i < positionCount; i += 3) {
-      const x = positions[i]!;
-      const y = positions[i + 1]!;
-      const z = positions[i + 2]!;
-      if (x < localMinX) localMinX = x;
-      if (x > localMaxX) localMaxX = x;
-      if (y < localMinY) localMinY = y;
-      if (y > localMaxY) localMaxY = y;
-      if (z < localMinZ) localMinZ = z;
-      if (z > localMaxZ) localMaxZ = z;
     }
     const placements = placementsByMesh.get(meshId);
-    const isRoad = Boolean(kind && roadKinds[kind]);
-    const isTerrain = kind === "terrain";
-    const isGround = Boolean(kind && groundKinds[kind]);
-    if (placements) {
-      for (const matrices of placements) {
-        const placementCount = matrices.length / 16;
-        for (let p = 0; p < placementCount; p++) {
-          const mo = p * 16;
-          const m0 = matrices[mo]!;
-          const m1 = matrices[mo + 1]!;
-          const m2 = matrices[mo + 2]!;
-          const m4 = matrices[mo + 4]!;
-          const m5 = matrices[mo + 5]!;
-          const m6 = matrices[mo + 6]!;
-          const m8 = matrices[mo + 8]!;
-          const m9 = matrices[mo + 9]!;
-          const m10 = matrices[mo + 10]!;
-          const tx = matrices[mo + 12]!;
-          const ty = matrices[mo + 13]!;
-          const tz = matrices[mo + 14]!;
-          let worldMinX = Infinity;
-          let worldMaxX = -Infinity;
-          let worldMinZ = Infinity;
-          let worldMaxZ = -Infinity;
-          for (let corner = 0; corner < 8; corner++) {
-            const lx = corner & 1 ? localMaxX : localMinX;
-            const ly = corner & 2 ? localMaxY : localMinY;
-            const lz = corner & 4 ? localMaxZ : localMinZ;
-            const wx = m0 * lx + m4 * ly + m8 * lz + tx;
-            const wz = m2 * lx + m6 * ly + m10 * lz + tz;
-            if (wx < worldMinX) worldMinX = wx;
-            if (wx > worldMaxX) worldMaxX = wx;
-            if (wz < worldMinZ) worldMinZ = wz;
-            if (wz > worldMaxZ) worldMaxZ = wz;
-          }
-          if (worldMaxX < grid.minX || worldMinX > grid.maxX || worldMaxZ < grid.minZ || worldMinZ > grid.maxZ) continue;
-          for (let i = 0, v = 0; i < positionCount; i += 3, v++) {
-            const x = positions[i]!;
-            const y = positions[i + 1]!;
-            const z = positions[i + 2]!;
-            scratchX[v] = m0 * x + m4 * y + m8 * z + tx;
-            scratchY[v] = m1 * x + m5 * y + m9 * z + ty;
-            scratchZ[v] = m2 * x + m6 * y + m10 * z + tz;
-          }
-          for (const group of groups) {
-            const end = group.start + group.count;
-            for (let i = group.start; i + 2 < end; i += 3) {
-              const ia = indices[i]!;
-              const ib = indices[i + 1]!;
-              const ic = indices[i + 2]!;
-              if (ia >= vertexCount || ib >= vertexCount || ic >= vertexCount) continue;
-              const ax = scratchX[ia]!;
-              const ay = scratchY[ia]!;
-              const az = scratchZ[ia]!;
-              const bx = scratchX[ib]!;
-              const by = scratchY[ib]!;
-              const bz = scratchZ[ib]!;
-              const cx = scratchX[ic]!;
-              const cy = scratchY[ic]!;
-              const cz = scratchZ[ic]!;
-              if (isRoad) {
-                const maxTx = Math.max(ax, bx, cx);
-                const minTx = Math.min(ax, bx, cx);
-                const maxTz = Math.max(az, bz, cz);
-                const minTz = Math.min(az, bz, cz);
-                if (!(maxTx < grid.minX || minTx > grid.maxX || maxTz < grid.minZ || minTz > grid.maxZ)) {
-                  roadTris.push(ax, ay, az, bx, by, bz, cx, cy, cz);
-                }
-              }
-              rasterizeTriangle(grid, ax, az, bx, bz, cx, cz, isTerrain, isGround);
-            }
-          }
-        }
-      }
-    }
-    if (meshId % 128 === 0) peakRss = Math.max(peakRss, process.memoryUsage().rss);
+    if (placements) rasterizeMesh(ctx, geometry, placements, meshKinds?.[meshId]);
+    if (meshId % 128 === 0) rss.sample();
   }
-  let coveredCells = 0;
-  let groundCells = 0;
-  let terrainOnlyCells = 0;
-  let missingMinX = Infinity;
-  let missingMaxX = -Infinity;
-  let missingMinZ = Infinity;
-  let missingMaxZ = -Infinity;
-  let missingMinDist = Infinity;
-  let missingMaxDist = -Infinity;
-  let excludedVoidCells = 0;
-  let missingGeometryCells = 0;
+  return latencies;
+}
+
+function markVoidCells(grid: CoverageGrid): Uint8Array {
   const excluded = new Uint8Array(grid.width * grid.height);
   const queue: number[] = [];
-  const enqueueIfVoid = (cx: number, cz: number) => {
-    if (cx < 0 || cz < 0 || cx >= grid.width || cz >= grid.height) return;
-    const index = cz * grid.width + cx;
-    if (!grid.target[index] || grid.covered[index] || excluded[index]) return;
-    const left = cx === 0 ? 0 : grid.target[index - 1]!;
-    const right = cx === grid.width - 1 ? 0 : grid.target[index + 1]!;
-    const up = cz === 0 ? 0 : grid.target[index - grid.width]!;
-    const down = cz === grid.height - 1 ? 0 : grid.target[index + grid.width]!;
-    if (left && right && up && down) return;
+  const claim = (index: number): boolean => {
+    if (!grid.target[index] || grid.covered[index] || excluded[index]) return false;
     excluded[index] = 1;
     queue.push(index);
+    return true;
   };
+  const targetAt = (cx: number, cz: number): number => cx < 0 || cz < 0 || cx >= grid.width || cz >= grid.height ? 0 : grid.target[cz * grid.width + cx]!;
+  const isBorderCell = (cx: number, cz: number): boolean => !(targetAt(cx - 1, cz) && targetAt(cx + 1, cz) && targetAt(cx, cz - 1) && targetAt(cx, cz + 1));
   for (let cz = 0; cz < grid.height; cz++) {
-    for (let cx = 0; cx < grid.width; cx++) enqueueIfVoid(cx, cz);
+    for (let cx = 0; cx < grid.width; cx++) {
+      if (isBorderCell(cx, cz)) claim(cz * grid.width + cx);
+    }
   }
   for (let head = 0; head < queue.length; head++) {
     const index = queue[head]!;
     const cx = index % grid.width;
     const cz = Math.floor(index / grid.width);
-    const neighbors = [
-      [cx - 1, cz],
-      [cx + 1, cz],
-      [cx, cz - 1],
-      [cx, cz + 1],
-    ];
-    for (const [nx, nz] of neighbors) {
-      if (nx! < 0 || nz! < 0 || nx! >= grid.width || nz! >= grid.height) continue;
-      const ni = nz! * grid.width + nx!;
-      if (!grid.target[ni] || grid.covered[ni] || excluded[ni]) continue;
-      excluded[ni] = 1;
-      queue.push(ni);
+    for (const [nx, nz] of [[cx - 1, cz], [cx + 1, cz], [cx, cz - 1], [cx, cz + 1]] as const) {
+      if (nx >= 0 && nz >= 0 && nx < grid.width && nz < grid.height) claim(nz * grid.width + nx);
     }
   }
-  const bands = [50, 75, 100, 125, 150];
-  const bandTarget = bands.map(() => 0);
-  const bandCovered = bands.map(() => 0);
-  const fogTarget = fogBounds.map(() => 0);
-  const fogCovered = fogBounds.map(() => 0);
-  const fogGround = fogBounds.map(() => 0);
-  const fogTerrain = fogBounds.map(() => 0);
-  let outsideFogTarget = 0;
-  let outsideFogCovered = 0;
-  for (let cz = 0; cz < grid.height; cz++) {
-    for (let cx = 0; cx < grid.width; cx++) {
-      const i = cz * grid.width + cx;
-      if (!grid.target[i]) continue;
-      const px = grid.originX + (cx + 0.5) * grid.cellSize;
-      const pz = grid.originZ + (cz + 0.5) * grid.cellSize;
-      const distance = grid.distanceM[i]!;
-      for (let b = 0; b < bands.length; b++) {
-        if (distance <= bands[b]!) {
-          bandTarget[b]!++;
-          if (grid.covered[i]) bandCovered[b]!++;
-        }
+  return excluded;
+}
+
+const COVERAGE_BANDS = [50, 75, 100, 125, 150];
+
+class CoverageAccumulator {
+  coveredCells = 0;
+  groundCells = 0;
+  terrainOnlyCells = 0;
+  excludedVoidCells = 0;
+  missingGeometryCells = 0;
+  outsideFogTarget = 0;
+  outsideFogCovered = 0;
+  private missingMinX = Infinity;
+  private missingMaxX = -Infinity;
+  private missingMinZ = Infinity;
+  private missingMaxZ = -Infinity;
+  private missingMinDist = Infinity;
+  private missingMaxDist = -Infinity;
+  private readonly bandTarget = COVERAGE_BANDS.map(() => 0);
+  private readonly bandCovered = COVERAGE_BANDS.map(() => 0);
+  private readonly fogTarget: number[];
+  private readonly fogCovered: number[];
+  private readonly fogGround: number[];
+  private readonly fogTerrain: number[];
+
+  constructor(private readonly grid: CoverageGrid, private readonly fogBounds: readonly number[][], private readonly excluded: Uint8Array) {
+    this.fogTarget = fogBounds.map(() => 0);
+    this.fogCovered = fogBounds.map(() => 0);
+    this.fogGround = fogBounds.map(() => 0);
+    this.fogTerrain = fogBounds.map(() => 0);
+  }
+
+  addAll(): void {
+    const { grid } = this;
+    for (let cz = 0; cz < grid.height; cz++) {
+      for (let cx = 0; cx < grid.width; cx++) {
+        const i = cz * grid.width + cx;
+        if (grid.target[i]) this.addCell(i, grid.originX + (cx + 0.5) * grid.cellSize, grid.originZ + (cz + 0.5) * grid.cellSize);
       }
-      if (grid.covered[i]) coveredCells++;
-      else {
-        if (excluded[i]) excludedVoidCells++;
-        else missingGeometryCells++;
-        if (px < missingMinX) missingMinX = px;
-        if (px > missingMaxX) missingMaxX = px;
-        if (pz < missingMinZ) missingMinZ = pz;
-        if (pz > missingMaxZ) missingMaxZ = pz;
-        if (distance < missingMinDist) missingMinDist = distance;
-        if (distance > missingMaxDist) missingMaxDist = distance;
-      }
-      if (grid.groundCovered[i]) groundCells++;
-      if (grid.terrainCovered[i]) terrainOnlyCells++;
-      let fogIndex = -1;
-      for (let f = 0; f < fogBounds.length; f++) {
-        const bounds = fogBounds[f]!;
-        if (px >= bounds[0] && px <= bounds[3] && pz >= bounds[2] && pz <= bounds[5]) {
-          fogIndex = f;
-          break;
-        }
-      }
-      if (fogIndex >= 0) {
-        fogTarget[fogIndex]!++;
-        if (grid.covered[i]) fogCovered[fogIndex]!++;
-        if (grid.groundCovered[i]) fogGround[fogIndex]!++;
-        if (grid.terrainCovered[i]) fogTerrain[fogIndex]!++;
-      } else if (grid.covered[i]) outsideFogCovered++;
-      if (fogIndex < 0) outsideFogTarget++;
     }
   }
-  audit.roadGap = computeRoadGap(roadTris, trackGeo);
-  audit.rssAfterMeshesMB = Math.round(process.memoryUsage().rss / 1048576);
-  audit.coverage = {
-    cellSizeM: grid.cellSize,
-    targetCells: grid.targetCount,
-    coveredCells,
-    terrainOnlyCells,
-    coveragePct: grid.targetCount - excludedVoidCells > 0 ? Math.round((coveredCells / (grid.targetCount - excludedVoidCells)) * 1000) / 10 : 0,
-    groundCoveragePct: grid.targetCount ? Math.round((groundCells / grid.targetCount) * 1000) / 10 : 0,
-    terrainOnlyPct: grid.targetCount ? Math.round((terrainOnlyCells / grid.targetCount) * 1000) / 10 : 0,
-    fogVolumes: fogBounds.map((bounds, index) => ({
-      bounds: bounds.map(value => Math.round(value)),
-      targetCells: fogTarget[index]!,
-      coveredCells: fogCovered[index]!,
-      coveragePct: fogTarget[index] ? Math.round((fogCovered[index]! / fogTarget[index]!) * 1000) / 10 : 0,
-      groundCells: fogGround[index]!,
-      terrainCells: fogTerrain[index]!,
-    })),
-    outsideFogTargetCells: outsideFogTarget,
-    outsideFogCoveredCells: outsideFogCovered,
-    outsideFogCoveragePct: outsideFogTarget ? Math.round((outsideFogCovered / outsideFogTarget) * 1000) / 10 : 0,
-    missingBbox: Number.isFinite(missingMinX) ? [missingMinX, missingMaxX, missingMinZ, missingMaxZ] : null,
-    missingMinDistM: Number.isFinite(missingMinDist) ? Math.round(missingMinDist * 10) / 10 : null,
-    missingMaxDistM: Number.isFinite(missingMaxDist) ? Math.round(missingMaxDist * 10) / 10 : null,
-    coveragePctByRadius: Object.fromEntries(bands.map((radius, b) => [`${radius}m`, bandTarget[b] ? Math.round((bandCovered[b]! / bandTarget[b]!) * 1000) / 10 : 0])),
-    rawCoveragePct: grid.targetCount ? Math.round((coveredCells / grid.targetCount) * 1000) / 10 : 0,
-    excludedVoidCells,
-    inWorldTargetCells: grid.targetCount - excludedVoidCells,
-    missingGeometryCells,
-  };
+
+  private addCell(i: number, px: number, pz: number): void {
+    const { grid } = this;
+    const covered = Boolean(grid.covered[i]);
+    const distance = grid.distanceM[i]!;
+    for (let b = 0; b < COVERAGE_BANDS.length; b++) {
+      if (distance > COVERAGE_BANDS[b]!) continue;
+      this.bandTarget[b]!++;
+      if (covered) this.bandCovered[b]!++;
+    }
+    if (covered) this.coveredCells++;
+    else this.addMissing(i, px, pz, distance);
+    if (grid.groundCovered[i]) this.groundCells++;
+    if (grid.terrainCovered[i]) this.terrainOnlyCells++;
+    this.addFog(i, px, pz, covered);
+  }
+
+  private addMissing(i: number, px: number, pz: number, distance: number): void {
+    if (this.excluded[i]) this.excludedVoidCells++;
+    else this.missingGeometryCells++;
+    this.missingMinX = Math.min(this.missingMinX, px);
+    this.missingMaxX = Math.max(this.missingMaxX, px);
+    this.missingMinZ = Math.min(this.missingMinZ, pz);
+    this.missingMaxZ = Math.max(this.missingMaxZ, pz);
+    this.missingMinDist = Math.min(this.missingMinDist, distance);
+    this.missingMaxDist = Math.max(this.missingMaxDist, distance);
+  }
+
+  private addFog(i: number, px: number, pz: number, covered: boolean): void {
+    const fogIndex = this.fogBounds.findIndex(bounds => px >= bounds[0]! && px <= bounds[3]! && pz >= bounds[2]! && pz <= bounds[5]!);
+    if (fogIndex < 0) {
+      this.outsideFogTarget++;
+      if (covered) this.outsideFogCovered++;
+      return;
+    }
+    this.fogTarget[fogIndex]!++;
+    if (covered) this.fogCovered[fogIndex]!++;
+    if (this.grid.groundCovered[i]) this.fogGround[fogIndex]!++;
+    if (this.grid.terrainCovered[i]) this.fogTerrain[fogIndex]!++;
+  }
+
+  toMetrics(): CoverageMetrics {
+    const { grid, excludedVoidCells, coveredCells } = this;
+    const inWorld = grid.targetCount - excludedVoidCells;
+    return {
+      cellSizeM: grid.cellSize,
+      targetCells: grid.targetCount,
+      coveredCells,
+      terrainOnlyCells: this.terrainOnlyCells,
+      coveragePct: inWorld > 0 ? pct(coveredCells, inWorld) : 0,
+      groundCoveragePct: pct(this.groundCells, grid.targetCount),
+      terrainOnlyPct: pct(this.terrainOnlyCells, grid.targetCount),
+      fogVolumes: this.fogBounds.map((bounds, index) => ({
+        bounds: bounds.map(value => Math.round(value)),
+        targetCells: this.fogTarget[index]!,
+        coveredCells: this.fogCovered[index]!,
+        coveragePct: pct(this.fogCovered[index]!, this.fogTarget[index]!),
+        groundCells: this.fogGround[index]!,
+        terrainCells: this.fogTerrain[index]!,
+      })),
+      outsideFogTargetCells: this.outsideFogTarget,
+      outsideFogCoveredCells: this.outsideFogCovered,
+      outsideFogCoveragePct: pct(this.outsideFogCovered, this.outsideFogTarget),
+      missingBbox: Number.isFinite(this.missingMinX) ? [this.missingMinX, this.missingMaxX, this.missingMinZ, this.missingMaxZ] : null,
+      missingMinDistM: Number.isFinite(this.missingMinDist) ? Math.round(this.missingMinDist * 10) / 10 : null,
+      missingMaxDistM: Number.isFinite(this.missingMaxDist) ? Math.round(this.missingMaxDist * 10) / 10 : null,
+      coveragePctByRadius: Object.fromEntries(COVERAGE_BANDS.map((radius, b) => [`${radius}m`, pct(this.bandCovered[b]!, this.bandTarget[b]!)])),
+      rawCoveragePct: pct(coveredCells, grid.targetCount),
+      excludedVoidCells,
+      inWorldTargetCells: inWorld,
+      missingGeometryCells: this.missingGeometryCells,
+    };
+  }
+}
+
+function measureCoverage(grid: CoverageGrid, fogBounds: readonly number[][]): CoverageMetrics {
+  const accumulator = new CoverageAccumulator(grid, fogBounds, markVoidCells(grid));
+  accumulator.addAll();
+  return accumulator.toMetrics();
+}
+
+function recordLatencies(audit: LayoutAudit, latencies: number[]): void {
   latencies.sort((a, b) => a - b);
-  audit.meshP50Ms = latencies.length ? Math.round(quantile(latencies, 0.5)! * 10) / 10 : null;
-  audit.meshP95Ms = latencies.length ? Math.round(quantile(latencies, 0.95)! * 10) / 10 : null;
-  audit.meshMaxMs = latencies.length ? Math.round(latencies[latencies.length - 1]! * 10) / 10 : null;
+  const rounded = (value: number) => Math.round(value * 10) / 10;
+  audit.meshP50Ms = latencies.length ? rounded(quantile(latencies, 0.5)!) : null;
+  audit.meshP95Ms = latencies.length ? rounded(quantile(latencies, 0.95)!) : null;
+  audit.meshMaxMs = latencies.length ? rounded(latencies[latencies.length - 1]!) : null;
+}
+
+async function auditLayout(root: string, layout: FmLayout): Promise<LayoutAudit> {
+  const mirrorX = fmMirrorsX(layout.ordinal);
+  const rss = new RssTracker();
+  const audit = newLayoutAudit(layout, mirrorX, rss.start);
+  const start = performance.now();
+  const response = await fmSceneRoutes.request(`/api/replay/fm-scene/venue?trackId=${layout.ordinal}`);
+  audit.coldVenueMs = Math.round((performance.now() - start) * 10) / 10;
+  audit.status = response.status;
+  rss.sample();
+  if (response.status !== 200) {
+    audit.error = await response.text();
+    rss.finish(audit);
+    return audit;
+  }
+  const directory = await response.json() as VenueDirectory;
+  const diagnostics = fmVenueDiagnostics(layout, mirrorX);
+  if (diagnostics) recordVenueStats(audit, diagnostics.stats);
+  audit.cells = directory.cells.length;
+  audit.placements = directory.placements;
+  audit.meshCount = directory.meshCount;
+  audit.rssAfterVenueMB = toMB(rss.sample());
+  if (!isValidManifest(directory)) audit.error = "invalid venue manifest";
+  const placementsByMesh = await fetchCells(audit, directory, rss);
+  audit.rssAfterCellsMB = toMB(rss.sample());
+  const trackGeo = readTrackGeo(root, layout, mirrorX);
+  const grid = buildCoverageGrid(trackGeo);
+  const ctx: RasterContext = { grid, roadTris: [], scratch: new Scratch() };
+  const latencies = await fetchAndRasterizeMeshes(audit, directory, placementsByMesh, diagnostics?.meshKinds, ctx, rss);
+  audit.roadGap = computeRoadGap(ctx.roadTris, trackGeo);
+  audit.rssAfterMeshesMB = toMB(process.memoryUsage().rss);
+  audit.coverage = measureCoverage(grid, diagnostics?.fogBounds ?? []);
+  recordLatencies(audit, latencies);
   audit.decodeFailures = audit.manifestFailedModels + audit.meshFailures;
-  peakRss = Math.max(peakRss, process.memoryUsage().rss);
-  audit.rssPeakMB = Math.round(peakRss / 1048576);
-  audit.rssGrowthMB = Math.round((peakRss - rssStart) / 1048576);
+  rss.finish(audit);
   return audit;
+}
+
+function formatGap(value: number | null | undefined): string {
+  return value === null || value === undefined ? "-" : value.toFixed(3);
+}
+
+function logLayoutRow(result: LayoutAudit): void {
+  const gap = result.roadGap;
+  const coverage = result.coverage;
+  console.log([
+    String(result.ordinal).padStart(4),
+    result.venue.padEnd(18),
+    String(result.status).padStart(3),
+    `cold=${result.coldVenueMs.toFixed(0)}ms`,
+    `inst=${result.instances}`,
+    `tris=${result.triangles}`,
+    `unres=${result.unresolved}`,
+    `gap=${formatGap(gap?.medianAbsGapM)}`,
+    `horiz=${formatGap(gap?.medianHorizontalM)}`,
+    `cov=${coverage ? coverage.coveragePct.toFixed(1) : "-"}%`,
+    `terr=${coverage ? coverage.terrainOnlyPct.toFixed(1) : "-"}%`,
+    `meshP95=${result.meshP95Ms ?? "-"}ms`,
+    `fail=${result.decodeFailures + result.cellFailures}`,
+    result.error ? `ERR=${result.error.slice(0, 80)}` : "",
+  ].join(" "));
+}
+
+function layoutSelected(layout: FmLayout): boolean {
+  return trackFilters.length === 0 || trackFilters.some(filter => String(layout.ordinal) === filter || layout.venue.toLowerCase().includes(filter));
+}
+
+async function auditLayouts(root: string, layouts: readonly FmLayout[], peak: { bytes: number }): Promise<LayoutAudit[]> {
+  const selected = layouts.filter(layoutSelected);
+  const limited = selected.slice(0, Number.isFinite(limit) ? limit : selected.length);
+  const results: LayoutAudit[] = [];
+  for (const layout of limited) {
+    let result: LayoutAudit;
+    try {
+      result = await auditLayout(root, layout);
+    } catch (error) {
+      result = newLayoutAudit(layout, fmMirrorsX(layout.ordinal), process.memoryUsage().rss);
+      result.error = error instanceof Error ? error.message : String(error);
+    }
+    results.push(result);
+    peak.bytes = Math.max(peak.bytes, result.rssPeakMB * BYTES_PER_MB);
+    logLayoutRow(result);
+  }
+  return results;
+}
+
+async function auditCar(ordinal: number, expectedWheelbase: number | undefined): Promise<CarAudit> {
+  const start = performance.now();
+  let status = 0;
+  let bytes = 0;
+  let error: string | undefined;
+  let checked: ReturnType<typeof validateCarGlb> | undefined;
+  try {
+    const response = await fmSceneRoutes.request(`/api/replay/fm-scene/car.glb?carId=${ordinal}`);
+    status = response.status;
+    if (status === 200) {
+      const buffer = await response.arrayBuffer();
+      bytes = buffer.byteLength;
+      checked = validateCarGlb(buffer, expectedWheelbase);
+      error = checked.error;
+    } else {
+      error = await response.text();
+    }
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : String(caught);
+  }
+  const { bodyLength, halfWheelbase, wheelbaseMatches, chassisOk } = checked ?? {};
+  return {
+    ordinal,
+    status,
+    bytes,
+    ms: Math.round((performance.now() - start) * 10) / 10,
+    ...(bodyLength !== undefined ? { bodyLength: Math.round(bodyLength * 1000) / 1000 } : {}),
+    ...(halfWheelbase !== undefined ? { halfWheelbase: Math.round(halfWheelbase * 10000) / 10000 } : {}),
+    ...(expectedWheelbase !== undefined ? { expectedWheelbase } : {}),
+    ...(wheelbaseMatches !== undefined ? { wheelbaseMatches } : {}),
+    ...(chassisOk !== undefined ? { installedChassisOk: chassisOk } : {}),
+    ...(error ? { error } : {}),
+  };
+}
+
+async function auditCars(root: string, peak: { bytes: number }): Promise<CarAudit[]> {
+  const carIndex = fmCarIndex(root);
+  const dimensions = carDimensionsByOrdinal();
+  let carIds = [...carIndex.keys()].sort((a, b) => a - b);
+  if (carFilter) carIds = carIds.filter(id => String(id) === carFilter);
+  if (Number.isFinite(limit) && carsOnly) carIds = carIds.slice(0, limit);
+  const results: CarAudit[] = [];
+  for (const ordinal of carIds) {
+    const car = await auditCar(ordinal, dimensions.get(ordinal));
+    results.push(car);
+    if (results.length % 50 === 0) {
+      const rss = process.memoryUsage().rss;
+      peak.bytes = Math.max(peak.bytes, rss);
+      console.log(`cars ${results.length}/${carIds.length} rss=${toMB(rss)}MB last=${ordinal}:${car.status}`);
+    }
+  }
+  return results;
 }
 
 async function main(): Promise<void> {
@@ -1030,127 +1278,10 @@ async function main(): Promise<void> {
   const layouts = [...fmLayoutIndex(root, tracks).values()].sort((a, b) => a.ordinal - b.ordinal);
   mkdirSync(join(tmpdir(), "fm-impl"), { recursive: true });
   const baselineRss = process.memoryUsage().rss;
-  let globalPeak = baselineRss;
-  const layoutResults: LayoutAudit[] = [];
-  if (!carsOnly) {
-    const selected = layouts.filter(layout => trackFilters.length === 0 || trackFilters.some(filter => String(layout.ordinal) === filter || layout.venue.toLowerCase().includes(filter)));
-    const limited = selected.slice(0, Number.isFinite(limit) ? limit : selected.length);
-    for (const layout of limited) {
-      let result: LayoutAudit;
-      try {
-        result = await auditLayout(root, layout);
-      } catch (error) {
-        result = {
-          ordinal: layout.ordinal,
-          venue: layout.venue,
-          ribbon: layout.ribbon,
-          mirrorX: fmMirrorsX(layout.ordinal),
-          status: 0,
-          error: error instanceof Error ? error.message : String(error),
-          coldVenueMs: 0,
-          rssStartMB: Math.round(process.memoryUsage().rss / 1048576),
-          rssAfterVenueMB: 0,
-          rssAfterCellsMB: 0,
-          rssAfterMeshesMB: 0,
-          rssPeakMB: 0,
-          rssGrowthMB: 0,
-          instances: 0,
-          placements: 0,
-          meshCount: 0,
-          triangles: 0,
-          unresolved: 0,
-          manifestFailedModels: 0,
-          manifestFailedInstances: 0,
-          cellFailures: 0,
-          meshFailures: 0,
-          decodeFailures: 0,
-          meshResources: 0,
-          meshP50Ms: null,
-          meshP95Ms: null,
-          meshMaxMs: null,
-          roadGap: null,
-          coverage: null,
-          bytesFetched: 0,
-          cells: 0,
-        };
-      }
-      layoutResults.push(result);
-      globalPeak = Math.max(globalPeak, result.rssPeakMB * 1048576);
-      const gap = result.roadGap;
-      const coverage = result.coverage;
-      console.log([
-        String(result.ordinal).padStart(4),
-        result.venue.padEnd(18),
-        String(result.status).padStart(3),
-        `cold=${result.coldVenueMs.toFixed(0)}ms`,
-        `inst=${result.instances}`,
-        `tris=${result.triangles}`,
-        `unres=${result.unresolved}`,
-        `gap=${gap?.medianAbsGapM === null || gap?.medianAbsGapM === undefined ? "-" : gap.medianAbsGapM.toFixed(3)}`,
-        `horiz=${gap?.medianHorizontalM === null || gap?.medianHorizontalM === undefined ? "-" : gap.medianHorizontalM.toFixed(3)}`,
-        `cov=${coverage ? coverage.coveragePct.toFixed(1) : "-"}%`,
-        `terr=${coverage ? coverage.terrainOnlyPct.toFixed(1) : "-"}%`,
-        `meshP95=${result.meshP95Ms ?? "-"}ms`,
-        `fail=${result.decodeFailures + result.cellFailures}`,
-        result.error ? `ERR=${result.error.slice(0, 80)}` : "",
-      ].join(" "));
-    }
-  }
-
-  const carResults: CarAudit[] = [];
-  if (!skipCars) {
-    const carIndex = fmCarIndex(root);
-    const dimensions = carDimensionsByOrdinal();
-    let carIds = [...carIndex.keys()].sort((a, b) => a - b);
-    if (carFilter) carIds = carIds.filter(id => String(id) === carFilter);
-    if (Number.isFinite(limit) && carsOnly) carIds = carIds.slice(0, limit);
-    for (const ordinal of carIds) {
-      const start = performance.now();
-      let status = 0;
-      let bytes = 0;
-      let error: string | undefined;
-      let bodyLength: number | undefined;
-      let halfWheelbase: number | undefined;
-      let wheelbaseMatches: boolean | undefined;
-      let chassisOk: boolean | undefined;
-      const expectedWheelbase = dimensions.get(ordinal);
-      try {
-        const response = await fmSceneRoutes.request(`/api/replay/fm-scene/car.glb?carId=${ordinal}`);
-        status = response.status;
-        if (status === 200) {
-          const buffer = await response.arrayBuffer();
-          bytes = buffer.byteLength;
-          const checked = validateCarGlb(buffer, expectedWheelbase);
-          error = checked.error;
-          bodyLength = checked.bodyLength;
-          halfWheelbase = checked.halfWheelbase;
-          wheelbaseMatches = checked.wheelbaseMatches;
-          chassisOk = checked.chassisOk;
-        } else {
-          error = await response.text();
-        }
-      } catch (caught) {
-        error = caught instanceof Error ? caught.message : String(caught);
-      }
-      carResults.push({
-        ordinal,
-        status,
-        bytes,
-        ms: Math.round((performance.now() - start) * 10) / 10,
-        ...(bodyLength !== undefined ? { bodyLength: Math.round(bodyLength * 1000) / 1000 } : {}),
-        ...(halfWheelbase !== undefined ? { halfWheelbase: Math.round(halfWheelbase * 10000) / 10000 } : {}),
-        ...(expectedWheelbase !== undefined ? { expectedWheelbase } : {}),
-        ...(wheelbaseMatches !== undefined ? { wheelbaseMatches } : {}),
-        ...(chassisOk !== undefined ? { installedChassisOk: chassisOk } : {}),
-        ...(error ? { error } : {}),
-      });
-      if (carResults.length % 50 === 0) {
-        const rssMB = Math.round(process.memoryUsage().rss / 1048576);
-        globalPeak = Math.max(globalPeak, process.memoryUsage().rss);
-        console.log(`cars ${carResults.length}/${carIds.length} rss=${rssMB}MB last=${ordinal}:${status}`);
-      }
-    }
-  }
+  const peak = { bytes: baselineRss };
+  const layoutResults = carsOnly ? [] : await auditLayouts(root, layouts, peak);
+  const carResults = skipCars ? [] : await auditCars(root, peak);
+  const globalPeak = peak.bytes;
 
   const layoutFailures = layoutResults.filter(item => item.status !== 200);
   const decodeFailureCount = layoutResults.reduce((sum, item) => sum + item.decodeFailures, 0);

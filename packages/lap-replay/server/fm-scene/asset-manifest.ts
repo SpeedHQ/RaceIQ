@@ -6,7 +6,7 @@ export interface AssetManifestRibbon {
   materials: Map<string, string>;
 }
 
-export interface AssetManifestScanner {
+interface AssetManifestScanner {
   push(chunk: Uint8Array): void;
   finish(): AssetManifestRibbon;
 }
@@ -36,25 +36,27 @@ function readAttrString(buf: Buffer, tagStart: number, tagEnd: number, needle: B
   }
 }
 
+function parseQuotedUint(buf: Buffer, start: number, tagEnd: number): number | undefined {
+  let p = start;
+  let value = 0;
+  let digits = 0;
+  while (p <= tagEnd && buf[p] !== 0x22) {
+    const d = buf[p] - 48;
+    if (d < 0 || d > 9) return undefined;
+    value = value * 10 + d;
+    digits++;
+    p++;
+  }
+  return digits > 0 && p <= tagEnd ? value : undefined;
+}
+
 function readAttrUint(buf: Buffer, tagStart: number, tagEnd: number, needle: Buffer): number | undefined {
   let search = tagStart;
   while (true) {
     const idx = buf.indexOf(needle, search);
     if (idx < 0 || idx + needle.length > tagEnd) return undefined;
     const prev = idx > tagStart ? buf[idx - 1] : 0;
-    if (isSpace(prev) || prev === 0x3c) {
-      let p = idx + needle.length;
-      let value = 0;
-      let digits = 0;
-      while (p <= tagEnd && buf[p] !== 0x22) {
-        const d = buf[p] - 48;
-        if (d < 0 || d > 9) return undefined;
-        value = value * 10 + d;
-        digits++;
-        p++;
-      }
-      return digits > 0 && p <= tagEnd ? value : undefined;
-    }
+    if (isSpace(prev) || prev === 0x3c) return parseQuotedUint(buf, idx + needle.length, tagEnd);
     search = idx + 1;
   }
 }
@@ -171,6 +173,25 @@ export function scanAssetManifest(bytes: Uint8Array, ribbonId = 0): AssetManifes
   return { models: state.models, guids: state.guids, lods: state.lods, materials: state.materials };
 }
 
+function applyJoinedTag(joined: Buffer, state: ManifestState): void {
+  const kind = tagKind(joined, 1);
+  if (kind !== 0) applyTag(joined, 0, joined.length - 1, kind, state);
+}
+
+function scanCompleteTags(buf: Buffer, from: number, state: ManifestState): Buffer | undefined {
+  let pos = from;
+  while (pos < buf.length) {
+    const lt = buf.indexOf(0x3c, pos);
+    if (lt < 0) return undefined;
+    const gt = buf.indexOf(0x3e, lt + 1);
+    if (gt < 0) return buf.length - lt < 9 || tagKind(buf, lt + 1) !== 0 ? Buffer.from(buf.subarray(lt)) : undefined;
+    const kind = tagKind(buf, lt + 1);
+    if (kind !== 0) applyTag(buf, lt, gt, kind, state);
+    pos = gt + 1;
+  }
+  return undefined;
+}
+
 export function createAssetManifestScanner(ribbonId = 0): AssetManifestScanner {
   const state = newState(ribbonId);
   let carry: Buffer | undefined;
@@ -183,24 +204,11 @@ export function createAssetManifestScanner(ribbonId = 0): AssetManifestScanner {
         carry = Buffer.concat([carry, buf]);
         return;
       }
-      const joined = Buffer.concat([carry, buf.subarray(0, gt + 1)]);
+      applyJoinedTag(Buffer.concat([carry, buf.subarray(0, gt + 1)]), state);
       carry = undefined;
-      const kind = tagKind(joined, 1);
-      if (kind !== 0) applyTag(joined, 0, joined.length - 1, kind, state);
       pos = gt + 1;
     }
-    while (pos < buf.length) {
-      const lt = buf.indexOf(0x3c, pos);
-      if (lt < 0) return;
-      const gt = buf.indexOf(0x3e, lt + 1);
-      if (gt < 0) {
-        if (buf.length - lt < 9 || tagKind(buf, lt + 1) !== 0) carry = Buffer.from(buf.subarray(lt));
-        return;
-      }
-      const kind = tagKind(buf, lt + 1);
-      if (kind !== 0) applyTag(buf, lt, gt, kind, state);
-      pos = gt + 1;
-    }
+    carry = scanCompleteTags(buf, pos, state);
   }
   function finish(): AssetManifestRibbon {
     carry = undefined;

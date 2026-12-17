@@ -7,7 +7,7 @@ export interface PvsRecord {
   next: number;
 }
 
-export interface PvsFile {
+interface PvsFile {
   version: number;
   recordOffset: number;
   recordSize: number;

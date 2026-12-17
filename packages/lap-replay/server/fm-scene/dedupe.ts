@@ -28,10 +28,6 @@ export class FmDedupe {
     return new FmDedupe(path);
   }
 
-  has(crc32: number, compressedSize: number, uncompressedSize: number): boolean {
-    return this.entriesByKey.has(`${crc32},${compressedSize},${uncompressedSize}`);
-  }
-
   resolve(crc32: number, compressedSize: number, uncompressedSize: number, limit = uncompressedSize): Uint8Array {
     if (this.closed) throw new Error("FM dedupe: store is closed");
     const key = `${crc32},${compressedSize},${uncompressedSize}`;

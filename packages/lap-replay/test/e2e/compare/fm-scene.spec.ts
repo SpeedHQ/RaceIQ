@@ -105,8 +105,8 @@ test("FM venue 503 falls back to the standard replay without an error", async ({
   await expect(scene.locator("canvas[data-renderer-backend]")).toBeVisible();
 });
 
-test("FM real installed scene streams venue and car", async ({ page, request, baseURL }) => {
-  test.skip(!process.env.FM_2023_DIR, "FM_2023_DIR not set");
+test("FM real installed scene streams venue and car", async ({ page, request, baseURL }, testInfo) => {
+  testInfo.skip(!process.env.FM_2023_DIR, "FM_2023_DIR not set");
   test.setTimeout(120_000);
   const pair = await getDistinctPair(request, "fm-2023");
   await page.addInitScript(() => localStorage.setItem("spectate-scenery", "true"));

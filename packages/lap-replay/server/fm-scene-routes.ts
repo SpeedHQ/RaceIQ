@@ -6,6 +6,7 @@ import { FmDedupe } from "./fm-scene/dedupe";
 import { fmDirectoryOverride, fmDedupePath, fmGameRoots, fmInstallIdentity, fmTracksDirectory } from "./fm-scene/install";
 import { fmLayoutIndex, type FmLayout } from "./fm-scene/layouts";
 import { fmVenueIndex } from "./fm-scene/venue";
+import { decodeOnPool } from "./scene-engine/decode-pool";
 import { fmSceneResources } from "./fm-scene-resources";
 import { gameInstallRevision } from "./game-install-settings";
 import { sceneError, sceneHeaders } from "./scene-engine/packet";
@@ -120,7 +121,7 @@ export const fmSceneRoutes = new Hono()
         current: () => archiveIdentity(layout.binZip) === binIdentity && archiveIdentity(layout.ribbonZip) === ribbonIdentity,
         buildError: "Cannot decode Forza Motorsport track layout",
         build: async () => {
-          const index = await fmVenueIndex(install.root, layout, mirrorX);
+          const index = await fmVenueIndex(install.root, layout, decodeOnPool, mirrorX);
           return { resources: fmSceneResources(index) };
         },
       };

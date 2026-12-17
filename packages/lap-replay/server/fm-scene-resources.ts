@@ -41,69 +41,86 @@ function texturedMaterial(index: FmVenueIndex, material: Exclude<FmMaterialResou
   }
   return pending;
 }
+type MeshEntry = FmVenueIndex["meshes"][number];
+type SingleMesh = Exclude<MeshEntry, { parts: unknown }>;
+type BaseTileMesh = Extract<MeshEntry, { parts: unknown }>;
+
+const INVALID_RESOURCE = "Invalid Forza Motorsport scene resource";
+const MISSING_RESOURCE = "Forza Motorsport scene resource not found";
+
+function cellResponse(index: FmVenueIndex, id: string): Response {
+  if (id !== "base" && !/^-?\d+,-?\d+$/.test(id)) return sceneError(400, INVALID_RESOURCE);
+  const cell = index.cells.get(id);
+  if (!cell) return sceneError(404, MISSING_RESOURCE);
+  return new Response(cell, { headers });
+}
+
+async function materialResponse(index: FmVenueIndex, resourceIndex: number): Promise<Response> {
+  const material = index.materials[resourceIndex];
+  if (!material) return sceneError(404, MISSING_RESOURCE);
+  if (material instanceof Blob) return new Response(material, { headers });
+  try {
+    return new Response(await texturedMaterial(index, material), { headers });
+  } catch {
+    return new Response(flatMaterial(material), { headers });
+  }
+}
+
+async function baseTileResponse(index: FmVenueIndex, mesh: BaseTileMesh): Promise<Response> {
+  const tile = await decodeSceneOnPool("fm-base-tile", { binZip: index.binZip, dedupe: index.dedupe, parts: mesh.parts });
+  return new Response(packet(append => ({
+    positions: append(tile.positions),
+    indices: append(tile.indices),
+    indexBytes: tile.indexBytes,
+    ...(tile.uvs ? { uvs: append(tile.uvs) } : {}),
+    groups: tile.groups,
+  })), { headers });
+}
+
+async function singleMeshResponse(index: FmVenueIndex, mesh: SingleMesh): Promise<Response> {
+  const decoded = await decodeSceneOnPool("fm-mesh", {
+    binZip: index.binZip,
+    dedupe: index.dedupe,
+    member: mesh.member,
+    meshIndex: mesh.meshIndex,
+    reverse: mesh.reverse,
+    mirrorX: index.mirrorX,
+    ...(mesh.uv ? { uv: true as const } : {}),
+  });
+  return new Response(packet(append => ({
+    positions: append(decoded.positions),
+    indices: append(decoded.indices),
+    indexBytes: decoded.indexBytes,
+    ...(decoded.uvs ? { uvs: append(decoded.uvs) } : {}),
+    groups: [{
+      material: mesh.material,
+      start: 0,
+      count: decoded.indices.length,
+      ...(mesh.kerb ? { kerb: true } : {}),
+      ...(mesh.tree ? { tree: true } : {}),
+    }],
+  })), { headers });
+}
+
+async function meshResponse(index: FmVenueIndex, resourceIndex: number): Promise<Response> {
+  const mesh = index.meshes[resourceIndex];
+  if (!mesh) return sceneError(404, MISSING_RESOURCE);
+  try {
+    return "parts" in mesh ? await baseTileResponse(index, mesh) : await singleMeshResponse(index, mesh);
+  } catch {
+    return sceneError(422, "Cannot decode Forza Motorsport scene resource");
+  }
+}
+
 export function fmSceneResources(index: FmVenueIndex): SceneResources {
   return {
     directory: index.directory,
     async resource(kind, id) {
-      if (kind === "cell") {
-        if (id !== "base" && !/^-?\d+,-?\d+$/.test(id)) return sceneError(400, "Invalid Forza Motorsport scene resource");
-        const cell = index.cells.get(id);
-        if (!cell) return sceneError(404, "Forza Motorsport scene resource not found");
-        return new Response(cell, { headers });
-      }
-      if (kind === "mesh" || kind === "material") {
-        if (!/^(?:0|[1-9]\d*)$/.test(id)) return sceneError(400, "Invalid Forza Motorsport scene resource");
-        const resourceIndex = Number(id);
-        if (kind === "material") {
-          const material = index.materials[resourceIndex];
-          if (!material) return sceneError(404, "Forza Motorsport scene resource not found");
-          if (material instanceof Blob) return new Response(material, { headers });
-          try {
-            return new Response(await texturedMaterial(index, material), { headers });
-          } catch {
-            return new Response(flatMaterial(material), { headers });
-          }
-        }
-        const mesh = index.meshes[resourceIndex];
-        if (!mesh) return sceneError(404, "Forza Motorsport scene resource not found");
-        try {
-          if ("parts" in mesh) {
-            const tile = await decodeSceneOnPool("fm-base-tile", { binZip: index.binZip, dedupe: index.dedupe, parts: mesh.parts });
-            return new Response(packet(append => ({
-              positions: append(tile.positions),
-              indices: append(tile.indices),
-              indexBytes: tile.indexBytes,
-              ...(tile.uvs ? { uvs: append(tile.uvs) } : {}),
-              groups: tile.groups,
-            })), { headers });
-          }
-          const decoded = await decodeSceneOnPool("fm-mesh", {
-            binZip: index.binZip,
-            dedupe: index.dedupe,
-            member: mesh.member,
-            meshIndex: mesh.meshIndex,
-            reverse: mesh.reverse,
-            mirrorX: index.mirrorX,
-            ...(mesh.uv ? { uv: true as const } : {}),
-          });
-          return new Response(packet(append => ({
-            positions: append(decoded.positions),
-            indices: append(decoded.indices),
-            indexBytes: decoded.indexBytes,
-            ...(decoded.uvs ? { uvs: append(decoded.uvs) } : {}),
-            groups: [{
-              material: mesh.material,
-              start: 0,
-              count: decoded.indices.length,
-              ...(mesh.kerb ? { kerb: true } : {}),
-              ...(mesh.tree ? { tree: true } : {}),
-            }],
-          })), { headers });
-        } catch {
-          return sceneError(422, "Cannot decode Forza Motorsport scene resource");
-        }
-      }
-      return sceneError(400, "Invalid Forza Motorsport scene resource");
+      if (kind === "cell") return cellResponse(index, id);
+      if (kind !== "mesh" && kind !== "material") return sceneError(400, INVALID_RESOURCE);
+      if (!/^(?:0|[1-9]\d*)$/.test(id)) return sceneError(400, INVALID_RESOURCE);
+      const resourceIndex = Number(id);
+      return kind === "material" ? materialResponse(index, resourceIndex) : meshResponse(index, resourceIndex);
     },
   };
 }
