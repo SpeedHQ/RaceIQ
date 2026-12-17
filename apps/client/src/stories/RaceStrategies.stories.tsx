@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { ComponentType, ReactNode } from "react";
 import { useState } from "react";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanSummary } from "@raceiq/race-strategy/contracts/race-plan";
-import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
+import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { RaceStrategiesPage, RaceStrategyProvider, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
@@ -91,7 +92,7 @@ function planFromInput(input: RacePlanInput, id: string, createdAt: string): Rac
 }
 
 /** Stateful in-memory API so saving, duplicating, deleting and pinning work inside the story. */
-function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrategyHost["api"] {
+function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean, saveNeverResolves = false): RaceStrategyHost["api"] {
   const [store] = useState(() => ({ plans: new Map(initialPlans.map((plan) => [plan.id, plan])), active: new Set<string>(), next: 1 }));
   const missing = () => Promise.reject(new Error("Race plan not found"));
   return {
@@ -112,6 +113,7 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
       strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
       adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
     savePlan: async (input, id) => {
+      if (saveNeverResolves) await new Promise<never>(() => {});
       const existing = id ? store.plans.get(id) : undefined;
       const plan = planFromInput(input, id ?? `storybook-plan-${store.next++}`, existing?.createdAt ?? new Date().toISOString());
       store.plans.set(plan.id, plan);
@@ -146,10 +148,56 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
   };
 }
 
-function StoryHost({ plans, hasEvidence, children }: { plans: RacePlan[]; hasEvidence: boolean; children: ReactNode }) {
+type StrategistVariant = "real" | "empty" | "conversation";
+
+function EmptyStrategistChat({ emptyState, className }: RaceStrategyChatProps) {
+  return <div data-testid="fake-strategist-chat" className={className}>{emptyState}</div>;
+}
+
+function ChatBubble({ from, children }: { from: "driver" | "strategist"; children: ReactNode }) {
+  return <p className={`my-2 max-w-[85%] rounded px-3 py-2 text-app-subtext ${from === "driver" ? "ml-auto bg-app-accent/20" : "border border-app-border"}`}>{children}</p>;
+}
+
+function ConversationStrategistChat({ body, ToolCall, className }: RaceStrategyChatProps) {
+  const [baseRevision] = useState(() => Number(body().draftRevision));
+  const complete = { type: "complete" };
+  return <div data-testid="fake-strategist-chat" className={`space-y-1 overflow-y-auto p-4 ${className ?? ""}`}>
+    <ChatBubble from="driver">How many stops do I need for 38 laps?</ChatBubble>
+    <ToolCall toolName="list_stint_history" toolCallId="call-history" args={{}} result={{ ok: true, stints: [] }} status={complete} />
+    <ToolCall toolName="simulate_plan" toolCallId="call-sim" args={{}} result={{ ok: true, label: "Two stops", stops: 2, totalLaps: 38 }} status={complete} />
+    <ChatBubble from="strategist">Two stops fit your fuel and tire wear. I will add a note so the pit crew sees it.</ChatBubble>
+    <ToolCall toolName="update_plan_draft" toolCallId="call-edit" args={{}} status={complete}
+      result={{ ok: true, editId: "edit-applied", baseRevision, summary: "Added a pit note", changes: [{ path: "notes", from: "", to: "Box on lap 20 and 38." }], baselines: [] }} />
+    <ChatBubble from="driver">Make the race wet instead.</ChatBubble>
+    <ToolCall toolName="update_plan_draft" toolCallId="call-stale" args={{}} status={complete}
+      result={{ ok: true, editId: "edit-stale", baseRevision: baseRevision - 1, summary: "Switched the plan to wet weather", changes: [{ path: "weather", from: "any", to: "wet" }], baselines: [] }} />
+    <ToolCall toolName="update_plan_draft" toolCallId="call-failed" args={{}} result={{ ok: false, message: "Stint 2 cannot start with more fuel than the tank holds." }} status={complete} />
+    <ChatBubble from="strategist">That last change did not fit the tank. Want me to shorten stint 2?</ChatBubble>
+    <ToolCall toolName="simulate_plan" toolCallId="call-running" args={{}} status={{ type: "running" }} />
+  </div>;
+}
+
+const strategistChats: Record<Exclude<StrategistVariant, "real">, RaceStrategyHost["StrategistChat"]> = {
+  empty: EmptyStrategistChat,
+  conversation: ConversationStrategistChat,
+};
+
+interface StoryHostProps {
+  plans: RacePlan[];
+  hasEvidence: boolean;
+  saveNeverResolves: boolean;
+  strategist: StrategistVariant;
+  children: ReactNode;
+}
+
+function StoryHost({ plans, hasEvidence, saveNeverResolves, strategist, children }: StoryHostProps) {
   const host = useRaceStrategyHost();
-  const api = useFakeApi(plans, hasEvidence);
-  const [storyHost] = useState<RaceStrategyHost>(() => ({ ...host, api }));
+  const api = useFakeApi(plans, hasEvidence, saveNeverResolves);
+  const [storyHost] = useState<RaceStrategyHost>(() => ({
+    ...host,
+    api,
+    ...(strategist === "real" ? {} : { StrategistChat: strategistChats[strategist] }),
+  }));
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
 }
 
@@ -169,9 +217,11 @@ interface ScenarioArgs {
   plans: RacePlan[];
   hasEvidence: boolean;
   sessionId?: number;
+  saveNeverResolves?: boolean;
+  strategist?: StrategistVariant;
 }
 
-function Scenario({ plans, hasEvidence, sessionId: openSessionId }: ScenarioArgs) {
+function Scenario({ plans, hasEvidence, sessionId: openSessionId, saveNeverResolves = false, strategist = "real" }: ScenarioArgs) {
   const [queryClient] = useState(createStoryQueryClient);
   const [router] = useState(() => {
     const Page: ComponentType = () => <RaceStrategiesPage gameId={gameId} sessionId={openSessionId} />;
@@ -184,7 +234,7 @@ function Scenario({ plans, hasEvidence, sessionId: openSessionId }: ScenarioArgs
     <GameStoryScope gameId={gameId}>
       <QueryClientProvider client={queryClient}>
         <RaceStrategyHostProvider>
-          <StoryHost plans={plans} hasEvidence={hasEvidence}>
+          <StoryHost plans={plans} hasEvidence={hasEvidence} saveNeverResolves={saveNeverResolves} strategist={strategist}>
             <div className="min-h-screen bg-app-bg p-4 text-app-text">
               <RouterProvider router={router} />
             </div>
@@ -226,4 +276,103 @@ export const Empty: Story = {
 export const SavedStrategiesMobile: Story = {
   args: { plans: sprintPlans(), hasEvidence: true },
   parameters: { viewport: { defaultViewport: "iphone14" } },
+};
+
+const timedPlan = () => savedPlan("plan-timed", "Spa 60 minutes", "2026-12-08T10:00:00.000Z", [15, 30], {
+  raceLength: { mode: "time", durationSeconds: 3600, averageLapSeconds: 120 },
+});
+
+async function openPlan(canvasElement: HTMLElement, name: string) {
+  const canvas = within(canvasElement);
+  const row = (await canvas.findByText(name)).closest("li");
+  if (!row) throw new Error(`Saved plan row for ${name} not found`);
+  await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+  await canvas.findByTestId("race-strategy-planner");
+  return canvas;
+}
+
+/** Planner with the plan name cleared: name-required error under the field and the field marked invalid. */
+export const PlannerNameRequired: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
+    const name = await canvas.findByRole("textbox", { name: "Plan name" });
+    await userEvent.clear(name);
+    await expect(await canvas.findByText("Enter a plan name.")).toBeVisible();
+    await expect(name).toHaveAttribute("aria-invalid", "true");
+    await expect(canvas.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  },
+};
+
+/** Timed plan with an unparseable average lap: lap-time error shown and the field marked invalid. */
+export const PlannerInvalidLapTime: Story = {
+  args: { plans: [timedPlan(), ...sprintPlans()], hasEvidence: true },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa 60 minutes");
+    const lap = await canvas.findByRole("textbox", { name: "Average lap" });
+    await userEvent.clear(lap);
+    await userEvent.type(lap, "fast");
+    await expect(await canvas.findByText("Enter a lap time like 1:32.500.")).toBeVisible();
+    await expect(lap).toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/** Total laps set to text that is not a whole number: field-level range error and invalid marker. */
+export const PlannerInvalidTotalLaps: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
+    const total = await canvas.findByRole("textbox", { name: "Total laps" });
+    await userEvent.clear(total);
+    await userEvent.type(total, "abc");
+    await expect(await canvas.findByText("Total laps must be a whole number from 1 to 10,000.")).toBeVisible();
+    await expect(total).toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/** Save request that never completes: the save button shows its loading label, is disabled, and the fields lock. */
+export const PlannerSavePending: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true, saveNeverResolves: true },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
+    const name = await canvas.findByRole("textbox", { name: "Plan name" });
+    await userEvent.type(name, " v2");
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
+    const saving = await canvas.findByRole("button", { name: "Loading..." });
+    await expect(saving).toBeDisabled();
+    await expect(name).toBeDisabled();
+  },
+};
+
+/** Strategist sidebar before any message: shows the empty-state prompt. */
+export const StrategistEmpty: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true, strategist: "empty" },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
+    await expect(await canvas.findByText(/Ask about stops, fuel or tires/)).toBeVisible();
+  },
+};
+
+/** Strategist conversation: history check, simulation, applied edit, stale edit, failed edit and a running call. */
+export const StrategistConversation: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true, strategist: "conversation" },
+  play: async ({ canvasElement }) => {
+    const canvas = await openPlan(canvasElement, "Spa sprint, one stop");
+    await expect(await canvas.findByText("Checked your stint history.")).toBeVisible();
+    await expect(await canvas.findByText("Simulated 2 stops over 38 laps.")).toBeVisible();
+    await expect(await canvas.findByText(/Not done: Stint 2 cannot start/)).toBeVisible();
+    await expect(await canvas.findByText("Working…")).toBeVisible();
+    await waitFor(async () => {
+      const edits = await canvas.findAllByTestId("strategist-edit");
+      await expect(edits.map((edit) => edit.getAttribute("data-status"))).toEqual(["applied", "stale"]);
+    });
+    await expect(await canvas.findByText("Not applied: the plan changed after this was suggested.")).toBeVisible();
+  },
+};
+
+/** Strategist conversation with the planner on a phone-sized viewport. */
+export const StrategistConversationMobile: Story = {
+  args: { plans: sprintPlans(), hasEvidence: true, strategist: "conversation" },
+  parameters: { viewport: { defaultViewport: "iphone14" } },
+  play: StrategistConversation.play,
 };

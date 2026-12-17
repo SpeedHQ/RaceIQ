@@ -13,6 +13,7 @@
     "./contracts/race-time-strategy": "./contracts/race-time-strategy.ts",
     "./contracts/optimize-race-plan": "./contracts/optimize-race-plan.ts",
     "./contracts/race-rules": "./contracts/race-rules.ts",
+    "./contracts/strategy-adherence": "./contracts/strategy-adherence.ts",
     "./contracts/race-strategy-primitives": "./contracts/race-strategy-primitives.ts"
   },
   "scripts": {

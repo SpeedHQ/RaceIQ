@@ -12,10 +12,13 @@ import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy/contracts/strategy-adherence";
-import { CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
-import { fakeFuelOnlyPit, fakePit } from "./fakeData";
+import { userEvent, within, expect } from "storybook/test";
+import type { LiveStrategy } from "@raceiq/shared/racing/live/strategy";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { fakeAccPacket, fakeFuelOnlyPit, fakePit } from "./fakeData";
 import { GameStoryScope } from "./GameStoryScope";
 
 const gameId: GameId = "acc";
@@ -136,7 +139,7 @@ const activePlan: RacePlan = {
   })),
 };
 
-interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates: PitEstimateRecord[]; activePlans: RacePlan[]; snapshot?: RaceStrategySnapshot | null }
+interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates: PitEstimateRecord[]; activePlans: RacePlan[]; snapshot?: RaceStrategySnapshot | null; events?: StrategyEvent[] }
 
 const fullFixture = (): Fixture => ({ stints, laps: lapMetrics(stintSpecs), estimates: pitEstimates(), activePlans: [activePlan], snapshot: null });
 
@@ -156,6 +159,10 @@ function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactN
       strategySnapshot: async () => { if (!fixture.snapshot) throw new Error("Storybook snapshot fixture unavailable"); return fixture.snapshot; },
       racePlanExecution: async () => fixture.snapshot?.execution ?? null,
       adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
+      listPipelineEvents: async () => (fixture.events ?? []).map((event) => ({
+        id: String(event.id), type: event.eventKey, source: "race-strategy", sessionId: event.sessionId, lap: event.lap, createdAt: event.at,
+        payload: { severity: event.severity, payload: event.payload },
+      })),
     },
   }));
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
@@ -486,7 +493,6 @@ export const LivePlanNotChecked: Story = {
 export const SessionPlanReview: Story = {
   render: () => <div className="max-w-3xl"><RacePlanExecutionReview plan={activePlan} snapshot={snapshotFixture({}, {
     stops: [stopFixture(), stopFixture({ ordinal: 2, lap: 78, plannedLap: 78, measured: null })],
-    pitStops: [stopFixture(), stopFixture({ ordinal: 2, lap: 78, plannedLap: 78, measured: null })],
     pitLaneEntries: [{ lap: 14, kind: "drive-through", stationarySeconds: 0, lossSeconds: 12.4, stopOrdinal: null }, { lap: 19, kind: "pit-stop", stationarySeconds: 5, lossSeconds: 25, stopOrdinal: 1 }],
     replacement: { planId: "replacement-plan", lap: 14, reason: "early-stop" },
   })} /></div>,
@@ -520,8 +526,11 @@ export const LiveDamageBoxToRepair: Story = {
 
 /** Strategy event list, newest first on the live card and in full in session review. */
 export const StrategyEventsList: Story = {
-  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
-    events: [
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture()} />,
+  parameters: {
+    fixture: {
+      ...fullFixture(),
+      events: [
       eventFixture(1, 14, "pit-stop", { lap: 14, ordinal: 1 }),
       eventFixture(2, 14, "off-plan", { reason: "early-stop" }, "warning"),
       eventFixture(3, 14, "replacement-plan-created", { planId: "replacement-plan", reason: "early-stop", nextStopLap: 39, projectedFinishSeconds: 3600 }, "warning"),
@@ -531,5 +540,72 @@ export const StrategyEventsList: Story = {
       eventFixture(7, 19, "repair-advice", { advice: "repair-at-next-stop", repairSeconds: 25, costToFlagSeconds: 54 }),
       eventFixture(8, 20, "conditions-changed", { from: "dry", to: "damp" }),
     ],
-  })} />,
+    },
+  },
+};
+
+const pitPacket: TelemetryPacket = { ...fakeAccPacket, carId, trackId, LapNumber: 14 };
+
+function liveStrategy(persistence: LiveStrategy["persistence"]): LiveStrategy {
+  return {
+    sessionId,
+    driverKey,
+    stintId: "stint-2",
+    revision: 1,
+    historyRevision: 0,
+    fuel: metricRate(2.9, "L/lap", "current-stint"),
+    tires: [0, 1, 2, 3].map(() => metricRate(0.0042, "wearFraction/lap", "current-stint")) as LiveStrategy["tires"],
+    baseline: null,
+    persistence,
+  };
+}
+
+function openPitTimeline(canvasElement: HTMLElement) {
+  return userEvent.click(within(canvasElement).getByRole("button", { name: "Open strategy timeline" }));
+}
+
+/** Live pit estimate with an active race plan: plan status and adherence alongside fuel and tire estimates. */
+export const PitEstimateWithActivePlan: Story = {
+  render: () => <PitEstimate packet={pitPacket} pit={fakePit} />,
+};
+
+/** Live pit estimate with no active race plan: estimates only, no plan or adherence panels. */
+export const PitEstimateNoActivePlan: Story = {
+  parameters: { fixture: { ...fullFixture(), activePlans: [] } satisfies Fixture },
+  render: () => <PitEstimate packet={pitPacket} pit={fakePit} />,
+};
+
+/** Fuel-only pit data: no tire estimates, pit limited by fuel. */
+export const PitEstimateFuelOnly: Story = {
+  render: () => <PitEstimate packet={pitPacket} pit={fakeFuelOnlyPit} />,
+};
+
+/** No pit data yet: widget shows its waiting state. */
+export const PitEstimateWaiting: Story = {
+  render: () => <PitEstimate packet={pitPacket} pit={null} />,
+};
+
+/** Pit timeline dialog opened from the live widget. */
+export const PitEstimateDialogOpen: Story = {
+  render: () => <PitEstimate packet={pitPacket} pit={{ ...fakePit, strategy: liveStrategy("ok") }} />,
+  play: async ({ canvasElement }) => {
+    await openPitTimeline(canvasElement);
+    await expect(await within(document.body).findByRole("dialog")).toBeVisible();
+  },
+};
+
+/** Pit timeline dialog on a phone-sized viewport. */
+export const PitEstimateDialogOpenMobile: Story = {
+  ...PitEstimateDialogOpen,
+  parameters: { viewport: { defaultViewport: "iphone14" } },
+};
+
+/** Strategy history could not be saved: the dialog shows the persistence error alert. */
+export const PitEstimatePersistenceError: Story = {
+  render: () => <PitEstimate packet={pitPacket} pit={{ ...fakePit, strategy: liveStrategy("error") }} />,
+  play: async ({ canvasElement }) => {
+    await openPitTimeline(canvasElement);
+    const dialog = await within(document.body).findByRole("dialog");
+    await expect(await within(dialog).findByTestId("strategy-persistence-error")).toBeVisible();
+  },
 };
