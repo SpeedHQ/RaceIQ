@@ -24,6 +24,7 @@
     "typecheck": "bun check --project tsconfig.ui.json && bun check --project tsconfig.server.json",
     "test:boundaries": "bun ../tooling/test/check-feature-boundaries.ts lap-replay",
     "e2e:impact": "bun ../tooling/test/check-feature-boundaries.ts lap-replay",
+    "scene:fm-audit": "bun dev/fm-scene-audit.ts",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/lap-replay",
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/lap-replay",
     "test:e2e": "cd ../../apps/e2e && E2E_SERVER_MODE=compiled PW_SERVER_SET=seeded PW_SEEDED_E2E_PORT=3164 PW_SEEDED_E2E_CLIENT_PORT=4164 PW_SEEDED_E2E_UDP_PORT=15364 PW_SEEDED_E2E_DATA_DIR=./test-results/test-data-lap-replay bun ../../packages/tooling/test/seeded-database.ts bun ../../packages/tooling/playwright-ci.ts test --config=playwright.config.ts --project=lap-replay --project=lap-replay-webgpu --output=test-results/lap-replay"
@@ -45,6 +46,7 @@
     "@raceiq/game-ac-evo": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/game-fm-2023": "workspace:*",
+    "@raceiq/game-fm-2023-metadata": "workspace:*",
     "@raceiq/game-f1-2025": "workspace:*",
     "@raceiq/game-acc": "workspace:*",
     "@raceiq/game-gt7": "workspace:*",

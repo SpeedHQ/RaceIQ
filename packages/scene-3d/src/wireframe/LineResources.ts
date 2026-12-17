@@ -67,14 +67,21 @@ function ensureSlot(pool: RibbonPool, index: number, count: number): Slot {
     s.capacity = 2 ** Math.ceil(Math.log2(count));
     const strips = s.capacity * 2, capVertices = 20;
     s.positions = new Float32Array((strips + capVertices) * 3); s.colors = new Float32Array((strips + capVertices) * 4);
-    s.indices = new Uint32Array((s.capacity - 1) * 6 + 48);
-    for (let i = 0; i < s.capacity - 1; i++) { const a = i * 2; s.indices.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6); }
+    // Caps lead the index buffer and strips follow, so every index is fixed for the slot's lifetime;
+    // per-frame work then only uploads the vertices actually drawn.
+    s.indices = new Uint32Array(CAP_INDICES + (s.capacity - 1) * 6);
+    for (let end = 0; end < 2; end++) {
+      const base = strips + end * 10;
+      for (let j = 0; j < CAP_SEGMENTS; j++) s.indices.set([base, base + 1 + j, base + 1 + (j + 1) % CAP_SEGMENTS], (end * CAP_SEGMENTS + j) * 3);
+    }
+    for (let i = 0; i < s.capacity - 1; i++) { const a = i * 2; s.indices.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], CAP_INDICES + i * 6); }
     s.geometry.setAttribute("position", new THREE.BufferAttribute(s.positions, 3).setUsage(THREE.DynamicDrawUsage));
     s.geometry.setAttribute("color", new THREE.BufferAttribute(s.colors, 4).setUsage(THREE.DynamicDrawUsage));
     s.geometry.setIndex(new THREE.BufferAttribute(s.indices, 1));
   }
   return s;
 }
+const CAP_SEGMENTS = 8, CAP_INDICES = 2 * CAP_SEGMENTS * 3;
 const scratchView = new THREE.Vector3(), scratchRight = new THREE.Vector3(), scratchUp = new THREE.Vector3();
 const scratchCur = new THREE.Vector3(), scratchPrev = new THREE.Vector3(), scratchNext = new THREE.Vector3();
 const scratchTangent = new THREE.Vector3(), scratchSide = new THREE.Vector3(), scratchIncoming = new THREE.Vector3(), scratchOutgoing = new THREE.Vector3();
@@ -91,8 +98,7 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
   let active = 0;
   const process = (points: WorkPoint[], count: number) => {
     if (count < 2) return;
-    const slot = ensureSlot(pool, active++, count), capN = 8;
-    let indexCount = 0;
+    const slot = ensureSlot(pool, active++, count);
     for (let i = 0; i < count; i++) {
       const p = points[i];
       let previous = i - 1, next = i + 1;
@@ -118,12 +124,6 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
       slot.positions[k] = p.x + scratchOffset.x; slot.positions[k + 1] = p.y + scratchOffset.y; slot.positions[k + 2] = p.z + scratchOffset.z;
       slot.positions[k + 3] = p.x - scratchOffset.x; slot.positions[k + 4] = p.y - scratchOffset.y; slot.positions[k + 5] = p.z - scratchOffset.z;
       for (let side = 0; side < 2; side++) { const ci = c + side * 4; slot.colors[ci] = col.r; slot.colors[ci + 1] = col.g; slot.colors[ci + 2] = col.b; slot.colors[ci + 3] = a; }
-      if (i < count - 1) {
-        const q = i * 2, ix = indexCount;
-        slot.indices[ix] = q; slot.indices[ix + 1] = q + 1; slot.indices[ix + 2] = q + 2;
-        slot.indices[ix + 3] = q + 1; slot.indices[ix + 4] = q + 3; slot.indices[ix + 5] = q + 2;
-        indexCount += 6;
-      }
     }
     const capBase = slot.capacity * 2;
     for (let end = 0; end < 2; end++) {
@@ -132,21 +132,22 @@ export function updateRibbonPool(pool: RibbonPool, camera: THREE.PerspectiveCame
       const center = base * 3, centerColor = base * 4;
       slot.positions[center] = p.x; slot.positions[center + 1] = p.y; slot.positions[center + 2] = p.z;
       slot.colors[centerColor] = col.r; slot.colors[centerColor + 1] = col.g; slot.colors[centerColor + 2] = col.b; slot.colors[centerColor + 3] = p.alpha;
-      for (let j = 0; j < capN; j++) {
-        const angle = j * Math.PI * 2 / capN;
+      for (let j = 0; j < CAP_SEGMENTS; j++) {
+        const angle = j * Math.PI * 2 / CAP_SEGMENTS;
         scratchRadial.copy(right).multiplyScalar(Math.cos(angle)).addScaledVector(up, Math.sin(angle)).multiplyScalar(radius);
         const v = base + 1 + j, k = v * 3, c = v * 4;
         slot.positions[k] = p.x + scratchRadial.x; slot.positions[k + 1] = p.y + scratchRadial.y; slot.positions[k + 2] = p.z + scratchRadial.z;
         slot.colors[c] = col.r; slot.colors[c + 1] = col.g; slot.colors[c + 2] = col.b; slot.colors[c + 3] = p.alpha;
-        const ix = indexCount;
-        slot.indices[ix] = base; slot.indices[ix + 1] = base + 1 + j; slot.indices[ix + 2] = base + 1 + (j + 1) % capN;
-        indexCount += 3;
       }
     }
-    (slot.geometry.index as THREE.BufferAttribute).needsUpdate = true;
-    (slot.geometry.getAttribute("position") as THREE.BufferAttribute).needsUpdate = true;
-    (slot.geometry.getAttribute("color") as THREE.BufferAttribute).needsUpdate = true;
-    slot.geometry.setDrawRange(0, indexCount);
+    for (const [name, size] of [["position", 3], ["color", 4]] as const) {
+      const attribute = slot.geometry.getAttribute(name) as THREE.BufferAttribute;
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * 2 * size);
+      attribute.addUpdateRange(capBase * size, 20 * size);
+      attribute.needsUpdate = true;
+    }
+    slot.geometry.setDrawRange(0, CAP_INDICES + (count - 1) * 6);
     slot.bounds.makeEmpty();
     const activeVertices = count * 2, capStart = slot.capacity * 2;
     for (let i = 0; i < activeVertices; i++) { const k = i * 3; scratchCur.set(slot.positions[k], slot.positions[k + 1], slot.positions[k + 2]); slot.bounds.expandByPoint(scratchCur); }

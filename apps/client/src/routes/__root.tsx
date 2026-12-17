@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps 
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
 import { getAllGames } from "@raceiq/shared/games/registry"
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useLocation, useRouter } from "@tanstack/react-router";
+import { createRootRoute, ErrorComponent, Link, Outlet, redirect, useRouter, useRouterState } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/settings/contracts";
@@ -102,6 +102,12 @@ function MobileNavDrawer({ sidebarProps, onClose }: { sidebarProps: ShellSidebar
 
 type ShellSidebarProps = Omit<ComponentProps<typeof AppSidebar>, "mobile" | "collapsed">;
 
+// Async root beforeLoad keeps the previous page mounted while `location` already
+// points at the next URL; game context must follow the page actually rendered.
+function useRenderedPathname(): string {
+  return useRouterState({ select: (state) => (state.resolvedLocation ?? state.location).pathname });
+}
+
 function useGameFromRoute(pathname: string, routeGameId: GameId | null) {
   useLayoutEffect(() => {
     if (!(routeGameId === null && usesStoreGameContext(pathname))) {
@@ -186,13 +192,13 @@ function AppShell() {
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage<boolean>("raceiq-sidebar-collapsed", false);
   const [showUpdateModal, setShowUpdateModal] = useState(consumeUpdateParam);
-  const location = useLocation();
-  useGameFromRoute(location.pathname, gameIdForPathname(location.pathname));
+  const pathname = useRenderedPathname();
+  useGameFromRoute(pathname, gameIdForPathname(pathname));
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
 
   // Close mobile drawer on route change, but keep it open when the user
   // lands on a bare game root (e.g. /fm23) so they can pick a feature next.
-  useCloseMobileNavOnRoute(location.pathname, closeMobileNav);
+  useCloseMobileNavOnRoute(pathname, closeMobileNav);
   const sidebarProps: ShellSidebarProps = {
     connected,
     forzaReceiving: isRaceOn,
@@ -205,7 +211,7 @@ function AppShell() {
   };
 
   // Phone HUD dashboards (/overlays/combo-1 etc.) render without the app shell.
-  const isHudDashboard = location.pathname.startsWith("/overlays/combo-");
+  const isHudDashboard = pathname.startsWith("/overlays/combo-");
 
   if (!settingsLoaded) {
     return <div className="h-screen bg-app-bg" />;
@@ -280,8 +286,7 @@ function DashboardConnection() {
 function RootLayout() {
   const router = useRouter();
   const { auth } = Route.useRouteContext();
-  const location = useLocation();
-  const pathname = location.pathname;
+  const pathname = useRenderedPathname();
   const routeGameId = gameIdForPathname(pathname);
   const storedGameId = useGameStore((state) => state.gameId);
   const gameId = routeGameId ?? (usesStoreGameContext(pathname) ? storedGameId : null);
@@ -299,7 +304,7 @@ function RootLayout() {
       <FeatureHostsProvider>
         <GameRouteProvider value={gameId}>
           {auth.authenticated && <DashboardConnection />}
-          {isOverlayPath(location.pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
+          {isOverlayPath(pathname) ? <OverlayShell /> : pathname === "/login" || pathname === "/onboarding" ? <Outlet /> : <AppShell />}
         </GameRouteProvider>
       </FeatureHostsProvider>
     </QueryClientProvider>
