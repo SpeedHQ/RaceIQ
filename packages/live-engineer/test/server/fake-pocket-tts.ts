@@ -1,4 +1,16 @@
+import { appendFileSync } from "node:fs";
+
+import { statSync, writeFileSync } from "node:fs";
+
 const args = process.argv.slice(2);
+if (args[0] === "export-voice") {
+  if (statSync(args[1]!).size === 1) {
+    console.error("cannot clone voice");
+    process.exit(1);
+  }
+  writeFileSync(args[2]!, new Uint8Array([1, 2, 3, 4]));
+  process.exit(0);
+}
 const port = Number(args[args.indexOf("--port") + 1]);
 const voice = args[args.indexOf("--default-voice") + 1];
 
@@ -16,6 +28,9 @@ view.setUint16(32, 2, true);
 view.setUint16(34, 16, true);
 wav.set([0x64, 0x61, 0x74, 0x61], 36);
 view.setUint32(40, 2, true);
+
+const voiceLog = args.includes("--voice-log") ? args[args.indexOf("--voice-log") + 1] : undefined;
+if (voiceLog) appendFileSync(voiceLog, `${voice}\n`);
 
 Bun.serve({
   hostname: "127.0.0.1",

@@ -46,11 +46,12 @@ export interface DisplaySettings {
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
   radioTextCalloutsEnabled: boolean;
+  radioStaticEnabled: boolean;
   radioVolume: number;
-  /** Race-engineer voice source: recorded voice-pack clips or live Pocket TTS synthesis. */
-  raceEngineerVoice: "clips" | "live-tts";
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
   pocketTtsPath: string;
+  /** Selected radio voice; empty picks the voice pack default, then the built-in voice. */
+  liveEngineerVoiceId: string;
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;

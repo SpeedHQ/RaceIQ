@@ -33,20 +33,40 @@ test("renders compound v3 pace and lap recipes", () => {
   });
 });
 
-test("does not voice pit entry after commitment", () => {
-  expect(renderRaceEngineerEvent({
-    eventKey: "pit-entry",
-    family: "PitStops",
-    severity: "info",
-    triggerId: "test/pit-entry",
-    sessionId: "test",
+test("does not voice pit entry or pit exit", () => {
+  for (const eventKey of ["pit-entry", "pit-exit"]) {
+    expect(renderRaceEngineerEvent({
+      eventKey,
+      family: "PitStops",
+      severity: "info",
+      triggerId: `test/${eventKey}`,
+      sessionId: "test",
+      timelineEpoch: 1,
+      sourceSequence: 1,
+      sessionTimeMs: 10_000,
+      source: raceEngineerSource("PitStops"),
+      payload: { status: eventKey === "pit-entry" ? "in-pit" : "out-of-pit" },
+      evidenceSemanticIds: [],
+    })).toBeNull();
+  }
+});
+
+test("skips flags cleared after green but announces it after other flags", () => {
+  const flagChange = (previous: string) => renderRaceEngineerEvent({
+    eventKey: "flag-change",
+    family: "FlagsMonitor",
+    severity: "warning",
+    triggerId: "test/flag-change",
+    sessionId: "test-session",
     timelineEpoch: 1,
     sourceSequence: 1,
     sessionTimeMs: 10_000,
-    source: raceEngineerSource("PitStops"),
-    payload: { status: "in-pit" },
+    source: raceEngineerSource("FlagsMonitor"),
+    payload: { previous, current: "none" },
     evidenceSemanticIds: [],
-  })).toBeNull();
+  });
+  expect(flagChange("green")).toBeNull();
+  expect(flagChange("yellow")?.segmentIds).toEqual(["race-engineer.flags-cleared"]);
 });
 
 test("preserves fixed developer preview lines", () => {

@@ -83,7 +83,7 @@ const run = (
 };
 
 describe("ACC Race Engineer timing and opponent triggers", () => {
-  test("emits one LapTimes lap-completed event with lap/time payload only for valid lap edge", () => {
+  test("emits one LapTimes lap-completed event with lap/time payload for valid and invalid laps", () => {
     const catalog = new RaceEngineerTriggerCatalog();
     events(catalog, frame(0, {}));
     const emitted = events(catalog, frame(1, { "timing.lap-number": 3, "timing.last-lap": 90.5 }));
@@ -97,7 +97,9 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
       "timing.lap-number": 3,
       "timing.last-lap": 90.5,
       "timing.current-lap-valid": true,
-    })).filter((event) => event.family === "LapTimes")).toHaveLength(0);
+    })).filter((event) => event.family === "LapTimes")).toEqual([
+      expect.objectContaining({ eventKey: "lap-completed", payload: { lap: 2, time: 90.5 } }),
+    ]);
 
     const inPit = new RaceEngineerTriggerCatalog();
     events(inPit, frame(0, {}));

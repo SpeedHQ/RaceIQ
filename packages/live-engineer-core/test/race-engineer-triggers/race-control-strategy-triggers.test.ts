@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
-import type { RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import type { RaceEngineerTriggerDraftV1, RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
-import { triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/race-control-triggers";
+import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/race-control-triggers";
 import { triggerFuel, triggerPushNow, triggerStrategy } from "@raceiq/live-engineer-core/race-engineer-triggers/strategy-triggers";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
@@ -235,5 +235,32 @@ describe("Native overtaking aid transitions", () => {
       expect(unsupported.consume()).toEqual([]);
       expect(unsupported.consume({ "aero.drs-active": true, "fuel.remaining-volume": 1, "timing.session-time-remain": 10 })).toEqual([]);
     }
+  });
+});
+
+describe("Race Engineer mechanical flag", () => {
+  const flags = (events: readonly RaceEngineerTriggerDraftV1[]) => events.map((event) => [event.eventKey, event.payload.current, event.payload.reminder ?? false]);
+
+  test("iRacing repair bit announces the mechanical flag, reminds once next lap, then clears", () => {
+    const iracing = detector(triggerFlagsMonitor, "iracing", { "race.flag-status": undefined, "session.session-flags": 0x4, "timing.lap-number": 3 });
+    iracing.consume();
+    const meatball = { "session.session-flags": 0x4 | 0x00100000 };
+    expect(iracing.consume(meatball)).toEqual([]);
+    expect(iracing.consume(meatball)).toEqual([]);
+    expect(flags(iracing.consume(meatball))).toEqual([["flag-change", "repair", false]]);
+    expect(iracing.consume(meatball)).toEqual([]);
+    expect(flags(iracing.consume({ ...meatball, "timing.lap-number": 4 }))).toEqual([["flag-change", "repair", true]]);
+    expect(iracing.consume({ ...meatball, "timing.lap-number": 5 })).toEqual([]);
+    iracing.consume({ "timing.lap-number": 5 });
+    iracing.consume({ "timing.lap-number": 5 });
+    expect(flags(iracing.consume({ "timing.lap-number": 5 }))).toEqual([["flag-change", "none", false]]);
+  });
+
+  test("no reminder while the driver is already in the pits", () => {
+    const evo = detector(triggerFlagsMonitor, "ac-evo", { "timing.lap-number": 3 });
+    evo.consume();
+    for (let i = 0; i < 2; i++) evo.consume({ "race.flag-status": "orange_circle" });
+    expect(flags(evo.consume({ "race.flag-status": "orange_circle" }))).toEqual([["flag-change", "orange_circle", false]]);
+    expect(evo.consume({ "race.flag-status": "orange_circle", "timing.lap-number": 4, "race.pit-status": "pit_lane" })).toEqual([]);
   });
 });

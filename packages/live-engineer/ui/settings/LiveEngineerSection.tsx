@@ -20,8 +20,8 @@ export function LiveEngineerSection() {
       <p>{m.live_engineer_package_installed({ version: status.data?.installedVersion ?? "—" })}</p>
       <p>{m.live_engineer_package_required({ version: status.data?.requiredVersion ?? "—" })}</p>
       <p>{m.live_engineer_package_latest({ version: status.data?.latestVersion ?? "—" })}</p>
-      {status.data && <p>{m.live_engineer_package_contract({ engine: String(status.data.installedEngineVersion ?? "—"), catalog: status.data.installedCatalogVersion ?? "—", language: status.data.installedLanguage ?? "—" })}</p>}
-      {status.data && <p>{m.live_engineer_package_required_contract({ engine: String(status.data.requiredEngineVersion), catalog: status.data.requiredCatalogVersion, language: status.data.language })}</p>}
+      {status.data && <p>{m.live_engineer_package_contract({ engine: String(status.data.installedEngineVersion ?? "—"), language: status.data.installedLanguage ?? "—" })}</p>}
+      {status.data && <p>{m.live_engineer_package_required_contract({ engine: String(status.data.requiredEngineVersion), language: status.data.language })}</p>}
       {status.data?.lastChecked && <p>{m.live_engineer_package_last_checked({ time: new Date(status.data.lastChecked).toLocaleString() })}</p>}
       {(status.isPending || check.isPending) && <p role="status">{m.radio_voice_pack_checking()}</p>}
       {install.isPending && <p role="status">{m.live_engineer_package_installing()}</p>}
@@ -33,6 +33,6 @@ export function LiveEngineerSection() {
       </div>
     </div>
     <LiveEngineerVoiceSettings />
-    <RadioModal showPackageGate={false} />
+    <RadioModal />
   </section>;
 }

@@ -3,7 +3,6 @@ import { LiveEngineerProvider, type LiveEngineerHost } from "@raceiq/live-engine
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { client } from "@/lib/rpc";
@@ -35,11 +34,44 @@ const tts: LiveEngineerHost["tts"] = {
   },
 };
 
+async function voiceError(response: { json(): Promise<unknown> }): Promise<Error> {
+  const body = await response.json().catch(() => null) as { error?: unknown } | null;
+  return new Error(typeof body?.error === "string" ? body.error : "failed");
+}
+
+const voices: LiveEngineerHost["voices"] = {
+  async list() {
+    const response = await client.api["live-engineer"].voices.$get();
+    if (!response.ok) throw await voiceError(response);
+    return await response.json() as Awaited<ReturnType<LiveEngineerHost["voices"]["list"]>>;
+  },
+  async upload(file, name) {
+    const response = await client.api["live-engineer"].voices.$post({ form: { file, name } });
+    if (!response.ok) throw await voiceError(response);
+    return await response.json() as Awaited<ReturnType<LiveEngineerHost["voices"]["upload"]>>;
+  },
+  async select(voiceId) {
+    const response = await client.api["live-engineer"].voices.selected.$put({ json: { voiceId } });
+    if (!response.ok) throw await voiceError(response);
+  },
+  async remove(voiceId) {
+    const response = await client.api["live-engineer"].voices[":voiceId"].$delete({ param: { voiceId } });
+    if (!response.ok) throw await voiceError(response);
+  },
+};
+
+async function testRadioVolume(volume: number) {
+  const response = await client.api["live-engineer"]["radio-test"].$post({ json: { volume } });
+  if (!response.ok) throw new Error(`Radio test failed (${response.status})`);
+}
+
 const liveEngineerHost: LiveEngineerHost = {
   m,
   voicePack,
   tts,
-  Button, Input, NativeSelect, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
+  voices,
+  testRadioVolume,
+  Button, Input, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   useSettings, useSaveSettings,
 };
 

@@ -3,7 +3,6 @@ import { Headphones } from "lucide-react";
 import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, useMessages, useSettings } from "../bindings";
 import { LiveEngineerOverlay } from "./LiveEngineerOverlay";
 import { RadioModal } from "./RadioModal";
-import { RadioPlaybackController } from "./RadioPlaybackController";
 
 export function RadioDock({ children }: { children?: ReactNode }) {
   const m = useMessages();
@@ -20,7 +19,6 @@ export function RadioDock({ children }: { children?: ReactNode }) {
     return () => { observer.disconnect(); document.documentElement.style.removeProperty("--radio-dock-clearance"); };
   }, []);
   return <>
-    <RadioPlaybackController />
     <div ref={dockRef} className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
       {children}
       <LiveEngineerOverlay enabled={displaySettings.radioTextCalloutsEnabled} />

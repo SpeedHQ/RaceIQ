@@ -8,8 +8,8 @@ export interface LiveEngineerDisplaySettings {
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
   radioTextCalloutsEnabled: boolean;
+  radioStaticEnabled: boolean;
   radioVolume: number;
-  raceEngineerVoice: "clips" | "live-tts";
   pocketTtsPath: string;
 }
 
@@ -36,7 +36,7 @@ export interface LiveEngineerVoicePackApi {
 }
 
 export type LiveEngineerTtsStatus =
-  | { state: "ready" | "starting" | "disabled" }
+  | { state: "ready" | "starting" }
   | { state: "unavailable"; reason: string; detail?: string };
 
 export interface LiveEngineerTtsApi {
@@ -45,8 +45,29 @@ export interface LiveEngineerTtsApi {
   synthesize(text: string, signal: AbortSignal): Promise<ArrayBuffer>;
 }
 
+export interface LiveEngineerVoice {
+  voiceId: string;
+  displayName: string;
+  source: "built-in" | "pack" | "custom";
+}
+
+export interface LiveEngineerVoiceList {
+  selectedVoiceId: string;
+  voices: LiveEngineerVoice[];
+}
+
+export type LiveEngineerVoiceErrorCode = "invalid-audio" | "invalid-name" | "too-large" | "unavailable" | "export-failed" | "failed";
+
+/** Methods reject with an Error whose `message` is a `LiveEngineerVoiceErrorCode` when the server reports one. */
+export interface LiveEngineerVoicesApi {
+  list(): Promise<LiveEngineerVoiceList>;
+  upload(file: File, name: string): Promise<LiveEngineerVoice>;
+  select(voiceId: string): Promise<void>;
+  remove(voiceId: string): Promise<void>;
+}
+
 export interface LiveEngineerSaveSettings {
-  mutate(patch: LiveEngineerSettingsPatch, options?: { onError?: () => void }): void;
+  mutate(patch: LiveEngineerSettingsPatch, options?: { onError?: () => void; onSuccess?: () => void }): void;
 }
 
 /** App dependencies injected into `@raceiq/live-engineer/ui` by the host. */
@@ -54,9 +75,11 @@ export interface LiveEngineerHost {
   m: LiveEngineerMessages;
   voicePack: LiveEngineerVoicePackApi;
   tts: LiveEngineerTtsApi;
+  voices: LiveEngineerVoicesApi;
+  /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
+  testRadioVolume(volume: number): Promise<void>;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
-  NativeSelect: ComponentType<ComponentProps<"select">>;
   Dialog: ComponentType<LiveEngineerDialogPartProps>;
   DialogTrigger: ComponentType<LiveEngineerDialogTriggerProps>;
   DialogContent: ComponentType<LiveEngineerDialogContentProps>;

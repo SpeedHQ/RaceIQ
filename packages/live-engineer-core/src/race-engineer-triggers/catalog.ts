@@ -108,14 +108,15 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   descriptor("LapCounter", triggerLapCounter, ["session.session-state"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.total-laps"],
     "fm-2023": ["timing.lap-number"],
+    "ac-evo": ["race.pit-status", "session.session-type"],
   }),
   implementedFor("Timings", triggerTimings, { acc: [
     "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
     "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position",
     "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms",
   ] }),
-  descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "timing.current-lap-valid", "race.pit-status"], "partial", undefined, "implemented", {
-    "f1-2025": ["timing.lap-number", "timing.last-lap", "timing.current-lap-valid", "race.pit-status"],
+  descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "race.pit-status"], "partial", undefined, "implemented", {
+    "f1-2025": ["timing.lap-number", "timing.last-lap", "race.pit-status"],
     "fm-2023": ["timing.lap-number", "timing.last-lap"],
   }),
   descriptor("Opponents", triggerOpponents, ["race.competitor.car-index", "race.competitor.laps-complete"], "partial", undefined, "implemented", {
@@ -144,6 +145,7 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
     "f1-2025": ["race.flag-status", "race.pit-status"],
     acc: ["race.flag-status", "race.pit-status"],
     "ac-evo": ["race.flag-status", "race.pit-status"],
+    iracing: ["session.session-flags"],
   }),
   descriptor("ConditionsMonitor", triggerConditionsMonitor, ["weather.rain-intensity"], "active", undefined, "implemented", {
     "f1-2025": ["weather.weather-type"], acc: ["weather.rain-intensity-code"],

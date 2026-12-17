@@ -1,17 +1,18 @@
+import { readFileSync, statSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { dirname, join } from "node:path";
 import { setTimeout, setInterval, clearTimeout, clearInterval } from "node:timers";
-import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import {
   compareVoicePackageVersions,
-  isCompatibleLiveEngineerAudioManifest,
+  isCompatibleLiveEngineerVoicePackManifest,
   isSupportedLiveEngineerVoicePackage,
   LIVE_ENGINEER_AUDIO_PACKAGE,
   liveEngineerVoicePackageUrl,
   type LiveEngineerVoicePackageRelease,
   type LiveEngineerVoicePackStatus,
 } from "@raceiq/live-engineer-core/audio-package";
-import { installPack } from "@raceiq/live-engineer-core/audio-installation";
+import { INSTALLED_VOICE_PACK_ROOT, installPack } from "@raceiq/live-engineer-core/audio-installation";
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
@@ -43,6 +44,8 @@ export interface LiveEngineerVoicePackService {
   checkAutomatic(): Promise<LiveEngineerVoicePackStatus>;
   install(): Promise<LiveEngineerVoicePackStatus>;
   isInstalling(): boolean;
+  defaultVoicePath(): string | null;
+  packVoices(): Array<{ voiceId: string; displayName: string; path: string; isDefault: boolean }>;
   startAutomaticChecks(): () => void;
 }
 
@@ -64,19 +67,18 @@ function parseRelease(value: unknown, locale: string): Candidate | null {
   if (order === undefined || order < 0) return null;
   return {
     engineVersion: LIVE_ENGINEER_AUDIO_PACKAGE.engineVersion,
-    catalogVersion: LIVE_ENGINEER_AUDIO_PACKAGE.catalogVersion,
     language: locale,
     packageVersion: version,
     sha256: "",
-    metadataUrl: `${RELEASE_BASE}/${release.tag_name}/live-engineer-qwen-v3-${locale}-${version}.json`,
-    archiveUrl: `${RELEASE_BASE}/${release.tag_name}/live-engineer-qwen-v3-${locale}-${version}.zip`,
+    metadataUrl: `${RELEASE_BASE}/${release.tag_name}/live-engineer-voices-${locale}-${version}.json`,
+    archiveUrl: `${RELEASE_BASE}/${release.tag_name}/live-engineer-voices-${locale}-${version}.zip`,
   };
 }
 
 export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePackServiceOptions): LiveEngineerVoicePackService {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
-  const root = options.root ?? join(USER_VOICE_PACKS_DIR, "live-engineer", "qwen-v3");
+  const root = options.root ?? INSTALLED_VOICE_PACK_ROOT;
   const featureEnabled = options.isFeatureEnabled ?? defaultFeatureEnabled;
   const automaticEnabled = options.isAutomaticCheckEnabled ?? defaultAutomaticEnabled;
   const broadcast = options.broadcast;
@@ -89,26 +91,27 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
   let installing = false;
   const verified = new Map<string, { ino: bigint; ctimeNs: bigint; sha256: string }>();
 
-  async function installed(): Promise<{ version: string | null; engine: number | null; catalog: string | null; language: string | null; ready: boolean; present: boolean }> {
+  type InstalledPack = { version: string | null; engine: number | null; language: string | null; ready: boolean; present: boolean };
+
+  async function installed(): Promise<InstalledPack> {
     let raw: string;
     try { raw = await readFile(join(root, "manifest.json"), "utf8"); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: null, engine: null, catalog: null, language: null, ready: false, present: false };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: null, engine: null, language: null, ready: false, present: false };
       throw error;
     }
     let value: unknown;
-    try { value = JSON.parse(raw); } catch { return { version: null, engine: null, catalog: null, language: null, ready: false, present: true }; }
+    try { value = JSON.parse(raw); } catch { return { version: null, engine: null, language: null, ready: false, present: true }; }
     const identity = value && typeof value === "object" ? value as Record<string, unknown> : {};
     let valid = false;
-    if (isCompatibleLiveEngineerAudioManifest(value)) {
+    if (isCompatibleLiveEngineerVoicePackManifest(value)) {
       valid = true;
-      for (const { path, sha256 } of [...value.clips, ...value.fullLines]) {
-        const file = resolve(root, path);
-        if (!file.startsWith(resolve(root) + sep)) { valid = false; break; }
+      for (const { path, sha256, bytes } of value.voices) {
+        const file = join(root, path);
         try {
           const details = await stat(file, { bigint: true });
           const cached = verified.get(path);
-          if (!details.isFile() || details.size === 0n) { valid = false; break; }
+          if (!details.isFile() || details.size !== BigInt(bytes)) { valid = false; break; }
           if (cached?.ino === details.ino && cached.ctimeNs === details.ctimeNs && cached.sha256 === sha256) continue;
           if (new Bun.CryptoHasher("sha256").update(await readFile(file)).digest("hex") !== sha256) { valid = false; break; }
           verified.set(path, { ino: details.ino, ctimeNs: details.ctimeNs, sha256 });
@@ -122,16 +125,49 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     return {
       version: typeof identity.packageVersion === "string" ? identity.packageVersion : null,
       engine: typeof identity.engineVersion === "number" ? identity.engineVersion : null,
-      catalog: typeof identity.catalogVersion === "string" ? identity.catalogVersion : null,
       language: typeof identity.language === "string" ? identity.language : null,
       ready: valid,
       present: true,
     };
   }
 
+  function defaultVoicePath(): string | null {
+    try {
+      const manifest: unknown = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+      if (!isCompatibleLiveEngineerVoicePackManifest(manifest)) return null;
+      const voice = manifest.voices.find((entry) => entry.voiceId === manifest.defaultVoiceId)!;
+      const file = join(root, voice.path);
+      const details = statSync(file, { bigint: true });
+      if (!details.isFile() || details.size !== BigInt(voice.bytes)) return null;
+      if (createHash("sha256").update(readFileSync(file)).digest("hex") !== voice.sha256) return null;
+      return file;
+    } catch {
+      return null;
+    }
+  }
+
+  function packVoices(): Array<{ voiceId: string; displayName: string; path: string; isDefault: boolean }> {
+    try {
+      const manifest: unknown = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+      if (!isCompatibleLiveEngineerVoicePackManifest(manifest)) return [];
+      return manifest.voices.flatMap((voice) => {
+        const file = join(root, voice.path);
+        try {
+          const details = statSync(file, { bigint: true });
+          if (!details.isFile() || details.size !== BigInt(voice.bytes)) return [];
+        } catch {
+          return [];
+        }
+        return [{ voiceId: voice.voiceId, displayName: voice.displayName, path: file, isDefault: voice.voiceId === manifest.defaultVoiceId }];
+      });
+    } catch {
+      return [];
+    }
+  }
+
   async function status(): Promise<LiveEngineerVoicePackStatus> {
     const pack = await installed();
-    const supported = pack.ready && isSupportedLiveEngineerVoicePackage({ packageVersion: pack.version, engineVersion: pack.engine, catalogVersion: pack.catalog, language: pack.language });
+    const supported = pack.ready && isSupportedLiveEngineerVoicePackage({ packageVersion: pack.version, engineVersion: pack.engine, language: pack.language });
     const updateAvailable = latest !== null && (!supported || !pack.version || (compareVoicePackageVersions(latest.packageVersion, pack.version) ?? -1) > 0);
     return {
       state: supported ? "ready" : pack.present ? "update-required" : "download-required",
@@ -141,8 +177,6 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       installedEngineVersion: pack.engine,
       language: LIVE_ENGINEER_AUDIO_PACKAGE.language,
       downloadUrl: liveEngineerVoicePackageUrl(),
-      requiredCatalogVersion: LIVE_ENGINEER_AUDIO_PACKAGE.catalogVersion,
-      installedCatalogVersion: pack.catalog,
       installedLanguage: pack.language,
       latestVersion: latest?.packageVersion ?? null,
       updateAvailable,
@@ -182,12 +216,12 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
         const item = metadata as Record<string, unknown>;
         if (typeof item.packageVersion !== "string" || typeof item.language !== "string" ||
             typeof item.engineVersion !== "number" || !Number.isInteger(item.engineVersion) ||
-            typeof item.catalogVersion !== "string" || typeof item.sha256 !== "string" || !SHA.test(item.sha256)) {
+            typeof item.sha256 !== "string" || !SHA.test(item.sha256)) {
           metadataFailures += 1;
           continue;
         }
         if (item.packageVersion !== candidate.packageVersion || item.language !== candidate.language ||
-            item.engineVersion !== candidate.engineVersion || item.catalogVersion !== candidate.catalogVersion) continue;
+            item.engineVersion !== candidate.engineVersion) continue;
         candidates.push({ ...candidate, sha256: item.sha256 });
       }
       candidates.sort((a, b) => (compareVoicePackageVersions(b.packageVersion, a.packageVersion) ?? 0));
@@ -249,6 +283,8 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     checkAutomatic: () => check(true),
     install,
     isInstalling: () => installing,
+    defaultVoicePath,
+    packVoices,
     startAutomaticChecks(): () => void {
       let stopped = false;
       const run = async () => {

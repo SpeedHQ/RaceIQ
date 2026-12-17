@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createDevSpeechTextResolver } from "../../ui/dev/dev-live-tts";
 
 const resolver = createDevSpeechTextResolver({
-  qwenClips: [{ segmentId: "spotter.car-left", spokenText: "Car left" }, { segmentId: "number.one", spokenText: " one " }, { segmentId: "blank", spokenText: " " }],
+  clips: [{ segmentId: "spotter.car-left", spokenText: "Car left" }, { segmentId: "number.one", spokenText: " one " }, { segmentId: "blank", spokenText: " " }],
   fullLines: [{ lineId: "line.box", spokenText: "Box this lap" }],
   oracles: [{ oracleId: "oracle.pace", text: "Setting race pace" }],
 });

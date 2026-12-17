@@ -12,14 +12,16 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function harness(initial: { raceEngineerVoice: "clips" | "live-tts"; pocketTtsPath: string }) {
+async function harness(initial: { pocketTtsPath: string }) {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-tts-"));
   const settings = { ...initial };
+  const installedVoice: { path: string | null } = { path: null };
   const engine: LiveEngineerTtsEngine = createLiveEngineerTtsEngine({
     loadSettings: () => settings,
+    resolveInstalledVoice: () => installedVoice.path,
     dataDir,
     resolveOnPath: () => null,
-    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args],
+    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log")],
     startupTimeoutMs: 10_000,
   });
   cleanups.push(() => engine.stop(), () => rm(dataDir, { recursive: true, force: true }));
@@ -30,19 +32,11 @@ async function harness(initial: { raceEngineerVoice: "clips" | "live-tts"; pocke
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   }));
-  return { settings, dataDir, get, post };
+  return { settings, installedVoice, dataDir, get, post };
 }
 
-test("clips mode reports disabled and rejects synthesis without starting anything", async () => {
-  const h = await harness({ raceEngineerVoice: "clips", pocketTtsPath: fakeExecutable });
-  expect(await (await h.get()).json()).toEqual({ state: "disabled" });
-  const response = await h.post({ text: "Box this lap." });
-  expect(response.status).toBe(409);
-  expect(await response.json()).toEqual({ error: "disabled" });
-});
-
 test("live mode starts lazily and returns engine WAV with the reference voice materialised", async () => {
-  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: fakeExecutable });
+  const h = await harness({ pocketTtsPath: fakeExecutable });
   expect(await (await h.get()).json()).toEqual({ state: "starting" });
   const response = await h.post({ text: "Box this lap." });
   expect(response.status).toBe(200);
@@ -54,13 +48,13 @@ test("live mode starts lazily and returns engine WAV with the reference voice ma
 });
 
 test("invalid bodies are rejected", async () => {
-  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: fakeExecutable });
+  const h = await harness({ pocketTtsPath: fakeExecutable });
   expect((await h.post({ text: "" })).status).toBe(400);
   expect((await h.post({ text: "x".repeat(501) })).status).toBe(400);
 });
 
 test("missing executable yields 503 executable-missing", async () => {
-  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: join(tmpdir(), "no-such-pocket-tts") });
+  const h = await harness({ pocketTtsPath: join(tmpdir(), "no-such-pocket-tts") });
   const response = await h.post({ text: "Box." });
   expect(response.status).toBe(503);
   expect(await response.json()).toEqual({ error: "unavailable", reason: "executable-missing" });
@@ -69,7 +63,7 @@ test("missing executable yields 503 executable-missing", async () => {
 });
 
 test("an executable installed after a missing check is picked up without changing settings", async () => {
-  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: "" });
+  const h = await harness({ pocketTtsPath: "" });
   h.settings.pocketTtsPath = join(h.dataDir, "pocket-tts.ts");
   expect(await (await h.get()).json()).toMatchObject({ state: "unavailable", reason: "executable-missing" });
   await copyFile(fakeExecutable, h.settings.pocketTtsPath);
@@ -77,12 +71,15 @@ test("an executable installed after a missing check is picked up without changin
   expect((await h.post({ text: "Back." })).status).toBe(200);
 });
 
-test("switching to clips stops the engine and the next live request restarts it", async () => {
-  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: fakeExecutable });
+test("uses the embedded voice until a pack voice is installed, then restarts with it", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const log = join(h.dataDir, "voices.log");
+  const embedded = join(h.dataDir, "live-engineer", "tts", "aussie-short.safetensors");
+  const packVoice = join(h.dataDir, "pack-voice.safetensors");
   expect((await h.post({ text: "One." })).status).toBe(200);
-  h.settings.raceEngineerVoice = "clips";
-  expect(await (await h.get()).json()).toEqual({ state: "disabled" });
-  expect((await h.post({ text: "Two." })).status).toBe(409);
-  h.settings.raceEngineerVoice = "live-tts";
+  h.installedVoice.path = packVoice;
+  expect((await h.post({ text: "Two." })).status).toBe(200);
+  h.installedVoice.path = null;
   expect((await h.post({ text: "Three." })).status).toBe(200);
+  expect((await readFile(log, "utf8")).trim().split("\n")).toEqual([embedded, packVoice, embedded]);
 });

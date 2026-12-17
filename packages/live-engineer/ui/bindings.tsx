@@ -43,7 +43,3 @@ export function Input(props: ComponentProps<LiveEngineerHost["Input"]>) {
   const HostInput = useLiveEngineerHost().Input;
   return <HostInput {...props} />;
 }
-export function NativeSelect(props: ComponentProps<LiveEngineerHost["NativeSelect"]>) {
-  const HostNativeSelect = useLiveEngineerHost().NativeSelect;
-  return <HostNativeSelect {...props} />;
-}

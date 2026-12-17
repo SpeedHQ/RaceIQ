@@ -1,5 +1,7 @@
 # Live TTS race-engineer voice contract
 
+> Superseded for voice selection and clip fallback by [remove Qwen clips contract](remove-qwen-clips-contract.md): Pocket TTS speaks every family and there is no clips mode.
+
 Implementation plans: [UI](live-tts-race-engineer-ui-plan.md), [backend](live-tts-race-engineer-backend-plan.md).
 
 ## Outcome

@@ -46,12 +46,12 @@ flowchart TD
   store --> playback["RadioPlaybackController"]
   playback --> gate{"Radio enabled?"}
   gate -->|muted| muted["Report muted"]
-  gate -->|enabled| audio["Play catalog segments"]
+  gate -->|enabled| audio["Synthesize line text with Pocket TTS"]
   audio --> status["Report started / completed / failed"]
   spotterEvent -. high-priority preemption .-> playback
 ```
 
-The server decides **whether a line exists and what it means**. The browser decides **whether audio is enabled and when clips play**.
+The server decides **whether a line exists and what it says**. The browser decides **whether audio is enabled and when the synthesized line plays**.
 
 ## Voice-line families and triggers
 
@@ -128,7 +128,7 @@ The server returns a higher-precision rendering only when:
 - session and timeline epoch still match;
 - the callout has not expired;
 - current context is not pit or caution;
-- renderer returns catalog segments.
+- renderer returns spoken text and catalog segment IDs.
 
 Automatic pace uses one decimal place for deltas. Exact response uses three decimal places. Exact response is available wherever opponent pace is available.
 
@@ -144,7 +144,7 @@ Current production contract:
 - **AC Evo and FM 2023**: opponent pace and spotter unavailable because complete source-backed competitor evidence is absent.
 - **LMU**: damage/fault announcements only. Other Race Engineer families, opponent pace, and spotter remain unavailable.
 
-The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) plus game inclusion in `liveSpotterEngineerGameIds`, both from `@raceiq/runtime-config/feature-flags`. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
+The release gate requires `featureFlags().liveSpotterEngineer` (on everywhere except release binaries built by `compile-release.ts`) from `@raceiq/runtime-config/feature-flags`, plus subsystem support for the game. “Production-supported” does not mean every frame has valid evidence; missing, stale, invalid, or misaligned opponent facts fail closed.
 
 ACC uses two concurrent sources:
 
@@ -159,15 +159,15 @@ Engineer Replay reconstructs ACC through a replay-local instance of the same sta
 
 ## Browser delivery triggers
 
-Audio is an optional external download, not an application asset. `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language; `packages/live-engineer-core/contracts/audio-catalog-version.json` independently versions the semantic catalog. Generator, installer, status gate, voice-line producer and browser player consume those authoritative versions. Source clips remain in `packages/live-engineer/assets/qwen-v3` (`qwen-v3` identifies generation/storage only). Independent voice releases publish immutable locale/version ZIPs. Runtime serves installed files at `/audio/live-engineer/qwen-v3/*`; missing assets return 404. Radio exposes download/update requirements before a simulator connects. Unsupported manifest catalogs block voice playback; unsupported wire catalogs fail with catalog-mismatch before audio starts. Text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and [Windows installation](../installation/windows.md#optional-live-engineer-voice-pack).
+Every voice line carries its spoken `text`; the browser posts it to `POST /api/live-engineer/tts`, where a managed Pocket TTS server synthesizes a WAV in the cloned voice. Phrase text lives in `packages/live-engineer/assets/phrases/catalog.json`; `segmentIds` remain phrase identities for dev tools and replay, not audio files. The optional voice pack is a voice-clone sample pack (`manifest.json` plus `<voiceId>.safetensors`, source in `packages/live-engineer/assets/voices/`); `packages/live-engineer-core/audio-package.json` pins engine compatibility, pack revision and language. When the pack is installed, Pocket TTS uses its default voice; otherwise the embedded `aussie-short.safetensors`. Synthesis failure reports `failed` with `tts-unavailable`; text callouts remain usable. See [pack tooling](../../packages/tooling-build/src/build/README.md#live-engineer-voice-pack) and the [live TTS contract](../plans/remove-qwen-clips-contract.md).
 
 A server voice line does not guarantee audible output. The browser applies these gates:
 
 1. `RadioPlaybackController` selects the current voice line.
 2. Spotter and race-engineer settings independently gate playback.
 3. Disabled lines report `muted` with `radio-disabled` and advance the queue.
-4. Enabled lines report `started`, play catalog segments sequentially, then report `completed`.
-5. Audio-blocked, missing, mismatched, or undecodable assets report `failed` with a typed reason.
+4. Enabled lines are synthesized from `text`, report `started` when audio begins, then report `completed`.
+5. Blocked audio, synthesis failure or undecodable output report `failed` with a typed reason.
 6. A new spotter line preempts a current opponent-pace line and removes queued pace lines behind the active spotter.
 7. Playback volume is controlled client-side; the server never owns browser audio state.
 
@@ -198,9 +198,9 @@ Each component requires three seconds in the same severity band. F1 percentage d
 
 New damage and normal-to-heavy escalation can speak independently of other damaged components. One matured component speaks per frame; remaining candidates stay pending. Detached wheels outrank flat tyres, same-wheel flat warnings are suppressed while detached, and explicit engine failures suppress generic engine damage. Unchanged damage does not repeat. Healthy data rearms that component. Missing, stale, or invalid data cancels only its pending debounce; source/session resets require fresh qualification. Older recordings/checkpoints without new optional fields remain readable.
 
-The 56 packaged component/severity clips replace vague zone/heavy-zone and generic damage clips. Events carry `{ component, level, value }`, rendered as `race-engineer.damage-${component}` or `race-engineer.damage-heavy-${component}`. Unknown components and unsupported heavy levels fail closed. Damage uses detector-owned debounce/rearming rather than the generic 60-second cooldown. Consumable wear, pressure/slip-based diagnoses, and speculative game fields are excluded.
+The 56 component/severity phrases replace vague zone/heavy-zone and generic damage phrases. Events carry `{ component, level, value }`, rendered as `race-engineer.damage-${component}` or `race-engineer.damage-heavy-${component}`. Unknown components and unsupported heavy levels fail closed. Damage uses detector-owned debounce/rearming rather than the generic 60-second cooldown. Consumable wear, pressure/slip-based diagnoses, and speculative game fields are excluded.
 
-Damage audio uses the same pinned `Qwen/Qwen3-TTS-12Hz-1.7B-Base` model, `voices/Aussie-short.flac` clone reference, deterministic seeds, and generation settings as the other qwen-v3 clips. To regenerate damage clips only, run `.venv-qwen/Scripts/python.exe scripts/live-engineer/generate-live-engineer-v3.py --regenerate-prefix race-engineer.damage`, then the same command with `--check` instead of `--regenerate-prefix race-engineer.damage`. CUDA and the cached model are required. Other packaged clips are reused only when transcript and file hash match. Generated audio remains `not-listened` until human review.
+To add a voice to the pack, run `bun run voice:export <reference.flac> <voiceId> [displayName]`, which calls `pocket-tts export-voice` and refreshes the voice manifest.
 
 ## Extension rule
 
@@ -229,7 +229,7 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 - `packages/capture-formats/src/acc/broadcast-protocol.ts` — ACC Broadcasting Network Protocol v4 binary parser/encoder
 - `packages/game-acc/src/broadcast-client.ts` — ACC UDP registration and receive lifecycle
 - `packages/capture-formats/src/acc/broadcast-state.ts` — ACC entry-list/realtime join and semantic snapshot
-- `packages/live-engineer/server/` — voice-pack service and routes, dev preview and Engineer Replay routes, installed voice-pack file serving; the backend injects WebSocket broadcast and session storage
+- `packages/live-engineer/server/` — voice-pack service and routes, Pocket TTS engine and `/api/live-engineer/tts`, dev preview and Engineer Replay routes; the backend injects WebSocket broadcast and session storage
 - `packages/live-engineer/ui/store.ts` — browser callout and voice queues
-- `packages/live-engineer/ui/audio/playback-session.ts` — playback status transitions
+- `packages/live-engineer/ui/audio/live-tts-session.ts` — synthesis and playback status transitions
 - `packages/live-engineer/ui/` — radio dock, settings section and onboarding step, rendered through a client-supplied host (`contracts/ui-host.ts`); `ui/dev/` holds the development speech and Engineer Replay tools (`contracts/dev-host.ts`)

@@ -150,6 +150,15 @@ describe("Race Engineer native session phases", () => {
       expect(unsupported.consume({ "session.session-state": 5 })).toBeNull();
     }
   });
+  test("AC Evo announces the start when a race teleports the car from its garage box to the grid", () => {
+    const evo = detector(triggerLapCounter, "ac-evo");
+    expect(evo.consume({ "race.pit-status": "in_pit" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out" })).toMatchObject({ eventKey: "pre-lights" });
+    expect(evo.consume({ "race.pit-status": "pit_lane" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "in_pit" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out", "session.session-type": "practice" })).toBeNull();
+  });
 });
 
 describe("Race Engineer RaceTime", () => {

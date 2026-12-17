@@ -2,9 +2,6 @@ import { useLiveEngineerDevHost } from "./host";
 import { useMemo, useState } from "react";
 import { Button } from "./bindings";
 import { useDevSpeechAudio, type SpeechClip } from "./DevSpeechAudio";
-import { DevLiveTtsSwitch } from "./DevLiveTtsSwitch";
-import { useDevSpeechLiveTts } from "./dev-live-tts";
-import { DevLapTimeComparison } from "./DevLapTimeComparison";
 import { formatLiveEngineerDeltaText } from "@raceiq/live-engineer-core/contracts/time-text";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
 
@@ -83,7 +80,7 @@ export function DevRaceEngineerSpeechPanel() {
   const [activeScenarioStates, setActiveScenarioStates] = useState<ScenarioState[]>(["cross-finish"]);
   const [scenarioOutput, setScenarioOutput] = useState("No voice trigger selected.");
   const [scenarioDecision, setScenarioDecision] = useState("Waiting for trigger");
-  const audio = useDevSpeechLiveTts(useDevSpeechAudio(false), { radioStatic: true });
+  const audio = useDevSpeechAudio(false, { radioStatic: true });
   const groups = useMemo(() => {
     const grouped = new Map<string, SpeechClip[]>();
     for (const clip of audio.visibleLines) {
@@ -101,7 +98,7 @@ export function DevRaceEngineerSpeechPanel() {
       decision: scenarioDecision,
       output: scenarioOutput,
       events: engineEvents,
-      catalog: audio.catalog ? { model: audio.catalog.model, validation: audio.catalog.validation, clips: audio.catalog.fullLines.length } : null,
+      catalog: audio.catalog ? { clips: audio.catalog.clips.length, fullLines: audio.catalog.fullLines.length } : null,
       capturedAt: new Date().toISOString(),
     },
     null,
@@ -199,7 +196,7 @@ export function DevRaceEngineerSpeechPanel() {
       if (!isCurrent()) return;
       audio.setResult(rendered);
       if (rendered.text) setRenderedSentenceText((previous) => ({ ...previous, [example.id]: rendered.text! }));
-      if (rendered.lineId) await audio.playFullLine(`qwen-sentence-${example.id}`, rendered.lineId);
+      if (rendered.lineId) await audio.playFullLine(`sentence-${example.id}`, rendered.lineId);
       return;
     }
     const rendered =
@@ -224,12 +221,11 @@ export function DevRaceEngineerSpeechPanel() {
     audio.setResult(rendered);
     if (rendered.text) setRenderedSentenceText((previous) => ({ ...previous, [example.id]: rendered.text! }));
     const segmentIds = segmentIdsFor(rendered);
-    if (segmentIds) await audio.playQwenSegments(`qwen-sentence-${example.id}`, segmentIds);
+    if (segmentIds) await audio.playSegments(`sentence-${example.id}`, segmentIds);
   };
   const selectedDefinition = stateDefinitionFor(engineState);
   return (
     <div className="h-full overflow-y-auto p-6">
-      <DevLapTimeComparison audio={audio} />
       <section className="mt-6 rounded border border-app-border p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -242,7 +238,6 @@ export function DevRaceEngineerSpeechPanel() {
             {engineBusy ? "Evaluating" : "Engine online"}
           </span>
         </div>
-        <div className="mt-4"><DevLiveTtsSwitch /></div>
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <div>
             <div className="grid gap-2 sm:grid-cols-3">
@@ -378,8 +373,8 @@ export function DevRaceEngineerSpeechPanel() {
       </div>
       <p className="mt-3 text-xs text-app-text-muted">
         {audio.catalog
-          ? `${audio.visibleLines.length} Qwen clips · ${audio.catalog.model ?? "Qwen"} · validation ${audio.catalog.validation ? "passed" : "pending"} · ${audio.catalog.fullLines.length} Qwen full lines`
-          : "Loading Qwen audio catalog…"}
+          ? `${audio.visibleLines.length} phrases · ${audio.catalog.fullLines.length} full lines`
+          : "Loading phrase catalog…"}
       </p>
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section className="mt-6 space-y-5">
@@ -401,16 +396,16 @@ export function DevRaceEngineerSpeechPanel() {
                             : `${"relation" in example ? example.relation : ""} · sample delta ${sampleDeltaText(sampleDeltaMs)}`}
                     </div>
                   </div>
-                  <Button variant="app-outline" size="app-sm" aria-label={`Play Qwen sentence: ${example.label}`} onClick={() => void playSentence(example)}>
-                    Play Qwen
+                  <Button variant="app-outline" size="app-sm" aria-label={`Play sentence: ${example.label}`} onClick={() => void playSentence(example)}>
+                    Play
                   </Button>
                 </div>
               ))}
             </div>
           </div>
           <div>
-            <h3 className="font-semibold">Individual Qwen clips</h3>
-            <p className="mt-1 text-xs text-app-text-muted">Atomic Qwen voice clips used to build complete sentences.</p>
+            <h3 className="font-semibold">Individual phrases</h3>
+            <p className="mt-1 text-xs text-app-text-muted">Atomic phrases that build complete sentences.</p>
             <div className="mt-3 space-y-5">
               {groups.map(([label, clips]) => (
                 <div key={label}>
@@ -421,16 +416,16 @@ export function DevRaceEngineerSpeechPanel() {
                         <div className="min-w-0 flex-1">
                           <div className="font-medium truncate">{clip.spokenText || clip.segmentId}</div>
                           <div className="mt-1 text-xs text-app-text-muted">
-                            {clip.segmentId} · {clip.durationMs} ms
+                            {clip.segmentId}
                           </div>
                         </div>
                         <Button
                           variant="app-outline"
                           size="icon-sm"
-                          aria-label={`Play Qwen clip: ${clip.spokenText || clip.segmentId}`}
-                          onClick={() => void audio.playQwenClip(`qwen-clip-${clip.segmentId}`, clip.segmentId)}
+                          aria-label={`Play phrase: ${clip.spokenText || clip.segmentId}`}
+                          onClick={() => void audio.playClip(`phrase-${clip.segmentId}`, clip.segmentId)}
                         >
-                          <span aria-hidden="true">Q</span>
+                          <span aria-hidden="true">Play</span>
                         </Button>
                       </div>
                     ))}

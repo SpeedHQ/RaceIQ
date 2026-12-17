@@ -1,8 +1,7 @@
 import descriptor from "../audio-package.json";
-import { LIVE_ENGINEER_AUDIO_CATALOG_VERSION } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 
 export function liveEngineerVoicePackageUrl(version = descriptor.packageVersion, language = descriptor.language): string {
-  return `https://github.com/SpeedHQ/RaceIQ/releases/download/voice-pack-${language}-v${version}/live-engineer-qwen-v3-${language}-${version}.zip`;
+  return `https://github.com/SpeedHQ/RaceIQ/releases/download/voice-pack-${language}-v${version}/live-engineer-voices-${language}-${version}.zip`;
 }
 
 export function compareVoicePackageVersions(left: string, right: string): number | undefined {
@@ -15,7 +14,6 @@ export function compareVoicePackageVersions(left: string, right: string): number
 
 export const LIVE_ENGINEER_AUDIO_PACKAGE = {
   ...descriptor,
-  catalogVersion: LIVE_ENGINEER_AUDIO_CATALOG_VERSION,
   downloadUrl: liveEngineerVoicePackageUrl(),
 } as const;
 
@@ -27,8 +25,6 @@ export type LiveEngineerVoicePackStatus = {
   installedEngineVersion: number | null;
   language: string;
   downloadUrl: string;
-  requiredCatalogVersion: string;
-  installedCatalogVersion: string | null;
   installedLanguage: string | null;
   latestVersion: string | null;
   updateAvailable: boolean;
@@ -41,35 +37,46 @@ export interface LiveEngineerVoicePackageIdentity {
   engineVersion: number;
   packageVersion: string;
   language: string;
-  catalogVersion: string;
 }
 
 export interface LiveEngineerVoicePackageRelease extends LiveEngineerVoicePackageIdentity {
   sha256: string;
 }
 
-export interface LiveEngineerAudioPackageManifest extends LiveEngineerVoicePackageIdentity {
-  clips: { path: string; sha256: string }[];
-  fullLines: { path: string; sha256: string }[];
+export interface LiveEngineerVoiceEntry {
+  voiceId: string;
+  displayName: string;
+  path: string;
+  sha256: string;
+  bytes: number;
+}
+
+export interface LiveEngineerVoicePackManifest extends LiveEngineerVoicePackageIdentity {
+  defaultVoiceId: string;
+  voices: LiveEngineerVoiceEntry[];
 }
 
 export function isSupportedLiveEngineerVoicePackage(value: unknown): value is LiveEngineerVoicePackageIdentity {
   if (!value || typeof value !== "object") return false;
   const identity = value as Record<string, unknown>;
   const order = typeof identity.packageVersion === "string" ? compareVoicePackageVersions(identity.packageVersion, descriptor.packageVersion) : undefined;
-  return order !== undefined && order >= 0 && identity.engineVersion === descriptor.engineVersion &&
-    identity.language === descriptor.language && identity.catalogVersion === LIVE_ENGINEER_AUDIO_CATALOG_VERSION;
+  return order !== undefined && order >= 0 && identity.engineVersion === descriptor.engineVersion && identity.language === descriptor.language;
 }
 
-export function isCompatibleLiveEngineerAudioManifest(value: unknown): value is LiveEngineerAudioPackageManifest {
+const VOICE_ID = /^[a-z0-9][a-z0-9-]*$/;
+
+function isVoiceEntry(entry: unknown): entry is LiveEngineerVoiceEntry {
+  if (!entry || typeof entry !== "object") return false;
+  const { voiceId, displayName, path, sha256, bytes } = entry as Record<string, unknown>;
+  return typeof voiceId === "string" && VOICE_ID.test(voiceId) && typeof displayName === "string" && displayName.length > 0 &&
+    path === `${voiceId}.safetensors` && typeof sha256 === "string" && /^[a-f0-9]{64}$/.test(sha256) &&
+    typeof bytes === "number" && Number.isSafeInteger(bytes) && bytes > 0;
+}
+
+export function isCompatibleLiveEngineerVoicePackManifest(value: unknown): value is LiveEngineerVoicePackManifest {
   if (!isSupportedLiveEngineerVoicePackage(value)) return false;
-  const manifest = value as unknown as Record<string, unknown>;
-  return [manifest.clips, manifest.fullLines].every((entries) => Array.isArray(entries) && entries.length > 0 &&
-    entries.every((entry: unknown) => {
-      if (!entry || typeof entry !== "object") return false;
-      const { path, sha256 } = entry as Record<string, unknown>;
-      return typeof path === "string" && !path.includes("\\") && !path.includes(":") &&
-        path.split("/").every((part) => part.length > 0 && part !== "." && part !== "..") &&
-        typeof sha256 === "string" && /^[a-f0-9]{64}$/.test(sha256);
-    }));
+  const { defaultVoiceId, voices } = value as unknown as Record<string, unknown>;
+  if (typeof defaultVoiceId !== "string" || !Array.isArray(voices) || voices.length === 0 || !voices.every(isVoiceEntry)) return false;
+  const ids = new Set(voices.map((voice) => voice.voiceId));
+  return ids.size === voices.length && ids.has(defaultVoiceId);
 }

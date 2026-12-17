@@ -14,10 +14,21 @@ export type ZeroArgMessageKey =
   | "live_engineer_overlay_dismiss"
   | "live_engineer_overlay_speak_exact_pace"
   | "live_engineer_voice_title"
-  | "live_engineer_voice_source"
-  | "live_engineer_voice_source_clips"
-  | "live_engineer_voice_source_live_tts"
   | "live_engineer_tts_path"
+  | "live_engineer_voice_add"
+  | "live_engineer_voice_name"
+  | "live_engineer_voice_file"
+  | "live_engineer_voice_button"
+  | "live_engineer_voice_adding"
+  | "live_engineer_voice_hint"
+  | "live_engineer_voice_delete"
+  | "live_engineer_voice_select"
+  | "live_engineer_voice_err_invalid_audio"
+  | "live_engineer_voice_err_invalid_name"
+  | "live_engineer_voice_err_too_large"
+  | "live_engineer_voice_err_unavailable"
+  | "live_engineer_voice_err_export_failed"
+  | "live_engineer_voice_err_failed"
   | "live_engineer_tts_path_hint"
   | "live_engineer_tts_status_starting"
   | "live_engineer_tts_status_ready"
@@ -39,16 +50,18 @@ export type ZeroArgMessageKey =
   | "settings_radio_spotter_desc"
   | "settings_radio_text_callouts"
   | "settings_radio_text_callouts_desc"
+  | "settings_radio_static"
+  | "settings_radio_static_desc"
   | "settings_radio_volume";
 
 export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
-  live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; catalog: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
+  live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
   live_engineer_overlay_lap_summary: (inputs: { lap: NonNullable<unknown>; time: NonNullable<unknown>; benchmark: NonNullable<unknown> }) => string;
   live_engineer_tts_status_unavailable: (inputs: { reason: NonNullable<unknown> }) => string;
   live_engineer_package_installed: (inputs: { version: NonNullable<unknown> }) => string;
   live_engineer_package_last_checked: (inputs: { time: NonNullable<unknown> }) => string;
   live_engineer_package_latest: (inputs: { version: NonNullable<unknown> }) => string;
   live_engineer_package_required: (inputs: { version: NonNullable<unknown> }) => string;
-  live_engineer_package_required_contract: (inputs: { engine: NonNullable<unknown>; catalog: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
+  live_engineer_package_required_contract: (inputs: { engine: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
   radio_voice_pack_required_version: (inputs: { version: NonNullable<unknown>; engineVersion: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
 };

@@ -16,7 +16,6 @@ export function createLiveEngineerTtsRoutes(engine: LiveEngineerTtsEngine) {
           headers: { "content-type": "audio/wav", "cache-control": "no-store" },
         });
       }
-      if (result.error === "disabled") return c.json({ error: "disabled" as const }, 409);
       return c.json({ error: "unavailable" as const, reason: result.reason }, 503);
     });
 }

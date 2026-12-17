@@ -5,9 +5,12 @@ import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import {
   LiveEngineerReplaySourceError,
   createLiveEngineerDevRoutes,
+  createLiveEngineerRadioRoutes,
   createLiveEngineerReplayRoutes,
   createLiveEngineerTtsEngine,
   createLiveEngineerTtsRoutes,
+  createLiveEngineerVoiceLibrary,
+  createLiveEngineerVoiceRoutes,
   createLiveEngineerVoicePackRoutes,
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
@@ -34,7 +37,16 @@ export const liveEngineerVoicePack = createLiveEngineerVoicePackService({
   broadcast: (event) => wsManager.broadcastNotification(event),
 });
 export const liveEngineerVoicePackRoutes = createLiveEngineerVoicePackRoutes(liveEngineerVoicePack);
-export const liveEngineerTtsEngine = createLiveEngineerTtsEngine();
+export const liveEngineerRadioRoutes = createLiveEngineerRadioRoutes({
+  broadcast: (message) => wsManager.broadcastNotification(message),
+});
+export const liveEngineerVoiceLibrary = createLiveEngineerVoiceLibrary({
+  packVoices: () => liveEngineerVoicePack.packVoices(),
+});
+export const liveEngineerVoiceRoutes = createLiveEngineerVoiceRoutes(liveEngineerVoiceLibrary);
+export const liveEngineerTtsEngine = createLiveEngineerTtsEngine({
+  resolveInstalledVoice: () => liveEngineerVoiceLibrary.selectedVoicePath(),
+});
 export const liveEngineerTtsRoutes = createLiveEngineerTtsRoutes(liveEngineerTtsEngine);
 export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
   broadcast: (message) => wsManager.broadcastNotification(message),

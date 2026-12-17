@@ -443,11 +443,11 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
   }
 });
 
-test("race-engineer voice lines carry text and spotter lines do not", () => {
+test("race-engineer and spotter voice lines carry text", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   engine.consume(frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
   const spotterLines = messagesOfType(emitted, "live-engineer-voice-line");
   expect(spotterLines).toHaveLength(1);
-  expect(spotterLines[0]?.text).toBeUndefined();
+  expect(spotterLines[0]?.text).toBe("Car left. Car right.");
 });

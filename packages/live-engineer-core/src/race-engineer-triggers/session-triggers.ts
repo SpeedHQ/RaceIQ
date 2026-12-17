@@ -114,6 +114,20 @@ const lapCounter: RaceEngineerTriggerFunction<SessionTriggerState> = (input, sta
     return { eventKey, severity: "info", payload: { sessionPhase: eventKey === "pre-lights" ? "formation" : "green" }, evidenceSemanticIds: ["session.session-state"] };
   }
 
+  if (frame.simulator === "ac-evo") {
+    const current = frame.hasFresh("race.pit-status") ? frame.ok("race.pit-status") : undefined;
+    if (!state.armed) {
+      state.armed = true;
+      state.previous = current;
+      return null;
+    }
+    const previous = state.previous;
+    state.previous = current;
+    // AC Evo has no session phase; a race start teleports the car from its garage box straight onto the grid.
+    if (previous !== "in_pit" || current !== "out" || frame.ok("session.session-type") !== "race") return null;
+    return { eventKey: "pre-lights", severity: "info", payload: { sessionPhase: "formation" }, evidenceSemanticIds: ["race.pit-status", "session.session-type"] };
+  }
+
   const current = sessionPhase(frame);
   if (current === undefined) {
     state.armed = false;

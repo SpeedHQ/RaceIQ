@@ -1,0 +1,15 @@
+{
+  "packageVersion": "2.0.0",
+  "engineVersion": 1,
+  "language": "en",
+  "defaultVoiceId": "aussie-short",
+  "voices": [
+    {
+      "voiceId": "aussie-short",
+      "displayName": "Aussie",
+      "path": "aussie-short.safetensors",
+      "sha256": "4395e54cf40cc86ad28e62297f0cb606567cfefd4fa65e7a453979eddd16b3ba",
+      "bytes": 1033448
+    }
+  ]
+}

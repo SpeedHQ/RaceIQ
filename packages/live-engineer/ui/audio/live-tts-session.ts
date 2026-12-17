@@ -10,34 +10,26 @@ export interface LiveTtsCallbacks {
   setPlayback(playback: "idle" | "playing" | "failed"): void;
 }
 
-/** Plays the line with recorded clips; used when live synthesis fails and the voice pack is installed. */
-export interface LiveTtsClipFallback {
-  start(line: VoiceLine, volume: number, radioStatic: boolean): void;
-  cancel(): void;
-}
-
 export type LiveTtsSynthesize = (text: string, signal: AbortSignal) => Promise<ArrayBuffer>;
 
 export class LiveTtsPlaybackSession {
   private generation = 0;
   private activeDeliveryId: string | null = null;
   private abort: AbortController | null = null;
-  private fallbackActive = false;
+  private testLinePlaying = false;
   private readonly audio: LiveTtsAudioPort;
   private readonly callbacks: LiveTtsCallbacks;
   private readonly synthesize: LiveTtsSynthesize;
-  private readonly fallback: LiveTtsClipFallback;
   private readonly now: () => number;
 
-  constructor(audio: LiveTtsAudioPort, callbacks: LiveTtsCallbacks, synthesize: LiveTtsSynthesize, fallback: LiveTtsClipFallback, now: () => number = () => performance.now()) {
+  constructor(audio: LiveTtsAudioPort, callbacks: LiveTtsCallbacks, synthesize: LiveTtsSynthesize, now: () => number = () => performance.now()) {
     this.audio = audio;
     this.callbacks = callbacks;
     this.synthesize = synthesize;
-    this.fallback = fallback;
     this.now = now;
   }
 
-  start(line: VoiceLine, enabled: boolean, volume: number, radioStatic: boolean, packReady: boolean): void {
+  start(line: VoiceLine, enabled: boolean, volume: number, radioStatic: boolean): void {
     this.cancel();
     const generation = ++this.generation;
     const deliveryId = line.deliveryId;
@@ -64,18 +56,12 @@ export class LiveTtsPlaybackSession {
     this.callbacks.setPlayback("playing");
     const abort = new AbortController();
     this.abort = abort;
-    const handOff = () => {
-      if (!packReady) return fail("tts-unavailable");
-      this.fallbackActive = true;
-      this.activeDeliveryId = null;
-      this.fallback.start(line, volume, radioStatic);
-    };
     void (async () => {
       let buffer: AudioBuffer;
       try {
         buffer = await this.audio.decode(await this.synthesize(text, abort.signal));
       } catch {
-        if (current()) handOff();
+        if (current()) fail("tts-unavailable");
         return;
       }
       if (!current()) return;
@@ -102,8 +88,29 @@ export class LiveTtsPlaybackSession {
     this.abort = null;
     if (this.activeDeliveryId !== null) this.audio.stop();
     this.activeDeliveryId = null;
-    if (this.fallbackActive) this.fallback.cancel();
-    this.fallbackActive = false;
+    this.testLinePlaying = false;
+  }
+
+  /** Speaks `text` at `volume` so the driver hears a volume change; a live callout keeps priority. */
+  playTestLine(text: string, volume: number): void {
+    this.audio.setVolume(volume);
+    if (this.activeDeliveryId !== null) return;
+    if (this.testLinePlaying) this.cancel();
+    const generation = ++this.generation;
+    this.testLinePlaying = true;
+    const abort = new AbortController();
+    this.abort = abort;
+    const done = () => { if (generation === this.generation) this.testLinePlaying = false; };
+    void (async () => {
+      try {
+        const buffer = await this.audio.decode(await this.synthesize(text, abort.signal));
+        if (generation === this.generation) await this.audio.play(buffer, true);
+      } catch {
+        return;
+      } finally {
+        done();
+      }
+    })();
   }
 
   dispose(): void {

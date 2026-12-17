@@ -1,27 +1,25 @@
-import "./tts-assets";
-import { existsSync } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { loadSettings } from "@raceiq/runtime-config/settings";
+import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
 import referenceVoiceAsset from "../assets/voices/aussie-short.safetensors" with { type: "file" };
 
 export type LiveEngineerTtsUnavailableReason = "executable-missing" | "start-failed" | "crashed";
 
 export type LiveEngineerTtsStatus =
-  | { state: "disabled" }
   | { state: "starting" }
   | { state: "ready" }
   | { state: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
 export type LiveEngineerTtsSynthesis =
   | { ok: true; wav: ArrayBuffer }
-  | { ok: false; error: "disabled" }
   | { ok: false; error: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
 export interface LiveEngineerTtsEngineOptions {
-  loadSettings?: () => { raceEngineerVoice: "clips" | "live-tts"; pocketTtsPath: string };
+  loadSettings?: () => { pocketTtsPath: string };
+  resolveInstalledVoice?: () => string | null;
   dataDir?: string;
   referenceVoiceSource?: string;
   resolveOnPath?: (name: string) => string | null;
@@ -67,6 +65,7 @@ function isWav(bytes: Uint8Array): boolean {
 
 export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOptions = {}): LiveEngineerTtsEngine {
   const readSettings = options.loadSettings ?? loadSettings;
+  const resolveInstalledVoice = options.resolveInstalledVoice ?? (() => null);
   const dataDir = options.dataDir ?? USER_DATA_DIR;
   const referenceSource = options.referenceVoiceSource ?? referenceVoiceAsset;
   const resolveOnPath = options.resolveOnPath ?? ((name: string) => Bun.which(name));
@@ -77,14 +76,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   let session: Session | null = null;
   let failure: { reason: LiveEngineerTtsUnavailableReason; detail?: string } | null = null;
   let starting: Promise<void> | null = null;
-  let lastConfiguredPath: string | null = null;
-
-  function resolveExecutable(configured: string): { path: string } | { detail: string } {
-    const trimmed = configured.trim();
-    if (trimmed) return existsSync(trimmed) ? { path: trimmed } : { detail: `${trimmed} does not exist` };
-    const found = resolveOnPath("pocket-tts");
-    return found ? { path: found } : { detail: "pocket-tts not found on PATH" };
-  }
+  let lastConfigKey: string | null = null;
 
   async function materializeReferenceVoice(): Promise<string> {
     const directory = join(dataDir, "live-engineer", "tts");
@@ -114,8 +106,8 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     try { target.proc.kill(); } catch { }
   }
 
-  async function launch(executable: string): Promise<void> {
-    const voice = await materializeReferenceVoice();
+  async function launch(executable: string, installedVoice: string | null): Promise<void> {
+    const voice = installedVoice ?? await materializeReferenceVoice();
     const port = await freePort();
     const proc = Bun.spawn(buildCommand(executable, ["serve", "--host", "127.0.0.1", "--port", String(port), "--default-voice", voice]), {
       stdin: "ignore",
@@ -159,22 +151,17 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
 
   const readyFlags = new WeakSet<Session>();
 
-  function reconcile(): { enabled: false } | { enabled: true; configured: string } {
-    const settings = readSettings();
-    if (settings.raceEngineerVoice !== "live-tts") {
-      terminate(session);
-      session = null;
-      failure = null;
-      lastConfiguredPath = null;
-      return { enabled: false };
-    }
-    if (settings.pocketTtsPath !== lastConfiguredPath) {
-      lastConfiguredPath = settings.pocketTtsPath;
+  function reconcile(): { configured: string; voice: string | null } {
+    const configured = readSettings().pocketTtsPath;
+    const voice = resolveInstalledVoice();
+    const key = `${configured}\n${voice ?? ""}`;
+    if (key !== lastConfigKey) {
+      lastConfigKey = key;
       terminate(session);
       session = null;
       failure = null;
     }
-    return { enabled: true, configured: settings.pocketTtsPath };
+    return { configured, voice };
   }
 
   function currentStatus(): LiveEngineerTtsStatus {
@@ -184,15 +171,15 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     return { state: "starting" };
   }
 
-  function begin(configured: string): void {
+  function begin(configured: string, voice: string | null): void {
     if (session || starting) return;
-    const resolved = resolveExecutable(configured);
+    const resolved = resolvePocketTtsExecutable(configured, resolveOnPath);
     if (!("path" in resolved)) {
       failure = { reason: "executable-missing", detail: resolved.detail };
       return;
     }
     failure = null;
-    starting = launch(resolved.path)
+    starting = launch(resolved.path, voice)
       .catch((error: unknown) => {
         session = null;
         failure = { reason: "start-failed", detail: error instanceof Error ? error.message : String(error) };
@@ -202,20 +189,17 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
 
   return {
     status() {
-      const mode = reconcile();
-      if (!mode.enabled) return { state: "disabled" };
+      reconcile();
       return session || starting || failure ? currentStatus() : { state: "starting" };
     },
     warm() {
       const mode = reconcile();
-      if (!mode.enabled) return { state: "disabled" };
-      if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured);
+      if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured, mode.voice);
       return currentStatus();
     },
     async synthesize(text) {
       const mode = reconcile();
-      if (!mode.enabled) return { ok: false, error: "disabled" };
-      begin(mode.configured);
+      begin(mode.configured, mode.voice);
       await starting;
       const active = session;
       const unavailable = (): LiveEngineerTtsSynthesis => ({

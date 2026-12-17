@@ -149,16 +149,15 @@ export const triggerLapTimes: RaceEngineerTriggerFunction<PreviousValueState> = 
     return draft("lap-completed", { lap: previous.lap, time: last }, ["timing.lap-number", "timing.last-lap"]);
   }
   const lap = input.frame.ok("timing.lap-number");
-  const valid = input.frame.ok("timing.current-lap-valid");
   const pit = input.frame.ok("race.pit-status");
   const last = input.frame.ok("timing.last-lap");
-  const current = { lap, valid, pit };
+  const current = { lap };
   const previous = state.previous as typeof current | undefined;
   if (!state.armed) { state.armed = true; state.previous = current; return null; }
   state.previous = current;
   const pitNow = isPitStatus(pit);
-  if (!previous || !finite(lap) || !finite(previous.lap) || lap <= previous.lap || previous.valid !== true || pitNow || !finite(last) || last <= 0) return null;
-  return draft("lap-completed", { lap: previous.lap, time: last }, ["timing.lap-number", "timing.current-lap-valid", "timing.last-lap", "race.pit-status"]);
+  if (!previous || !finite(lap) || !finite(previous.lap) || lap <= previous.lap || pitNow || !finite(last) || last <= 0) return null;
+  return draft("lap-completed", { lap: previous.lap, time: last }, ["timing.lap-number", "timing.last-lap", "race.pit-status"]);
 };
 
 type OppState = { laps: Map<number, number> };

@@ -101,7 +101,7 @@ export function renderLapTime(ms: number): LiveEngineerRenderedSpeech {
   return { textKey: "live_engineer_exact_lap_time", text: `${parts.join(" ")}.`, segmentIds, voiceMode };
 }
 
-export function renderOpponentPace(parameters: OpponentPaceRenderParametersV1, options: { voiceMode?: LiveEngineerVoiceModeV1; catalogVersion?: string; continuation?: boolean } = {}): LiveEngineerRenderedSpeech {
+export function renderOpponentPace(parameters: OpponentPaceRenderParametersV1, options: { voiceMode?: LiveEngineerVoiceModeV1; continuation?: boolean } = {}): LiveEngineerRenderedSpeech {
   const voiceMode = options.voiceMode ?? "automatic";
   if (parameters.relation === "fastest-in-class" || parameters.relation === "setting-race-pace") {
     const segmentIds = parameters.relation === "fastest-in-class" ? [`phrase.fastest.${parameters.scope}`] : ["phrase.setting-race-pace"];
@@ -140,6 +140,7 @@ const RACE_ENGINEER_EVENT_TEXT: Readonly<Record<string, string>> = {
   "position-changed": "Position changed.", "pre-lights": "Get ready for the start.", "green-flag": "Green flag.", "final-lap": "Final lap.",
   "lap-completed": "Lap completed.", "lap-invalidated": "Lap invalidated.", "opponent-lap-completed": "Opponent lap completed.",
   "multiclass-traffic": "Multiclass traffic ahead.", "penalty-issued": "Penalty issued.", "pit-entry": "Pit entry.", "pit-exit": "Pit exit.", "replacement-plan-created": "New plan created.",
+  "plan-switched": "New plan set.",
   "fuel-low": "Fuel is low.", "fuel-critical": "Fuel is critical.", "flag-change": "Flag changed.",
   "pit-this-lap": PREVIEW_LINES["pit-this-lap"],
   "pit-pit-pit": PREVIEW_LINES["pit-pit-pit"],
@@ -156,17 +157,21 @@ const RACE_ENGINEER_EVENT_TEXT: Readonly<Record<string, string>> = {
   "fuel-to-finish": "You now have enough fuel to finish at this consumption.",
   "push-now": "Closing laps. Fuel looks good. Push now.", "drs-open": "DRS is open.", "drs-closed": "DRS is closed.",
 };
+const MECHANICAL_FLAG_CALLOUT = { text: "Mechanical flag. Box this lap for repairs.", segment: "mechanical-flag" };
 const FLAG_CALLOUTS: Readonly<Record<string, { text: string; segment: string }>> = {
   black: { text: "Black flag. Black flag.", segment: "black-flag" }, blue: { text: "Blue flag.", segment: "blue-flag" },
   green: { text: "Green flag.", segment: "green-flag" }, yellow: { text: "Yellow flag.", segment: "yellow-flag" },
   red: { text: "Red flag.", segment: "red-flag" }, white: { text: "White flag, slow car ahead.", segment: "white-flag" },
   checkered: { text: "Checkered flag.", segment: "checkered-flag" }, penalty: { text: "Penalty flag shown.", segment: "penalty-flag" },
+  orange: MECHANICAL_FLAG_CALLOUT, orange_circle: MECHANICAL_FLAG_CALLOUT, repair: MECHANICAL_FLAG_CALLOUT,
   none: { text: "Flags cleared.", segment: "flags-cleared" },
 };
 const damageCalloutsByComponent = new Map(damageCallouts.map((signal) => [signal.component, signal]));
 export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1 } = {}): LiveEngineerRenderedSpeech | null {
-  // Entry notification arrives after driver already committed to pit lane; it adds no actionable information.
-  if (event.eventKey === "pit-entry") return null;
+  // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
+  if (event.eventKey === "pit-entry" || event.eventKey === "pit-exit") return null;
+  // Green already told the driver racing is clear; repeating it as "flags cleared" is noise.
+  if (event.eventKey === "flag-change" && String(event.payload.current ?? "").toLowerCase() === "none" && String(event.payload.previous ?? "").toLowerCase() === "green") return null;
   if (event.eventKey === "damage-reported") {
     const component = event.payload.component;
     const level = event.payload.level;
@@ -184,7 +189,8 @@ export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, optio
   const speechKey = event.eventKey === "race-time-remaining"
     ? typeof minutes === "number" && [15, 10, 5, 2, 1].includes(minutes)
       ? `race-time-${minutes}-${minutes === 1 ? "minute" : "minutes"}` : ""
-    : event.eventKey;
+    // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
+    : event.eventKey === "plan-adopted" ? "plan-switched" : event.eventKey;
   const baseText = RACE_ENGINEER_EVENT_TEXT[speechKey];
   if (!baseText) return null;
   const flag = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;

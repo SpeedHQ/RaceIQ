@@ -1,4 +1,8 @@
-import { AUDIO_START_LEAD_MS, DEFAULT_RADIO_COMPRESSOR, DEFAULT_RADIO_FILTER, RADIO_KEYUP_MS, RADIO_RELEASE_MS } from "./live-engineer-audio";
+const DEFAULT_RADIO_FILTER = { lowCutHz: 250, highCutHz: 3000 } as const;
+const DEFAULT_RADIO_COMPRESSOR = { thresholdDb: -24, ratio: 6 } as const;
+const AUDIO_START_LEAD_MS = 250;
+const RADIO_KEYUP_MS = 90;
+const RADIO_RELEASE_MS = 40;
 
 const MAKEUP_GAIN = 2.5;
 const DRIVE_AMOUNT = 0.4;

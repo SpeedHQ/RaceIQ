@@ -15,8 +15,6 @@ import type {
 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { useLiveEngineerReplayAudio } from "./replay-audio";
-import { DevLiveTtsSwitch } from "./DevLiveTtsSwitch";
-import { useReplayLiveTts } from "./dev-live-tts";
 import { useLiveEngineerReplayPlayback, type ReplayFrameRange } from "./replay-playback";
 import { ReplayAudioTimeline } from "./ReplayAudioTimeline";
 import type { DevTrackPoint as Point, LiveEngineerDevHost } from "../../contracts/dev-host";
@@ -258,7 +256,7 @@ export function DevLiveEngineerReplay() {
   const requestRef = useRef(0);
   const timelineRef = useRef<HTMLDivElement>(null);
   const [timelineHeight, setTimelineHeight] = useState(0);
-  const audio = useReplayLiveTts(useLiveEngineerReplayAudio());
+  const audio = useLiveEngineerReplayAudio();
   const units = useUnits();
   const { normalizeAccCompetitors, authenticatedFetch } = useLiveEngineerDevHost();
 
@@ -418,7 +416,7 @@ export function DevLiveEngineerReplay() {
     const crossed = replay.annotations.filter((annotation) => annotation.stage === "voice-line" && (annotation.segmentIds.length > 0 || annotation.audioLineId) && annotation.frameIndex > previous && annotation.frameIndex <= playback.cursorIdx);
     previousCursorRef.current = playback.cursorIdx;
     for (const event of crossed) {
-      void (event.audioLineId ? audio.playFullLine(event.id, event.audioLineId) : audio.play(event.id, event.segmentIds));
+      void audio.play(event);
     }
   }, [playback.cursorIdx, playback.playing, audioEnabled, replay]);
 
@@ -463,7 +461,7 @@ export function DevLiveEngineerReplay() {
     playback.play();
   };
   const playAnnotation = (annotation: LiveEngineerReplayAnnotationV1) => {
-    void (annotation.audioLineId ? audio.playFullLine(annotation.id, annotation.audioLineId) : audio.play(annotation.id, annotation.segmentIds));
+    void audio.play(annotation);
   };
 
   return (
@@ -473,7 +471,6 @@ export function DevLiveEngineerReplay() {
           <div className="mr-auto min-w-64">
             <h1 className="text-app-title font-semibold">Engineer Replay</h1>
             <p className="text-app-detail text-app-text-muted">Inspect availability, runtime decisions, track position, and generated speech from one persisted session.</p>
-            <div className="mt-2"><DevLiveTtsSwitch /></div>
           </div>
           <label className="flex min-w-48 flex-col gap-1 text-app-caption text-app-text-muted">Game
             <SearchSelect value={gameId} onChange={selectGame} options={gameOptions} placeholder="Select game" ariaLabel="Game" />
@@ -622,7 +619,6 @@ export function DevLiveEngineerReplay() {
                 currentTimeMs={playback.frame?.timelineMs ?? startTime}
                 clock={playback.clock}
                 speed={playback.speed}
-                schedules={audio.schedules}
                 playingId={audio.playingId}
                 onSeek={(event) => seekTo(event.frameIndex, event.id)}
               />

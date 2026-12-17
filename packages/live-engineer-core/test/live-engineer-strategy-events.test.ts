@@ -13,6 +13,12 @@ const STRATEGY_EVENT_TYPES = [
   "damage-repaired", "conditions-changed", "forecast-changed",
 ] as const;
 
+const SPOKEN_STRATEGY_LINES: Readonly<Record<string, string>> = {
+  "replacement-plan-created": "New plan created.",
+  "plan-switched": "New plan set.",
+  "plan-adopted": "New plan set.",
+};
+
 const strategyEvent = (id: number, eventKey: string = "replacement-plan-created"): StrategyEventInput => ({
   id, sessionId: 7, lap: 12, at: "2026-12-16T10:00:00.000Z", eventKey, severity: "warning",
   payload: { reason: "off-plan", nextStopLap: 20, projectedFinishSeconds: 3600.5 },
@@ -48,8 +54,9 @@ test("V3: renderer is silent for every strategy event type without a line", () =
   for (const eventKey of STRATEGY_EVENT_TYPES) {
     const trigger = strategyEventToTrigger(strategyEvent(1, eventKey))!;
     const rendered = renderRaceEngineerEvent(trigger, { voiceMode: "automatic" });
-    if (eventKey === "replacement-plan-created") {
-      expect(rendered).toMatchObject({ text: "New plan created.", segmentIds: ["race-engineer.replacement-plan-created"] });
+    const text = SPOKEN_STRATEGY_LINES[eventKey];
+    if (text) {
+      expect(rendered).toMatchObject({ text, segmentIds: [`race-engineer.${eventKey === "plan-adopted" ? "plan-switched" : eventKey}`] });
     } else {
       expect(rendered).toBeNull();
     }
@@ -81,7 +88,7 @@ test("C24: events without a line produce no callout", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   engine.consume(frame(10));
-  engine.consumeStrategyEvents(STRATEGY_EVENT_TYPES.filter((key) => key !== "replacement-plan-created").map((key, index) => strategyEvent(100 + index, key)));
+  engine.consumeStrategyEvents(STRATEGY_EVENT_TYPES.filter((key) => !SPOKEN_STRATEGY_LINES[key]).map((key, index) => strategyEvent(100 + index, key)));
   expect(emitted).toHaveLength(0);
 });
 
@@ -100,6 +107,17 @@ test("C25/V4: replacement-plan-created plays at once while in the pit lane", () 
   expect(callouts(emitted)).toHaveLength(1);
   expect(callouts(emitted)[0]!.render.text).toBe("New plan created.");
   expect(voiceLines(emitted)).toHaveLength(1);
+});
+
+test("setting a new plan and adopting a recalculated plan are each called out", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  engine.consume(frame(10));
+  engine.consumeStrategyEvents([strategyEvent(1, "plan-switched")]);
+  engine.consumeStrategyEvents([strategyEvent(2, "plan-adopted")]);
+  engine.consumeStrategyEvents([strategyEvent(3, "plan-switched")]);
+  expect(callouts(emitted).map((callout) => callout.render.text)).toEqual(["New plan set.", "New plan set.", "New plan set."]);
+  expect(voiceLines(emitted)).toHaveLength(3);
 });
 
 test("C25: back-to-back plan events each play (no cooldown suppression)", () => {

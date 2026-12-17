@@ -18,16 +18,18 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
+function voiceEntry(bytes: Uint8Array, voiceId = "aussie-short") {
+  return { voiceId, displayName: "Aussie", path: `${voiceId}.safetensors`, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
+}
+
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "raceiq-pack-status-"));
   directories.push(directory);
-  const root = join(directory, "userdata", "voice-packs", "live-engineer", "qwen-v3");
-  await mkdir(join(root, "chunks"), { recursive: true });
+  const root = join(directory, "userdata", "voice-packs", "live-engineer", "voices");
+  await mkdir(root, { recursive: true });
   const bytes = new Uint8Array([1]);
-  await writeFile(join(root, "chunks/clip.flac"), bytes);
-  await writeFile(join(root, "chunks/full-line.flac"), bytes);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  const manifest = { ...LIVE_ENGINEER_AUDIO_PACKAGE, clips: [{ path: "chunks/clip.flac", sha256 }], fullLines: [{ path: "chunks/full-line.flac", sha256 }] };
+  await writeFile(join(root, "aussie-short.safetensors"), bytes);
+  const manifest = { ...LIVE_ENGINEER_AUDIO_PACKAGE, defaultVoiceId: "aussie-short", voices: [voiceEntry(bytes)] };
   return { root, manifest };
 }
 
@@ -40,15 +42,16 @@ test("missing pack requires download, matching complete pack becomes ready on re
 
 test("compatible newer recording revision remains ready", async () => {
   const { root, manifest } = await fixture();
-  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "2.0.0" }));
-  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "2.0.0" });
+  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "2.1.0" }));
+  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "2.1.0" });
 });
 
 for (const patch of [
   { packageVersion: "0.9.0" }, { packageVersion: undefined },
   { engineVersion: 0 }, { engineVersion: 2 }, { language: "fr" },
-  { catalogVersion: "live-engineer-qwen-v3" }, { catalogVersion: "2.0.0" },
-  { clips: [{ path: "../outside.flac", sha256: "a".repeat(64) }] },
+  { defaultVoiceId: "missing" }, { voices: [] },
+  { voices: [{ ...voiceEntry(new Uint8Array([1])), path: "../outside.safetensors" }] },
+  { voices: [{ ...voiceEntry(new Uint8Array([1])), bytes: 2 }] },
 ]) {
   test(`unsupported pack metadata requires update: ${JSON.stringify(patch)}`, async () => {
     const { root, manifest } = await fixture();
@@ -62,7 +65,7 @@ test("corrupt manifest and missing referenced file require update rather than fa
   await writeFile(join(root, "manifest.json"), "invalid json");
   expect((await status(root)).state).toBe("update-required");
   await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
-  await rm(join(root, "chunks/clip.flac"));
+  await rm(join(root, "aussie-short.safetensors"));
   expect((await status(root)).state).toBe("update-required");
 });
 test("automatic schedule gates each remote lookup and uses startup cadence without import timers", async () => {
@@ -128,20 +131,19 @@ test("automatic schedule gates each remote lookup and uses startup cadence witho
 
 test("real HTTP release mirror discovers and atomically installs compatible package", async () => {
   const { root } = await fixture();
-  const version = "2.0.0";
+  const version = "2.1.0";
   const entries = {
-    "live-engineer/qwen-v3/manifest.json": new TextEncoder().encode(JSON.stringify({
+    "live-engineer/voices/manifest.json": new TextEncoder().encode(JSON.stringify({
       ...LIVE_ENGINEER_AUDIO_PACKAGE,
       packageVersion: version,
-      clips: [{ path: "chunks/clip.flac", sha256: createHash("sha256").update(new Uint8Array([2])).digest("hex") }],
-      fullLines: [{ path: "chunks/full-line.flac", sha256: createHash("sha256").update(new Uint8Array([3])).digest("hex") }],
+      defaultVoiceId: "aussie-short",
+      voices: [voiceEntry(new Uint8Array([2]))],
     })),
-    "live-engineer/qwen-v3/chunks/clip.flac": new Uint8Array([2]),
-    "live-engineer/qwen-v3/chunks/full-line.flac": new Uint8Array([3]),
+    "live-engineer/voices/aussie-short.safetensors": new Uint8Array([2]),
   };
   const archive = zipSync(entries);
   const digest = createHash("sha256").update(archive).digest("hex");
-  const tag = "voice-pack-en-v2.0.0";
+  const tag = "voice-pack-en-v2.1.0";
   const metadata = { ...LIVE_ENGINEER_AUDIO_PACKAGE, packageVersion: version, sha256: digest };
   const started = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<void>();
@@ -194,17 +196,17 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   expect(installed.status).toBe(200);
   expect(await installed.json()).toMatchObject({ state: "ready", installedVersion: version, installing: false });
   expect(await status(root)).toMatchObject({ state: "ready", installedVersion: version });
-  await writeFile(join(root, "chunks/clip.flac"), new Uint8Array([9]));
+  await writeFile(join(root, "aussie-short.safetensors"), new Uint8Array([9]));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "update-required", installedVersion: version });
   const repair = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(await repair.json()).toMatchObject({ state: "ready", installedVersion: version });
-  expect([...await readFile(join(root, "chunks/clip.flac"))]).toEqual([2]);
+  expect([...await readFile(join(root, "aussie-short.safetensors"))]).toEqual([2]);
   const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
   await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0" }));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "ready", installedVersion: "9.0.0", updateAvailable: false });
   const unchanged = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(await unchanged.json()).toMatchObject({ state: "ready", installedVersion: "9.0.0" });
-  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0", catalogVersion: "2.0.0" }));
+  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0", defaultVoiceId: "missing" }));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({
     state: "update-required", installedVersion: "9.0.0", latestVersion: version, updateAvailable: true,
   });
@@ -228,4 +230,14 @@ test("fallback install is refused when no sidecar SHA-256 can be fetched", async
   await expect(service.install()).rejects.toThrow();
   expect(requested).toEqual([LIVE_ENGINEER_AUDIO_PACKAGE.downloadUrl.replace(/\.zip$/, ".json")]);
   expect((await service.getStatus()).state).toBe("download-required");
+});
+
+test("default voice path resolves only for a verified ready pack", async () => {
+  const { root, manifest } = await fixture();
+  const service = createLiveEngineerVoicePackService({ root, broadcast: () => {} });
+  expect(service.defaultVoicePath()).toBeNull();
+  await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
+  expect(service.defaultVoicePath()).toBe(join(root, "aussie-short.safetensors"));
+  await writeFile(join(root, "aussie-short.safetensors"), new Uint8Array([7]));
+  expect(service.defaultVoicePath()).toBeNull();
 });
