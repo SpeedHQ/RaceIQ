@@ -92,8 +92,33 @@ export function readMaterialParams(bytes: Uint8Array): FmMaterialParams {
   return params;
 }
 
+/** What a material contributes to its surface: albedo candidates, best first, and its UV tile count. */
+export interface FmSurfaceSource {
+  albedo: FmMaterialTexture[];
+  scale?: [number, number];
+}
+
+/** Surface inputs of a material's parameters; undefined when they name no albedo. */
+export function surfaceSource(params: FmMaterialParams): FmSurfaceSource | undefined {
+  const albedo = albedoCandidates(params);
+  if (albedo.length === 0) return undefined;
+  // Venue UVs run 1 per 10 m; the first Vector2 of at least 1 on both axes is the material's tile count across that span.
+  const scale = [...params.vectors.values()].find(vector => vector.length === 2 && vector[0]! >= 1 && vector[1]! >= 1);
+  return { albedo, ...(scale ? { scale: [scale[0]!, scale[1]!] } : {}) };
+}
+
+/** Albedo a `MatI` body sets over its source material; bodies without their own parameter block set none. */
+export function instanceSurfaceSource(body: Uint8Array): FmSurfaceSource | undefined {
+  if (body.length < 4 || body[0] !== 0x62 || body[1] !== 0x75 || body[2] !== 0x72 || body[3] !== 0x47) return undefined;
+  return surfaceSource(readMaterialParams(body));
+}
+
+export function surfaceSourceKey(source: FmSurfaceSource): string {
+  return `${source.albedo.map(texture => texture.pathHash).join(",")}|${source.scale?.join(",") ?? ""}`;
+}
+
 /** Candidate albedo textures of a material, best first: layer A diffuse, then any other diffuse-named texture. */
-export function albedoCandidates(params: FmMaterialParams): FmMaterialTexture[] {
+function albedoCandidates(params: FmMaterialParams): FmMaterialTexture[] {
   const name = (texture: FmMaterialTexture) => texture.path.slice(texture.path.lastIndexOf("\\") + 1);
   const primary = params.textures.filter(texture => texture.slot === ALBEDO_SLOT_A);
   const others = params.textures.filter(texture => texture.slot !== ALBEDO_SLOT_A && DIFFUSE_NAME.test(name(texture)) && !NON_ALBEDO_NAME.test(name(texture)));
@@ -194,16 +219,14 @@ export interface FmSurface {
   cutout: boolean;
 }
 
-/** The material's albedo texture present in the install, with its UV repeat (the first Vector2 parameter). */
-export function resolveSurface(params: FmMaterialParams, archives: readonly FmArchive[]): FmSurface | undefined {
-  for (const texture of albedoCandidates(params)) {
+/** The first albedo of a surface source present in the install, with its UV repeat. */
+export function resolveSurface(source: FmSurfaceSource, archives: readonly FmArchive[]): FmSurface | undefined {
+  for (const texture of source.albedo) {
     if (!SWATCH_TIERS.some(tier => archives.some(archive => archive.has(swatchMemberName(texture.pathHash, tier))))) continue;
-    // Venue UVs run 1 per 10 m; the first Vector2 of at least 1 on both axes is the material's tile count across that span.
-    const scale = [...params.vectors.values()].find(vector => vector.length === 2 && vector[0]! >= 1 && vector[1]! >= 1);
     return {
       hash: texture.pathHash,
       name: texture.path.slice(texture.path.lastIndexOf("\\") + 1).toLowerCase(),
-      repeat: scale ? [scale[0]!, scale[1]!] : [1, 1],
+      repeat: source.scale ?? [1, 1],
       cutout: /diffusealpha|cutout/.test(texture.path.toLowerCase()),
     };
   }

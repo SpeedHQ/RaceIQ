@@ -8,7 +8,7 @@ import type { SceneDecoder } from "../scene-engine/scene-decoder";
 import type { FmLayout } from "./layouts";
 import { fmDedupePath } from "./install";
 import { fmTextureArchivePaths, resolveTrackSurfaces } from "./surfaces";
-import type { FmSurface } from "./texture";
+import { instanceSurfaceSource, surfaceSourceKey, type FmSurface, type FmSurfaceSource } from "./texture";
 import { classifyFmMaterial, isFmHelperMaterial, type FmMaterialInfo, type FmMaterialKind } from "./materials";
 import { materialSlots, readMaterialSource } from "./modelbin";
 import {
@@ -35,6 +35,8 @@ export interface FmMetaMesh {
   material?: string;
   /** Lowercase `tracks\...` path of the `.material` this mesh instantiates. */
   source?: string;
+  /** Albedo the mesh's material instance sets over its source material, as on signs sharing a library default. */
+  instance?: FmSurfaceSource;
   triangles: number;
 }
 
@@ -350,6 +352,7 @@ function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength =
   const instances = materialSlots(bytes, allChunks);
   const materials = instances.map(chunk => readNameRecord(bytes, view, chunk.meta, bytes.length, nameCache) ?? "");
   const sources = instances.map(chunk => readMaterialSource(bytes, chunk));
+  const overrides = instances.map(chunk => instanceSurfaceSource(bytes.subarray(chunk.offset, chunk.offset + chunk.size)));
   const meshes: FmMetaMesh[] = [];
   for (const chunk of allChunks) {
     if (chunk.tag !== "Mesh" || chunk.offset + 37 > bytes.length) continue;
@@ -366,7 +369,16 @@ function readModelbinMeta(bytes: Uint8Array, chunks?: BurgChunk[], totalLength =
     }
     const material = materialIndex < materials.length ? materials[materialIndex] : undefined;
     const name = readNameRecord(bytes, view, chunk.meta, bytes.length, nameCache);
-    meshes.push({ name: name || undefined, lod, lodMask, material: material || undefined, source: sources[materialIndex], triangles: meshIndexCount / 3 });
+    const instance = overrides[materialIndex];
+    meshes.push({
+      name: name || undefined,
+      lod,
+      lodMask,
+      material: material || undefined,
+      source: sources[materialIndex],
+      ...(instance ? { instance } : {}),
+      triangles: meshIndexCount / 3,
+    });
   }
   return { bbox, meshes };
 }
@@ -793,10 +805,15 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
   const metaByMember = new Map<string, FmModelMeta>();
   for (const result of metaResults) for (const model of result.models) metaByMember.set(model.member, model);
   const sources = new Set<string>();
+  const instanceSources: FmSurfaceSource[] = [];
   for (const model of metaByMember.values()) {
-    for (const mesh of model.meshes ?? []) if (mesh.source && !isFmHelperMaterial(mesh.material)) sources.add(mesh.source);
+    for (const mesh of model.meshes ?? []) {
+      if (isFmHelperMaterial(mesh.material)) continue;
+      if (mesh.source) sources.add(mesh.source);
+      if (mesh.instance) instanceSources.push(mesh.instance);
+    }
   }
-  const surfaces = resolveTrackSurfaces(root, layout.binZip, manifest.materials, sources);
+  const surfaces = resolveTrackSurfaces(root, layout.binZip, manifest.materials, sources, instanceSources);
 
   const byIndex = new Map<number, PvsRecord>();
   for (const record of pvs.records) byIndex.set(record.index, record);
@@ -885,7 +902,7 @@ async function buildRawVenue(root: string, layout: FmLayout): Promise<RawVenue> 
       const material = classifyFmMaterial(meshMeta.material);
       if (!material) continue;
       const surface = meshMeta.source !== undefined && !material.transparent && !material.tree && material.kind !== "water" && material.kind !== "glass"
-        ? surfaces.get(meshMeta.source)
+        ? (meshMeta.instance && surfaces.byInstance.get(surfaceSourceKey(meshMeta.instance))) || surfaces.bySource.get(meshMeta.source)
         : undefined;
       meshes.push({
         index,

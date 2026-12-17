@@ -3,7 +3,16 @@ import { archiveIdentity } from "../evo-scene-install";
 import type { SceneDecoder } from "../scene-engine/scene-decoder";
 import { fmDedupePath } from "./install";
 import { FmArchive, FmDedupe } from "./index";
-import { decodeTexture, readMaterialParams, resolveSurface, type FmSurface, type FmTextureResult } from "./texture";
+import {
+  decodeTexture,
+  readMaterialParams,
+  resolveSurface,
+  surfaceSource,
+  surfaceSourceKey,
+  type FmSurface,
+  type FmSurfaceSource,
+  type FmTextureResult,
+} from "./texture";
 
 /** Archives that hold a track's swatch textures, nearest first: its own quality tiers, then the shared library. */
 export function fmTextureArchivePaths(root: string, binZip: string): string[] {
@@ -16,11 +25,18 @@ export function fmTextureArchivePaths(root: string, binZip: string): string[] {
 }
 
 /**
- * The albedo texture of every material source the track uses, resolved through its asset manifest.
- * Sources without a manifest entry, a readable material or an installed albedo are left out.
+ * The albedo texture of every material source the track uses, resolved through its asset manifest, and of every
+ * material instance that sets its own albedo. Entries without a readable material or an installed albedo are left out.
  */
-export function resolveTrackSurfaces(root: string, binZip: string, memberBySource: ReadonlyMap<string, string>, sources: Iterable<string>): Map<string, FmSurface> {
-  const surfaces = new Map<string, FmSurface>();
+export function resolveTrackSurfaces(
+  root: string,
+  binZip: string,
+  memberBySource: ReadonlyMap<string, string>,
+  sources: Iterable<string>,
+  instances: Iterable<FmSurfaceSource>,
+): { bySource: Map<string, FmSurface>; byInstance: Map<string, FmSurface> } {
+  const bySource = new Map<string, FmSurface>();
+  const byInstance = new Map<string, FmSurface>();
   const dedupePath = fmDedupePath(root);
   const store = archiveIdentity(dedupePath) !== undefined ? FmDedupe.open(dedupePath) : undefined;
   const options = store ? { dedupe: store } : undefined;
@@ -36,14 +52,21 @@ export function resolveTrackSurfaces(root: string, binZip: string, memberBySourc
     for (const source of sources) {
       const member = memberBySource.get(source);
       if (member === undefined || !bin.has(`Materials/${member}`)) continue;
-      const surface = resolveSurface(readMaterialParams(bin.read(`Materials/${member}`)), textures);
-      if (surface) surfaces.set(source, surface);
+      const material = surfaceSource(readMaterialParams(bin.read(`Materials/${member}`)));
+      const surface = material && resolveSurface(material, textures);
+      if (surface) bySource.set(source, surface);
+    }
+    for (const instance of instances) {
+      const key = surfaceSourceKey(instance);
+      if (byInstance.has(key)) continue;
+      const surface = resolveSurface(instance, textures);
+      if (surface) byInstance.set(key, surface);
     }
   } finally {
     for (const archive of opened) archive.close();
     store?.close();
   }
-  return surfaces;
+  return { bySource, byInstance };
 }
 
 export interface FmTextureInput {
