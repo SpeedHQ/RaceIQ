@@ -209,7 +209,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     warm() {
       const mode = reconcile();
       if (!mode.enabled) return { state: "disabled" };
-      if (!session && !starting && !failure) begin(mode.configured);
+      if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured);
       return currentStatus();
     },
     async synthesize(text) {

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine } from "../../server/tts-engine";
@@ -66,6 +66,15 @@ test("missing executable yields 503 executable-missing", async () => {
   expect(await response.json()).toEqual({ error: "unavailable", reason: "executable-missing" });
   const status = await (await h.get()).json() as { state: string; reason?: string };
   expect(status).toMatchObject({ state: "unavailable", reason: "executable-missing" });
+});
+
+test("an executable installed after a missing check is picked up without changing settings", async () => {
+  const h = await harness({ raceEngineerVoice: "live-tts", pocketTtsPath: "" });
+  h.settings.pocketTtsPath = join(h.dataDir, "pocket-tts.ts");
+  expect(await (await h.get()).json()).toMatchObject({ state: "unavailable", reason: "executable-missing" });
+  await copyFile(fakeExecutable, h.settings.pocketTtsPath);
+  expect(await (await h.get()).json()).toEqual({ state: "starting" });
+  expect((await h.post({ text: "Back." })).status).toBe(200);
 });
 
 test("switching to clips stops the engine and the next live request restarts it", async () => {
