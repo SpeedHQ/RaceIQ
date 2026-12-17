@@ -286,6 +286,12 @@ export function parseAcEvoBuffers(
   const damLeft = physicsBuf.readFloatLE(PHYSICS.damLeft.offset);
   const damRight = physicsBuf.readFloatLE(PHYSICS.damRight.offset);
   const damCentre = physicsBuf.readFloatLE(PHYSICS.damCentre.offset);
+  const suspensionDamage: [number, number, number, number] = [
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFR.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRR.offset),
+  ];
 
   const tcFloat = physicsBuf.readFloatLE(PHYSICS.tc.offset);
   const absFloat = physicsBuf.readFloatLE(PHYSICS.abs.offset);
@@ -522,6 +528,7 @@ export function parseAcEvoBuffers(
       right: damRight,
       centre: damCentre,
     },
+    suspensionDamage,
     // AC Evo reports is_valid_lap per-frame. Preserve the false state (previously
     // collapsed to null) so downstream track-limits detection can see the cut.
     // Only trust it while actually on track — in the pit lane/box the flag is

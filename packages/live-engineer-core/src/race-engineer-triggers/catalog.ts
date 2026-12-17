@@ -70,7 +70,7 @@ const descriptor = (
   requiredSemanticIds,
   requiredGroups: RACE_ENGINEER_EVENT_GROUPS[family],
   implementationStatus,
-  requiredSemanticIdsByGame: { lmu: [], ...requiredSemanticIdsByGame },
+  requiredSemanticIdsByGame: { lmu: [], ams2: [], ...requiredSemanticIdsByGame },
   ...(accParity ? { accParity } : {}),
   ...(accReasonCode ? { accReasonCode } : {}),
   createState: createPreviousValueState,
@@ -96,7 +96,7 @@ const EVO_FINISH_REQUIREMENTS = [
 ] as const;
 
 const damageRequirements: Partial<Record<GameId, readonly string[]>> = Object.fromEntries(
-  (["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu"] as const).map((game) => [
+  (["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const).map((game) => [
     game, [...new Set(damageCallouts.filter((signal) => signal.simulators.includes(game)).map((signal) => signal.semanticId))],
   ]),
 );

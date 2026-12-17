@@ -117,7 +117,11 @@ export const PHYSICS = {
   slipAngleFR:    { offset: 660, type: "f32" },
   slipAngleRL:    { offset: 664, type: "f32" },
   slipAngleRR:    { offset: 668, type: "f32" },
-  // tcInAction/absInAction/suspensionDamage @ 672-692
+  // tcInAction/absInAction @ 672-676
+  suspensionDamageFL: { offset: 680, type: "f32" },
+  suspensionDamageFR: { offset: 684, type: "f32" },
+  suspensionDamageRL: { offset: 688, type: "f32" },
+  suspensionDamageRR: { offset: 692, type: "f32" },
   tyreTempFL:     { offset: 696, type: "f32" },
   tyreTempFR:     { offset: 700, type: "f32" },
   tyreTempRL:     { offset: 704, type: "f32" },

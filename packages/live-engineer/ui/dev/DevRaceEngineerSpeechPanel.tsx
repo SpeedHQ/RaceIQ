@@ -17,7 +17,7 @@ const groupLabel = (segmentId: string): string => {
   if (segmentId.startsWith("phrase.exact")) return "Exact response";
   if (segmentId.startsWith("phrase.scope") || segmentId === "phrase.from" || segmentId === "phrase.off") return "Context";
   if (segmentId.startsWith("unit.")) return "Timing units";
-  if (segmentId === "race-engineer.flag-change" || (segmentId.startsWith("race-engineer.") && segmentId.endsWith("-flag"))) return "Flags";
+  if (segmentId === "race-engineer.flag-change" || segmentId === "race-engineer.flags-cleared" || (segmentId.startsWith("race-engineer.") && segmentId.endsWith("-flag"))) return "Flags";
   if (segmentId.startsWith("race-engineer.damage-")) return "Damage";
   return "Pace phrases";
 };

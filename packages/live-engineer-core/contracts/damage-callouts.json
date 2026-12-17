@@ -62,7 +62,8 @@
   {
     "component": "engine",
     "simulators": [
-      "f1-2025"
+      "f1-2025",
+      "ams2"
     ],
     "semanticId": "damage.engine-damage",
     "kind": "percentage",
@@ -93,7 +94,8 @@
   {
     "component": "front-left-brake",
     "simulators": [
-      "f1-2025"
+      "f1-2025",
+      "ams2"
     ],
     "semanticId": "damage.brakes-damage",
     "kind": "percentage",
@@ -115,7 +117,8 @@
   {
     "component": "front-right-brake",
     "simulators": [
-      "f1-2025"
+      "f1-2025",
+      "ams2"
     ],
     "semanticId": "damage.brakes-damage",
     "kind": "percentage",
@@ -137,7 +140,8 @@
   {
     "component": "rear-left-brake",
     "simulators": [
-      "f1-2025"
+      "f1-2025",
+      "ams2"
     ],
     "semanticId": "damage.brakes-damage",
     "kind": "percentage",
@@ -159,7 +163,8 @@
   {
     "component": "rear-right-brake",
     "simulators": [
-      "f1-2025"
+      "f1-2025",
+      "ams2"
     ],
     "semanticId": "damage.brakes-damage",
     "kind": "percentage",
@@ -412,5 +417,63 @@
     "index": 3,
     "text": "Rear-right wheel detached.",
     "critical": true
+  },
+  {
+    "component": "front-left-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 0,
+    "text": "Damage to the front-left suspension.",
+    "heavyText": "Heavy damage to the front-left suspension."
+  },
+  {
+    "component": "front-right-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 1,
+    "text": "Damage to the front-right suspension.",
+    "heavyText": "Heavy damage to the front-right suspension."
+  },
+  {
+    "component": "rear-left-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 2,
+    "text": "Damage to the rear-left suspension.",
+    "heavyText": "Heavy damage to the rear-left suspension."
+  },
+  {
+    "component": "rear-right-suspension",
+    "simulators": [
+      "ac-evo",
+      "ams2"
+    ],
+    "semanticId": "damage.suspension-damage",
+    "kind": "percentage",
+    "index": 3,
+    "text": "Damage to the rear-right suspension.",
+    "heavyText": "Heavy damage to the rear-right suspension."
+  },
+  {
+    "component": "aero",
+    "simulators": [
+      "ams2"
+    ],
+    "semanticId": "damage.aero-damage",
+    "kind": "percentage",
+    "text": "Aerodynamic damage.",
+    "heavyText": "Heavy aerodynamic damage."
   }
 ]

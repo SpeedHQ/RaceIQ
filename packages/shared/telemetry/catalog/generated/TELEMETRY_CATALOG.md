@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `e792a59979f266ac5f00fc6d5477e0cf298f98faeeb70cc35a1afdfaf1263aa2`
-- Content SHA-256: `9dd19c9a312bcc6f1fc07504f6c8b8b8a357c77a0a638739b6b9a2c0002e63e4`
+- Generator source SHA-256: `368b030804938b6235b83a6f1bb10a22aebe6cbe7c01ac86d5b83393d6f9b24f`
+- Content SHA-256: `21b52a322063981b59e66605de638e599da380274ec9734a5e2edfa56ba965ac`
 
 ## Coverage
 
@@ -16,11 +16,11 @@
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
 | f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
-| acc | 239 | 206 | 125 | 81 | 0 | 0 | 33 |
-| ac-evo | 295 | 263 | 127 | 136 | 0 | 0 | 32 |
+| acc | 240 | 207 | 125 | 82 | 0 | 0 | 33 |
+| ac-evo | 296 | 264 | 127 | 137 | 0 | 0 | 32 |
 | iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
 | lmu | 258 | 258 | 127 | 131 | 0 | 0 | 0 |
-| ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
+| ams2 | 117 | 117 | 109 | 8 | 0 | 0 | 0 |
 
 ## Semantic variables
 
@@ -44,6 +44,7 @@
 | `control.clutch` | Clutch input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.steering` | Steering | number | dimensionless | fraction | scalar |  |  |  |
 | `control.throttle` | Throttle | number | dimensionless | fraction | scalar |  |  |  |
+| `damage.aero-damage` | Aero Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
@@ -68,6 +69,7 @@
 | `damage.front-right-wing-damage` | Front Right Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.rear-wing-damage` | Rear Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.sidepod-damage` | Sidepod Damage | number | dimensionless | % | scalar |  |  |  |
+| `damage.suspension-damage` | Suspension Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.tyres-damage` | Tyres Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `diagnostics.best-sector1` | Best Sector1 | number | time | s | scalar |  |  |  |
 | `diagnostics.best-sector2` | Best Sector2 | number | time | s | scalar |  |  |  |

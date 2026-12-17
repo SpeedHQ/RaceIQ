@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "9dd19c9a312bcc6f1fc07504f6c8b8b8a357c77a0a638739b6b9a2c0002e63e4"
+    "contentHash": "21b52a322063981b59e66605de638e599da380274ec9734a5e2edfa56ba965ac"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -96,6 +96,7 @@
       "label": "Damage and wear",
       "description": "Vehicle component damage, faults, and remaining-life values.",
       "children": [
+        "damage.aero-damage",
         "damage.brake-disc-life",
         "damage.brake-pad-wear",
         "damage.brakes-damage",
@@ -120,6 +121,7 @@
         "damage.front-right-wing-damage",
         "damage.rear-wing-damage",
         "damage.sidepod-damage",
+        "damage.suspension-damage",
         "damage.tyres-damage"
       ]
     },
@@ -2800,6 +2802,84 @@
       "limitations": []
     },
     {
+      "id": "damage.aero-damage",
+      "label": "Aero Damage",
+      "description": "Aerodynamic body damage.",
+      "parentId": "damage",
+      "canonicalUnit": "%",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "ams2": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.aeroDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native aero damage fraction.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.aero-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.aeroDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0c13671fa4a32641dfdae0e86bf543b6eeeaf896c587a24932472d8f031ec803"
+          }
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
       "id": "damage.brake-disc-life",
       "label": "Brake Disc Life",
       "description": "Brake Disc Life source value reported by ac-evo in %.",
@@ -3002,9 +3082,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.brakeDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native brake damage fractions, FL/FR/RL/RR.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.brakes-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.brakeDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "1d37511e248e41862d2662f98210a19909fb97ab8f277a46ca2f23c3012a810a"
+          }
         }
       },
       "valueType": "number",
@@ -3690,9 +3791,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.engineDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native engine damage fraction.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.engine-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.engineDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "40e8a736b4deed03dc586c8370129d0da9f3c5874e343b2c38df717bb0d34c47"
+          }
         }
       },
       "valueType": "number",
@@ -4424,6 +4546,112 @@
       "cardinality": {
         "kind": "scalar"
       },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
+      "id": "damage.suspension-damage",
+      "label": "Suspension Damage",
+      "description": "Suspension damage per wheel, FL/FR/RL/RR.",
+      "parentId": "damage",
+      "canonicalUnit": "%",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-populated",
+          "description": "Kunos documents physics suspensionDamage as not used in ACC."
+        },
+        "ac-evo": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "acc.suspensionDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ac-evo:damage.suspension-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "acc.suspensionDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0dd37657fa3f72dc7c8bc1624437c3c4076b0b42c41a48dfe4a3763a364cdf20"
+          }
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.suspensionDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native suspension damage fractions, FL/FR/RL/RR.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.suspension-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.suspensionDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "383ce0a0336a2fbcbfb3bca1cdfd6a2c06017981c498bed541fcca03456abd70"
+          }
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
       "range": {
         "min": 0,
         "max": 100
@@ -84485,6 +84713,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.suspensionDamage",
+        "label": "Suspension Damage",
+        "unit": "fraction",
+        "dataType": "[number, number, number, number]",
+        "count": 1,
+        "description": "Kunos documents physics suspensionDamage as not used in ACC.",
+        "semanticId": "damage.suspension-damage",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.tc",
         "label": "TC",
         "unit": "count",
@@ -88005,6 +88245,18 @@
         "count": 1,
         "description": "Slip Vibrations source value reported by ac-evo in ratio.",
         "semanticId": "tires.slip-vibrations",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.suspensionDamage",
+        "label": "Suspension Damage",
+        "unit": "fraction",
+        "dataType": "[number, number, number, number]",
+        "count": 1,
+        "description": "Native physics suspensionDamage per wheel, FL/FR/RL/RR, as a 0-1 fraction.",
+        "semanticId": "damage.suspension-damage",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -104282,6 +104534,39 @@
         "retention": "exact"
       },
       {
+        "path": "ams2.aeroDamage",
+        "label": "ams2.aeroDamage",
+        "semanticId": "damage.aero-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native aero damage fraction.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.brakeDamage",
+        "label": "ams2.brakeDamage",
+        "semanticId": "damage.brakes-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native brake damage fractions, FL/FR/RL/RR.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.engineDamage",
+        "label": "ams2.engineDamage",
+        "semanticId": "damage.engine-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native engine damage fraction.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "ams2.inPits",
         "label": "ams2.inPits",
         "semanticId": "race.on-pit-road",
@@ -104299,6 +104584,17 @@
         "unit": "text",
         "dataType": "string",
         "description": "AMS2 recorded shared-memory extension",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.suspensionDamage",
+        "label": "ams2.suspensionDamage",
+        "semanticId": "damage.suspension-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native suspension damage fractions, FL/FR/RL/RR.",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -104330,7 +104626,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 918,
+    "semanticVariables": 920,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -104351,22 +104647,22 @@
         "recorded": 340
       },
       "acc": {
-        "total": 239,
+        "total": 240,
         "packet": 125,
-        "extension": 81,
+        "extension": 82,
         "sdk": 0,
         "yaml": 0,
         "setup": 33,
-        "recorded": 206
+        "recorded": 207
       },
       "ac-evo": {
-        "total": 295,
+        "total": 296,
         "packet": 127,
-        "extension": 136,
+        "extension": 137,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 263
+        "recorded": 264
       },
       "iracing": {
         "total": 980,
@@ -104387,13 +104683,13 @@
         "recorded": 258
       },
       "ams2": {
-        "total": 113,
+        "total": 117,
         "packet": 109,
-        "extension": 4,
+        "extension": 8,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 113
+        "recorded": 117
       }
     }
   }

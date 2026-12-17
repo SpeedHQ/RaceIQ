@@ -55,7 +55,7 @@ test("every reachable Race Engineer event renders deterministic packaged speech"
     ["opponent-lap-completed", { competitorId: "car-12", lapTimeMs: 91_183 }],
     ["multiclass-traffic", { competitorId: "car-12", class: "GT3", relativeDistance: 0.2 }],
     ["penalty-issued", { penalty: "drive-through" }], ["pit-exit", { pitLane: false }],
-    ["fuel-low", { fuelPercent: 12 }], ["fuel-critical", { fuelPercent: 4 }], ["flag-change", { current: "black" }], ["flag-change", { current: "blue" }],
+    ["fuel-low", { fuelPercent: 12 }], ["fuel-critical", { fuelPercent: 4 }], ["flag-change", { current: "black" }], ["flag-change", { current: "blue" }], ["flag-change", { current: "yellow" }], ["flag-change", { current: "red" }], ["flag-change", { current: "white" }], ["flag-change", { current: "checkered" }], ["flag-change", { current: "penalty" }], ["flag-change", { current: "none" }],
     ["tyres-cold", { tyreTemperatureC: 62 }], ["tyres-hot", { tyreTemperatureC: 103 }], ["tyres-cooking", { tyreTemperatureC: 118 }],
     ["water-temperature-hot", { waterTemperatureC: 108 }], ["water-temperature-clear", { waterTemperatureC: 94 }],
     ["damage-reported", { component: "front-left-wing", level: 2, value: 45 }],
@@ -67,7 +67,7 @@ test("every reachable Race Engineer event renders deterministic packaged speech"
     expect(rendered.text, eventKey).not.toBe("");
     expect(rendered.segmentIds.length, eventKey).toBeGreaterThan(0);
     const expectedFlag = "current" in payload ? String(payload.current) : "";
-    const expectedSegmentId = expectedFlag === "black" ? "race-engineer.black-flag" : expectedFlag === "blue" ? "race-engineer.blue-flag" : eventKey === "flag-change" && expectedFlag === "green" ? "race-engineer.green-flag" : eventKey === "damage-reported" ? "race-engineer.damage-heavy-front-left-wing" : eventKey === "lap-completed" ? "lap.lead.your-lap-was" : `race-engineer.${eventKey}`;
+    const expectedSegmentId = eventKey === "flag-change" ? expectedFlag === "none" ? "race-engineer.flags-cleared" : `race-engineer.${expectedFlag}-flag` : eventKey === "damage-reported" ? "race-engineer.damage-heavy-front-left-wing" : eventKey === "lap-completed" ? "lap.lead.your-lap-was" : `race-engineer.${eventKey}`;
     expect(rendered.segmentIds.some((id) => id === expectedSegmentId), eventKey).toBe(true);
     expect(rendered.voiceMode, eventKey).toBe("automatic");
     expectRenderedClipsReady(eventKey, rendered.segmentIds);

@@ -58,6 +58,7 @@ import {
   extensionFields,
   unavailableGames,
   normalizedSemantic,
+  normalizedLink,
   addSource,
 } from "./extension-mapping";
 import {
@@ -699,6 +700,18 @@ export async function buildTelemetryCatalog(): Promise<{
       // Other game extension paths are read via their own mappings; they are not packet fields.
       addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit, dataType: unit === "boolean" ? "boolean" : unit === "text" ? "string" : "number", description: "AMS2 recorded shared-memory extension", sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
     }
+  }
+
+  for (const [semantic, path, description] of [
+    ["damage.aero-damage", "ams2.aeroDamage", "AMS2 native aero damage fraction."],
+    ["damage.engine-damage", "ams2.engineDamage", "AMS2 native engine damage fraction."],
+    ["damage.suspension-damage", "ams2.suspensionDamage", "AMS2 native suspension damage fractions, FL/FR/RL/RR."],
+    ["damage.brakes-damage", "ams2.brakeDamage", "AMS2 native brake damage fractions, FL/FR/RL/RR."],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.ams2 = normalizedLink("fraction", [path], "fraction * 100", description);
+    addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit: "fraction", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 
   for (const group of groups.values()) {

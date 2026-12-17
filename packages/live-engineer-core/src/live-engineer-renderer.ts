@@ -156,6 +156,13 @@ const RACE_ENGINEER_EVENT_TEXT: Readonly<Record<string, string>> = {
   "fuel-to-finish": "You now have enough fuel to finish at this consumption.",
   "push-now": "Closing laps. Fuel looks good. Push now.", "drs-open": "DRS is open.", "drs-closed": "DRS is closed.",
 };
+const FLAG_CALLOUTS: Readonly<Record<string, { text: string; segment: string }>> = {
+  black: { text: "Black flag. Black flag.", segment: "black-flag" }, blue: { text: "Blue flag.", segment: "blue-flag" },
+  green: { text: "Green flag.", segment: "green-flag" }, yellow: { text: "Yellow flag.", segment: "yellow-flag" },
+  red: { text: "Red flag.", segment: "red-flag" }, white: { text: "White flag, slow car ahead.", segment: "white-flag" },
+  checkered: { text: "Checkered flag.", segment: "checkered-flag" }, penalty: { text: "Penalty flag shown.", segment: "penalty-flag" },
+  none: { text: "Flags cleared.", segment: "flags-cleared" },
+};
 const damageCalloutsByComponent = new Map(damageCallouts.map((signal) => [signal.component, signal]));
 export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1 } = {}): LiveEngineerRenderedSpeech | null {
   // Entry notification arrives after driver already committed to pit lane; it adds no actionable information.
@@ -180,11 +187,11 @@ export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, optio
     : event.eventKey;
   const baseText = RACE_ENGINEER_EVENT_TEXT[speechKey];
   if (!baseText) return null;
-  const flag = event.eventKey === "flag-change" ? String(event.payload.current ?? "").toLowerCase() : "";
-  const text = flag === "black" ? "Black flag. Black flag." : flag === "blue" ? "Blue flag." : flag === "green" ? "Green flag." : baseText;
+  const flag = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
+  const text = flag?.text ?? baseText;
   const voiceMode = options.voiceMode ?? "automatic";
   if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, text, segmentIds: [], voiceMode };
-  const segmentId = flag === "black" ? "race-engineer.black-flag" : flag === "blue" ? "race-engineer.blue-flag" : flag === "green" ? "race-engineer.green-flag" : `race-engineer.${speechKey}`;
+  const segmentId = flag ? `race-engineer.${flag.segment}` : `race-engineer.${speechKey}`;
   const lapTimeMs = event.eventKey === "lap-completed" ? typeof event.payload.lapTimeMs === "number" && Number.isFinite(event.payload.lapTimeMs) ? event.payload.lapTimeMs : typeof event.payload.time === "number" && Number.isFinite(event.payload.time) ? Math.round(event.payload.time * 1000) : undefined : undefined;
   if (lapTimeMs !== undefined) {
     const lap = renderLapTime(lapTimeMs);

@@ -103,6 +103,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.carDamage.left": "damage.car-damage-left",
   "acc.carDamage.right": "damage.car-damage-right",
   "acc.carDamage.centre": "damage.car-damage-centre",
+  "acc.suspensionDamage": "damage.suspension-damage",
   "acc.tireRadius": "tires.tire-radius",
   "acc.tireCamber": "tires.tire-camber",
   "acc.tireCoreTemp": "tire.temperature.core",
@@ -334,6 +335,12 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "unitless",
     description: `Native Kunos carDamage ${zone} magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.`,
   }])),
+  "acc.suspensionDamage": {
+    unit: "fraction",
+    description: "Native physics suspensionDamage per wheel, FL/FR/RL/RR, as a 0-1 fraction.",
+    kind: "normalized",
+    normalization: "fraction * 100",
+  },
   "acc.tireRadius": {
     unit: "m",
     description: "Tire radius in metres, FL/FR/RL/RR.",
@@ -722,6 +729,10 @@ const AC_EVO_BROADCAST_UNAVAILABLE: Record<string, UnavailableExtensionSource> =
 ].map((path) => [path, { reason: "source-not-provided", description: "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state." }]));
 const UNAVAILABLE_EXTENSION_SOURCES: Partial<Record<GameId, Record<string, UnavailableExtensionSource>>> = {
   acc: {
+    "acc.suspensionDamage": {
+      reason: "source-not-populated",
+      description: "Kunos documents physics suspensionDamage as not used in ACC.",
+    },
     "acc.tireInnerTemp": {
       reason: "source-not-populated",
       description: "ACC reserves inner surface temperatures but does not populate them.",

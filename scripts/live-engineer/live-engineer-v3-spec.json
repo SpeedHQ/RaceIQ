@@ -1,5 +1,5 @@
 {
-  "expectedClipCount": 1020,
+  "expectedClipCount": 1037,
   "sampleRate": 24000,
   "channels": 1,
   "model": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
@@ -282,6 +282,30 @@
     [
       "blue-flag",
       "Blue flag."
+    ],
+    [
+      "yellow-flag",
+      "Yellow flag."
+    ],
+    [
+      "red-flag",
+      "Red flag."
+    ],
+    [
+      "white-flag",
+      "White flag, slow car ahead."
+    ],
+    [
+      "checkered-flag",
+      "Checkered flag."
+    ],
+    [
+      "penalty-flag",
+      "Penalty flag shown."
+    ],
+    [
+      "flags-cleared",
+      "Flags cleared."
     ],
     [
       "tyres-cold",

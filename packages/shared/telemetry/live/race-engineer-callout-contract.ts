@@ -95,7 +95,7 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "tires.tire-sets-used", "tires.competitor.age", "tires.competitor.compound",
   ),
   DAMAGE_ENGINE: ids(
-    "damage.engine-damage", "damage.brakes-damage", "damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage",
+    "damage.engine-damage", "damage.brakes-damage", "damage.suspension-damage", "damage.aero-damage", "damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage",
     "damage.floor-damage", "damage.diffuser-damage", "damage.sidepod-damage", "damage.car-damage-front", "damage.car-damage-rear",
     "damage.car-damage-left", "damage.car-damage-right", "damage.car-damage-centre", "damage.tyres-damage", "damage.drs-fault", "damage.ers-fault",
     "engine.engine-blown", "engine.engine-seized", "inputs.gear-box-damage", "tires.wheel-flat", "tires.wheel-detached",

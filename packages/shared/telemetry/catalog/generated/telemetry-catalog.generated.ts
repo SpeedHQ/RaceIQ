@@ -3,5 +3,5 @@ import catalog from "./telemetry-catalog.generated.json" with { type: "json" };
 
 export const TELEMETRY_CATALOG_VERSION = "v7";
 export const TELEMETRY_CATALOG_SCHEMA_VERSION = "v7";
-export const TELEMETRY_CATALOG_HASH = "9dd19c9a312bcc6f1fc07504f6c8b8b8a357c77a0a638739b6b9a2c0002e63e4";
+export const TELEMETRY_CATALOG_HASH = "21b52a322063981b59e66605de638e599da380274ec9734a5e2edfa56ba965ac";
 export const TELEMETRY_CATALOG_GENERATED = catalog;

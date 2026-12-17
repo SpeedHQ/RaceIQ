@@ -123,6 +123,8 @@ export interface KunosExtendedData {
     right: number;
     centre: number;
   };
+  /** Native physics suspensionDamage per wheel FL/FR/RL/RR, 0-1 fraction. Populated by AC Evo only; Kunos documents it as unused in ACC. */
+  suspensionDamage?: [number, number, number, number];
 
   /**
    * AC Evo-only extras read from the v0.6 shared-memory pages. Optional so the

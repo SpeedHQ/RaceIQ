@@ -188,7 +188,8 @@ The inventory distinguishes implemented detectors from unavailable families and 
 | Game | Supported damage/fault announcements | Interpretation |
 | --- | --- | --- |
 | F1 25 | Individual front wings, rear wing, floor, diffuser, sidepod, engine, gearbox, each tyre and brake; DRS/ERS faults; engine blown/seized | Named native damage percentages and explicit fault flags. Wear is excluded. |
-| ACC / AC Evo | Front, rear, left, right bodywork; unspecified bodywork for the centre source region | Raw bodywork readings only. Source scale is undocumented: no percentages, calibrated severity, or inferred engine/suspension faults. |
+| ACC / AC Evo | Front, rear, left, right bodywork; unspecified bodywork for the centre source region; AC Evo only: suspension at each corner (normal/heavy) | Raw bodywork readings only: source scale is undocumented, so no percentages or calibrated severity. AC Evo `suspensionDamage` is a 0–1 fraction projected to percent; ACC leaves it unpopulated ("not used in ACC"), so ACC has no suspension callouts. |
+| AMS2 | Aero, engine, suspension and brake at each corner (normal/heavy) | Native 0–1 damage fractions projected to percent, same 5%/30% bands as F1. Only damage reporting is enabled. |
 | iRacing | Coolant/oil temperature, fuel/oil pressure warnings, engine stalled; mandatory/optional repairs | Captures `EngineWarnings`, `PitRepairLeft`, and `PitOptRepairLeft`. Warning bits are not engine-damage measurements. Limiter and unknown bits are ignored. |
 | LMU | Flat tyre and detached wheel at each corner | Explicit native wheel flags, ordered FL/FR/RL/RR. Unsupported markers remain unknown per corner without suppressing valid neighboring corners. Only damage reporting is enabled. |
 | Forza Motorsport | None | No supported source damage fields; no inferred announcements. |

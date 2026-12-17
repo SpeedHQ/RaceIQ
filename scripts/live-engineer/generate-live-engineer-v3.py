@@ -88,8 +88,10 @@ def synthesize(spec: dict, device: str, dtype: str, work_dir: Path, regenerate_p
     import torch
     from huggingface_hub import snapshot_download
     from qwen_tts import Qwen3TTSModel
-    if not torch.cuda.is_available(): raise RuntimeError("CUDA required; no CPU or synthetic fallback")
-    if dtype == "bfloat16" and not torch.cuda.is_bf16_supported(): raise RuntimeError("GPU lacks bfloat16; select --dtype float16")
+    if device.startswith("mps"):
+        if not torch.backends.mps.is_available(): raise RuntimeError("MPS requested but unavailable")
+    elif not torch.cuda.is_available(): raise RuntimeError("CUDA or MPS required; no CPU or synthetic fallback")
+    elif dtype == "bfloat16" and not torch.cuda.is_bf16_supported(): raise RuntimeError("GPU lacks bfloat16; select --dtype float16")
     snapshot = snapshot_download(MODEL, revision=REVISION, local_files_only=True)
     model = Qwen3TTSModel.from_pretrained(snapshot, device_map=device, dtype=getattr(torch, dtype), attn_implementation="sdpa", local_files_only=True)
     prompt = model.create_voice_clone_prompt(ref_audio=str(REFERENCE), ref_text=REFERENCE_TEXT, x_vector_only_mode=False)
