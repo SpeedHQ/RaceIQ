@@ -44,9 +44,11 @@ export function meetsF1TwoCompoundRule(gameId: GameId, minPitStops: number, stin
   return dryCompounds.size >= 2;
 }
 
-/** F1 default before any live session is known: no mandatory stop in a five-lap sprint. */
-export function defaultMinPitStops(gameId: GameId, totalLaps: number): number {
-  return gameId === "f1-2025" && totalLaps > 5 ? 1 : 0;
+/** F1: one stop when the sim reports a pit window; with no live session, none in a five-lap sprint. */
+export function defaultMinPitStops(gameId: GameId, totalLaps: number, pitWindowIdealLap?: number | null): number {
+  if (gameId !== "f1-2025") return 0;
+  if (pitWindowIdealLap != null) return pitWindowIdealLap > 0 ? 1 : 0;
+  return totalLaps > 5 ? 1 : 0;
 }
 
 export function weatherCategoryForWetness(wetness: WetnessBucket): RacePlanWeatherCategory {

@@ -2475,6 +2475,64 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX pit_stop_measurements_identity_idx ON pit_stop_measurements(game_id, car_id, track_id)`,
     ],
   },
+  {
+    version: 98,
+    name: "record live race plan execution and pit lane entries",
+    sql: [
+      `ALTER TABLE race_plans ADD COLUMN derived_from TEXT`,
+      `CREATE TABLE race_plan_executions (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        plan_id TEXT NOT NULL,
+        original_plan_id TEXT NOT NULL,
+        plan_updated_at TEXT NOT NULL,
+        execution_revision INTEGER NOT NULL DEFAULT 1,
+        state TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX race_plan_executions_plan_idx ON race_plan_executions(plan_id)`,
+      `CREATE TABLE pit_lane_entries (
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        lap INTEGER NOT NULL,
+        game_id TEXT NOT NULL,
+        car_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        pi REAL,
+        kind TEXT NOT NULL,
+        stationary_seconds REAL NOT NULL DEFAULT 0,
+        loss_seconds REAL,
+        stop_ordinal INTEGER,
+        penalty_seconds REAL,
+        recorded_at TEXT NOT NULL,
+        PRIMARY KEY(session_id, lap)
+      )`,
+      `CREATE INDEX pit_lane_entries_identity_idx ON pit_lane_entries(game_id, car_id, track_id)`,
+      `CREATE TABLE race_strategy_states (
+        session_id INTEGER PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+        revision INTEGER NOT NULL DEFAULT 0,
+        lap INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL DEFAULT '{}',
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 99,
+    name: "store pipeline events",
+    sql: [
+      `CREATE TABLE events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source TEXT NOT NULL,
+        type TEXT NOT NULL,
+        session_id INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        lap INTEGER,
+        dedupe_key TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE UNIQUE INDEX events_dedupe_idx ON events(session_id, source, dedupe_key)`,
+      `CREATE INDEX events_session_source_idx ON events(session_id, source, id)`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

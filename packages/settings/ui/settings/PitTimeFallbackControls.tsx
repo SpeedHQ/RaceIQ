@@ -2,18 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Input, Label, useSaveSettings, useSettings } from "../bindings";
 import { useSettingsHost } from "../host";
 
-type PitFallbackKey = "pitLaneLossSeconds" | "pitServiceBaseSeconds" | "pitFuelSecondsPerUnit" | "pitTyreChangeSeconds" | "pitEnergySecondsPerFraction";
+type PitFallbackKey = "pitLaneLossSeconds" | "pitServiceBaseSeconds" | "pitFuelSecondsPerUnit" | "pitTyreChangeSeconds" | "pitEnergySecondsPerFraction" | "pitRepairSeconds";
 type PitFallbackValues = Record<PitFallbackKey, string>;
 
-function numberText(value: number | undefined) {
+function numberText(value: number | null | undefined) {
   return value != null && Number.isFinite(value) ? String(value) : "";
 }
 
-function parsedFallbacks(values: PitFallbackValues): Partial<Record<PitFallbackKey, number>> | null {
-  const result: Partial<Record<PitFallbackKey, number>> = {};
+function parsedFallbacks(values: PitFallbackValues): Partial<Record<PitFallbackKey, number | null>> | null {
+  const result: Partial<Record<PitFallbackKey, number | null>> = {};
   for (const key of Object.keys(values) as PitFallbackKey[]) {
     const text = values[key].trim();
-    if (text === "") continue;
+    if (text === "") {
+      if (key === "pitRepairSeconds") result[key] = null;
+      continue;
+    }
     if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
     const parsed = Number(text);
     if (!Number.isFinite(parsed) || parsed < 0) return null;
@@ -27,19 +30,20 @@ export function PitTimeFallbackControls() {
   const { displaySettings, settingsLoaded } = useSettings();
   const saveSettings = useSaveSettings();
   const [draft, setDraft] = useState<PitFallbackValues>({
-    pitLaneLossSeconds: "", pitServiceBaseSeconds: "", pitFuelSecondsPerUnit: "", pitTyreChangeSeconds: "", pitEnergySecondsPerFraction: "",
+    pitLaneLossSeconds: "", pitServiceBaseSeconds: "", pitFuelSecondsPerUnit: "", pitTyreChangeSeconds: "", pitEnergySecondsPerFraction: "", pitRepairSeconds: "",
   });
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState(false);
   const [saved, setSaved] = useState(false);
   const fields = useMemo(() => {
-    const keys: PitFallbackKey[] = ["pitLaneLossSeconds", "pitServiceBaseSeconds", "pitFuelSecondsPerUnit", "pitTyreChangeSeconds", "pitEnergySecondsPerFraction"];
+    const keys: PitFallbackKey[] = ["pitLaneLossSeconds", "pitServiceBaseSeconds", "pitFuelSecondsPerUnit", "pitTyreChangeSeconds", "pitEnergySecondsPerFraction", "pitRepairSeconds"];
     return keys.map((key) => ({
       key,
       label: key === "pitLaneLossSeconds" ? m.pit_fallback_lane_loss()
         : key === "pitServiceBaseSeconds" ? m.pit_fallback_service_base()
           : key === "pitFuelSecondsPerUnit" ? m.pit_fallback_fuel_unit()
-            : key === "pitTyreChangeSeconds" ? m.pit_fallback_tyre_change() : m.pit_fallback_energy_fraction(),
+            : key === "pitTyreChangeSeconds" ? m.pit_fallback_tyre_change()
+              : key === "pitEnergySecondsPerFraction" ? m.pit_fallback_energy_fraction() : m.pit_fallback_repair_seconds(),
     }));
   }, [m]);
 
@@ -51,8 +55,9 @@ export function PitTimeFallbackControls() {
       pitFuelSecondsPerUnit: numberText(displaySettings.pitFuelSecondsPerUnit),
       pitTyreChangeSeconds: numberText(displaySettings.pitTyreChangeSeconds),
       pitEnergySecondsPerFraction: numberText(displaySettings.pitEnergySecondsPerFraction),
+      pitRepairSeconds: numberText(displaySettings.pitRepairSeconds),
     });
-  }, [dirty, displaySettings.pitLaneLossSeconds, displaySettings.pitServiceBaseSeconds, displaySettings.pitFuelSecondsPerUnit, displaySettings.pitTyreChangeSeconds, displaySettings.pitEnergySecondsPerFraction, settingsLoaded]);
+  }, [dirty, displaySettings.pitLaneLossSeconds, displaySettings.pitServiceBaseSeconds, displaySettings.pitFuelSecondsPerUnit, displaySettings.pitTyreChangeSeconds, displaySettings.pitEnergySecondsPerFraction, displaySettings.pitRepairSeconds, settingsLoaded]);
 
   const parsed = parsedFallbacks(draft);
   const invalid = parsed == null;

@@ -396,6 +396,7 @@ export function normalizeLMUSourceFrame(
     ...(frame.schemaVersion !== 4 ? {
       wheelFlat: [wheels.FL.flat, wheels.FR.flat, wheels.RL.flat, wheels.RR.flat],
       wheelDetached: [wheels.FL.detached, wheels.FR.detached, wheels.RL.detached, wheels.RR.detached],
+      dentSeverity: Array.from({ length: 8 }, (_, i) => telemetry.readUInt8(LMU_TELEMETRY.dentSeverity + i)),
     } : {}),
     ...(extensionAvailable("lapDistanceM") ? { lapDistanceM } : {}),
     ...(extensionAvailable("lapDistancePct") && lapDistancePct != null ? { lapDistancePct } : {}),

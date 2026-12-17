@@ -107,6 +107,11 @@ export class WebSocketManager {
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
   /** In-flight lap reprocess progress — sent to each new client on connect */
   private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
+  private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
+
+  setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
+    this._strategySnapshotProvider = provider;
+  }
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
@@ -228,6 +233,13 @@ export class WebSocketManager {
     }
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }
+    }
+    if (!sendFailed && this._strategySnapshotProvider) {
+      const provider = this._strategySnapshotProvider;
+      void provider().then((message) => {
+        if (!message || !this.clients.has(ws)) return;
+        try { ws.send(JSON.stringify(message)); } catch { this.dropClient(ws); }
+      }).catch(() => {});
     }
     if (sendFailed) {
       this.dropClient(ws);

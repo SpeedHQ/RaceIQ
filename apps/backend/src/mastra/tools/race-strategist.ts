@@ -1,7 +1,9 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
+import { listEvents } from "@raceiq/event-pipeline";
+import { toStrategyEvent } from "@raceiq/race-strategy/contracts/race-time-strategy";
 import { applyDraftOps, DraftOpSchema, type DraftSimulation } from "@raceiq/race-strategy/contracts";
-import { planningRates, simulateRacePlan, type PlanEvidenceLoader } from "@raceiq/race-strategy/server";
+import { getRaceStrategySnapshot, planningRates, simulateRacePlan, type PlanEvidenceLoader } from "@raceiq/race-strategy/server";
 import type { RacePlanBaseline, RacePlanGeneration, RacePlanInput, RacePlanStintInput } from "@raceiq/race-strategy/contracts/race-plan";
 
 /**
@@ -127,7 +129,23 @@ const updatePlanDraftTool = createTool({
   },
 });
 
+const getRaceStrategySnapshotTool = createTool({
+  id: "get_race_strategy_snapshot",
+  description: "Return the published race strategy snapshot for a session: plan, execution, options, limits, pit stops, pit-lane entries, damage and pace evidence, plus the durable strategy events (events). Read-only.",
+  inputSchema: z.object({
+    sessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  }).strict(),
+  execute: async (input) => {
+    const [snapshot, events] = await Promise.all([
+      getRaceStrategySnapshot(input.sessionId),
+      listEvents({ sessionId: input.sessionId, source: "race-strategy" }),
+    ]);
+    return { ...snapshot, events: events.map(toStrategyEvent) };
+  },
+});
+
 export const raceStrategistTools = {
+  get_race_strategy_snapshot: getRaceStrategySnapshotTool,
   simulate_plan: simulatePlanTool,
   list_stint_history: listStintHistoryTool,
   update_plan_draft: updatePlanDraftTool,

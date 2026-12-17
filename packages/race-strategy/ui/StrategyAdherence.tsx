@@ -359,14 +359,14 @@ function WindowSummary({ model, m, assumption, compact = false, testId = "strate
   </div>;
 }
 
-export function StrategyAdherence({ model, currentLap, currentFuelUnit, historyRecent, historyWarning, usesFuel, compact = false, testId = "strategy-adherence", windowTestId = "strategy-adherence-window" }: {
+export function StrategyAdherence({ model, currentLap, currentFuelUnit, historyRecent, historyWarning, usesFuel, compact = false, testId = "strategy-adherence", windowTestId = "strategy-adherence-window", remainingStopLaps }: {
   model: StrategyAdherenceModel; currentLap: number | null; currentFuelUnit: string; historyRecent: boolean; historyWarning: boolean; usesFuel: boolean;
-  compact?: boolean; testId?: string; windowTestId?: string;
+  compact?: boolean; testId?: string; windowTestId?: string; remainingStopLaps?: readonly number[];
 }) {
   const { m } = useRaceStrategyHost();
   const titleId = useId();
-  const nextPlannedStop = model.plannedStopLaps.find((lap) => model.currentPosition == null || lap >= model.currentPosition);
-  const stopLaps = nextPlannedStop == null ? [] : [nextPlannedStop];
+  const nextPlannedStop = remainingStopLaps ? remainingStopLaps[0] ?? null : model.plannedStopLaps.find((lap) => model.currentPosition == null || lap >= model.currentPosition);
+  const stopLaps = remainingStopLaps ?? (nextPlannedStop == null ? [] : [nextPlannedStop]);
   const fuelMetric: Metric = { name: m.race_adherence_fuel(), resource: model.fuel, unit: currentFuelUnit, scale: currentFuelUnit === "%" ? 100 : 1 };
   const tireMetrics = model.tires.map((resource, index) => ({ name: `${m.race_adherence_tires()} ${wheels[index]}`, resource, unit: "%", scale: 100 }));
   const hasFuelSeries = usesFuel && (finitePoints(fuelMetric.resource.actual).length > 0 || finitePoints(fuelMetric.resource.reference).length > 0);

@@ -39,6 +39,7 @@ import { overlaysLayoutRoutes } from "./overlays-layout-routes";
 import { overlaysPresetsRoutes } from "./overlays-presets-routes";
 import { overlaysHostRoutes } from "./overlays-host-routes";
 
+import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
 const app = new Hono()
@@ -78,6 +79,7 @@ const app = new Hono()
   .route("/", dashboardRoutes)
   .route("/", racePlanChatRoutes)
   .route("/", racePlanRoutes)
+  .route("/", eventRoutes)
   .route("/", createSessionRoutes(isSessionIdentityInCatalog))
   .route("/", trackRoutes)
   .route("/", carRoutes)

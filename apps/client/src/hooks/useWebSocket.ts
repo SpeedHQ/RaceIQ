@@ -1,3 +1,4 @@
+import { publishPipelineEvent } from "../stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
 import { queryClient } from "../lib/queryClient";
@@ -19,6 +20,7 @@ import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } f
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
+import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy/contracts/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 
@@ -216,11 +218,23 @@ export function useWebSocket() {
             devTelemetryStore.actions.setPacket(null);
           } else if (data.type === "update-available") { telemetryStore.actions.setUpdateAvailable(data.version as string); startVersionRequest(); }
           else if (data.type === "update-progress") telemetryStore.actions.setUpdateProgress({ stage: data.stage as "complete" | "downloading" | "installing" | "reconnecting", percent: Number(data.percent ?? 0) });
+          else if (data.type === "pipeline-event") publishPipelineEvent(data.event);
           else if (data.type === "live-engineer-package-update") queryClient.invalidateQueries({ queryKey: ["live-engineer-voice-pack"] });
           else if (data.type === "onboarding_complete") queryClient.invalidateQueries({ queryKey: ["settings"] });
           else if (data.type === "dashboard_updated") invalidateDashboard();
           else if (data.type === "race-plans-updated") {
             queryClient.invalidateQueries({ queryKey: ["race-plans"] });
+          } else if (data.type === "race-strategy-snapshot") {
+            const parsed = RaceStrategySnapshotSchema.safeParse(data.snapshot);
+            if (parsed.success) {
+              const previous = telemetryStore.get().raceStrategySnapshot;
+              const next = parsed.data;
+              const accepted = !(previous && previous.sessionId === next.sessionId && next.revision <= previous.revision);
+              telemetryStore.actions.setRaceStrategySnapshot(next);
+              if (accepted && (previous?.plan?.id !== next.plan?.id || previous?.execution?.replacement?.planId !== next.execution?.replacement?.planId)) {
+                queryClient.invalidateQueries({ queryKey: ["race-plans"] });
+              }
+            }
           } else if (data.type === "strategy-updated" && typeof data.sessionId === "number" && typeof data.driverKey === "string") {
             queryClient.invalidateQueries({
               predicate: (query) => query.queryKey[0] === "strategy-stints" && query.queryKey[2] === data.sessionId,

@@ -14,7 +14,8 @@ import { SearchSelect } from "../components/ui/SearchSelect";
 import { useSessions } from "../hooks/session-queries";
 import { useSettings } from "../hooks/settings";
 import { useGameStore } from "../stores/game";
-import { useTelemetryStore } from "../stores/telemetry";
+import { subscribePipelineEvents } from "../stores/pipeline-events";
+import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
 import { client } from "../lib/rpc";
 import { rpcJson } from "../lib/rpc-json";
 import { routePrefixForGameId, supportsGameFeature } from "../lib/game-routes";
@@ -59,6 +60,8 @@ const baseHost = {
   m, Button, DropdownMenu, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger,
   Input: AppInput, Select: NativeSelect, Textarea, SearchSelect, StrategistChat,
   useSessions, useTracksForGame, useCarsForGame, useSettings, useTelemetryState: useTelemetryStore,
+  subscribePipelineEvents,
+  applyRaceStrategySnapshot: (snapshot: Parameters<typeof telemetryStore.actions.setRaceStrategySnapshot>[0]) => telemetryStore.actions.setRaceStrategySnapshot(snapshot),
   api: {
     generationEvidence: async (gameId, carId, trackId, weather, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { gameId, carId, trackId, weather } }, { init: { signal } })),
     optimizeRacePlan: async (gameId, request) => {
@@ -88,6 +91,27 @@ const baseHost = {
     getPlan: async (id, signal) => rpcJson<unknown>(await client.api["race-plans"][":id"].$get({ param: { id } }, { init: { signal } })),
     activePlans: async (signal) => rpcJson<unknown>(await client.api["race-plans"].active.$get({}, { init: { signal } })),
     sessionStrategy: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-strategy"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
+    racePlanExecution: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-plan-execution"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
+    strategySnapshot: async (gameId, sessionId) => rpcJson<unknown>(await client.api["race-strategy"].snapshot.$get({ query: { sessionId: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
+    adoptRecalculated: async (gameId, planId, request) => {
+      const response = await client.api["race-plans"][":id"]["adopt-recalculated"].$post({ param: { id: planId }, json: request }, { headers: { "X-Game-Id": gameId } });
+      const body = await response.json().catch(() => null) as unknown;
+      if (response.ok) return { ok: true, data: body };
+      const failure = typeof body === "object" && body !== null ? body as {
+        error?: unknown; code?: unknown; field?: unknown; limit?: unknown; constraint?: unknown;
+      } : null;
+      return {
+        ok: false,
+        status: response.status,
+        body: failure ? {
+          error: typeof failure.error === "string" ? failure.error : undefined,
+          code: typeof failure.code === "string" ? failure.code : undefined,
+          field: typeof failure.field === "string" ? failure.field : undefined,
+          limit: typeof failure.limit === "string" || failure.limit === null ? failure.limit : undefined,
+          constraint: typeof failure.constraint === "string" || failure.constraint === null ? failure.constraint : undefined,
+        } : null,
+      };
+    },
     savePlan: async (input, id) => rpcJson<unknown>(id
       ? await client.api["race-plans"][":id"].$put({ param: { id }, json: input })
       : await client.api["race-plans"].$post({ json: input })),
@@ -99,6 +123,7 @@ const baseHost = {
     estimates: async (gameId, sessionId, driverKey, cursor, compact) => rpcJson<unknown>(await sessionApi["pit-estimates"].$get({ param: { id: String(sessionId) }, query: { driverKey: driverKey ?? undefined, before: cursor ?? undefined, limit: "25", ...(compact ? { compact: "1" } : {}) } }, { headers: { "X-Game-Id": gameId } })),
     baseline: async (gameId, sessionId, stintId) => rpcJson<unknown>(await sessionApi["strategy-baseline"].$get({ param: { id: String(sessionId) }, query: { stintId } }, { headers: { "X-Game-Id": gameId } })),
     clearEstimates: async (gameId, sessionId, driverKey) => rpcJson<unknown>(await sessionApi["pit-estimates"].$delete({ param: { id: String(sessionId) }, json: { driverKey } }, { headers: { "X-Game-Id": gameId } })),
+    listPipelineEvents: async (sessionId, source, signal) => rpcJson<unknown>(await client.api.events.$get({ query: { sessionId: String(sessionId), source } }, { init: { signal } })),
     adoptChat: async (planId, draftId) => rpcJson<unknown>(await client.api["race-plans"][":id"].chat.adopt.$post({ param: { id: planId }, json: { draftId } })),
   },
 } satisfies Omit<RaceStrategyHost, "supportsStrategy">;

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import type { RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
+import type { RaceStrategySnapshot } from "@raceiq/race-strategy/contracts/race-time-strategy";
 import type { HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { ComponentType } from "react";
 import { QueryClient } from "@tanstack/react-query";
@@ -98,7 +99,20 @@ function storyFixture(scenario: string) {
       { endLap: 30, startFuel: shortfall ? 15 : 38.2, compounds, sourceSessionId: sessionId, sourceStintId: evidence.id, evidence },
     ],
   };
-  return { plan, strategy, strategyEvidence: { stints: [currentStint], estimates, baseline }, liveTireRate, liveFuelAmount };
+  const pitTime = { inLapLossSeconds: 8, outLapLossSeconds: 17, laneLossSeconds: 0, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 0, energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0.5, stops: 0, source: "settings" } as const;
+  const liveWear = scenario === "approaching" ? 0.24 : scenario === "selected" || scenario === "conservative" ? 0.08 : 0.14;
+  const snapshot: RaceStrategySnapshot | null = unmatched ? null : {
+    sessionId, generatedAt: fixtureTimestamp, lap: 7, revision: 2,
+    current: { fuel: liveFuelAmount, wear: [liveWear, liveWear, liveWear, liveWear], fittedCompounds: compounds, tyreAgeLaps: [7, 7, 7, 7], wetness: "dry" },
+    plan, execution: {
+      sessionId, planId: plan.id, originalPlanId: plan.id, replacement: null, planUpdatedAt: plan.updatedAt, executionRevision: 2,
+      currentPlanStintIndex: 0, stops: [], active: "planned", activeFeasible: true, stopLimitExceeded: false, pitLaneEntries: [], damage: null,
+      remainingStopLaps: [firstStop], recalculated: null, boxSuggestion: null,
+    },
+    options: [], limits: { minPitStops: 1, maxPitStops: null, stopsMade: 0 }, pitStops: [], pitLaneEntries: [], damage: null,
+    paceEvidence: { cells: [], pitTime, asOf: fixtureTimestamp, backfill: { pending: 0, done: true } },
+  };
+  return { plan, snapshot, strategy, strategyEvidence: { stints: [currentStint], estimates, baseline }, liveTireRate, liveFuelAmount };
 }
 
 const activeStoryAnalysis: AnalysisTelemetryModel = {
@@ -159,6 +173,7 @@ function AccStoryDecorator({ story, scenario }: { story: ComponentType; scenario
     telemetryView: storyView,
     sectors: fakeSectors,
     pit: storyPit,
+    raceStrategySnapshot: fixture.snapshot,
     sessionLaps: storyLaps,
     isRaceOn: true,
     udpPps: 60,

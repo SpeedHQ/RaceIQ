@@ -386,6 +386,7 @@ export type ZeroArgMessageKey =
   | "pit_fallback_fuel_unit"
   | "pit_fallback_tyre_change"
   | "pit_fallback_energy_fraction"
+  | "pit_fallback_repair_seconds"
   | "pit_fallback_save"
   | "pit_fallback_saved"
   | "pit_fallback_save_failed"

@@ -107,10 +107,11 @@ export function useFetchRacePlan() {
   });
 }
 
-export function useActiveRacePlans() {
+export function useActiveRacePlans(enabled = true) {
   const { api } = useRaceStrategyHost();
   return useQuery({
     queryKey: racePlanKeys.active,
+    enabled,
     queryFn: async ({ signal }) => ActiveRacePlansResponseSchema.parse(await api.activePlans(signal)),
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",

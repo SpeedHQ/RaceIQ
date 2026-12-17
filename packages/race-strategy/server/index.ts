@@ -28,4 +28,8 @@ export { normalizeForecast, forecastForPacket, rememberSessionForecast, getSessi
 export { captureSessionRacePlan, getSessionRaceStrategy, type SessionRacePlanScope } from "./session-race-plan-queries";
 export { recalculateRacePlan, RacePlanEvidenceUnavailableError } from "./race-plan-recalculation";
 export { simulateRacePlan, loadPlanEvidence, planningRates } from "./race-plan-simulation";
+export { adoptRecalculatedPlan, flushLiveStrategyQueue, getActiveStrategySessionId, getRacePlanExecution, getRaceStrategySnapshot, processLiveLap, RacePlanExecutionConflictError, setActiveStrategySession, switchSessionPlanOnActiveChange } from "./race-plan-execution";
+export { boxSuggestionFor, createLapTaskQueue, evaluateRecalculationOffer, matchStopSchedule, planInfeasibleForWetness, reanchorPlanOnSwitch, skippedStopAt, stopLimitExceeded, stopServiceFromVisit, tyreVerdict } from "./race-plan-execution";
+export type { LapTaskQueue, LiveLapInput, SnapshotCurrent, StopScheduleMatch } from "./race-plan-execution";
 export type { PlanEvidenceLoader } from "./race-plan-simulation";
+export type { StrategyEventDraft } from "./strategy-event-detection";

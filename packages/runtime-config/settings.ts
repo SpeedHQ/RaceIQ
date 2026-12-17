@@ -89,6 +89,7 @@ const AppSettingsSchema = z.object({
   pitFuelSecondsPerUnit: z.number().finite().min(0).max(100_000).default(0),
   pitTyreChangeSeconds: z.number().finite().min(0).max(100_000).default(0),
   pitEnergySecondsPerFraction: z.number().finite().min(0).max(100_000).default(0),
+  pitRepairSeconds: z.number().finite().min(0).max(100_000).nullable().default(null),
   tireThresholdOverrides: z.partialRecord(
     GameIdSchema,
     z.record(z.string(), z.object({

@@ -12,7 +12,8 @@
     "./contracts/strategy-schemas": "./contracts/strategy-schemas.ts",
     "./contracts/race-time-strategy": "./contracts/race-time-strategy.ts",
     "./contracts/optimize-race-plan": "./contracts/optimize-race-plan.ts",
-    "./contracts/race-rules": "./contracts/race-rules.ts"
+    "./contracts/race-rules": "./contracts/race-rules.ts",
+    "./contracts/race-strategy-primitives": "./contracts/race-strategy-primitives.ts"
   },
   "scripts": {
     "lint": "oxlint .",
@@ -42,7 +43,8 @@
     "zod": "^4.6.7",
     "@raceiq/db": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/runtime-config": "workspace:*"
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

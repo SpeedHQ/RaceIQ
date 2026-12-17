@@ -158,13 +158,14 @@ test("C1/R1-R3/S1 recalculates saved strategy from newer improved sealed driving
     expect(longResponse.status()).toBe(201);
     const long = RacePlanSchema.parse(await longResponse.json());
     const beforeErrors = await plans(api);
+    const activeBeforeErrors = (await active(api, original))?.id;
     expect((await api.post(`/api/race-plans/${short.id}/recalculate`, { data: { generation } })).status()).toBe(422);
     expect((await api.post(`/api/race-plans/${original.id}/recalculate`, { data: { generation: { ...generation, fuelCapacity: 2 } } })).status()).toBe(400);
     expect((await api.post("/api/race-plans/missing/recalculate", { data: { generation } })).status()).toBe(404);
     expect((await api.post(`/api/race-plans/${original.id}/recalculate`, { data: { generation: { fuelCapacity: 0.000001, fuelReserve: 0, energyReserveFraction: 0 } } })).status()).toBe(422);
     expect((await api.post(`/api/race-plans/${long.id}/recalculate`, { data: { generation: { ...generation, fuelCapacity: expectedImproved.fuel.value! + reserve + 0.000001 } } })).status()).toBe(422);
     expect(await plans(api)).toEqual(beforeErrors);
-    expect((await active(api, original))?.id).toBe(original.id);
+    expect((await active(api, original))?.id).toBe(activeBeforeErrors);
   } finally {
     await api.dispose();
     await runtime.stop();

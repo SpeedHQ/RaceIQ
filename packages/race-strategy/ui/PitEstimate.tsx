@@ -21,10 +21,14 @@ import { PitEstimateDialog, type TireReading } from "./PitEstimateDialog";
 import { PitEstimateHeader } from "./PitEstimateHeader";
 import { RaceStatusPanel } from "./RaceStatusPanel";
 import { fuelValueText, useStrategyFormat } from "./strategy-format";
-import { useActiveRacePlans } from "./race-plans";
 import { RacePlanPicker } from "./RacePlanPicker";
 import { isRacePlanApplicable } from "./race-plan-projection";
 import { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state";
+import type { RaceStrategySnapshot } from "../contracts/race-time-strategy";
+import { LiveDamageSection } from "./LiveDamageSection";
+import { LiveRacePlanPanel } from "./LiveRacePlanPanel";
+import { StrategyEventList } from "./StrategyEventList";
+import { liveMessages } from "./live-messages";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { StrategyAdherence, tirePace, useStrategyAdherenceModel, type TirePace } from "./StrategyAdherence";
 
@@ -246,14 +250,15 @@ function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPack
   };
 }
 
-function useLiveRacePlan(gameId: GameId, identity: LiveIdentity): { plan: RacePlan | null; mismatch: boolean } {
-  const activePlanQuery = useActiveRacePlans();
-  if (activePlanQuery.isError || identity.carId == null || identity.trackId == null) return { plan: null, mismatch: false };
-  const selected = activePlanQuery.data?.plans.find((plan) => plan.gameId === gameId && plan.carId === identity.carId && plan.trackId === identity.trackId) ?? null;
-  const plan = isRacePlanApplicable(selected, { gameId, carId: identity.carId, trackId: identity.trackId, pi: identity.pi }) ? selected : null;
-  return { plan, mismatch: selected != null && plan == null };
+function useLiveRacePlan(gameId: GameId, identity: LiveIdentity, sessionId: number | null): { plan: RacePlan | null; mismatch: boolean; snapshot: RaceStrategySnapshot | null } {
+  const { useTelemetryState } = useRaceStrategyHost();
+  const snapshot = useTelemetryState((state) => state.raceStrategySnapshot ?? null);
+  if (!snapshot || (sessionId != null && snapshot.sessionId !== sessionId)) return { plan: null, mismatch: false, snapshot: null };
+  const selected = snapshot.plan;
+  if (!selected) return { plan: null, mismatch: false, snapshot };
+  if (identity.carId == null || identity.trackId == null) return { plan: null, mismatch: false, snapshot };
+  return isRacePlanApplicable(selected, { gameId, carId: identity.carId, trackId: identity.trackId, pi: identity.pi }) ? { plan: selected, mismatch: false, snapshot } : { plan: null, mismatch: true, snapshot };
 }
-
 function plannerFuel(fuel: LiveFuel): RacePlannerFuelInput {
   return {
     raw: fuel.raw ?? null,
@@ -386,6 +391,7 @@ interface PitEstimatePanelsProps {
   strategy: LiveStrategy | null;
   activePlan: RacePlan | null;
   model: StrategyAdherenceModel | null;
+  snapshot: RaceStrategySnapshot | null;
   historyRecent: boolean;
   failed: boolean;
   planMismatch: boolean;
@@ -394,8 +400,10 @@ interface PitEstimatePanelsProps {
 
 function PitEstimatePanels({
   gameId, sessionId, historyDriverKey, identity, dialogPit, pitBadge, fuel, fuelRate, packetUnit, tires, strategy,
-  activePlan, model, historyRecent, failed, planMismatch, m,
+  activePlan, model, snapshot, historyRecent, failed, planMismatch, m,
 }: PitEstimatePanelsProps) {
+  const lm = liveMessages(m);
+  const execution = snapshot?.execution ?? null;
   const adherenceWidget = activePlan && model ? (
     <StrategyAdherence
       model={model}
@@ -406,6 +414,7 @@ function PitEstimatePanels({
       usesFuel={supportsRaceRefueling(gameId)}
       testId="strategy-adherence-widget"
       windowTestId="strategy-adherence-widget-window"
+      remainingStopLaps={execution?.remainingStopLaps}
     />
   ) : null;
 
@@ -428,24 +437,28 @@ function PitEstimatePanels({
     />
   );
 
-  const plannerState = deriveRacePlannerState({ plan: activePlan, model, currentLap: identity.lap, fuel: plannerFuel(fuel), packetUnit });
+  const plannerState = deriveRacePlannerState({ plan: activePlan, model, currentLap: identity.lap, fuel: plannerFuel(fuel), packetUnit, execution });
   const startingFuel = fuelValueText(plannerState.fuel.startingFuel, plannerState.fuel.unit, m);
 
   return (
     <div data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
       <PitEstimateHeader title={m.race_plan_title()}>
         <div className="flex items-center gap-2">
-          <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} />
+          <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={snapshot ? (execution?.planId ?? activePlan?.id ?? null) : null} />
           {dialog}
         </div>
       </PitEstimateHeader>
       <div data-testid="pit-overview-row" className="grid min-w-0 grid-cols-1 border-b border-app-border sm:grid-cols-2">
         <FuelRemainingPanel fuel={fuel} fuelRate={fuelRate} fuelLapsRemaining={dialogPit?.fuelLapsRemaining ?? null} adherence={model?.fuel} startingFuel={startingFuel} m={m} />
-        <RaceStatusPanel pit={dialogPit} status={plannerState.status} pitBadge={pitBadge} m={m} />
+        <RaceStatusPanel pit={dialogPit} status={plannerState.status} pitBadge={pitBadge} m={m} execution={execution} plan={activePlan} limits={snapshot?.limits ?? null}
+          replacementAction={execution?.replacement && activePlan ? <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={execution.planId} highlightPlanId={execution.originalPlanId} triggerLabel={lm.race_plan_live_return_original()} /> : undefined} />
       </div>
       <section data-testid="pit-estimate-panel" className="min-w-0">
         <div className="space-y-2 p-3">
         {strategy?.persistence === "error" && <p role="alert" data-testid="strategy-persistence-error" className="text-status-danger">{m.strategy_persistence_error()}</p>}
+        {activePlan && execution && snapshot && <LiveRacePlanPanel snapshot={snapshot} plan={activePlan} />}
+        {snapshot && <LiveDamageSection damage={snapshot.damage} />}
+        {snapshot && <StrategyEventList sessionId={snapshot.sessionId} testId="live-plan-events" itemTestId="live-plan-event" limit={8} />}
         <PlanAdherence plan={activePlan} model={model} tires={tires} m={m} emptyMessage={planMismatch ? m.race_plan_mismatch() : m.race_plan_none_loaded()} />
         </div>
       </section>
@@ -501,7 +514,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
   const dialogPit = dialogPitData(pit, receivedStrategy, receivedRevisionCurrent, fuel.available);
   const pitBadge = telemetryModel.pitStatus ? pitBadgeFor(livePitStatus(view, packet), m) : null;
   const identity = liveIdentity(view, packet, telemetryModel.lapNumberBase ?? 1);
-  const { plan: activePlan, mismatch } = useLiveRacePlan(gameId, identity);
+  const { plan: activePlan, mismatch, snapshot } = useLiveRacePlan(gameId, identity, resolved.sessionId);
   const fuelRate = fuelRateText(fuel, strategy, pit, m, strategyRateText);
   const panelProps: PitEstimatePanelsProps = {
     gameId,
@@ -517,6 +530,7 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
     strategy,
     activePlan: null,
     model: null,
+    snapshot,
     historyRecent: false,
     failed: false,
     planMismatch: mismatch,

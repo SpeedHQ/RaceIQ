@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `fc5ef73c42ef29918572abf825916b6af282e67a9ff5ff7d9429fcdcddd0d150`
-- Content SHA-256: `cc12b4e9113afa1dd31632641277507c27051eac1ded159ad35ce7b70b53a9ef`
+- Generator source SHA-256: `e792a59979f266ac5f00fc6d5477e0cf298f98faeeb70cc35a1afdfaf1263aa2`
+- Content SHA-256: `9dd19c9a312bcc6f1fc07504f6c8b8b8a357c77a0a638739b6b9a2c0002e63e4`
 
 ## Coverage
 
@@ -19,7 +19,7 @@
 | acc | 239 | 206 | 125 | 81 | 0 | 0 | 33 |
 | ac-evo | 295 | 263 | 127 | 136 | 0 | 0 | 32 |
 | iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
-| lmu | 257 | 257 | 127 | 130 | 0 | 0 | 0 |
+| lmu | 258 | 258 | 127 | 131 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
 
 ## Semantic variables
@@ -52,6 +52,7 @@
 | `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.dent-severity` | Body dent severity | number | unit:1 | 1 | variable:0-* | source-order |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |

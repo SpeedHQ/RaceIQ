@@ -139,7 +139,7 @@ export function formatLapTime(ms: number): string { return `${(ms / 1000).toFixe
 const RACE_ENGINEER_EVENT_TEXT: Readonly<Record<string, string>> = {
   "position-changed": "Position changed.", "pre-lights": "Get ready for the start.", "green-flag": "Green flag.", "final-lap": "Final lap.",
   "lap-completed": "Lap completed.", "lap-invalidated": "Lap invalidated.", "opponent-lap-completed": "Opponent lap completed.",
-  "multiclass-traffic": "Multiclass traffic ahead.", "penalty-issued": "Penalty issued.", "pit-entry": "Pit entry.", "pit-exit": "Pit exit.",
+  "multiclass-traffic": "Multiclass traffic ahead.", "penalty-issued": "Penalty issued.", "pit-entry": "Pit entry.", "pit-exit": "Pit exit.", "replacement-plan-created": "New plan created.",
   "fuel-low": "Fuel is low.", "fuel-critical": "Fuel is critical.", "flag-change": "Flag changed.",
   "pit-this-lap": PREVIEW_LINES["pit-this-lap"],
   "pit-pit-pit": PREVIEW_LINES["pit-pit-pit"],

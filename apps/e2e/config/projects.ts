@@ -102,8 +102,7 @@ export function createProjects(runtime: E2ERuntime): NonNullable<PlaywrightTestC
     {
       name: "race-strategy",
       testDir: resolve(repoRoot, "packages/race-strategy/test/e2e"),
-      fullyParallel: false,
-      workers: 1,
+      fullyParallel: true,
       timeout: 240_000,
       expect: { timeout: 15_000 },
       use: { viewport: { width: 1440, height: 900 } },

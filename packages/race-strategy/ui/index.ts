@@ -19,3 +19,8 @@ export { strategyKeys, useStrategyStints, usePitEstimatePage, useStrategyBaselin
 export { isRacePlanApplicable, racePlanProgress, projectRacePlanStint } from "./race-plan-projection";
 export { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state";
 export { compoundLabel, fuelValueText } from "./strategy-format";
+export { LiveDamageSection } from "./LiveDamageSection";
+export { LiveRacePlanPanel } from "./LiveRacePlanPanel";
+export { StrategyEventList } from "./StrategyEventList";
+export { RacePlanExecutionReview } from "./RacePlanExecutionReview";
+export { useRaceStrategySnapshot, liveStrategyKeys } from "./live-strategy-queries";

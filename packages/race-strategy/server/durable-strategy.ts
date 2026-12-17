@@ -19,7 +19,9 @@ import { subscribeStrategyHistory } from "./history-events";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { subscribeRacePlans } from "./race-plan-events";
 import { getActivePlanFuelReserve, type ActivePlanFuelReserve } from "./active-plan-reserve";
-import { captureSessionRacePlan } from "./session-race-plan-queries";
+import { lapDamage } from "./damage-cost";
+import { processLiveLap, setActiveStrategySession, switchSessionPlanOnActiveChange } from "./race-plan-execution";
+import type { PitServiceEvidence } from "./strategy-context";
 
 interface StintState {
   accumulator: StintMetricAccumulator; baseline: HistoricalBaseline | null; live: LiveStrategy;
@@ -54,6 +56,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private crossedLaps = new Set<number>();
   private pending = new Map<string, PendingLap[]>();
   private processedLaps = new Set<number>();
+  private pitVisits = new Map<number, PitServiceEvidence[]>();
   private jobs: WriteJob[] = [];
   private draining: Promise<void> | null = null;
   private drainRequested = false;
@@ -91,7 +94,8 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     this.processedLaps.clear();
     this.session = session; this.previous = null; this.ordinal = 0;
     this.captureEpoch = captureEpoch; this.epoch = 0; this.boundaryTracker.reset();
-    this.crossedLaps.clear(); this.lastLimiter = null;
+    this.crossedLaps.clear(); this.lastLimiter = null; this.pitVisits.clear();
+    setActiveStrategySession(session.sessionId);
     try {
       const ownership = await client.execute({ sql: "SELECT ownership FROM sessions WHERE id=?", args: [session.sessionId] });
       this.driverKey = ownership.rows[0]?.ownership === "mine" ? "local-player" : `unidentified-source:${session.sessionId}`;
@@ -195,6 +199,12 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   private applyBoundary(state: StintState, previous: TelemetryPacket, packet: TelemetryPacket): void {
     const boundary = this.boundaryTracker.observe(previous, packet);
+    for (const visit of this.boundaryTracker.drainVisits()) {
+      const key = visit.entryLap > 0 ? visit.entryLap : packet.LapNumber;
+      const list = this.pitVisits.get(key) ?? [];
+      list.push(visit);
+      this.pitVisits.set(key, list);
+    }
     if (!boundary) return;
     if (packet.LapNumber === previous.LapNumber) this.crossedLaps.add(packet.LapNumber);
     if (boundary & StrategyBoundary.Rewind) this.epoch++;
@@ -248,8 +258,38 @@ export class DurableStrategyTracker implements DurableStrategyPort {
         recordedAt: observedAt,
         identity: { gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: Number.isFinite(session.carPI) ? session.carPI : null },
         sample: conditionSample,
+        damaged: lapDamage(event.packets, session.gameId).anyDamage,
       }));
       invalidatePaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: Number.isFinite(session.carPI) ? session.carPI : null });
+      const visits: PitServiceEvidence[] = [];
+      for (const [key, list] of [...this.pitVisits.entries()]) {
+        if (key <= savedEvent.lapNumber) {
+          visits.push(...list);
+          this.pitVisits.delete(key);
+        }
+      }
+      processLiveLap({
+        sessionId: session.sessionId,
+        lapId: savedEvent.lapId,
+        lapNumber: savedEvent.lapNumber,
+        lapTime: savedEvent.lapTime,
+        valid: savedEvent.isValid,
+        classification: savedEvent.classification,
+        gameId: session.gameId,
+        carId: session.carId,
+        trackId: session.trackId,
+        pi: Number.isFinite(session.carPI) ? session.carPI : conditionSample?.pi ?? null,
+        packets: event.packets,
+        fuelStart: conditionSample?.fuelStart ?? null,
+        fuelEnd: conditionSample?.fuelEnd ?? null,
+        compounds: conditionSample?.compounds ?? [null, null, null, null],
+        wetness: conditionSample?.wetness ?? "unknown",
+        wearEnd: conditionSample?.wearEnd ?? [null, null, null, null],
+        visits,
+        recordedAt: observedAt,
+      }).catch((error) => {
+        console.error("[Strategy] Live race plan execution unavailable:", error);
+      });
       state.accumulator = staged;
       this.updateLive(state);
       this.processedLaps.add(savedEvent.lapId);
@@ -303,7 +343,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private async capturePlan(state: StintState): Promise<void> {
     const summary = state.accumulator.snapshot();
     try {
-      await captureSessionRacePlan({ sessionId: summary.sessionId, driverKey: summary.driverKey,
+      await switchSessionPlanOnActiveChange({ sessionId: summary.sessionId, driverKey: summary.driverKey,
         gameId: summary.gameId, carId: summary.carId, trackId: summary.trackId, pi: summary.pi });
     } catch (error) {
       console.error("[Strategy] Session race plan unavailable:", error);
@@ -406,7 +446,11 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     });
   }
   async finish(): Promise<void> {
-    if (this.session) clearSessionForecast(this.session.sessionId);
+    if (this.session) {
+      clearSessionForecast(this.session.sessionId);
+      setActiveStrategySession(null);
+    }
+    this.pitVisits.clear();
     if (this.active) { this.close(this.active, "session-ended", "observed"); this.active = null; }
     this.abandonPendingLaps();
     await this.drain();
@@ -427,6 +471,8 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   discardSession(sessionId: number): void {
     clearSessionForecast(sessionId);
+    if (this.session?.sessionId === sessionId) setActiveStrategySession(null);
+    this.pitVisits.clear();
     this.rejectAdmissions(sessionId);
     for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;
     for (const [key, queue] of this.pending) this.rejectPending(key, queue, sessionId);

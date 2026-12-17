@@ -1,3 +1,4 @@
+import { subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { RaceEngineerTriggerBatchV1, RaceEngineerTriggerEventV1 } from "./race-engineer-triggers/contracts";
@@ -15,6 +16,7 @@ import {
 import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } from "./opponent-pace-tracker";
 import { LiveEngineerRuntime, type LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import { renderOpponentPace, renderSpotter, renderRaceEngineerEvent } from "./live-engineer-renderer";
+import { strategyEventToTrigger, type StrategyEventInput } from "./race-engineer-triggers/strategy-events";
 import { SpotterTracker } from "./spotter-tracker";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
@@ -26,6 +28,7 @@ export type LiveEngineerVoiceLineOptions =
 export interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
+  isEnabled?: () => boolean;
   onCandidate?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
   onDecision?: (candidate: LiveEngineerRuntimeCandidate, reason: string, frame: LiveResolvedSemanticFrame) => void;
   onSelected?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
@@ -35,7 +38,8 @@ export interface LiveEngineerVoiceEngineOptions {
 
 const NON_ACTIONABLE_AUTOMATIC_EVENTS = new Set(["position-changed", "opponent-lap-completed", "spotter-position"]);
 const PACE_LOSS_RESET_FRAMES = 90;
-const NO_COOLDOWN_EVENTS = new Set(["damage-reported", "lap-completed"]);
+const NO_COOLDOWN_EVENTS = new Set(["damage-reported", "lap-completed", "replacement-plan-created"]);
+const SEEN_STRATEGY_EVENT_LIMIT = 256;
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const finitePositive = (value: unknown): value is number => finite(value) && value > 0;
@@ -47,6 +51,12 @@ export function createLiveEngineerVoiceLine(
   options: LiveEngineerVoiceLineOptions,
 ): LiveEngineerVoiceLineMessageV3 {
   return createVoiceLine(callout, segmentIds, options);
+}
+
+function pipelineEventToStrategyInput(event: PipelineEvent): StrategyEventInput {
+  const payload = event.payload as StrategyEventInput;
+  const id = Number(event.id);
+  return { ...payload, id: Number.isInteger(id) ? id : payload.id };
 }
 
 export class LiveEngineerVoiceEngine {
@@ -67,6 +77,8 @@ export class LiveEngineerVoiceEngine {
   private readonly diagnostics = new Map<string, LiveEngineerDeliveryStatusV3["status"]>();
   private readonly triggerEvents = new Map<string, RaceEngineerTriggerEventV1>();
   private latest: LiveResolvedSemanticFrame | null = null;
+  private detachPipeline: (() => void) | null = null;
+  private readonly seenStrategyEventIds = new Set<number>();
   private slots = new Map<string, number>();
   private slotIds: readonly string[] | null = null;
   private paceLossFrames = 0;
@@ -82,6 +94,90 @@ export class LiveEngineerVoiceEngine {
   constructor(options: LiveEngineerVoiceEngineOptions) {
     this.options = options;
     this.emitMessage = (message) => options.emit(message.type === "live-engineer-voice-line" ? { ...message, issuedSessionTimeMs: this.runtimeClockMs } : message);
+  }
+
+  attachEventPipeline(): void {
+    this.detachEventPipeline();
+    const unsubscribeBatches = subscribe({ source: "race-engineer", type: "trigger-batch" }, (event) => {
+      if (this.options.isEnabled && !this.options.isEnabled()) return;
+      this.consume(event.payload as RaceEngineerTriggerBatchV1);
+    });
+    const unsubscribeStrategy = subscribe({ source: "race-strategy", durable: true }, (event) => {
+      if (this.options.isEnabled && !this.options.isEnabled()) return;
+      this.consumeStrategyEvents([pipelineEventToStrategyInput(event)]);
+    });
+    this.detachPipeline = () => { unsubscribeBatches(); unsubscribeStrategy(); };
+  }
+
+  detachEventPipeline(): void {
+    this.detachPipeline?.();
+    this.detachPipeline = null;
+  }
+
+  consumeStrategyEvents(events: readonly StrategyEventInput[]): void {
+    const frame = this.latest;
+    if (!frame) return;
+    const anchor = { sessionId: String(frame.sessionId ?? ""), timelineEpoch: this.timelineEpoch, sourceSequence: frame.sequence, sessionTimeMs: this.runtimeClockMs };
+    const triggers: RaceEngineerTriggerEventV1[] = [];
+    for (const event of events) {
+      if (this.seenStrategyEventIds.has(event.id)) continue;
+      const trigger = strategyEventToTrigger(event, anchor);
+      if (!trigger) continue;
+      this.seenStrategyEventIds.add(event.id);
+      if (this.seenStrategyEventIds.size > SEEN_STRATEGY_EVENT_LIMIT) this.seenStrategyEventIds.delete(this.seenStrategyEventIds.values().next().value!);
+      triggers.push(trigger);
+    }
+    if (!triggers.length) return;
+    this.triggerDiagnostics.push(...triggers);
+    if (this.triggerDiagnostics.length > 64) this.triggerDiagnostics.splice(0, this.triggerDiagnostics.length - 64);
+    this.submitTriggerEvents(triggers, frame);
+  }
+
+  private submitTriggerEvents(events: readonly RaceEngineerTriggerEventV1[], frame: LiveResolvedSemanticFrame): void {
+    for (const event of events) {
+      if (NON_ACTIONABLE_AUTOMATIC_EVENTS.has(event.eventKey)) continue;
+      // Damage detector owns per-zone debounce and rearming; global cooldown would hide a new impact.
+      const candidate: LiveEngineerRuntimeCandidate = {
+        candidateId: event.triggerId, actionKey: event.eventKey, cooldownGroup: NO_COOLDOWN_EVENTS.has(event.eventKey) ? event.triggerId : `race-engineer:${event.family}:${event.eventKey}:${JSON.stringify(event.payload)}`, sourceFactIds: [...event.evidenceSemanticIds], policyVersion: "race-engineer-v3",
+        renderParameters: { triggerFamily: event.family, eventKey: event.eventKey, payload: event.payload, source: event.source },
+        sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: event.severity === "critical" ? "high" : event.severity === "warning" ? "normal" : "low", createdSessionTimeMs: event.sessionTimeMs, expiresSessionTimeMs: event.sessionTimeMs + 12_000,
+      };
+      const submission = this.runtime.submit(candidate);
+      this.options.onCandidate?.(candidate, frame);
+      this.options.onDecision?.(candidate, submission.reason, frame);
+      if (submission.reason === "selected") {
+        this.triggerEvents.set(event.triggerId, event);
+        while (this.triggerEvents.size > 64) this.triggerEvents.delete(this.triggerEvents.keys().next().value!);
+      }
+    }
+    const selected = this.runtime.selectNext(this.runtimeClockMs);
+    if (selected) {
+      this.options.onSelected?.(selected, frame);
+      const parameters = selected.renderParameters;
+      if ("relation" in parameters) {
+        this.emitCandidate(selected, frame);
+      } else {
+        const event = this.triggerEvents.get(selected.candidateId);
+        this.triggerEvents.delete(selected.candidateId);
+        const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic" }) : null;
+        if (event && rendered) {
+          const callout: RaceEngineerCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${event.triggerId}/race-engineer-v3`, candidateId: event.triggerId, family: "race-engineer", sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: selected.priority, createdSessionTimeMs: selected.createdSessionTimeMs, expiresSessionTimeMs: selected.expiresSessionTimeMs, render: { renderingVersion: "race-engineer-v1", text: rendered.text, textKey: event.eventKey, parameters } };
+          if (event.eventKey === "lap-completed" && this.armed) {
+            this.flushPendingLapVoice();
+            this.emitMessage(callout);
+            this.pendingLapVoice = { callout, segmentIds: rendered.segmentIds, lapNumber: Number(event.payload.lap ?? event.payload.lapNumber) };
+          } else {
+            this.flushPendingLapVoice();
+            this.emitMessage(callout);
+            if (rendered.segmentIds.length) this.emitMessage(createLiveEngineerVoiceLine(callout, rendered.segmentIds, { mode: "automatic" }));
+          }
+        } else {
+          this.flushPendingLapVoice();
+        }
+      }
+    } else {
+      this.flushPendingLapVoice();
+    }
   }
 
   consume(input: LiveResolvedSemanticFrame | RaceEngineerTriggerBatchV1): void {
@@ -120,52 +216,7 @@ export class LiveEngineerVoiceEngine {
       this.paceLossFrames = 0;
     }
     const batchSelection = !!batch;
-    if (batch) {
-      for (const event of batch.events) {
-        if (NON_ACTIONABLE_AUTOMATIC_EVENTS.has(event.eventKey)) continue;
-        // Damage detector owns per-zone debounce and rearming; global cooldown would hide a new impact.
-        const candidate: LiveEngineerRuntimeCandidate = {
-          candidateId: event.triggerId, actionKey: event.eventKey, cooldownGroup: NO_COOLDOWN_EVENTS.has(event.eventKey) ? event.triggerId : `race-engineer:${event.family}:${event.eventKey}:${JSON.stringify(event.payload)}`, sourceFactIds: [...event.evidenceSemanticIds], policyVersion: "race-engineer-v3",
-          renderParameters: { triggerFamily: event.family, eventKey: event.eventKey, payload: event.payload, source: event.source },
-          sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: event.severity === "critical" ? "high" : event.severity === "warning" ? "normal" : "low", createdSessionTimeMs: event.sessionTimeMs, expiresSessionTimeMs: event.sessionTimeMs + 12_000,
-        };
-        const submission = this.runtime.submit(candidate);
-        this.options.onCandidate?.(candidate, frame);
-        this.options.onDecision?.(candidate, submission.reason, frame);
-        if (submission.reason === "selected") {
-          this.triggerEvents.set(event.triggerId, event);
-          while (this.triggerEvents.size > 64) this.triggerEvents.delete(this.triggerEvents.keys().next().value!);
-        }
-      }
-      const selected = this.runtime.selectNext(this.runtimeClockMs);
-      if (selected) {
-        this.options.onSelected?.(selected, frame);
-        const parameters = selected.renderParameters;
-        if ("relation" in parameters) {
-          this.emitCandidate(selected, frame);
-        } else {
-          const event = this.triggerEvents.get(selected.candidateId);
-          this.triggerEvents.delete(selected.candidateId);
-          const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic" }) : null;
-          if (event && rendered) {
-            const callout: RaceEngineerCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${event.triggerId}/race-engineer-v3`, candidateId: event.triggerId, family: "race-engineer", sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: selected.priority, createdSessionTimeMs: selected.createdSessionTimeMs, expiresSessionTimeMs: selected.expiresSessionTimeMs, render: { renderingVersion: "race-engineer-v1", text: rendered.text, textKey: event.eventKey, parameters } };
-            if (event.eventKey === "lap-completed" && this.armed) {
-              this.flushPendingLapVoice();
-              this.emitMessage(callout);
-              this.pendingLapVoice = { callout, segmentIds: rendered.segmentIds, lapNumber: Number(event.payload.lap ?? event.payload.lapNumber) };
-            } else {
-              this.flushPendingLapVoice();
-              this.emitMessage(callout);
-              if (rendered.segmentIds.length) this.emitMessage(createLiveEngineerVoiceLine(callout, rendered.segmentIds, { mode: "automatic" }));
-            }
-          } else {
-            this.flushPendingLapVoice();
-          }
-        }
-      } else {
-        this.flushPendingLapVoice();
-      }
-    }
+    if (batch) this.submitTriggerEvents(batch.events, frame);
     if (frame.simulator === "acc") this.processACCSpotter(frame);
     else if (frame.simulator === "iracing") this.processIRacingSpotter(frame);
     const caution = CAUTION_SEMANTIC_IDS.some((id) => {

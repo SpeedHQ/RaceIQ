@@ -25,6 +25,17 @@ function fixture(): Buffer {
 }
 const packet = (b:Buffer,t=1800000000000) => normalizeAMS2Frame(encodeAMS2Frame(b,t,1))!;
 describe("AMS2 native capture",()=>{
+  test("decodes native damage channels on the 0-1 scale", () => {
+    const b = fixture();
+    b.writeFloatLE(0.5, L.mAeroDamage); b.writeFloatLE(0.25, L.mEngineDamage);
+    b.writeFloatLE(0.75, L.mSuspensionDamage + 8); b.writeFloatLE(1, L.mBrakeDamage + 12);
+    const ams2 = packet(b).ams2!;
+    expect(ams2.aeroDamage).toBe(0.5);
+    expect(ams2.engineDamage).toBe(0.25);
+    expect(ams2.suspensionDamage).toEqual([0, 0, 0.75, 0]);
+    expect(ams2.brakeDamage).toEqual([0, 0, 0, 1]);
+  });
+
   test("keeps captured grid starts eligible without losing pit-cycle or partial-start exclusions", () => {
     const start = packet(fixture());
     const later = { ...start, CurrentLap: 60 };

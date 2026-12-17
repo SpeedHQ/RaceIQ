@@ -20,6 +20,7 @@ import { RaceStrategyPlanner, useStableOptions } from "./RaceStrategyPlanner";
 import { useCatalogLabels } from "./catalog-labels";
 import { aggregateRacePlanEvidence } from "../contracts/race-plan-evidence";
 import { compoundLabel, formatLapSeconds, useStrategyFormat } from "./strategy-format";
+import { liveMessages } from "./live-messages";
 import { PlanPreview } from "./PlanPreview";
 import type { RaceStrategyMessages } from "../contracts";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -551,15 +552,19 @@ function PlanEditor({ editing, gameId, sessionId, saving, onSavingChange, onClos
   </>;
 }
 
-function SavedPlanRow({ plan, carName, trackName, loaded, loadDisabled, deleteDisabled, pending, onOpen, onRecalculate, onDuplicate, onToggleLoaded, onDelete }: {
-  plan: RacePlanSummary; carName: string; trackName: string; loaded: boolean; loadDisabled: boolean; deleteDisabled: boolean; pending: boolean;
+type PlanSummaryWithOrigin = RacePlanSummary & { derivedFrom?: { lap: number } | null };
+
+function SavedPlanRow({ plan, carName, trackName, loaded, loadDisabled, deleteDisabled, pending, derivedFrom, onOpen, onRecalculate, onDuplicate, onToggleLoaded, onDelete }: {
+  plan: RacePlanSummary; derivedFrom?: { lap: number } | null; carName: string; trackName: string; loaded: boolean; loadDisabled: boolean; deleteDisabled: boolean; pending: boolean;
   onOpen(): void; onRecalculate(): void; onDuplicate(): void; onToggleLoaded(): void; onDelete(): void;
 }) {
   const { m, Button, DropdownMenu } = useRaceStrategyHost();
+  const lm = liveMessages(m);
   return <li className="grid min-w-0 gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
     <div className="min-w-0 space-y-1">
       <button type="button" className="max-w-full break-words text-left text-app-subtext font-semibold text-app-text hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent max-sm:min-h-11" disabled={pending} onClick={onOpen}>{plan.name}</button>
       <p className="break-words text-app-detail text-app-text-muted">{m.analyse_car_label()}: {carName} · {m.analyse_track_label()}: {trackName}</p>
+      {derivedFrom && <p data-testid="plan-created-live" className="text-app-detail text-app-text-muted">{lm.race_plan_created_live()} · {lm.race_plan_created_live_detail({ lap: derivedFrom.lap })}</p>}
       <p className="text-app-detail tabular-nums">{m.race_plan_laps({ count: plan.totalLaps })} · {m.race_plan_stints()}: {plan.stintCount} · {m.race_plan_updated({ time: new Date(plan.updatedAt).toLocaleString() })}{pending && <span role="status" className="ml-2 text-app-text-muted">{m.common_loading()}</span>}</p>
     </div>
     <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label={plan.name}>
@@ -664,7 +669,7 @@ function SavedPlans({ gameId, onOpen, onRecalculate, onDuplicate }: { gameId: Ga
     <SavedPlansStatus plans={plans} active={active} error={actions.error} />
     <SavedPlanList savedCount={saved.length} visible={visible} filter={filter} onFilter={setFilter} renderRow={(plan) => {
       const loaded = isPlanLoaded(active.data, plan);
-      return <SavedPlanRow key={plan.id} plan={plan} carName={carLabel(plan.carId)} trackName={trackLabel(plan.trackId)} loaded={loaded} loadDisabled={loadDisabled} deleteDisabled={actions.deletePending} pending={actions.pendingId === plan.id}
+      return <SavedPlanRow key={plan.id} plan={plan} derivedFrom={(plan as PlanSummaryWithOrigin).derivedFrom ?? null} carName={carLabel(plan.carId)} trackName={trackLabel(plan.trackId)} loaded={loaded} loadDisabled={loadDisabled} deleteDisabled={actions.deletePending} pending={actions.pendingId === plan.id}
         onOpen={() => void withFullPlan(plan.id, onOpen)} onRecalculate={() => void withFullPlan(plan.id, onRecalculate)} onDuplicate={() => void withFullPlan(plan.id, onDuplicate)} onToggleLoaded={() => actions.toggleLoaded(plan, loaded)} onDelete={() => actions.setDeleting(plan)} />;
     }} />
     <ConfirmDialog destructive open={deleting != null} title={m.race_plan_delete_confirm_title()} description={m.race_plan_delete_confirm_description({ name: deleting?.name ?? "" })} confirmLabel={m.race_plan_delete()} cancelLabel={m.strategy_cancel()} onConfirm={actions.confirmDelete} onOpenChange={(open) => { if (!open) actions.setDeleting(null); }} />

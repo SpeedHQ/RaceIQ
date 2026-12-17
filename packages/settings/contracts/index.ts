@@ -94,6 +94,7 @@ export interface DisplaySettings {
   pitFuelSecondsPerUnit?: number;
   pitTyreChangeSeconds?: number;
   pitEnergySecondsPerFraction?: number;
+  pitRepairSeconds?: number | null;
 }
 
 export interface ReleaseInfo {

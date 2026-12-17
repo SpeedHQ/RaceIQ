@@ -48,6 +48,7 @@ import { startEventLoopMonitor } from "./event-loop-monitor";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
+import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
 import { liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
@@ -105,6 +106,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   await initDb();
   await interruptActiveStrategyStints();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
+  subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
   await recoverRecordingDirectoryMove();
   const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient);
   await auth.initialize(upgradingAccess);

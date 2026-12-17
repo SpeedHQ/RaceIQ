@@ -260,6 +260,10 @@
       "Pit exit."
     ],
     [
+      "replacement-plan-created",
+      "New plan created."
+    ],
+    [
       "fuel-low",
       "Fuel is low."
     ],

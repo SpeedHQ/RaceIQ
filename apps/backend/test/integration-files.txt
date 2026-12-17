@@ -124,6 +124,7 @@ apps/backend/test/session-capture/classification-status.test.ts
 apps/backend/test/runtime/desktop-lifecycle.test.ts
 apps/backend/test/lap-analysis/ac-evo-overview-reference.test.ts
 apps/backend/test/ai/chat/race-strategist.test.ts
+apps/backend/test/ai/chat/race-strategist-snapshot.test.ts
 apps/backend/test/routes/engineer-recording-presets.test.ts
 apps/backend/test/overlays/layout-routes.test.ts
 apps/backend/test/overlays/preset-routes.test.ts

@@ -7,12 +7,12 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { RacePlan, RacePlanStintInput } from "@raceiq/race-strategy/contracts/race-plan";
-import type { RankedPlan } from "@raceiq/race-strategy/contracts/race-time-strategy";
+import type { DamageState, PitStopRecord, RacePlanExecution, RaceStrategySnapshot, RankedPlan, StrategyEvent } from "@raceiq/race-strategy/contracts/race-time-strategy";
 import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy/contracts/strategy-adherence";
-import { CompactRaceStrategy, LiveRaceStrategy, PitWindow, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
+import { CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { fakeFuelOnlyPit, fakePit } from "./fakeData";
@@ -136,9 +136,9 @@ const activePlan: RacePlan = {
   })),
 };
 
-interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates: PitEstimateRecord[]; activePlans: RacePlan[] }
+interface Fixture { stints: StintSummary[]; laps: StrategyLapMetric[]; estimates: PitEstimateRecord[]; activePlans: RacePlan[]; snapshot?: RaceStrategySnapshot | null }
 
-const fullFixture = (): Fixture => ({ stints, laps: lapMetrics(stintSpecs), estimates: pitEstimates(), activePlans: [activePlan] });
+const fullFixture = (): Fixture => ({ stints, laps: lapMetrics(stintSpecs), estimates: pitEstimates(), activePlans: [activePlan], snapshot: null });
 
 function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactNode }) {
   const host = useRaceStrategyHost();
@@ -153,6 +153,9 @@ function FixtureHost({ fixture, children }: { fixture: Fixture; children: ReactN
       clearEstimates: async () => ({ cleared: fixture.estimates.length }),
       activePlans: async () => ({ plans: fixture.activePlans }),
       sessionStrategy: async () => ({ strategy: fixture.activePlans[0] ? { plan: fixture.activePlans[0], driverKey } : null }),
+      strategySnapshot: async () => { if (!fixture.snapshot) throw new Error("Storybook snapshot fixture unavailable"); return fixture.snapshot; },
+      racePlanExecution: async () => fixture.snapshot?.execution ?? null,
+      adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
     },
   }));
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;
@@ -380,4 +383,153 @@ export const RacePlanOptionsWetForecast: Story = {
 /** Server 422 max-limit failure blocks strategy generation with the pit-stop message. */
 export const RacePlanOptionsLimitError: Story = {
   render: () => <OptionLimitErrorStory />,
+};
+
+
+function stopFixture(overrides: Partial<PitStopRecord> = {}): PitStopRecord {
+  return {
+    ordinal: 1, lap: 19, planStintIndex: 0,
+    service: { fuelAdded: 52, tyresChanged: [true, true, true, true], energyAdded: null },
+    fittedCompounds: ["medium", "medium", "medium", "medium"],
+    tyreVerdict: [{ change: "match", compound: "match" }, { change: "match", compound: "match" }, { change: "match", compound: "match" }, { change: "match", compound: "match" }],
+    plannedLap: 20,
+    measured: { referenceLapSeconds: 90, inLapSeconds: 98, outLapSeconds: 107, inLapLossSeconds: 8, outLapLossSeconds: 17, stationarySeconds: 5, stationaryIn: "out-lap", totalLossSeconds: 25, referenceSource: "stint-median" },
+    ...overrides,
+  };
+}
+
+function snapshotFixture(overrides: Partial<RaceStrategySnapshot> = {}, executionOverrides: Partial<RacePlanExecution> = {}): RaceStrategySnapshot {
+  const execution: RacePlanExecution = {
+    sessionId, planId: activePlan.id, originalPlanId: activePlan.id, replacement: null, planUpdatedAt: activePlan.updatedAt,
+    executionRevision: 3, currentPlanStintIndex: 1, stops: [stopFixture()], active: "re-anchored", activeFeasible: true, stopLimitExceeded: false,
+    pitLaneEntries: [{ lap: 19, kind: "pit-stop", stationarySeconds: 5, lossSeconds: 25, stopOrdinal: 1 }], damage: null,
+    remainingStopLaps: [39, 59], recalculated: null, boxSuggestion: null,
+    ...executionOverrides,
+  };
+  return {
+    sessionId, generatedAt: fixtureTimestamp, lap: 19, revision: 4,
+    current: { fuel: 42, wear: [0.82, 0.82, 0.8, 0.8], fittedCompounds: ["medium", "medium", "medium", "medium"], tyreAgeLaps: [1, 1, 1, 1], wetness: "dry" },
+    plan: activePlan, execution, options: [],
+    limits: { minPitStops: 1, maxPitStops: null, stopsMade: 1 },
+    pitStops: execution.stops, pitLaneEntries: execution.pitLaneEntries, damage: execution.damage,
+    paceEvidence: {
+      cells: [], pitTime: { inLapLossSeconds: 8, outLapLossSeconds: 17, laneLossSeconds: 0, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 0, energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0.5, stops: 1, source: "measured" },
+      asOf: fixtureTimestamp, backfill: { pending: 0, done: true },
+    },
+    ...overrides,
+  };
+}
+
+function panelStatus(snapshot: RaceStrategySnapshot): RaceStatusPanelProps["status"] {
+  return { phase: "upcoming", state: "within", window: null, showPitWindow: false, stopsRemaining: snapshot.execution?.remainingStopLaps.length ?? null, provisional: false, reason: null, refuel: { visible: false, amount: null, unit: null } };
+}
+
+const damageBase: DamageState = {
+  damaged: true, sinceLap: 17, channels: { "carDamage.front": 0.5 }, status: "measuring", costSecondsPerLap: null, costStandardError: null,
+  lapsMeasured: 1, costToFlagSeconds: null, repairSeconds: null, repairSource: null, advice: null,
+};
+
+function eventFixture(id: number, lap: number, eventKey: StrategyEvent["eventKey"], payload: StrategyEvent["payload"], severity: StrategyEvent["severity"] = "info"): StrategyEvent {
+  return { id, sessionId, lap, at: fixtureTimestamp, eventKey, severity, payload };
+}
+
+function LiveExecutionFixture({ snapshot }: { snapshot: RaceStrategySnapshot }) {
+  const { m } = useRaceStrategyHost();
+  const plan = snapshot.plan ?? activePlan;
+  return <div className="max-w-2xl space-y-3">
+    <div className="rounded-xl border border-app-border bg-app-surface p-3">
+      <RaceStatusPanel pit={null} status={panelStatus(snapshot)} pitBadge={null} m={m} execution={snapshot.execution} plan={plan} limits={snapshot.limits} />
+    </div>
+    <LiveRacePlanPanel snapshot={snapshot} plan={plan} />
+    <LiveDamageSection damage={snapshot.damage} />
+    <StrategyEventList sessionId={snapshot.sessionId} testId="live-plan-events" itemTestId="live-plan-event" limit={8} />
+    <RacePlanExecutionReview snapshot={snapshot} plan={plan} />
+  </div>;
+}
+
+/** Live card after a stop one lap early: re-anchored progress and measured stop verdicts. */
+export const LivePlanReanchored: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture()} />,
+};
+
+/** Recalculated plan offered with a box suggestion; adopt remains available until accepted. */
+export const LivePlanRecalculated: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({}, {
+    active: "planned", boxSuggestion: { lap: 23, gainSeconds: 4.2 }, recalculated: optionFixture({ label: "1 stop · medium → hard", deltaSeconds: -4.2 }),
+  })} />,
+};
+
+/** Current plan is no longer feasible from the live state. */
+export const LivePlanInfeasible: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({}, { activeFeasible: false })} />,
+};
+
+/** Off-plan early stop produced a replacement plan and notice with original link. */
+export const LivePlanReplacement: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({}, { replacement: { planId: "replacement-plan", lap: 14, reason: "early-stop" } })} />,
+};
+
+/** Forza/AC Evo: tyre change and compound cannot be told, never off plan. */
+export const LivePlanNotChecked: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    pitStops: [stopFixture({
+      lap: 20, plannedLap: 20, service: { fuelAdded: 50, tyresChanged: [null, null, null, null], energyAdded: null },
+      fittedCompounds: [null, null, null, null],
+      tyreVerdict: [{ change: "not-checked", compound: "not-checked" }, { change: "not-checked", compound: "not-checked" }, { change: "not-checked", compound: "not-checked" }, { change: "not-checked", compound: "not-checked" }],
+      measured: null,
+    })],
+    pitLaneEntries: [{ lap: 20, kind: "pit-stop", stationarySeconds: 5, lossSeconds: null, stopOrdinal: 1 }],
+  })} />,
+};
+
+/** Session review: planned vs actual stops, wheel verdicts, per-stop losses and replacement plan. */
+export const SessionPlanReview: Story = {
+  render: () => <div className="max-w-3xl"><RacePlanExecutionReview plan={activePlan} snapshot={snapshotFixture({}, {
+    stops: [stopFixture(), stopFixture({ ordinal: 2, lap: 78, plannedLap: 78, measured: null })],
+    pitStops: [stopFixture(), stopFixture({ ordinal: 2, lap: 78, plannedLap: 78, measured: null })],
+    pitLaneEntries: [{ lap: 14, kind: "drive-through", stationarySeconds: 0, lossSeconds: 12.4, stopOrdinal: null }, { lap: 19, kind: "pit-stop", stationarySeconds: 5, lossSeconds: 25, stopOrdinal: 1 }],
+    replacement: { planId: "replacement-plan", lap: 14, reason: "early-stop" },
+  })} /></div>,
+};
+
+/** Damage reported by the sim, still gathering clean laps: no number, no advice. */
+export const LiveDamageMeasuring: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({ damage: damageBase })} />,
+};
+
+/** Damage measured with a repair time from settings, repair shorter than the cost to the flag: repair at the next stop. */
+export const LiveDamageRepairAtNextStop: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    damage: { ...damageBase, status: "measured", lapsMeasured: 2, costSecondsPerLap: 1.8, costStandardError: 0.2, costToFlagSeconds: 54, repairSeconds: 25, repairSource: "settings", advice: "repair-at-next-stop" },
+  })} />,
+};
+
+/** Damage measured with no repair time known: cost shown, no advice. */
+export const LiveDamageNoRepairTime: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    damage: { ...damageBase, status: "measured", lapsMeasured: 3, costSecondsPerLap: 0.4, costStandardError: 0.1, costToFlagSeconds: 12, repairSeconds: null, repairSource: null, advice: null },
+  })} />,
+};
+
+/** Damage costing more than a repair stop: box to repair, measured repair time. */
+export const LiveDamageBoxToRepair: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    damage: { ...damageBase, status: "measured", lapsMeasured: 4, costSecondsPerLap: 3.2, costStandardError: 0.3, costToFlagSeconds: 128, repairSeconds: 20, repairSource: "measured", advice: "box-to-repair" },
+  })} />,
+};
+
+/** Strategy event list, newest first on the live card and in full in session review. */
+export const StrategyEventsList: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    events: [
+      eventFixture(1, 14, "pit-stop", { lap: 14, ordinal: 1 }),
+      eventFixture(2, 14, "off-plan", { reason: "early-stop" }, "warning"),
+      eventFixture(3, 14, "replacement-plan-created", { planId: "replacement-plan", reason: "early-stop", nextStopLap: 39, projectedFinishSeconds: 3600 }, "warning"),
+      eventFixture(4, 16, "drive-through", { lap: 16, stationarySeconds: 0, penaltySeconds: 5 }, "warning"),
+      eventFixture(5, 17, "damage-detected", { sinceLap: 17, channelsDamaged: 1 }, "warning"),
+      eventFixture(6, 19, "damage-measured", { sinceLap: 17, costSecondsPerLap: 1.8, costStandardError: 0.2, lapsMeasured: 2 }),
+      eventFixture(7, 19, "repair-advice", { advice: "repair-at-next-stop", repairSeconds: 25, costToFlagSeconds: 54 }),
+      eventFixture(8, 20, "conditions-changed", { from: "dry", to: "damp" }),
+    ],
+  })} />,
 };

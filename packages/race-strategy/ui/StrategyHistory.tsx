@@ -10,6 +10,8 @@ import { compoundLabel, formatSessionClock, setupText, useStrategyFormat } from 
 import { useCatalogLabels } from "./catalog-labels";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 import { Disclosure } from "./Disclosure";
+import { useRaceStrategySnapshot } from "./live-strategy-queries";
+import { RacePlanExecutionReview } from "./RacePlanExecutionReview";
 import type { RaceStrategyMessages } from "../contracts";
 
 const wheelLabels = ["FL", "FR", "RL", "RR"] as const;
@@ -245,6 +247,8 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
   const sessionsQuery = useSessions({ gameId });
   const sessions = useMemo(() => [...(sessionsQuery.data ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [sessionsQuery.data]);
   const { sessionId, driverKey, cursor, setCursor, setSelectedSessionId, setDriverKey } = useHistorySelection(gameId, currentSessionId, defaultDriverKey, sessions, sessionsQuery.isSuccess);
+  const snapshotQuery = useRaceStrategySnapshot(gameId, sessionId);
+  const snapshot = snapshotQuery.data ?? null;
   const stintsQuery = useStrategyStints(gameId, sessionId);
   const estimatesQuery = usePitEstimatePage(gameId, sessionId, driverKey, cursor);
   const clearMutation = useClearPitEstimateHistory(gameId, sessionId, driverKey);
@@ -265,6 +269,7 @@ export const StrategyHistory = memo(function StrategyHistory({ gameId, currentSe
         onSelectSession={(id) => { setSelectedSessionId(id); setCursor(null); }}
         onSelectDriver={(driver) => { setDriverKey(driver); setCursor(null); }} />
       {stintsQuery.isError && <RetryAlert message={m.strategy_history_error()} onRetry={() => void stintsQuery.refetch()} />}
+      {snapshot && <RacePlanExecutionReview snapshot={snapshot} plan={snapshot.plan} />}
       <EstimateList query={estimatesQuery} supportsRefueling={supportsRaceRefueling(gameId)} m={m} />
       <HistoryActions cursor={cursor} nextCursor={estimatesQuery.data?.nextCursor} driverKey={driverKey} clearing={clearMutation.isPending} onLatest={() => setCursor(null)} onOlder={setCursor} onClear={() => setConfirmingClear(true)} m={m} />
       <ClearConfirmDialog open={confirmingClear} driver={driverKey ? driverLabel(driverKey, m) : ""} session={sessionId} onConfirm={clear} onCancel={() => setConfirmingClear(false)} m={m} />

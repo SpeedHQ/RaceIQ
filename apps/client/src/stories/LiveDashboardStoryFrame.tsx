@@ -95,6 +95,9 @@ function StoryOfflineHost({ children, activePlans, strategyEvidence, analysisTel
       },
       activePlans: async () => ({ plans: activePlans ?? [] }),
       sessionStrategy: async () => ({ strategy: null }),
+      racePlanExecution: async () => null,
+      strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
+      adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
       savePlan: async () => { throw new Error("Storybook data is read-only"); },
       deletePlan: async () => { throw new Error("Storybook data is read-only"); },
       setActivePlan: async () => { throw new Error("Storybook data is read-only"); },
@@ -105,6 +108,7 @@ function StoryOfflineHost({ children, activePlans, strategyEvidence, analysisTel
       baseline: async () => ({ baseline: strategyEvidence?.baseline ?? emptyBaseline }),
       clearEstimates: async () => { throw new Error("Storybook data is read-only"); },
       adoptChat: async () => { throw new Error("Storybook data is read-only"); },
+      listPipelineEvents: async () => [],
     },
   };
   return <RaceStrategyProvider value={storyHost}>{children}</RaceStrategyProvider>;

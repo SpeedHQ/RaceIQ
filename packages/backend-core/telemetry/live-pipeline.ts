@@ -28,6 +28,7 @@ import { encodeFrameLength, encodeParserBootstrapFrame, encodeSegmentContextEndF
 import { applyFrameTime } from "../session-capture/frame-time";
 import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
+import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import type { LiveEngineerVoiceRequestV3, LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
@@ -209,7 +210,9 @@ export class LiveTelemetryPipeline {
     this._onSessionFinalized = options?.onSessionFinalized;
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, sentAtUnixMs: Date.now() } : { ...message }),
+      isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
     });
+    this._voiceEngine.attachEventPipeline();
     if (db instanceof RealDbAdapter) {
       db.subscribeLapBindings((binding) => {
         if (binding.sessionId === this._recordingSession?.sessionId) this._recordingSession.directCapture?.bindLap(binding);
@@ -1015,7 +1018,7 @@ export class LiveTelemetryPipeline {
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
-        this._voiceEngine.consume(this._triggerCatalog.consume(projection.semanticFrame));
+        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame));
       } catch (error) {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }

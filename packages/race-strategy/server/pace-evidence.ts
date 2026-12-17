@@ -705,7 +705,22 @@ function cacheKey(key: PaceEvidenceKey, sessionId: number | null): string {
   return `${baseCachePrefix(key)}session:${sessionId === null ? "none" : String(sessionId)}`;
 }
 
-const evidenceCache = new Map<string, { cells: PaceCell[]; pitTime: PitTimeModel; asOf: string }>();
+const evidenceCache = new Map<string, { cells: PaceCell[]; pitTime: PitTimeModel; asOf: string; stamp: string }>();
+
+async function evidenceStamp(key: PaceEvidenceKey): Promise<string> {
+  const forzaPiClause = key.gameId === "fm-2023" ? " AND pi IS ?" : "";
+  const args: (string | number | null)[] = [key.gameId, key.carId, key.trackId];
+  if (key.gameId === "fm-2023") args.push(key.pi);
+  const laps = await readClient.execute({
+    sql: `SELECT COUNT(*) AS n, COALESCE(MAX(lap_id), 0) AS newest FROM lap_conditions WHERE status='ok' AND game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
+    args,
+  });
+  const stops = await readClient.execute({
+    sql: `SELECT COUNT(*) AS n, COALESCE(MAX(recorded_at), '') AS newest FROM pit_stop_measurements WHERE game_id=? AND car_id=? AND track_id=?${forzaPiClause}`,
+    args,
+  });
+  return `${laps.rows[0]!.n}:${laps.rows[0]!.newest}:${stops.rows[0]!.n}:${stops.rows[0]!.newest}`;
+}
 
 export function invalidatePaceEvidence(key: PaceEvidenceKey): void {
   const prefix = baseCachePrefix(key);
@@ -775,20 +790,21 @@ export async function getPaceEvidence(
   const sessionId = options.sessionId ?? null;
   const cacheKeyValue = cacheKey(key, sessionId);
   const backfill = await getLapConditionsBackfillProgress();
+  const stamp = await evidenceStamp(key);
   const cached = evidenceCache.get(cacheKeyValue);
-  if (cached) return { ...cached, backfill };
+  if (cached && cached.stamp === stamp) return { cells: cached.cells, pitTime: cached.pitTime, asOf: cached.asOf, backfill };
   const laps = await loadFitLaps(key);
   const cells = fitPaceCells(laps, { sessionId, now });
   const stops = await loadPitStops(key);
   const settings = loadSettings();
   const pitTime = fitPitTimeModel(stops, key.gameId, settings);
-  const entry = { cells, pitTime, asOf: now.toISOString() };
+  const entry = { cells, pitTime, asOf: now.toISOString(), stamp };
   evidenceCache.set(cacheKeyValue, entry);
   if (evidenceCache.size > 256) {
     const oldest = evidenceCache.keys().next().value;
     if (oldest) evidenceCache.delete(oldest);
   }
-  return { ...entry, backfill };
+  return { cells, pitTime, asOf: entry.asOf, backfill };
 }
 
 export function paceModelLapSeconds(evidence: Pick<PaceEvidence, "cells">, query: PaceLapQuery): number | null {
@@ -803,4 +819,70 @@ export function paceModelLapSeconds(evidence: Pick<PaceEvidence, "cells">, query
     + (cell.wearSlope ?? 0) * (finite(query.wear) ?? 0)
     + (cell.fuelSlope ?? 0) * (finite(query.fuel) ?? 0);
   return Number.isFinite(value) ? value : null;
+}
+
+type WetnessCategory = "dry" | "wet" | "unknown";
+
+function wetnessCategory(wetness: WetnessBucket): WetnessCategory {
+  if (wetness === "dry" || wetness === "damp") return "dry";
+  if (wetness === "wet" || wetness === "very-wet") return "wet";
+  return "unknown";
+}
+
+function normalizedCompound(compound: string | null): string | null {
+  return compound?.trim().toLowerCase() ?? null;
+}
+
+export function fittedCompoundOf(compounds: FourWheels<string | null> | null): string | null {
+  return uniformCompound(compounds)?.compound ?? null;
+}
+
+export function withFittedCompoundCell(
+  evidence: PaceEvidence,
+  liveLaps: readonly PaceFitLap[],
+  fitted: string | null,
+  wetness: WetnessBucket,
+): PaceEvidence {
+  if (!fitted) return evidence;
+  const category = wetnessCategory(wetness);
+  const target = normalizedCompound(fitted);
+  const inCategory = evidence.cells.filter((cell) => wetnessCategory(cell.wetness) === category);
+  if (inCategory.some((cell) => normalizedCompound(cell.compound) === target)) return evidence;
+  const live = fitPaceCells(
+    liveLaps.filter((lap) => lap.wetness != null && wetnessCategory(lap.wetness) === category && normalizedCompound(fittedCompoundOf(lap.compounds)) === target),
+  ).filter((cell) => cell.validLaps >= 2).sort((a, b) => b.validLaps - a.validLaps)[0];
+  if (live) return { ...evidence, cells: [...evidence.cells, { ...live, compound: fitted, wetness }] };
+  const donor = [...inCategory].sort((a, b) => b.laps - a.laps)[0];
+  if (!donor) return evidence;
+  return { ...evidence, cells: [...evidence.cells, { ...donor, compound: fitted, wetness, confidence: "low" }] };
+}
+
+export async function getFittedCompoundEvidence(
+  evidence: PaceEvidence,
+  sessionId: number,
+  compounds: FourWheels<string | null> | null,
+  wetness: WetnessBucket,
+): Promise<PaceEvidence> {
+  const fitted = fittedCompoundOf(compounds);
+  if (!fitted) return evidence;
+  const result = await readClient.execute({
+    sql: `SELECT session_id, lap_seconds, valid, classification, compounds, wetness,
+      fuel_start, wear_start, recorded_at, damaged, status
+      FROM lap_conditions WHERE status='ok' AND session_id=?`,
+    args: [sessionId],
+  });
+  const laps: PaceFitLap[] = result.rows.map((row) => ({
+    sessionId: Number(row.session_id),
+    lapSeconds: Number(row.lap_seconds),
+    valid: Number(row.valid) === 1,
+    classification: row.classification == null ? null : String(row.classification) as LapClassification,
+    compounds: parseWheels<string>(row.compounds),
+    wetness: row.wetness == null ? null : String(row.wetness) as WetnessBucket,
+    fuelStart: finite(row.fuel_start === null || row.fuel_start === undefined ? null : Number(row.fuel_start)),
+    wearStart: parseWheels<number>(row.wear_start),
+    recordedAt: String(row.recorded_at),
+    damaged: Number(row.damaged) === 1,
+    status: "ok",
+  }));
+  return withFittedCompoundCell(evidence, laps, fitted, wetness);
 }

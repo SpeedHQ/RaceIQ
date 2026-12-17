@@ -258,6 +258,7 @@ interface StrategyEvent {                                         // stored reco
 - **Off plan**, any of: a stop more than 1 lap from its planned stop lap (`early-stop`, `late-stop`); the lap after a planned stop lap completed with no stop (`skipped-stop`); a stop after the last planned one (`extra-stop`); any wheel's `change` or `compound` verdict `off-plan` (`tyres`); or the running plan no longer feasible from the current state, for example after rain or short fuelling (`infeasible`).
 - **Replacement plan**: an off-plan event creates a new plan on the spot, in the same processing step as the lap or stop that revealed it:
   - The optimiser runs from the current state (lap, fuel, wear, fitted compounds, conditions, forecast) and its best feasible plan is taken without the margin gate. With no pace cells it uses the fewest-stops fallback from the current state.
+  - When the fitted compound has no pace cell for the current weather category, its cell comes from the session's own clean laps on that compound (2 or more), else it is borrowed from the cell with the most laps in the same weather category at `low` confidence. With no cell in that weather category the optimiser's other fallbacks apply unchanged.
   - It is saved as a new race plan: a copy of the original whose driven stints hold the actual stop laps and service and whose remaining stints come from the optimiser, named after the original with a live marker, with `derivedFrom: { planId, sessionId, lap, reason }` and its `projection`. The original plan is never modified.
   - It becomes the session's plan at once: `planId` points to it, `active: "planned"`, `stops` and `currentPlanStintIndex` carry over, `executionRevision` increments.
   - One replacement plan per session. A later off-plan event rewrites that same plan and updates `replacement`; it never creates a third plan.
@@ -396,7 +397,7 @@ Assumptions the plan rests on that have not been confirmed against code or the s
 
 | # | Assumption | Milestone | If false |
 |---|---|---|---|
-| V1 | F1 `pitStopWindowIdealLap` of 0 means no stop is required | M1 | D4 falls back to the no-live-session rule |
+| V1 | F1 `pitStopWindowIdealLap` of 0 means no stop is required | M1 | Failed at first (decoder read offsets 645/646); fixed to 653/654, after which D4 applies as written |
 | V2 | Which sims report a repair time | M3 | Those that do not use the measured or settings source; advice is `null` with neither |
 | V3 | The race engineer renderer returns nothing for an event key with no line | M3 | Make it so, with a renderer test over every strategy event key |
 | V4 | The engine's pit context check does not block `Strategy` trigger events | M3 | Exempt `replacement-plan-created` in the engine |

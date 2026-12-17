@@ -1,5 +1,6 @@
 import type { PacketUnit } from "@raceiq/shared/games/types";
 import type { RacePlan } from "../contracts/race-plan";
+import type { RacePlanExecution } from "../contracts/race-time-strategy";
 import type { RacePlannerFuelInput, RacePlannerFuelState, RacePlannerProgress, RacePlannerState, RacePlannerStateInput, RaceStatusState } from "../contracts/race-planner-state";
 import { planRefuelAtStop, racePlanProgress } from "./race-plan-projection";
 
@@ -28,10 +29,10 @@ function fuelState(plan: RacePlan | null, fuel: RacePlannerFuelInput, packetUnit
   };
 }
 
-function statusState(plan: RacePlan | null, model: RacePlannerStateInput["model"], progress: RacePlannerProgress): RaceStatusState {
+function statusState(plan: RacePlan | null, model: RacePlannerStateInput["model"], progress: RacePlannerProgress, execution: RacePlanExecution | null): RaceStatusState {
   const window = model?.window ?? null;
-  const phase = window?.state ?? "pit-window";
-  const stopsRemaining = window?.stopsRemaining ?? null;
+  const phase = progress.finished ? "finish" : window?.state ?? "pit-window";
+  const stopsRemaining = execution ? execution.remainingStopLaps.length : window?.stopsRemaining ?? null;
   const nextStintIndex = progress.index >= 0 && !progress.finished && progress.nextStint !== null ? progress.index : null;
   const refuelVisible = plan !== null && nextStintIndex !== null && stopsRemaining !== 0 && phase !== "finish";
   const pitNeeded = phase !== "finish" && (stopsRemaining == null || stopsRemaining > 0);
@@ -51,11 +52,24 @@ function statusState(plan: RacePlan | null, model: RacePlannerStateInput["model"
   };
 }
 
-export function deriveRacePlannerState(input: RacePlannerStateInput): RacePlannerState {
-  const progress = input.plan ? racePlanProgress(input.plan, input.currentLap) : { index: -1, currentStint: null, nextStint: null, finished: false };
+function executionProgress(plan: RacePlan, execution: RacePlanExecution, currentLap: number | null): RacePlannerProgress {
+  const index = plan.stints.length === 0 ? -1 : Math.max(0, Math.min(execution.currentPlanStintIndex, plan.stints.length - 1));
+  const currentStint = index >= 0 ? plan.stints[index] ?? null : null;
+  const nextStint = plan.stints[index + 1] ?? null;
+  const finished = nextStint == null && execution.remainingStopLaps.length === 0 && currentStint != null && currentLap != null && currentLap >= currentStint.endLap;
+  return { index, currentStint, nextStint, finished };
+}
+
+export function deriveRacePlannerState(input: RacePlannerStateInput & { execution?: RacePlanExecution | null }): RacePlannerState {
+  const execution = input.execution ?? null;
+  const progress = input.plan
+    ? input.execution !== undefined
+      ? execution ? executionProgress(input.plan, execution, input.currentLap) : { index: -1, currentStint: null, nextStint: null, finished: false }
+      : racePlanProgress(input.plan, input.currentLap)
+    : { index: -1, currentStint: null, nextStint: null, finished: false };
   return {
     progress,
-    status: statusState(input.plan, input.model, progress),
+    status: statusState(input.plan, input.model, progress, execution),
     fuel: fuelState(input.plan, input.fuel, input.packetUnit),
   };
 }

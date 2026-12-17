@@ -5,6 +5,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "./race-plan";
+import type { RaceStrategySnapshot } from "./race-time-strategy";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
@@ -16,6 +17,7 @@ export interface RaceStrategyLiveState {
   telemetryView: LiveTelemetryView | null;
   sessionLaps: LapMeta[];
   serverStatus: { detectedGame: { id: string } | null; currentSession: { id: number } | null } | null;
+  raceStrategySnapshot?: RaceStrategySnapshot | null;
 }
 
 export interface RaceStrategyApiErrorBody {
@@ -41,6 +43,9 @@ export interface RaceStrategyApi {
   getPlan(id: string, signal?: AbortSignal): Promise<unknown>;
   activePlans(signal?: AbortSignal): Promise<unknown>;
   sessionStrategy(gameId: GameId, sessionId: number): Promise<unknown>;
+  racePlanExecution(gameId: GameId, sessionId: number): Promise<unknown>;
+  strategySnapshot(gameId: GameId, sessionId: number): Promise<unknown>;
+  adoptRecalculated(gameId: GameId, planId: string, request: { sessionId: number; executionRevision: number; planUpdatedAt: string }): Promise<RaceStrategyApiResult>;
   savePlan(input: RacePlanInput, id?: string): Promise<unknown>;
   deletePlan(id: string): Promise<unknown>;
   setActivePlan(input: SetActiveRacePlanInput): Promise<unknown>;
@@ -53,6 +58,8 @@ export interface RaceStrategyApi {
   clearEstimates(gameId: GameId, sessionId: number, driverKey: string): Promise<unknown>;
   /** Moves a new plan's strategist conversation onto the plan once it is saved. */
   adoptChat(planId: string, draftId: string): Promise<unknown>;
+  /** Stored pipeline events for a session; payloads are untrusted until parsed. */
+  listPipelineEvents(sessionId: number, source: "race-strategy", signal?: AbortSignal): Promise<unknown>;
 }
 
 /** A strategist tool call as the chat renders it; `result` is untrusted until parsed. */
@@ -79,6 +86,9 @@ export interface RaceStrategyHost {
   useCarsForGame(gameId: GameId): UseQueryResult<{ id: string; name: string }[], Error>;
   useSettings(): { displaySettings: { tireThresholdOverrides?: TireThresholdOverrides }; settingsLoaded: boolean };
   useTelemetryState<T>(selector: (state: RaceStrategyLiveState) => T): T;
+  /** Live pipeline events pushed over the socket; returns the unsubscribe. */
+  subscribePipelineEvents(listener: (event: unknown) => void): () => void;
+  applyRaceStrategySnapshot?: (snapshot: RaceStrategySnapshot) => void;
   Input: ComponentType<ComponentProps<"input">>;
   Select: ComponentType<ComponentProps<"select">>;
   Textarea: ComponentType<ComponentProps<"textarea">>;

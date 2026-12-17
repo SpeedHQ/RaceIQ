@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { FourWheels, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan, RacePlanStintInput } from "./race-plan";
+import { RacePlanSchema, RacePlanStintInputSchema, type RacePlan, type RacePlanStintInput } from "./race-plan";
 
 export type WetnessBucket = "dry" | "damp" | "wet" | "very-wet" | "unknown";
 export const WetnessBucketSchema = z.enum(["dry", "damp", "wet", "very-wet", "unknown"]);
@@ -140,6 +140,7 @@ export interface PitLaneEntry {
   stationarySeconds: number;
   lossSeconds: number | null;
   stopOrdinal: number | null;
+  penaltySeconds?: number | null;
 }
 
 export interface RacePlanExecution {
@@ -195,7 +196,6 @@ export interface RaceStrategySnapshot {
   pitLaneEntries: PitLaneEntry[];
   damage: DamageState | null;
   paceEvidence: PaceEvidence;
-  events: StrategyEvent[];
 }
 
 export type StrategyEventType =
@@ -228,3 +228,205 @@ export interface StrategyEvent {
   severity: "critical" | "warning" | "info";
   payload: Record<string, string | number | boolean | null>;
 }
+
+export interface StrategyEventPayload {
+  severity: StrategyEvent["severity"];
+  payload: StrategyEvent["payload"];
+}
+
+export function toStrategyEvent(event: {
+  id: string;
+  type: string;
+  sessionId: number | null;
+  lap: number | null;
+  createdAt: string;
+  payload: unknown;
+}): StrategyEvent {
+  const body = event.payload as StrategyEventPayload;
+  return {
+    id: Number(event.id),
+    sessionId: event.sessionId ?? 0,
+    lap: event.lap ?? 0,
+    at: event.createdAt,
+    eventKey: event.type as StrategyEventType,
+    severity: body.severity,
+    payload: body.payload,
+  };
+}
+
+const four = <T extends z.ZodTypeAny>(schema: T) => z.tuple([schema, schema, schema, schema]);
+
+export const PaceCellSchema: z.ZodType<PaceCell> = z.object({
+  compound: z.string().nullable(),
+  wetness: WetnessBucketSchema,
+  baseLapSeconds: z.number().finite(),
+  wearSlope: z.number().finite().nullable(),
+  fuelSlope: z.number().finite().nullable(),
+  laps: z.number().int().nonnegative(),
+  validLaps: z.number().int().nonnegative(),
+  standardError: z.number().finite().nonnegative(),
+  confidence: z.enum(["measured", "low"]),
+}).strict();
+
+export const PitTimeModelSchema: z.ZodType<PitTimeModel> = z.object({
+  inLapLossSeconds: z.number().finite(),
+  outLapLossSeconds: z.number().finite(),
+  laneLossSeconds: z.number().finite(),
+  serviceBaseSeconds: z.number().finite(),
+  fuelSecondsPerUnit: z.number().finite(),
+  tyreChangeSeconds: z.number().finite(),
+  energySecondsPerFraction: z.number().finite(),
+  serviceComposition: z.enum(["sum", "max"]),
+  standardError: z.number().finite(),
+  stops: z.number().int().nonnegative(),
+  source: z.enum(["measured", "settings"]),
+}).strict();
+
+export const PaceEvidenceSchema: z.ZodType<PaceEvidence> = z.object({
+  cells: z.array(PaceCellSchema).max(400),
+  pitTime: PitTimeModelSchema,
+  asOf: z.string(),
+  backfill: z.object({ pending: z.number().int().nonnegative(), done: z.boolean() }).strict(),
+}).strict();
+
+export const RankedPlanSchema = z.object({
+  stints: z.array(RacePlanStintInputSchema).min(1).max(100),
+  conditionsSource: z.array(z.enum(["forecast", "driver", "default"])),
+  projection: PlanProjectionSchema,
+  deltaSeconds: z.number().finite(),
+  label: z.string(),
+  tags: z.array(z.enum(["recommended", "fastest", "fewest-stops"])),
+  stopWindows: z.array(z.object({ earliest: z.number().int(), ideal: z.number().int(), latest: z.number().int() }).strict()),
+  repairAtStop: z.array(z.boolean()),
+}).strict().superRefine((plan, context) => {
+  if (plan.conditionsSource.length !== plan.stints.length) {
+    context.addIssue({ code: "custom", message: "conditionsSource must match stints", path: ["conditionsSource"] });
+  }
+}) satisfies z.ZodType<RankedPlan>;
+
+export const TyreVerdictSchema: z.ZodType<TyreVerdict> = z.object({
+  change: z.enum(["match", "off-plan", "not-checked"]),
+  compound: z.enum(["match", "off-plan", "not-checked"]),
+}).strict();
+
+export const PitStopMeasurementSchema: z.ZodType<PitStopMeasurement> = z.object({
+  referenceLapSeconds: z.number().finite(),
+  inLapSeconds: z.number().finite(),
+  outLapSeconds: z.number().finite(),
+  inLapLossSeconds: z.number().finite(),
+  outLapLossSeconds: z.number().finite(),
+  stationarySeconds: z.number().finite(),
+  stationaryIn: z.enum(["in-lap", "out-lap"]),
+  totalLossSeconds: z.number().finite(),
+  referenceSource: z.enum(["stint-median", "pace-model"]),
+}).strict();
+
+export const PitStopRecordSchema: z.ZodType<PitStopRecord> = z.object({
+  ordinal: z.number().int(),
+  lap: z.number().int(),
+  planStintIndex: z.number().int(),
+  service: z.object({
+    fuelAdded: z.number().finite().nullable(),
+    tyresChanged: four(z.boolean().nullable()),
+    energyAdded: z.number().finite().nullable(),
+  }).strict(),
+  fittedCompounds: four(z.string().nullable()),
+  tyreVerdict: four(TyreVerdictSchema),
+  plannedLap: z.number().int().nullable(),
+  measured: PitStopMeasurementSchema.nullable(),
+}).strict();
+
+export const PitLaneEntrySchema: z.ZodType<PitLaneEntry> = z.object({
+  lap: z.number().int(),
+  kind: z.enum(["pit-stop", "drive-through", "stop-go"]),
+  stationarySeconds: z.number().finite(),
+  lossSeconds: z.number().finite().nullable(),
+  stopOrdinal: z.number().int().nullable(),
+  penaltySeconds: z.number().finite().nullable().optional(),
+}).strict();
+
+export const DamageStateSchema: z.ZodType<DamageState> = z.object({
+  damaged: z.boolean(),
+  sinceLap: z.number().int().nullable(),
+  channels: z.record(z.string(), z.number()),
+  status: z.enum(["none", "measuring", "measured"]),
+  costSecondsPerLap: z.number().finite().nullable(),
+  costStandardError: z.number().finite().nullable(),
+  lapsMeasured: z.number().int(),
+  costToFlagSeconds: z.number().finite().nullable(),
+  repairSeconds: z.number().finite().nullable(),
+  repairSource: z.enum(["sim", "measured", "settings"]).nullable(),
+  advice: z.enum(["carry", "repair-at-next-stop", "box-to-repair"]).nullable(),
+}).strict();
+
+export const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
+  sessionId: z.number().int(),
+  planId: z.string().min(1),
+  originalPlanId: z.string().min(1),
+  replacement: z.object({
+    planId: z.string().min(1),
+    lap: z.number().int(),
+    reason: OffPlanReasonSchema,
+  }).strict().nullable(),
+  planUpdatedAt: z.string(),
+  executionRevision: z.number().int(),
+  currentPlanStintIndex: z.number().int(),
+  stops: z.array(PitStopRecordSchema),
+  active: z.enum(["planned", "re-anchored", "recalculated"]),
+  activeFeasible: z.boolean(),
+  stopLimitExceeded: z.boolean(),
+  pitLaneEntries: z.array(PitLaneEntrySchema),
+  damage: DamageStateSchema.nullable(),
+  remainingStopLaps: z.array(z.number().int()),
+  recalculated: RankedPlanSchema.nullable(),
+  boxSuggestion: z.object({ lap: z.number().int(), gainSeconds: z.number().finite() }).strict().nullable(),
+}).strict();
+
+export const StrategyEventTypeSchema: z.ZodType<StrategyEventType> = z.enum([
+  "pit-stop", "drive-through", "stop-go", "off-plan", "replacement-plan-created", "replacement-plan-updated",
+  "no-feasible-plan", "faster-plan-offered", "faster-plan-withdrawn", "box-suggestion", "plan-adopted",
+  "plan-switched", "stop-limit-exceeded", "damage-detected", "damage-measured", "repair-advice",
+  "damage-repaired", "conditions-changed", "forecast-changed",
+]);
+
+export const StrategyEventSchema: z.ZodType<StrategyEvent> = z.object({
+  id: z.number().int(),
+  sessionId: z.number().int(),
+  lap: z.number().int(),
+  at: z.string(),
+  eventKey: StrategyEventTypeSchema,
+  severity: z.enum(["critical", "warning", "info"]),
+  payload: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+}).strict();
+
+export const RaceStrategySnapshotSchema: z.ZodType<RaceStrategySnapshot> = z.object({
+  sessionId: z.number().int(),
+  generatedAt: z.string(),
+  lap: z.number().int(),
+  revision: z.number().int(),
+  current: z.object({
+    fuel: z.number().finite().nullable(),
+    wear: four(z.number().finite().nullable()),
+    fittedCompounds: four(z.string().nullable()),
+    tyreAgeLaps: four(z.number().finite().nullable()),
+    wetness: WetnessBucketSchema,
+  }).strict(),
+  plan: RacePlanSchema.nullable(),
+  execution: RacePlanExecutionSchema.nullable(),
+  options: z.array(RankedPlanSchema),
+  limits: z.object({ minPitStops: z.number().int(), maxPitStops: z.number().int().nullable(), stopsMade: z.number().int() }).strict(),
+  pitStops: z.array(PitStopRecordSchema),
+  pitLaneEntries: z.array(PitLaneEntrySchema),
+  damage: DamageStateSchema.nullable(),
+  paceEvidence: PaceEvidenceSchema,
+}).strict();
+
+export interface RaceStrategySnapshotMessage {
+  type: "race-strategy-snapshot";
+  snapshot: RaceStrategySnapshot;
+}
+
+export const RaceStrategySnapshotMessageSchema: z.ZodType<RaceStrategySnapshotMessage> = z.object({
+  type: z.literal("race-strategy-snapshot"),
+  snapshot: RaceStrategySnapshotSchema,
+}).strict();

@@ -28,6 +28,7 @@
     "./race-engineer-triggers/session-triggers": "./src/race-engineer-triggers/session-triggers.ts",
     "./race-engineer-triggers/spotter-trigger": "./src/race-engineer-triggers/spotter-trigger.ts",
     "./race-engineer-triggers/strategy-triggers": "./src/race-engineer-triggers/strategy-triggers.ts",
+    "./race-engineer-triggers/strategy-events": "./src/race-engineer-triggers/strategy-events.ts",
     "./race-engineer-triggers/timing-opponent-triggers": "./src/race-engineer-triggers/timing-opponent-triggers.ts"
   },
   "scripts": {
@@ -38,6 +39,7 @@
     "test:integration": "bun ../tooling/test/run-suite.ts integration --package @raceiq/live-engineer-core"
   },
   "dependencies": {
+    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
     "fflate": "^0.8.4"

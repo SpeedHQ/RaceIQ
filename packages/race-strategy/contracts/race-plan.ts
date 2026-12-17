@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { CompatibilityContextSchema, MetricRateSchema, StintSummarySchema } from "./strategy-schemas";
 import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
-import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-time-strategy";
+import { OffPlanReasonSchema, PlanProjectionSchema, WetnessBucketSchema, type OffPlanReason, type PlanProjection, type WetnessBucket } from "./race-strategy-primitives";
 
 const finite = z.number();
 const fourCompounds = z.tuple([z.string().nullable(), z.string().nullable(), z.string().nullable(), z.string().nullable()]);
@@ -221,6 +221,7 @@ export const RacePlanSummarySchema = z.object({
   weather: RacePlanWeatherSchema,
   createdAt: utcIsoDate,
   updatedAt: utcIsoDate,
+  derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
 }).strict();
 export type RacePlanSummary = z.infer<typeof RacePlanSummarySchema>;
 export const RacePlanSummariesResponseSchema = z.object({ plans: z.array(RacePlanSummarySchema) }).strict();

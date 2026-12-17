@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "cc12b4e9113afa1dd31632641277507c27051eac1ded159ad35ce7b70b53a9ef"
+    "contentHash": "9dd19c9a312bcc6f1fc07504f6c8b8b8a357c77a0a638739b6b9a2c0002e63e4"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -104,6 +104,7 @@
         "damage.car-damage-left",
         "damage.car-damage-rear",
         "damage.car-damage-right",
+        "damage.dent-severity",
         "damage.diffuser-damage",
         "damage.drs-fault",
         "damage.engine-ce-wear",
@@ -3379,6 +3380,72 @@
       "cardinality": {
         "kind": "scalar"
       },
+      "limitations": []
+    },
+    {
+      "id": "damage.dent-severity",
+      "label": "Body dent severity",
+      "description": "Native body dent severity per body location: 0=none, 1=some, 2=a lot.",
+      "parentId": "damage",
+      "canonicalUnit": "1",
+      "shape": "array",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "1",
+          "sources": [
+            "lmu.dentSeverity"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:1"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "source-order"
+      ],
       "limitations": []
     },
     {
@@ -102056,6 +102123,17 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.dentSeverity",
+        "label": "Dent Severity",
+        "unit": "1",
+        "dataType": "readonly number[]",
+        "description": "Native body dent severity bytes for the eight body locations; 0 none, 1 some, 2 a lot.",
+        "semanticId": "damage.dent-severity",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.driverName",
         "label": "Driver Name",
         "unit": "text",
@@ -104252,7 +104330,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 917,
+    "semanticVariables": 918,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -104300,13 +104378,13 @@
         "recorded": 730
       },
       "lmu": {
-        "total": 257,
+        "total": 258,
         "packet": 127,
-        "extension": 130,
+        "extension": 131,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 257
+        "recorded": 258
       },
       "ams2": {
         "total": 113,

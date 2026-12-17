@@ -74,6 +74,7 @@
     "@raceiq/lap-replay-contracts": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/race-strategy": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",

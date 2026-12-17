@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { generateRacePlanStints } from "../../contracts/generate-race-plan";
+import { defaultMinPitStops } from "../../contracts/race-rules";
 import type { RacePlanBaseline } from "../../contracts/race-plan";
 import {
   optimizeRacePlan,
@@ -407,5 +408,16 @@ describe("optimizeRacePlan performance C14", () => {
     const elapsed = performance.now() - start;
     expect(plans.length).toBeGreaterThan(0);
     expect(elapsed).toBeLessThan(50);
+  });
+});
+
+describe("defaultMinPitStops pit window rule", () => {
+  test("F1 follows the sim's pit window, else lap count", () => {
+    expect(defaultMinPitStops("f1-2025", 50, 22)).toBe(1);
+    expect(defaultMinPitStops("f1-2025", 50, 0)).toBe(0);
+    expect(defaultMinPitStops("f1-2025", 5)).toBe(0);
+    expect(defaultMinPitStops("f1-2025", 5, null)).toBe(0);
+    expect(defaultMinPitStops("f1-2025", 20)).toBe(1);
+    expect(defaultMinPitStops("acc", 60, 22)).toBe(0);
   });
 });

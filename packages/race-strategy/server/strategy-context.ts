@@ -215,6 +215,69 @@ export function strategyBoundaryReason(boundary: number): string {
   return "pit-visit";
 }
 
+export interface PitServiceEvidence {
+  entryLap: number;
+  fuelAdded: number | null;
+  tyresChanged: FourWheels<boolean | null>;
+  compounds: FourWheels<string | null>;
+  energyAdded: number | null;
+  stationarySeconds: number;
+  penaltySeconds: number | null;
+  pitSignal: boolean;
+}
+
+function serviceTyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
+  return [0, 1, 2, 3].map((wheel) => {
+    const channel = wearChannels[wheel]!;
+    const beforeWear = Number.isFinite(before[channel]) && before[channel] >= 0 && before[channel] <= 1 ? before[channel] : null;
+    const afterWear = Number.isFinite(after[channel]) && after[channel] >= 0 && after[channel] <= 1 ? after[channel] : null;
+    const compoundChanged = beforeCompounds[wheel] != null && afterCompounds[wheel] != null && beforeCompounds[wheel] !== afterCompounds[wheel];
+    if (compoundChanged) return true;
+    if (beforeWear != null && afterWear != null) {
+      if (beforeWear - afterWear >= 0.005) return true;
+      if (beforeWear >= 0.005) return false;
+    }
+    return null;
+  }) as FourWheels<boolean | null>;
+}
+
+function serviceEnergy(packet: TelemetryPacket): number | null {
+  const value = packet.lmu?.virtualEnergy;
+  return value != null && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function serviceFuel(packet: TelemetryPacket): number | null {
+  return Number.isFinite(packet.Fuel) && packet.Fuel >= 0 ? packet.Fuel : null;
+}
+
+function servicePenalty(packet: TelemetryPacket): number | null {
+  const value = packet.acc?.penaltyTime;
+  return value != null && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function buildPitService(entryLap: number, before: TelemetryPacket, after: TelemetryPacket, stationarySeconds: number, penaltySeconds: number | null): PitServiceEvidence {
+  const beforeContext = strategyContext(before);
+  const afterContext = strategyContext(after);
+  const fuelBefore = serviceFuel(before);
+  const fuelAfter = serviceFuel(after);
+  const fuelAdded = fuelBefore != null && fuelAfter != null && fuelAfter - fuelBefore >= fuelRefillThreshold(afterContext.fuelUnit)
+    ? fuelAfter - fuelBefore : null;
+  const energyBefore = serviceEnergy(before);
+  const energyAfter = serviceEnergy(after);
+  const energyAdded = energyBefore != null && energyAfter != null && energyAfter - energyBefore >= 0.005
+    ? energyAfter - energyBefore : null;
+  return {
+    entryLap,
+    fuelAdded,
+    tyresChanged: serviceTyresChanged(before, after, beforeContext.compounds, afterContext.compounds),
+    compounds: afterContext.compounds,
+    energyAdded,
+    stationarySeconds,
+    penaltySeconds,
+    pitSignal: strategyPitState(before) != null || strategyPitState(after) != null,
+  };
+}
+
 /** Coalesces refills and defers everything inside one pit-lane visit to its exit frame. */
 export class StrategyBoundaryTracker {
   private pending = 0;
@@ -222,6 +285,8 @@ export class StrategyBoundaryTracker {
   private energyRefilling = false;
   private fuelFloor: number | null = null;
   private servicing = false;
+  private visit: { entryLap: number; before: TelemetryPacket; after: TelemetryPacket; stationaryStart: number | null; stationaryEnd: number | null; penalty: number | null } | null = null;
+  private completedVisits: PitServiceEvidence[] = [];
 
   observe(before: TelemetryPacket, after: TelemetryPacket): number {
     const wasPit = strategyPitState(before);
@@ -233,7 +298,38 @@ export class StrategyBoundaryTracker {
     if (signalled) flags &= ~StrategyBoundary.Pit;
     if (this.fuelRaised(before, after)) flags |= StrategyBoundary.Fuel;
     if (energyDropped(before, after)) this.energyRefilling = false;
+    this.trackService(before, after, wasPit, pit);
     return inLane ? this.observeLane(flags, exiting) : this.observeTrack(before, after, flags);
+  }
+
+  drainVisits(): PitServiceEvidence[] {
+    const visits = this.completedVisits;
+    this.completedVisits = [];
+    return visits;
+  }
+
+  private trackService(before: TelemetryPacket, after: TelemetryPacket, wasPit: boolean | undefined, pit: boolean | undefined): void {
+    if (wasPit == null || pit == null) return;
+    if (!this.visit && pit) {
+      this.visit = { entryLap: before.LapNumber, before, after, stationaryStart: null, stationaryEnd: null, penalty: null };
+    }
+    if (!this.visit) return;
+    this.visit.after = after;
+    const penalty = servicePenalty(after);
+    if (penalty != null && (this.visit.penalty == null || penalty > this.visit.penalty)) this.visit.penalty = penalty;
+    if (Number.isFinite(before.Speed) && Number.isFinite(after.Speed) && Math.abs(before.Speed) <= 0.5 && Math.abs(after.Speed) <= 0.5) {
+      const timestamp = Number.isFinite(after.TimestampMS) ? after.TimestampMS : null;
+      if (timestamp != null) {
+        if (this.visit.stationaryStart == null) this.visit.stationaryStart = before.TimestampMS;
+        this.visit.stationaryEnd = timestamp;
+      }
+    }
+    if (wasPit && !pit) {
+      const stationarySeconds = this.visit.stationaryStart != null && this.visit.stationaryEnd != null
+        ? Math.max(0, (this.visit.stationaryEnd - this.visit.stationaryStart) / 1000) : 0;
+      this.completedVisits.push(buildPitService(this.visit.entryLap, this.visit.before, after, stationarySeconds, this.visit.penalty));
+      this.visit = null;
+    }
   }
 
   private observeLane(flags: number, exiting: boolean): number {
@@ -303,6 +399,7 @@ export class StrategyBoundaryTracker {
     this.energyRefilling = false;
     this.fuelFloor = null;
     this.servicing = false;
+    this.visit = null;
   }
 }
 

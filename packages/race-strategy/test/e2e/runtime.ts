@@ -113,7 +113,7 @@ export class StrategyRuntime {
     const sql = enabled
       ? `CREATE TRIGGER strategy_e2e_fail BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'strategy E2E injected storage failure'); END`
       : "DROP TRIGGER IF EXISTS strategy_e2e_fail";
-    const child = this.launch(["-e", 'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run(process.argv[2]); db.close();', resolve(this.dataDir, "app.db"), sql]);
+    const child = this.launch(["-e", 'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run("PRAGMA busy_timeout=5000"); db.run(process.argv[2]); db.close();', resolve(this.dataDir, "app.db"), sql]);
     const code = await new Promise<number | null>((accept) => child.once("exit", accept));
     if (code !== 0) throw new Error(`Failed to configure persistence fault: ${this.logs.slice(-12).join("")}`);
   }

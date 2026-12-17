@@ -79,6 +79,13 @@ const SEMANTIC_DEFINITIONS_LIVE: Record<string, SemanticDefinition> = {
     shape: "per-wheel",
     ordering: ["FL", "FR", "RL", "RR"],
   },
+  "damage.dent-severity": {
+    label: "Body dent severity",
+    description: "Native body dent severity per body location: 0=none, 1=some, 2=a lot.",
+    parentId: "damage",
+    canonicalUnit: "1",
+    shape: "array",
+  },
   "tires.tire-radius": {
     label: "Tire Radius",
     description: "Tire radius, FL/FR/RL/RR.",

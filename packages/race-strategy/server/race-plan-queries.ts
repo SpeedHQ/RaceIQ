@@ -161,10 +161,11 @@ async function persist(tx: Transaction, id: string, input: RacePlanSaveInput, cr
   const stints = await resolveEvidence(tx, input, previous);
   const plan = RacePlanSchema.parse({ ...input, id, createdAt, updatedAt, stints });
   await tx.execute({
-    sql: `INSERT INTO race_plans(id, game_id, car_id, track_id, pi, created_at, updated_at, payload)
-      VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET game_id=excluded.game_id,car_id=excluded.car_id,
-      track_id=excluded.track_id,pi=excluded.pi,updated_at=excluded.updated_at,payload=excluded.payload`,
-    args: [id, plan.gameId, plan.carId, plan.trackId, plan.pi, createdAt, updatedAt, JSON.stringify(plan)],
+    sql: `INSERT INTO race_plans(id, game_id, car_id, track_id, pi, created_at, updated_at, payload, derived_from)
+      VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET game_id=excluded.game_id,car_id=excluded.car_id,
+      track_id=excluded.track_id,pi=excluded.pi,updated_at=excluded.updated_at,payload=excluded.payload,
+      derived_from=excluded.derived_from`,
+    args: [id, plan.gameId, plan.carId, plan.trackId, plan.pi, createdAt, updatedAt, JSON.stringify(plan), plan.derivedFrom ? JSON.stringify(plan.derivedFrom) : null],
   });
   return plan;
 }
@@ -234,7 +235,7 @@ export async function listRacePlanSummaries(gameId: string): Promise<RacePlanSum
   const parsedGameId = GameIdSchema.safeParse(gameId);
   if (!parsedGameId.success) throw new InvalidRacePlanError();
   const result = await client.execute({
-    sql: `SELECT id, game_id, car_id, track_id, pi, created_at, updated_at,
+    sql: `SELECT id, game_id, car_id, track_id, pi, created_at, updated_at, derived_from,
         json_extract(payload, '$.name') AS name,
         json_extract(payload, '$.totalLaps') AS total_laps,
         json_extract(payload, '$.weather') AS weather,
@@ -254,6 +255,7 @@ export async function listRacePlanSummaries(gameId: string): Promise<RacePlanSum
     weather: row.weather ?? "any",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    derivedFrom: row.derived_from ? JSON.parse(String(row.derived_from)) : null,
   }));
 }
 

@@ -26,6 +26,15 @@ test("Session decoder reads native sessionTimeLeft seconds at body offset 9", ()
   expect(decodeF1Session(body)).toMatchObject({ sessionTimeLeft: 1234, pitSpeedLimit: 80 });
 });
 
+test("Session decoder reads pit stop window laps at body offsets 653/654", () => {
+  const body = Buffer.alloc(753 - 29);
+  body[645] = 9;
+  body[646] = 9;
+  body[653] = 22;
+  body[654] = 31;
+  expect(decodeF1Session(body)).toMatchObject({ pitStopWindowIdealLap: 22, pitStopWindowLatestLap: 31 });
+});
+
 test("Session decoder reads native weather forecast samples and rejects truncated samples", () => {
   const body = Buffer.alloc(127 + 16);
   body[126] = 5;

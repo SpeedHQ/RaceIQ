@@ -108,6 +108,9 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
     getPlan: async (id) => store.plans.get(id) ?? missing(),
     activePlans: async () => ({ plans: [...store.active].flatMap((id) => store.plans.get(id) ?? []) }),
     sessionStrategy: async () => ({ strategy: null }),
+      racePlanExecution: async () => null,
+      strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
+      adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
     savePlan: async (input, id) => {
       const existing = id ? store.plans.get(id) : undefined;
       const plan = planFromInput(input, id ?? `storybook-plan-${store.next++}`, existing?.createdAt ?? new Date().toISOString());
@@ -139,6 +142,7 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean): RaceStrateg
     baseline: async () => ({ baseline: null }),
     clearEstimates: async () => ({ cleared: 0 }),
     adoptChat: async () => ({ adopted: false }),
+    listPipelineEvents: async () => [],
   };
 }
 

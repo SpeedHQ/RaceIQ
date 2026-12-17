@@ -7,6 +7,8 @@ import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds"
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { useRaceStrategyHost } from "./host";
 import { useSessionRaceStrategy } from "./race-plans";
+import { useRaceStrategySnapshot } from "./live-strategy-queries";
+import { RacePlanExecutionReview } from "./RacePlanExecutionReview";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { buildStrategyAdherence, resolveSessionAdherenceCheckpoints } from "./strategy-adherence-model";
 import { StrategyAdherence } from "./StrategyAdherence";
@@ -23,6 +25,8 @@ export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameI
   const titleId = useId();
   const { displaySettings } = useSettings();
   const query = useSessionRaceStrategy(gameId, sessionId);
+  const snapshotQuery = useRaceStrategySnapshot(gameId, sessionId);
+  const liveSnapshot = snapshotQuery.data ?? null;
   const saved = query.data?.strategy ?? null;
   const plan = saved?.plan ?? null;
   const driverKey = saved?.driverKey ?? null;
@@ -63,13 +67,15 @@ export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameI
       evidenceLoading: false, evidenceError: false,
     });
   }, [plan, latestStint, liveStrategy, finalLap, fuelRemaining, fuelCapacity, tireWear, checkpoints, thresholds]);
-  if (!plan || !model) return null;
+  const reviewable = liveSnapshot != null && (liveSnapshot.execution != null || liveSnapshot.pitStops.length > 0 || liveSnapshot.pitLaneEntries.length > 0 || liveSnapshot.plan != null);
+  if ((!plan || !model) && !reviewable) return null;
+  const displayedName = liveSnapshot?.plan?.name ?? plan?.name;
   return <section data-testid="session-race-strategy" aria-labelledby={titleId} className="border-t border-app-border p-4 space-y-2">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 id={titleId} className="text-sm font-semibold text-app-text">{m.race_plan_title()}</h2>
-      <p className="truncate text-xs font-medium text-app-text-muted">{plan.name}</p>
+      {displayedName && <p className="truncate text-xs font-medium text-app-text-muted">{displayedName}</p>}
     </div>
-    <StrategyAdherence
+    {plan && model && <StrategyAdherence
       model={model}
       currentLap={model.currentPosition}
       currentFuelUnit={plan.fuelUnit === "L" ? " L" : "%"}
@@ -78,6 +84,8 @@ export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameI
       usesFuel={supportsRaceRefueling(gameId)}
       testId="session-strategy-adherence"
       windowTestId="session-strategy-adherence-window"
-    />
+      remainingStopLaps={liveSnapshot?.execution?.remainingStopLaps}
+    />}
+    {reviewable && liveSnapshot && <RacePlanExecutionReview snapshot={liveSnapshot} plan={liveSnapshot.plan ?? plan} />}
   </section>;
 }

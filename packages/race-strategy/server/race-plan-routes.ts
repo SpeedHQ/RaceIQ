@@ -28,6 +28,8 @@ import { getSessionForecast } from "./weather-forecast";
 import { publishRacePlansChanged } from "./race-plan-events";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { recalculateRacePlan, RacePlanEvidenceUnavailableError } from "./race-plan-recalculation";
+import { strategySessionExists } from "./strategy-queries";
+import { adoptRecalculatedPlan, getRaceStrategySnapshot, RacePlanExecutionConflictError } from "./race-plan-execution";
 
 const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
 const ActivePlanInput = SetActiveRacePlanInputSchema;
@@ -53,6 +55,16 @@ const PaceEvidenceQuery = z.object({
 const OptimizeRacePlanRequest = z.object({
   input: RacePlanInputSchema,
   sessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+}).strict();
+
+const SnapshotQuery = z.object({
+  sessionId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+}).strict();
+
+const AdoptRecalculatedRequest = z.object({
+  sessionId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  executionRevision: z.number().int().positive(),
+  planUpdatedAt: z.string().min(1).max(80),
 }).strict();
 
 function paceValidation(result: { success: boolean }, c: Context) {
@@ -89,6 +101,9 @@ function failure(error: unknown, c: Context) {
   }
   if (error instanceof RacePlanEvidenceUnavailableError) {
     return c.json({ error: "Compatible measured evidence unavailable", code: "RACE_PLAN_EVIDENCE_UNAVAILABLE" }, 422);
+  }
+  if (error instanceof RacePlanExecutionConflictError) {
+    return c.json({ error: error.message, code: "RACE_PLAN_EXECUTION_CONFLICT" }, 409);
   }
   if (error instanceof SyntaxError) return c.json({ error: "Invalid race plan", code: "INVALID_RACE_PLAN" }, 400);
   throw error;
@@ -208,9 +223,33 @@ export const racePlanRoutes = new Hono()
       return failure(error, c);
     }
   })
+  .get("/api/race-strategy/snapshot", zValidator("query", SnapshotQuery, paceValidation), async (c) => {
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Valid X-Game-Id is required", code: "INVALID_STRATEGY_REQUEST" }, 400);
+    try {
+      const sessionId = c.req.valid("query").sessionId;
+      if (!await strategySessionExists(sessionId, game.data)) return c.json({ code: "STRATEGY_NOT_FOUND", error: "Session not found" }, 404);
+      return c.json(await getRaceStrategySnapshot(sessionId));
+    } catch {
+      return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
+    }
+  })
   .post("/api/race-plans/:id/recalculate", zValidator("param", PlanIdParam, validationHook), zValidator("json", RacePlanRecalculationInputSchema, validationHook), async (c) => {
     try {
       return c.json(await recalculateRacePlan(c.req.valid("param").id, c.req.valid("json")));
+    } catch (error) {
+      return failure(error, c);
+    }
+  })
+  .post("/api/race-plans/:id/adopt-recalculated", zValidator("param", PlanIdParam, validationHook), zValidator("json", AdoptRecalculatedRequest, validationHook), async (c) => {
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Valid X-Game-Id is required", code: "INVALID_STRATEGY_REQUEST" }, 400);
+    try {
+      const body = c.req.valid("json");
+      if (!await strategySessionExists(body.sessionId, game.data)) return c.json({ code: "STRATEGY_NOT_FOUND", error: "Session not found" }, 404);
+      const plan = await adoptRecalculatedPlan(c.req.valid("param").id, body);
+      announceChange(plan.gameId);
+      return c.json(plan);
     } catch (error) {
       return failure(error, c);
     }

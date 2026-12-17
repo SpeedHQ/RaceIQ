@@ -122,6 +122,7 @@ export function buildLapConditions(input: {
   identity: LapConditionsIdentity;
   sample: LapConditionSample | null;
   derivationVersion?: string;
+  damaged?: boolean;
 }): LapConditionsWrite {
   const identity = input.sample
     ? { gameId: input.sample.gameId, carId: input.sample.carId, trackId: input.sample.trackId, pi: input.sample.pi }
@@ -143,7 +144,7 @@ export function buildLapConditions(input: {
     recordedAt: input.recordedAt,
     status: input.sample ? "ok" : "unavailable",
     derivationVersion: input.derivationVersion ?? LAP_CONDITIONS_DERIVATION_VERSION,
-    damaged: false,
+    damaged: input.damaged ?? false,
   };
 }
 

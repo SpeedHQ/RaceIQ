@@ -118,5 +118,6 @@ export interface LMUExtendedData {
   countLapFlag?: number;
   wheelFlat?: readonly [number, number, number, number];
   wheelDetached?: readonly [number, number, number, number];
+  dentSeverity?: readonly number[];
   weatherForecast?: LmuWeatherForecast;
 }

@@ -11,3 +11,7 @@ packages/race-strategy/test/unit/optimize-race-plan.test.ts
 packages/race-strategy/test/unit/race-strategy-contract.test.ts
 packages/race-strategy/test/unit/pace-evidence.test.ts
 packages/race-strategy/test/unit/weather-forecast.test.ts
+
+packages/race-strategy/test/unit/race-plan-execution.test.ts
+packages/race-strategy/test/unit/damage-cost.test.ts
+packages/race-strategy/test/unit/strategy-event-detection.test.ts

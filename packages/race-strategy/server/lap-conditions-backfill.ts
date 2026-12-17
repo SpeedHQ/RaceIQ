@@ -126,7 +126,7 @@ function wearValue(packet: TelemetryPacket, wheel: number): number | null {
   return value != null && value <= 1 ? value : null;
 }
 
-function tyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
+export function tyresChanged(before: TelemetryPacket, after: TelemetryPacket, beforeCompounds: FourWheels<string | null>, afterCompounds: FourWheels<string | null>): FourWheels<boolean | null> {
   return [0, 1, 2, 3].map((wheel) => {
     const beforeWear = wearValue(before, wheel);
     const afterWear = wearValue(after, wheel);
@@ -159,7 +159,7 @@ function chooseLapClock(packets: TelemetryPacket[], lapTime: number): (index: nu
   return (index) => packets.length <= 1 ? 0 : (index / (packets.length - 1)) * lapTime;
 }
 
-function stationaryInLap(
+export function stationaryInLap(
   packets: TelemetryPacket[],
   lapLabel: "in-lap" | "out-lap",
   lapTime: number,
@@ -202,7 +202,7 @@ function stationaryInLap(
   return { seconds: total, label };
 }
 
-function cleanStintLapSeconds(records: SessionLap[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
+export function cleanStintLapSeconds(records: SessionLap[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
   const result: number[] = [];
   for (let index = stopIndex - 1; index >= 0; index--) {
     if (stopOutLapIndexes.has(index)) break;
@@ -216,7 +216,7 @@ function cleanStintLapSeconds(records: SessionLap[], stopIndex: number, stopOutL
   return result;
 }
 
-function paceModelForInLap(packets: readonly TelemetryPacket[], paceLap: (query: PaceLapQuery) => number | null): number | null {
+export function paceModelForInLap(packets: readonly TelemetryPacket[], paceLap: (query: PaceLapQuery) => number | null): number | null {
   const sample = sampleLapConditions(packets);
   if (!sample) return null;
   const wear = sample.wearStart.filter((value): value is number => value != null);
