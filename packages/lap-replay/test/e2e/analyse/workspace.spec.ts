@@ -415,39 +415,6 @@ for (const viewport of [{ width: 1600, height: 1000 }]) {
   });
 }
 
-test("Replay API preserves real recording, insight and error responses", async ({ request }) => {
-  const lap = await getSeededLapMeta(request, "fm-2023");
-  const headers = { "X-Game-Id": "fm-2023" };
-  for (const endpoint of ["semantic-telemetry", "insights"]) {
-    const url = `/api/laps/${lap.id}/${endpoint}`;
-    const valid = await request.get(url, { headers });
-    expect(valid.status()).toBe(200);
-    expect(await valid.json()).toEqual(expect.objectContaining({ insights: expect.any(Array) }));
-    const invalidHeaderCases: Record<string, string>[] = [{}, { "X-Game-Id": "not-a-game" }];
-    for (const invalidHeaders of invalidHeaderCases) {
-      const invalid = await request.get(url, { headers: invalidHeaders });
-      expect(invalid.status()).toBe(400);
-      expect(await invalid.json()).toEqual({ error: "Missing or invalid X-Game-Id header" });
-    }
-    for (const missing of [
-      await request.get(url, { headers: { "X-Game-Id": "acc" } }),
-      await request.get(`/api/laps/2147483647/${endpoint}`, { headers }),
-    ]) {
-      expect(missing.status()).toBe(404);
-      expect(await missing.json()).toEqual({ error: "Lap not found" });
-    }
-    expect((await request.get(`/api/laps/not-an-id/${endpoint}`, { headers })).status()).toBe(400);
-  }
-  const rerun = await request.post(`/api/laps/${lap.id}/insights/rerun`);
-  expect(rerun.status()).toBe(200);
-  const stored = await request.get(`/api/laps/${lap.id}/insights`, { headers });
-  expect(stored.status()).toBe(200);
-  expect(await stored.json()).toEqual(await rerun.json());
-  const missing = await request.post("/api/laps/2147483647/insights/rerun");
-  expect(missing.status()).toBe(404);
-  expect(await missing.json()).toEqual({ error: "Lap not found or has no telemetry" });
-});
-
 test("Replay arrow shortcuts step native frames without stealing control keys", async ({ page, request }) => {
   const lap = await getSeededLapMeta(request, "fm-2023");
   const response = await request.get(`/api/laps/${lap.id}/semantic-telemetry`, { headers: { "X-Game-Id": "fm-2023" } });

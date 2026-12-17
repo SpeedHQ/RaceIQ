@@ -1,19 +1,19 @@
 import { registerGame } from "@raceiq/shared/games/registry";
-import { iracingServerAdapter } from "../../src/index";
+import { iracingServerAdapter } from "../src/index";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
-import { iracingRecordingSupport } from "../support/recordings";
+import { iracingRecordingSupport } from "./support/recordings";
 import { describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { IRACING_DUMP_MAGIC, IRACING_DUMP_VERSION, readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
-import { IRacingRecorder } from "../../src/recorder";
-import type { IRacingSdkSnapshot } from "../../src/sdk-reader";
+import { IRacingRecorder } from "../src/recorder";
+import type { IRacingSdkSnapshot } from "../src/sdk-reader";
 import {
   type IRacingFrameReader,
   IRacingTelemetrySource,
-} from "../../src/source";
+} from "../src/source";
 import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 

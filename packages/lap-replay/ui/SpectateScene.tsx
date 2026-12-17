@@ -14,6 +14,7 @@ import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateScene
 import { FOCUS_ZOOM_SNAP_ZONE_END } from "./spectate-focus-lanes";
 import type { SpectateFocus } from "./spectate-focus";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./host"
+import { readToolbarToggle } from "./spectate-preferences";
 import { useSceneMode } from "./useSceneMode";
 import { fixedIRacingBoundaries, type TrackProjection } from "@raceiq/scene-3d/wireframe/ScenePlacement";
 import { SpectateLineScore } from "./SpectateLineScore";
@@ -72,16 +73,7 @@ export interface SpectateSceneProps {
 }
 
 function useToolbarToggle(key: string, defaultValue: boolean) {
-  const [value, setValue] = useState(() => {
-    try {
-      const stored = localStorage.getItem(key);
-      if (stored === "true") return true;
-      if (stored === "false") return false;
-    } catch {
-      /* Storage may be unavailable. */
-    }
-    return defaultValue;
-  });
+  const [value, setValue] = useState(() => readToolbarToggle(key, defaultValue));
   useEffect(() => {
     try {
       localStorage.setItem(key, String(value));

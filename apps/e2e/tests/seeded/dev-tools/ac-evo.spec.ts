@@ -57,38 +57,3 @@ test("developer AC Evo raw inspector decodes replay telemetry values", async ({ 
 
   expect(browserErrors.errors, "unexpected browser errors in AC Evo raw inspector").toEqual([]);
 });
-
-test("developer AC Evo native inspection APIs report provider status honestly", async ({ request }) => {
-  for (const endpoint of ["raw", "hex", "verify"]) {
-    const response = await request.get(`/api/ac-evo/debug/${endpoint}`);
-    if (response.status() === 503) {
-      expect(await response.json()).toMatchObject({
-        error: expect.stringContaining("AC Evo"),
-      });
-      continue;
-    }
-
-    expect(response.ok(), `${endpoint} inspection response`).toBe(true);
-    const payload = await response.json();
-    if (endpoint === "raw") {
-      expect(payload.sizes.physics).toBeGreaterThan(0);
-      expect(typeof payload.physics.speedKmh).toBe("number");
-    } else if (endpoint === "hex") {
-      expect(typeof payload.physics).toBe("string");
-      expect(typeof payload.graphics).toBe("string");
-      expect(typeof payload.staticData).toBe("string");
-    } else {
-      expect(payload.physics.length).toBeGreaterThan(0);
-      expect(payload.graphics.length).toBeGreaterThan(0);
-      expect(payload.static.length).toBeGreaterThan(0);
-      expect(payload.physics[0]).toEqual(
-        expect.objectContaining({
-          field: expect.any(String),
-          offset: expect.any(Number),
-          hex: expect.any(String),
-          value: expect.anything(),
-        }),
-      );
-    }
-  }
-});

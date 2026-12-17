@@ -51,45 +51,6 @@ test.describe("Setup Engineer experiments", () => {
     await expect(page.getByText(/No setup versions yet/)).toHaveCount(0);
   });
 
-  test("creates v1 for a new AC Evo setup experiment", async ({ page }) => {
-    await page.goto("/");
-    await completeOnboarding(page);
-
-    const createResponse = await page.request.post("/api/experiments", {
-      data: {
-        gameId: "ac-evo",
-        name: "E2E AC Evo setup-seeded experiment",
-        carName: "e2e-car",
-        trackName: "e2e-track",
-        baseSetupPath: "fixtures/e2e-base.carsetup",
-        focus: "car",
-      },
-    });
-    expect(createResponse.status()).toBe(201);
-    const session = (await createResponse.json()) as {
-      id: number;
-      headVersionId: number | null;
-    };
-
-    const versionsResponse = await page.request.get(`/api/experiments/${session.id}/versions`);
-    expect(versionsResponse.ok()).toBeTruthy();
-    const versions = (await versionsResponse.json()) as Array<{
-      version: number;
-      label: string;
-      setupPath: string | null;
-      kind: string;
-    }>;
-    expect(versions).toHaveLength(1);
-    expect(versions[0]).toMatchObject({
-      version: 1,
-      label: "v1",
-      setupPath: "fixtures/e2e-base.carsetup",
-      kind: "setup",
-    });
-    expect(versions[0]?.label).toBe("v1");
-    expect(session.headVersionId).toBeGreaterThan(0);
-  });
-
   test("API creation seeds v1 from selected ACC and AC Evo setups", async ({ page }) => {
     await page.goto("/");
     await completeOnboarding(page);

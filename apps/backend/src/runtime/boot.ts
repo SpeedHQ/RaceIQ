@@ -1,4 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
+import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -9,6 +10,7 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
+import { getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
 import { DB_PATH, client, readClient } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
@@ -180,11 +182,14 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
   if (!dumpMode) {
+    // Fence startup cleanup before telemetry listeners accept live sessions.
+    const startupSessionIdHighWater = await getSessionIdHighWater();
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),
       (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
+      startupSessionIdHighWater,
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
@@ -217,7 +222,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   if (!dumpMode) startMaintenanceJobs();
 
-  console.log("[Server] RaceIQ Server is ready!");
+  console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);

@@ -63,6 +63,37 @@ describe("buildPaceStats", () => {
   });
 });
 
+describe("buildPaceStats over three sessions with an invalid lap and an unsectored lap", () => {
+  const sectors = (lapId: number, sessionId: number, lapTime: number, sectorTimes: number[], extra: Partial<TrackLap> = {}) => lap(lapId, sessionId, lapTime, { sectorTimes, ...extra });
+  const stats = buildPaceStats([
+    sectors(101, 1, 92, [30, 31, 31]),
+    sectors(102, 1, 91, [29.5, 30.5, 31]),
+    sectors(103, 1, 93, [30.5, 31.5, 31]),
+    sectors(201, 2, 90.5, [29, 30.5, 31]),
+    sectors(202, 2, 90, [29.2, 30, 30.8]),
+    sectors(301, 3, 89.5, [29.1, 29.9, 30.5]),
+    sectors(302, 3, 89, [28.8, 30, 30.2]),
+    sectors(303, 3, 88, [28, 30, 30], { isValid: false }),
+    sectors(304, 3, 89.8, [29, 30.1, 30.7]),
+  ], 3)!;
+
+  test("excludes the invalid lap from counts, best lap and theoretical best", () => {
+    expect(stats.lapCount).toBe(8);
+    expect(stats.sessions).toHaveLength(3);
+    expect(stats.best.lapId).toBe(302);
+    expect(stats.theoretical!.total).toBeCloseTo(88.9, 9);
+    expect(stats.theoretical!.gap).toBeCloseTo(0.1, 9);
+    expect(stats.theoretical!.sectors.map((sector) => sector.lap.lapId)).toEqual([302, 301, 302]);
+  });
+
+  test("tracks each session's best, theoretical and time left on the table", () => {
+    expect(stats.sessions.map((session) => session.best)).toEqual([91, 90, 89]);
+    expect(stats.sessions[2].theoretical).toBeCloseTo(88.9, 9);
+    expect(stats.sessions[2].leftOnTable).toBeCloseTo(0.1, 9);
+    expect(paceTrend(stats.sessions, (session) => session.best, stats.best.lapTime)).toEqual({ overall: 89, change: -2, series: [91, 90, 89] });
+  });
+});
+
 describe("paceTrend", () => {
   const sessions = buildPaceStats([
     lap(1, 1, 90, { sectorTimes: [30, 30, 30] }),
