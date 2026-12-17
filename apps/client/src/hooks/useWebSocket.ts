@@ -134,7 +134,7 @@ function fetchVersionInfo(signal: AbortSignal) {
 }
 
 
-export function useWebSocket() {
+export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { latestFrameOnly?: boolean; radioSink?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -142,6 +142,22 @@ export function useWebSocket() {
   const versionRequestTimeoutRef = useRef<number | undefined>(undefined);
 
   useEffect(() => {
+    let pendingFrame: Record<string, unknown> | null = null;
+    let frameRequest: number | undefined;
+    const dropPendingFrame = () => {
+      window.clearTimeout(frameRequest);
+      frameRequest = undefined;
+      pendingFrame = null;
+    };
+    const flushPendingFrame = () => {
+      const frame = pendingFrame;
+      dropPendingFrame();
+      if (!frame) return;
+      const current = telemetryStore.get().telemetryFrame;
+      if (current && current.sequence === frame.sequence && current.streamId === frame.streamId && current.sessionId === frame.sessionId) return;
+      handleWebSocketMessage(frame);
+    };
+
     const abortVersionRequest = () => {
       if (versionRequestTimeoutRef.current !== undefined) {
         window.clearTimeout(versionRequestTimeoutRef.current);
@@ -174,7 +190,7 @@ export function useWebSocket() {
       abortVersionRequest();
       // Close any existing connection before opening a new one
       const devTarget = import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined;
-      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget));
+      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget, radioSink));
       wsRef.current = ws;
 
       // Read store actions via stable references — stable, no dependency issues
@@ -207,10 +223,25 @@ export function useWebSocket() {
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data) as Record<string, unknown>;
+          if (latestFrameOnly) {
+            // Overlays only show the newest frame; applying every queued frame makes them fall behind.
+            // A timer task runs after messages already queued, and keeps running when the overlay window
+            // stops animation frames, which would otherwise mark the overlay stale and clear its history.
+            if (data.type === "telemetry-frame") {
+              packetCountRef.current++;
+              pendingFrame = data;
+              frameRequest ??= window.setTimeout(flushPendingFrame, 0);
+              return;
+            }
+            flushPendingFrame();
+          }
           const liveStore = useLiveEngineerStore.getState();
           if (isLiveEngineerCalloutMessageV3(data)) liveStore.receiveCallout(data);
           else if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
-          else if (data.type === "status") {
+          else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+            liveStore.requestTestLine(data.volume);
+          } else if (data.type === "status") {
             const { type: __ignored, ...status } = data;
             telemetryStore.actions.setServerStatus(status as unknown as ServerStatus);
           } else if (data.type === "telemetry-idle") {
@@ -336,6 +367,7 @@ export function useWebSocket() {
       ws.onclose = (event) => {
         if (event.code === 1008) window.dispatchEvent(new Event("raceiq-auth-required"));
         abortVersionRequest();
+        dropPendingFrame();
         const s = telemetryStore.get();
         telemetryStore.actions.setConnected(false);
         telemetryStore.actions.clearTelemetry();
@@ -393,6 +425,7 @@ export function useWebSocket() {
     }, 1000);
 
     return () => {
+      dropPendingFrame();
       unsubscribeDev.unsubscribe();
       unsubscribeLiveEngineer();
       unsubscribeDevState.unsubscribe();
@@ -406,5 +439,5 @@ export function useWebSocket() {
         wsRef.current = null;
       }
     };
-  }, []); // stable — no deps, runs once
+  }, [latestFrameOnly, radioSink]);
 }

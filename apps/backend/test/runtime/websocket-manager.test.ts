@@ -6,9 +6,9 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 
-function socket(send: (value: string) => void = () => {}) {
+function socket(send: (value: string) => void = () => {}, radioSink = false) {
   const sent: string[] = [];
-  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false } satisfies WSData, sent, send: (value: string) => { sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
+  return { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink } satisfies WSData, sent, send: (value: string) => { sent.push(value); send(value); }, close() {} } as unknown as ServerWebSocket<WSData> & { sent: string[] };
 }
 
 const schema = { type: "telemetry-schema", protocolVersion: 1, schemaId: "schema-1", simulator: "iracing", catalogVersion: "catalog", catalogHash: "hash", catalogSchemaVersion: "1", parserVersion: "parser", resolverVersion: "resolver", derivationVersion: "derivation", definitions: [] } as const satisfies NonNullable<LiveProjection["schema"]>;
@@ -71,8 +71,8 @@ describe("WebSocketManager controls", () => {
 
   test("voice line reaches next client after the first client's send fails", () => {
     const manager = new WebSocketManager();
-    const broken = socket(() => { throw new Error("socket closed"); });
-    const healthy = socket();
+    const broken = socket(() => { throw new Error("socket closed"); }, true);
+    const healthy = socket(() => {}, true);
     manager.addClient(broken);
     manager.addClient(healthy);
 
@@ -81,6 +81,21 @@ describe("WebSocketManager controls", () => {
 
     expect(manager.connectedClients).toBe(1);
     expect(healthy.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(2);
+  });
+
+  test("voice line skips clients that cannot play radio audio", () => {
+    const manager = new WebSocketManager();
+    const overlay = socket();
+    const radio = socket(() => {}, true);
+    manager.addClient(overlay);
+    manager.addClient(radio);
+
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d1" });
+    manager.removeClient(radio);
+    manager.broadcastNotification({ type: "live-engineer-voice-line", deliveryId: "d2" });
+
+    expect(overlay.sent.some((value) => value.includes("live-engineer-voice-line"))).toBe(false);
+    expect(radio.sent.filter((value) => value.includes("live-engineer-voice-line"))).toHaveLength(1);
   });
 
   test("ignores duplicate disconnect callbacks", () => {

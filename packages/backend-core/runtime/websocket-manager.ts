@@ -38,6 +38,8 @@ import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 export interface WSData {
   createdAt: number;
   devTelemetrySubscribed: boolean;
+  /** Client that plays radio audio; voice lines go only to these. */
+  radioSink?: boolean;
 }
 
 const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
@@ -245,7 +247,7 @@ export class WebSocketManager {
       this.dropClient(ws);
       return;
     }
-    console.log(`[WS] Client connected. Active: ${this.clients.size}`);
+    console.log(`[WS] Client connected${ws.data.radioSink ? " (radio)" : ""}. Active: ${this.clients.size}`);
     if (this.clients.size === 1) this.startBroadcastTimer(); // first client — start pushing
   }
 
@@ -313,8 +315,10 @@ export class WebSocketManager {
     const json = JSON.stringify(payload);
     if (payload.type === "live-engineer-voice-line") {
       for (const client of this.clients) {
+        if (client.data.radioSink !== true) continue;
         try { client.send(json); return; } catch { this.dropClient(client); }
       }
+      console.warn(`[WS] No radio client connected; dropped voice line ${String(payload.deliveryId ?? "")}`);
       return;
     }
     for (const client of this.clients) {
