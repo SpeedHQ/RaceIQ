@@ -49,8 +49,8 @@ liveEngineerRoutes.post("/api/dev/live-engineer/preview", async (c) => {
     const message = { type: "live-engineer-callout" as const, protocolVersion: 3 as const, decisionId: `${candidateId}/spotter-v1`, candidateId, family: "spotter" as const, sessionId: "dev", timelineEpoch: 1, sourceSequence: now, priority: "normal" as const, createdSessionTimeMs: now, expiresSessionTimeMs: now + 2_000, render: { renderingVersion: "spotter-v1" as const, textKey: rendered.textKey as SpotterTextKeyV1, parameters: { state: body.state, overlapCount: Number(body.overlapCount ?? 1) } } };
     if (!isLiveEngineerCalloutMessageV3(message)) return c.json({ error: "renderer produced invalid spotter message" }, 500);
     broadcast(message as unknown as Record<string, unknown>);
+    // The dev panel plays previews locally; broadcasting the voice line too makes the radio window speak it a second time.
     const line = rendered.segmentIds.length ? createLiveEngineerVoiceLine(message, rendered.segmentIds, rendered.text, { mode: "automatic" }) : null;
-    if (line) broadcast(line as unknown as Record<string, unknown>);
     return c.json({ ...message, text: rendered.text, voiceLine: line });
   }
   if (!body || !isOpponentPaceRenderParametersV1(body)) return c.json({ error: "invalid render parameters" }, 400);
@@ -63,7 +63,6 @@ liveEngineerRoutes.post("/api/dev/live-engineer/preview", async (c) => {
   if (!isLiveEngineerCalloutMessageV3(message)) return c.json({ error: "renderer produced invalid pace message" }, 500);
   broadcast(message as unknown as Record<string, unknown>);
   const line = createLiveEngineerVoiceLine(message, rendered.segmentIds, rendered.text, { mode: voiceMode, ...(voiceMode === "exact-response" ? { requestId: `dev/${now}` } : {}) } as never);
-  broadcast(line as unknown as Record<string, unknown>);
   return c.json({ ...message, text: rendered.text, voiceLine: line });
 });
 return liveEngineerRoutes;
