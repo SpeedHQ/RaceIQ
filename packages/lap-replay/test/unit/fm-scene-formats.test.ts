@@ -82,7 +82,13 @@ function meshRecord(materialIndex: number, lodMask: number, lod: number, indexSt
   return record;
 }
 
-function buildModelbinFixture(bboxHeaderSize = 16): Buffer {
+function materialRecord(name: string, slot: number): Buffer {
+  const slotBytes = Buffer.alloc(4);
+  slotBytes.writeUInt32LE(slot, 0);
+  return Buffer.concat([nameRecord(name), slotBytes]);
+}
+
+function buildModelbinFixture(bboxHeaderSize = 16, materialSlots?: [number, number]): Buffer {
   const bbox = Buffer.alloc(bboxHeaderSize + 24);
   writeReversedTag(bbox, 0, "BBox");
   bbox.writeUInt16LE(bboxHeaderSize, 6);
@@ -115,8 +121,8 @@ function buildModelbinFixture(bboxHeaderSize = 16): Buffer {
 
   return buildBurg([
     { tag: "Modl", meta: bbox, data: Buffer.alloc(0) },
-    { tag: "MatI", meta: nameRecord("road_test"), data: Buffer.alloc(0) },
-    { tag: "MatI", meta: nameRecord("terrain_test"), data: Buffer.alloc(0) },
+    { tag: "MatI", meta: materialSlots ? materialRecord("road_test", materialSlots[0]) : nameRecord("road_test"), data: Buffer.alloc(0) },
+    { tag: "MatI", meta: materialSlots ? materialRecord("terrain_test", materialSlots[1]) : nameRecord("terrain_test"), data: Buffer.alloc(0) },
     { tag: "Mesh", meta: nameRecord("mesh_high"), data: meshRecord(0, 0x0003, 0, 0, 3) },
     { tag: "Mesh", meta: nameRecord("mesh_split"), data: meshRecord(1, 0xffff, 14, 3, 6) },
     { tag: "Mesh", meta: nameRecord("mesh_shadow"), data: meshRecord(0xffff, 0, 0, 0, 3) },
@@ -146,6 +152,15 @@ test("decodeModelbin returns materials, bbox and every non-shadow mesh with LOD 
   expect(split.material).toBe("terrain_test");
   expect(Array.from(split.positions)).toEqual([10, 0, 15, 10, 20, 30, 0, 0, 0]);
   expect(Array.from(split.indices)).toEqual([0, 1, 2, 2, 1, 0]);
+});
+
+test("decodeModelbin resolves mesh materials by the slot stored after each MatI name, not chunk order", () => {
+  const model = decodeModelbin(buildModelbinFixture(16, [1, 0]));
+  expect(model.materials).toEqual(["terrain_test", "road_test"]);
+  expect(model.meshes.map(mesh => [mesh.name, mesh.material])).toEqual([
+    ["mesh_high", "terrain_test"],
+    ["mesh_split", "road_test"],
+  ]);
 });
 
 test("decodeModelbin reads BBox floats at the header-declared offset", () => {

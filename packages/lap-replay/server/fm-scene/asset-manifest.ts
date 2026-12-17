@@ -2,6 +2,8 @@ export interface AssetManifestRibbon {
   models: Map<number, string>;
   guids: Map<number, string>;
   lods: Map<number, number | null>;
+  /** `.materialbin` archive member by lowercase `tracks\...\name` source path, without extension. */
+  materials: Map<string, string>;
 }
 
 export interface AssetManifestScanner {
@@ -12,6 +14,7 @@ export interface AssetManifestScanner {
 const NEEDLE_NAME = Buffer.from('Name="', "ascii");
 const NEEDLE_ID = Buffer.from('Id="', "ascii");
 const NEEDLE_INDEX = Buffer.from('Index="', "ascii");
+const NEEDLE_SOURCE = Buffer.from('Source="', "ascii");
 
 function isSpace(byte: number): boolean {
   return byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d;
@@ -89,6 +92,7 @@ function tagKind(buf: Buffer, start: number): number {
   if (matchesTag(buf, start, "Mesh")) return 2;
   if (matchesTag(buf, start, "Instance")) return 3;
   if (matchesTag(buf, start, "Ribbon")) return 4;
+  if (matchesTag(buf, start, "Material ")) return 5;
   return 0;
 }
 
@@ -97,13 +101,20 @@ interface ManifestState {
   models: Map<number, string>;
   guids: Map<number, string>;
   lods: Map<number, number | null>;
+  materials: Map<string, string>;
   currentModel: string | undefined;
   currentGuid: string | undefined;
   currentLod: number | null;
 }
 
 function applyTag(buf: Buffer, lt: number, gt: number, kind: number, state: ManifestState): void {
-  if (kind === 1) {
+  if (kind === 5) {
+    const name = readAttrString(buf, lt, gt, NEEDLE_NAME);
+    const source = readAttrString(buf, lt, gt, NEEDLE_SOURCE);
+    if (name !== undefined && source !== undefined) {
+      state.materials.set(source.toLowerCase().replace(/\.material$/, ""), name.slice(name.lastIndexOf("\\") + 1));
+    }
+  } else if (kind === 1) {
     state.currentModel = readAttrString(buf, lt, gt, NEEDLE_NAME);
     state.currentLod = null;
   } else if (kind === 2) {
@@ -129,6 +140,7 @@ function newState(ribbonId: number): ManifestState {
     models: new Map<number, string>(),
     guids: new Map<number, string>(),
     lods: new Map<number, number | null>(),
+    materials: new Map<string, string>(),
     currentModel: undefined,
     currentGuid: undefined,
     currentLod: null,
@@ -156,7 +168,7 @@ export function scanAssetManifest(bytes: Uint8Array, ribbonId = 0): AssetManifes
     applyTag(buf, lt, gt, kind, state);
     pos = gt + 1;
   }
-  return { models: state.models, guids: state.guids, lods: state.lods };
+  return { models: state.models, guids: state.guids, lods: state.lods, materials: state.materials };
 }
 
 export function createAssetManifestScanner(ribbonId = 0): AssetManifestScanner {
@@ -192,7 +204,7 @@ export function createAssetManifestScanner(ribbonId = 0): AssetManifestScanner {
   }
   function finish(): AssetManifestRibbon {
     carry = undefined;
-    return { models: state.models, guids: state.guids, lods: state.lods };
+    return { models: state.models, guids: state.guids, lods: state.lods, materials: state.materials };
   }
   return { push, finish };
 }

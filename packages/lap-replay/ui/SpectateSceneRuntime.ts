@@ -1669,6 +1669,8 @@ export class SpectateSceneRuntime {
       temperatureSemanticId: temperature.source !== "unavailable" && temperature.binding?.kind === "value"
         ? temperature.binding.semanticId : "tire.temperature.surface.representative",
       temperatureThresholds: adapter.tireTempThresholds,
+      // Forza worlds are mirror images of the real circuits.
+      mirroredWorld: this.pair.gameId === "fm-2023",
     };
     // World position and heading already account for F1's reflected X axis.
     // Mirroring the car here would place its left wheels on the driver's right.

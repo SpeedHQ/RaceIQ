@@ -7,7 +7,10 @@ import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import { tireTemperatureReadings } from "../tire-temperature-profile";
 import type { SceneRuntimeConfig } from "./SceneRuntime";
 import { createWheelResource, setWheelSpin, updateWheelResource, type WheelResource } from "./Wheel";
-export type AnalysisWheelConfig = Pick<SceneRuntimeConfig, "carModel" | "gameId" | "temperatureSemanticId" | "temperatureThresholds">;
+/** `mirroredWorld`: the car drives a mirror image of the circuit, so its front wheels turn opposite to the recorded input. */
+export type AnalysisWheelConfig = Pick<SceneRuntimeConfig, "carModel" | "gameId" | "temperatureSemanticId" | "temperatureThresholds"> & {
+  mirroredWorld?: boolean;
+};
 
 export function createAnalysisWheels(parent: THREE.Object3D, model: AnalysisWheelConfig["carModel"]): WheelResource[] {
   return Array.from({ length: 4 }, (_, index) => {
@@ -30,7 +33,8 @@ export function updateAnalysisWheels(
   const states = resolveWheelStates(frame, analysis.traction);
   const measured = frame.values["tires.wheel-rotation-speed"];
   const speed = semanticNumber(frame, "motion.speed") ?? 0;
-  const inputAngle = steeringAngleRadians(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
+  const steer = steeringAngleRadians(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
+  const inputAngle = config.mirroredWorld ? -steer : steer;
   const wheelValue = (id: string, index: number): number => {
     const values = frame.values[id];
     return Array.isArray(values) && typeof values[index] === "number" && Number.isFinite(values[index]) ? values[index] : 0;

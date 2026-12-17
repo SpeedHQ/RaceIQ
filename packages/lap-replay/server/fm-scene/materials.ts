@@ -14,12 +14,15 @@ export interface FmMaterialInfo {
 
 const HELPER_NAMES = /^(?:default|light_?proxy|\d*_+default)$/i;
 const FOG_NAMES = /^(?:fog|fog_?volume|fog_?proxy|fog_?plane)/i;
+// Visibility occluders, the distant sky matte and drop-shadow cards are invisible or texture-only in game;
+// drawn as untextured solids they become grey walls and slabs across the scene.
+const INVISIBLE_NAMES = /occlud|^sky_|(?:^|_)(?:drop_?)?shadows?(?:$|_)/i;
 
 export function isFmHelperMaterial(name: string | undefined | null): boolean {
   if (!name) return true;
   const trimmed = name.trim();
   if (!trimmed) return true;
-  return HELPER_NAMES.test(trimmed) || FOG_NAMES.test(trimmed);
+  return HELPER_NAMES.test(trimmed) || FOG_NAMES.test(trimmed) || INVISIBLE_NAMES.test(trimmed);
 }
 
 function roadName(name: string): boolean {
@@ -45,14 +48,19 @@ function terrainInfo(name: string): { tint: FmTint; water?: boolean } {
 export function classifyFmMaterial(name: string | undefined | null): FmMaterialInfo | undefined {
   if (!name || isFmHelperMaterial(name)) return undefined;
   const normalized = name.trim();
-  if (/kerb|curb|sausage|apex/i.test(normalized)) {
+  if (/kerb|curb|sausage|apex|rumble|_PC_\d/i.test(normalized)) {
     return { kind: "kerb", tint: [0.78, 0.22, 0.16, 1], kerb: true, base: true, road: false };
+  }
+  // Road ribbons carry their grass verges as far-shoulder strips; their texture is grass, not asphalt.
+  if (/shoulder_?far|_DE_\d/i.test(normalized)) {
+    return { kind: "terrain", tint: [0.24, 0.35, 0.18, 1], base: true, road: false };
+  }
+  if (/^RDLINE_(?:White|Yellow)|RDLINE.*_(?:white|yellow)(?:$|_)/i.test(normalized)) {
+    const yellow = /yellow/i.test(normalized);
+    return { kind: "road", tint: yellow ? [0.85, 0.7, 0.1, 1] : [0.85, 0.85, 0.85, 1], base: true, road: true };
   }
   if (roadName(normalized)) {
     return { kind: "road", tint: [0.15, 0.15, 0.16, 1], base: true, road: true };
-  }
-  if (/rumble/i.test(normalized)) {
-    return { kind: "kerb", tint: [0.78, 0.22, 0.16, 1], kerb: true, base: true, road: false };
   }
   if (/^(?:race|racing)(?:$|[_\d])|raceline|racing_?line|racing_?surface|race_?surface/i.test(normalized)) {
     return { kind: "racing", tint: [0.17, 0.18, 0.2, 1], base: true, road: true };
@@ -72,6 +80,10 @@ export function classifyFmMaterial(name: string | undefined | null): FmMaterialI
       return { kind: "water", tint: info.tint, transparent: true, base: false, road: false };
     }
     return { kind: "terrain", tint: info.tint, base: false, road: false };
+  }
+  // Mesh fences and wires are alpha-cut cards in game; without their texture they must stay see-through.
+  if (/chain_?link|steel_?cable|wire/i.test(normalized)) {
+    return { kind: "barrier", tint: [0.6, 0.6, 0.6, 0.25], transparent: true, base: false, road: false };
   }
   if (/barr|armco|barrier|catchfence|fence|jersey|guardrail|tyre|tire/i.test(normalized)) {
     return { kind: "barrier", tint: [0.66, 0.66, 0.63, 1], base: false, road: false };

@@ -8,7 +8,7 @@ Shared boundary for streaming installed Forza Motorsport (`fm-2023`) track scene
 ## Scope
 
 - Every installed Forza Motorsport track layout and every installed car.
-- Untextured v1: materials are flat tints; no `.swatchbin` textures.
+- Textured albedo: each mesh's `MatI` names its `.material`; the asset manifest maps it to `Materials/_0xHASH.materialbin`, whose layer-A albedo (slot `0x810e7224`, else another diffuse-named texture) resolves to `_0x<CRC32(lowercase path)>[_N].swatchbin` in `bin_pri_80.zip`, `bin_high.zip` or the shared `_library/textures.zip`. Single-layer only: vertex-weighted layer blending and road-edge masks are not applied. Meshes without a resolvable albedo keep the flat name-based tint.
 - Track scenery and car body only. Wheels, tyres, brakes stay client-rendered (`createAnalysisWheels`).
 
 ## Endpoints
@@ -36,8 +36,8 @@ Reuse the F1/EVO wire unchanged (`packages/scene-3d/src/rendering/venue-stream.t
 
 - Manifest: `cellSize` (m), `cells` (`"base"` plus `"x,z"` detail cells), `cellBounds`, `meshCount`, `roadBounds`, `placements`. `lines`, `ground`, `routes`, `start` omitted.
 - `cell/<base|x,z>`: 72-byte records `{ u32 meshIndex, u32 placements, f32[16] matrix }`. Matrices are the per-instance world transforms (column-major), already in the venue frame. One mesh index per unique `(modelbin, mesh)`; instanced placements share it.
-- `mesh/<n>`: packet meta `{ positions, indices, indexBytes: 2|4, groups: { material, start, count, kerb?, tree? }[] }` in model-local space; no `uvs`.
-- `material/<n>`: packet meta `{ doubleSide: true, transparent?: boolean, tint: [r, g, b, a] }`.
+- `mesh/<n>`: packet meta `{ positions, indices, indexBytes: 2|4, groups: { material, start, count, kerb?, tree? }[] }` in model-local space; `uvs` (TEXCOORD0, `float32` pairs per vertex, mesh UV transform applied) only on groups whose material is textured.
+- `material/<n>`: packet meta `{ doubleSide: true, transparent?: boolean, tint: [r, g, b, a] }`; textured materials add `color: { width, height, repeat: [u, v], bytes }` (opaque RGBA8, tint `[1, 1, 1, a]`, largest tier within 1024 px for road, kerb and racing surfaces, else 512 px) and, for cut-out textures (`diffusealpha`), `alphaTest: 0.5` plus `opacity` (one byte per texel). `repeat` is the material's first `Vector2` of at least 1 on both axes, else `[1, 1]`; venue UVs run one unit per about 10 m. A texture that cannot be decoded is served as the flat tint packet.
 - Cell assignment: road, kerb, and racing-surface meshes in `base`; everything else in the detail cell containing its instance origin. Highest-detail LOD per instance only. Helper geometry (no material, `Default`, `Light_Proxy`, fog volumes, shadow meshes `0xffff`) is never emitted.
 
 ## Car GLB

@@ -1,5 +1,6 @@
 import { evoAssetDecoder, evoGroundTileDecoder, evoSatelliteDecoder } from "../evo-scene-resources";
 import { f1CircuitDecoder } from "../f1-scene-resources";
+import { fmTextureDecoder } from "../fm-scene/surfaces";
 import { fmBaseTileDecoder, fmMeshDecoder, fmVenueManifestDecoder, fmVenueMetaDecoder } from "../fm-scene/venue";
 import { ALIGNED_LAP_SET_JOB, alignedLapSetDecoder } from "../aligned-lap-set-decoder";
 import { SEMANTIC_REPLAY_JOB, semanticReplayDecoder } from "../semantic-replay-decoder";
@@ -15,6 +16,7 @@ export const sceneDecoders = {
   "fm-venue-meta": fmVenueMetaDecoder,
   "fm-mesh": fmMeshDecoder,
   "fm-base-tile": fmBaseTileDecoder,
+  "fm-texture": fmTextureDecoder,
   [ALIGNED_LAP_SET_JOB]: alignedLapSetDecoder,
   [SEMANTIC_REPLAY_JOB]: semanticReplayDecoder,
   [RACING_LINE_JOB]: racingLineDecoder,
