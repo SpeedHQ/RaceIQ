@@ -65,7 +65,10 @@ test("G0 generator without evidence keeps generation unavailable without offerin
     await expect(generator.getByLabel("Car")).toBeVisible();
     await selectFirstSearchOption(page, generator, "Track");
     await selectFirstSearchOption(page, generator, "Car");
-    await expect(generator.getByRole("status")).toContainText("No suitable recorded evidence.");
+    const readiness = generator.getByTestId("generation-readiness");
+    await expect(readiness).toHaveAttribute("data-ready", "false");
+    await expect(readiness).toContainText("Not enough data to plan this race yet.");
+    await expect(readiness.getByTestId("readiness-laps")).toContainText("Complete at least one full lap in this car at this track.");
     await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
     await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
     await expect(page.getByRole("button", { name: "New plan", exact: true })).toHaveCount(0);
@@ -99,9 +102,8 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     const sourceCarValue = await selectedCar.inputValue();
     await expect(generator.getByLabel("History session")).toHaveCount(0);
     await expect(generator.getByLabel("Evidence stint")).toHaveCount(0);
-    await expect(generator).toContainText("No suitable recorded evidence.");
-    await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
-    await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
+    await expect(generator).toContainText("Source sessions: 1");
+    await expect(generator).not.toContainText("No suitable recorded evidence.");
     await expect(page.getByTestId("race-strategy-planner")).not.toBeAttached();
     // Same-car run closes source stint using the production session transition pattern.
     await ingestNativeRun({ ...sourceRun, firstLap: 7, initialFuel: 0.85, timestampMs: 500_000 }, runtime.udpPort);
@@ -114,44 +116,36 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     let stints = await readStints();
     const evidence = stints.find((stint) =>
       stint.status !== "active" && stint.fuel.value != null && stint.tires.every((tire) => tire.value != null))!;
+    // Forza reports no tire compound, so null compounds are complete evidence for this game.
     expect(evidence.compounds).toEqual([null, null, null, null]);
-    await page.reload();
-    const generate = generator.getByRole("button", { name: "Generate race plan", exact: true });
-    await expect(generate).toBeEnabled();
-    await generate.click();
-    await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
-    await expect(page.getByTestId("race-strategy-planner")).not.toBeAttached();
-    await expect(generator).toContainText("No suitable recorded evidence.");
-    // Runner-owned metadata supplies compounds only; production still parses native measured rates and identity.
+    // Restart seals the live capture so its session becomes generation evidence.
     await runtime.stop();
-    const rows = await runtime.databaseStatement("SELECT payload FROM strategy_stints WHERE id=? AND session_id=?", [evidence.id, source.id]) as { payload: string }[];
-    const payload = JSON.parse(rows[0]!.payload) as { compounds: (string | null)[]; compatibility: { tireSemanticVersions: (string | null)[] } };
-    const compound = getTireCompoundOptions("fm-2023")[0]!;
-    await runtime.databaseStatement("UPDATE strategy_stints SET payload=? WHERE id=? AND session_id=?", [
-      JSON.stringify({ ...payload, compounds: [compound, compound, compound, compound] }),
-      evidence.id, source.id,
-    ], true);
     await runtime.restart();
     stints = await readStints();
     const readyEvidence = stints.find((stint) => stint.id === evidence.id)!;
-    expect(readyEvidence.compounds).toEqual([compound, compound, compound, compound]);
     expect(readyEvidence.fuel.value).toBeCloseTo(0.03, 4);
     expect(readyEvidence.fuel.eligibleLaps).toBe(5);
     readyEvidence.tires.forEach((tire) => expect(tire.value).toBeCloseTo(0.002, 4));
     expect(readyEvidence.tires.map((tire) => tire.eligibleLaps)).toEqual([5, 5, 5, 5]);
+    // Both sealed stints of the source session carry Forza's null compounds, so generation aggregates them.
+    const sealed = stints.filter((stint) => stint.status !== "active");
+    expect(sealed).toHaveLength(2);
+    const aggregateLaps = sealed.reduce((total, stint) => total + stint.completedLaps, 0);
+    const eligibleLaps = sealed.reduce((total, stint) => total + stint.fuel.eligibleLaps, 0);
     await page.goto(`${runtime.baseURL}/fm23/strategy`);
     await page.getByRole("button", { name: "Generate race plan", exact: true }).click();
     await expect(selectedTrack).not.toHaveValue("");
     await expect(selectedCar).not.toHaveValue("");
     await expect(generator.getByLabel("History session")).toHaveCount(0);
     await expect(generator.getByLabel("Evidence stint")).toHaveCount(0);
-    await expect(generator.getByTestId("generation-evidence")).toContainText(`Completed laps: ${readyEvidence.completedLaps}`);
-    await expect(generator).toContainText(`Eligible laps: ${readyEvidence.fuel.eligibleLaps}`);
+    await expect(generator.getByTestId("generation-evidence")).toContainText(`Completed laps: ${aggregateLaps}`);
+    await expect(generator).toContainText(`Eligible laps: ${eligibleLaps}`);
+    await expect(generator).toContainText("· Default");
     await expect(generator).toContainText("Fuel / lap");
     await expect(generator).toContainText(/FL.*%\/lap/);
     await expect(generator).not.toContainText("tankFraction/lap");
-    expect(compound).toBe("default");
-    await expect(generator).toContainText("· Default");
+    await generator.getByLabel("Weather").selectOption("dry");
+    await expect(generator.getByTestId("generation-evidence")).toContainText(`Completed laps: ${aggregateLaps}`);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await generator.screenshot({ path: testInfo.outputPath("latest-combo-generator-mobile.png") });
@@ -177,7 +171,7 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     expect(saved.stints[0]?.baseline?.sources.length).toBeGreaterThan(0);
     expect(saved.stints[0]?.baseline?.fuel.value).toBeCloseTo(readyEvidence.fuel.value!, 6);
     expect(saved.stints[0]?.compounds).toEqual(readyEvidence.compounds);
-    expect(saved.stints[0]?.baseline?.tires.map((tire) => tire.value)).toEqual(readyEvidence.tires.map((tire) => tire.value));
+    saved.stints[0]?.baseline?.tires.forEach((tire, wheel) => expect(tire.value).toBeCloseTo(readyEvidence.tires[wheel]!.value!, 6));
     // A newer different combo must not silently borrow the previous car/track's evidence.
     await ingestNativeRun({ ...sourceRun, carId: 642, trackId: 6, timestampMs: 1_000_000, laps: [] }, runtime.udpPort);
     const latestSession = await sessionFor(api, "fm-2023");
@@ -189,7 +183,8 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     await expect(selectedCar).not.toHaveValue("");
     await expect(selectedTrack).not.toHaveValue("");
     await expect(generator.getByRole("button", { name: "Generate race plan", exact: true })).toBeEnabled();
-    await expect(generator).toContainText("No suitable recorded evidence.");
+    await expect(generator.getByTestId("generation-readiness")).toHaveAttribute("data-ready", "false");
+    await expect(generator.getByTestId("readiness-laps")).toHaveAttribute("data-ok", "false");
     await selectSearchOption(page, generator, "Car", sourceCarValue);
     await selectSearchOption(page, generator, "Track", sourceTrackValue);
     await expect(generator.getByRole("button", { name: "Generate race plan", exact: true })).toBeEnabled();

@@ -10,6 +10,38 @@ export function supportsRaceRefueling(gameId: GameId): boolean {
   return gameId !== "f1-2025";
 }
 
+const TIRE_COMPOUND_GAMES: Partial<Record<string, true>> = { "f1-2025": true, acc: true, "ac-evo": true, lmu: true };
+const WEATHER_GAMES: Partial<Record<string, true>> = { "f1-2025": true, lmu: true };
+
+/** Games whose telemetry names the fitted tire compound; others record null compounds by design. */
+export function reportsTireCompounds(gameId: string): boolean {
+  return TIRE_COMPOUND_GAMES[gameId] === true;
+}
+
+const FORZA_COMPOUNDS = ["stock", "street", "sport", "soft", "medium", "hard", "wet", "drag"] as const;
+const GENERIC_COMPOUNDS = ["soft", "medium", "hard", "wet"] as const;
+
+/** Compounds a driver can declare for laps whose telemetry cannot name the fitted compound. */
+export function declaredCompoundOptions(gameId: string): readonly string[] {
+  if (reportsTireCompounds(gameId)) return [];
+  return gameId === "fm-2023" ? FORZA_COMPOUNDS : GENERIC_COMPOUNDS;
+}
+
+/** Games whose telemetry classifies dry or wet conditions; others record unknown weather. */
+export function reportsWeather(gameId: string): boolean {
+  return WEATHER_GAMES[gameId] === true;
+}
+
+/** Games without a weather channel record unknown weather, which stays usable for a driver-chosen dry or wet plan. */
+export function weatherMatches(gameId: string, recorded: RacePlanWeatherCategory, requested: "any" | RacePlanWeatherCategory): boolean {
+  return requested === "any" || recorded === requested || recorded === "unknown" && !reportsWeather(gameId);
+}
+
+/** A null compound blocks planning only when the game should have reported one. */
+export function compoundsKnown(gameId: string, compounds: readonly (string | null)[]): boolean {
+  return !reportsTireCompounds(gameId) || compounds.every((compound) => compound !== null);
+}
+
 export function compoundClass(_gameId: GameId, compound: string | null | undefined): CompoundClass {
   if (compound == null) return "unknown";
   const value = compound.trim().toLowerCase();

@@ -34,7 +34,7 @@ export type RaceStrategyApiResult =
 
 /** Host retains inferred authenticated RPC; feature validates untrusted response bodies with shared schemas. */
 export interface RaceStrategyApi {
-  generationEvidence(gameId: GameId, carId: string, trackId: string, weather: RacePlanWeather, signal?: AbortSignal): Promise<unknown>;
+  generationEvidence(query: { gameId: GameId; carId: string; trackId: string; weather: RacePlanWeather; sessionId?: number }, signal?: AbortSignal): Promise<unknown>;
   optimizeRacePlan(gameId: GameId, request: { input: RacePlanInput; sessionId?: number }): Promise<RaceStrategyApiResult>;
   getPaceEvidence(gameId: GameId, query: { carId: string; trackId: string; pi: number | null }): Promise<unknown>;
   /** Full plans; prefer listPlanSummaries for list views. */
@@ -46,6 +46,8 @@ export interface RaceStrategyApi {
   racePlanExecution(gameId: GameId, sessionId: number): Promise<unknown>;
   strategySnapshot(gameId: GameId, sessionId: number): Promise<unknown>;
   adoptRecalculated(gameId: GameId, planId: string, request: { sessionId: number; executionRevision: number; planUpdatedAt: string }): Promise<RaceStrategyApiResult>;
+  /** Promotes an automatic plan to a driver plan; a non-ok result carries the HTTP status (409 when it is no longer automatic). */
+  keepRacePlan(id: string, request: { activate: boolean }): Promise<RaceStrategyApiResult>;
   savePlan(input: RacePlanInput, id?: string): Promise<unknown>;
   deletePlan(id: string): Promise<unknown>;
   setActivePlan(input: SetActiveRacePlanInput): Promise<unknown>;
@@ -89,6 +91,7 @@ export interface RaceStrategyHost {
   /** Live pipeline events pushed over the socket; returns the unsubscribe. */
   subscribePipelineEvents(listener: (event: unknown) => void): () => void;
   applyRaceStrategySnapshot?: (snapshot: RaceStrategySnapshot) => void;
+  openGamesSettings?: () => void;
   Input: ComponentType<ComponentProps<"input">>;
   Select: ComponentType<ComponentProps<"select">>;
   Textarea: ComponentType<ComponentProps<"textarea">>;

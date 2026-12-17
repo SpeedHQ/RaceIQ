@@ -11,8 +11,9 @@ import type { DamageState, PitStopRecord, RacePlanExecution, RaceStrategySnapsho
 import { RacePlanOptions, plannerMessages } from "@raceiq/race-strategy/ui";
 import type { HistoricalBaseline, MetricRate, PitEstimateRecord, StintSummary, StrategyLapMetric } from "@raceiq/shared/racing/live/strategy";
 import type { RaceStrategyHost } from "@raceiq/race-strategy/contracts";
+import type { AutoRacePlanStatus } from "@raceiq/race-strategy/contracts";
 import type { AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy/contracts/strategy-adherence";
-import { PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
+import { AutoPlanStatusText, PitEstimate, CompactRaceStrategy, LiveDamageSection, LiveRacePlanPanel, LiveRaceStrategy, PitWindow, RacePlanExecutionReview, RaceStatusPanel, RaceStrategyProvider, SessionRaceStrategy, StrategyEventList, StrategyHistory, StrategyStints, deriveRacePlannerState, useRaceStrategyHost, type RaceStatusPanelProps } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";
 import { DEFAULT_DISPLAY_SETTINGS } from "../stores/telemetry";
 import { userEvent, within, expect } from "storybook/test";
@@ -407,14 +408,14 @@ function stopFixture(overrides: Partial<PitStopRecord> = {}): PitStopRecord {
 
 function snapshotFixture(overrides: Partial<RaceStrategySnapshot> = {}, executionOverrides: Partial<RacePlanExecution> = {}): RaceStrategySnapshot {
   const execution: RacePlanExecution = {
-    sessionId, planId: activePlan.id, originalPlanId: activePlan.id, replacement: null, planUpdatedAt: activePlan.updatedAt,
+    sessionId, planId: activePlan.id, originalPlanId: activePlan.id, replacement: null, planUpdatedAt: activePlan.updatedAt, liveFinishLap: null,
     executionRevision: 3, currentPlanStintIndex: 1, stops: [stopFixture()], active: "re-anchored", activeFeasible: true, stopLimitExceeded: false,
     pitLaneEntries: [{ lap: 19, kind: "pit-stop", stationarySeconds: 5, lossSeconds: 25, stopOrdinal: 1 }], damage: null,
     remainingStopLaps: [39, 59], recalculated: null, boxSuggestion: null,
     ...executionOverrides,
   };
   return {
-    sessionId, generatedAt: fixtureTimestamp, lap: 19, revision: 4,
+    sessionId, generatedAt: fixtureTimestamp, lap: 19, revision: 4, autoPlan: null,
     current: { fuel: 42, wear: [0.82, 0.82, 0.8, 0.8], fittedCompounds: ["medium", "medium", "medium", "medium"], tyreAgeLaps: [1, 1, 1, 1], wetness: "dry" },
     plan: activePlan, execution, options: [],
     limits: { minPitStops: 1, maxPitStops: null, stopsMade: 1 },
@@ -608,4 +609,47 @@ export const PitEstimatePersistenceError: Story = {
     const dialog = await within(document.body).findByRole("dialog");
     await expect(await within(dialog).findByTestId("strategy-persistence-error")).toBeVisible();
   },
+};
+
+const autoPlanBase = { reason: null, missing: [], measuredLaps: { fuel: 0, tires: 0 }, lockAtMeasuredLaps: 3, planId: null, generatedLap: null } satisfies Omit<AutoRacePlanStatus, "state">;
+
+/** Automatic plan waiting for measured laps: one line of text. */
+export const AutoPlanWaiting: Story = {
+  render: () => <div className="max-w-2xl"><AutoPlanStatusText autoPlan={{ ...autoPlanBase, state: "waiting", reason: "evidence", measuredLaps: { fuel: 1, tires: 0 } }} /></div>,
+};
+
+/** Automatic plan waiting for the game to report race length. */
+export const AutoPlanWaitingRaceLength: Story = {
+  render: () => <div className="max-w-2xl"><AutoPlanStatusText autoPlan={{ ...autoPlanBase, state: "waiting", reason: "race-length" }} /></div>,
+};
+
+/** Automatic plan that failed to find a feasible plan. */
+export const AutoPlanFailed: Story = {
+  render: () => <div className="max-w-2xl"><AutoPlanStatusText autoPlan={{ ...autoPlanBase, state: "failed", reason: "no-feasible-plan" }} /></div>,
+};
+
+/** Automatic plans switched off in Settings. */
+export const AutoPlanDisabled: Story = {
+  render: () => <div className="max-w-2xl"><AutoPlanStatusText autoPlan={{ ...autoPlanBase, state: "disabled" }} /></div>,
+};
+
+/** Session type is not a race. */
+export const AutoPlanUnavailable: Story = {
+  render: () => <div className="max-w-2xl"><AutoPlanStatusText autoPlan={{ ...autoPlanBase, state: "unavailable", reason: "not-race" }} /></div>,
+};
+
+/** Provisional automatic plan: Auto badge, update line, Keep plan and Choose plan. */
+export const AutoPlanProvisional: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    plan: { ...activePlan, origin: "auto" },
+    autoPlan: { ...autoPlanBase, state: "provisional", planId: activePlan.id, measuredLaps: { fuel: 2, tires: 2 }, generatedLap: 2 },
+  })} />,
+};
+
+/** Locked automatic plan: Auto badge stays, update line gone. */
+export const AutoPlanLocked: Story = {
+  render: () => <LiveExecutionFixture snapshot={snapshotFixture({
+    plan: { ...activePlan, origin: "auto" },
+    autoPlan: { ...autoPlanBase, state: "locked", planId: activePlan.id, measuredLaps: { fuel: 3, tires: 3 }, generatedLap: 3 },
+  })} />,
 };

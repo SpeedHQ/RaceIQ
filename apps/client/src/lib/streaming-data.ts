@@ -4,9 +4,10 @@ import { tryGetGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount, getFuelDisplaySemantic, type FuelDisplay } from "@raceiq/shared/games/telemetry";
 import { getF1ErsDeployModeName, type F1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { convertSpeed, speedLabel } from "@raceiq/frontend-pure/speed";
+import { formatGear } from "@raceiq/frontend-pure/gear";
 import { indexTelemetrySchema, readIndexedValue } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { hasDamageReading, type CarDamage } from "./car-damage";
+import { carDamageFromView, hasDamageReading, type CarDamage } from "./car-damage";
 import { hasSemantic } from "./overlay-widgets/timing-common";
 import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
 import type { OverlayConfig } from "./streaming-config";
@@ -233,25 +234,6 @@ function projectErs(view: LiveTelemetryView, wireFormat: unknown): OverlayErs | 
   };
 }
 
-function projectDamage(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, readValue: (semanticId: string) => unknown): CarDamage | undefined {
-  if (view.simulator === "f1-2025") return { variant: "open-wheel", ...view.damage };
-  if (view.simulator !== "acc" && view.simulator !== "ac-evo") return undefined;
-  const kunosDamage = (zone: "front" | "rear" | "left" | "right" | "centre") => {
-    const semanticId = `damage.car-damage-${zone}`;
-    const definition = schema.definitions.find((item) => item.semanticId === semanticId);
-    const candidate = readValue(semanticId);
-    return (definition?.mappingStatus === "direct" || definition?.mappingStatus === "normalized") && finite(candidate) && candidate >= 0 ? candidate : undefined;
-  };
-  return { variant: "closed-wheel", front: kunosDamage("front"), rear: kunosDamage("rear"), left: kunosDamage("left"), right: kunosDamage("right"), centre: kunosDamage("centre") };
-}
-
-function projectGear(gearValue: number | undefined): string | undefined {
-  if (!finite(gearValue)) return undefined;
-  if (gearValue === 0) return "R";
-  if (gearValue === 1) return "N";
-  return gearValue >= 2 ? String(gearValue - 1) : undefined;
-}
-
 const PEDAL_PERCENT_BY_UNIT: Record<string, (value: number) => number> = {
   "0–255": (value) => value / 255 * 100,
   "0-255": (value) => value / 255 * 100,
@@ -302,11 +284,11 @@ export function projectOverlayData(
     view.streamId !== frame.streamId || view.sessionId !== frame.sessionId || view.sequence !== frame.sequence) return empty("waiting", config);
   if (ageMs > 2000) return empty("stale", config);
   const indexed = indexTelemetrySchema(schema);
-  const damage = projectDamage(schema, view, (semanticId) => readIndexedValue(indexed, frame, semanticId));
+  const damage = carDamageFromView(view);
   const damageDataStatus: OverlayData["damageDataStatus"] = !damage ? "unsupported" : hasDamageReading(damage) ? "available" : "waiting";
   const speedUnit = speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph";
   const speed = finite(view.motion.speedMps) ? Math.round(convertSpeed(view.motion.speedMps, config.unit === "metric" ? "kmh" : "mph")) : undefined;
-  const gear = projectGear(view.inputs.gear);
+  const gear = formatGear(view.inputs.gear);
   const rpm = finite(view.engine.rpm) ? view.engine.rpm : undefined;
   const rpmFraction = rpm !== undefined && finite(view.engine.maxRpm) && view.engine.maxRpm > 0 ? Math.max(0, Math.min(1, rpm / view.engine.maxRpm)) : undefined;
   const pedal = (semanticId: string, value: number | undefined) => projectPedal(schema, semanticId, value);

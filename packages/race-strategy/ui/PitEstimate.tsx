@@ -24,9 +24,11 @@ import { fuelValueText, useStrategyFormat } from "./strategy-format";
 import { RacePlanPicker } from "./RacePlanPicker";
 import { isRacePlanApplicable } from "./race-plan-projection";
 import { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state";
-import type { RaceStrategySnapshot } from "../contracts/race-time-strategy";
+import { upcomingStopLaps, type RaceStrategySnapshot } from "../contracts/race-time-strategy";
 import { LiveDamageSection } from "./LiveDamageSection";
 import { LiveRacePlanPanel } from "./LiveRacePlanPanel";
+import { AutoPlanStatusText } from "./AutoPlanStatusText";
+import { AutoPlanBadge } from "./AutoPlanBadge";
 import { StrategyEventList } from "./StrategyEventList";
 import { liveMessages } from "./live-messages";
 import { supportsRaceRefueling } from "../contracts/race-rules";
@@ -414,7 +416,7 @@ function PitEstimatePanels({
       usesFuel={supportsRaceRefueling(gameId)}
       testId="strategy-adherence-widget"
       windowTestId="strategy-adherence-widget-window"
-      remainingStopLaps={execution?.remainingStopLaps}
+      remainingStopLaps={upcomingStopLaps(execution)}
     />
   ) : null;
 
@@ -442,7 +444,7 @@ function PitEstimatePanels({
 
   return (
     <div data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
-      <PitEstimateHeader title={m.race_plan_title()}>
+      <PitEstimateHeader title={m.race_plan_title()} status={activePlan?.origin === "auto" ? <AutoPlanBadge /> : !activePlan && snapshot?.autoPlan ? <AutoPlanStatusText autoPlan={snapshot.autoPlan} /> : null}>
         <div className="flex items-center gap-2">
           <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={snapshot ? (execution?.planId ?? activePlan?.id ?? null) : null} />
           {dialog}
@@ -450,7 +452,7 @@ function PitEstimatePanels({
       </PitEstimateHeader>
       <div data-testid="pit-overview-row" className="grid min-w-0 grid-cols-1 border-b border-app-border sm:grid-cols-2">
         <FuelRemainingPanel fuel={fuel} fuelRate={fuelRate} fuelLapsRemaining={dialogPit?.fuelLapsRemaining ?? null} adherence={model?.fuel} startingFuel={startingFuel} m={m} />
-        <RaceStatusPanel pit={dialogPit} status={plannerState.status} pitBadge={pitBadge} m={m} execution={execution} plan={activePlan} limits={snapshot?.limits ?? null}
+        <RaceStatusPanel pit={dialogPit} status={plannerState.status} pitBadge={pitBadge} m={m} fuelUnit={fuel.display.unit === "L" ? "L" : "tankFraction"} execution={execution} plan={activePlan} limits={snapshot?.limits ?? null}
           replacementAction={execution?.replacement && activePlan ? <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={execution.planId} highlightPlanId={execution.originalPlanId} triggerLabel={lm.race_plan_live_return_original()} /> : undefined} />
       </div>
       <section data-testid="pit-estimate-panel" className="min-w-0">
@@ -538,6 +540,24 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
   };
   return <ActiveStrategyBody {...panelProps} plan={activePlan} view={view} packetUnit={telemetryModel.fuel.packetUnit} wears={wears} healthAvailable={healthAvailable} />;
 }
+/** The live dashboard's fuel and tire health gauges, without race-plan or history chrome. */
+export function PitGauges({ gameId, view, pit }: { gameId: GameId; view: LiveTelemetryView; pit: LivePitData | null }) {
+  const { m, analysisTelemetry } = useRaceStrategyHost();
+  const adapter = getGame(gameId);
+  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(adapter);
+  const wears = liveWears(view, undefined);
+  const healthAvailable = tireHealthAvailable(view, undefined, wears, analysis);
+  const fuel = liveFuel(view, undefined, adapter.telemetry.fuel);
+  const tires = tireRows(wears, healthAvailable, analysis, pit?.strategy ?? null, pit, () => false);
+  return <div className="flex min-w-0 items-start gap-4">
+    <div className="flex shrink-0 flex-col items-center gap-1.5">
+      <p className="text-xs font-semibold text-app-text-muted">{m.label_fuel()}</p>
+      <FuelGauge fuel={fuel} m={m} />
+    </div>
+    <div className="min-w-0 flex-1"><TireHealthGauges tires={tires} m={m} /></div>
+  </div>;
+}
+
 
 /**
  * PitEstimate — Displays server-computed fuel and tire estimates.

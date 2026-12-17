@@ -198,6 +198,7 @@ interface Context {
   defaultCondition: WetnessBucket;
   forecast: ForecastInterval[];
   initial: InitialRaceState | null;
+  startingCompound: CompoundValue | undefined;
   damage: DamageInfo | null;
 }
 
@@ -862,6 +863,15 @@ function evaluateHasDamagedCost(damage: OptimizeRacePlanDamage | DamageState | n
   return { costPerLap, costStandardError, repairSeconds };
 }
 
+/** Resolves the driver's starting compound to its recorded spelling so pace cells still match. */
+function recordedCompound(seen: ReadonlyMap<string, CompoundValue>, requested: string): CompoundValue {
+  const key = evidenceCompoundKey(requested);
+  for (const compound of seen.values()) {
+    if (evidenceCompoundKey(compound) === key) return compound;
+  }
+  return requested;
+}
+
 /** Games without a native compound channel report "default" in stint evidence and null in lap conditions. */
 export function evidenceCompoundKey(compound: string | null): string | null {
   const key = compound?.trim().toLowerCase() ?? null;
@@ -1038,6 +1048,7 @@ function buildContext(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEv
     defaultCondition,
     forecast: forecastIntervals,
     initial: null as InitialRaceState | null,
+    startingCompound: undefined as CompoundValue | undefined,
     damage: evaluateHasDamagedCost(state?.damage),
   };
 
@@ -1118,6 +1129,7 @@ function buildContext(input: OptimizeRacePlanInput, evidence: OptimizeRacePlanEv
     baseMin,
     measuredAge,
     initial,
+    startingCompound: live || input.startingCompound == null ? undefined : recordedCompound(seenCompounds, input.startingCompound),
   };
 
   if (!refueling && fuelRate != null && fuelRate > 0 && initial != null) {
@@ -1370,8 +1382,9 @@ function solveRace(ctx: Context, minTotal: number, maxTotal: number | null): Ran
     };
     const allowed: CompoundValue[][] = [];
     for (let j = 0; j < s; j++) {
-      if (j === 0 && ctx.live && ctx.initial) {
-        const current = ctx.initial.compound;
+      const fixedStart = ctx.live && ctx.initial ? ctx.initial.compound : ctx.startingCompound;
+      if (j === 0 && fixedStart !== undefined) {
+        const current = fixedStart;
         const feasible = scenarioList.some((wetness) => compoundFeasibleForWetness(ctx.gameId, current, wetness)
           && findCell(ctx, current, wetness) != null);
         if (!feasible) return;
@@ -1659,7 +1672,7 @@ function coldStartFallback(ctx: Context, minTotal: number, maxTotal: number | nu
   const conditions: WetnessBucket[] = [];
   const sources: ConditionsSource[] = [];
   const estimatedLap = ctx.baseline?.averageLapSeconds != null && ctx.baseline.averageLapSeconds > 0 ? ctx.baseline.averageLapSeconds : 90;
-  const initialCompounds = generated[0]!.compounds[0] ?? null;
+  const initialCompounds = ctx.startingCompound !== undefined ? ctx.startingCompound : generated[0]!.compounds[0] ?? null;
   let previousLap = 0;
   let cursor = 0;
   for (let j = 0; j < generated.length; j++) {

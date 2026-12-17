@@ -3,6 +3,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { FourWheels, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import { RacePlanSchema, RacePlanStintInputSchema, type RacePlan, type RacePlanStintInput } from "./race-plan";
+import { AutoRacePlanStatusSchema, type AutoRacePlanStatus } from "./auto-race-plan";
 
 export type WetnessBucket = "dry" | "damp" | "wet" | "very-wet" | "unknown";
 export const WetnessBucketSchema = z.enum(["dry", "damp", "wet", "very-wet", "unknown"]);
@@ -158,6 +159,8 @@ export interface RacePlanExecution {
   pitLaneEntries: PitLaneEntry[];
   damage: DamageState | null;
   remainingStopLaps: number[];
+  /** Finish lap implied by the live session clock; null for lap-based plans or without a live time estimate. */
+  liveFinishLap: number | null;
   recalculated: RankedPlan | null;
   boxSuggestion: { lap: number; gainSeconds: number } | null;
 }
@@ -196,6 +199,8 @@ export interface RaceStrategySnapshot {
   pitLaneEntries: PitLaneEntry[];
   damage: DamageState | null;
   paceEvidence: PaceEvidence;
+  /** Null when the snapshot has no live session to evaluate. */
+  autoPlan: AutoRacePlanStatus | null;
 }
 
 export type StrategyEventType =
@@ -217,7 +222,8 @@ export type StrategyEventType =
   | "repair-advice"
   | "damage-repaired"
   | "conditions-changed"
-  | "forecast-changed";
+  | "forecast-changed"
+  | "auto-plan-ready";
 
 export interface StrategyEvent {
   id: number;
@@ -359,6 +365,16 @@ export const DamageStateSchema: z.ZodType<DamageState> = z.object({
   advice: z.enum(["carry", "repair-at-next-stop", "box-to-repair"]).nullable(),
 }).strict();
 
+type StopLapsSource = Pick<RacePlanExecution, "remainingStopLaps" | "liveFinishLap">;
+
+export function upcomingStopLaps(execution: StopLapsSource): number[];
+export function upcomingStopLaps(execution: StopLapsSource | null | undefined): number[] | undefined;
+export function upcomingStopLaps(execution: StopLapsSource | null | undefined): number[] | undefined {
+  if (!execution) return undefined;
+  const finish = execution.liveFinishLap;
+  return finish == null ? execution.remainingStopLaps : execution.remainingStopLaps.filter((lap) => lap < finish);
+}
+
 export const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
   sessionId: z.number().int(),
   planId: z.string().min(1),
@@ -378,6 +394,7 @@ export const RacePlanExecutionSchema: z.ZodType<RacePlanExecution> = z.object({
   pitLaneEntries: z.array(PitLaneEntrySchema),
   damage: DamageStateSchema.nullable(),
   remainingStopLaps: z.array(z.number().int()),
+  liveFinishLap: z.number().int().nullable(),
   recalculated: RankedPlanSchema.nullable(),
   boxSuggestion: z.object({ lap: z.number().int(), gainSeconds: z.number().finite() }).strict().nullable(),
 }).strict();
@@ -386,7 +403,7 @@ export const StrategyEventTypeSchema: z.ZodType<StrategyEventType> = z.enum([
   "pit-stop", "drive-through", "stop-go", "off-plan", "replacement-plan-created", "replacement-plan-updated",
   "no-feasible-plan", "faster-plan-offered", "faster-plan-withdrawn", "box-suggestion", "plan-adopted",
   "plan-switched", "stop-limit-exceeded", "damage-detected", "damage-measured", "repair-advice",
-  "damage-repaired", "conditions-changed", "forecast-changed",
+  "damage-repaired", "conditions-changed", "forecast-changed", "auto-plan-ready",
 ]);
 
 export const StrategyEventSchema: z.ZodType<StrategyEvent> = z.object({
@@ -419,6 +436,7 @@ export const RaceStrategySnapshotSchema: z.ZodType<RaceStrategySnapshot> = z.obj
   pitLaneEntries: z.array(PitLaneEntrySchema),
   damage: DamageStateSchema.nullable(),
   paceEvidence: PaceEvidenceSchema,
+  autoPlan: AutoRacePlanStatusSchema.nullable(),
 }).strict();
 
 export interface RaceStrategySnapshotMessage {

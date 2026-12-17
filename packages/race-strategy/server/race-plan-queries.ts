@@ -15,8 +15,9 @@ import {
 } from "../contracts/race-plan";
 import { PlanProjectionSchema } from "../contracts/race-time-strategy";
 import { StintSummarySchema } from "../contracts/strategy-schemas";
-import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline } from "../contracts/race-plan";
+import { RacePlanBaselineSchema, type RacePlanWeather, type RacePlanBaseline, type RacePlanGenerationMissing, type RacePlanGenerationReadiness } from "../contracts/race-plan";
 import { aggregateRacePlanEvidence, classifyRacePlanWeather } from "../contracts/race-plan-evidence";
+import { compoundsKnown, reportsTireCompounds, weatherMatches } from "../contracts/race-rules";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { client } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -27,6 +28,7 @@ export class RacePlanNotFoundError extends Error {}
 export class RacePlanSourceNotFoundError extends Error {}
 export class InvalidRacePlanSourceError extends Error {}
 export class InvalidRacePlanError extends Error {}
+export class RacePlanNotAutomaticError extends Error {}
 
 export const RacePlanSaveSchema = RacePlanInputSchema.safeExtend({
   projection: PlanProjectionSchema.nullable().optional(),
@@ -35,7 +37,7 @@ export const RacePlanSaveSchema = RacePlanInputSchema.safeExtend({
 export type RacePlanSaveInput = z.infer<typeof RacePlanSaveSchema>;
 
 /** Coordinate with live capture without wrapping domain errors in Effect failures. */
-async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
+export async function racePlanTransaction<T>(operation: (tx: Transaction) => Promise<T>): Promise<T> {
   const result = await withDatabaseWrite(async () => {
     const tx = await client.transaction("write");
     try {
@@ -101,14 +103,17 @@ function sourceIdentityMatches(row: Row, evidence: StintSummary, ref: PlanSource
     && evidence.sessionId === ref.sessionId && evidence.id === ref.stintId && evidence.driverKey === row.driver_key;
 }
 
-function sourceSealed(row: Row, evidence: StintSummary): boolean {
-  return evidence.status === row.status && evidence.status !== "active" && evidence.endedAt !== null;
+function sourceSealed(row: Row, evidence: StintSummary, aggregate: boolean): boolean {
+  if (evidence.status !== row.status) return false;
+  if (evidence.status === "active") return aggregate;
+  return evidence.endedAt !== null;
 }
 
 function sourceConfigurationMatches(evidence: StintSummary, input: RacePlanInput, stint: PlanStintInput): boolean {
   if (input.gameId === "fm-2023" && (input.pi === null || evidence.pi === null)) return false;
   return evidence.fuelUnit === input.fuelUnit && evidence.pi === input.pi
-    && evidence.compounds.every((compound, index) => compound === stint.compounds[index]);
+    && evidence.compounds.every((compound, index) => compound === stint.compounds[index]
+      || compound === null && !reportsTireCompounds(input.gameId) && stint.compounds[index] != null);
 }
 
 function parseSourceStint(payload: unknown): StintSummary {
@@ -121,16 +126,16 @@ async function loadPlanSource(tx: Transaction, ref: PlanSourceRef, input: RacePl
   const result = await tx.execute({
     sql: `SELECT st.payload, st.driver_key, st.status, s.game_id, s.car_id, s.track_id, s.ownership
       FROM strategy_stints st JOIN sessions s ON s.id=st.session_id
-      WHERE st.id=? AND st.session_id=? AND st.status IN ('completed','interrupted')
-        AND (?=0 OR NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
+      WHERE st.id=? AND st.session_id=?
+        AND (st.status IN ('completed','interrupted') OR (?=1 AND st.status='active'))
+        AND (?=0 OR ?=1 OR st.status='active' OR NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
           OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id AND c.status='sealed'))`,
-    args: [ref.stintId, ref.sessionId, aggregate ? 1 : 0],
+    args: [ref.stintId, ref.sessionId, aggregate ? 1 : 0, aggregate ? 1 : 0, aggregate && isRecordingSession(ref.sessionId) ? 1 : 0],
   });
   const row = result.rows[0];
   if (!row || row.ownership !== "mine") throw new RacePlanSourceNotFoundError();
   const evidence = parseSourceStint(row.payload);
-  if (aggregate && isRecordingSession(ref.sessionId)) throw new InvalidRacePlanSourceError();
-  const usable = sourceIdentityMatches(row, evidence, ref, input) && sourceSealed(row, evidence)
+  const usable = sourceIdentityMatches(row, evidence, ref, input) && sourceSealed(row, evidence, aggregate)
     && sourceConfigurationMatches(evidence, input, stint)
     && (!aggregate || evidence.driverKey === "local-player" && measuredRatesUsable(evidence, input.fuelUnit));
   if (!usable) throw new InvalidRacePlanSourceError();
@@ -170,15 +175,20 @@ async function persist(tx: Transaction, id: string, input: RacePlanSaveInput, cr
   return plan;
 }
 
-function generationRowMatches(row: Row, evidence: StintSummary, input: PlanScope): boolean {
-  return evidence.status !== "active" && evidence.status === row.status && evidence.endedAt !== null
+function generationStatusAllowed(row: Row, evidence: StintSummary, liveSessionId: number | null): boolean {
+  if (evidence.status === "active") return liveSessionId !== null && Number(row.session_id) === liveSessionId;
+  return evidence.endedAt !== null;
+}
+
+function generationRowMatches(row: Row, evidence: StintSummary, input: PlanScope, liveSessionId: number | null): boolean {
+  return evidence.status === row.status && generationStatusAllowed(row, evidence, liveSessionId)
     && evidence.sessionId === Number(row.session_id) && evidence.id === String(row.id) && evidence.driverKey === String(row.driver_key)
     && sameCarAndTrack(row.game_id, row.car_id, row.track_id, input) && sameCarAndTrack(evidence.gameId, evidence.carId, evidence.trackId, input);
 }
 
 function compatibilityKnown(evidence: StintSummary): boolean {
   if (evidence.gameId === "fm-2023" && evidence.pi === null) return false;
-  return evidence.compounds.every((compound) => compound !== null) && evidence.compatibility.fuelSemanticVersion !== null
+  return compoundsKnown(evidence.gameId, evidence.compounds) && evidence.compatibility.fuelSemanticVersion !== null
     && evidence.compatibility.tireSemanticVersions.every((version) => version !== null);
 }
 
@@ -187,48 +197,109 @@ function lmuEnergyUsable(evidence: StintSummary): boolean {
   return evidence.compatibility.virtualEnergySemanticVersion != null && usableRate(evidence.virtualEnergy, "energyFraction/lap");
 }
 
-function generationCandidate(row: Row, input: PlanScope & { weather: RacePlanWeather }): StintSummary | null {
+function parseGenerationRow(row: Row, input: PlanScope, liveSessionId: number | null): StintSummary | null {
   let evidence: StintSummary;
   try { evidence = StintSummarySchema.parse(JSON.parse(String(row.payload))); }
   catch { return null; /* malformed historical evidence is unavailable */ }
-  const usable = generationRowMatches(row, evidence, input) && measuredRatesUsable(evidence, evidence.fuelUnit)
-    && compatibilityKnown(evidence) && lmuEnergyUsable(evidence);
-  if (!usable) return null;
-  const category = classifyRacePlanWeather(evidence.compatibility.conditions.weather);
-  return input.weather !== "any" && category !== input.weather ? null : evidence;
+  return generationRowMatches(row, evidence, input, liveSessionId) ? evidence : null;
 }
 
-export async function getRacePlanGenerationEvidence(input: { gameId: string; carId: string; trackId: string; weather: RacePlanWeather }): Promise<RacePlanBaseline | null> {
+function ratesUsable(evidence: StintSummary): boolean {
+  return measuredRatesUsable(evidence, evidence.fuelUnit) && lmuEnergyUsable(evidence);
+}
+
+function generationCandidate(evidence: StintSummary, weather: RacePlanWeather): boolean {
+  return ratesUsable(evidence) && compatibilityKnown(evidence)
+    && weatherMatches(evidence.gameId, classifyRacePlanWeather(evidence.compatibility.conditions.weather), weather);
+}
+
+export type GenerationEvidenceInput = { gameId: string; carId: string; trackId: string; weather: RacePlanWeather; liveSessionId?: number | null; fuelOnly?: boolean };
+
+function hasUsableTires(stint: StintSummary): boolean {
+  return stint.tires.every((rate) => usableRate(rate, "wearFraction/lap"));
+}
+
+function withoutTireEvidence(stint: StintSummary): StintSummary {
+  if (hasUsableTires(stint)) return stint;
+  const eligibleLaps = Math.max(stint.fuel.eligibleLaps, 1);
+  const noWear = { value: 0, unit: "wearFraction/lap" as const, eligibleLaps, source: stint.fuel.source, provisional: false, unavailableReason: null };
+  return {
+    ...stint,
+    tires: [noWear, noWear, noWear, noWear],
+    compatibility: { ...stint.compatibility, tireSemanticVersions: stint.compatibility.tireSemanticVersions.map((version) => version ?? "fuel-only") as typeof stint.compatibility.tireSemanticVersions },
+  };
+}
+
+function generationMissing(input: GenerationEvidenceInput, stints: readonly StintSummary[], baseline: RacePlanBaseline | null, completedLaps: number, paceLaps: number): RacePlanGenerationMissing[] {
+  const missing: RacePlanGenerationMissing[] = [];
+  if (completedLaps === 0) missing.push("laps");
+  if (!stints.some((stint) => usableRate(stint.fuel, stint.fuelUnit === "L" ? "L/lap" : "tankFraction/lap"))) missing.push("fuel");
+  if (!stints.some((stint) => stint.tires.every((rate) => usableRate(rate, "wearFraction/lap")))) missing.push("tires");
+  if (input.gameId === "lmu" && !stints.some(lmuEnergyUsable)) missing.push("energy");
+  const measured = stints.filter(ratesUsable);
+  if (!baseline && measured.length > 0) {
+    if (input.gameId === "fm-2023" && measured.every((stint) => stint.pi === null)) missing.push("pi");
+    else if (!measured.some((stint) => compoundsKnown(stint.gameId, stint.compounds))) missing.push("compound");
+    else if (!measured.some((stint) => compatibilityKnown(stint) && generationCandidate(stint, input.weather))) missing.push("weather");
+    else missing.push("fuel");
+  }
+  if (paceLaps === 0) missing.push("pace");
+  return [...new Set(missing)];
+}
+
+function summedExclusions(stints: readonly StintSummary[]): { reason: string; count: number }[] {
+  const totals = new Map<string, number>();
+  for (const stint of stints) for (const { reason, count } of stint.exclusions) totals.set(reason, (totals.get(reason) ?? 0) + count);
+  return [...totals].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+function generationReadiness(input: GenerationEvidenceInput, sessionsConsidered: number, stints: readonly StintSummary[], baseline: RacePlanBaseline | null): RacePlanGenerationReadiness {
+  const completedLaps = stints.reduce((sum, stint) => sum + stint.completedLaps, 0);
+  const fuelRate = (stint: StintSummary) => input.gameId === "lmu" && stint.virtualEnergy ? stint.virtualEnergy : stint.fuel;
+  const fuelLaps = stints.reduce((sum, stint) => sum + (fuelRate(stint).value === null ? 0 : fuelRate(stint).eligibleLaps), 0);
+  const tireLaps = stints.reduce((sum, stint) => sum + Math.min(...stint.tires.map((rate) => rate.value === null ? 0 : rate.eligibleLaps)), 0);
+  const paceLaps = baseline ? baseline.paceLaps : stints.reduce((sum, stint) => sum + stint.paceLaps, 0);
+  return {
+    sessionsConsidered, stintsConsidered: stints.length, completedLaps, fuelLaps, tireLaps, paceLaps,
+    liveStintIncluded: baseline?.sources.some((source) => source.status === "active") ?? false,
+    exclusions: summedExclusions(stints),
+    missing: generationMissing(input, stints, baseline, completedLaps, paceLaps),
+  };
+}
+
+export async function getRacePlanGenerationReport(input: GenerationEvidenceInput): Promise<{ baseline: RacePlanBaseline | null; readiness: RacePlanGenerationReadiness }> {
+  const liveSessionId = input.liveSessionId ?? null;
   const tx = await client.transaction("read");
   try {
     const sessions = await tx.execute({
       sql: `SELECT s.id, s.created_at FROM sessions s WHERE s.game_id=? AND s.car_id=? AND s.track_id=? AND s.ownership='mine'
-        AND (NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
+        AND (s.id=? OR NOT EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id)
           OR EXISTS (SELECT 1 FROM live_captures c WHERE c.session_id=s.id AND c.status='sealed'))
         ORDER BY s.created_at DESC,s.id DESC`,
-      args: [input.gameId, input.carId, input.trackId],
+      args: [input.gameId, input.carId, input.trackId, liveSessionId ?? -1],
     });
-    const sessionIds = sessions.rows.filter((row) => !isRecordingSession(Number(row.id))).slice(0, 5).map((row) => Number(row.id));
-    if (!sessionIds.length) return null;
+    const sessionIds = sessions.rows.map((row) => Number(row.id)).filter((id) => !isRecordingSession(id)).slice(0, 5);
+    if (liveSessionId !== null && !sessionIds.includes(liveSessionId) && sessions.rows.some((row) => Number(row.id) === liveSessionId)) sessionIds.unshift(liveSessionId);
+    if (!sessionIds.length) return { baseline: null, readiness: generationReadiness(input, 0, [], null) };
     const result = await tx.execute({
       sql: `SELECT st.id, st.session_id, st.payload, st.driver_key, st.status, s.game_id, s.car_id, s.track_id
         FROM strategy_stints st JOIN sessions s ON s.id=st.session_id
         WHERE st.session_id IN (${sessionIds.map(() => "?").join(",")}) AND st.driver_key='local-player'
-          AND st.status IN ('completed','interrupted')
+          AND (st.status IN ('completed','interrupted') OR (st.status='active' AND st.session_id=?))
         ORDER BY s.created_at DESC,s.id DESC,st.ordinal DESC,st.id ASC`,
-      args: sessionIds,
+      args: [...sessionIds, liveSessionId ?? -1],
     });
-    const candidates: StintSummary[] = [];
-    for (const row of result.rows) {
-      const evidence = generationCandidate(row, input);
-      if (!evidence) continue;
-      candidates.push(evidence);
-      if (candidates.length === 100) break;
-    }
-    return aggregateRacePlanEvidence(candidates, input.weather);
+    const stints = result.rows.map((row) => parseGenerationRow(row, input, liveSessionId)).filter((stint): stint is StintSummary => stint !== null).map((stint, _index, all) => input.fuelOnly && !all.some(hasUsableTires) ? withoutTireEvidence(stint) : stint);
+    const candidates = stints.filter((stint) => generationCandidate(stint, input.weather)).slice(0, 100);
+    const baseline = aggregateRacePlanEvidence(candidates, input.weather);
+    return { baseline, readiness: generationReadiness(input, sessionIds.length, stints, baseline) };
   } finally {
     tx.close();
   }
+}
+
+export async function getRacePlanGenerationEvidence(input: GenerationEvidenceInput): Promise<RacePlanBaseline | null> {
+  return (await getRacePlanGenerationReport(input)).baseline;
 }
 
 export async function listRacePlanSummaries(gameId: string): Promise<RacePlanSummary[]> {
@@ -240,7 +311,7 @@ export async function listRacePlanSummaries(gameId: string): Promise<RacePlanSum
         json_extract(payload, '$.totalLaps') AS total_laps,
         json_extract(payload, '$.weather') AS weather,
         json_array_length(payload, '$.stints') AS stint_count
-      FROM race_plans WHERE game_id = ? ORDER BY updated_at DESC, id ASC`,
+      FROM race_plans WHERE game_id = ? AND json_extract(payload, '$.origin') IS NOT 'auto' ORDER BY updated_at DESC, id ASC`,
     args: [parsedGameId.data],
   });
   return result.rows.map((row) => RacePlanSummarySchema.parse({
@@ -269,7 +340,7 @@ export async function listRacePlans(gameId: string): Promise<RacePlan[]> {
   const parsedGameId = GameIdSchema.safeParse(gameId);
   if (!parsedGameId.success) throw new InvalidRacePlanError();
   const result = await client.execute({
-    sql: "SELECT payload FROM race_plans WHERE game_id = ? ORDER BY updated_at DESC, id ASC",
+    sql: "SELECT payload FROM race_plans WHERE game_id = ? AND json_extract(payload, '$.origin') IS NOT 'auto' ORDER BY updated_at DESC, id ASC",
     args: [parsedGameId.data],
   });
   return result.rows.map((row) => parsePlan(row.payload));
@@ -299,6 +370,27 @@ export async function updateRacePlan(id: string, value: unknown): Promise<RacePl
   });
 }
 
+/** Promotes an automatic plan to a driver plan in place, keeping its id so session history stays linked. */
+export async function keepRacePlan(id: string, activate: boolean): Promise<RacePlan> {
+  return racePlanTransaction(async (tx) => {
+    const existing = await tx.execute({ sql: "SELECT payload FROM race_plans WHERE id = ?", args: [id] });
+    if (!existing.rows.length) throw new RacePlanNotFoundError();
+    const previous = parsePlan(existing.rows[0]!.payload);
+    if (previous.origin !== "auto") throw new RacePlanNotAutomaticError();
+    const kept: RacePlan = { ...previous, origin: "driver", updatedAt: new Date().toISOString() };
+    const payload = JSON.stringify(kept);
+    await tx.execute({ sql: "UPDATE race_plans SET payload = ?, updated_at = ? WHERE id = ?", args: [payload, kept.updatedAt, id] });
+    await tx.execute({ sql: "UPDATE session_race_plans SET payload = ? WHERE plan_id = ?", args: [payload, id] });
+    if (activate) {
+      await tx.execute({
+        sql: "INSERT INTO active_race_plans(game_id, car_id, track_id, plan_id) VALUES(?, ?, ?, ?) ON CONFLICT(game_id, car_id, track_id) DO UPDATE SET plan_id=excluded.plan_id",
+        args: [kept.gameId, kept.carId, kept.trackId, id],
+      });
+    }
+    return kept;
+  });
+}
+
 export async function deleteRacePlan(id: string): Promise<{ deleted: true; gameId: GameId } | null> {
   return racePlanTransaction(async (tx) => {
     const existing = await tx.execute({ sql: "SELECT game_id FROM race_plans WHERE id = ?", args: [id] });
@@ -311,7 +403,7 @@ export async function deleteRacePlan(id: string): Promise<{ deleted: true; gameI
 
 export async function getActiveRacePlans(): Promise<RacePlan[]> {
   const result = await client.execute({
-    sql: "SELECT p.payload FROM active_race_plans a JOIN race_plans p ON p.id = a.plan_id ORDER BY a.game_id, a.car_id, a.track_id",
+    sql: "SELECT p.payload FROM active_race_plans a JOIN race_plans p ON p.id = a.plan_id WHERE json_extract(p.payload, '$.origin') IS NOT 'auto' ORDER BY a.game_id, a.car_id, a.track_id",
   });
   return result.rows.map((row) => parsePlan(row.payload));
 }
@@ -325,6 +417,7 @@ export async function setActiveRacePlan(input: SetActiveRacePlanInput): Promise<
       const row = result.rows[0];
       if (row.game_id !== input.gameId || row.car_id !== input.carId || row.track_id !== input.trackId) throw new InvalidRacePlanError();
       plan = parsePlan(row.payload);
+      if (plan.origin === "auto") throw new RacePlanNotFoundError();
     }
     if (input.planId === null) {
       await tx.execute({ sql: "DELETE FROM active_race_plans WHERE game_id = ? AND car_id = ? AND track_id = ?", args: [input.gameId, input.carId, input.trackId] });

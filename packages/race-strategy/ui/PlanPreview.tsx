@@ -1,5 +1,6 @@
 import { useId } from "react";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
+import { EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanStint, RacePlanStintInput } from "../contracts/race-plan";
@@ -72,6 +73,7 @@ export function PlanPreview({ plan, baseline = null, evidenceFor: providedEviden
   const wearRates = source ? source.tires.map((tire) => tire.value ?? 0) : [0, 0, 0, 0];
   const firstStintEnd = firstStint?.endLap ?? 1;
   const pit: LivePitData | null = firstStint && firstForecast ? {
+    ...EMPTY_RACE_FINISH,
     fuelPerLap: fuelRate ?? 0,
     fuelLapsRemaining: fuelLaps,
     currentLapFuelUsed: firstForecast.consumed ?? 0,
@@ -97,7 +99,7 @@ export function PlanPreview({ plan, baseline = null, evidenceFor: providedEviden
       </div>
       <span className="shrink-0 rounded-full border border-app-accent/60 px-2.5 py-1 text-xs font-semibold text-app-accent">{m.race_plan_summary_stops()} · {overview.stops}</span>
     </header>
-    <PlanSummary overview={overview} timed={plan.raceLength?.mode === "time"} fuelText={(value) => fuelText(plan.fuelUnit, value, m)} />
+    <PlanSummary overview={overview} timed={plan.raceLength?.mode === "time"} fuelText={(value) => fuelText(plan.fuelUnit, value, m)} auto={"origin" in plan && plan.origin === "auto"} />
     <PlanTimeline endLaps={endLaps} forecasts={forecasts} anchorId={anchorId ?? ((index) => `${titleId}-stint-${index}`)} readOnly={!anchorId} />
     <StrategyHorizonSection titleId={titleId} pit={pit} line={line} m={m} />
     {tires.length > 0 && <StrategyTireReadingsTable titleId={titleId} tires={tires} m={m} />}

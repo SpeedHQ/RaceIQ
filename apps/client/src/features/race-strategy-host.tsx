@@ -3,7 +3,7 @@ import type { UIMessage } from "ai";
 import type { ToolCallMessagePartProps } from "@assistant-ui/react";
 import { ChatPanel } from "@raceiq/assistant-ui/ui";
 import { RaceStrategyProvider } from "@raceiq/race-strategy/ui";
-import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
+import type { RaceStrategyApi, RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { Button } from "../components/ui/button";
 import { DropdownMenu } from "../components/ui/DropdownMenu";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "../components/ui/dialog";
@@ -16,6 +16,7 @@ import { useSettings } from "../hooks/settings";
 import { useGameStore } from "../stores/game";
 import { subscribePipelineEvents } from "../stores/pipeline-events";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
+import { uiStore } from "../stores/ui";
 import { client } from "../lib/rpc";
 import { rpcJson } from "../lib/rpc-json";
 import { routePrefixForGameId, supportsGameFeature } from "../lib/game-routes";
@@ -24,6 +25,27 @@ import { m } from "../paraglide/messages";
 import { useCarsForGame, useTracksForGame } from "../hooks/catalog-queries";
 const sessionApi = client.api.sessions[":id"];
 const racePlanChat = client.api["race-plans"];
+
+type RaceStrategyApiResult = Awaited<ReturnType<RaceStrategyApi["keepRacePlan"]>>;
+
+async function apiResult(response: { ok: boolean; status: number; json(): Promise<unknown> }): Promise<RaceStrategyApiResult> {
+  const body = await response.json().catch(() => null) as unknown;
+  if (response.ok) return { ok: true, data: body };
+  const failure = typeof body === "object" && body !== null ? body as {
+    error?: unknown; code?: unknown; field?: unknown; limit?: unknown; constraint?: unknown;
+  } : null;
+  return {
+    ok: false,
+    status: response.status,
+    body: failure ? {
+      error: typeof failure.error === "string" ? failure.error : undefined,
+      code: typeof failure.code === "string" ? failure.code : undefined,
+      field: typeof failure.field === "string" ? failure.field : undefined,
+      limit: typeof failure.limit === "string" || failure.limit === null ? failure.limit : undefined,
+      constraint: typeof failure.constraint === "string" || failure.constraint === null ? failure.constraint : undefined,
+    } : null,
+  };
+}
 
 async function strategistHistory(planId: string | undefined, draftId: string): Promise<UIMessage[]> {
   const response = planId
@@ -61,9 +83,10 @@ const baseHost = {
   Input: AppInput, Select: NativeSelect, Textarea, SearchSelect, StrategistChat,
   useSessions, useTracksForGame, useCarsForGame, useSettings, useTelemetryState: useTelemetryStore,
   subscribePipelineEvents,
+  openGamesSettings: () => uiStore.actions.openSettings("games"),
   applyRaceStrategySnapshot: (snapshot: Parameters<typeof telemetryStore.actions.setRaceStrategySnapshot>[0]) => telemetryStore.actions.setRaceStrategySnapshot(snapshot),
   api: {
-    generationEvidence: async (gameId, carId, trackId, weather, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { gameId, carId, trackId, weather } }, { init: { signal } })),
+    generationEvidence: async ({ sessionId, ...query }, signal) => rpcJson<unknown>(await client.api["race-plans"]["generation-evidence"].$get({ query: { ...query, ...(sessionId == null ? {} : { sessionId: String(sessionId) }) } }, { init: { signal } })),
     optimizeRacePlan: async (gameId, request) => {
       const response = await client.api["race-plans"].optimize.$post({ json: request }, { headers: { "X-Game-Id": gameId } });
       const body = await response.json().catch(() => null) as unknown;
@@ -93,25 +116,8 @@ const baseHost = {
     sessionStrategy: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-strategy"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
     racePlanExecution: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-plan-execution"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
     strategySnapshot: async (gameId, sessionId) => rpcJson<unknown>(await client.api["race-strategy"].snapshot.$get({ query: { sessionId: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),
-    adoptRecalculated: async (gameId, planId, request) => {
-      const response = await client.api["race-plans"][":id"]["adopt-recalculated"].$post({ param: { id: planId }, json: request }, { headers: { "X-Game-Id": gameId } });
-      const body = await response.json().catch(() => null) as unknown;
-      if (response.ok) return { ok: true, data: body };
-      const failure = typeof body === "object" && body !== null ? body as {
-        error?: unknown; code?: unknown; field?: unknown; limit?: unknown; constraint?: unknown;
-      } : null;
-      return {
-        ok: false,
-        status: response.status,
-        body: failure ? {
-          error: typeof failure.error === "string" ? failure.error : undefined,
-          code: typeof failure.code === "string" ? failure.code : undefined,
-          field: typeof failure.field === "string" ? failure.field : undefined,
-          limit: typeof failure.limit === "string" || failure.limit === null ? failure.limit : undefined,
-          constraint: typeof failure.constraint === "string" || failure.constraint === null ? failure.constraint : undefined,
-        } : null,
-      };
-    },
+    adoptRecalculated: async (gameId, planId, request) => apiResult(await client.api["race-plans"][":id"]["adopt-recalculated"].$post({ param: { id: planId }, json: request }, { headers: { "X-Game-Id": gameId } })),
+    keepRacePlan: async (id, request) => apiResult(await client.api["race-plans"][":id"].keep.$post({ param: { id }, json: request })),
     savePlan: async (input, id) => rpcJson<unknown>(id
       ? await client.api["race-plans"][":id"].$put({ param: { id }, json: input })
       : await client.api["race-plans"].$post({ json: input })),

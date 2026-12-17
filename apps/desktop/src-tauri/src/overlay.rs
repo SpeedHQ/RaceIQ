@@ -12,6 +12,8 @@ use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard};
 #[cfg(windows)]
 use std::time::Duration;
+#[cfg(windows)]
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -36,6 +38,14 @@ struct Inner {
     game_processes: Vec<String>,
     /// Whether one of `game_processes` owns the foreground window.
     game_in_front: bool,
+    /// Set by the hide hotkey; overlays stay hidden (outside edit mode) until it is pressed again.
+    hidden: bool,
+    /// Hide hotkey last attempted for registration, whether or not another app held it.
+    #[cfg(windows)]
+    hide_hotkey: Option<String>,
+    /// The shortcut currently registered for `hide_hotkey`.
+    #[cfg(windows)]
+    hide_shortcut: Option<Shortcut>,
     /// Window that was in front when edit mode began; it gets the foreground back when editing
     /// ends, so the game is in front again and the overlays stay visible. 0 when unknown.
     #[cfg(windows)]
@@ -78,6 +88,8 @@ pub struct OverlayRecord {
     editing: bool,
     #[serde(default)]
     game_processes: Vec<String>,
+    #[serde(default)]
+    hide_hotkey: Option<String>,
     layout: Layout,
 }
 
@@ -189,10 +201,12 @@ fn send(app: &AppHandle, message: &Value) {
     }
 }
 
-/// The canvas shows while editing, or while the game is the foreground app and something is
-/// enabled. Alt-tabbing out of the game hides it. Hosts without foreground tracking always show it.
+/// The canvas shows while editing, or while it is not hidden by the hide hotkey, the game is the
+/// foreground app and something is enabled. Alt-tabbing out of the game hides it. Hosts without
+/// foreground tracking always show it.
 fn is_shown(inner: &Inner) -> bool {
-    inner.editing || (inner.has_widgets && (cfg!(not(windows)) || inner.game_in_front))
+    inner.editing
+        || (!inner.hidden && inner.has_widgets && (cfg!(not(windows)) || inner.game_in_front))
 }
 
 /// Shows or hides the canvas from the main thread. Each call reads the state when it runs, so the
@@ -302,10 +316,25 @@ pub fn watch_focus(app: &AppHandle) {
 
 /// Destroys the overlay window. `destroy` skips close-requested handling on purpose.
 pub fn close_all(app: &AppHandle) {
+    #[cfg(windows)]
+    let released = {
+        let mut inner = lock(app);
+        inner.running = false;
+        inner.url.clear();
+        inner.hidden = false;
+        inner.hide_hotkey = None;
+        inner.hide_shortcut.take()
+    };
+    #[cfg(not(windows))]
     {
         let mut inner = lock(app);
         inner.running = false;
         inner.url.clear();
+        inner.hidden = false;
+    }
+    #[cfg(windows)]
+    if let Some(shortcut) = released {
+        unregister_hide_shortcut(app, shortcut);
     }
     if let Some(window) = app.get_webview_window(CANVAS_LABEL) {
         let _ = window.destroy();
@@ -317,7 +346,11 @@ pub fn handle_record(app: &AppHandle, record: OverlayRecord) {
         return;
     }
     match reconcile(app, &record) {
-        Ok(monitors) => send(app, &applied_message(&monitors)),
+        Ok(monitors) => {
+            send(app, &applied_message(&monitors));
+            #[cfg(windows)]
+            sync_hide_hotkey(app, &record);
+        }
         Err(message) => {
             eprintln!("RaceIQ overlay: {message}");
             close_all(app);
@@ -388,6 +421,13 @@ fn reconcile(app: &AppHandle, record: &OverlayRecord) -> Result<Vec<MonitorInfo>
     Ok(monitors)
 }
 
+/// Every WebView2 window in the process must share one browser-argument set or creation fails, so the
+/// main window uses it too. The first three keep Tauri's defaults; autoplay lets the never-focused,
+/// click-through overlay play brake countdown audio without a user gesture.
+#[cfg(windows)]
+pub const WEBVIEW2_BROWSER_ARGS: &str =
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+
 fn create_window(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
     let builder = WebviewWindowBuilder::new(app, CANVAS_LABEL, WebviewUrl::External(url))
         .title("RaceIQ overlays")
@@ -400,7 +440,12 @@ fn create_window(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
         .visible(false);
     // Transparent windows on macOS need a private API; overlays only run on Windows.
     #[cfg(windows)]
-    let builder = builder.transparent(true);
+    let builder = builder
+        .transparent(true)
+        // WebView2 paints its default background until the page's first frame; clear it so loading
+        // and navigation never cover the game.
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .additional_browser_args(WEBVIEW2_BROWSER_ARGS);
     let window = builder.build().map_err(|error| error.to_string())?;
     let events_app = app.clone();
     window.on_window_event(move |event| {
@@ -417,7 +462,7 @@ fn create_window(app: &AppHandle, url: Url) -> Result<WebviewWindow, String> {
 
 /// tao gives every top-level window `WS_EX_APPWINDOW`, and showing it can bring the taskbar button
 /// back. Delete the tab and make the window a tool window.
-fn hide_from_taskbar(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn hide_from_taskbar(window: &WebviewWindow) -> Result<(), String> {
     window.set_skip_taskbar(true).map_err(|error| error.to_string())?;
     #[cfg(windows)]
     {
@@ -436,6 +481,127 @@ fn hide_from_taskbar(window: &WebviewWindow) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Global-shortcut calls run on the main thread, like the edit hotkey's registration, and never
+/// while `Inner` is locked: the press handler locks it from the plugin's own thread.
+#[cfg(windows)]
+fn unregister_hide_shortcut(app: &AppHandle, shortcut: Shortcut) {
+    let handle = app.clone();
+    let scheduled = app.run_on_main_thread(move || {
+        if let Err(error) = handle.global_shortcut().unregister(shortcut) {
+            eprintln!("RaceIQ overlay: could not unregister hide hotkey: {error}");
+        }
+    });
+    if let Err(error) = scheduled {
+        eprintln!("RaceIQ overlay: could not schedule hide hotkey release: {error}");
+    }
+}
+
+/// Registers the hide hotkey of a running `apply` when it is new or changed, then reports the
+/// outcome. Another application may hold the hotkey; overlays still run.
+#[cfg(windows)]
+fn sync_hide_hotkey(app: &AppHandle, record: &OverlayRecord) {
+    let Some(wanted) = record.hide_hotkey.clone().filter(|_| record.running) else {
+        return;
+    };
+    let previous = {
+        let mut inner = lock(app);
+        if !inner.running
+            || (inner.hide_hotkey.as_deref() == Some(wanted.as_str()) && inner.hide_shortcut.is_some())
+        {
+            return;
+        }
+        inner.hide_hotkey = Some(wanted.clone());
+        inner.hide_shortcut.take()
+    };
+    let handle = app.clone();
+    let scheduled = app.run_on_main_thread(move || {
+        if let Some(shortcut) = previous {
+            if let Err(error) = handle.global_shortcut().unregister(shortcut) {
+                eprintln!("RaceIQ overlay: could not unregister hide hotkey: {error}");
+            }
+        }
+        let registered = match wanted.parse::<Shortcut>() {
+            Ok(shortcut) => {
+                // An earlier queued attempt for the same hotkey may already hold the registration.
+                let result = if handle.global_shortcut().is_registered(shortcut) {
+                    Ok(())
+                } else {
+                    handle.global_shortcut().on_shortcut(shortcut, |app, _, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            cycle_hide_hotkey(app);
+                        }
+                    })
+                };
+                match result {
+                    Ok(()) => {
+                        let stale = {
+                            let mut inner = lock(&handle);
+                            if inner.running && inner.hide_hotkey.as_deref() == Some(wanted.as_str()) {
+                                inner.hide_shortcut = Some(shortcut);
+                                false
+                            } else {
+                                true
+                            }
+                        };
+                        if stale {
+                            let _ = handle.global_shortcut().unregister(shortcut);
+                        }
+                        true
+                    }
+                    Err(error) => {
+                        eprintln!("RaceIQ overlay: could not register {wanted}: {error}");
+                        false
+                    }
+                }
+            }
+            Err(error) => {
+                eprintln!("RaceIQ overlay: invalid hide hotkey {wanted}: {error}");
+                false
+            }
+        };
+        send(&handle, &json!({ "type": "overlay-hide-hotkey", "hotkey": wanted, "registered": registered }));
+    });
+    if let Err(error) = scheduled {
+        eprintln!("RaceIQ overlay: could not schedule hide hotkey registration: {error}");
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HideHotkeyStep {
+    Hide,
+    Edit,
+    Show,
+}
+
+/// Each press moves shown → hidden → editing → shown.
+fn next_hide_hotkey_step(hidden: bool, editing: bool) -> HideHotkeyStep {
+    if editing {
+        HideHotkeyStep::Show
+    } else if hidden {
+        HideHotkeyStep::Edit
+    } else {
+        HideHotkeyStep::Hide
+    }
+}
+
+/// Hide hotkey. Hiding is host-local; editing is owned by the backend and applied from the next `apply`.
+pub fn cycle_hide_hotkey(app: &AppHandle) {
+    let step = {
+        let mut inner = lock(app);
+        if !inner.running {
+            return;
+        }
+        let step = next_hide_hotkey_step(inner.hidden, inner.editing);
+        inner.hidden = step == HideHotkeyStep::Hide;
+        step
+    };
+    match step {
+        HideHotkeyStep::Hide => apply_visibility(app),
+        HideHotkeyStep::Edit => send(app, &json!({ "type": "overlay-editing", "editing": true })),
+        HideHotkeyStep::Show => send(app, &json!({ "type": "overlay-editing", "editing": false })),
+    }
 }
 
 /// Edit hotkey. The backend owns the editing flag; the host applies it from the next `apply`.
@@ -511,6 +677,44 @@ mod tests {
         assert_eq!(is_shown(&inner), cfg!(not(windows)), "game in the background");
         inner.game_in_front = true;
         assert!(is_shown(&inner));
+    }
+
+    #[test]
+    fn hidden_hides_unless_editing() {
+        let mut inner = Inner { has_widgets: true, game_in_front: true, ..Inner::default() };
+        assert!(is_shown(&inner));
+        inner.hidden = true;
+        assert!(!is_shown(&inner));
+        inner.editing = true;
+        assert!(is_shown(&inner), "edit mode ignores hidden");
+        inner.has_widgets = false;
+        inner.game_in_front = false;
+        assert!(is_shown(&inner));
+        inner.editing = false;
+        assert!(!is_shown(&inner));
+    }
+
+    #[test]
+    fn hide_hotkey_cycles_hide_edit_show() {
+        assert_eq!(next_hide_hotkey_step(false, false), HideHotkeyStep::Hide);
+        assert_eq!(next_hide_hotkey_step(true, false), HideHotkeyStep::Edit);
+        assert_eq!(next_hide_hotkey_step(false, true), HideHotkeyStep::Show);
+        assert_eq!(next_hide_hotkey_step(true, true), HideHotkeyStep::Show);
+    }
+
+    #[test]
+    fn hide_hotkey_is_optional_in_records() {
+        assert_eq!(parse_record(APPLY).unwrap().hide_hotkey, None);
+        let with = APPLY.replace("\"editing\":false", "\"editing\":false,\"hideHotkey\":\"Alt+1\"");
+        assert_eq!(parse_record(&with).unwrap().hide_hotkey.as_deref(), Some("Alt+1"));
+    }
+
+    #[test]
+    fn shortcut_parser_accepts_hide_hotkey_format() {
+        use tauri_plugin_global_shortcut::Shortcut;
+        for hotkey in ["Alt+1", "Ctrl+Shift+H", "Ctrl+Alt+Shift+Super+F24"] {
+            assert!(hotkey.parse::<Shortcut>().is_ok(), "{hotkey}");
+        }
     }
 
     #[test]

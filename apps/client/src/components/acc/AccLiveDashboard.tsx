@@ -7,7 +7,9 @@ import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
-import { AccOpponentStandings } from "./AccOpponentStandings";
+import { carDamageFromView } from "@/lib/car-damage";
+import { m } from "@/paraglide/messages";
+import { CarDamageSection } from "../telemetry/CarDamageSection";
 // ── Main Dashboard ────────────────────────────────────────────────────────────
 
 export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
@@ -19,6 +21,8 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
   const runRoute = useTelemetryStore((s) => s.telemetryFrame?.context.runRoute);
   const trackName = runRoute ? `${runRoute.mapName} · ${runRoute.routeName}` : circuitName;
   const { data: carName } = useCarName(view?.identity.carId);
+
+  const damage = view ? carDamageFromView(view) : undefined;
 
   if (!view || view.simulator !== gameId) {
     return (
@@ -38,13 +42,12 @@ export function AccLiveDashboard({ gameId = "acc" }: { gameId?: GameId }) {
             <PitEstimate view={view} pit={pit} />
           </div>
         </div>
+        {damage && <CarDamageSection damage={damage} labels={{ title: m.f1live_section_damage(), allClear: m.f1live_damage_all_clear() }} />}
       </div>
 
       {/* Right column: Race (with sectors) + Charts + Recorded Laps */}
       <div data-live-dashboard-race className="overflow-auto flex flex-col">
         <RaceInfo view={view} sectors={sectors} trackName={trackName} carName={carName} sessionType={typeof view.session.type === "string" ? view.session.type : undefined} showTrackMap={false} showSectors={true} />
-        <AccOpponentStandings competitors={view.competitors} playerCarIndex={view.identity.playerCarIndex} opponentSource={view.opponentSource} />
-
         <div className="shrink-0 h-[240px]">
           <LapTimeChart sessionLaps={sessionLaps} />
         </div>

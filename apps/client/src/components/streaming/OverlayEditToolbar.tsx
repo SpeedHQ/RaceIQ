@@ -1,18 +1,21 @@
 import { useState, type CSSProperties, type HTMLAttributes } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
-import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, isInputMarkerWidget, type OverlayWidget } from "@raceiq/shared/overlays/layout";
+import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, isInputMarkerWidget, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import type { OverlayHost } from "@/hooks/useOverlayHost";
 import type { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
-import { addPlacement, canAddPlacement, removePlacement, setPlacementReference, updatePlacement } from "@/lib/overlay-layout-edit";
+import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementReference, updatePlacement } from "@/lib/overlay-layout-edit";
+import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
 import { OverlayPresetControls } from "./OverlayPresetControls";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 
 export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
+
+const TOOLBAR_LIST_MAX_HEIGHT = 560;
 
 function WidgetCatalog({ unit, onBack, onPick }: { unit: OverlayLayoutDraft["layout"]["unit"]; onBack: () => void; onPick: (widget: OverlayWidget) => void }) {
   return <section aria-label={m.overlays_toolbar_catalog_title()} className="space-y-2">
@@ -46,6 +49,8 @@ function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["l
         onClick={() => edit((current) => removePlacement(current, placement.id))}><Trash2 className="size-3.5" /></Button>
       {isInputMarkerWidget(placement.widget) && <InputMarkerReferenceSelect className="basis-full" widgetTitle={title} value={placement.reference}
         onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
+      {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle className="basis-full" widgetTitle={title} checked={placement.audibleCountdown === true}
+        onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
     </li>;
   })}</ul>;
 }
@@ -73,10 +78,12 @@ function ToolbarBody({ draft, catalogOpen, onCatalogOpenChange }: { draft: Overl
  * resized by dragging them on the canvas; this panel adds widgets from the catalog, shows, hides or
  * removes them, and saves. The canvas positions the panel and wires `headerProps` to drag it.
  */
-export function OverlayEditToolbar({ draft, host, style, headerProps }: {
+export function OverlayEditToolbar({ draft, host, style, maxHeight, headerProps }: {
   draft: OverlayLayoutDraft;
   host: OverlayHost;
   style?: CSSProperties;
+  /** Tallest the panel may grow, in CSS pixels, so it stays on screen; the body scrolls past it. */
+  maxHeight: number;
   headerProps?: HTMLAttributes<HTMLElement>;
 }) {
   const { save, dirty, hasDraft, discard, submit } = draft;
@@ -89,7 +96,8 @@ export function OverlayEditToolbar({ draft, host, style, headerProps }: {
   }
 
   const body = <ToolbarBody draft={draft} catalogOpen={catalogOpen} onCatalogOpenChange={setCatalogOpen} />;
-  return <aside style={style} className={`pointer-events-auto absolute z-50 flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl ${catalogOpen ? "max-h-[80vh] w-[760px] -translate-x-[190px]" : "max-h-[560px] w-[380px]"}`}>
+  return <aside style={{ ...style, maxHeight: catalogOpen ? maxHeight : Math.min(TOOLBAR_LIST_MAX_HEIGHT, maxHeight) }}
+    className={`pointer-events-auto absolute z-50 flex flex-col overflow-hidden rounded-lg border border-app-border bg-app-bg text-app-text shadow-2xl ${catalogOpen ? "w-[760px] -translate-x-[190px]" : "w-[380px]"}`}>
     <header {...headerProps} className={`border-b border-app-border p-3 ${headerProps?.className ?? ""}`}>
       <h1 className="text-sm font-semibold">{m.overlays_toolbar_title()}</h1>
       <p className="mt-1 text-xs text-app-text-muted">{m.overlays_toolbar_hint()}</p>

@@ -5,6 +5,8 @@ export interface PlannerMessages extends RaceStrategyMessages {
   race_plan_optimize_failed: () => string;
   race_plan_min_pit_stops: () => string;
   race_plan_max_pit_stops: () => string;
+  race_plan_starting_compound: () => string;
+  race_plan_starting_compound_auto: () => string;
   race_plan_error_pit_stops_invalid: () => string;
   race_plan_error_min_above_max: () => string;
   race_plan_error_max_pit_stops: () => string;

@@ -41,6 +41,7 @@
     "./lap-analysis/lmu-opponent-summary": "./lap-analysis/lmu-opponent-summary.ts",
     "./live-strategy/input-marker-tracker": "./live-strategy/input-marker-tracker.ts",
     "./live-strategy/input-markers": "./live-strategy/input-markers.ts",
+    "./live-strategy/racing-line-markers": "./live-strategy/racing-line-markers.ts",
     "./live-strategy/sector-tracker": "./live-strategy/sector-tracker.ts",
     "./live-strategy/tracker-math": "./live-strategy/tracker-math.ts",
     "./telemetry/race-strategy-ports": "./telemetry/race-strategy-ports.ts",

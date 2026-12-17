@@ -23,9 +23,9 @@ describe("streaming data", () => {
   it("projects converted driving values and ComboDash gears", () => {
     const schema = makeSchema(["motion.speed", "inputs.gear", "engine.current-engine-rpm", "engine.engine-max-rpm", "inputs.accel", "inputs.brake"], "acc", { "inputs.accel": "0–255", "inputs.brake": "ratio" });
     const frame = makeFrame(schema, [50, 4, 8000, 10000, 127.5, 0]);
-    expect(project(schema, frame)).toMatchObject({ speed: 180, speedUnit: "km/h", gear: "3", rpm: 8000, rpmFraction: 0.8, throttlePct: 50, brakePct: 0 });
+    expect(project(schema, frame)).toMatchObject({ speed: 180, speedUnit: "km/h", gear: "4", rpm: 8000, rpmFraction: 0.8, throttlePct: 50, brakePct: 0 });
     expect(project(schema, makeFrame(schema, [50, 0, 0, 10000, 0, 0]))).toMatchObject({ speed: 180, gear: "R", rpm: 0, rpmFraction: 0, throttlePct: 0, brakePct: 0 });
-    expect(project(schema, makeFrame(schema, [50, 1, 0, 0, 0, 0]))).toMatchObject({ gear: "N", rpm: 0, rpmFraction: undefined });
+    expect(project(schema, makeFrame(schema, [50, 1, 0, 0, 0, 0]))).toMatchObject({ gear: "1", rpm: 0, rpmFraction: undefined });
     expect(project(schema, frame, 0, "imperial")).toMatchObject({ speed: 112, speedUnit: "mph" });
   });
 
@@ -85,7 +85,7 @@ describe("streaming data", () => {
   it("withholds sparse non-fresh channels independently", () => {
     const schema = makeSchema(["motion.speed", "inputs.gear"]);
     const frame = { ...makeFrame(schema, [50, 3]), states: { 0: "stale" } } as LiveTelemetryFrameMessageV1;
-    expect(project(schema, frame)).toMatchObject({ speed: undefined, gear: "2" });
+    expect(project(schema, frame)).toMatchObject({ speed: undefined, gear: "3" });
   });
 
   it("requires a valid sector projection reference for delta, including zero", () => {

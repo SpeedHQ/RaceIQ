@@ -7,6 +7,7 @@ import { compoundLabel } from "./strategy-format";
 import { liveMessages, offPlanReasonText, pitEntryKindText, tyreChangeText, verdictText } from "./live-messages";
 import { RaceStrategySnapshotSchema } from "../contracts/race-time-strategy";
 import { RacePlanPicker } from "./RacePlanPicker";
+import { KeepRacePlanError, useKeepRacePlan } from "./race-plans";
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
 
@@ -50,8 +51,11 @@ export function LiveRacePlanPanel({ snapshot, plan }: { snapshot: RaceStrategySn
   const m = liveMessages(rawM);
   const [adopting, setAdopting] = useState(false);
   const [adoptError, setAdoptError] = useState<"stale" | "failed" | null>(null);
+  const keep = useKeepRacePlan();
   const execution = snapshot.execution;
   if (!execution) return null;
+  const isAuto = plan.origin === "auto";
+  const autoPlan = snapshot.autoPlan;
   const replacement = execution.replacement;
   const lastStop = execution.stops.at(-1) ?? null;
   const entries = snapshot.pitLaneEntries;
@@ -85,6 +89,18 @@ export function LiveRacePlanPanel({ snapshot, plan }: { snapshot: RaceStrategySn
       <h3 className="break-words text-sm font-semibold text-app-text">{plan.name}</h3>
       <ConfidenceBadges plan={plan} m={m} />
     </div>
+    {isAuto && <div data-testid="live-plan-auto" className="min-w-0 space-y-2">
+      {autoPlan?.state === "provisional" && <p data-testid="live-plan-auto-provisional" className="text-xs text-app-text-secondary">{m.race_plan_auto_provisional({ laps: autoPlan.lockAtMeasuredLaps })}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="app-primary" size="app-sm" data-testid="live-plan-auto-keep" disabled={keep.isPending} onClick={() => keep.mutate({ id: plan.id, gameId: plan.gameId, sessionId: snapshot.sessionId })}>{m.race_plan_auto_keep()}</Button>
+        <RacePlanPicker gameId={plan.gameId} carId={plan.carId} trackId={plan.trackId} pi={plan.pi} activePlanId={execution.planId} triggerLabel={m.race_plan_auto_choose()} />
+      </div>
+      {keep.isError && <p role="alert" data-testid="live-plan-auto-keep-error" className="text-xs text-status-danger">
+        {keep.error instanceof KeepRacePlanError && keep.error.status === 409 ? m.race_plan_auto_keep_stale() : m.race_plan_auto_keep_failed()}
+      </p>}
+    </div>}
+    {keep.isSuccess && !isAuto && <p role="status" data-testid="live-plan-auto-kept" className="text-xs text-status-success">{m.race_plan_auto_kept()}</p>}
+    {typeof execution.liveFinishLap === "number" && <p data-testid="live-plan-finish-lap" className="text-xs font-semibold text-app-text">{m.race_plan_live_finish_lap({ lap: execution.liveFinishLap })}</p>}
     {replacement && <div data-testid="live-plan-replacement" className="min-w-0 space-y-2 rounded-lg border border-app-border p-2 text-xs text-app-text-secondary">
       <p>{m.race_plan_live_replacement({ lap: replacement.lap, reason: offPlanReasonText(replacement.reason, m) })}</p>
       <RacePlanPicker gameId={plan.gameId} carId={plan.carId} trackId={plan.trackId} pi={plan.pi} activePlanId={execution.planId} highlightPlanId={execution.originalPlanId} triggerLabel={m.race_plan_live_return_original()} />

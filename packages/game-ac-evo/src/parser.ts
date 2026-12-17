@@ -311,7 +311,8 @@ export function parseAcEvoBuffers(
     return null;
   }
   const completedLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
-  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset);
+  // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
+  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
   const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset);
   const iLastTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset);
   const iBestTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset);
@@ -344,14 +345,19 @@ export function parseAcEvoBuffers(
   const fuelPerLap = graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_per_lap.offset);
 
   // Player slot calibration (same velocity-correlation technique)
-  if (cache.playerSlotState.slot === -1) {
-    calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
-  }
+  calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordBase = GRAPHICS_EVO.car_coordinates_base.offset;
   const carX = graphicsBuf.readFloatLE(coordBase + playerSlot * 12);
   const carY = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 4);
   const carZ = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 8);
+  const lobbyCarCount = Math.min(Math.max(activeCars, 0), 60);
+  const carPositionX: number[] = [];
+  const carPositionZ: number[] = [];
+  for (let slot = 0; slot < lobbyCarCount; slot++) {
+    carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
+  }
 
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
@@ -397,6 +403,9 @@ export function parseAcEvoBuffers(
     sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
     sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
     lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
+    carPositionX,
+    carPositionZ,
+    ...(cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount ? { playerSlot: cache.playerSlotState.slot } : {}),
 
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,
@@ -448,7 +457,7 @@ export function parseAcEvoBuffers(
   };
 
   // --- Derived ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);

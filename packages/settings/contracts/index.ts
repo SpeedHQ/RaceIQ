@@ -100,6 +100,8 @@ export interface DisplaySettings {
   pitTyreChangeSeconds?: number;
   pitEnergySecondsPerFraction?: number;
   pitRepairSeconds?: number | null;
+  /** Create a race plan automatically during races when none is selected. */
+  autoRacePlanEnabled?: boolean;
 }
 
 export interface ReleaseInfo {

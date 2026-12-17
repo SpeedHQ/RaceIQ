@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { RacePlan } from "../contracts/race-plan";
-import type { RacePlanExecution, RaceStrategySnapshot } from "../contracts/race-time-strategy";
+import { upcomingStopLaps, type RacePlanExecution, type RaceStrategySnapshot } from "../contracts/race-time-strategy";
 import type { RaceStrategyMessages } from "../contracts";
 import type { RaceStatusState } from "../contracts/race-planner-state";
 import { PitEstimateHeader } from "./PitEstimateHeader";
 import { PitWindow } from "./PitWindow";
+import { RaceFinishSummary } from "./RaceFinishSummary";
+import type { RacePlannerFuelUnit } from "../contracts/race-planner-state";
 import { adherenceStateClass, adherenceStateText, reasonText, windowText } from "./StrategyAdherence";
 import { fuelValueText } from "./strategy-format";
 import { executionStateText, liveMessages, offPlanReasonText } from "./live-messages";
@@ -19,9 +21,10 @@ export interface RaceStatusPanelProps {
   plan?: RacePlan | null;
   limits?: RaceStrategySnapshot["limits"] | null;
   replacementAction?: ReactNode;
+  fuelUnit?: RacePlannerFuelUnit;
 }
 
-export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, plan = null, limits = null, replacementAction }: RaceStatusPanelProps) {
+export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, plan = null, limits = null, replacementAction, fuelUnit = "L" }: RaceStatusPanelProps) {
   const lm = liveMessages(m);
   const windowSummary = status.window ? windowText(status.window, m) : null;
   const stops = status.stopsRemaining != null && status.stopsRemaining > 0 ? m.race_adherence_stops({ count: status.stopsRemaining }) : null;
@@ -34,7 +37,7 @@ export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, pl
   const windowHeadline = status.window != null && (status.phase === "open" || status.phase === "overdue" || status.phase === "finish");
   const windowTone = status.phase === "overdue" ? "text-status-danger" : status.phase === "finish" ? "text-status-success" : "text-app-text";
   const currentStintIndex = execution && plan ? Math.min(Math.max(execution.currentPlanStintIndex, 0), Math.max(plan.stints.length - 1, 0)) : 0;
-  const nextStopLap = execution?.remainingStopLaps[0] ?? null;
+  const nextStopLap = upcomingStopLaps(execution)?.[0] ?? null;
   const stopsMade = limits?.stopsMade ?? execution?.stops.length ?? 0;
   return <section data-testid="pit-countdown-panel" className="flex min-w-0 flex-col">
     <PitEstimateHeader title={status.state != null ? m.race_status() : m.label_pit_window()} pitBadge={pitBadge}>
@@ -43,7 +46,8 @@ export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, pl
     </PitEstimateHeader>
     <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-3 text-center">
       {windowHeadline && windowSummary && <p data-testid="race-status-window" className={`text-2xl font-semibold leading-tight ${windowTone}`}>{windowSummary}</p>}
-      {status.showPitWindow && <PitWindow pit={pit} showCountdown={!windowHeadline} />}
+      {status.showPitWindow && pit?.pitRequired !== false && <PitWindow pit={pit} showCountdown={!windowHeadline} />}
+      <RaceFinishSummary pit={pit} fuelUnit={fuelUnit} m={m} />
       {!windowHeadline && status.phase === "unknown" && windowSummary && <p data-testid="race-status-window" className="text-sm text-app-text-secondary">{windowSummary}</p>}
       {(stops || refuelText) && <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-sm text-app-text-secondary">
         {stops && <span className="text-app-text-muted">{stops}</span>}

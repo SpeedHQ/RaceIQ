@@ -4,6 +4,7 @@ import { useRaceStrategyHost } from "./host";
 import { RaceStrategySnapshotSchema } from "../contracts/race-time-strategy";
 
 export const liveStrategyKeys = {
+  prefix: ["race-strategy-snapshot"] as const,
   snapshot: (gameId: GameId | null, sessionId: number | null) => ["race-strategy-snapshot", gameId, sessionId] as const,
 };
 

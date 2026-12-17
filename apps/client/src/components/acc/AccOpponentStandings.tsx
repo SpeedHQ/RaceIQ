@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { LiveCompetitorView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
+import { m } from "@/paraglide/messages";
 
 interface AccOpponentStandingsProps {
   competitors: readonly LiveCompetitorView[];
@@ -18,7 +19,7 @@ function lap(seconds?: number) {
   return `${Math.floor(milliseconds / 60_000)}:${((milliseconds % 60_000) / 1_000).toFixed(3).padStart(6, "0")}`;
 }
 
-export function AccOpponentStandings({ competitors, playerCarIndex, opponentSource, title = "ACC standings" }: AccOpponentStandingsProps) {
+export function AccOpponentStandings({ competitors, playerCarIndex, opponentSource, title = m.streaming_standings_title() }: AccOpponentStandingsProps) {
   const [focused, setFocused] = useState(true);
   const sorted = useMemo(() => [...competitors].sort((a, b) => a.position! - b.position!), [competitors]);
   const playerRank = sorted.findIndex((row) => row.carIndex === playerCarIndex);

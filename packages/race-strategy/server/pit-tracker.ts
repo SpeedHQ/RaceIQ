@@ -8,6 +8,8 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { appendWithCap, interpolateGrid, lapsUntilThreshold, linearInterpolate, rollingAverage } from "@raceiq/backend-core/live-strategy/tracker-math";
+import { applyRaceFinish, raceLapsRemaining } from "@raceiq/shared/racing/live/race-finish";
+import { cleanLapAverageSeconds, isLapTimeOutlier } from "@raceiq/shared/racing/live/clean-lap-average";
 import { supportsRaceRefueling } from "../contracts/race-rules";
 
 const DEFAULT_TIRE_THRESHOLDS: TireThresholds = { cliffPct: 40, deadPct: 20 };
@@ -53,6 +55,7 @@ export class PitTracker implements PitTrackerPort {
 
   // Lap time tracking for outlier detection
   private lapTimeHistory: number[] = [];
+  private cleanLapTimes: number[] = [];
   private lastCurrentLap = 0;
   private sessionLapCount = 0;
 
@@ -68,6 +71,7 @@ export class PitTracker implements PitTrackerPort {
     this.refWearCurve = null;
     this.liveWearAtLapStart = { fl: 0, fr: 0, rl: 0, rr: 0 };
     this.lapTimeHistory = [];
+    this.cleanLapTimes = [];
     this.lastCurrentLap = 0;
     this.sessionLapCount = 0;
   }
@@ -144,13 +148,7 @@ export class PitTracker implements PitTrackerPort {
     // Fuel increased (refueled during pit stop)
     if (fuelUsed <= 0) return true;
     // Abnormally long lap (>2x rolling average = formation/safety car/pit lap)
-    if (this.lapTimeHistory.length >= 2) {
-      const avg = rollingAverage(this.lapTimeHistory, 5);
-      // Abnormally long = formation/safety car/pit lap; abnormally short =
-      // cut-track or rewind artifact.
-      if (lapTime > avg * 2 || lapTime < avg * 0.3) return true;
-    }
-    return false;
+    return isLapTimeOutlier(this.lapTimeHistory, lapTime);
   }
 
   feed(
@@ -169,6 +167,7 @@ export class PitTracker implements PitTrackerPort {
 
       if (!outlier && fuelUsed > 0) {
         appendWithCap(this.fuelHistory, fuelUsed, 50);
+        if (lapTime > 10) appendWithCap(this.cleanLapTimes, lapTime, 20);
         this.sessionLapCount++;
       }
       this.fuelAtLapStart = packet.Fuel;
@@ -298,7 +297,13 @@ export class PitTracker implements PitTrackerPort {
     const hasEstimates = fuelPerLap > 0 || worstWearPerLap > 0;
     const estimateSource: "history" | "session" | null = !hasEstimates ? null : this.sessionLapCount > 0 ? "session" : "history";
 
-    return {
+    const averageLapSeconds = cleanLapAverageSeconds(this.cleanLapTimes);
+
+    const pit: LivePitData = {
+      ...raceLapsRemaining(packet, averageLapSeconds),
+      fuelToFinish: null,
+      fuelToAdd: null,
+      pitRequired: null,
       fuelPerLap,
       fuelLapsRemaining,
       currentLapFuelUsed,
@@ -319,6 +324,8 @@ export class PitTracker implements PitTrackerPort {
       cliffPct: tireThresholds.reduce((sum, threshold) => sum + threshold.cliffPct, 0) / 4,
       deadPct: tireThresholds.reduce((sum, threshold) => sum + threshold.deadPct, 0) / 4,
     };
+    applyRaceFinish(pit, packet);
+    return pit;
   }
 
   /** Inject fuel/tire history for testing. */

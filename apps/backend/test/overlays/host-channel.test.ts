@@ -7,6 +7,7 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   const broadcasts: OverlayHostStatus[] = [];
   const listeners = new Set<(l: OverlayLayoutV1) => void>();
   let remembered = overrides.remembered ?? false;
+  let hideHotkey = "Alt+1";
   let timer: (() => void) | null = null;
   let timerCancelled = false;
   const channel = createOverlayHostChannel({
@@ -23,6 +24,8 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
       onChanged: (l) => { listeners.add(l); return () => listeners.delete(l); },
       getRemembered: () => remembered,
       setRemembered: (r) => { remembered = r; },
+      getHideHotkey: () => hideHotkey,
+      setHideHotkey: (h) => { hideHotkey = h; },
     },
   });
   return {
@@ -33,6 +36,8 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   };
 }
 
+const HK = { hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+
 describe("overlay host status", () => {
   test.each([
     [{ platform: "darwin" }, "platform"],
@@ -40,7 +45,7 @@ describe("overlay host status", () => {
     [{ env: {} }, "no-desktop-host"],
   ] as const)("unsupported %j -> %s", (override, reason) => {
     const h = harness(override);
-    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false });
+    expect(h.channel.getStatus()).toEqual({ state: "unsupported", reason, editing: false, ...HK });
     expect(h.channel.start().state).toBe("unsupported");
     expect(h.lines).toHaveLength(0);
     expect(h.channel.setEditing(true)).toBeNull();
@@ -53,14 +58,14 @@ describe("overlay host status", () => {
 
   test("start -> starting -> running; second start emits nothing", () => {
     const h = harness();
-    expect(h.channel.getStatus()).toEqual({ state: "stopped", editing: false });
-    expect(h.channel.start()).toEqual({ state: "starting", editing: false });
+    expect(h.channel.getStatus()).toEqual({ state: "stopped", editing: false, ...HK });
+    expect(h.channel.start()).toEqual({ state: "starting", editing: false, ...HK });
     expect(h.remembered()).toBe(true);
-    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, gameProcesses: ["f1_25"], layout: EMPTY_OVERLAY_LAYOUT }]);
+    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, gameProcesses: ["f1_25"], hideHotkey: "Alt+1", layout: EMPTY_OVERLAY_LAYOUT }]);
     expect(h.channel.start().state).toBe("starting");
     expect(h.lines).toHaveLength(1);
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
-    expect(h.channel.getStatus()).toEqual({ state: "running", editing: false });
+    expect(h.channel.getStatus()).toEqual({ state: "running", editing: false, ...HK });
     expect(h.channel.getMonitors()).toEqual([{ id: "m1", width: 1920, height: 1080, primary: true }]);
     expect(h.timerArmed()).toBe(false);
     h.channel.start();
@@ -74,7 +79,7 @@ describe("overlay host status", () => {
     h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
     h.channel.setEditing(true);
     const before = h.lines.length;
-    expect(h.channel.stop()).toEqual({ state: "stopped", editing: false });
+    expect(h.channel.stop()).toEqual({ state: "stopped", editing: false, ...HK });
     expect(h.lines.at(-1)).toMatchObject({ command: "apply", running: false, editing: false });
     expect(h.lines).toHaveLength(before + 1);
     expect(h.remembered()).toBe(false);
@@ -88,11 +93,11 @@ describe("overlay host status", () => {
     h.channel.start();
     expect(h.channel.setEditing(true)).toBeNull();
     h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
-    expect(h.channel.setEditing(true)).toEqual({ state: "running", editing: true });
+    expect(h.channel.setEditing(true)).toEqual({ state: "running", editing: true, ...HK });
     expect(h.lines.at(-1)).toMatchObject({ running: true, editing: true });
     h.channel.handleMessage({ type: "overlay-editing", editing: false });
     expect(h.channel.getStatus().editing).toBe(false);
-    expect(h.broadcasts.at(-1)).toEqual({ state: "running", editing: false });
+    expect(h.broadcasts.at(-1)).toEqual({ state: "running", editing: false, ...HK });
   });
 
   test("host overlay-editing re-applies with new value only on change", () => {
@@ -114,8 +119,8 @@ describe("overlay host status", () => {
     h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
     h.channel.setEditing(true);
     h.channel.handleMessage({ type: "overlay-error", code: "window-error", message: "boom" });
-    expect(h.channel.getStatus()).toEqual({ state: "failed", reason: "window-error", editing: false });
-    expect(h.channel.start()).toEqual({ state: "starting", editing: false });
+    expect(h.channel.getStatus()).toEqual({ state: "failed", reason: "window-error", editing: false, ...HK });
+    expect(h.channel.start()).toEqual({ state: "starting", editing: false, ...HK });
   });
 
   test("apply timeout fails after no overlay-applied", () => {
@@ -123,7 +128,7 @@ describe("overlay host status", () => {
     h.channel.start();
     expect(h.timerArmed()).toBe(true);
     h.fireTimer();
-    expect(h.channel.getStatus()).toEqual({ state: "failed", reason: "window-error", editing: false });
+    expect(h.channel.getStatus()).toEqual({ state: "failed", reason: "window-error", editing: false, ...HK });
   });
 
   test("layout changes re-apply only while active", () => {
@@ -143,6 +148,43 @@ describe("overlay host status", () => {
     const off = harness({ remembered: true, platform: "darwin" });
     off.channel.init();
     expect(off.lines).toHaveLength(0);
+  });
+
+  test("HK1: default status reports Alt+1 registered, also when unsupported", () => {
+    expect(harness().channel.getStatus()).toMatchObject(HK);
+    expect(harness({ platform: "darwin" }).channel.getStatus()).toMatchObject(HK);
+  });
+
+  test("HK2: setHideHotkey persists, broadcasts, re-applies only while active", () => {
+    const h = harness();
+    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, hideHotkey: "Ctrl+Shift+H", hideHotkeyRegistered: true });
+    expect(h.broadcasts.at(-1)?.hideHotkey).toBe("Ctrl+Shift+H");
+    expect(h.lines).toHaveLength(0);
+    h.channel.start();
+    expect(h.lines.at(-1)).toMatchObject({ running: true, hideHotkey: "Ctrl+Shift+H" });
+    h.channel.setHideHotkey("Alt+2");
+    expect(h.lines).toHaveLength(2);
+    expect(h.lines.at(-1)).toMatchObject({ hideHotkey: "Alt+2" });
+  });
+
+  test("HK5: host registration report updates status for the stored hotkey only", () => {
+    const h = harness();
+    h.channel.start();
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
+    const before = h.broadcasts.length;
+    h.channel.handleMessage({ type: "overlay-hide-hotkey", hotkey: "Alt+9", registered: false });
+    h.channel.handleMessage({ type: "overlay-hide-hotkey", hotkey: "Alt+1", registered: "no" });
+    expect(h.channel.getStatus().hideHotkeyRegistered).toBe(true);
+    expect(h.broadcasts).toHaveLength(before);
+    h.channel.handleMessage({ type: "overlay-hide-hotkey", hotkey: "Alt+1", registered: false });
+    expect(h.channel.getStatus().hideHotkeyRegistered).toBe(false);
+    expect(h.broadcasts.at(-1)?.hideHotkeyRegistered).toBe(false);
+    h.channel.handleMessage({ type: "overlay-hide-hotkey", hotkey: "Alt+1", registered: false });
+    expect(h.broadcasts).toHaveLength(before + 1);
+    h.channel.setHideHotkey("Alt+2");
+    expect(h.channel.getStatus().hideHotkeyRegistered).toBe(true);
+    h.channel.handleMessage({ type: "overlay-hide-hotkey", hotkey: "Alt+2", registered: false });
+    expect(h.channel.stop().hideHotkeyRegistered).toBe(true);
   });
 
   test("garbage messages ignored", () => {

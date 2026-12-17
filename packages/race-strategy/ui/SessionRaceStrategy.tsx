@@ -9,10 +9,12 @@ import { useRaceStrategyHost } from "./host";
 import { useSessionRaceStrategy } from "./race-plans";
 import { useRaceStrategySnapshot } from "./live-strategy-queries";
 import { RacePlanExecutionReview } from "./RacePlanExecutionReview";
+import { AutoPlanBadge } from "./AutoPlanBadge";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { buildStrategyAdherence, resolveSessionAdherenceCheckpoints } from "./strategy-adherence-model";
 import { StrategyAdherence } from "./StrategyAdherence";
 import { supportsRaceRefueling } from "../contracts/race-rules";
+import { upcomingStopLaps } from "../contracts/race-time-strategy";
 
 const NO_WEAR: FourWheels<number | null> = [null, null, null, null];
 
@@ -73,7 +75,10 @@ export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameI
   return <section data-testid="session-race-strategy" aria-labelledby={titleId} className="border-t border-app-border p-4 space-y-2">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h2 id={titleId} className="text-sm font-semibold text-app-text">{m.race_plan_title()}</h2>
-      {displayedName && <p className="truncate text-xs font-medium text-app-text-muted">{displayedName}</p>}
+      {displayedName && <div className="flex min-w-0 items-center gap-2">
+        {(liveSnapshot?.plan ?? plan)?.origin === "auto" && <AutoPlanBadge />}
+        <p className="truncate text-xs font-medium text-app-text-muted">{displayedName}</p>
+      </div>}
     </div>
     {plan && model && <StrategyAdherence
       model={model}
@@ -84,8 +89,8 @@ export function SessionRaceStrategy({ gameId, sessionId, laps }: { gameId: GameI
       usesFuel={supportsRaceRefueling(gameId)}
       testId="session-strategy-adherence"
       windowTestId="session-strategy-adherence-window"
-      remainingStopLaps={liveSnapshot?.execution?.remainingStopLaps}
+      remainingStopLaps={upcomingStopLaps(liveSnapshot?.execution)}
     />}
-    {reviewable && liveSnapshot && <RacePlanExecutionReview snapshot={liveSnapshot} plan={liveSnapshot.plan ?? plan} />}
+    {reviewable && liveSnapshot && <RacePlanExecutionReview snapshot={liveSnapshot} plan={liveSnapshot.plan ?? plan} showAutoBadge={!displayedName} />}
   </section>;
 }

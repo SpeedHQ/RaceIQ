@@ -263,6 +263,20 @@ describe("stale session replay", () => {
     });
   });
 
+  test("stops replaying a detected session whose capture yields no laps", async () => {
+    const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);
+    directories.push(dirname(converted.path));
+    const session = await createSession("ac-evo", converted.path, 1);
+    await db.update(sessions).set({ lapDetectorVersion: "ac_evo_lapdetector_v1" }).where(eq(sessions.id, session.id)).run();
+    const saved = await db.insert(laps).values({ sessionId: session.id, lapNumber: 7, lapTime: 401.277, tyreCompound: "medium" }).returning().get();
+
+    const first = await replayStaleSessions();
+    expect(first.errors.map((error) => error.sessionId)).toContain(session.id);
+    const second = await replayStaleSessions();
+    expect(second.errors.map((error) => error.sessionId)).not.toContain(session.id);
+    expect(await db.select().from(laps).where(eq(laps.id, saved.id)).get()).toMatchObject({ lapNumber: 7, lapTime: 401.277 });
+  });
+
   test("accepts known incomplete classification and rejects unknown evidence", () => {
     expect(hasKnownClassificationOutcome({ classification: null, invalidReason: "incomplete" })).toBe(true);
     expect(hasKnownClassificationOutcome({ classification: "out_lap", invalidReason: null })).toBe(true);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import {
   MAX_OVERLAY_PLACEMENTS,
   OVERLAY_MAX_HEIGHT,
@@ -9,13 +9,16 @@ import {
   OVERLAY_MIN_OPACITY,
   OVERLAY_MIN_WIDTH,
   OVERLAY_WIDGETS,
+  hasAudibleCountdown,
   isInputMarkerWidget,
   type OverlayUnit,
   type OverlayWidget,
 } from "@raceiq/shared/overlays/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { OverlayPresetControls } from "./OverlayPresetControls";
 import { Switch } from "@/components/ui/switch";
@@ -28,6 +31,7 @@ import {
   clampPlacementField,
   removePlacement,
   setLayoutUnit,
+  setPlacementAudibleCountdown,
   setPlacementReference,
   updatePlacement,
   type EditablePlacementField,
@@ -119,23 +123,36 @@ export function OverlayLayoutEditor() {
     </div>
     <OverlayPresetControls draft={draft} />
     {layout.placements.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_streaming_editor_empty()}</p>}
-    <ul className="space-y-3">{layout.placements.map((placement) => <li key={placement.id} className="rounded-md border border-app-border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3"><span className="text-sm font-semibold">{overlayWidgetCopy(placement.widget).title}</span>
-          <label className="flex items-center gap-2 text-xs">{m.overlays_streaming_editor_enabled()}<Switch checked={placement.enabled} onCheckedChange={(checked) => edit((current) => updatePlacement(current, placement.id, { enabled: checked }))} /></label>
+    {layout.placements.length > 0 && <ul className="divide-y divide-app-border rounded-md border border-app-border">{layout.placements.map((placement) => {
+      const title = overlayWidgetCopy(placement.widget).title;
+      const monitor = placement.monitor ?? m.overlays_streaming_editor_monitor_primary();
+      return <li key={placement.id}><Collapsible>
+        <div className="flex items-center gap-2 px-2 py-1.5">
+          <CollapsibleTrigger aria-label={`${m.common_edit()}: ${title}`}
+            className="group flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-app-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent">
+            <ChevronRight className="size-3.5 shrink-0 text-app-text-muted transition-transform group-data-[panel-open]:rotate-90" />
+            <span className={`truncate text-sm font-medium ${placement.enabled ? "" : "text-app-text-muted"}`}>{title}</span>
+            <span className="ml-auto hidden shrink-0 text-xs tabular-nums text-app-text-muted sm:inline">{placement.width}×{placement.height} · {monitor}</span>
+          </CollapsibleTrigger>
+          <Switch aria-label={`${m.overlays_streaming_editor_enabled()}: ${title}`} checked={placement.enabled}
+            onCheckedChange={(checked) => edit((current) => updatePlacement(current, placement.id, { enabled: checked }))} />
+          <Button type="button" size="icon-sm" variant="app-ghost" aria-label={`${m.overlays_streaming_editor_remove()}: ${title}`}
+            onClick={() => edit((current) => removePlacement(current, placement.id))}><Trash2 className="size-3.5" /></Button>
         </div>
-        <Button type="button" size="sm" variant="destructive" onClick={() => edit((current) => removePlacement(current, placement.id))}><Trash2 className="size-3.5" />{m.overlays_streaming_editor_remove()}</Button>
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {(["x", "y", "width", "height", "opacity"] as const).map((field) => <NumberField key={field} field={field} value={placement[field]}
-          label={{ x: m.overlays_streaming_editor_x(), y: m.overlays_streaming_editor_y(), width: m.overlays_streaming_editor_width(), height: m.overlays_streaming_editor_height(), opacity: m.overlays_streaming_editor_opacity() }[field]}
-          onCommit={(value) => edit((current) => updatePlacement(current, placement.id, { [field]: value }))} />)}
-        <div className="text-xs font-medium">{m.overlays_streaming_editor_monitor()}<p className="mt-2 text-sm text-app-text-muted">{placement.monitor ?? m.overlays_streaming_editor_monitor_primary()}</p></div>
-      </div>
-      {isInputMarkerWidget(placement.widget) && <InputMarkerReferenceSelect className="mt-2" widgetTitle={overlayWidgetCopy(placement.widget).title} value={placement.reference}
-        onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
-
-    </li>)}</ul>
+        <CollapsibleContent className="space-y-2 border-t border-app-border px-3 py-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {(["x", "y", "width", "height", "opacity"] as const).map((field) => <NumberField key={field} field={field} value={placement[field]}
+              label={{ x: m.overlays_streaming_editor_x(), y: m.overlays_streaming_editor_y(), width: m.overlays_streaming_editor_width(), height: m.overlays_streaming_editor_height(), opacity: m.overlays_streaming_editor_opacity() }[field]}
+              onCommit={(value) => edit((current) => updatePlacement(current, placement.id, { [field]: value }))} />)}
+            <div className="text-xs font-medium">{m.overlays_streaming_editor_monitor()}<p className="mt-2 text-sm text-app-text-muted">{monitor}</p></div>
+          </div>
+          {isInputMarkerWidget(placement.widget) && <InputMarkerReferenceSelect widgetTitle={title} value={placement.reference}
+            onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
+          {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle widgetTitle={title} checked={placement.audibleCountdown === true}
+            onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
+        </CollapsibleContent>
+      </Collapsible></li>;
+    })}</ul>}
     <div className="flex flex-wrap items-end gap-2">
       <label className="text-xs font-medium">{m.overlays_streaming_editor_widget()}
         <select className="mt-1 block rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm" value={newWidget} onChange={(event) => setNewWidget(event.target.value as OverlayWidget)}>

@@ -5,6 +5,7 @@ import { useRaceStrategyHost } from "./host";
 import { compoundLabel, fuelValueText } from "./strategy-format";
 import { StrategyEventList } from "./StrategyEventList";
 import { useStrategyEvents } from "./useStrategyEvents";
+import { AutoPlanBadge } from "./AutoPlanBadge";
 import { liveMessages, offPlanReasonText, pitEntryKindText, tyreChangeText, verdictText } from "./live-messages";
 
 const WHEELS = ["FL", "FR", "RL", "RR"] as const;
@@ -26,7 +27,7 @@ function serviceText(stop: PitStopRecord, plan: RacePlan | null, m: ReturnType<t
   return parts.length > 0 ? parts.join(" · ") : m.race_plan_review_service_none();
 }
 
-export function RacePlanExecutionReview({ snapshot, plan }: { snapshot: RaceStrategySnapshot; plan?: RacePlan | null }) {
+export function RacePlanExecutionReview({ snapshot, plan, showAutoBadge = true }: { snapshot: RaceStrategySnapshot; plan?: RacePlan | null; showAutoBadge?: boolean }) {
   const { m: rawM } = useRaceStrategyHost();
   const m = liveMessages(rawM);
   const events = useStrategyEvents(snapshot.sessionId);
@@ -38,6 +39,7 @@ export function RacePlanExecutionReview({ snapshot, plan }: { snapshot: RaceStra
   const projection = resolvedPlan?.projection;
   const seconds = (value: number | null, testId: string) => <td data-testid={testId} className="pr-2 tabular-nums">{value == null ? m.race_plan_review_not_measured() : m.race_plan_review_seconds({ seconds: value.toFixed(1) })}</td>;
   return <div data-testid="session-plan-review" className="min-w-0 space-y-3">
+    {showAutoBadge && resolvedPlan?.origin === "auto" && <AutoPlanBadge />}
     {projection && (projection.confidence === "low" || projection.basis === "fewest-stops") && <div data-testid="session-plan-confidence" className="flex flex-wrap gap-1">
       {projection.basis === "fewest-stops" && <span className="rounded border border-app-border px-1.5 py-0.5 text-xs text-status-warning">{m.race_plan_option_pace_not_learned()}</span>}
       {projection.confidence === "low" && <span className="rounded border border-app-border px-1.5 py-0.5 text-xs text-status-warning">{m.race_plan_option_few_laps()}</span>}

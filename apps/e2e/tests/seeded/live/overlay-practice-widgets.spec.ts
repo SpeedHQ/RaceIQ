@@ -17,8 +17,8 @@ const NOT_LIVE_YET = /^(Waiting for live telemetry|Telemetry is stale)$/;
 const UNSUPPORTED = "Unavailable for this game.";
 // The route caps published frames at 600 but feeds every recorded frame to the trackers.
 const LONG_REPLAY_QUERY = "packets=600&intervalMs=4";
-const LAST_CORNER = /Last corner\s+(\d+) m (?:earlier|later)\s+(\d+) km\/h (?:faster|slower)/i;
-// Laps 2 and 3 of the F1 25 recording brake within about 25 m and 25 km/h of each other at every corner.
+const LAST_CORNER = /Last corner\s+(\d+) m (?:earlier|later)/i;
+// Laps 2 and 3 of the F1 25 recording brake within about 25 m of each other at every corner.
 const MAX_PLAUSIBLE_DELTA = 40;
 const SHORT_REPLAY_QUERY = "packets=400&intervalMs=40";
 
@@ -70,9 +70,8 @@ test.describe("practice overlay widgets", () => {
       await expect(root).toContainText(/Brake points[\s\S]*Last lap/i, live);
       await expect(root).toContainText(/Brake in\s+\d+ m|Next braking point in \d+ m/i, live);
       await expect(root).toContainText(LAST_CORNER, live);
-      const [, meters, kmh] = LAST_CORNER.exec(await root.innerText()) ?? [];
+      const [, meters] = LAST_CORNER.exec(await root.innerText()) ?? [];
       expect(Number(meters)).toBeLessThanOrEqual(MAX_PLAUSIBLE_DELTA);
-      expect(Number(kmh)).toBeLessThanOrEqual(MAX_PLAUSIBLE_DELTA);
       expect((await replay).ok()).toBe(true);
     } finally {
       await context.close();

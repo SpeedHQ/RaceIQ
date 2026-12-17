@@ -36,7 +36,7 @@ async function advanceTelemetry(runtime: StrategyRuntime, run: NativeRun) {
 }
 
 
-test("invalid native lap contributes completion and reliable measured fuel, not qualifying rates, live and after rebuild", async ({ playwright }, testInfo) => {
+test("invalid native lap contributes completion and fuel rate but not pace, live and after rebuild", async ({ playwright }, testInfo) => {
   const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-invalid-lap-contribution"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const ingestWithInvalidSecondLap = async () => {
@@ -54,7 +54,7 @@ test("invalid native lap contributes completion and reliable measured fuel, not 
   const assertContribution = async (sessionId: number) => {
     const stint = (await summaries(api, sessionId))[0]!;
     expect(stint.completedLaps).toBe(3);
-    expect(stint.fuel.eligibleLaps).toBe(2);
+    expect(stint.fuel.eligibleLaps).toBe(3);
     expect(stint.fuel.value).toBeCloseTo(0.02, 5);
     expect(stint.measuredFuelUsed).toBeGreaterThan(0);
     expect(stint.exclusions.some((item) => item.reason === "invalid-lap" && item.count > 0)).toBe(true);

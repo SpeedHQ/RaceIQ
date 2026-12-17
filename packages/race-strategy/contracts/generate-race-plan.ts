@@ -1,7 +1,7 @@
 import type { RacePlanBaseline, RacePlanStintInput } from "./race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { supportsRaceRefueling } from "./race-rules";
+import { reportsTireCompounds, supportsRaceRefueling } from "./race-rules";
 import { planningRate } from "./planning-rate";
 
 type PlanSource = StintSummary | RacePlanBaseline;
@@ -34,8 +34,8 @@ function tireLapLimit(source: PlanSource, thresholds: (compound: string) => Tire
   for (let wheel = 0; wheel < 4; wheel++) {
     const rate = source.tires[wheel]!;
     const compound = source.compounds[wheel];
-    if (!usableRate(rate, "wearFraction/lap") || compound == null) return null;
-    const { cliffPct } = thresholds(compound);
+    if (!usableRate(rate, "wearFraction/lap") || compound == null && reportsTireCompounds(source.gameId)) return null;
+    const { cliffPct } = thresholds(compound ?? "default");
     if (!Number.isFinite(cliffPct) || cliffPct < 0 || cliffPct >= 100) return null;
     const planned = planningRate(source, wheel as 0 | 1 | 2 | 3, safetyMarginFraction) ?? rate.value;
     if (planned > 0) limit = Math.min(limit, wholeLaps((1 - cliffPct / 100) / planned));

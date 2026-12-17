@@ -1,6 +1,7 @@
 export { RaceStrategyProvider, useRaceStrategyHost } from "./host";
 export { RaceStrategyPlanner } from "./RaceStrategyPlanner";
 export { RaceStrategiesPage } from "./RaceStrategiesPage";
+export { QuickRacePlanDialog } from "./QuickRacePlanDialog";
 export { RacePlanOptions, RacePlanOptionRow, formatRaceTime, formatDelta } from "./RacePlanOptions";
 export { PaceEvidencePanel } from "./PaceEvidencePanel";
 export { plannerMessages, conditionLabel } from "./planner-messages";
@@ -10,7 +11,7 @@ export { LiveRaceStrategy, CompactRaceStrategy } from "./LiveRaceStrategy";
 export { StrategyHistory } from "./StrategyHistory";
 export { StrategyStints } from "./StrategyStints";
 export { SessionRaceStrategy } from "./SessionRaceStrategy";
-export { PitEstimate } from "./PitEstimate";
+export { PitEstimate, PitGauges } from "./PitEstimate";
 export { PitEstimateDialog } from "./PitEstimateDialog";
 export { PitWindow } from "./PitWindow";
 export { RaceStatusPanel, type RaceStatusPanelProps } from "./RaceStatusPanel";
@@ -21,6 +22,7 @@ export { deriveRacePlannerState, planFuelRemaining } from "./race-planner-state"
 export { compoundLabel, fuelValueText } from "./strategy-format";
 export { LiveDamageSection } from "./LiveDamageSection";
 export { LiveRacePlanPanel } from "./LiveRacePlanPanel";
+export { AutoPlanStatusText } from "./AutoPlanStatusText";
 export { StrategyEventList } from "./StrategyEventList";
 export { RacePlanExecutionReview } from "./RacePlanExecutionReview";
 export { useRaceStrategySnapshot, liveStrategyKeys } from "./live-strategy-queries";

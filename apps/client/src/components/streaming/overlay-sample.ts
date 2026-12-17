@@ -42,13 +42,28 @@ const SAMPLE_MARKER_REFERENCE: InputMarkerReferenceState = {
   lapTimeS: 92.184,
   nextBrake: { distanceToM: 142, marker: { lapDistanceM: 1840, entrySpeedMps: 82.4, peakBrake: 0.94, minSpeedMps: 31.2 } },
   nextThrottle: { distanceToM: 96, marker: { lapDistanceM: 1930, pickupSpeedMps: 33.6, minSpeedMps: 31.2 } },
-  lastBrake: { deltaM: 8, deltaSpeedMps: 1.1 },
-  lastThrottle: { deltaM: -5, deltaSpeedMps: 0.7 },
+  lastBrake: { deltaM: 8 },
+  lastThrottle: { deltaM: -5 },
+  lastSegment: null,
+};
+
+const SAMPLE_RACING_LINE_REFERENCE: InputMarkerReferenceState = {
+  ...SAMPLE_MARKER_REFERENCE,
+  lastSegment: {
+    cornerIndex: 1,
+    segmentKey: null,
+    label: "Paddock Hill",
+    timeS: 4.21,
+    deltaTimeS: -0.12,
+    brakeDeltaM: 6,
+    brakeDistanceM: 58,
+    deltaBrakeDistanceM: 4,
+  },
 };
 
 const SAMPLE_INPUT_MARKERS: LiveInputMarkers = {
   available: true,
-  references: { last: SAMPLE_MARKER_REFERENCE, "session-best": SAMPLE_MARKER_REFERENCE, "all-time-best": SAMPLE_MARKER_REFERENCE },
+  references: { last: SAMPLE_MARKER_REFERENCE, "session-best": SAMPLE_MARKER_REFERENCE, "all-time-best": SAMPLE_MARKER_REFERENCE, "racing-line": SAMPLE_RACING_LINE_REFERENCE },
 };
 
 // F1 25 publishes competitor gaps, session clock, FIA flags and safety-car state natively.

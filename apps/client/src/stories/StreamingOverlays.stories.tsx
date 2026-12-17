@@ -152,6 +152,20 @@ export const TimingWidgetsUnsupported: Story = {
   ),
 };
 
+const PIT_WAITING_FIXTURE: LiveFixture = {
+  ...F1_OVERLAY_FIXTURE,
+  frame: { ...F1_OVERLAY_FIXTURE.frame, context: { ...F1_OVERLAY_FIXTURE.frame.context, pit: null } },
+};
+
+/** Pit estimate before the first completed lap: live fuel and tire gauges, empty lap estimates. */
+export const PitEstimateWaiting: Story = {
+  render: () => (
+    <StoryShell host={LIVE_HOST}>
+      <WidgetGallery fixture={PIT_WAITING_FIXTURE} widgets={["pit"]} />
+    </StoryShell>
+  ),
+};
+
 /** Overlay status when the server connection is lost. */
 export const WidgetsDisconnected: Story = {
   render: () => (

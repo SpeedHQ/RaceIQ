@@ -185,6 +185,27 @@ describe("AC Evo lap detector — session lifecycle", () => {
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
     expect(db.sessions.map(session => session.sessionType)).toEqual(["practice"]);
   });
+
+  test("starts a new session when a race weekend moves from qualifying to race", async () => {
+    const { physics, graphics, staticData } = readFirstTriplet();
+    const live = setStatus(graphics, ACEVO_STATUS.AC_LIVE);
+    const cache = createAcEvoParserCache();
+    const db = new CapturingDbAdapter();
+    const detector = new LapDetectorAcEvo({ db });
+    const nameOffset = STATIC_EVO.session_name.offset;
+    const setName = (name: string) => {
+      staticData.fill(0, nameOffset, nameOffset + STATIC_EVO.session_name.size);
+      staticData.write(name, nameOffset);
+    };
+
+    setName("Qualifying");
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+    setName("Race");
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+
+    expect(db.sessions.map(session => session.sessionType)).toEqual(["qualifying", "race"]);
+  });
 });
 
 /**

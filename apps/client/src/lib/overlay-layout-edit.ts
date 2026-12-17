@@ -1,4 +1,5 @@
 import {
+  hasAudibleCountdown,
   MAX_OVERLAY_PLACEMENTS,
   OVERLAY_MAX_HEIGHT,
   OVERLAY_MAX_OPACITY,
@@ -80,6 +81,13 @@ export function setPlacementReference(layout: OverlayLayoutV1, id: string, refer
   return {
     ...layout,
     placements: layout.placements.map((placement) => placement.id === id && isInputMarkerWidget(placement.widget) ? { ...placement, reference } : placement),
+  };
+}
+
+export function setPlacementAudibleCountdown(layout: OverlayLayoutV1, id: string, audibleCountdown: boolean): OverlayLayoutV1 {
+  return {
+    ...layout,
+    placements: layout.placements.map((placement) => placement.id === id && hasAudibleCountdown(placement.widget) ? { ...placement, audibleCountdown } : placement),
   };
 }
 

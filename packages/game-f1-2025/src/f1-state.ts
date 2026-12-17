@@ -999,7 +999,7 @@ export class F1StateAccumulator {
       Brake: Math.round(ct.brake * 255),
       Clutch: Math.round(ct.clutch * 2.55), // 0-100 to 0-255
       HandBrake: 0,
-      Gear: ct.gear + 1, // F1: -1=reverse, 0=neutral → offset by 1
+      Gear: ct.gear < 0 ? 0 : ct.gear === 0 ? 11 : ct.gear,
       Steer: Math.round(ct.steer * 127), // F1: +1 right, same sign as Forza raw int8
 
       NormDrivingLine: 0,

@@ -1,5 +1,5 @@
 import type { Row, Transaction } from "@libsql/client";
-import { supportsRaceRefueling } from "../contracts/race-rules";
+import { supportsRaceRefueling, weatherMatches as weatherCategoryMatches } from "../contracts/race-rules";
 import { client } from "@raceiq/db";
 import { getTireThresholdOverrides } from "@raceiq/runtime-config/settings";
 import { isRecordingSession } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -122,7 +122,7 @@ function sameSemantics(summary: StintSummary, original: PhaseSource, gameId: str
 }
 
 function weatherMatches(summary: StintSummary, weather: RacePlan["weather"]): boolean {
-  return (weather ?? "any") === "any" || classifyRacePlanWeather(summary.compatibility.conditions.weather) === weather;
+  return weatherCategoryMatches(summary.gameId, classifyRacePlanWeather(summary.compatibility.conditions.weather), weather ?? "any");
 }
 
 function phaseCandidateMatches(summary: StintSummary, old: SavedStint, original: PhaseSource, saved: RacePlan, recentIds: Set<number>): boolean {

@@ -8,6 +8,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "@raceiq/shared/overlays/hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
@@ -93,6 +94,7 @@ const AppSettingsSchema = z.object({
   pitTyreChangeSeconds: z.number().finite().min(0).max(100_000).default(0),
   pitEnergySecondsPerFraction: z.number().finite().min(0).max(100_000).default(0),
   pitRepairSeconds: z.number().finite().min(0).max(100_000).nullable().default(null),
+  autoRacePlanEnabled: z.boolean().default(true),
   tireThresholdOverrides: z.partialRecord(
     GameIdSchema,
     z.record(z.string(), z.object({
@@ -120,6 +122,8 @@ const AppSettingsSchema = z.object({
   overlayPresets: z.unknown().default(null),
   // Whether overlay windows were running when the app last closed.
   overlayHostRunning: z.boolean().default(false),
+  // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
+  overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
 });
 
 const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
@@ -267,7 +271,7 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
+ * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

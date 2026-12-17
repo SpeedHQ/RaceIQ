@@ -73,6 +73,8 @@ export class OrderedTripletDispatcher {
   }
 }
 
+const CAPTURE_POLL_INTERVAL_MS = 2;
+
 export class TripletAssembler {
   private readonly _logger: TraceLogger | undefined;
   private _memoryReader: IRealtimeKunosMemoryReader;
@@ -139,8 +141,11 @@ export class TripletAssembler {
       (error) => console.error("[TripletAssembler] Error in callback:", error),
     );
 
-    // Poll at 100Hz (every 10ms). Snapshot references synchronously so polling
-    // never waits for downstream persistence; the dispatcher owns FIFO drain.
+    // Poll well above the highest recording frequency: a timer at exactly the
+    // capture period always fires late, so admissions fell to ~93Hz at 100Hz.
+    // The rate limiter's phase-locked deadline admits frames at the exact rate.
+    // Snapshot references synchronously so polling never waits for downstream
+    // persistence; the dispatcher owns FIFO drain.
     this._pollingTimer = setInterval(() => {
       const pollStartTime = performance.now();
       if (!this._captureRateLimiter.shouldCapture(pollStartTime, getRecordingFrequencyHz())) return;
@@ -204,9 +209,9 @@ export class TripletAssembler {
 
       this._lastPollTime = pollStartTime;
       this._metrics.totalPolls++;
-    }, 1000 / 100); // 10ms
+    }, CAPTURE_POLL_INTERVAL_MS);
 
-    console.log(`[TripletAssembler] Started 100Hz polling with selected capture ceiling${this._enableMetrics ? " (observability enabled)" : ""}`);
+    console.log(`[TripletAssembler] Started polling every ${CAPTURE_POLL_INTERVAL_MS}ms with selected capture ceiling${this._enableMetrics ? " (observability enabled)" : ""}`);
 
     // Log metrics periodically (every 5s)
     if (this._enableMetrics) {

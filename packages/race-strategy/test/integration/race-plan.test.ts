@@ -8,6 +8,7 @@ import {
   deleteRacePlan,
   getActiveRacePlans,
   getRacePlanGenerationEvidence,
+  getRacePlanGenerationReport,
   InvalidRacePlanError,
   InvalidRacePlanSourceError,
   listRacePlans,
@@ -102,6 +103,60 @@ async function aggregateSourceSession(fuel: number, laps: number): Promise<numbe
 }
 
 
+async function liveActiveSession(laps: number): Promise<number> {
+  const id = await insertSession("live-car", "5", "fm-2023", undefined, undefined, "mine");
+  sessions.push(id);
+  const summary = {
+    ...sourceEvidence,
+    id: `live-active-${id}`,
+    sessionId: id,
+    carId: "live-car",
+    status: "active",
+    endedAt: null,
+    completedLaps: laps,
+    compounds: ["soft", "soft", "soft", "soft"],
+    compatibility: { ...sourceEvidence.compatibility, fuelSemanticVersion: "fuel-v1", tireSemanticVersions: ["tire-v1", "tire-v1", "tire-v1", "tire-v1"] },
+    fuel: { ...sourceEvidence.fuel, value: 0.009, eligibleLaps: laps },
+    tires: [0, 1, 2, 3].map(() => ({ value: 0.05, unit: "wearFraction/lap", eligibleLaps: laps, source: "history", provisional: false, unavailableReason: null })),
+    paceLaps: 0,
+    averageLapSeconds: null,
+    exclusions: [{ reason: "invalid-lap", count: laps }],
+  };
+  await client.execute({
+    sql: "INSERT INTO strategy_stints(id, session_id, driver_key, ordinal, status, payload) VALUES(?,?,?,?,?,?)",
+    args: [summary.id, id, "local-player", 1, "active", JSON.stringify(summary)],
+  });
+  return id;
+}
+
+describe("live race plan generation evidence", () => {
+  test("reports what is missing when nothing usable is recorded", async () => {
+    const report = await getRacePlanGenerationReport({ gameId: "fm-2023", carId: "no-data-car", trackId: "5", weather: "any" });
+    expect(report.baseline).toBeNull();
+    expect(report.readiness).toMatchObject({ sessionsConsidered: 0, completedLaps: 0, liveStintIncluded: false });
+    expect(report.readiness.missing).toEqual(expect.arrayContaining(["laps", "fuel", "tires"]));
+  });
+
+  test("uses the in-progress live stint only for the live session and saves its snapshot", async () => {
+    const live = await liveActiveSession(1);
+    const query = { gameId: "fm-2023", carId: "live-car", trackId: "5", weather: "any" } as const;
+    const withoutLive = await getRacePlanGenerationReport(query);
+    expect(withoutLive.baseline).toBeNull();
+    const report = await getRacePlanGenerationReport({ ...query, liveSessionId: live });
+    expect(report.baseline?.fuel.value).toBeCloseTo(0.009);
+    expect(report.baseline?.sources[0]?.status).toBe("active");
+    expect(report.readiness).toMatchObject({ completedLaps: 1, fuelLaps: 1, tireLaps: 1, paceLaps: 0, liveStintIncluded: true });
+    expect(report.readiness.missing).toContain("pace");
+    expect(report.readiness.exclusions).toEqual([{ reason: "invalid-lap", count: 1 }]);
+    const created = await createRacePlan({
+      name: "Live", gameId: "fm-2023", carId: "live-car", trackId: "5", pi: 800, totalLaps: 5, fuelUnit: "tankFraction", notes: "", weather: "any",
+      stints: [{ endLap: 5, startFuel: null, compounds: ["soft", "soft", "soft", "soft"], sourceSessionId: null, sourceStintId: null, sourceStints: [{ sessionId: live, stintId: `live-active-${live}` }] }],
+    });
+    plans.push(created.id);
+    expect(created.stints[0]?.baseline?.fuel.value).toBeCloseTo(0.009);
+  });
+});
+
 describe("saved race plan persistence", () => {
   test("captures the selected active plan per session without changing its snapshot", async () => {
     const sourceId = await sourceSession();
@@ -160,7 +215,7 @@ describe("saved race plan persistence", () => {
     const discovered = await getRacePlanGenerationEvidence({ gameId: "fm-2023", carId: "642", trackId: "5", weather: "any" });
     expect(discovered?.fuel.value).toBeCloseTo(0.035);
     expect(discovered?.fuel.eligibleLaps).toBe(8);
-    expect(await getRacePlanGenerationEvidence({ gameId: "fm-2023", carId: "642", trackId: "5", weather: "dry" })).toBeNull();
+    expect((await getRacePlanGenerationEvidence({ gameId: "fm-2023", carId: "642", trackId: "5", weather: "dry" }))?.weather).toBe("unknown");
     const input = {
       name: "Aggregate", gameId: "fm-2023", carId: "642", trackId: "5", pi: 800, totalLaps: 8, fuelUnit: "L", notes: "", weather: "any",
       stints: [{ endLap: 8, startFuel: null, compounds: ["soft", "soft", "soft", "soft"],

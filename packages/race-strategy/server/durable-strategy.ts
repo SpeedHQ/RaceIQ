@@ -1,6 +1,7 @@
 import type { DurableStrategyPort } from "@raceiq/backend-core/telemetry/race-strategy-ports";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
+import { applyRaceFinish, EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { FourWheels, HistoricalBaseline, LiveStrategy, MetricRate, PitEstimateRecord, SourceOrder, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import type { LapCompleteEvent, LapSavedEvent, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { client } from "@raceiq/db";
@@ -287,7 +288,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
         wearEnd: conditionSample?.wearEnd ?? [null, null, null, null],
         visits,
         recordedAt: observedAt,
-      }).catch((error) => {
+      }).then(() => this.loadReserve(state)).catch((error) => {
         console.error("[Strategy] Live race plan execution unavailable:", error);
       });
       state.accumulator = staged;
@@ -526,10 +527,12 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     const state = this.active;
     if (!state) return pit;
     this.project(packet, pit, state);
-    if (pit.limitedBy !== this.lastLimiter) {
-      const switching = pit.limitedBy !== null && this.lastLimiter !== null;
+    const limiter = pit.limitedBy;
+    applyRaceFinish(pit, packet);
+    if (limiter !== this.lastLimiter) {
+      const switching = limiter !== null && this.lastLimiter !== null;
       if (switching && pit.fuelLapsRemaining != null && pit.tireLapsToBad != null && Math.abs(pit.fuelLapsRemaining - pit.tireLapsToBad) < 0.25) return pit;
-      this.lastLimiter = pit.limitedBy;
+      this.lastLimiter = limiter;
       const observedAt = new Date().toISOString();
       const order = this.admission(state, packet);
       void order().catch(() => {});
@@ -596,6 +599,7 @@ function emptyPitProjection(gameId: TelemetryPacket["gameId"]): LivePitData {
     tireEstimates: { toCliff: [null, null, null, null], toDead: [null, null, null, null], wearPerLap: [0, 0, 0, 0] },
     tireWearPerLap: 0, pitInLaps: null, limitedBy: null, trackLength: 0, estimateSource: null,
     cliffPct: getServerGame(gameId).tireHealthThresholds.yellow * 100, deadPct: 20, tireLapsRemaining: null,
+    ...EMPTY_RACE_FINISH,
   };
 }
 

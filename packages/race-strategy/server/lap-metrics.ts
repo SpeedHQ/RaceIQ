@@ -3,7 +3,7 @@ import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle
 import { getPacketTireCompound, getTireCoreTempRange } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 
-export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v5";
+export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v6";
 export interface LapMetricContribution {
   fuelUsed: number | null;
   fuelExcludedReason: string | null;
@@ -203,12 +203,14 @@ export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options
     tallyWear(tireReasons, previous, current);
   }
   const exclusion = discontinuous ? "discontinuous-lap" : initialExclusion(packets, options);
-  const fuelReason = exclusion ?? fuel.reason;
-  const tireWear = finalTireWear(tireReasons, exclusion, first, last);
+  // Track limits do not change consumption, so an invalid lap still measures fuel, energy and wear.
+  const resourceExclusion = exclusion === "invalid-lap" ? null : exclusion;
+  const fuelReason = resourceExclusion ?? fuel.reason;
+  const tireWear = finalTireWear(tireReasons, resourceExclusion, first, last);
   return {
     fuelUsed: fuelUsed(fuelReason, first, last),
-    virtualEnergyUsed: !exclusion && energy.reliable > 0 && energy.complete ? energy.measured : null,
-    virtualEnergyExcludedReason: virtualEnergyExcludedReason(first, exclusion, energy),
+    virtualEnergyUsed: !resourceExclusion && energy.reliable > 0 && energy.complete ? energy.measured : null,
+    virtualEnergyExcludedReason: virtualEnergyExcludedReason(first, resourceExclusion, energy),
     fuelExcludedReason: fuelReason, tireWear, tireExcludedReasons: tireReasons,
     lapTimeSeconds: validLapTime(exclusion, options.lapTimeSeconds),
     exclusionReason: exclusion, measuredFuelUsed: fuel.reliable > 0 ? fuel.measured : null,

@@ -52,6 +52,10 @@ const compoundMessages: Partial<Record<string, Extract<keyof RaceStrategyMessage
   wet_compound: "strategy_compound_wet",
   dry: "strategy_compound_dry",
   dry_compound: "strategy_compound_dry",
+  stock: "strategy_compound_stock",
+  street: "strategy_compound_street",
+  sport: "strategy_compound_sport",
+  drag: "strategy_compound_drag",
 };
 
 type CompoundLabelMessages = Pick<RaceStrategyMessages, "strategy_unknown" | Extract<keyof RaceStrategyMessages, `strategy_compound_${string}`>>;

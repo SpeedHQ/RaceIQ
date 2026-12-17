@@ -1,6 +1,7 @@
 import { useRaceStrategyHost } from "./host";
 import type { PlanOverview } from "./plan-overview";
 import { plannerMessages } from "./planner-messages";
+import { AutoPlanBadge } from "./AutoPlanBadge";
 
 const EM_DASH = "—";
 
@@ -19,10 +20,11 @@ export function PitTimeTotal({ pitSeconds, source }: { pitSeconds: number; sourc
   </span>;
 }
 
-export function PlanSummary({ overview, timed, fuelText }: { overview: PlanOverview; timed: boolean; fuelText(value: number): string }) {
+export function PlanSummary({ overview, timed, fuelText, auto = false }: { overview: PlanOverview; timed: boolean; fuelText(value: number): string; auto?: boolean }) {
   const { m } = useRaceStrategyHost();
   const { stops, totalLaps, fuelTotal, lowestFuel, worstTire } = overview;
   return <div role="group" aria-label={m.race_plan_summary_label()} data-testid="race-plan-summary">
+    {auto && <div className="mb-2"><AutoPlanBadge /></div>}
     <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
       <Stat label={m.race_plan_summary_stops()} value={String(stops)} />
       <Stat label={timed ? m.race_plan_summary_laps_estimated() : m.race_plan_total_laps()} value={totalLaps == null ? EM_DASH : String(totalLaps)} />

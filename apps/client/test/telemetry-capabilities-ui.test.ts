@@ -12,6 +12,7 @@ import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import { EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ComboDash } from "../src/components/dashes/ComboDash";
 import { buildChartData } from "../src/components/analyse/chart-data";
@@ -680,6 +681,7 @@ describe("telemetry capability UI", () => {
       race: { pitStatus: "pit_lane" },
     });
     const pit: LivePitData = {
+      ...EMPTY_RACE_FINISH,
       fuelPerLap: 2,
       fuelLapsRemaining: 10,
       currentLapFuelUsed: 1,

@@ -1,6 +1,7 @@
 import { Hono, type Context } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanSummariesResponseSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema, type RacePlanBaseline } from "../contracts/race-plan";
+import { RacePlanGenerationEvidenceResponseSchema, RacePlanInputSchema, RacePlanRecalculationInputSchema, RacePlanSummariesResponseSchema, RacePlanWeatherSchema, SetActiveRacePlanInputSchema } from "../contracts/race-plan";
+import { KeepRacePlanRequestSchema } from "../contracts/auto-race-plan";
 import { z } from "zod";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
@@ -18,18 +19,21 @@ import {
   setActiveRacePlan,
   updateRacePlan,
   getRacePlanGenerationEvidence,
+  getRacePlanGenerationReport,
   getRacePlan,
+  keepRacePlan,
   listRacePlanSummaries,
+  RacePlanNotAutomaticError,
 } from "./race-plan-queries";
-import { evidenceCompoundKey, optimizeRacePlanResult, type OptimizeRacePlanInput } from "../contracts/optimize-race-plan";
-import type { RankedPlan } from "../contracts/race-time-strategy";
+import { optimizeRacePlanResult, type OptimizeRacePlanInput } from "../contracts/optimize-race-plan";
+import { enrichPlanSources } from "./plan-sources";
 import { getPaceEvidence } from "./pace-evidence";
 import { getSessionForecast } from "./weather-forecast";
 import { publishRacePlansChanged } from "./race-plan-events";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { recalculateRacePlan, RacePlanEvidenceUnavailableError } from "./race-plan-recalculation";
 import { strategySessionExists } from "./strategy-queries";
-import { adoptRecalculatedPlan, getRaceStrategySnapshot, RacePlanExecutionConflictError } from "./race-plan-execution";
+import { adoptRecalculatedPlan, getRaceStrategySnapshot, refreshLiveSnapshotForPlan, RacePlanExecutionConflictError } from "./race-plan-execution";
 
 const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
 const ActivePlanInput = SetActiveRacePlanInputSchema;
@@ -39,6 +43,7 @@ const GenerationEvidenceQuery = z.object({
   carId: z.string().trim().min(1).max(200),
   trackId: z.string().trim().min(1).max(200),
   weather: RacePlanWeatherSchema,
+  sessionId: z.coerce.number().int().positive().optional(),
 }).strict();
 
 const GameQuery = z.object({ gameId: GameIdSchema }).strict();
@@ -71,30 +76,9 @@ function paceValidation(result: { success: boolean }, c: Context) {
   if (!result.success) return c.json({ error: "Malformed strategy request", code: "INVALID_STRATEGY_REQUEST" }, 400);
 }
 
-function enrichPlanSources(plan: RankedPlan, baseline: RacePlanBaseline | null): RankedPlan {
-  if (!baseline) return plan;
-  return {
-    ...plan,
-    stints: plan.stints.map((stint) => {
-      if (stint.sourceStints) return { ...stint, sourceSessionId: null, sourceStintId: null };
-      const matches = baseline.sources.filter((source) =>
-        source.compounds.every((compound, index) => evidenceCompoundKey(compound ?? null) === evidenceCompoundKey(stint.compounds[index] ?? null)));
-      if (matches.length > 0) {
-        return {
-          ...stint,
-          compounds: matches[0]!.compounds,
-          sourceSessionId: null,
-          sourceStintId: null,
-          sourceStints: matches.map((match) => ({ sessionId: match.sessionId, stintId: match.id })),
-        };
-      }
-      return { ...stint, sourceSessionId: null, sourceStintId: null };
-    }),
-  };
-}
-
 function failure(error: unknown, c: Context) {
   if (error instanceof RacePlanNotFoundError) return c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
+  if (error instanceof RacePlanNotAutomaticError) return c.json({ error: "Race plan is not automatic", code: "RACE_PLAN_NOT_AUTOMATIC" }, 409);
   if (error instanceof RacePlanSourceNotFoundError) return c.json({ error: "Race plan source not found", code: "RACE_PLAN_SOURCE_NOT_FOUND" }, 404);
   if (error instanceof InvalidRacePlanError || error instanceof InvalidRacePlanSourceError) {
     return c.json({ error: "Invalid race plan", code: "INVALID_RACE_PLAN" }, 400);
@@ -121,8 +105,8 @@ function validationHook(result: { success: boolean }, c: Context) {
 export const racePlanRoutes = new Hono()
   .get("/api/race-plans/generation-evidence", zValidator("query", GenerationEvidenceQuery, validationHook), async (c) => {
     try {
-      const baseline = await getRacePlanGenerationEvidence(c.req.valid("query"));
-      return c.json(RacePlanGenerationEvidenceResponseSchema.parse({ baseline }));
+      const { sessionId, ...query } = c.req.valid("query");
+      return c.json(RacePlanGenerationEvidenceResponseSchema.parse(await getRacePlanGenerationReport({ ...query, liveSessionId: sessionId ?? null })));
     } catch {
       return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
     }
@@ -158,7 +142,7 @@ export const racePlanRoutes = new Hono()
     const sessionId = request.sessionId ?? null;
     const loaded = await Promise.all([
       getPaceEvidence({ gameId: input.gameId, carId: input.carId, trackId: input.trackId, pi: input.pi }, { sessionId }),
-      getRacePlanGenerationEvidence({ gameId: input.gameId, carId: input.carId, trackId: input.trackId, weather: input.weather ?? "any" }),
+      getRacePlanGenerationEvidence({ gameId: input.gameId, carId: input.carId, trackId: input.trackId, weather: input.weather ?? "any", liveSessionId: sessionId }),
     ]).catch(() => null);
     if (loaded === null) {
       return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
@@ -252,6 +236,17 @@ export const racePlanRoutes = new Hono()
       return c.json(plan);
     } catch (error) {
       return failure(error, c);
+    }
+  })
+  .post("/api/race-plans/:id/keep", zValidator("param", PlanIdParam, validationHook), zValidator("json", KeepRacePlanRequestSchema, validationHook), async (c) => {
+    try {
+      const plan = await keepRacePlan(c.req.valid("param").id, c.req.valid("json").activate);
+      await refreshLiveSnapshotForPlan(plan.id);
+      announceChange(plan.gameId);
+      return c.json(plan);
+    } catch (error) {
+      if (error instanceof RacePlanNotFoundError || error instanceof RacePlanNotAutomaticError) return failure(error, c);
+      return c.json({ code: "STRATEGY_STORAGE_UNAVAILABLE", error: "Strategy storage unavailable" }, 503);
     }
   })
   .put("/api/race-plans/:id", zValidator("param", PlanIdParam, validationHook), zValidator("json", RacePlanSaveSchema, validationHook), async (c) => {

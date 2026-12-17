@@ -17,6 +17,7 @@ import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
 import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
+import { loadRacingLineReference } from "../live-strategy/racing-line-markers";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
@@ -58,7 +59,11 @@ export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
 function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker {
-  return new InputMarkerTracker(skipHistorySeeding ? null : loadAllTimeBestMarkerLap);
+  return new InputMarkerTracker(
+    skipHistorySeeding ? null : loadAllTimeBestMarkerLap,
+    undefined,
+    skipHistorySeeding ? null : loadRacingLineReference,
+  );
 }
 
 export class LiveTelemetryPipeline {

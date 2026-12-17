@@ -27,6 +27,19 @@ function readings(damage: CarDamage): (number | undefined)[] {
   ];
 }
 
+const zone = (value: number | undefined) => value !== undefined && value >= 0 ? value : undefined;
+
+/** Damage the diagram can draw for this simulator, or undefined when the game reports none. */
+export function carDamageFromView(view: LiveTelemetryView): CarDamage | undefined {
+  if (view.simulator === "f1-2025") return { variant: "open-wheel", ...view.damage };
+  if (view.simulator !== "acc" && view.simulator !== "ac-evo") return undefined;
+  const zones = view.damage.carDamage;
+  return {
+    variant: "closed-wheel",
+    front: zone(zones?.front), rear: zone(zones?.rear), left: zone(zones?.left), right: zone(zones?.right), centre: zone(zones?.centre),
+  };
+}
+
 export function hasDamageReading(damage: CarDamage): boolean {
   return readings(damage).some((value) => value !== undefined);
 }

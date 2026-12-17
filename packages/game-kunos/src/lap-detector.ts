@@ -32,6 +32,7 @@ export class KunosLapDetector implements ILapDetector {
   private provisionalAcEvoSessionType: string | null | undefined;
   private currentSession: SessionState | null = null;
   private lastAcEvoSourceIdentity: TelemetryPacket["acEvoIdentity"] | null = null;
+  private lastAcEvoNamedSessionType: string | null = null;
   /** Source identity last tried by backfill; registration is idempotent, so an unchanged identity cannot resolve differently. */
   private lastBackfillIdentityKey: string | null = null;
 
@@ -101,6 +102,15 @@ export class KunosLapDetector implements ILapDetector {
         await this.finalizeCurrentSession();
       }
       this.lastAcEvoSourceIdentity = identity;
+    }
+    if (packet.gameId === "ac-evo") {
+      const namedType = acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
+      if (namedType) {
+        if (this.currentSession && this.lastAcEvoNamedSessionType && namedType !== this.lastAcEvoNamedSessionType) {
+          await this.finalizeCurrentSession();
+        }
+        this.lastAcEvoNamedSessionType = namedType;
+      }
     }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
   }

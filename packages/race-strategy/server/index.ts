@@ -20,7 +20,9 @@ export { subscribeStrategyHistory, publishStrategyHistory } from "./history-even
 export { getStrategyBaseline } from "./strategy-baseline-queries";
 export { StaleStrategyIdentityError, InvalidStrategyCursorError, strategyHistoryChanges, publishStrategyChanges, persistStrategyLapMetrics, saveStrategyStint, closeStrategyStint, interruptActiveStrategyStints, getStrategyHistoryRevision, strategySessionExists, getStrategyStints, admitStrategyObservation, savePitEstimate, clearPitEstimates, getPitEstimatePage, activateStrategyRebuild } from "./strategy-queries";
 export type { PersistStrategyLapInput } from "./strategy-queries";
-export { RacePlanNotFoundError, RacePlanSourceNotFoundError, InvalidRacePlanSourceError, InvalidRacePlanError, RacePlanSaveSchema, listRacePlans, createRacePlan, updateRacePlan, deleteRacePlan, getActiveRacePlans, setActiveRacePlan, getRacePlanGenerationEvidence, getRacePlan } from "./race-plan-queries";
+export { RacePlanNotFoundError, RacePlanSourceNotFoundError, InvalidRacePlanSourceError, InvalidRacePlanError, RacePlanSaveSchema, listRacePlans, createRacePlan, updateRacePlan, deleteRacePlan, getActiveRacePlans, setActiveRacePlan, getRacePlanGenerationEvidence, getRacePlanGenerationReport, getRacePlan, keepRacePlan, RacePlanNotAutomaticError } from "./race-plan-queries";
+export { advanceAutoRacePlan, autoPlanSnapshotStatus, evaluateAutoRacePlan, pruneOrphanAutoPlans, supportsAutoRacePlan } from "./auto-race-plan";
+export type { AutoPlanEvaluation, StoredAutoPlan } from "./auto-race-plan";
 export type { RacePlanSaveInput } from "./race-plan-queries";
 export { fitPaceCells, fitPitTimeModel, getPaceEvidence, invalidatePaceEvidence, clearPaceEvidenceCache, paceModelLapSeconds } from "./pace-evidence";
 export type { PaceEvidenceKey, PaceFitLap, PitTimeSettings, PitFitStop, PaceLapQuery } from "./pace-evidence";

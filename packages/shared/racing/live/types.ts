@@ -38,6 +38,18 @@ export interface LivePitData {
   pitInLaps: number | null;
   limitedBy: "fuel" | "tires" | null;
   trackLength: number;
+  /** Normalized native session clock in seconds; null when absent, expired or unlimited. */
+  raceTimeLeftSeconds: number | null;
+  /** Laps still to be started, counting the current lap. */
+  raceLapsRemaining: number | null;
+  /** Which limit produced raceLapsRemaining. */
+  raceLapsRemainingSource: "time" | "laps" | null;
+  /** Fuel needed to finish, in the packet's fuel unit. */
+  fuelToFinish: number | null;
+  /** max(0, fuelToFinish - current fuel). */
+  fuelToAdd: number | null;
+  /** False when fuel and tyres reach the finish; null when unknown. */
+  pitRequired: boolean | null;
   /** Whether estimates are from historical data or current session laps. */
   estimateSource: "history" | "session" | null;
   /** Health threshold percentages used for cliff and dead. */

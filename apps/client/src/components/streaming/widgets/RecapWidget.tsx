@@ -88,7 +88,7 @@ function RecapHeader({ recap, session }: { recap: SessionRecap; session: RecapSe
   return (
     <div className="flex items-stretch gap-6">
       {position != null && (
-        <div className="flex w-44 shrink-0 flex-col items-center justify-center rounded border border-app-accent bg-app-surface">
+        <div className="flex w-44 shrink-0 flex-col items-center justify-center rounded border border-app-accent bg-app-bg">
           <OverlayLabel>{m.streaming_finish()}</OverlayLabel>
           <div className="font-mono text-8xl font-bold leading-none tabular-nums text-app-accent">P{position}</div>
         </div>
@@ -98,7 +98,7 @@ function RecapHeader({ recap, session }: { recap: SessionRecap; session: RecapSe
         <h1 className="truncate text-6xl font-bold leading-tight">{recap.trackName}</h1>
         <p className="truncate text-3xl text-app-text-secondary">{recap.carName}</p>
       </div>
-      <div className="flex w-[30rem] shrink-0 flex-col justify-center rounded border border-app-border bg-app-surface px-6">
+      <div className="flex w-[30rem] shrink-0 flex-col justify-center rounded border border-app-border bg-app-bg px-6">
         <div className="flex items-center gap-3">
           <OverlayLabel>{m.recap_best_lap()}</OverlayLabel>
           {recap.personalBest?.isNew === true && <span className="rounded px-2 py-0.5 text-app-label font-bold" style={{ backgroundColor: "var(--lap-record)", color: "var(--app-bg)" }}>{m.recap_new_pb()}</span>}
@@ -161,7 +161,7 @@ function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: Rec
 
       <div className="grid grid-cols-6 gap-4">
         {recapStats(recap, unit).map((stat) => (
-          <div key={stat.label} className="rounded border border-app-border bg-app-surface px-5 py-4">
+          <div key={stat.label} className="rounded border border-app-border bg-app-bg px-5 py-4">
             <OverlayStat label={stat.label} value={stat.value} color={stat.color} valueClassName="text-4xl" />
             {stat.unit && <div className="mt-1 font-mono text-app-detail tabular-nums text-app-text-muted">{stat.unit}</div>}
           </div>
@@ -169,11 +169,11 @@ function RecapBody({ recap, session, unit }: { recap: SessionRecap; session: Rec
       </div>
 
       <div className="flex min-h-0 flex-1 gap-6">
-        <div className="flex min-w-0 flex-1 flex-col rounded border border-app-border bg-app-surface p-4">
+        <div className="flex min-w-0 flex-1 flex-col rounded border border-app-border bg-app-bg p-4">
           <OverlayLabel>{m.recap_pace()}</OverlayLabel>
           <div className="min-h-0 flex-1 pt-2"><LapChart recap={recap} /></div>
         </div>
-        <div className="flex w-[36rem] shrink-0 flex-col rounded border border-app-border bg-app-surface p-4">
+        <div className="flex w-[36rem] shrink-0 flex-col rounded border border-app-border bg-app-bg p-4">
           <OverlayLabel>{m.recap_sectors()}</OverlayLabel>
           <RecapSectors recap={recap} />
         </div>

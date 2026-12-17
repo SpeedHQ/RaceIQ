@@ -22,6 +22,9 @@ syncDocumentLang();
 // Browser page translation rewrites React-owned DOM; keep it from crashing routes.
 installTranslationDomGuard();
 
+// index.html marks overlay pages transparent before CSS loads; bootstrap must not paint over that.
+const overlayPage = document.documentElement.classList.contains("overlay-source");
+
 function createAppRouter() {
   return createRouter({ routeTree, scrollRestoration: true });
 }
@@ -62,8 +65,9 @@ function ClientBootstrap() {
   }, []);
 
   if (!router) {
+    if (overlayPage && !failed) return null;
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-app-bg p-6 text-app-text">
+      <main className={`flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-app-text${overlayPage ? "" : " bg-app-bg"}`}>
         <p role={failed ? "alert" : "status"} className={failed ? "text-status-danger" : undefined}>
           {failed ? m.access_unavailable() : m.common_loading()}
         </p>

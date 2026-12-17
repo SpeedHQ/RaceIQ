@@ -202,7 +202,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   setDumpOnlyTelemetryRouting(dumpMode);
   let udpListening = false;
   try {
-    await udpListener.start(udpPort);
+    // E2E launches uniquely named binaries; a wildcard bind would raise a firewall prompt for each one.
+    await udpListener.start(udpPort, process.env.RACEIQ_E2E === "1" ? "127.0.0.1" : undefined);
     udpListening = true;
   } catch (error) {
     console.error(`[UDP] Unable to listen on port ${udpPort}; recording processing remains available:`, error);

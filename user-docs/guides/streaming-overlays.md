@@ -99,6 +99,20 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 5. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
 6. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
 
+### Hide overlays while you use a menu
+
+Press **Alt+1** in your game to hide all overlays. Use it when the overlays cover a game menu. Each press moves to the next step:
+
+1. First press hides the overlays.
+2. Second press opens edit layout.
+3. Third press locks the layout and shows the overlays again.
+
+To use a different hotkey:
+
+1. Open the **Game overlay** page and find **Overlay hotkey**.
+2. Select **Change**, then press the keys you want. Use Ctrl, Alt, Shift or Win with a letter, number or F-key. Press **Esc** to cancel.
+3. Select **Reset** to go back to **Alt+1**.
+
 Things to know:
 
 - Overlays don't appear in OBS **Game Capture**. To stream them, use **Display Capture**, or add the widgets as browser sources instead.
@@ -121,4 +135,5 @@ Anyone who can reach RaceIQ can open a widget URL. Widgets can show your live te
 - **The widget is empty or says it's waiting for telemetry.** Check that RaceIQ is running and your game is sending telemetry. See [No telemetry in RaceIQ](../troubleshooting/no-telemetry.md).
 - **Standings or Nearby are empty.** They only work in F1 25 races.
 - **Overlays don't show over the game.** Switch the game to borderless or windowed mode, and click into the game so it is in front. Overlays hide while another app is in front.
+- **You see "Another app is using this hotkey".** Another program already uses that hotkey, so the overlays can't hide with it. Select **Change** under **Overlay hotkey** and pick a different one.
 - **The widget has a background or is cut off.** Use the exact size from the table, and don't add custom CSS to the source.

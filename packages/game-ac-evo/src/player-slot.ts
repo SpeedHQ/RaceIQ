@@ -3,11 +3,15 @@ import { GRAPHICS_EVO, PHYSICS } from "@raceiq/capture-formats/ac-evo/structs";
 const CALIBRATION_FRAMES = 60;
 const SPEED_THRESHOLD_KMH = 20;
 const MAX_CAR_SLOTS = 60;
+const MIN_DELTA_M = 0.01;
+const SCORE_ALPHA = 0.05;
+const LOCK_MARGIN = 0.05;
+const SWITCH_MARGIN = 0.15;
 
 export interface PlayerSlotState {
   /** Locked player slot (-1 = not yet identified). */
   slot: number;
-  /** Per-slot cosine score accumulators. */
+  /** Per-slot decaying direction-agreement scores. */
   scores: Float32Array;
   scoredFrames: number;
   /** Previous coordinates per slot [slot * 3 + xyz]. */
@@ -25,8 +29,10 @@ export function createPlayerSlotState(): PlayerSlotState {
 
 /**
  * Correlate physics velocity direction with per-slot coordinate deltas to
- * identify which car slot is the player's. AC Evo v0.6 exposes no per-slot car
- * ID array, so calibration owns explicit scoring state across frames.
+ * identify which car slot is the player's. AC Evo exposes no per-slot car ID,
+ * so scores are an exponential moving average of direction agreement: cornering
+ * separates cars that tie on straights, and the average gives switching
+ * hysteresis when slots reshuffle as drivers join or leave. Call every frame.
  */
 export function calibratePlayerSlot(
   physicsBuf: Buffer,
@@ -34,48 +40,65 @@ export function calibratePlayerSlot(
   state: PlayerSlotState,
   activeCars: number,
 ): void {
-  const speedKmh = physicsBuf.readFloatLE(PHYSICS.speedKmh.offset);
-  if (speedKmh < SPEED_THRESHOLD_KMH) return;
+  const slotCount = Math.min(Math.max(activeCars || 1, 1), MAX_CAR_SLOTS);
+  const coordinateBase = GRAPHICS_EVO.car_coordinates_base.offset;
+  const { scores, previousCoordinates } = state;
 
+  for (let slot = slotCount; slot < MAX_CAR_SLOTS; slot++) {
+    scores[slot] = 0;
+    previousCoordinates[slot * 3] = 0;
+    previousCoordinates[slot * 3 + 2] = 0;
+  }
+
+  const speedKmh = physicsBuf.readFloatLE(PHYSICS.speedKmh.offset);
   const velocityX = physicsBuf.readFloatLE(PHYSICS.velocityX.offset);
   const velocityZ = physicsBuf.readFloatLE(PHYSICS.velocityZ.offset);
   const velocityMagnitude = Math.sqrt(velocityX * velocityX + velocityZ * velocityZ);
-  if (velocityMagnitude < 0.1) return;
+  const moving = speedKmh >= SPEED_THRESHOLD_KMH && velocityMagnitude >= 0.1;
 
-  const coordinateBase = GRAPHICS_EVO.car_coordinates_base.offset;
-  const slotCount = Math.min(activeCars || 1, MAX_CAR_SLOTS);
-
+  let bestSlot = -1;
+  let bestScore = -Infinity;
+  let runnerUpScore = -Infinity;
   for (let slot = 0; slot < slotCount; slot++) {
     const x = graphicsBuf.readFloatLE(coordinateBase + slot * 12);
     const z = graphicsBuf.readFloatLE(coordinateBase + slot * 12 + 8);
-    const previousX = state.previousCoordinates[slot * 3];
-    const previousZ = state.previousCoordinates[slot * 3 + 2];
+    const previousX = previousCoordinates[slot * 3];
+    const previousZ = previousCoordinates[slot * 3 + 2];
+    const hadPrevious = previousX !== 0 || previousZ !== 0;
+    previousCoordinates[slot * 3] = x;
+    previousCoordinates[slot * 3 + 2] = z;
 
-    const deltaX = x - previousX;
-    const deltaZ = z - previousZ;
-    const deltaMagnitude = Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
-
-    if (deltaMagnitude > 0.01) {
-      const cosine = (velocityX * deltaX + velocityZ * deltaZ) / (velocityMagnitude * deltaMagnitude);
-      state.scores[slot] += cosine;
+    if (moving && hadPrevious) {
+      const deltaX = x - previousX;
+      const deltaZ = z - previousZ;
+      const deltaMagnitude = Math.sqrt(deltaX * deltaX + deltaZ * deltaZ);
+      const cosine = deltaMagnitude > MIN_DELTA_M
+        ? (velocityX * deltaX + velocityZ * deltaZ) / (velocityMagnitude * deltaMagnitude)
+        : 0;
+      scores[slot] += SCORE_ALPHA * (cosine - scores[slot]);
     }
 
-    state.previousCoordinates[slot * 3] = x;
-    state.previousCoordinates[slot * 3 + 2] = z;
-  }
-
-  state.scoredFrames++;
-  if (state.scoredFrames < CALIBRATION_FRAMES) return;
-
-  let bestSlot = 0;
-  let bestScore = -Infinity;
-  for (let slot = 0; slot < MAX_CAR_SLOTS; slot++) {
-    if (state.scores[slot] > bestScore) {
-      bestScore = state.scores[slot];
+    const score = scores[slot];
+    if (score > bestScore) {
+      runnerUpScore = bestScore;
+      bestScore = score;
       bestSlot = slot;
+    } else if (score > runnerUpScore) {
+      runnerUpScore = score;
     }
   }
 
-  state.slot = bestSlot;
-  console.log(`[AC Evo Parser] Player slot locked: ${bestSlot} (score ${bestScore.toFixed(1)} after ${state.scoredFrames} frames)`);
+  if (!moving) return;
+  state.scoredFrames++;
+  if (state.scoredFrames < CALIBRATION_FRAMES || bestSlot < 0) return;
+
+  if (state.slot === -1) {
+    if (bestScore - runnerUpScore >= LOCK_MARGIN) state.slot = bestSlot;
+    return;
+  }
+  if (state.slot >= slotCount) {
+    state.slot = bestSlot;
+  } else if (bestSlot !== state.slot && bestScore - scores[state.slot] >= SWITCH_MARGIN) {
+    state.slot = bestSlot;
+  }
 }

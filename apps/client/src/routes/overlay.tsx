@@ -21,6 +21,7 @@ function validateOverlaySearch(search: Record<string, unknown>): OverlaySearch {
 
 function WidgetOverlay({ config, reference }: { config: OverlayConfig; reference: InputMarkerReference }) {
   const data = useOverlayData(config);
+  if (data.status === "waiting") return null;
   return <StreamOverlay config={config} data={data} reference={reference} />;
 }
 

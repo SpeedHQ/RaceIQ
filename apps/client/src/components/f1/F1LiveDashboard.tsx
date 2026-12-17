@@ -15,7 +15,8 @@ import { RecordedLaps } from "../RecordedLaps";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useUnits } from "../../hooks/useUnits";
 import { Button } from "../ui/button";
-import { F1CarDamageSection, type F1CarDamageLabels } from "./F1CarDamageSection";
+import { F1CarDamageSection } from "./F1CarDamageSection";
+import type { CarDamageLabels } from "../telemetry/CarDamageSection";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -37,7 +38,7 @@ const DEPLOY_MODES: Record<number, { label: string; color: string }> = {
   3: { label: m.f1live_ers_mode_overtake(), color: "var(--telemetry-ers-mode-overtake)" },
 };
 
-const DAMAGE_LABELS: F1CarDamageLabels = {
+const DAMAGE_LABELS: CarDamageLabels = {
   title: m.f1live_section_damage(),
   allClear: m.f1live_damage_all_clear(),
 };

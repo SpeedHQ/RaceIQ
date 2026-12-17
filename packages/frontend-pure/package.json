@@ -8,6 +8,7 @@
     "./parse-lap-time": "./src/parse-lap-time.ts",
     "./iracing-car-sort": "./src/iracing-car-sort.ts",
     "./live-telemetry-view": "./src/live-telemetry-view.ts",
+    "./gear": "./src/gear.ts",
     "./pi-class": "./src/pi-class.ts",
     "./utc-date": "./src/utc-date.ts",
     "./route-search": "./src/route-search.ts",

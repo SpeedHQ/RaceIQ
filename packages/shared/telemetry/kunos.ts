@@ -203,6 +203,12 @@ export interface AcEvoExtendedData {
 
   // Native KERS/ERS battery charge (GRAPHICS_EVO).
   batteryChargeFraction?: number;
+  /** World X of every active lobby car; index is the shared-memory car slot. */
+  carPositionX: readonly number[];
+  /** World Z of every active lobby car; index is the shared-memory car slot. */
+  carPositionZ: readonly number[];
+  /** Calibrated shared-memory slot of the player car; absent until calibration locks. */
+  playerSlot?: number;
 
   // Engine health (GRAPHICS_EVO)
   clutchPercent: number;        // 0..1

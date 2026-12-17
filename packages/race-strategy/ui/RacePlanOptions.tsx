@@ -85,7 +85,7 @@ function OptionBadges({ plan }: { plan: RankedPlan }) {
   if (plan.tags.includes("fewest-stops")) badges.push({ key: "fewest-stops", label: pm.race_plan_option_fewest_stops(), tone: "border-app-border text-app-text-muted" });
   if (plan.projection.basis === "fewest-stops") badges.push({ key: "not-learned", label: pm.race_plan_option_pace_not_learned(), tone: "border-status-warning text-status-warning" });
   else if (plan.projection.confidence === "low") badges.push({ key: "few-laps", label: pm.race_plan_option_few_laps(), tone: "border-status-warning text-status-warning" });
-  return <ul className="flex flex-wrap gap-1" aria-label={pm.race_plan_options_title()}>
+  return <ul className="flex flex-wrap gap-1">
     {badges.map((badge) => <li key={badge.key} className={`rounded-full border px-2 py-0.5 text-app-compact ${badge.tone}`}>{badge.label}</li>)}
   </ul>;
 }

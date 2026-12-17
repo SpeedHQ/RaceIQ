@@ -10,7 +10,7 @@ import react from "@vitejs/plugin-react";
 import { createLogger, defineConfig, type Plugin, type ProxyOptions, type ViteDevServer } from "vite";
 
 const configuredServerTarget = process.env.PROXY_TARGET;
-const serverTarget = configuredServerTarget ?? `http://localhost:${process.env.SERVER_PORT ?? "3117"}`;
+const serverTarget = configuredServerTarget ?? `http://${process.env.RACEIQ_DEV_SERVER_HOST ?? "localhost"}:${process.env.SERVER_PORT ?? "3117"}`;
 const localAiProxyToken = configuredServerTarget ? undefined : process.env.DEV_LOCAL_AI_PROXY_TOKEN;
 const portlessUrl = URL.parse(process.env.PORTLESS_URL ?? "");
 const relayedDashboardPorts = new Set<number>();

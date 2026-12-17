@@ -384,6 +384,7 @@ const semanticFixtureIds = [
 "timing.last-lap",
 "timing.current-lap",
 "timing.lap-number",
+"timing.session-time-left-ms",
 "timing.distance-traveled",
 "race.race-position",
 "tire.temperature.surface.representative",
@@ -405,10 +406,16 @@ const semanticFixtureIds = [
 "fuel.ers-deploy-mode",
 "fuel.ers-deployed",
 "fuel.ers-harvested",
+"damage.car-damage-front",
+"damage.car-damage-rear",
+"damage.car-damage-left",
+"damage.car-damage-right",
+"damage.car-damage-centre",
 ];
 
 export function makeSemanticFixture(raw: TelemetryPacket) {
   const toCelsius = (value: number | undefined) => (raw.gameId === "fm-2023" && value !== undefined ? ((value - 32) * 5) / 9 : value);
+  const sessionTimeLeftMs = raw.acc?.sessionTimeLeftMs ?? undefined;
   const values: unknown[] = semanticFixtureIds.map((id) => {
     const f1 = raw.f1 as Record<string, unknown> | undefined;
     const map: Record<string, unknown> = {
@@ -441,6 +448,12 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
       "timing.last-lap": raw.LastLap,
       "timing.current-lap": raw.CurrentLap,
       "timing.lap-number": raw.LapNumber,
+      "timing.session-time-left-ms": sessionTimeLeftMs,
+      "damage.car-damage-front": raw.acc?.carDamage.front,
+      "damage.car-damage-rear": raw.acc?.carDamage.rear,
+      "damage.car-damage-left": raw.acc?.carDamage.left,
+      "damage.car-damage-right": raw.acc?.carDamage.right,
+      "damage.car-damage-centre": raw.acc?.carDamage.centre,
       "timing.distance-traveled": raw.DistanceTraveled,
       "race.race-position": raw.RacePosition,
       "tire.temperature.surface.representative": [raw.TireTempFL, raw.TireTempFR, raw.TireTempRL, raw.TireTempRR].map(toCelsius),
@@ -644,6 +657,7 @@ const fakeAcEvoPacket: TelemetryPacket = {
   carId: "lamborghini_huracan_gt3_evo2",
   trackId: JSON.stringify(["Spa", ""]),
   acEvoIdentity: { carName: "lamborghini_huracan_gt3_evo2", trackName: "Spa", trackConfiguration: "" },
+  acc: { ...fakeAccPacket.acc!, sessionTimeLeftMs: 1_512_000 },
   TireTempFL: 82,
   TireTempFR: 85,
   TireTempRL: 80,
@@ -819,6 +833,12 @@ export const fakePit: LivePitData = {
   cliffPct: 40,
   deadPct: 20,
   tireLapsRemaining: 12,
+  raceTimeLeftSeconds: 1500,
+  raceLapsRemaining: 14,
+  raceLapsRemainingSource: "time",
+  fuelToFinish: 36.4,
+  fuelToAdd: 0,
+  pitRequired: true,
 };
 
 export const fakeFuelOnlyPit: LivePitData = {

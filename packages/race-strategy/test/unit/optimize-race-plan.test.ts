@@ -295,6 +295,13 @@ describe("optimizeRacePlan scenario cases S1-S15", () => {
     }
   });
 
+  test("S9b a chosen starting compound fixes every option's first stint, matching recorded spelling", () => {
+    const evidence = makeEvidence([R_CELL(), SOFT_CELL()]);
+    const plans = optimizeRacePlan({ ...makeInput(), startingCompound: "medium" }, evidence, thresholds);
+    expect(plans.length).toBeGreaterThan(0);
+    for (const plan of plans) expect(plan.stints[0]!.compounds).toEqual(["Medium", "Medium", "Medium", "Medium"]);
+  });
+
   test("S10 short race recommends zero stops on Soft and preserves F1 conditional two-compound rule", () => {
     const evidence = makeEvidence([R_CELL(), SOFT_CELL()]);
     const plans = optimizeRacePlan(makeInput({ totalLaps: 12 }), evidence, thresholds);

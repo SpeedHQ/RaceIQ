@@ -117,6 +117,16 @@ function StintForecastView({ plan, index, stint, nextStint, forecast, currentLap
   </>;
 }
 
+export function LoadedRacePlanSummary({ plan }: { plan: RacePlan }) {
+  const { m } = useRaceStrategyHost();
+  const first = plan.stints[0];
+  return <section data-testid="live-plan-loaded" aria-label={m.race_plan_live_title()} className="min-w-0 space-y-1 rounded-xl border border-app-border bg-app-surface p-3 text-xs text-app-text-secondary">
+    <p className="text-app-compact font-semibold text-app-text-muted">{m.race_plan_live_title()}</p>
+    <p className="truncate text-sm font-semibold text-app-text">{plan.name}</p>
+    {first && <p>{m.race_plan_live_fuel({ fuel: planFuelText(plan, first.startFuel, m), compounds: compoundsText(first.compounds, m) })}</p>}
+  </section>;
+}
+
 export function CompactRaceStrategy({ plan, currentLap }: { plan: RacePlan; currentLap: number | null }) {
   const { m, useSettings } = useRaceStrategyHost();
   const { displaySettings } = useSettings();

@@ -23,7 +23,6 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
   const [pitLines, setPitLines] = useState<PitLine[]>([]);
   const [noOutline, setNoOutline] = useState(false);
   const [isRecorded, setIsRecorded] = useState(false); // true = Forza coords, can plot directly
-  const [sectors, setSectors] = useState<{ s1End: number; s2End: number } | null>(null);
   const [boundaries, setBoundaries] = useState<TrackBoundaryData | null>(null);
   const lastTrackIdRef = useRef<string | null>(null);
 
@@ -60,19 +59,9 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
     setOutlineClosed(true);
     setPitLines([]);
     setNoOutline(false);
-    setSectors(null);
     setBoundaries(null);
 
     if (!gameId || !trackId) return;
-
-    // Fetch sector boundaries
-    client.api["track-sector-boundaries"][":trackId"]
-      .$get({ param: { trackId: encodeURIComponent(trackId) }, query: { gameId: gameId! } })
-      .then((r) => r.json() as any) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .then((data: any) => {
-        if (data?.s1End) setSectors(data);
-      }) // eslint-disable-line @typescript-eslint/no-explicit-any
-      .catch(() => {});
 
     // Fetch track boundaries (edges)
     client.api["track-boundaries"][":trackId"]
@@ -153,7 +142,7 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
 
   // Redraw
   useEffect(() => {
-    drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, sectors, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef });
+    drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef });
   });
 
   return <TrackMapFrame canvasRef={canvasRef} embedded={embedded} />;

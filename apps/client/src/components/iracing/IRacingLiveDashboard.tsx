@@ -4,6 +4,7 @@ import { m } from "@/paraglide/messages";
 import { useCarName } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
 import { formatLapTime } from "../../lib/format";
+import { formatClock } from "../../lib/overlay-widgets/timing-common";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useUnits } from "../../hooks/useUnits";
 import { useTelemetryStore } from "../../stores/telemetry";
@@ -81,6 +82,7 @@ export function IRacingLiveDashboard() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Metric label={m.label_position()} value={view.timing.racePosition !== undefined && view.timing.racePosition > 0 ? `P${view.timing.racePosition}` : "—"} />
         <Metric label={m.race_lap()} value={view.timing.lapNumber === undefined ? "—" : String(view.timing.lapNumber)} />
+        {view.timing.timeLeftS !== undefined && <Metric label={m.overlays_timing_session_time_left()} value={formatClock(view.timing.timeLeftS)} />}
         <Metric label={m.telemetry_current()} value={view.timing.currentLapS === undefined ? "—" : formatLapTime(view.timing.currentLapS)} />
         <Metric label={m.label_last()} value={view.timing.lastLapS === undefined ? "—" : formatLapTime(view.timing.lastLapS)} />
         <Metric label={m.label_best()} value={view.timing.bestLapS === undefined ? "—" : formatLapTime(view.timing.bestLapS)} />

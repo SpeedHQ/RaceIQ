@@ -54,6 +54,16 @@ describe("live telemetry semantics", () => {
       expect(frame.resolveValue(resolver.slot("tires.tire-radius")).state).not.toBe("error");
     }
   });
+  test("streams AC Evo lobby car coordinates and player slot", () => {
+    const ids = ["identity.player-car-index", "motion.competitor.position-x", "motion.competitor.position-z"];
+    for (const id of ids) expect(liveSemanticIds("ac-evo")).toContain(id);
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ac-evo", requested: ids.map((semanticId) => ({ semanticId })) });
+    const frame = resolver.createFrameView(packet("ac-evo", { acc: { acEvo: { carPositionX: [10, 20, 30], carPositionZ: [-1, -2, -3], playerSlot: 2 } } } as unknown as Partial<TelemetryPacket>), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1) });
+    expect(frame.resolveValue(resolver.slot("motion.competitor.position-x"))).toMatchObject({ state: "ok", value: [10, 20, 30] });
+    expect(frame.resolveValue(resolver.slot("motion.competitor.position-z"))).toMatchObject({ state: "ok", value: [-1, -2, -3] });
+    expect(frame.resolveNumber(resolver.slot("identity.player-car-index"))).toMatchObject({ state: "ok", value: 2 });
+  });
+
   test("resolves LMU session type for live frames", () => {
     const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
       simulator: "lmu",

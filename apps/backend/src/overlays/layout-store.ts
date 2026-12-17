@@ -32,6 +32,16 @@ export function getOverlayHostRemembered(): boolean {
   return loadSettings({ syncLaunchOnLogin: false }).overlayHostRunning;
 }
 
+export function getOverlayHideHotkey(): string {
+  return loadSettings({ syncLaunchOnLogin: false }).overlayHideHotkey;
+}
+
+export function setOverlayHideHotkey(hotkey: string): void {
+  const settings = loadSettings({ syncLaunchOnLogin: false });
+  if (settings.overlayHideHotkey === hotkey) return;
+  saveSettings({ ...settings, overlayHideHotkey: hotkey });
+}
+
 export function setOverlayHostRemembered(running: boolean): void {
   const settings = loadSettings({ syncLaunchOnLogin: false });
   if (settings.overlayHostRunning === running) return;

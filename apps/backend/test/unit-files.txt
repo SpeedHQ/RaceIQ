@@ -168,3 +168,4 @@ apps/backend/test/ai/corner-actions-schema.test.ts
 apps/backend/test/live-strategy/live-engineer-contracts.test.ts
 apps/backend/test/telemetry/catalog/race-engineer-callout-coverage.test.ts
 apps/backend/test/runtime/live-engineer-websocket.test.ts
+apps/backend/test/live-strategy/racing-line-markers.test.ts

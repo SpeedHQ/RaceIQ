@@ -1,5 +1,6 @@
 import type { RacePlanBaseline, RacePlanWeather, RacePlanWeatherCategory } from "./race-plan";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
+import { compoundsKnown, weatherMatches } from "./race-rules";
 
 export function classifyRacePlanWeather(value: string | null): RacePlanWeatherCategory {
   if (value === "dry" || value === "0" || value === "1" || value === "2") return "dry";
@@ -23,7 +24,7 @@ function weightedRate(sources: readonly StintSummary[], select: (source: StintSu
 
 export function aggregateRacePlanEvidence(sources: readonly StintSummary[], requestedWeather: RacePlanWeather): RacePlanBaseline | null {
   const eligible = sources.filter((source) => {
-    if (source.status === "active" || source.endedAt === null || source.compatibility.fuelSemanticVersion === null ||
+    if (source.status !== "active" && source.endedAt === null || source.compatibility.fuelSemanticVersion === null ||
         source.compatibility.tireSemanticVersions.some((version) => version === null) ||
         source.gameId === "lmu" && (source.compatibility.virtualEnergySemanticVersion == null || source.virtualEnergy == null ||
           source.virtualEnergy.value == null || source.virtualEnergy.value < 0 || source.virtualEnergy.eligibleLaps < 1 ||
@@ -31,9 +32,8 @@ export function aggregateRacePlanEvidence(sources: readonly StintSummary[], requ
         source.fuel.value === null || source.fuel.value < 0 || source.fuel.eligibleLaps < 1 ||
         source.fuel.unit !== (source.fuelUnit === "L" ? "L/lap" : "tankFraction/lap") ||
         source.tires.some((rate) => rate.value === null || rate.value < 0 || rate.eligibleLaps < 1 || rate.unit !== "wearFraction/lap") ||
-        source.compounds.some((compound) => compound === null)) return false;
-    const weather = classifyRacePlanWeather(source.compatibility.conditions.weather);
-    return requestedWeather === "any" || weather === requestedWeather;
+        !compoundsKnown(source.gameId, source.compounds)) return false;
+    return weatherMatches(source.gameId, classifyRacePlanWeather(source.compatibility.conditions.weather), requestedWeather);
   });
   const newest = eligible[0];
   if (!newest) return null;

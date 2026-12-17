@@ -21,7 +21,17 @@ export const RacePlanBaselineSchema = z.object({
   weather: RacePlanWeatherCategorySchema, sources: z.array(StintSummarySchema).min(1).max(100),
 }).strict();
 export type RacePlanBaseline = z.infer<typeof RacePlanBaselineSchema>;
-export const RacePlanGenerationEvidenceResponseSchema = z.object({ baseline: RacePlanBaselineSchema.nullable() }).strict();
+export const RacePlanGenerationMissingSchema = z.enum(["laps", "fuel", "tires", "energy", "pace", "weather", "compound", "pi"]);
+export type RacePlanGenerationMissing = z.infer<typeof RacePlanGenerationMissingSchema>;
+const lapCount = z.number().int().nonnegative();
+export const RacePlanGenerationReadinessSchema = z.object({
+  sessionsConsidered: lapCount, stintsConsidered: lapCount, completedLaps: lapCount, fuelLaps: lapCount, tireLaps: lapCount, paceLaps: lapCount,
+  liveStintIncluded: z.boolean(),
+  exclusions: z.array(z.object({ reason: z.string(), count: lapCount }).strict()),
+  missing: z.array(RacePlanGenerationMissingSchema),
+}).strict();
+export type RacePlanGenerationReadiness = z.infer<typeof RacePlanGenerationReadinessSchema>;
+export const RacePlanGenerationEvidenceResponseSchema = z.object({ baseline: RacePlanBaselineSchema.nullable(), readiness: RacePlanGenerationReadinessSchema }).strict();
 
 export type RacePlanLength = { mode: "laps" } | { mode: "time"; durationSeconds: number; averageLapSeconds: number };
 
@@ -102,6 +112,7 @@ const racePlanFields = {
   generation: RacePlanGenerationSchema.nullable().default(null),
   minPitStops: z.number().int().min(0).max(10_000).optional(),
   maxPitStops: z.number().int().min(0).max(10_000).nullable().optional(),
+  startingCompound: z.string().trim().min(1).max(64).optional(),
   stints: z.array(RacePlanStintInputSchema).min(1).max(100),
 };
 
@@ -154,6 +165,7 @@ export type RacePlanInput = {
   generation?: RacePlanGeneration | null;
   minPitStops?: number;
   maxPitStops?: number | null;
+  startingCompound?: string;
   stints: RacePlanStintInput[];
 };
 
@@ -171,6 +183,8 @@ export const RacePlanDerivedFromSchema = z.object({
   reason: OffPlanReasonSchema,
 }).strict();
 export type RacePlanDerivedFrom = z.infer<typeof RacePlanDerivedFromSchema>;
+export const RacePlanOriginSchema = z.enum(["driver", "auto"]);
+export type RacePlanOrigin = z.infer<typeof RacePlanOriginSchema>;
 export const RacePlanSchema = RacePlanInputSchema.safeExtend({
   id: z.string().min(1),
   createdAt: utcIsoDate,
@@ -178,6 +192,7 @@ export const RacePlanSchema = RacePlanInputSchema.safeExtend({
   stints: z.array(RacePlanStintSchema).min(1).max(100),
   projection: PlanProjectionSchema.nullable().optional(),
   derivedFrom: RacePlanDerivedFromSchema.nullable().optional(),
+  origin: RacePlanOriginSchema.optional(),
 }).strict();
 export type RacePlan = Omit<RacePlanInput, "stints"> & {
   id: string;
@@ -186,6 +201,8 @@ export type RacePlan = Omit<RacePlanInput, "stints"> & {
   stints: RacePlanStint[];
   projection?: PlanProjection | null;
   derivedFrom?: { planId: string; sessionId: number; lap: number; reason: OffPlanReason } | null;
+  /** Absent means "driver". Only the server creates "auto" plans. */
+  origin?: RacePlanOrigin;
 };
 
 export const RacePlanComboSchema = z.object({

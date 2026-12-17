@@ -40,7 +40,7 @@ export function DrivingWidget({ data }: { data: OverlayData }) {
     <OverlayPanel bodyClassName="flex flex-col gap-3 p-3">
       <ShiftLights fraction={data.rpmFraction} />
       <div className="flex min-h-0 flex-1 items-stretch gap-4">
-        <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 rounded border border-app-border bg-app-surface">
+        <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 rounded border border-app-border bg-app-bg">
           <OverlayLabel>{m.streaming_gear()}</OverlayLabel>
           <div className="font-mono text-6xl font-bold leading-none" style={data.rpmFraction !== undefined && data.rpmFraction >= SHIFT_LIGHT_FLASH ? { color: "var(--app-accent)" } : undefined}>{data.gear ?? DASH}</div>
         </div>
@@ -89,7 +89,7 @@ export function TimingWidget({ data }: { data: OverlayData }) {
           {delta !== undefined && delta !== 0 && <span className="absolute inset-y-0 rounded-full transition-[width] duration-100" style={{ width: `${deltaWidth}%`, backgroundColor: deltaColor(delta), ...(delta < 0 ? { right: "50%" } : { left: "50%" }) }} />}
         </div>
       </div>
-      <div className="flex flex-col items-center justify-center bg-app-surface">
+      <div className="flex flex-col items-center justify-center bg-app-bg">
         <OverlayLabel>{m.streaming_position()}</OverlayLabel>
         <div className="mt-1 font-mono text-app-instrument-value font-bold leading-none tabular-nums">{data.racePosition === undefined ? DASH : `P${data.racePosition}`}</div>
       </div>
@@ -133,7 +133,7 @@ function SectorCell({ sectors, index }: { sectors: NonNullable<OverlayData["sect
   const best = sectors.bestTimes[index];
   const color = time === undefined ? undefined : sectorColor(time, best, sectors.lastTimes[index]);
   return (
-    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded border bg-app-surface", active ? "border-app-accent" : "border-app-border")}>
+    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded border bg-app-bg", active ? "border-app-accent" : "border-app-border")}>
       <span aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: active ? "var(--app-accent)" : color ?? "var(--app-surface-alt)" }} />
       <div className="flex flex-1 flex-col justify-center gap-1 px-3">
         <OverlayLabel className={cn(active && "text-app-accent")}>{m.streaming_sector({ index: index + 1 })}</OverlayLabel>

@@ -3,15 +3,15 @@ import { defaultFeatureFlags, isLiveEngineerSubsystemEnabled } from "@raceiq/sha
 
 describe("release feature flags", () => {
   test("release defaults are off", () => {
-    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, liveSpotterEngineer: false, liveSpotterEngineerGameIds: [] });
+    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, liveSpotterEngineer: false });
   });
 
-  test("development defaults are on for ACC", () => {
-    expect(defaultFeatureFlags(false)).toEqual({ f1Experiments: true, gameOverlays: true, liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["acc"] });
+  test("development defaults are on", () => {
+    expect(defaultFeatureFlags(false)).toEqual({ f1Experiments: true, gameOverlays: true, liveSpotterEngineer: true });
   });
 
   test("allows F1 opponent pace without enabling F1 positional spotter", () => {
-    const flags = { f1Experiments: false, gameOverlays: false, liveSpotterEngineer: true, liveSpotterEngineerGameIds: ["f1-2025"] } as const;
+    const flags = { f1Experiments: false, gameOverlays: false, liveSpotterEngineer: true } as const;
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "opponent-pace")).toBe(true);
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "live-spotter")).toBe(false);
   });

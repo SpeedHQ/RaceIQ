@@ -72,7 +72,7 @@ function Scenario({ settings, loaded = true, saveMode = "succeeds", children }: 
   return <QueryClientProvider client={queryClient}>
     <ScenarioContext.Provider value={scenario}>
       <SettingsProvider host={storyHost}>
-        <main className="min-h-screen bg-app-bg p-8 text-app-text">{children}</main>
+        <main className="h-screen overflow-y-auto bg-app-bg p-8 text-app-text">{children}</main>
       </SettingsProvider>
     </ScenarioContext.Provider>
   </QueryClientProvider>;

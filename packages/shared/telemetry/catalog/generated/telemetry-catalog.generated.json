@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "21b52a322063981b59e66605de638e599da380274ec9734a5e2edfa56ba965ac"
+    "contentHash": "467fbdfefcf6e3b273a3f949b8af14cba907372c962b6a40f4000f3c787997f1"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -20410,9 +20410,30 @@
           }
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.playerSlot"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "normalization": "convert count to index",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ac-evo:identity.player-car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "acc.acEvo.playerSlot"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4d7cb94b5b2db2ed806ca84d174b5b324c8b1e4ee5243c7d154ee129fe754faa"
+          }
         },
         "iracing": {
           "kind": "normalized",
@@ -23039,13 +23060,13 @@
           "limitations": []
         },
         "f1-2025": {
-          "kind": "derived",
+          "kind": "normalized",
           "nativeUnit": "index",
           "sources": [
             "F1.CarTelemetry.gear"
           ],
           "freshness": "continuous",
-          "normalization": "ct.gear + 1",
+          "normalization": "ct.gear < 0 ? 0 : ct.gear === 0 ? 11 : ct.gear",
           "description": "f1-2025 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -23053,15 +23074,15 @@
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "f1-2025:inputs.gear:derived",
+            "kind": "conversion",
+            "id": "f1-2025:inputs.gear:normalized",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
               "F1.CarTelemetry.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "9696c3b7320cc53820ae9c0a06ba70f1e70629b45e556ec1784bad106aa5f298"
+            "codeHash": "aeef79209fd85cff471a3ae0053611491b598d0490b83e67b1c32698b92bd51e"
           }
         },
         "acc": {
@@ -23071,7 +23092,7 @@
             "ACC.Physics.gear"
           ],
           "freshness": "continuous",
-          "normalization": "gear => accGear <= 1 ? 0 : accGear - 1",
+          "normalization": "gear => accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1",
           "description": "acc maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -23087,7 +23108,7 @@
               "ACC.Physics.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "13fc7409218cff2f1f1d872b1f8dce73204c3e852620547521ef856ba41a769e"
+            "codeHash": "b2258fd6bb42c5bce4ab434a6e55eb09d582d656fc613a173f2085f28b9142c6"
           }
         },
         "ac-evo": {
@@ -23097,7 +23118,7 @@
             "AC-Evo.Physics.gear"
           ],
           "freshness": "continuous",
-          "normalization": "gear => accGear <= 1 ? 0 : accGear - 1",
+          "normalization": "gear => accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -23113,7 +23134,7 @@
               "AC-Evo.Physics.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "a87c221d3a2e29a55ce7e57a221a598b9876a10eb2f203e59eaf929836314df4"
+            "codeHash": "5a733bd685a479b880210f94782083fe464da09b35388c50787b02c313739219"
           }
         },
         "iracing": {
@@ -26490,9 +26511,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "acc.acEvo.carPositionX"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -26710,9 +26740,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "acc.acEvo.carPositionZ"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -41861,18 +41900,30 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "count",
           "sources": [
             "AC-Evo.Graphics.current_pos"
           ],
           "freshness": "continuous",
+          "normalization": "position => graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "ac-evo:race.race-position:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "AC-Evo.Graphics.current_pos"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "07dd2a38bc581db2687bc2dc2afd1929b8c9f4e8587270b1d5178fc9d62f2868"
+          }
         },
         "iracing": {
           "kind": "normalized",
@@ -86959,6 +87010,28 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.carPositionX",
+        "label": "Car Position X",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "World X of every active lobby car; index is the shared-memory car slot.",
+        "semanticId": "motion.competitor.position-x",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.carPositionZ",
+        "label": "Car Position Z",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "World Z of every active lobby car; index is the shared-memory car slot.",
+        "semanticId": "motion.competitor.position-z",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.clutchPercent",
         "label": "Clutch Percent",
         "unit": "%",
@@ -87350,6 +87423,18 @@
         "count": 1,
         "description": "Frame identity / staleness — packet IDs increment each shm write.",
         "semanticId": "session.physics-packet-id",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.playerSlot",
+        "label": "Player Slot",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Calibrated shared-memory slot of the player car; absent until calibration locks.",
+        "semanticId": "identity.player-car-index",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -104656,13 +104741,13 @@
         "recorded": 207
       },
       "ac-evo": {
-        "total": 296,
+        "total": 299,
         "packet": 127,
-        "extension": 137,
+        "extension": 140,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 264
+        "recorded": 267
       },
       "iracing": {
         "total": 980,

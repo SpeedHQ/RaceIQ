@@ -301,6 +301,7 @@ export const AC_FLAG = {
   WHITE: 4,
   CHECKERED: 5,
   PENALTY: 6,
+  ORANGE: 8,
 } as const;
 
 
@@ -312,4 +313,5 @@ export const FLAG_STATUS: Record<number, string> = {
   [AC_FLAG.WHITE]: "white",
   [AC_FLAG.CHECKERED]: "checkered",
   [AC_FLAG.PENALTY]: "penalty",
+  [AC_FLAG.ORANGE]: "orange",
 };

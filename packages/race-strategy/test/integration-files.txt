@@ -12,5 +12,6 @@ packages/race-strategy/test/integration/lap-conditions-migration.test.ts
 packages/race-strategy/test/integration/pace-evidence-routes.test.ts
 
 packages/race-strategy/test/integration/race-plan-execution-routes.test.ts
+packages/race-strategy/test/integration/auto-race-plan.test.ts
 packages/race-strategy/test/integration/race-plan-execution-live.test.ts
 packages/race-strategy/test/integration/event-pipeline-store.test.ts

@@ -60,6 +60,7 @@ function makeExecution(options: { stops?: number; currentPlanStintIndex?: number
     pitLaneEntries: [],
     damage: null,
     remainingStopLaps: options.remainingStopLaps ?? [20, 40],
+    liveFinishLap: null,
     recalculated: null,
     boxSuggestion: null,
   };

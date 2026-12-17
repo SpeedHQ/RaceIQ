@@ -6,6 +6,7 @@ import type { RacePlanSummary } from "../contracts/race-plan";
 import { useRaceStrategyHost } from "./host";
 import { useActiveRacePlans, useRacePlanSummaries, useSetActiveRacePlan } from "./race-plans";
 import { liveMessages } from "./live-messages";
+import { QuickRacePlanDialog } from "./QuickRacePlanDialog";
 
 function matchesCombo(plan: RacePlanSummary, gameId: GameId, carId: string, trackId: string, pi: number | null): boolean {
   return plan.gameId === gameId && plan.carId === carId && plan.trackId === trackId
@@ -85,9 +86,7 @@ export function RacePlanPicker({ gameId, carId, trackId, pi, activePlanId: activ
         </ul>}
         {activate.isError && <p role="alert" className="text-sm text-status-danger">{m.race_plan_choose_error()}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link className="inline-flex min-h-9 items-center rounded-lg bg-app-accent px-3 text-sm text-app-on-filled hover:opacity-90 focus-visible:outline-2 focus-visible:outline-app-accent" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }} search={{ sessionId: lastSession?.id }}>
-            {m.race_plan_generate_from_session()}
-          </Link>
+          <QuickRacePlanDialog gameId={gameId} sessionId={lastSession?.id} carId={carId} trackId={trackId} triggerLabel={m.race_plan_generate_from_session()} triggerVariant="app-outline" />
           <Link className="inline-flex min-h-9 items-center rounded-lg border border-app-border px-3 text-sm text-app-text hover:border-app-accent hover:text-app-accent focus-visible:outline-2 focus-visible:outline-app-accent" to="/$gameid/strategy" params={{ gameid: getGame(gameId).routePrefix }}>
             {m.race_plan_manage()}
           </Link>

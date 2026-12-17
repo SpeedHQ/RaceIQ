@@ -5,7 +5,7 @@ import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-qu
 import { client } from "@raceiq/db";
 import { listEvents, subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
 import { RacePlanSchema, type RacePlan } from "../../contracts/race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent, type StrategyEvent } from "../../contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema, toStrategyEvent, upcomingStopLaps, type StrategyEvent } from "../../contracts/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,
@@ -14,6 +14,7 @@ import {
   getRacePlan,
   getRacePlanExecution,
   getRaceStrategySnapshot,
+  adoptRecalculatedPlan,
   processLiveLap,
   racePlanRoutes,
   type LiveLapInput,
@@ -500,5 +501,111 @@ describe("fitted compound without a pace cell", () => {
     const measured = await skippedStopRaceSeconds("dry_compound", "dry", { compound: "Dry", wetness: "dry" }, 2);
     expect(measured.feasible).toBe(true);
     expect(measured.seconds!).toBeLessThan(borrowed.seconds!);
+  });
+});
+
+describe("timed plan follows the live session clock", () => {
+  const clockPacket = (timeLeftSeconds: number | null) => [{
+    gameId: "acc",
+    CurrentRaceTime: 900,
+    CurrentLap: 1,
+    LapNumber: 11,
+    ...(timeLeftSeconds == null ? {} : { acc: { sessionTimeLeftMs: timeLeftSeconds * 1000 } }),
+  }] as unknown as LiveLapInput["packets"];
+
+  async function timedExecution(options: { timeLeftSeconds: number | null; cleanLaps?: number; lapBased?: boolean }) {
+    const identity = await seedSession();
+    const saved = options.lapBased
+      ? makePlan(identity)
+      : RacePlanSchema.parse({ ...makePlan(identity), raceLength: { mode: "time", durationSeconds: 5400, averageLapSeconds: 90 } });
+    await insertSessionPlan(identity, saved);
+    await seedLapConditions(identity, identity.sessionId, "Medium", "dry", 90, options.cleanLaps ?? 4);
+    const rowsBefore = await planRowsForCar(identity);
+    processLiveLap(makeLap(identity, 10, { packets: clockPacket(options.timeLeftSeconds) }));
+    await flushLiveStrategyQueue(identity.sessionId);
+    const execution = await getRacePlanExecution(identity.sessionId);
+    expect(execution).not.toBeNull();
+    expect(execution!.planId).toBe(saved.id);
+    expect(await planRowsForCar(identity)).toEqual(rowsBefore);
+    return { execution: execution!, saved, snapshot: RaceStrategySnapshotSchema.parse(await getRaceStrategySnapshot(identity.sessionId)) };
+  }
+
+  test("a shorter live clock moves the finish lap earlier and skips stops beyond it", async () => {
+    const { execution, saved, snapshot } = await timedExecution({ timeLeftSeconds: 2700 });
+    expect(execution.liveFinishLap).toBe(40);
+    expect(execution.remainingStopLaps).toEqual([20, 40]);
+    expect(upcomingStopLaps(execution)).toEqual([20]);
+    expect(snapshot.execution?.liveFinishLap).toBe(40);
+    expect(snapshot.plan?.totalLaps).toBe(saved.totalLaps);
+    expect(snapshot.plan?.stints.map((stint) => stint.endLap)).toEqual([20, 40, 60]);
+  });
+
+  test("a longer live clock moves the finish lap later and keeps every planned stop", async () => {
+    const { execution, snapshot } = await timedExecution({ timeLeftSeconds: 5400 });
+    expect(execution.liveFinishLap).toBe(70);
+    expect(execution.remainingStopLaps).toEqual([20, 40]);
+    expect(snapshot.plan?.totalLaps).toBe(60);
+  });
+
+  test("stops beyond the live finish lap stay in the persisted execution", async () => {
+    const { execution } = await timedExecution({ timeLeftSeconds: 2700 });
+    expect(execution.liveFinishLap).toBe(40);
+    expect(execution.remainingStopLaps).toEqual([20, 40]);
+  });
+
+  test("a replacement created after a skipped stop carries the live finish lap", async () => {
+    const identity = await seedSession();
+    const saved = RacePlanSchema.parse({ ...makePlan(identity), raceLength: { mode: "time", durationSeconds: 5400, averageLapSeconds: 90 } });
+    await insertSessionPlan(identity, saved);
+    await seedLapConditions(identity, identity.sessionId, "Medium", "dry", 90, 4);
+    processLiveLap(makeLap(identity, 21, { fuelEnd: 11, wearEnd: four(0.21), packets: clockPacket(2700) }));
+    await flushLiveStrategyQueue(identity.sessionId);
+    const execution = await getRacePlanExecution(identity.sessionId);
+    expect(execution?.replacement).not.toBeNull();
+    expect(execution!.liveFinishLap).toBe(51);
+    plans.push(execution!.planId);
+    const replacement = await getRacePlan(execution!.planId);
+    expect(replacement.totalLaps).toBe(51);
+    expect(replacement.stints.at(-1)!.endLap).toBe(51);
+    expect(replacement.raceLength).toMatchObject({ mode: "time", averageLapSeconds: 90 });
+    expect((await getRacePlan(saved.id)).totalLaps).toBe(60);
+  });
+
+  test("adopting a recommendation computed on the live plan saves the live finish", async () => {
+    const identity = await seedSession();
+    const saved = RacePlanSchema.parse({ ...makePlan(identity), raceLength: { mode: "time", durationSeconds: 5400, averageLapSeconds: 90 } });
+    await insertSessionPlan(identity, saved);
+    await seedLapConditions(identity, identity.sessionId, "Medium", "dry", 90, 4);
+    processLiveLap(makeLap(identity, 10, { packets: clockPacket(2700) }));
+    await flushLiveStrategyQueue(identity.sessionId);
+    const execution = (await getRacePlanExecution(identity.sessionId))!;
+    expect(execution.liveFinishLap).toBe(40);
+    const recommended = {
+      stints: saved.stints.slice(0, 2).map((stint) => ({ endLap: stint.endLap, startFuel: stint.startFuel, compounds: stint.compounds, sourceSessionId: null, sourceStintId: null, evidence: null })),
+      conditionsSource: [],
+      projection: { raceSeconds: 3600, laps: 40, stops: 1, pitSeconds: 30, marginSeconds: 0, confidence: "measured", basis: "race-time" },
+      deltaSeconds: 0,
+      label: "live",
+      tags: ["recommended"],
+      stopWindows: [],
+      repairAtStop: [],
+    };
+    await client.execute({
+      sql: "UPDATE race_plan_executions SET state = ? WHERE session_id = ?",
+      args: [JSON.stringify({ ...execution, active: "recalculated", recalculated: recommended }), identity.sessionId],
+    });
+    const adopted = await adoptRecalculatedPlan(saved.id, { sessionId: identity.sessionId, executionRevision: execution.executionRevision, planUpdatedAt: execution.planUpdatedAt });
+    expect(adopted.totalLaps).toBe(40);
+    expect(adopted.stints.at(-1)!.endLap).toBe(40);
+    expect((await getRacePlanExecution(identity.sessionId))!.remainingStopLaps).toEqual([20]);
+  });
+
+  test("no live finish lap without a usable clock, without two clean laps, or on a lap-based plan", async () => {
+    expect((await timedExecution({ timeLeftSeconds: null })).execution.liveFinishLap).toBeNull();
+    expect((await timedExecution({ timeLeftSeconds: 0 })).execution.liveFinishLap).toBeNull();
+    expect((await timedExecution({ timeLeftSeconds: 2700, cleanLaps: 1 })).execution.liveFinishLap).toBeNull();
+    const lapBased = await timedExecution({ timeLeftSeconds: 2700, lapBased: true });
+    expect(lapBased.execution.liveFinishLap).toBeNull();
+    expect(lapBased.execution.remainingStopLaps).toEqual([20, 40]);
   });
 });

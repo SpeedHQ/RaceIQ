@@ -64,7 +64,10 @@ function StoryOfflineHost({ children, activePlans, strategyEvidence, analysisTel
     useTracksForGame: useStoryTracks,
     useCarsForGame: useStoryCars,
     api: {
-      generationEvidence: async () => ({ sources: [] }),
+      generationEvidence: async () => ({
+        baseline: null,
+        readiness: { sessionsConsidered: 1, stintsConsidered: 1, completedLaps: 1, fuelLaps: 0, tireLaps: 0, paceLaps: 0, liveStintIncluded: true, exclusions: [{ reason: "invalid-lap", count: 1 }], missing: ["fuel", "tires", "pace"] },
+      }),
       optimizeRacePlan: async () => ({ ok: true, data: { plans: [], forecastSource: "none" } }),
       getPaceEvidence: async () => ({
         cells: [],
@@ -98,6 +101,7 @@ function StoryOfflineHost({ children, activePlans, strategyEvidence, analysisTel
       racePlanExecution: async () => null,
       strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
       adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
+      keepRacePlan: async () => ({ ok: false, status: 409, body: null }),
       savePlan: async () => { throw new Error("Storybook data is read-only"); },
       deletePlan: async () => { throw new Error("Storybook data is read-only"); },
       setActivePlan: async () => { throw new Error("Storybook data is read-only"); },

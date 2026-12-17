@@ -102,10 +102,10 @@ function storyFixture(scenario: string) {
   const pitTime = { inLapLossSeconds: 8, outLapLossSeconds: 17, laneLossSeconds: 0, serviceBaseSeconds: 5, fuelSecondsPerUnit: 0, tyreChangeSeconds: 0, energySecondsPerFraction: 0, serviceComposition: "sum", standardError: 0.5, stops: 0, source: "settings" } as const;
   const liveWear = scenario === "approaching" ? 0.24 : scenario === "selected" || scenario === "conservative" ? 0.08 : 0.14;
   const snapshot: RaceStrategySnapshot | null = unmatched ? null : {
-    sessionId, generatedAt: fixtureTimestamp, lap: 7, revision: 2,
+    sessionId, generatedAt: fixtureTimestamp, lap: 7, revision: 2, autoPlan: null,
     current: { fuel: liveFuelAmount, wear: [liveWear, liveWear, liveWear, liveWear], fittedCompounds: compounds, tyreAgeLaps: [7, 7, 7, 7], wetness: "dry" },
     plan, execution: {
-      sessionId, planId: plan.id, originalPlanId: plan.id, replacement: null, planUpdatedAt: plan.updatedAt, executionRevision: 2,
+      sessionId, planId: plan.id, originalPlanId: plan.id, replacement: null, planUpdatedAt: plan.updatedAt, executionRevision: 2, liveFinishLap: null,
       currentPlanStintIndex: 0, stops: [], active: "planned", activeFeasible: true, stopLimitExceeded: false, pitLaneEntries: [], damage: null,
       remainingStopLaps: [firstStop], recalculated: null, boxSuggestion: null,
     },

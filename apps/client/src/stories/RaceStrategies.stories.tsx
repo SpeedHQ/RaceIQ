@@ -96,7 +96,15 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean, saveNeverRes
   const [store] = useState(() => ({ plans: new Map(initialPlans.map((plan) => [plan.id, plan])), active: new Set<string>(), next: 1 }));
   const missing = () => Promise.reject(new Error("Race plan not found"));
   return {
-    generationEvidence: async (_game, car, track) => ({ baseline: hasEvidence && car === carId && track === trackId ? baseline : null }),
+    generationEvidence: async ({ carId: car, trackId: track }) => {
+      const ready = hasEvidence && car === carId && track === trackId;
+      return {
+        baseline: ready ? baseline : null,
+        readiness: ready
+          ? { sessionsConsidered: 1, stintsConsidered: 1, completedLaps: 12, fuelLaps: 12, tireLaps: 12, paceLaps: 10, liveStintIncluded: false, exclusions: [], missing: [] }
+          : { sessionsConsidered: 0, stintsConsidered: 0, completedLaps: 0, fuelLaps: 0, tireLaps: 0, paceLaps: 0, liveStintIncluded: false, exclusions: [], missing: ["laps", "fuel", "tires", "pace"] },
+      };
+    },
     optimizeRacePlan: async () => ({ ok: true, data: { plans: [], forecastSource: "none" } }),
     getPaceEvidence: async () => ({
       cells: [],
@@ -112,6 +120,7 @@ function useFakeApi(initialPlans: RacePlan[], hasEvidence: boolean, saveNeverRes
       racePlanExecution: async () => null,
       strategySnapshot: async () => { throw new Error("Storybook snapshot fixture unavailable"); },
       adoptRecalculated: async () => ({ ok: false, status: 409, body: null }),
+      keepRacePlan: async () => ({ ok: false, status: 409, body: null }),
     savePlan: async (input, id) => {
       if (saveNeverResolves) await new Promise<never>(() => {});
       const existing = id ? store.plans.get(id) : undefined;
@@ -235,7 +244,7 @@ function Scenario({ plans, hasEvidence, sessionId: openSessionId, saveNeverResol
       <QueryClientProvider client={queryClient}>
         <RaceStrategyHostProvider>
           <StoryHost plans={plans} hasEvidence={hasEvidence} saveNeverResolves={saveNeverResolves} strategist={strategist}>
-            <div className="min-h-screen bg-app-bg p-4 text-app-text">
+            <div className="h-screen overflow-y-auto bg-app-bg p-4 text-app-text">
               <RouterProvider router={router} />
             </div>
           </StoryHost>

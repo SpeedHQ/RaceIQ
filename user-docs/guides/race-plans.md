@@ -26,6 +26,19 @@ Open **Pace evidence** to see what RaceIQ has learned for this car and track: la
 - With fewer than five clean laps on a compound, that compound is marked low confidence.
 - If you have no clean laps yet, RaceIQ shows a plan with the fewest stops and no race-time estimate. Drive a few clean laps on each compound you might use, then generate again.
 
+## Automatic plan
+
+In an Assetto Corsa Evo race with no plan selected, RaceIQ creates one for you. It is for AC Evo only.
+
+1. Start the race. The live race plan card shows **Automatic plan** and which laps it is still waiting for.
+2. After you complete enough laps, a plan appears with an **Auto** badge. It updates each lap until it has 3 measured laps, then it stops changing. If tyre wear is off in the game, the plan uses fuel only.
+3. Select **Keep plan** to save it to your plans and make it the plan for this car and track. The **Auto** badge goes away.
+4. Select **Choose plan** to use one of your own plans instead. A plan you select always wins over the automatic one.
+
+If you already selected a plan before the race, RaceIQ uses yours and does not create another. Automatic plans are created in races only, not in practice or other session types.
+
+To turn this off, go to **Settings → Games** and switch off **Automatic race plan**.
+
 ## Pit-time fallbacks
 
 Until RaceIQ has measured your pit stops on a track, it uses the values in **Settings → Games → Pit-time fallbacks**. Enter seconds for:

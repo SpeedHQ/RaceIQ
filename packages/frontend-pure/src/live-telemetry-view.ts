@@ -15,6 +15,8 @@ export interface LiveCompetitorView {
   lapsComplete?: number;
   connected?: boolean;
   position?: number;
+  worldX?: number;
+  worldZ?: number;
   name?: string;
   gapToAheadS?: number;
   gapToLeaderS?: number;
@@ -57,7 +59,8 @@ export function normalizeAccCompetitors(frame: {
   if (typeof playerCarIndex !== "number" || !Number.isFinite(playerCarIndex)) return [];
   const arrays = accCompetitorFields.map(([, id]) => freshValue(id));
   const gapArrays = [freshValue("timing.competitor.gap-to-ahead"), freshValue("timing.competitor.gap-to-leader")];
-  const inputs = [playerCarIndex, ...arrays, ...gapArrays];
+  const worldArrays = [freshValue("motion.competitor.position-x"), freshValue("motion.competitor.position-z")];
+  const inputs = [playerCarIndex, ...arrays, ...gapArrays, ...worldArrays];
   if (lastAccInputs && inputs.every((input, index) => Object.is(input, lastAccInputs![index]))) return lastAccRows;
   lastAccInputs = inputs;
   lastAccRows = normalizeAccRows(playerCarIndex, arrays, freshValue);
@@ -77,6 +80,12 @@ function normalizeAccRows(playerCarIndex: number, arrays: readonly unknown[], fr
     accCompetitorFields.map(([key], field) => [key, (arrays[field] as unknown[])[index]]),
   ));
   for (const [key, id] of [["gapToAheadS", "timing.competitor.gap-to-ahead"], ["gapToLeaderS", "timing.competitor.gap-to-leader"]] as const) {
+    const items = freshValue(id);
+    if (Array.isArray(items) && items.length === rows.length && items.every((item) => typeof item === "number" && Number.isFinite(item))) {
+      rows.forEach((row, index) => { row[key] = items[index]; });
+    }
+  }
+  for (const [key, id] of [["worldX", "motion.competitor.position-x"], ["worldZ", "motion.competitor.position-z"]] as const) {
     const items = freshValue(id);
     if (Array.isArray(items) && items.length === rows.length && items.every((item) => typeof item === "number" && Number.isFinite(item))) {
       rows.forEach((row, index) => { row[key] = items[index]; });
@@ -115,6 +124,7 @@ export interface LiveTelemetryView {
     totalLaps?: number;
     lapFraction?: number;
     racePosition?: number;
+    timeLeftS?: number;
   };
   tires: {
     surfaceTemperatureC?: TireTemperatureProfile<TireSurfaceBand>;
@@ -160,6 +170,8 @@ export interface LiveTelemetryView {
     enginePct?: number;
     drsFault?: number;
     ersFault?: number;
+    /** Kunos (ACC, AC Evo) native `carDamage` zone magnitudes; the scale is undocumented, so never a percentage. */
+    carDamage?: { front?: number; rear?: number; left?: number; right?: number; centre?: number };
   };
   session: { type?: number | string };
   race: { pitStatus?: number | boolean | string };
@@ -200,6 +212,14 @@ export function primaryTireTemperaturesC(
     ? undefined
     : { fl, fr, rl, rr };
 }
+const UNLIMITED_SESSION_SECONDS = 604800;
+
+function normalizeTimeLeftSeconds(raw: number | undefined, divisor: number): number | undefined {
+  if (raw === undefined) return undefined;
+  const seconds = raw / divisor;
+  return seconds > 0 && seconds < UNLIMITED_SESSION_SECONDS ? seconds : undefined;
+}
+
 export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): LiveTelemetryView | undefined {
   if (frame.schemaId !== schema.schemaId) return undefined;
   const indexed = indexTelemetrySchema(schema);
@@ -289,13 +309,15 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     ["tireCompound", "tires.competitor.compound"],
     ["tireAge", "tires.competitor.age"],
     ["pitStops", "race.competitor.pit-stops"],
+    ["worldX", "motion.competitor.position-x"],
+    ["worldZ", "motion.competitor.position-z"],
     ["lastS1S", "timing.sector.competitor-last.s1"],
     ["lastS2S", "timing.sector.competitor-last.s2"],
     ["lastS3S", "timing.sector.competitor-last.s3"],
   ] as const;
   const competitorArrays = competitorFields.map(([key, semanticId]) => [key, value(semanticId)] as const);
   const competitors: LiveCompetitorView[] = schema.simulator === "acc" ? normalizeAccCompetitors({
-    values: Object.fromEntries([...accCompetitorFields.map(([, id]) => id), "identity.player-car-index", "timing.competitor.gap-to-ahead", "timing.competitor.gap-to-leader"].map((id) => [id, value(id)])),
+    values: Object.fromEntries([...accCompetitorFields.map(([, id]) => id), "identity.player-car-index", "motion.competitor.position-x", "motion.competitor.position-z", "timing.competitor.gap-to-ahead", "timing.competitor.gap-to-leader"].map((id) => [id, value(id)])),
     states: Object.fromEntries(Object.entries(statusBySemanticId).map(([id, status]) => [id, status.resolution])),
     freshness: Object.fromEntries(Object.entries(statusBySemanticId).map(([id, status]) => [id, status.freshness])),
     opponentSource: frame.context.opponentSource ?? null,
@@ -363,6 +385,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       totalLaps: number("timing.total-laps"),
       lapFraction: number("timing.lap-fraction"),
       racePosition,
+      timeLeftS: normalizeTimeLeftSeconds(number("timing.session-time-left-ms"), 1000) ?? normalizeTimeLeftSeconds(number("timing.session-time-remain"), 1),
     },
     tires: {
       surfaceTemperatureC: temperatureProfileC<TireSurfaceBand>({
@@ -431,6 +454,13 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       enginePct: number("damage.engine-damage"),
       drsFault: number("damage.drs-fault"),
       ersFault: number("damage.ers-fault"),
+      carDamage: {
+        front: number("damage.car-damage-front"),
+        rear: number("damage.car-damage-rear"),
+        left: number("damage.car-damage-left"),
+        right: number("damage.car-damage-right"),
+        centre: number("damage.car-damage-centre"),
+      },
     },
     session: { type: numberOrString("session.session-type") },
     race: { pitStatus },

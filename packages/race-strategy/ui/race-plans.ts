@@ -5,6 +5,8 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { RacePlanGeneration, RacePlanInput, SetActiveRacePlanInput } from "../contracts/race-plan";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRaceStrategyHost } from "./host";
+import { liveStrategyKeys } from "./live-strategy-queries";
+import { RaceStrategySnapshotSchema } from "../contracts/race-time-strategy";
 
 export const PaceCellSchema = z.object({
   compound: z.string().nullable(),
@@ -168,5 +170,34 @@ export function useRecalculateRacePlan() {
   return useMutation({
     mutationFn: async ({ id, generation }: { id: string; generation: RacePlanGeneration }) =>
       RacePlanRecalculationResponseSchema.parse(await api.recalculatePlan(id, generation)),
+  });
+}
+
+export class KeepRacePlanError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`Keeping the race plan failed with status ${status}`);
+    this.status = status;
+  }
+}
+
+export function useKeepRacePlan() {
+  const { api, applyRaceStrategySnapshot } = useRaceStrategyHost();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id }: { id: string; gameId: GameId; sessionId: number }) => {
+      const result = await api.keepRacePlan(id, { activate: true });
+      if (!result.ok) throw new KeepRacePlanError(result.status);
+      return RacePlanSchema.parse(result.data);
+    },
+    onSettled: async (_plan, _error, { gameId, sessionId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: racePlanKeys.prefix }),
+        queryClient.invalidateQueries({ queryKey: liveStrategyKeys.prefix }),
+      ]);
+      try {
+        applyRaceStrategySnapshot?.(RaceStrategySnapshotSchema.parse(await api.strategySnapshot(gameId, sessionId)));
+      } catch { /* the next pushed snapshot corrects the card */ }
+    },
   });
 }

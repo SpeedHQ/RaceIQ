@@ -503,6 +503,12 @@ async function reprocessSessionUnlocked(sessionId: number, strategyOnly = false,
   const detectedLaps = replay.capturingDb.laps;
   replay.strategyRebuild.finish();
   if (ctx.existingLaps.length > 0 && detectedLaps.length === 0) {
+    // A session that already holds detected laps stays usable; record that the current pipeline replayed it so
+    // startup reconciliation stops retrying. Never-detected sessions stay pending in case their capture is repaired.
+    if (ctx.session.lapDetectorVersion !== null) {
+      await updateSessionRawFile(sessionId, ctx.session.rawFile!, replay.detectorId, versionIdentity);
+      await publishSessionResult(sessionId, ctx.gameId, replay.accumulator, replay.packetCount);
+    }
     throw new Error(`Session ${sessionId} replay detected no laps; preserving ${ctx.existingLaps.length} existing lap(s)`);
   }
   const detectedSession = replay.capturingDb.sessions[0] ?? replay.packetIdentity;

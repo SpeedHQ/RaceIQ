@@ -257,7 +257,7 @@ describe("durable stint strategy contract", () => {
     expect(strategyContext(first).compatibility.virtualEnergySemanticVersion).not.toBeNull();
     expect(strategyContext(packet(0.8)).compatibility.virtualEnergySemanticVersion).toBeNull();
   });
-  test("LMU energy respects lap exclusions while measured fuel intervals remain available", () => {
+  test("LMU energy counts invalid laps but respects service and pit exclusions", () => {
     const make = (fuel: number, energy: number, timestamp: number, inPits = false): TelemetryPacket => ({
       ...packet(fuel, 0.1, timestamp), gameId: "lmu", lmu: { virtualEnergy: energy, inPits } as NonNullable<TelemetryPacket["lmu"]>,
     });
@@ -265,8 +265,10 @@ describe("durable stint strategy contract", () => {
     const start = make(0.8, 0.9, 1_000);
     const end = make(0.78, 0.8, 2_000);
     const invalid = aggregateLapMetrics([start, end], { ...options, valid: false });
-    expect(invalid.virtualEnergyUsed).toBeNull();
-    expect(invalid.virtualEnergyExcludedReason).toBe("invalid-lap");
+    expect(invalid.virtualEnergyUsed).toBeCloseTo(0.1, 6);
+    expect(invalid.virtualEnergyExcludedReason).toBeNull();
+    expect(invalid.fuelUsed).toBeCloseTo(0.02, 6);
+    expect(invalid.lapTimeSeconds).toBeNull();
     expect(invalid.measuredFuelUsed).toBeCloseTo(0.02, 6);
     const service = aggregateLapMetrics([start, end], { ...options, valid: true, serviceBoundary: true });
     expect(service.virtualEnergyUsed).toBeNull();

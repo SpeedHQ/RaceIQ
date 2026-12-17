@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { OVERLAY_MIN_WIDTH, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
-import { boundsFromRect, parseCanvasMonitors, placementRect, type CanvasMonitor } from "../src/lib/overlay-canvas";
+import { boundsFromRect, centerRect, parseCanvasMonitors, placementRect, resizeRect, snapRect, type CanvasMonitor } from "../src/lib/overlay-canvas";
 import { addPlacement, updatePlacement } from "../src/lib/overlay-layout-edit";
 
 // Secondary monitor sits left of primary; canvas origin is the union's top-left.
@@ -107,5 +107,65 @@ describe("updatePlacement monitor patch", () => {
     const layout: OverlayLayoutV1 = addPlacement({ version: 1, unit: "metric", placements: [] }, "fuel", "a");
     expect(updatePlacement(layout, "a", { monitor: "s" }).placements[0]?.monitor).toBe("s");
     expect(updatePlacement(updatePlacement(layout, "a", { monitor: "s" }), "a", { monitor: null }).placements[0]?.monitor).toBeNull();
+  });
+});
+
+describe("snapRect", () => {
+  const screen = { x: 0, y: 0, width: 1920, height: 1080 };
+  const other = { x: 100, y: 100, width: 200, height: 100 };
+
+  test("move aligns the nearest edge on each axis and reports guides", () => {
+    const result = snapRect({ x: 305, y: 204, width: 50, height: 50 }, "move", [screen, other], 8);
+    expect(result.rect).toEqual({ x: 300, y: 200, width: 50, height: 50 });
+    expect(result.guides).toEqual([{ axis: "x", position: 300 }, { axis: "y", position: 200 }]);
+  });
+
+  test("move aligns centres", () => {
+    expect(snapRect({ x: 933, y: 500, width: 50, height: 30 }, "move", [screen], 8).rect.x).toBe(935);
+  });
+
+  test("move outside threshold is unchanged", () => {
+    const rect = { x: 320, y: 230, width: 50, height: 50 };
+    expect(snapRect(rect, "move", [screen, other], 8)).toEqual({ rect, guides: [] });
+  });
+
+  test("resize snaps right and bottom edges only", () => {
+    const result = snapRect({ x: 105, y: 400, width: 1810, height: 676 }, { x: 1, y: 1 }, [screen, other], 8);
+    expect(result.rect).toEqual({ x: 105, y: 400, width: 1815, height: 680 });
+  });
+
+  test("resize from left and top snaps those edges and keeps right and bottom fixed", () => {
+    const result = snapRect({ x: 296, y: 104, width: 400, height: 300 }, { x: -1, y: -1 }, [screen, other], 8);
+    expect(result.rect).toEqual({ x: 300, y: 100, width: 396, height: 304 });
+  });
+
+  test("resize along one axis never snaps the other", () => {
+    const result = snapRect({ x: 296, y: 104, width: 400, height: 300 }, { x: 0, y: 1 }, [screen, other], 8);
+    expect(result.rect).toEqual({ x: 296, y: 104, width: 400, height: 300 });
+  });
+});
+
+describe("centerRect", () => {
+  const monitors: CanvasMonitor[] = [
+    { id: "a", primary: true, x: 0, y: 0, width: 1920, height: 1080 },
+    { id: "b", primary: false, x: 1920, y: 0, width: 2560, height: 1440 },
+  ];
+
+  test("centres on the monitor holding the rect, one axis only", () => {
+    const rect = { x: 2000, y: 50, width: 400, height: 200 };
+    expect(centerRect(rect, "x", monitors)).toEqual({ ...rect, x: 3000 });
+    expect(centerRect(rect, "y", monitors)).toEqual({ ...rect, y: 620 });
+  });
+});
+
+describe("resizeRect", () => {
+  const start = { x: 100, y: 100, width: 200, height: 100 };
+
+  test("left/top edges move origin and keep opposite edges fixed", () => {
+    expect(resizeRect(start, { x: -1, y: -1 }, 20, -30, 40)).toEqual({ x: 120, y: 70, width: 180, height: 130 });
+  });
+
+  test("clamps to min without moving the fixed edge", () => {
+    expect(resizeRect(start, { x: -1, y: 1 }, 500, -500, 40)).toEqual({ x: 260, y: 100, width: 40, height: 40 });
   });
 });

@@ -22,7 +22,7 @@ interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSam
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
 type FeedWidgetId = "relative" | "delta" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit";
-interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference }
+interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference; audibleCountdown: boolean }
 const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   relative: RelativeWidget,
   delta: DeltaWidget,
@@ -96,7 +96,7 @@ function useElementViewport<T extends HTMLElement>(initial: { width: number; hei
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
  */
-export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean; reference?: InputMarkerReference }) {
+export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean }) {
   // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
@@ -108,10 +108,10 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
   return (
     <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
-      <div className="absolute left-0 top-0 p-1" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
+      <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
-            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
+            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
           </OverlaySampleContext.Provider>
         )}
       </div>

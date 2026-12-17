@@ -33,7 +33,8 @@ export async function captureSessionRacePlan(scope: SessionRacePlanScope): Promi
   if (!planApplies(plan, scope)) return false;
   const inserted = await client.execute({
     sql: `INSERT INTO session_race_plans(session_id, plan_id, driver_key, captured_at, payload)
-      VALUES (?, ?, ?, ?, ?) ON CONFLICT(session_id) DO NOTHING`,
+      VALUES (?, ?, ?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET plan_id=excluded.plan_id, driver_key=excluded.driver_key, captured_at=excluded.captured_at, payload=excluded.payload
+      WHERE json_extract(session_race_plans.payload, '$.origin') = 'auto'`,
     args: [scope.sessionId, plan.id, scope.driverKey, new Date().toISOString(), JSON.stringify(plan)],
   });
   return inserted.rowsAffected === 1;

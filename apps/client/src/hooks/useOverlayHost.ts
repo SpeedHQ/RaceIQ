@@ -11,6 +11,8 @@ export interface OverlayHost {
   start: () => void;
   stop: () => void;
   setEditing: (editing: boolean) => void;
+  setHideHotkey: (hotkey: string) => void;
+  hideHotkeyRejected: boolean;
 }
 
 export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
@@ -54,13 +56,24 @@ export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
     onSuccess,
     onError: refresh,
   });
+  const hideHotkey = useMutation({
+    mutationFn: async (hotkey: string): Promise<OverlayHostStatus> => {
+      const res = await client.api.overlays.host["hide-hotkey"].$put({ json: { hotkey } });
+      if (!res.ok) throw new Error(`overlay host hide hotkey ${res.status}`);
+      return await res.json() as OverlayHostStatus;
+    },
+    onSuccess,
+    onError: refresh,
+  });
 
   return {
     status: query.data,
     isLoading: query.isLoading,
-    isPending: start.isPending || stop.isPending || editing.isPending,
+    isPending: start.isPending || stop.isPending || editing.isPending || hideHotkey.isPending,
     start: () => start.mutate(),
     stop: () => stop.mutate(),
     setEditing: (value) => editing.mutate(value),
+    setHideHotkey: (hotkey) => hideHotkey.mutate(hotkey),
+    hideHotkeyRejected: hideHotkey.isError,
   };
 }

@@ -35,6 +35,11 @@ export function isInputMarkerWidget(widget: string): boolean {
   return INPUT_MARKER_WIDGETS[widget] === true;
 }
 
+/** Widgets whose placement may carry `audibleCountdown`. */
+export function hasAudibleCountdown(widget: string): boolean {
+  return widget === "brakepoints";
+}
+
 export type OverlayWidget = (typeof OVERLAY_WIDGETS)[number];
 
 export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height: number }> = {
@@ -62,7 +67,7 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   flags: { width: 420, height: 120 },
   brakepoints: { width: 420, height: 160 },
   throttlepoints: { width: 420, height: 160 },
-  pit: { width: 420, height: 200 },
+  pit: { width: 640, height: 320 },
 };
 
 export const MAX_OVERLAY_PLACEMENTS = 24;
@@ -89,6 +94,8 @@ export interface OverlayPlacement {
   opacity: number;
   /** Only where isInputMarkerWidget; absent means DEFAULT_INPUT_MARKER_REFERENCE. */
   reference?: InputMarkerReference;
+  /** Only where hasAudibleCountdown; absent means off. */
+  audibleCountdown?: boolean;
 }
 
 export interface OverlayLayoutV1 {
@@ -110,6 +117,10 @@ export interface OverlayHostStatus {
   state: OverlayHostState;
   reason?: OverlayHostReason;
   editing: boolean;
+  /** Stored hide hotkey (see `@raceiq/shared/overlays/hotkey`). */
+  hideHotkey: string;
+  /** False only while the desktop host reports it could not register `hideHotkey`. */
+  hideHotkeyRegistered: boolean;
 }
 
 const WIDGET_IDS: ReadonlySet<string> = new Set(OVERLAY_WIDGETS);
@@ -153,10 +164,15 @@ function hasValidReference(value: Record<string, unknown>): boolean {
   return reference === undefined || (isInputMarkerReference(reference) && typeof widget === "string" && isInputMarkerWidget(widget));
 }
 
+function hasValidAudibleCountdown(value: Record<string, unknown>): boolean {
+  const { audibleCountdown, widget } = value;
+  return audibleCountdown === undefined || (typeof audibleCountdown === "boolean" && typeof widget === "string" && hasAudibleCountdown(widget));
+}
+
 function parsePlacement(value: unknown): OverlayPlacement | null {
   if (!isRecord(value) || !hasValidIdentity(value) || !hasValidFrame(value)) return null;
-  if (!isOpacity(value.opacity) || !hasValidReference(value)) return null;
-  const { id, widget, enabled, monitor, x, y, width, height, opacity, reference } = value;
+  if (!isOpacity(value.opacity) || !hasValidReference(value) || !hasValidAudibleCountdown(value)) return null;
+  const { id, widget, enabled, monitor, x, y, width, height, opacity, reference, audibleCountdown } = value;
   return {
     id: id as string,
     widget: widget as OverlayWidget,
@@ -168,6 +184,7 @@ function parsePlacement(value: unknown): OverlayPlacement | null {
     height: height as number,
     opacity: opacity as number,
     ...(reference === undefined ? {} : { reference: reference as InputMarkerReference }),
+    ...(audibleCountdown === undefined ? {} : { audibleCountdown: audibleCountdown as boolean }),
   };
 }
 

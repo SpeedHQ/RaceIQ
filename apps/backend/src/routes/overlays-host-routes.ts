@@ -1,9 +1,11 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { isOverlayHideHotkey } from "@raceiq/shared/overlays/hotkey";
 import { overlayHostChannel } from "../overlays/host-channel";
 
 const EditingBody = z.object({ editing: z.boolean() });
+const HideHotkeyBody = z.object({ hotkey: z.string().refine(isOverlayHideHotkey) });
 
 export const overlaysHostRoutes = new Hono()
   .get("/api/overlays/host", (c) => c.json(overlayHostChannel.getStatus(), 200))
@@ -23,4 +25,11 @@ export const overlaysHostRoutes = new Hono()
       if (!status) return c.json({ error: "not-running" as const }, 409);
       return c.json(status, 200);
     },
+  )
+  .put(
+    "/api/overlays/host/hide-hotkey",
+    zValidator("json", HideHotkeyBody, (result, c) => {
+      if (!result.success) return c.json({ error: "invalid-hotkey" as const }, 400);
+    }),
+    (c) => c.json(overlayHostChannel.setHideHotkey(c.req.valid("json").hotkey), 200),
   );

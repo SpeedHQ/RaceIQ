@@ -321,7 +321,7 @@ export function parseAccBuffers(
   const tyreRadRR = staticBuf.readFloatLE(STATIC.tyreRadiusRR.offset);
 
   // --- Derived values ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
