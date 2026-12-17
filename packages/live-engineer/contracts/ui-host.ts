@@ -1,4 +1,4 @@
-import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerMessages } from "./ui-messages";
 
@@ -9,6 +9,8 @@ export interface LiveEngineerDisplaySettings {
   radioRaceEngineerEnabled: boolean;
   radioTextCalloutsEnabled: boolean;
   radioVolume: number;
+  raceEngineerVoice: "clips" | "live-tts";
+  pocketTtsPath: string;
 }
 
 export type LiveEngineerSettingsPatch = Partial<LiveEngineerDisplaySettings>;
@@ -33,6 +35,16 @@ export interface LiveEngineerVoicePackApi {
   run(action: "check" | "install"): Promise<LiveEngineerVoicePackStatus>;
 }
 
+export type LiveEngineerTtsStatus =
+  | { state: "ready" | "starting" | "disabled" }
+  | { state: "unavailable"; reason: string; detail?: string };
+
+export interface LiveEngineerTtsApi {
+  status(): Promise<LiveEngineerTtsStatus>;
+  /** Resolves with an encoded WAV; rejects on any non-200 or when `signal` aborts. */
+  synthesize(text: string, signal: AbortSignal): Promise<ArrayBuffer>;
+}
+
 export interface LiveEngineerSaveSettings {
   mutate(patch: LiveEngineerSettingsPatch, options?: { onError?: () => void }): void;
 }
@@ -41,7 +53,10 @@ export interface LiveEngineerSaveSettings {
 export interface LiveEngineerHost {
   m: LiveEngineerMessages;
   voicePack: LiveEngineerVoicePackApi;
+  tts: LiveEngineerTtsApi;
   Button: ComponentType<LiveEngineerButtonProps>;
+  Input: ComponentType<ComponentProps<"input">>;
+  NativeSelect: ComponentType<ComponentProps<"select">>;
   Dialog: ComponentType<LiveEngineerDialogPartProps>;
   DialogTrigger: ComponentType<LiveEngineerDialogTriggerProps>;
   DialogContent: ComponentType<LiveEngineerDialogContentProps>;

@@ -6,6 +6,8 @@ import {
   LiveEngineerReplaySourceError,
   createLiveEngineerDevRoutes,
   createLiveEngineerReplayRoutes,
+  createLiveEngineerTtsEngine,
+  createLiveEngineerTtsRoutes,
   createLiveEngineerVoicePackRoutes,
   createLiveEngineerVoicePackService,
 } from "@raceiq/live-engineer/server";
@@ -32,6 +34,8 @@ export const liveEngineerVoicePack = createLiveEngineerVoicePackService({
   broadcast: (event) => wsManager.broadcastNotification(event),
 });
 export const liveEngineerVoicePackRoutes = createLiveEngineerVoicePackRoutes(liveEngineerVoicePack);
+export const liveEngineerTtsEngine = createLiveEngineerTtsEngine();
+export const liveEngineerTtsRoutes = createLiveEngineerTtsRoutes(liveEngineerTtsEngine);
 export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
   broadcast: (message) => wsManager.broadcastNotification(message),
 });

@@ -13,6 +13,14 @@ export type ZeroArgMessageKey =
   | "live_engineer_package_title"
   | "live_engineer_overlay_dismiss"
   | "live_engineer_overlay_speak_exact_pace"
+  | "live_engineer_voice_title"
+  | "live_engineer_voice_source"
+  | "live_engineer_voice_source_clips"
+  | "live_engineer_voice_source_live_tts"
+  | "live_engineer_tts_path"
+  | "live_engineer_tts_path_hint"
+  | "live_engineer_tts_status_starting"
+  | "live_engineer_tts_status_ready"
   | "live_engineer_package_up_to_date"
   | "live_engineer_package_update"
   | "radio_voice_pack_check_again"
@@ -36,6 +44,7 @@ export type ZeroArgMessageKey =
 export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
   live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; catalog: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
   live_engineer_overlay_lap_summary: (inputs: { lap: NonNullable<unknown>; time: NonNullable<unknown>; benchmark: NonNullable<unknown> }) => string;
+  live_engineer_tts_status_unavailable: (inputs: { reason: NonNullable<unknown> }) => string;
   live_engineer_package_installed: (inputs: { version: NonNullable<unknown> }) => string;
   live_engineer_package_last_checked: (inputs: { time: NonNullable<unknown> }) => string;
   live_engineer_package_latest: (inputs: { version: NonNullable<unknown> }) => string;

@@ -464,7 +464,9 @@ export class LiveEngineerVoiceEngine {
     this.decisions.set(callout.decisionId, callout);
     while (this.decisions.size > 64) this.decisions.delete(this.decisions.keys().next().value!);
     this.emitMessage(callout);
-    this.emitMessage(createLiveEngineerVoiceLine(callout, chainedLap ? [...chainedLap.segmentIds, ...rendered.segmentIds] : rendered.segmentIds, { mode: "automatic" }));
+    const voiceLine = createLiveEngineerVoiceLine(callout, chainedLap ? [...chainedLap.segmentIds, ...rendered.segmentIds] : rendered.segmentIds, { mode: "automatic" });
+    const chainedText = chainedLap?.callout.render.text ? `${chainedLap.callout.render.text} ${rendered.text}` : undefined;
+    this.emitMessage(chainedText ? { ...voiceLine, text: chainedText } : voiceLine);
     if (chainedLap) this.pendingLapVoice = null;
   }
 

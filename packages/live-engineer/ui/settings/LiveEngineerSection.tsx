@@ -1,5 +1,6 @@
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { Button, useMessages } from "../bindings";
+import { LiveEngineerVoiceSettings } from "./LiveEngineerVoiceSettings";
 import { RadioModal } from "../radio/RadioModal";
 import { useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "../voice-pack";
 
@@ -31,6 +32,7 @@ export function LiveEngineerSection() {
         <Button disabled={busy || (!status.data?.updateAvailable && status.data?.state === "ready")} onClick={() => install.mutate()}>{status.data?.state === "ready" ? m.live_engineer_package_update() : m.live_engineer_package_install()}</Button>
       </div>
     </div>
+    <LiveEngineerVoiceSettings />
     <RadioModal showPackageGate={false} />
   </section>;
 }

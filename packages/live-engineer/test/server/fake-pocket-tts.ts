@@ -1,0 +1,33 @@
+const args = process.argv.slice(2);
+const port = Number(args[args.indexOf("--port") + 1]);
+const voice = args[args.indexOf("--default-voice") + 1];
+
+const wav = new Uint8Array(46);
+const view = new DataView(wav.buffer);
+wav.set([0x52, 0x49, 0x46, 0x46], 0);
+view.setUint32(4, 38, true);
+wav.set([0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x20], 8);
+view.setUint32(16, 16, true);
+view.setUint16(20, 1, true);
+view.setUint16(22, 1, true);
+view.setUint32(24, 24_000, true);
+view.setUint32(28, 48_000, true);
+view.setUint16(32, 2, true);
+view.setUint16(34, 16, true);
+wav.set([0x64, 0x61, 0x74, 0x61], 36);
+view.setUint32(40, 2, true);
+
+Bun.serve({
+  hostname: "127.0.0.1",
+  port,
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/") return new Response("ok");
+    if (request.method === "POST" && url.pathname === "/tts") {
+      const form = await request.formData();
+      if (!form.get("text") || form.has("voice_url") || form.has("voice_wav") || !voice) return new Response("bad", { status: 400 });
+      return new Response(wav, { headers: { "content-type": "audio/wav" } });
+    }
+    return new Response("missing", { status: 404 });
+  },
+});

@@ -4,3 +4,5 @@ export { createLiveEngineerReplayRoutes, LiveEngineerReplaySourceError, type Liv
 export { createLiveEngineerVoicePackRoutes } from "./voice-pack-routes";
 export { createLiveEngineerVoicePackService, type LiveEngineerVoicePackService, type LiveEngineerVoicePackServiceOptions } from "./voice-pack-service";
 export { withVerifiedVoicePackArchive, downloadBoundedResponse, type VoicePackFetch } from "./voice-pack-download";
+export { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine, type LiveEngineerTtsEngineOptions, type LiveEngineerTtsStatus, type LiveEngineerTtsSynthesis, type LiveEngineerTtsUnavailableReason } from "./tts-engine";
+export { createLiveEngineerTtsRoutes } from "./tts-routes";

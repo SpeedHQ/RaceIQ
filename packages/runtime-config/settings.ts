@@ -75,6 +75,8 @@ const AppSettingsSchema = z.object({
   radioRaceEngineerEnabled: z.boolean().default(false),
   radioTextCalloutsEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
+  raceEngineerVoice: z.enum(["clips", "live-tts"]).default("clips"),
+  pocketTtsPath: z.string().default(""),
   // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),

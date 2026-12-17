@@ -36,6 +36,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   radioRaceEngineerEnabled: false,
   radioTextCalloutsEnabled: true,
   radioVolume: 0.8,
+  raceEngineerVoice: "clips",
+  pocketTtsPath: "",
   sessionCleanupEnabled: false,
   sessionCleanupAgeDays: 90,
   sessionDownsampleEnabled: false,

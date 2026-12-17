@@ -191,6 +191,9 @@ test("chains lap time and pace without repeating the lap lead", () => {
     "number.integer.2",
     "pace.tail.seconds-off-overall",
   ]);
+  const lapText = (messagesOfType(emitted, "live-engineer-callout").find((m) => m.family === "race-engineer") as { render: { text: string } }).render.text;
+  expect(voiceLines[0]?.text).toStartWith(`${lapText} `);
+  expect((voiceLines[0]?.text as string).length).toBeGreaterThan(lapText.length + 1);
 });
 
 test("ACC broadcast semantics emit pace and spotter callouts", () => {
@@ -284,6 +287,7 @@ test("ACC fuel-low structured trigger emits matching V3 callout and voice line",
   expect(lines).toHaveLength(1);
   expect(callouts[0]).toMatchObject({ family: "race-engineer", sessionId: "1", timelineEpoch: 12, sourceSequence: 7, expiresSessionTimeMs: 3456 + 12_000, render: { renderingVersion: "race-engineer-v1", parameters: { triggerFamily: "Fuel", eventKey: "fuel-low" } } });
   expect(lines[0]).toMatchObject({ sessionId: "1", timelineEpoch: 12, sourceSequence: 7 });
+  expect(lines[0]?.text).toBe((callouts[0] as { render: { text: string } }).render.text);
 });
 
 test("automatic speech keeps player lap callouts and suppresses low-value position and opponent completion chatter", () => {
@@ -436,4 +440,13 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
     engine.consume(frame(2, 1, poses([0, 1], true)));
     expect(events).toEqual([expect.objectContaining({ state: "car-left" })]);
   }
+});
+
+test("race-engineer voice lines carry text and spotter lines do not", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  engine.consume(frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
+  const spotterLines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(spotterLines).toHaveLength(1);
+  expect(spotterLines[0]?.text).toBeUndefined();
 });

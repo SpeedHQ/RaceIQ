@@ -49,7 +49,7 @@ import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worke
 import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
-import { liveEngineerVoicePack } from "./live-engineer";
+import { liveEngineerTtsEngine, liveEngineerVoicePack } from "./live-engineer";
 export interface BootOptions {
   httpPort?: number;
   udpPort?: number;
@@ -176,7 +176,10 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
-    stopLiveEngineerVoicePackChecks: () => stopLiveEngineerVoicePackChecks?.(),
+    stopLiveEngineerVoicePackChecks: () => {
+      stopLiveEngineerVoicePackChecks?.();
+      liveEngineerTtsEngine.stop();
+    },
     stopEventLoopMonitor,
     clearDashboardPublicationNotifications: () => {
       setDashboardPublicationNotifier(null);
