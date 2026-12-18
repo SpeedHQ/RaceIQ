@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Kaart hierheen zoomen",
   "racing_line_shown_on_map": "Op kaart ingezoomd",
   "racing_line_select_corner": "Bocht {corner} selecteren",
-  "review_coaching": "Coaching"
+  "review_coaching": "Coaching",
+  "practice_reference_title": "Trainingsreferentie",
+  "practice_reference_personal": "Persoonlijke beste ronde",
+  "practice_reference_step": "Volgende stap (0,4% sneller)",
+  "practice_reference_fastest": "Snelste lokaal beschikbaar",
+  "practice_reference_tolerance": "Doeltolerantie",
+  "practice_reference_conditions": "Spel, circuit en auto komen overeen; omstandigheden en invoer niet gecontroleerd.",
+  "practice_reference_missing": "Geen passende referentie beschikbaar.",
+  "practice_reference_target": "Volgend doel: {time}",
+  "practice_reference_import": "Gedeeld rondearchief importeren"
 }

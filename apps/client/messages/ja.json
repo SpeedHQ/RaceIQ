@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "マップをここにズーム",
   "racing_line_shown_on_map": "マップで拡大中",
   "racing_line_select_corner": "コーナー {corner} を選択",
-  "review_coaching": "コーチング"
+  "review_coaching": "コーチング",
+  "practice_reference_title": "練習リファレンス",
+  "practice_reference_personal": "自己ベスト",
+  "practice_reference_step": "次の目標（0.4%速い）",
+  "practice_reference_fastest": "ローカルの最速ラップ",
+  "practice_reference_tolerance": "目標の許容差",
+  "practice_reference_conditions": "ゲーム、コース、車両は一致。条件と操作データは未確認。",
+  "practice_reference_missing": "一致するリファレンスがありません。",
+  "practice_reference_target": "次の目標：{time}",
+  "practice_reference_import": "共有ラップアーカイブをインポート"
 }

@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Karte hierher zoomen",
   "racing_line_shown_on_map": "Auf Karte gezoomt",
   "racing_line_select_corner": "Kurve {corner} auswählen",
-  "review_coaching": "Coaching"
+  "review_coaching": "Coaching",
+  "practice_reference_title": "Trainingsreferenz",
+  "practice_reference_personal": "Persönliche Bestzeit",
+  "practice_reference_step": "Nächstes Ziel (0,4 % schneller)",
+  "practice_reference_fastest": "Schnellste lokale Runde",
+  "practice_reference_tolerance": "Zieltoleranz",
+  "practice_reference_conditions": "Spiel, Strecke und Auto stimmen überein; Bedingungen und Eingaben ungeprüft.",
+  "practice_reference_missing": "Keine passende Referenz verfügbar.",
+  "practice_reference_target": "Nächstes Ziel: {time}",
+  "practice_reference_import": "Geteiltes Rundenarchiv importieren"
 }

@@ -64,6 +64,7 @@ apps/backend/test/experiments/arms/stream-memory-budget.test.ts
 apps/backend/test/games/shared/decode-worker-adapters.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/games/shared/release-game-registration.test.ts
+apps/backend/test/practice-coach/reference-selection.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts
 apps/backend/test/lap-analysis/comparison.test.ts
 apps/backend/test/lap-analysis/corner-data.test.ts

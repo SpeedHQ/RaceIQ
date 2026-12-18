@@ -72,6 +72,7 @@
     "./racing/sessions/opponent-removal": "./racing/sessions/opponent-removal.ts",
     "./racing/sessions/session-type": "./racing/sessions/session-type.ts",
     "./racing/lap-classification": "./racing/lap-classification.ts",
+    "./racing/practice/reference": "./racing/practice/reference.ts",
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
     "./racing/laps/lap-reprocess": "./racing/laps/lap-reprocess.ts",
     "./racing/laps/tyre-compound": "./racing/laps/tyre-compound.ts",

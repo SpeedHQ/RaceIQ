@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "지도를 여기로 확대",
   "racing_line_shown_on_map": "지도에서 확대됨",
   "racing_line_select_corner": "코너 {corner} 선택",
-  "review_coaching": "코칭"
+  "review_coaching": "코칭",
+  "practice_reference_title": "연습 기준 랩",
+  "practice_reference_personal": "개인 최고 랩",
+  "practice_reference_step": "다음 목표 (0.4% 빠르게)",
+  "practice_reference_fastest": "로컬에서 가장 빠른 랩",
+  "practice_reference_tolerance": "목표 허용 오차",
+  "practice_reference_conditions": "게임, 트랙, 차량 일치. 조건과 입력 데이터는 확인되지 않음.",
+  "practice_reference_missing": "일치하는 기준 랩이 없습니다.",
+  "practice_reference_target": "다음 목표: {time}",
+  "practice_reference_import": "공유 랩 아카이브 가져오기"
 }

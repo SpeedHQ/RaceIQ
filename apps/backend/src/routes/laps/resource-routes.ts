@@ -35,6 +35,7 @@ import { hasWorldPositions } from "@raceiq/shared/racing/tracks/path";
 import { BulkDeleteSchema, LapsQuerySchema, CompareLineSpreadQuerySchema, AlignedTelemetryRequestSchema, LapInsightBackfillSchema } from "./support";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
+import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 
 const gzipAsync = promisify(gzip);
 
@@ -53,6 +54,14 @@ export const resourceRoutes = new Hono()
     : c.json({ error: "Installed track scenes are available only on the local RaceIQ dashboard." }, 403, { "Cache-Control": "no-store" }))
   .route("/", replayRoutes)
   .route("/", createSessionAnalyseRoutes(resolveLapCorners))
+  .get("/api/practice/references", zValidator("query", z.object({ trackId: z.string().trim().min(1), carId: z.string().trim().min(1), tolerancePercent: z.coerce.number().min(0).max(10).optional() })), async (c) => {
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
+    const { trackId, carId, tolerancePercent } = c.req.valid("query");
+    if (trackId === "-1" || carId === "-1") return c.json({ error: "Track and car identity are required" }, 400);
+    const laps = await getLaps(game.data, 1_000_000, undefined, { trackId, carId });
+    return c.json(selectPracticeReferences(laps, game.data, trackId, carId, tolerancePercent));
+  })
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
     const { gameId, sessionId } = c.req.valid("query");
     const lapList = sessionId != null ? await getSessionLaps(gameId!, sessionId) : await getLaps(gameId);

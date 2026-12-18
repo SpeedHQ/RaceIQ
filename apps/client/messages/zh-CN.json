@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "将地图放大到这里",
   "racing_line_shown_on_map": "地图已放大到这里",
   "racing_line_select_corner": "选择弯道 {corner}",
-  "review_coaching": "教练"
+  "review_coaching": "教练",
+  "practice_reference_title": "练习参考圈",
+  "practice_reference_personal": "个人最佳圈",
+  "practice_reference_step": "下一目标（快 0.4%）",
+  "practice_reference_fastest": "本地最快圈",
+  "practice_reference_tolerance": "目标容差",
+  "practice_reference_conditions": "游戏、赛道和车辆匹配；条件与输入数据尚未验证。",
+  "practice_reference_missing": "没有匹配的参考圈。",
+  "practice_reference_target": "下一目标：{time}",
+  "practice_reference_import": "导入共享单圈文件"
 }

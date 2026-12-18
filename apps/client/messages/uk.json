@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Наблизити карту сюди",
   "racing_line_shown_on_map": "Наближено на карті",
   "racing_line_select_corner": "Обрати поворот {corner}",
-  "review_coaching": "Коучинг"
+  "review_coaching": "Коучинг",
+  "practice_reference_title": "Еталон практики",
+  "practice_reference_personal": "Найкраще особисте коло",
+  "practice_reference_step": "Наступний крок (на 0,4% швидше)",
+  "practice_reference_fastest": "Найшвидше локальне коло",
+  "practice_reference_tolerance": "Допуск цілі",
+  "practice_reference_conditions": "Гра, траса й авто збігаються; умови та дані керування не перевірено.",
+  "practice_reference_missing": "Відповідний еталон недоступний.",
+  "practice_reference_target": "Наступна ціль: {time}",
+  "practice_reference_import": "Імпортувати спільний архів кіл"
 }
