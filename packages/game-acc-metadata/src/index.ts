@@ -33,6 +33,14 @@ export const accAdapter: GameAdapter = {
   },
   coordSystem: "acc",
   nativeSectors: false,
+  getNativeSectorSplits(packet) {
+    const acc = packet.acc;
+    // lastSectorTime belongs to the sector just left; at index 0 it is the previous lap's final sector.
+    if (!acc || acc.currentSectorIndex < 1 || acc.lastSectorTime <= 0) return undefined;
+    const splits: (number | undefined)[] = [];
+    splits[acc.currentSectorIndex - 1] = acc.lastSectorTime / 1000;
+    return splits;
+  },
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
   steeringCenter: 0,

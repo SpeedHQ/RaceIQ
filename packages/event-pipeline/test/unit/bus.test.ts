@@ -5,7 +5,7 @@ const unsubscribers: Array<() => void> = [];
 const track = (unsubscribe: () => void) => { unsubscribers.push(unsubscribe); return unsubscribe; };
 afterEach(() => { for (const unsubscribe of unsubscribers.splice(0)) unsubscribe(); });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 const durableEvent = (type: string): PipelineEvent => ({ id: "1", source: "race-strategy", type, durable: true, sessionId: 1, lap: 2, createdAt: new Date().toISOString(), payload: {} });
 

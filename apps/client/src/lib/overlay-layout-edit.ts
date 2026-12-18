@@ -62,12 +62,12 @@ export function addPlacement(layout: OverlayLayoutV1, widget: OverlayWidget, id:
   return { ...layout, placements: [...layout.placements, createPlacement(widget, id, layout.placements.length)] };
 }
 
-/** Later placements render on top; swaps the placement with the next one. Returns the same layout when already topmost. */
-export function bringPlacementForward(layout: OverlayLayoutV1, id: string): OverlayLayoutV1 {
+/** Later placements render on top; moves the placement to the end. Returns the same layout when already topmost. */
+export function bringPlacementToFront(layout: OverlayLayoutV1, id: string): OverlayLayoutV1 {
   const index = layout.placements.findIndex((placement) => placement.id === id);
   if (index < 0 || index === layout.placements.length - 1) return layout;
-  const placements = [...layout.placements];
-  [placements[index], placements[index + 1]] = [placements[index + 1], placements[index]];
+  const placements = layout.placements.filter((placement) => placement.id !== id);
+  placements.push(layout.placements[index]);
   return { ...layout, placements };
 }
 

@@ -7,6 +7,7 @@ import {
   RACE_ENGINEER_SEMANTIC_GROUPS,
   type RaceEngineerEventFamily,
 } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type {
   RaceEngineerTriggerBatchV1,
@@ -110,11 +111,16 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
     "fm-2023": ["timing.lap-number"],
     "ac-evo": ["race.pit-status", "session.session-type", "timing.is-last-lap"],
   }),
-  implementedFor("Timings", triggerTimings, { acc: [
-    "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
-    "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position",
-    "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms",
-  ] }),
+  implementedFor("Timings", triggerTimings, {
+    acc: [
+      "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
+      "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position",
+      "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms",
+    ],
+    "ac-evo": ["session.session-type", "race.flag-status", "race.pit-status"],
+    iracing: ["session.session-type", "session.session-state", "session.session-flags", "race.on-pit-road"],
+    "f1-2025": ["session.session-type", "race.safety-car-status", "race.flag-status", "race.pit-status"],
+  }),
   descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "race.pit-status"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.last-lap", "race.pit-status"],
     "fm-2023": ["timing.lap-number", "timing.last-lap"],
@@ -163,7 +169,10 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   implementedFor("DriverSwaps", triggerDriverSwaps, {
     acc: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],
   }),
-  implementedFor("SessionEndMessages", triggerSessionEndMessages, { acc: ["session.session-state"] }),
+  implementedFor("SessionEndMessages", triggerSessionEndMessages, {
+    acc: ["session.session-state"],
+    "ac-evo": ["race.flag-status", "timing.lap-number", "session.session-type", "race.race-position"],
+  }),
   descriptor("Spotter", triggerSpotter, ["identity.car-left-right"], "active", undefined, "implemented", { "f1-2025": null }),
 ] as const satisfies readonly RaceEngineerTriggerDescriptor<PreviousValueState>[];
 
@@ -263,7 +272,7 @@ export class RaceEngineerTriggerCatalog {
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
   constructor(options: RaceEngineerTriggerCatalogOptions = {}) { this.options = options; }
-  consume(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number): RaceEngineerTriggerBatchV1 {
+  consume(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null): RaceEngineerTriggerBatchV1 {
     const key = `${source.simulator}/${source.sessionId ?? ""}/${source.streamId}`;
     if (key !== this.streamKey) {
       this.streamKey = key;
@@ -286,6 +295,7 @@ export class RaceEngineerTriggerCatalog {
     const frame = new RaceEngineerTriggerFrame(source, this.slotsFor(source.ids));
     const context = frame.context();
     if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
+    if (gapTrend) context.gapTrend = gapTrend;
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

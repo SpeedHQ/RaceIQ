@@ -1,6 +1,7 @@
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
@@ -26,6 +27,7 @@ export interface LiveEngineerTtsEngineOptions {
   startupTimeoutMs?: number;
   requestTimeoutMs?: number;
   buildCommand?: (executable: string, args: string[]) => string[];
+  pinnedPhrases?: readonly string[];
 }
 
 export interface LiveEngineerTtsEngine {
@@ -78,7 +80,9 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   let failure: { reason: LiveEngineerTtsUnavailableReason; detail?: string } | null = null;
   let starting: Promise<void> | null = null;
   let lastConfigKey: string | null = null;
+  const pinnedPhrases = new Set(options.pinnedPhrases ?? SPOTTER_PHRASES);
   const synthesized = new Map<string, ArrayBuffer>();
+  const pinned = new Map<string, ArrayBuffer>();
 
   async function materializeReferenceVoice(): Promise<string> {
     const directory = join(dataDir, "live-engineer", "tts");
@@ -142,8 +146,10 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       else failure = { reason: "start-failed", detail: stderrTail.trim().split(/\r?\n/).pop() || `exited with code ${code}` };
     });
     void next.ready.then((ok) => {
-      if (ok) readyFlags.add(next);
-      else if (session === next && !next.stopped) {
+      if (ok) {
+        readyFlags.add(next);
+        void prewarm(next);
+      } else if (session === next && !next.stopped) {
         failure = { reason: "start-failed", detail: "startup timed out" };
         terminate(next);
         session = null;
@@ -152,6 +158,13 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   }
 
   const readyFlags = new WeakSet<Session>();
+
+  async function prewarm(target: Session): Promise<void> {
+    for (const text of pinnedPhrases) {
+      if (session !== target || target.stopped) return;
+      if (!pinned.has(text)) await engine.synthesize(text);
+    }
+  }
 
   function reconcile(): { configured: string; voice: string | null } {
     const configured = readSettings().pocketTtsPath;
@@ -163,6 +176,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       session = null;
       failure = null;
       synthesized.clear();
+      pinned.clear();
     }
     return { configured, voice };
   }
@@ -190,7 +204,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       .finally(() => { starting = null; });
   }
 
-  return {
+  const engine: LiveEngineerTtsEngine = {
     status() {
       reconcile();
       return session || starting || failure ? currentStatus() : { state: "starting" };
@@ -202,6 +216,8 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     },
     async synthesize(text) {
       const mode = reconcile();
+      const pinnedHit = pinned.get(text);
+      if (pinnedHit) return { ok: true, wav: pinnedHit.slice(0) };
       const cached = synthesized.get(text);
       if (cached) {
         synthesized.delete(text);
@@ -236,8 +252,11 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
         // Pocket TTS samples with an unseeded RNG and `serve` exposes no seed, so repeat
         // requests for one line drift in accent; replay the first take instead.
         if (lastConfigKey === `${mode.configured}\n${mode.voice ?? ""}`) {
-          synthesized.set(text, wav.slice(0));
-          if (synthesized.size > SYNTHESIS_CACHE_LIMIT) synthesized.delete(synthesized.keys().next().value!);
+          if (pinnedPhrases.has(text)) pinned.set(text, wav.slice(0));
+          else {
+            synthesized.set(text, wav.slice(0));
+            if (synthesized.size > SYNTHESIS_CACHE_LIMIT) synthesized.delete(synthesized.keys().next().value!);
+          }
         }
         return { ok: true, wav };
       } catch (error) {
@@ -250,4 +269,5 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       failure = null;
     },
   };
+  return engine;
 }

@@ -6,7 +6,7 @@ import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
 import type { PitLine } from "@/lib/canvas/draw-track";
 import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
-import type { HeadingState } from "@/lib/overlay-widgets/track-map";
+import { createHeadingState, type HeadingState } from "@/lib/overlay-widgets/track-map";
 
 interface Props {
   view: LiveTelemetryView | null;
@@ -43,7 +43,7 @@ export function LiveTrackMap({ view, issues, embedded = false, zoom = "full" }: 
   const previousSampleRef = useRef<LiveTrackSample | null>(null);
   const deadReckonedLapRef = useRef<number | null>(null);
   const traceMinDist = 3;
-  const headingRef = useRef<HeadingState>({ anchor: null, angle: null });
+  const headingRef = useRef<HeadingState>(createHeadingState());
 
   // Auto-detect track changes from canonical identity and fetch outline.
   useEffect(() => {
@@ -59,7 +59,7 @@ export function LiveTrackMap({ view, issues, embedded = false, zoom = "full" }: 
     previousSampleRef.current = null;
     deadReckonedLapRef.current = null;
     lapDistRef.current = { startDist: 0, totalDist: 0, lastLap: -1 };
-    headingRef.current = { anchor: null, angle: null };
+    headingRef.current = createHeadingState();
     setOutline(null);
     setOutlineClosed(true);
     setPitLines([]);
@@ -152,10 +152,23 @@ export function LiveTrackMap({ view, issues, embedded = false, zoom = "full" }: 
     if (liveTraceRef.current.length > 2000) liveTraceRef.current.shift();
   }, [sample]);
 
+  const drawRef = useRef(() => {});
+  drawRef.current = () => drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom });
+
   // Redraw
   useEffect(() => {
-    drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom });
+    if (zoom !== "proximity") drawRef.current();
   });
+
+  // The heading-up map eases its rotation between telemetry samples, so it repaints every frame.
+  useEffect(() => {
+    if (zoom !== "proximity") return;
+    let frame = requestAnimationFrame(function paint() {
+      drawRef.current();
+      frame = requestAnimationFrame(paint);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [zoom]);
 
   return <TrackMapFrame canvasRef={canvasRef} embedded={embedded} />;
 }

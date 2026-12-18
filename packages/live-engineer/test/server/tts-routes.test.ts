@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine } from "../../server/tts-engine";
 import { createLiveEngineerTtsRoutes } from "../../server/tts-routes";
 
@@ -54,7 +55,25 @@ test("a repeated line replays the first take until the voice changes", async () 
   expect(second).toEqual(first);
   h.installedVoice.path = join(h.dataDir, "pack-voice.safetensors");
   expect((await h.post({ text: "Box this lap." })).status).toBe(200);
-  expect((await readFile(join(h.dataDir, "requests.log"), "utf8")).trim().split("\n")).toEqual(["Box this lap.", "Box this lap."]);
+  const requested = (await readFile(join(h.dataDir, "requests.log"), "utf8")).trim().split("\n").filter((line) => line === "Box this lap.");
+  expect(requested).toEqual(["Box this lap.", "Box this lap."]);
+});
+
+test("spotter phrases are prewarmed once and served from the pinned cache", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  await h.post({ text: "Box this lap." });
+  const requestLog = join(h.dataDir, "requests.log");
+  const requests = async () => (await readFile(requestLog, "utf8")).trim().split("\n");
+  const requestsSeen = new Set<string>();
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline && !SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))) {
+    for (const line of await requests()) requestsSeen.add(line);
+    await Bun.sleep(25); // prewarm runs in a child process; only its request log is observable
+  }
+  expect(SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))).toBe(true);
+  const before = (await requests()).length;
+  for (const phrase of SPOTTER_PHRASES) expect((await h.post({ text: phrase })).status).toBe(200);
+  expect((await requests()).length).toBe(before);
 });
 
 test("invalid bodies are rejected", async () => {

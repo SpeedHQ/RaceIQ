@@ -91,6 +91,7 @@ apps/backend/test/setups/engineer/setup-engineer-apply-guard.test.ts
 apps/backend/test/setups/tuning/community-tunes-sync.test.ts
 apps/backend/test/setups/tuning/tune-queries.test.ts
 apps/backend/test/telemetry/bin-fixture-detection.test.ts
+apps/backend/test/telemetry/world-frame.test.ts
 apps/backend/test/telemetry/dynamic-sector-persistence.test.ts
 apps/backend/test/telemetry/line-spread-cache.test.ts
 apps/backend/test/telemetry/pipeline-live-issues.test.ts
@@ -134,3 +135,4 @@ apps/backend/test/runtime/udp-listener-failure.test.ts
 apps/backend/test/live-strategy/race-time-left-pipeline.test.ts
 apps/backend/test/overlays/hide-hotkey.test.ts
 apps/backend/test/fuel-calculator/fuel-calculator-route.test.ts
+apps/backend/test/live-strategy/segment-carousel-pipeline.test.ts

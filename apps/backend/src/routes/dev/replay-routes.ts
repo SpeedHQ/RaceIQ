@@ -15,6 +15,8 @@ import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker
 import { PitTracker } from "@raceiq/race-strategy/server";
 import { InputMarkerTracker, markerLapDistanceM } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import { semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { getPacketTireCompound, getTireThresholds, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import { getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
@@ -274,6 +276,7 @@ export const replayRoutes = new Hono()
     const game = getServerGame(gameId);
     const pitTracker = createReplayPitTracker(game);
     const projector = new LiveTelemetryProjector();
+    const gapTrends = new GapTrendTracker();
     const replaySessionId = 0;
 
     loadSettings();
@@ -299,6 +302,8 @@ export const replayRoutes = new Hono()
         inputMarkers: markers,
         receivedAtMs: Date.now(),
       });
+      const gapTrend = projection.radarFrame ? gapTrends.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+      if (gapTrend && projection.frame) projection.frame = { ...projection.frame, context: { ...projection.frame.context, gapTrend } };
       wsManager.publishTelemetry(projection);
       wsManager.broadcast(packet, sectors, pit);
       await pause(intervalMs);

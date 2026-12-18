@@ -63,6 +63,7 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
     ["tyres-cold", { tyreTemperatureC: 62 }], ["tyres-hot", { tyreTemperatureC: 103 }], ["tyres-cooking", { tyreTemperatureC: 118 }],
     ["water-temperature-hot", { waterTemperatureC: 108 }], ["water-temperature-clear", { waterTemperatureC: 94 }],
     ["damage-reported", { component: "front-left-wing", level: 2, value: 45 }],
+    ["race-finished", { position: 7 }],
   ] as const;
   for (const [eventKey, payload] of events) {
     const rendered = renderRaceEngineerEvent({ eventKey, family: "Fuel", severity: "info", triggerId: `test/${eventKey}`, sessionId: "test-session", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 120_000, source: raceEngineerSource("Fuel"), payload }, { voiceMode: "automatic" });
@@ -76,6 +77,28 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
     expect(rendered.voiceMode, eventKey).toBe("automatic");
     expectRenderedPhrasesCataloged(eventKey, rendered.segmentIds);
   }
+});
+
+test("race finish callout names the podium position", () => {
+  for (const position of [1, 2, 3]) {
+    const rendered = renderer.renderRaceEngineerEvent({
+      eventKey: "race-finished", family: "SessionEndMessages", severity: "info",
+      triggerId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
+      sourceSequence: 1, sessionTimeMs: 120_000,
+      source: raceEngineerSource("SessionEndMessages"),
+      evidenceSemanticIds: [], payload: { position },
+    });
+    expect(rendered?.segmentIds).toEqual([`race-engineer.race-finished-p${position}`]);
+    expectRenderedPhrasesCataloged(`race-finished/${position}`, rendered?.segmentIds ?? []);
+  }
+  const unplaced = renderer.renderRaceEngineerEvent({
+    eventKey: "race-finished", family: "SessionEndMessages", severity: "info",
+    triggerId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
+    sourceSequence: 1, sessionTimeMs: 120_000,
+    source: raceEngineerSource("SessionEndMessages"),
+    evidenceSemanticIds: [], payload: { position: 4 },
+  });
+  expect(unplaced?.text).toBe("Checkered flag. You finish P four.");
 });
 
 test("component damage captions match every cataloged stage phrase", () => {

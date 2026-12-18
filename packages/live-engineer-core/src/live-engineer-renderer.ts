@@ -178,19 +178,19 @@ const PREVIEW_LINE_IDS: readonly LiveEngineerPreviewLine[] = ["tires-cold", "tir
 const PREVIEW_LINES = Object.fromEntries(PREVIEW_LINE_IDS.map((lineId) => [lineId, fullLineCatalog.find((entry) => entry.lineId === lineId)?.spokenText ?? ""])) as Record<LiveEngineerPreviewLine, string>;
 export function renderPreviewLine(lineId: LiveEngineerPreviewLine): { lineId: LiveEngineerPreviewLine; text: string } { return { lineId, text: PREVIEW_LINES[lineId] }; }
 
-const SPOTTER_VARIANTS: Readonly<Record<SpotterStateV1, readonly string[]>> = {
-  clear: ["Clear.", "You're clear."],
-  "car-left": ["Car left.", "Left side.", "Left, car alongside."],
-  "car-right": ["Car right.", "Right side.", "Right, car alongside."],
-  "still-there": ["Still there.", "Still alongside.", "Still with you."],
-  "three-wide-left": ["Three wide, left.", "Three wide, you're on the left."],
-  "three-wide-right": ["Three wide, right.", "Three wide, you're on the right."],
-  "clear-left": ["Clear left.", "Left clear.", "Left is clear."],
-  "clear-right": ["Clear right.", "Right clear.", "Right is clear."],
+const SPOTTER_TEXT: Readonly<Record<SpotterStateV1, string>> = {
+  clear: "Clear.",
+  "car-left": "Car left.",
+  "car-right": "Car right.",
+  "still-there": "Still there.",
+  "three-wide-left": "Three wide, left.",
+  "three-wide-right": "Three wide, right.",
+  "clear-left": "Clear left.",
+  "clear-right": "Clear right.",
 };
-export function renderSpotter(state: SpotterStateV1, seedOption?: SeedOption): LiveEngineerRenderedSpeech {
-  const text = pickVariant(SPOTTER_VARIANTS[state], seedOf(seedOption), `spotter/${state}`);
-  return { textKey: `live_engineer_spotter_${state.replaceAll("-", "_")}`, text, segmentIds: state === "clear" ? [] : [`spotter.${state}`], voiceMode: "automatic" };
+export const SPOTTER_PHRASES: readonly string[] = [...Object.values(SPOTTER_TEXT), `${SPOTTER_TEXT["car-left"]} ${SPOTTER_TEXT["car-right"]}`];
+export function renderSpotter(state: SpotterStateV1): LiveEngineerRenderedSpeech {
+  return { textKey: `live_engineer_spotter_${state.replaceAll("-", "_")}`, text: SPOTTER_TEXT[state], segmentIds: state === "clear" ? [] : [`spotter.${state}`], voiceMode: "automatic" };
 }
 
 const SENTENCE_JOINERS = [" ", ", and ", "; "] as const;
@@ -285,6 +285,17 @@ function planSummary(payload: EventPayload): string | undefined {
   const box = lap !== undefined && Number.isInteger(lap) && lap >= 1 && lap <= 999 ? `, box on lap ${integerWords(lap)}` : "";
   return `${count}${box}.`;
 }
+function raceFinishedVariants(payload: EventPayload): readonly string[] {
+  const position = positionWords(payload.position);
+  if (!position) return ["Checkered flag, that's the race.", "That's the flag, race over.", "Race over, bring it home.", "Checkered flag, good effort out there."];
+  return [
+    `Checkered flag. You finish ${position}.`,
+    `That's the flag, ${position}.`,
+    `Race over, you're ${position}. Good effort.`,
+    `${position} at the line. We'll go again next time.`,
+    `Checkered flag, ${position}. Bring it home.`,
+  ];
+}
 function planVariants(...leads: readonly [string, string, string]): EventVariants {
   return (payload) => {
     const summary = planSummary(payload);
@@ -318,6 +329,35 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "water-temperature-clear": fixed("Water temperature is clear.", "Water temperature is back to normal."),
   "rain-changed": fixed("Rain conditions changed.", "Rain is changing.", "The rain has changed."),
   "session-ended": fixed("Session finished.", "That's the session.", "Session is over."),
+  "race-finished-p1": fixed(
+    "Get in there! P one, you've won it!",
+    "That's the win! P one, brilliant drive!",
+    "Yes! P one! What a race!",
+    "Winner! P one, absolutely mega.",
+    "You've done it, P one! Take a bow.",
+    "Checkered flag and the win is yours. P one!",
+    "Race win! Fantastic job out there.",
+    "P one, P one! Perfect drive, mate.",
+  ),
+  "race-finished-p2": fixed(
+    "P two, great drive. Second place.",
+    "Checkered flag, P two. Strong result.",
+    "P two at the line. Good job.",
+    "Second place, P two. Solid points today.",
+    "P two, so close. Great effort.",
+    "That's P two. Good race, well driven.",
+    "P two, on the podium. Nice work.",
+  ),
+  "race-finished-p3": fixed(
+    "P three, that's a podium! Well done.",
+    "Podium! P three at the flag.",
+    "P three, on the podium. Nice work.",
+    "Third place, P three. Good fight.",
+    "P three, we'll take that podium.",
+    "That's P three, a podium finish. Great job.",
+    "P three at the line. Champagne for you.",
+  ),
+  "race-finished": raceFinishedVariants,
   "gap-ahead-closing": gapVariants((gap) => `You're closing on the car ahead, ${gap} gap.`, ["You're closing the gap to the car ahead.", "Closing on the car ahead."]),
   "gap-ahead-growing": gapVariants((gap) => `The car ahead is pulling away, ${gap} gap.`, ["The car ahead is pulling away.", "Car ahead is getting away."]),
   "gap-behind-closing": gapVariants((gap) => `The car behind is closing, ${gap} gap.`, ["The car behind is closing in.", "Car behind is closing."]),
@@ -422,7 +462,8 @@ export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, optio
     ? typeof minutes === "number" && [15, 10, 5, 2, 1].includes(minutes)
       ? `race-time-${minutes}-${minutes === 1 ? "minute" : "minutes"}` : ""
     // Adopting a recalculated plan activates a new plan, so it shares the plan-set line.
-    : event.eventKey === "plan-adopted" ? "plan-switched" : event.eventKey;
+    : event.eventKey === "plan-adopted" ? "plan-switched"
+      : event.eventKey === "race-finished" && [1, 2, 3].includes(event.payload.position as number) ? `race-finished-p${event.payload.position}` : event.eventKey;
   const variants = isRaceTime ? (speechKey ? raceTimeVariants(event.payload) : []) : RACE_ENGINEER_EVENT_VARIANTS[speechKey]?.(event.payload) ?? [];
   if (!variants.length) return null;
   const flag = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;

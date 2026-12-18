@@ -17,9 +17,13 @@ export interface SegmentCard {
   timeS: number | undefined;
   deltaS: number | undefined;
   tone: SegmentTone;
+  /** Same segment on the previous lap. */
+  referenceS: number | undefined;
   lastTimeS: number | undefined;
   lastDeltaS: number | undefined;
   lastTone: SegmentTone;
+  /** Same segment on the lap before the last pass. */
+  lastReferenceS: number | undefined;
 }
 
 export type SegmentsProjection =
@@ -42,6 +46,7 @@ export function projectSegments(frame: LiveTelemetryFrameMessageV1): SegmentsPro
   if (segments.status === "unsupported") return { state: "unsupported" };
   const cards = segments.segments.map<SegmentCard>((entry, index) => {
     const deltaS = finiteOrUndefined(entry.deltaS);
+    const lastTimeS = finiteOrUndefined(entry.lastTimeS);
     const lastDeltaS = finiteOrUndefined(entry.lastDeltaS);
     return {
       index,
@@ -52,9 +57,11 @@ export function projectSegments(frame: LiveTelemetryFrameMessageV1): SegmentsPro
       timeS: finiteOrUndefined(entry.state === "upcoming" ? entry.referenceS : entry.timeS),
       deltaS,
       tone: segmentTone(deltaS),
-      lastTimeS: finiteOrUndefined(entry.lastTimeS),
+      referenceS: finiteOrUndefined(entry.referenceS),
+      lastTimeS,
       lastDeltaS,
       lastTone: segmentTone(lastDeltaS),
+      lastReferenceS: lastTimeS !== undefined && lastDeltaS !== undefined ? lastTimeS - lastDeltaS : undefined,
     };
   });
   const active = segments.activeIndex;

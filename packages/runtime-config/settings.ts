@@ -77,6 +77,8 @@ const AppSettingsSchema = z.object({
   radioTextCalloutsEnabled: z.boolean().default(true),
   radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
+  radioProximityBeepEnabled: z.boolean().default(true),
+  radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
   pocketTtsPath: z.string().default(""),
   liveEngineerVoiceId: z.string().default(""),
   // Automatic deletion of raw captures is opt-in; session/lap metadata remains.

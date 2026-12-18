@@ -122,27 +122,28 @@ test("variant choice is deterministic per seed and varies across seeds", () => {
   expect(renderRaceEngineerEvent(eventOf("tyres-hot"))?.text).toBe("Tires are hot.");
   expect(texts("tyres-hot", {}).size).toBeGreaterThan(1);
   expect(texts("tyres-hot", {}).size).toBeLessThanOrEqual(3);
-  expect(renderSpotter("car-left", "a").text).toBe(renderSpotter("car-left", "a").text);
-  expect(new Set(Array.from({ length: 40 }, (_, index) => renderSpotter("still-there", `s${index}`).text)).size).toBeGreaterThan(1);
+});
+
+test("spotter renders one fixed phrase per state", () => {
+  expect(Object.fromEntries((["clear", "car-left", "car-right", "still-there", "three-wide-left", "three-wide-right", "clear-left", "clear-right"] as const).map((state) => [state, renderSpotter(state).text]))).toEqual({
+    clear: "Clear.",
+    "car-left": "Car left.",
+    "car-right": "Car right.",
+    "still-there": "Still there.",
+    "three-wide-left": "Three wide, left.",
+    "three-wide-right": "Three wide, right.",
+    "clear-left": "Clear left.",
+    "clear-right": "Clear right.",
+  });
 });
 
 test("variants never change segment identity or textKey", () => {
   for (let index = 0; index < 12; index += 1) {
     const rendered = renderRaceEngineerEvent(eventOf("fuel-low", { remainingLaps: 3.4 }), { seed: `d${index}` });
     expect(rendered).toMatchObject({ textKey: "live_engineer_fuel-low", segmentIds: ["race-engineer.fuel-low"] });
-    expect(renderSpotter("car-right", `d${index}`).segmentIds).toEqual(["spotter.car-right"]);
+    expect(renderSpotter("car-right").segmentIds).toEqual(["spotter.car-right"]);
   }
-  expect(renderSpotter("clear", "x").segmentIds).toEqual([]);
-});
-
-test("spotter keeps direction word in first two words and stays short", () => {
-  for (let index = 0; index < 30; index += 1) {
-    for (const [state, word] of [["car-left", "left"], ["car-right", "right"]] as const) {
-      const text = renderSpotter(state, `s${index}`).text;
-      expect(text.toLowerCase().split(/\s+/).slice(0, 2).join(" ")).toContain(word);
-      expect(text.split(/\s+/).length).toBeLessThanOrEqual(5);
-    }
-  }
+  expect(renderSpotter("clear").segmentIds).toEqual([]);
 });
 
 test("position change uses payload when present and falls back otherwise", () => {

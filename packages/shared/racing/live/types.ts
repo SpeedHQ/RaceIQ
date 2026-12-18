@@ -27,7 +27,7 @@ export interface LiveSegmentTimingEntry {
   state: LiveSegmentState;
   /** done: segment time this lap; active: elapsed since entry; upcoming: null. Seconds. */
   timeS: number | null;
-  /** Same segment on the session best lap; null until a valid best lap exists. Seconds. */
+  /** Same segment on the previous lap; null when that lap was not fully timed. Seconds. */
   referenceS: number | null;
   /** done: timeS vs reference; active: running delta since entry; upcoming or no reference: null. Negative = faster. */
   deltaS: number | null;
@@ -44,7 +44,7 @@ export type LiveSegmentTiming =
     lapNumber: number;
     /** Index into `segments` of the active entry; null before the first boundary is crossed. */
     activeIndex: number | null;
-    /** Session best lap time the references come from; null until one exists. */
+    /** Previous lap time the references come from; null when that lap was not fully timed. */
     referenceLapS: number | null;
     segments: LiveSegmentTimingEntry[];
   };

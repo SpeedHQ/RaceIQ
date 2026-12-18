@@ -1,9 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { RADAR_RING_RADII_M, projectRadar, type RadarDrawableCar, type RadarTone } from "@/lib/overlay-widgets/radar";
 import type { WidgetStatus } from "@/lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "@/lib/overlay-widgets/timing-feed";
 import { m } from "@/paraglide/messages";
 import { TimingWidgetFrame } from "./TimingWidgetFrame";
+
+const HIDE_DELAY_MS = 2_000;
 
 const TONE_FILL: Record<RadarTone, string> = {
   player: "var(--app-accent)",
@@ -68,6 +70,18 @@ export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
   const feed = useWidgetFeed(unit);
   const projection = useMemo(() => projectRadar(feed.frame), [feed.frame]);
   const status: WidgetStatus = feed.status !== "live" ? feed.status : projection.state;
+  const occupied = status === "live" && projection.state === "live" && (projection.cars.length > 0 || projection.left > 0 || projection.right > 0);
+  const [visible, setVisible] = useState(occupied);
+  useEffect(() => {
+    if (occupied) {
+      setVisible(true);
+      return;
+    }
+    // Hold briefly after the last car leaves so a car hovering at the edge of range does not make it flicker.
+    const timer = setTimeout(() => setVisible(false), HIDE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [occupied]);
+  if (!occupied && !(visible && status === "live")) return null;
   return (
     <TimingWidgetFrame status={status}>
       {projection.state === "live" && (

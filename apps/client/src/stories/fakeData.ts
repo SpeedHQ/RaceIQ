@@ -6,6 +6,7 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -525,6 +526,13 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
   };
   return { schema, frame, view: buildLiveTelemetryView(schema, frame)! };
 }
+
+export const fakeGapTrend: LiveGapTrendData = {
+  version: 1,
+  state: "live",
+  ahead: { carId: "1", gapS: 1.204, direction: "closing", closingSPerLap: 0.3 },
+  behind: { carId: "3", gapS: 1.517, direction: "opening", closingSPerLap: -0.2 },
+};
 
 export const fakeF1SemanticFixture = makeSemanticFixture(fakeF1Packet);
 

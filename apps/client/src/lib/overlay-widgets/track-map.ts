@@ -37,24 +37,44 @@ export function selectTrackOutline(
 }
 
 /** Half the world window shown by the proximity zoom: the shorter canvas side spans twice this. */
-export const PROXIMITY_RADIUS_M = 150;
+export const PROXIMITY_RADIUS_M = 300;
 
-/** Direction of travel in map coordinates, re-measured once the car has moved HEADING_MIN_STEP_M from `anchor`. */
-export interface HeadingState { anchor: MapPoint | null; angle: number | null }
+/**
+ * Direction of travel in map coordinates. `target` is re-measured once the car has moved HEADING_MIN_STEP_M
+ * from `anchor`; `angle` is the displayed heading, eased toward `target` so the rotating map turns smoothly.
+ */
+export interface HeadingState { anchor: MapPoint | null; target: number | null; angle: number | null; atMs: number | null }
 
 const HEADING_MIN_STEP_M = 4;
+const HEADING_EASE_MS = 180;
 
-export function advanceHeading(state: HeadingState, point: MapPoint): void {
-  if (!state.anchor) {
+export function createHeadingState(): HeadingState {
+  return { anchor: null, target: null, angle: null, atMs: null };
+}
+
+/** Measures travel from `point` and eases the displayed heading by the time elapsed since the previous call. */
+export function advanceHeading(state: HeadingState, point: MapPoint | null, nowMs: number): void {
+  if (point && !state.anchor) {
     state.anchor = point;
-    return;
+  } else if (point && state.anchor) {
+    const dx = point.x - state.anchor.x;
+    const dz = point.z - state.anchor.z;
+    const step = Math.hypot(dx, dz);
+    if (step >= HEADING_MIN_STEP_M) {
+      if (step < PROXIMITY_RADIUS_M) state.target = Math.atan2(dz, dx);
+      state.anchor = point;
+    }
   }
-  const dx = point.x - state.anchor.x;
-  const dz = point.z - state.anchor.z;
-  const step = Math.hypot(dx, dz);
-  if (step < HEADING_MIN_STEP_M) return;
-  if (step < PROXIMITY_RADIUS_M) state.angle = Math.atan2(dz, dx);
-  state.anchor = point;
+  if (state.target !== null) {
+    if (state.angle === null || state.atMs === null) {
+      state.angle = state.target;
+    } else {
+      // Turn the short way round so crossing ±π never spins the map.
+      const delta = Math.atan2(Math.sin(state.target - state.angle), Math.cos(state.target - state.angle));
+      state.angle += delta * (1 - Math.exp(-Math.max(0, nowMs - state.atMs) / HEADING_EASE_MS));
+    }
+  }
+  state.atMs = nowMs;
 }
 
 /** Rotation (radians, screen y-down) that turns a direction at `angle` to point straight up. */

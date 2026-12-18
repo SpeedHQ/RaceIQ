@@ -48,6 +48,8 @@ export interface DisplaySettings {
   radioTextCalloutsEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
+  radioProximityBeepEnabled: boolean;
+  radioProximityBeepVolume: number;
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
   pocketTtsPath: string;
   /** Selected radio voice; empty picks the voice pack default, then the built-in voice. */

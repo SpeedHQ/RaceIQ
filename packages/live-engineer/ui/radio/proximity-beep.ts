@@ -1,0 +1,38 @@
+import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+
+export const BEEP_FAR_M = 15;
+export const BEEP_NEAR_M = 1.5;
+export const BEEP_SLOWEST_MS = 700;
+export const BEEP_FASTEST_MS = 60;
+export const BEEP_NATIVE_SIDE_MS = 120;
+
+type BeepRadar = Pick<LiveRadarData, "source" | "state" | "cars" | "left" | "right">;
+
+export const BEEP_FULL_PAN_M = 2;
+
+export interface ProximityBeep {
+  intervalMs: number;
+  /** Stereo position of the nearest car: -1 hard left, 1 hard right. */
+  pan: number;
+}
+
+/** Beep cadence and direction for the nearest car, or null when no car is within range. */
+export function proximityBeep(radar: BeepRadar | null): ProximityBeep | null {
+  if (!radar || radar.state !== "live") return null;
+  if (radar.source === "native-side") {
+    if (radar.left + radar.right === 0) return null;
+    return { intervalMs: BEEP_NATIVE_SIDE_MS, pan: radar.left > 0 && radar.right > 0 ? 0 : radar.left > 0 ? -1 : 1 };
+  }
+  let nearest: BeepRadar["cars"][number] | null = null;
+  let nearestM = Infinity;
+  for (const car of radar.cars) {
+    const distance = Math.hypot(car.forwardM, car.rightM);
+    if (distance < nearestM) { nearest = car; nearestM = distance; }
+  }
+  if (!nearest || nearestM > BEEP_FAR_M) return null;
+  const t = Math.min(1, Math.max(0, (nearestM - BEEP_NEAR_M) / (BEEP_FAR_M - BEEP_NEAR_M)));
+  return {
+    intervalMs: BEEP_FASTEST_MS + t * (BEEP_SLOWEST_MS - BEEP_FASTEST_MS),
+    pan: Math.min(1, Math.max(-1, nearest.rightM / BEEP_FULL_PAN_M)),
+  };
+}

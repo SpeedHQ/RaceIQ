@@ -57,6 +57,8 @@
     "./telemetry/resolver/versions": "./telemetry/resolver/versions.ts",
     "./telemetry/live/contracts": "./telemetry/live/contracts.ts",
     "./telemetry/live/radar": "./telemetry/live/radar.ts",
+    "./telemetry/live/gap-trend": "./telemetry/live/gap-trend.ts",
+    "./telemetry/world-frame": "./telemetry/world-frame.ts",
     "./telemetry/live/race-engineer-callout-contract": "./telemetry/live/race-engineer-callout-contract.ts",
     "./telemetry/live/race-engineer-coverage": "./telemetry/live/race-engineer-coverage.ts",
     "./telemetry/replay/contracts": "./telemetry/replay/contracts.ts",

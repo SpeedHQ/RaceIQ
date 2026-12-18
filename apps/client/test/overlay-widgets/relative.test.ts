@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import { projectRelative } from "../../src/lib/overlay-widgets/relative";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import { projectRelative, trendOutcome } from "../../src/lib/overlay-widgets/relative";
 import { makeFrame, makeSchema } from "./helpers";
 
 describe("relative projection", () => {
@@ -79,5 +80,64 @@ describe("relative projection", () => {
     const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }], "ac-evo");
     const frame = { ...makeFrame(schema, [1000]), freshness: { 0: "stale" } } as LiveTelemetryFrameMessageV1;
     expect(projectRelative(schema, frame)).toEqual({ state: "waiting" });
+  });
+
+  describe("gap trend", () => {
+    const f1Schema = makeSchema(["race.race-position", "race.competitor.position", "race.competitor.driver-name", "timing.competitor.gap-to-ahead"], "f1-2025");
+    const f1Values = [3, [3, 1, 2, 4], ["Me", "Lead", "Second", "Fourth"], [0.8, 0, 1.25, 2.5]];
+    const trendOf = (carId: string | null, direction: "closing" | "opening" | "stable" | null, closingSPerLap: number | null = 0.3) => ({ carId, gapS: 1, direction, closingSPerLap });
+    const gapTrend = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]): LiveGapTrendData => ({ version: 1, state: "live", ahead, behind });
+    const rowsFor = (context: Parameters<typeof makeFrame>[2]) => {
+      const result = projectRelative(f1Schema, makeFrame(f1Schema, f1Values, context));
+      if (result.state !== "live") throw new Error("expected live");
+      return result.rows;
+    };
+
+    it("U2: colour follows the player's outcome, not the raw direction", () => {
+      const rows = rowsFor({ gapTrend: gapTrend(trendOf("2", "closing"), trendOf("3", "closing", 0.4)) });
+      expect(rows.map((row) => row.trend && trendOutcome(row.trend))).toEqual(["gaining", undefined, "losing"]);
+      const opened = rowsFor({ gapTrend: gapTrend(trendOf("2", "opening", -0.2), trendOf("3", "opening", -0.2)) });
+      expect(opened.map((row) => row.trend && trendOutcome(row.trend))).toEqual(["losing", undefined, "gaining"]);
+      const steady = rowsFor({ gapTrend: gapTrend(trendOf("2", "stable", 0), null) })[0]?.trend;
+      expect(steady && trendOutcome(steady)).toBe("stable");
+    });
+
+    it("U1: the trend values land on the matching side", () => {
+      const rows = rowsFor({ gapTrend: gapTrend(trendOf("2", "closing", 0.3), trendOf("3", "opening", -0.1)) });
+      expect(rows[0]?.trend).toMatchObject({ side: "ahead", carId: "2", closingSPerLap: 0.3 });
+      expect(rows[2]?.trend).toMatchObject({ side: "behind", carId: "3", closingSPerLap: -0.1 });
+    });
+
+    it("U3: absent, null or empty trends leave rows untouched; direction null yields no outcome", () => {
+      const plain = rowsFor({});
+      expect(plain.every((row) => row.trend === undefined)).toBe(true);
+      expect(rowsFor({ gapTrend: null })).toEqual(plain);
+      expect(rowsFor({ gapTrend: gapTrend(null, null) })).toEqual(plain);
+      const unknown = rowsFor({ gapTrend: gapTrend(trendOf("2", null, null), null) })[0]?.trend;
+      expect(unknown && trendOutcome(unknown)).toBeNull();
+    });
+
+    it("U4: a trend for another car is not shown on the displayed row", () => {
+      const rows = rowsFor({ gapTrend: gapTrend(trendOf("9", "closing"), trendOf("2", "opening")) });
+      expect(rows.every((row) => row.trend === undefined)).toBe(true);
+    });
+
+    it("AC Evo: role rows take the trend with a null carId", () => {
+      const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
+      const result = projectRelative(schema, makeFrame(schema, [1500, 2250], { gapTrend: gapTrend(trendOf(null, "closing"), trendOf("5", "closing")) }));
+      expect(result.state === "live" && result.rows.map((row) => row.trend?.side)).toEqual(["ahead", undefined]);
+    });
+
+    it("iRacing: only the nearest ahead / behind car carries the trend", () => {
+      const schema = makeSchema(["timing.competitor.relative-gap", "race.competitor.position", "race.race-position"], "iracing");
+      const values = [[-2, -0.5, 0, 0.7, 1.9], [1, 2, 3, 4, 5], 3];
+      const result = projectRelative(schema, makeFrame(schema, values, { gapTrend: gapTrend(trendOf("1", "closing"), trendOf("3", "closing")) }));
+      if (result.state !== "live") throw new Error("expected live");
+      expect(result.rows.map((row) => [row.key, row.trend?.side])).toEqual([
+        ["car-0", undefined], ["car-1", "ahead"], ["car-2", undefined], ["car-3", "behind"], ["car-4", undefined],
+      ]);
+      const far = projectRelative(schema, makeFrame(schema, values, { gapTrend: gapTrend(trendOf("0", "closing"), null) }));
+      expect(far.state === "live" && far.rows.every((row) => row.trend === undefined)).toBe(true);
+    });
   });
 });

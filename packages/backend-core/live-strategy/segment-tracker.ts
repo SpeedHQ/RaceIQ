@@ -2,14 +2,23 @@
  * Server-side per-segment timing for the segment carousel overlay.
  *
  * Samples (lap fraction, CurrentLap) per lap, interpolates boundary crossings
- * and compares each curated segment against the same segment on the session
- * best valid lap.
+ * and compares each curated segment against the same segment on the previous
+ * lap, valid or not, so invalidated laps still get a comparison.
  */
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveSegmentState, LiveSegmentTiming, LiveSegmentTimingEntry } from "@raceiq/shared/racing/live/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { resolveLapSegments } from "../lap-analysis/insights";
+
+type TrackSegmentsResolver = (gameId: GameId, trackIdentity: string) => Promise<NamedSegment[]>;
+
+let trackSegmentsResolver: TrackSegmentsResolver = async (gameId, trackIdentity) => resolveLapSegments(gameId, trackIdentity);
+
+/** Application assembly supplies the track segments provider, which adds generated turns where no curated segments exist. */
+export function registerTrackSegmentsResolver(resolver: TrackSegmentsResolver): void {
+  trackSegmentsResolver = resolver;
+}
 
 const TRACE_STEP = 1 / 4096;
 const TRACE_CAPACITY = Math.ceil(1 / TRACE_STEP) + 4;
@@ -128,9 +137,8 @@ export class SegmentTracker {
   private identified = false;
   private current = new LapTrace();
   private reference: ReferenceLap | null = null;
-  private finished: { trace: LapTrace; lapTime: number } | null = null;
-  private finishedClaimed = true;
-  private pendingClaim: { lapTime: number; valid: boolean } | null = null;
+  private awaitingReport = false;
+  private pendingClaim: number | null = null;
   private lastLap = 0;
   private prevCurrentLap = 0;
   private lapStarted = false;
@@ -145,8 +153,8 @@ export class SegmentTracker {
   private lapNumber = 0;
 
   /** New session, track or car: forget traces and references. */
-  reset(gameId: GameId, trackIdentity: string): void {
-    this.resetWithSegments(resolveLapSegments(gameId, trackIdentity));
+  async reset(gameId: GameId, trackIdentity: string): Promise<void> {
+    this.resetWithSegments(await trackSegmentsResolver(gameId, trackIdentity));
   }
 
   /** Reset with an explicit segment list (bypasses the track data lookup in tests). */
@@ -155,8 +163,7 @@ export class SegmentTracker {
     this.identified = true;
     this.current = new LapTrace();
     this.reference = null;
-    this.finished = null;
-    this.finishedClaimed = true;
+    this.awaitingReport = false;
     this.pendingClaim = null;
     this.lastLap = 0;
     this.prevCurrentLap = 0;
@@ -172,15 +179,15 @@ export class SegmentTracker {
     this.lastDeltas = new Array(this.segments.length).fill(null);
   }
 
-  /** A lap finished on the detector's authority; only a valid pace lap may become the reference. */
-  onLapComplete(lapTime: number, isValidPaceLap: boolean): void {
+  /** A lap finished on the detector's authority; its lap time replaces the packet's for the previous-lap reference. */
+  onLapComplete(lapTime: number): void {
     if (!this.identified) return;
-    if (this.finished && !this.finishedClaimed) {
-      this.claim(this.finished.trace, lapTime, isValidPaceLap);
-      this.finishedClaimed = true;
+    if (this.awaitingReport) {
+      this.awaitingReport = false;
+      if (this.reference) this.claim(this.reference.trace, lapTime);
       return;
     }
-    this.pendingClaim = { lapTime, valid: isValidPaceLap };
+    this.pendingClaim = lapTime;
   }
 
   feed(packet: TelemetryPacket, lapDistanceM: number | null, trackLengthM: number): LiveSegmentTiming | null {
@@ -237,20 +244,14 @@ export class SegmentTracker {
     const usable = !trace.isEmpty && trace.firstFraction() <= MIN_REFERENCE_START && trace.headFraction >= MIN_REFERENCE_END;
     if (usable) {
       trace.setEnd(lapTime);
-      this.finished = { trace, lapTime };
-      this.finishedClaimed = false;
+      this.claim(trace, this.pendingClaim ?? lapTime);
     } else {
-      this.finished = null;
-      this.finishedClaimed = true;
+      this.reference = null;
     }
+    this.awaitingReport = this.pendingClaim === null;
     this.current = new LapTrace();
     this.previousFraction = -1;
     this.rollHold = true;
-    if (this.pendingClaim && this.finished) {
-      const pending = this.pendingClaim;
-      this.claim(this.finished.trace, pending.lapTime, pending.valid);
-      this.finishedClaimed = true;
-    }
     this.pendingClaim = null;
   }
 
@@ -260,9 +261,8 @@ export class SegmentTracker {
     this.lastDeltas[index] = referenceS === null ? null : timeS - referenceS;
   }
 
-  private claim(trace: LapTrace, lapTime: number, valid: boolean): void {
-    if (!valid || !(lapTime > 0)) return;
-    if (this.reference && lapTime >= this.reference.lapTime) return;
+  private claim(trace: LapTrace, lapTime: number): void {
+    if (!(lapTime > 0)) return;
     if (lapTime > trace.headTime) trace.setEnd(lapTime);
     const segmentTimes = this.segments.map((segment) => {
       if (!isWrapping(segment)) return span(trace, segment.startFrac, segment.endFrac);

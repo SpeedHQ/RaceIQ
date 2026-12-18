@@ -95,7 +95,11 @@ export class SpotterTracker {
       const enteredAt = frame.sessionTimeMs;
       if (!wasOverlapping && enteredAt >= state.lastOverlapMs + this.options.overlapDelayMs) {
         state.announced = true;
-        events.push(this.event(side === "left" ? "car-left" : "car-right", side, current, frame));
+        const state3 = current.size >= 2;
+        events.push(this.event(state3 ? (side === "left" ? "three-wide-left" : "three-wide-right") : (side === "left" ? "car-left" : "car-right"), side, current, frame));
+      } else if (state.announced && wasOverlapping && state.ids.size < 2 && current.size >= 2) {
+        state.lastStillThereMs = frame.sessionTimeMs;
+        events.push(this.event(side === "left" ? "three-wide-left" : "three-wide-right", side, current, frame));
       } else if (state.announced && frame.sessionTimeMs - state.lastStillThereMs >= this.options.stillThereMs) {
         state.lastStillThereMs = frame.sessionTimeMs;
         if (current.size >= 2) events.push(this.event(side === "left" ? "three-wide-left" : "three-wide-right", side, current, frame));

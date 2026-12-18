@@ -255,6 +255,33 @@ describe("Race Engineer RaceTime", () => {
 });
 
 describe("Race Engineer SessionEndMessages", () => {
+  test("AC Evo calls the finish once when the driver crosses the line under the checkered flag", () => {
+    const run = detector(triggerSessionEndMessages, "ac-evo");
+    expect(run.consume({ "timing.lap-number": 9, "race.race-position": 2 })).toBeNull();
+    expect(run.consume({ "timing.lap-number": 9, "race.race-position": 2, "race.flag-status": "checkered" })).toBeNull();
+    expect(run.consume({ "timing.lap-number": 10, "race.race-position": 2, "race.flag-status": "checkered" })).toMatchObject({
+      eventKey: "race-finished",
+      payload: { position: 2 },
+    });
+    expect(run.consume({ "timing.lap-number": 11, "race.race-position": 2, "race.flag-status": "checkered" })).toBeNull();
+
+    const winner = detector(triggerSessionEndMessages, "ac-evo");
+    expect(winner.consume({ "timing.lap-number": 9, "race.race-position": 1 })).toBeNull();
+    expect(winner.consume({ "timing.lap-number": 10, "race.race-position": 1 })).toBeNull();
+    expect(winner.consume({ "timing.lap-number": 10, "race.race-position": 1, "race.flag-status": "checkered" })).toMatchObject({
+      eventKey: "race-finished",
+      payload: { position: 1 },
+    });
+
+    const lapped = detector(triggerSessionEndMessages, "ac-evo");
+    expect(lapped.consume({ "timing.lap-number": 7, "race.race-position": 3 })).toBeNull();
+    expect(lapped.consume({ "timing.lap-number": 8, "race.race-position": 3 })).toBeNull();
+    expect(lapped.consume({ "timing.lap-number": 8, "race.race-position": 3, "race.flag-status": "checkered" })).toBeNull();
+
+    const practice = detector(triggerSessionEndMessages, "ac-evo");
+    expect(practice.consume({ "timing.lap-number": 3, "session.session-type": "practice", "race.flag-status": "checkered" })).toBeNull();
+    expect(practice.consume({ "timing.lap-number": 4, "session.session-type": "practice", "race.flag-status": "checkered" })).toBeNull();
+  });
   test("announces ACC SessionOver once, not again through PostSession and ResultUI", () => {
     const run = detector(triggerSessionEndMessages, "acc");
     expect(run.consume({ "session.session-state": 5 })).toBeNull();

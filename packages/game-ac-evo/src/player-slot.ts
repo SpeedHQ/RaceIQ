@@ -27,11 +27,26 @@ export function createPlayerSlotState(): PlayerSlotState {
   };
 }
 
+/** The slot whose car ID matches the player's; -1 when the page predates the car-ID table. */
+function slotWithPlayerCarId(graphicsBuf: Buffer, slotCount: number): number {
+  const idBase = GRAPHICS_EVO.car_ids_base.offset;
+  if (graphicsBuf.length < idBase + slotCount * 16) return -1;
+  const playerIdA = graphicsBuf.readBigUInt64LE(GRAPHICS_EVO.player_car_id_a.offset);
+  const playerIdB = graphicsBuf.readBigUInt64LE(GRAPHICS_EVO.player_car_id_b.offset);
+  if (playerIdA === 0n && playerIdB === 0n) return -1;
+  for (let slot = 0; slot < slotCount; slot++) {
+    if (graphicsBuf.readBigUInt64LE(idBase + slot * 16) === playerIdA
+      && graphicsBuf.readBigUInt64LE(idBase + slot * 16 + 8) === playerIdB) return slot;
+  }
+  return -1;
+}
+
 /**
- * Correlate physics velocity direction with per-slot coordinate deltas to
- * identify which car slot is the player's. AC Evo exposes no per-slot car ID,
- * so scores are an exponential moving average of direction agreement: cornering
- * separates cars that tie on straights, and the average gives switching
+ * Identify which car slot is the player's. AC Evo 0.10 publishes a car ID per
+ * slot, which is matched against the player's car ID. Pages without that table
+ * fall back to correlating physics velocity direction with per-slot coordinate
+ * deltas: scores are an exponential moving average of direction agreement, so
+ * cornering separates cars that tie on straights and the average gives switching
  * hysteresis when slots reshuffle as drivers join or leave. Call every frame.
  */
 export function calibratePlayerSlot(
@@ -52,6 +67,12 @@ export function calibratePlayerSlot(
 
   if (activeCars === 1) {
     state.slot = 0;
+    return;
+  }
+
+  const identifiedSlot = slotWithPlayerCarId(graphicsBuf, slotCount);
+  if (identifiedSlot !== -1) {
+    state.slot = identifiedSlot;
     return;
   }
 

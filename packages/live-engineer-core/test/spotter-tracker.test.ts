@@ -16,8 +16,23 @@ describe("Race Engineer-style spotter tracker", () => {
 
   test("detects three-wide only when two cars are separated on one side", () => {
     const tracker = new SpotterTracker();
-    expect(tracker.update(frame(0, [{ id: "a", x: 2.2, z: -1 }, { id: "b", x: 4.5, z: 1 }])).map((x) => x.state)).toEqual(["car-left"]);
+    expect(tracker.update(frame(0, [{ id: "a", x: 2.2, z: -1 }, { id: "b", x: 4.5, z: 1 }])).map((x) => x.state)).toEqual(["three-wide-left"]);
     expect(tracker.update(frame(3_000, [{ id: "a", x: 2.2, z: -1 }, { id: "b", x: 4.5, z: 1 }])).map((x) => x.state)).toEqual(["three-wide-left"]);
+  });
+
+  test("second car joining announces three wide at once, repeats, then steps down to still there", () => {
+    const tracker = new SpotterTracker();
+    const a = { id: "a", x: 2.2, z: -1 }; const b = { id: "b", x: 4.5, z: 1 };
+    const states = (time: number, opponents: SpotterFrameV1["opponents"]) => tracker.update(frame(time, opponents)).map((x) => x.state);
+    expect(states(0, [a])).toEqual(["car-left"]);
+    expect(states(1_000, [a, b])).toEqual(["three-wide-left"]);
+    expect(states(3_999, [a, b])).toEqual([]);
+    expect(states(4_000, [a, b])).toEqual(["three-wide-left"]);
+    expect(states(4_500, [a])).toEqual([]);
+    expect(states(6_999, [a])).toEqual([]);
+    expect(states(7_000, [a])).toEqual(["still-there"]);
+    expect(states(7_100, [])).toEqual([]);
+    expect(states(7_500, [])).toEqual(["clear-left"]);
   });
 
   test("suppresses formation, caution, pit, and low-speed frames", () => {
@@ -76,9 +91,9 @@ describe("Race Engineer-style spotter tracker", () => {
     const tracker = new SpotterTracker();
     const native = (time: number, carLeftRight: number) => tracker.updateNative({ sessionId: "s", timelineEpoch: 1, sourceSequence: time, sessionTimeMs: time, carLeftRight });
     expect(native(0, 4).map((event) => event.state)).toEqual(["car-left", "car-right"]);
-    expect(native(1, 5)).toEqual([]);
+    expect(native(1, 5).map((event) => event.state)).toEqual(["three-wide-left"]);
     expect(native(3_001, 5).map((event) => event.state)).toEqual(["three-wide-left", "clear-right"]);
-    expect(native(3_002, 6).map((event) => event.state)).toEqual(["car-right"]);
+    expect(native(3_002, 6).map((event) => event.state)).toEqual(["three-wide-right"]);
     expect(native(3_003, 0)).toEqual([]);
   });
 });

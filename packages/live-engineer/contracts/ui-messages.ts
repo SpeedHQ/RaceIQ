@@ -52,7 +52,10 @@ export type ZeroArgMessageKey =
   | "settings_radio_text_callouts_desc"
   | "settings_radio_static"
   | "settings_radio_static_desc"
-  | "settings_radio_volume";
+  | "settings_radio_volume"
+  | "settings_radio_proximity_beep"
+  | "settings_radio_proximity_beep_desc"
+  | "settings_radio_proximity_beep_volume";
 
 export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
   live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; language: NonNullable<unknown> }) => string;

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
+import { telemetryStore } from "@/stores/telemetry";
 
 const voicePack: LiveEngineerHost["voicePack"] = {
   async status() {
@@ -65,12 +66,23 @@ async function testRadioVolume(volume: number) {
   if (!response.ok) throw new Error(`Radio test failed (${response.status})`);
 }
 
+const subscribeRadar: LiveEngineerHost["subscribeRadar"] = (listener) => {
+  let last = telemetryStore.get().telemetryFrame;
+  const subscription = telemetryStore.subscribe((state) => {
+    if (state.telemetryFrame === last) return;
+    last = state.telemetryFrame;
+    listener(last?.context.radar ?? null);
+  });
+  return () => subscription.unsubscribe();
+};
+
 const liveEngineerHost: LiveEngineerHost = {
   m,
   voicePack,
   tts,
   voices,
   testRadioVolume,
+  subscribeRadar,
   Button, Input, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   useSettings, useSaveSettings,
 };

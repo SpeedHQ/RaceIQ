@@ -154,6 +154,19 @@ describe("racing-line markers", () => {
     expect(references["racing-line"]).toBeNull();
   });
 
+  test("a line built mid-session becomes the reference after the next completed lap", async () => {
+    let available: RacingLineReference | null = null;
+    const tracker = new InputMarkerTracker(null, () => true, async () => available);
+    tracker.reset(IDENTITY, LENGTH);
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(feedAll(tracker, drive({ from: 100, to: 300 }), 100)!.references["racing-line"]).toBeNull();
+
+    available = reference();
+    tracker.onLapComplete({ packets: drive({ from: 0, to: LENGTH - 1 }), lapDistStart: 0, lapTime: 42, isValid: true, classification: "pace" }, LENGTH);
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(feedAll(tracker, drive({ from: 100, to: 200 }), 100)!.references["racing-line"]).not.toBeNull();
+  });
+
   test("lap references never carry a segment result", async () => {
     const tracker = await trackerWith(reference());
     const lap = drive({ from: 0, to: LENGTH - 1 });

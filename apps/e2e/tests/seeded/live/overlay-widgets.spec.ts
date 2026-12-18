@@ -1,4 +1,4 @@
-import { expect, test, type APIResponse, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type APIResponse, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
 import { RECORDING_BY_GAME } from "./fixtures";
 
@@ -19,6 +19,18 @@ const UNSUPPORTED = "Unavailable for this game.";
 const STALE = "Telemetry is stale";
 // 400 packets at 40 ms keeps the stream live for about 16 s; frames older than 2 s read as stale.
 const REPLAY_QUERY = "packets=400&intervalMs=40";
+// The trend window needs 10 s of session time; 600 packets is the replay route maximum.
+const TREND_REPLAY_QUERY = "packets=600&intervalMs=35";
+const TREND_MARKER = /^(Gaining|Losing)( \d+\.\d s\/lap)?$|^Gap steady$/;
+
+async function expectTrendMarkerDuringReplay(browser: Browser, request: APIRequestContext, game: "f1-2025" | "ac-evo"): Promise<void> {
+  await withPages(browser, ["relative"], async (pages) => {
+    await expect(pages.relative.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+    const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME[game]}?${TREND_REPLAY_QUERY}`, { timeout: 60_000 });
+    await expect(pages.relative.getByRole("img", { name: TREND_MARKER }).first()).toBeVisible({ timeout: 25_000 });
+    await expectReplayDone(await replay, RECORDING_BY_GAME[game]);
+  });
+}
 
 /** One browser context per page: a single context's six-connection limit stalls the eighth tab. */
 async function openWidget(browser: Browser, widget: WidgetId): Promise<{ context: BrowserContext; page: Page }> {
@@ -156,6 +168,27 @@ test.describe("game overlay widgets", () => {
         await expect(page.getByRole("status")).toHaveText(STALE, { timeout: 10_000 });
         expect(await bodyText(page)).toBe(STALE);
       }
+    });
+  });
+
+  // Gap trend (docs/plans/gap-trend-ui-plan.md E1-E3). Markers need a 10 s sample window, so the replay must run past it.
+  test("E1 F1 25 replay: relative shows a labelled gap trend marker on a neighbour row", async ({ browser, request }) => {
+    await expectTrendMarkerDuringReplay(browser, request, "f1-2025");
+  });
+
+  test("E2 AC Evo replay: relative shows a labelled gap trend marker on a neighbour row", async ({ browser, request }) => {
+    await expectTrendMarkerDuringReplay(browser, request, "ac-evo");
+  });
+
+  test("E3 FM 2023 replay: relative shows no gap trend marker and its text is unchanged", async ({ browser, request }) => {
+    await withPages(browser, ["relative"], async (pages) => {
+      await expect(pages.relative.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
+      await expect(pages.relative.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 20_000 });
+      await pages.relative.waitForTimeout(12_000);
+      await expect(pages.relative.getByRole("img", { name: TREND_MARKER })).toHaveCount(0);
+      expect(await bodyText(pages.relative)).toBe(UNSUPPORTED);
+      await expectReplayDone(await replay, RECORDING_BY_GAME["fm-2023"]);
     });
   });
 

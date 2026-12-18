@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { PROXIMITY_RADIUS_M, advanceHeading, buildTrackGeometry, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource, trackWindowTransform, type HeadingState } from "../../src/lib/overlay-widgets/track-map";
+import { PROXIMITY_RADIUS_M, advanceHeading, buildTrackGeometry, createHeadingState, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource, trackWindowTransform } from "../../src/lib/overlay-widgets/track-map";
 import { makeSchema } from "./helpers";
 
 const square = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }, { x: 0, z: 100 }];
@@ -81,19 +81,38 @@ describe("trackWindowTransform", () => {
 
 describe("proximity heading", () => {
   it("rotates the direction of travel to point up once the car has moved", () => {
-    const state: HeadingState = { anchor: null, angle: null };
-    advanceHeading(state, { x: 0, z: 0 });
-    advanceHeading(state, { x: 1, z: 0 });
+    const state = createHeadingState();
+    advanceHeading(state, { x: 0, z: 0 }, 0);
+    advanceHeading(state, { x: 1, z: 0 }, 16);
     expect(state.angle).toBeNull();
-    advanceHeading(state, { x: 10, z: 0 });
+    advanceHeading(state, { x: 10, z: 0 }, 32);
     const rotation = headingUpRotation(state.angle!);
     expect(Math.cos(rotation)).toBeCloseTo(0, 9);
     expect(Math.sin(rotation)).toBeCloseTo(-1, 9);
   });
 
+  it("eases a new heading in over successive frames instead of snapping", () => {
+    const state = createHeadingState();
+    advanceHeading(state, { x: 0, z: 0 }, 0);
+    advanceHeading(state, { x: 10, z: 0 }, 16);
+    advanceHeading(state, { x: 10, z: 10 }, 32);
+    expect(state.angle!).toBeGreaterThan(0);
+    expect(state.angle!).toBeLessThan(Math.PI / 4);
+    advanceHeading(state, null, 5_000);
+    expect(state.angle!).toBeCloseTo(Math.PI / 2, 6);
+  });
+
+  it("turns the short way when the heading crosses ±π", () => {
+    const state = createHeadingState();
+    advanceHeading(state, { x: 0, z: 0 }, 0);
+    advanceHeading(state, { x: -10, z: 0.5 }, 16);
+    advanceHeading(state, { x: -20, z: 0 }, 32);
+    expect(Math.cos(state.angle!)).toBeLessThan(-0.99);
+  });
+
   it("ignores teleports such as a reset to the pits", () => {
-    const state: HeadingState = { anchor: { x: 0, z: 0 }, angle: 0 };
-    advanceHeading(state, { x: 0, z: 5_000 });
+    const state = { ...createHeadingState(), anchor: { x: 0, z: 0 }, target: 0, angle: 0, atMs: 0 };
+    advanceHeading(state, { x: 0, z: 5_000 }, 16);
     expect(state.angle).toBe(0);
     expect(state.anchor).toEqual({ x: 0, z: 5_000 });
   });

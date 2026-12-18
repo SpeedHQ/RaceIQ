@@ -6,7 +6,7 @@ import { client } from "@/lib/rpc";
 import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
 import { ContextMenu } from "@/components/ui/DropdownMenu";
 import { boundsFromRect, centerRect, placementRect, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type ResizeEdges, type SnapGuide } from "@/lib/overlay-canvas";
-import { bringPlacementForward, removePlacement, setPlacementMenuWindow, updatePlacement } from "@/lib/overlay-layout-edit";
+import { bringPlacementToFront, removePlacement, setPlacementMenuWindow, updatePlacement } from "@/lib/overlay-layout-edit";
 import { m } from "@/paraglide/messages";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
 import { OverlayMenu } from "./OverlayMenu";
@@ -63,7 +63,7 @@ function postMenuOpen(open: boolean) {
   void client.api.overlays.menu.$post({ json: { open } }).catch(() => undefined);
 }
 
-function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringForward, onOpacity }: {
+function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
   placement: OverlayPlacement;
   windowTitle?: string;
   unit: "metric" | "imperial";
@@ -76,7 +76,7 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
   onDisable: () => void;
   onDelete: () => void;
   onOpenMenu: () => void;
-  onBringForward?: () => void;
+  onBringToFront?: () => void;
   onOpacity?: (opacity: number) => void;
 }) {
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
@@ -161,7 +161,7 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
             { key: "center-x", label: m.overlays_canvas_center_horizontally(), onClick: () => commit(centerRect(base, "x", monitors)) },
             { key: "center-y", label: m.overlays_canvas_center_vertically(), onClick: () => commit(centerRect(base, "y", monitors)) },
             ...(windowTitle === undefined ? [
-              { key: "bring-forward", label: m.overlays_canvas_bring_forward(), onClick: onBringForward ?? (() => undefined), disabled: !onBringForward },
+              { key: "bring-to-front", label: m.overlays_canvas_bring_to_front(), onClick: onBringToFront ?? (() => undefined), disabled: !onBringToFront },
               { key: "disable", label: m.overlays_canvas_disable(), onClick: onDisable },
               { key: "delete", label: m.overlays_canvas_delete(), onClick: onDelete },
             ] : []),
@@ -304,7 +304,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
               onDelete={() => edit((current) => removePlacement(current, placement.id))}
               onOpacity={(opacity) => edit((current) => updatePlacement(current, placement.id, { opacity }))}
               onOpenMenu={() => setMenuOpen(placement.id)}
-              onBringForward={placement.id === layout.placements.at(-1)?.id ? undefined : () => edit((current) => bringPlacementForward(current, placement.id))} />
+              onBringToFront={placement.id === layout.placements.at(-1)?.id ? undefined : () => edit((current) => bringPlacementToFront(current, placement.id))} />
           </Fragment>
         );
       })}

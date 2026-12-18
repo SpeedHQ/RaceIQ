@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGET_SIZES, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import {
   addPlacement,
-  bringPlacementForward,
+  bringPlacementToFront,
   canAddPlacement,
   clampPlacementField,
   effectiveLayout,
@@ -21,10 +21,10 @@ function full(): OverlayLayoutV1 {
 }
 
 describe("overlay layout editing", () => {
-  test("bring forward moves a placement one layer up and stops at the top", () => {
+  test("bring to front moves a placement to the top layer and is a no-op when already topmost", () => {
     const layout = addPlacement(addPlacement(addPlacement(empty, "fuel", "a"), "tires", "b"), "fuel", "c");
-    expect(bringPlacementForward(layout, "a").placements.map((p) => p.id)).toEqual(["b", "a", "c"]);
-    expect(bringPlacementForward(layout, "c")).toBe(layout);
+    expect(bringPlacementToFront(layout, "a").placements.map((p) => p.id)).toEqual(["b", "c", "a"]);
+    expect(bringPlacementToFront(layout, "c")).toBe(layout);
   });
 
   test("add uses widget default size and the given id", () => {

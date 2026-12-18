@@ -46,9 +46,9 @@ function driveLap(
   return result;
 }
 
-function completeLap(tracker: SegmentTracker, lapNumber: number, lapTime: number, valid = true): void {
+function completeLap(tracker: SegmentTracker, lapNumber: number, lapTime: number): void {
   driveLap(tracker, lapNumber, lapTime, 0, 0.999);
-  tracker.onLapComplete(lapTime, valid);
+  tracker.onLapComplete(lapTime);
 }
 
 test("done segment times are interpolated at the boundary and the active one runs", () => {
@@ -77,7 +77,7 @@ test("joining mid lap leaves earlier segments untimed instead of inventing times
   expect(result.segments[1].timeS).toBeNull();
 });
 
-test("a valid lap becomes the reference and lap 2 carries reference and delta per done segment", () => {
+test("the previous lap becomes the reference and lap 2 carries reference and delta per done segment", () => {
   const tracker = trackerWithSegments();
   completeLap(tracker, 1, 100);
   const result = live(driveLap(tracker, 2, 90, 0, 0.35, 100));
@@ -96,31 +96,34 @@ test("reference is the same when the detector reports the lap after the tracker 
   const tracker = trackerWithSegments();
   driveLap(tracker, 1, 100, 0, 0.999);
   tracker.feed(packet(2, 0.1, 100), 0, TRACK_LENGTH_M);
-  tracker.onLapComplete(100, true);
+  tracker.onLapComplete(100);
   const result = live(driveLap(tracker, 2, 100, 0.001, 0.25, 100));
 
   expect(result.referenceLapS).toBe(100);
   expect(result.segments[0].referenceS).toBeCloseTo(10, 1);
 });
 
-test("invalid laps never become the reference", () => {
-  const tracker = trackerWithSegments();
-  completeLap(tracker, 1, 80, false);
-  const result = live(driveLap(tracker, 2, 100, 0, 0.3, 80));
-
-  expect(result.referenceLapS).toBeNull();
-  expect(result.segments.every((entry) => entry.referenceS === null && entry.deltaS === null)).toBe(true);
-});
-
-test("a faster valid lap replaces every reference, a slower one does not", () => {
+test("every completed lap replaces the reference, slower or not", () => {
   const tracker = trackerWithSegments();
   completeLap(tracker, 1, 100);
   completeLap(tracker, 2, 90);
   completeLap(tracker, 3, 95);
   const result = live(driveLap(tracker, 4, 95, 0, 0.25, 95));
 
-  expect(result.referenceLapS).toBe(90);
-  expect(result.segments[0].referenceS).toBeCloseTo(9, 1);
+  expect(result.referenceLapS).toBe(95);
+  expect(result.segments[0].referenceS).toBeCloseTo(9.5, 1);
+  expect(result.segments[0].deltaS).toBeCloseTo(0, 1);
+});
+
+test("a partially timed lap clears the reference instead of comparing against an older lap", () => {
+  const tracker = trackerWithSegments();
+  completeLap(tracker, 1, 100);
+  driveLap(tracker, 2, 90, 0.5, 0.999, 100);
+  tracker.onLapComplete(90);
+  const result = live(driveLap(tracker, 3, 90, 0, 0.3, 90));
+
+  expect(result.referenceLapS).toBeNull();
+  expect(result.segments.every((entry) => entry.referenceS === null && entry.deltaS === null)).toBe(true);
 });
 
 test("the wraparound segment is timed across the lap change and finishes on the new lap", () => {
@@ -128,7 +131,7 @@ test("the wraparound segment is timed across the lap change and finishes on the 
   completeLap(tracker, 1, 100);
 
   driveLap(tracker, 2, 90, 0, 0.999, 100);
-  tracker.onLapComplete(90, true);
+  tracker.onLapComplete(90);
   const mid = live(driveLap(tracker, 3, 90, 0, 0.05, 90));
   const wrapMid = mid.segments[2];
   expect(mid.activeIndex).toBe(2);
@@ -194,7 +197,7 @@ test("the segment ending at the line keeps its result across the lap change", ()
   ]);
   completeLap(tracker, 1, 100);
   driveLap(tracker, 2, 90, 0, 0.999, 100);
-  tracker.onLapComplete(90, true);
+  tracker.onLapComplete(90);
   const result = live(driveLap(tracker, 3, 80, 0, 0.1, 90));
 
   const [alpha, home] = result.segments;

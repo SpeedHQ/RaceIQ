@@ -1,7 +1,7 @@
 ### Features
 
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one.
-- The race engineer now calls out positions you gain, with a "nice pass, now try to gap him" style line.
+- The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
 - Press Alt+1 in game to hide the game overlay when it covers a menu, again to edit its layout, and again to show it; change the hotkey on the Game overlay page.
 - The Brake points overlay can use your personal racing line as its reference, and after each corner shows your time through it, time gained or lost, and how your brake point and braking distance compare.
@@ -18,14 +18,18 @@
 - The Pit estimate overlay's fuel and tire gauges are now separate Fuel gauge and Tire gauges widgets, so you can place and size each one on its own.
 - In ACC, AC Evo and iRacing, the Race Engineer calls the mechanical (orange disc) flag and tells you to box for repairs, with one reminder the next lap if you stay out.
 - The Track map overlay has a Map zoom option: Full track, or Proximity for a close-up that follows your car and turns with your direction of travel.
-- New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each and the gain or loss against your session best lap; it is part of the Practice starter layout.
-- New Proximity radar overlay widget shows the cars around you from above and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
+- New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each, your last lap's time there, and the gain or loss against it, even when the last lap was invalid; it is part of the Practice starter layout.
+- New Proximity radar overlay widget shows the cars around you from above, hides itself when no one is nearby, and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
+- The Relative overlay shows whether you are gaining on the car ahead or the car behind is gaining on you, in seconds per lap, and the Race Engineer calls it in ACC, AC Evo, iRacing and F1 25.
+- In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
 - New in-game overlay Menu button opens a fuel calculator (fuel needed by laps or race time, with a safety margin, from your recorded laps or live consumption) and the race planner, then returns you to the game when closed.
 
 ### Fixes
 
+- Live dashboard and overlay race panels show the game's own sector times in F1 25, ACC, AMS2, and Le Mans Ultimate.
 - Spoken lap times now say "point" before the tenth, so 1:20.2 no longer sounds like 1:22.
+- The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
 - Game overlays now stay visible when a race loads, instead of needing to be stopped and started again.
 - ACC and AC Evo live dashboards no longer show an opponent standings panel.
 - Recordings save, close and replay correctly on Windows.
@@ -33,6 +37,7 @@
 - Keep ACC laps readable and exportable when recordings include opponent data.
 - In Settings, the Connection page now explains that Forza Motorsport and F1 25 share the same UDP port.
 - The AC Evo live dashboard's standings card is no longer labelled "ACC standings".
+- In AC Evo online sessions, the live track map finds your car straight away, even when parked, and Touristenfahrten shows its own route with turn-by-turn segment times.
 - AC Evo replays now show the installed 3D track scene at Spa-Francorchamps, Sebring and Watkins Glen, and the installed 3D car for every car except the Morgan Super 3.
 - RaceIQ no longer crashes when it closes or stops recording an AC Evo session that began before a Nürburgring Tourist or free-roam route was recognised.
 - Startup no longer re-checks old sessions whose recordings cannot be replayed, so RaceIQ opens faster.
@@ -46,5 +51,5 @@
 
 - Split race-strategy server, planner, and dashboard code into smaller units so the Fallow complexity and dead-code audit passes.
 - Race strategy and Race Engineer events flow through a shared `@raceiq/event-pipeline` package, and race-strategy end-to-end tests run in parallel.
-- Live Spotter and Race Engineer radio (voice packs, optional radio static around engineer calls, per-component damage including AC Evo suspension and AMS2, flag colour, pace and opponent callouts, Engineer Replay, playback on every page and from a hidden desktop window that keeps talking when RaceIQ is minimised to the tray, and a "Radio check" when the volume changes) and F1 25 experiments are on in development and CI builds and off in release binaries, which hide their UI, routes and voice-pack checks. Every radio line is now synthesized live by Pocket TTS from its phrase text (premade Qwen clips and clip playback removed), and the voice pack ships voice-clone samples that Pocket TTS speaks with; drivers can also add their own voice from a short audio sample in Live Engineer settings. Radio lines now use natural, varied wording with live data (positions, laps, natural lap-time and gap readouts), and callouts raised together are spoken as one message instead of being dropped. Damage calls now sound like an engineer and escalate in three stages (light knocks you can drive on, heavy damage, and severe damage that needs a stop), with ten phrasings per stage. The radio's server routes, UI, phrase catalog and voice samples live in the `@raceiq/live-engineer` feature package, and the callout engine and wire contracts in `@raceiq/live-engineer-core`.
+- Live Spotter and Race Engineer radio (voice packs, optional radio static around engineer calls, per-component damage including AC Evo suspension and AMS2, flag colour, pace and opponent callouts, Engineer Replay, playback on every page and from a hidden desktop window that keeps talking when RaceIQ is minimised to the tray, and a "Radio check" when the volume changes) and F1 25 experiments are on in development and CI builds and off in release binaries, which hide their UI, routes and voice-pack checks. Every radio line is now synthesized live by Pocket TTS from its phrase text (premade Qwen clips and clip playback removed), and the voice pack ships voice-clone samples that Pocket TTS speaks with; drivers can also add their own voice from a short audio sample in Live Engineer settings. Radio lines now use natural, varied wording with live data (positions, laps, natural lap-time and gap readouts), and callouts raised together are spoken as one message instead of being dropped. Damage calls now sound like an engineer and escalate in three stages (light knocks you can drive on, heavy damage, and severe damage that needs a stop), with ten phrasings per stage. The spotter calls "Car left", "Three wide", "Still there" and "Clear" from pre-synthesized lines so calls are not dropped, and an optional proximity beep with its own volume speeds up as a car alongside gets closer. The radio's server routes, UI, phrase catalog and voice samples live in the `@raceiq/live-engineer` feature package, and the callout engine and wire contracts in `@raceiq/live-engineer-core`.
 - Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.

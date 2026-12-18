@@ -133,14 +133,7 @@ export class InputMarkerTracker {
     this.currentLapDistanceM = 0;
     this.supported = identity !== null && this.isSupported(identity.gameId);
     if (!identity || !this.supported) return;
-    if (this.loadRacingLine) {
-      void this.loadRacingLine(identity.gameId, String(identity.trackIdentity), String(identity.carIdentity)).then(
-        (reference) => {
-          if (epoch === this.epoch && reference) this.racingLine = new LiveRacingLine(reference);
-        },
-        (error) => console.warn("[InputMarkers] Failed to load racing line:", error),
-      );
-    }
+    this.requestRacingLine(identity, epoch);
     if (!this.loadAllTimeBest) return;
     void this.loadAllTimeBest(identity, trackLengthM).then(
       (lap) => {
@@ -153,8 +146,21 @@ export class InputMarkerTracker {
     );
   }
 
+  private requestRacingLine(identity: MarkerSessionIdentity, epoch: number): void {
+    if (!this.loadRacingLine) return;
+    void this.loadRacingLine(identity.gameId, String(identity.trackIdentity), String(identity.carIdentity)).then(
+      (reference) => {
+        if (epoch === this.epoch && reference && !this.racingLine) this.racingLine = new LiveRacingLine(reference);
+      },
+      (error) => console.warn("[InputMarkers] Failed to load racing line:", error),
+    );
+  }
+
   onLapComplete(event: MarkerLapEvent, trackLengthM: number): void {
-    if (!this.identity || !this.supported || trackLengthM <= 0 || event.lapTime <= 0) return;
+    if (!this.identity || !this.supported) return;
+    // A session without a built line yet gains one once enough laps exist; each lap retries the load.
+    if (!this.racingLine) this.requestRacingLine(this.identity, this.epoch);
+    if (trackLengthM <= 0 || event.lapTime <= 0) return;
     const lap = referenceLapFromEvent(event, trackLengthM);
     if (lap) this.installFromLap(event, lap);
   }

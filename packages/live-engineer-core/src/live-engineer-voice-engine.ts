@@ -1,5 +1,4 @@
 import { subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
-import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { RaceEngineerTriggerBatchV1, RaceEngineerTriggerEventV1 } from "./race-engineer-triggers/contracts";
 import { extractLiveEngineerSemanticInput, type LiveEngineerPaceInput } from "./live-engineer-semantic-input";
@@ -17,9 +16,8 @@ import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } 
 import { LiveEngineerRuntime, type LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import { composeRadioMessage, renderOpponentPace, renderSpotter, renderRaceEngineerEvent, type LiveEngineerRenderedSpeech } from "./live-engineer-renderer";
 import { strategyEventToTrigger, type StrategyEventInput } from "./race-engineer-triggers/strategy-events";
-import { SpotterTracker } from "./spotter-tracker";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
-import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import type { SpotterEventV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 export type LiveEngineerVoiceLineOptions =
   | { mode: "automatic" }
@@ -37,8 +35,17 @@ export interface LiveEngineerVoiceEngineOptions {
 
 
 const NON_ACTIONABLE_AUTOMATIC_EVENTS = new Set(["position-changed", "opponent-lap-completed", "spotter-position"]);
+const POSITION_SETTLE_MS = 3_000;
+const POSITION_GAIN_STALE_MS = 10_000;
+const SPOTTER_QUIET_MS = 3_000;
+const PACK_RADIUS_M = 40;
 const PACE_LOSS_RESET_FRAMES = 90;
 const NO_COOLDOWN_EVENTS = new Set(["damage-reported", "lap-completed", "replacement-plan-created", "plan-switched", "plan-adopted"]);
+const FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
+const REDUNDANT_FLAG_FOLLOW_UPS: Readonly<Record<string, true>> = {
+  [`race-engineer.green-flag>${FLAGS_CLEARED_SEGMENT}`]: true,
+  [`${FLAGS_CLEARED_SEGMENT}>race-engineer.green-flag`]: true,
+};
 const SEEN_STRATEGY_EVENT_LIMIT = 256;
 const MAX_MERGED_CALLOUTS = 3;
 
@@ -71,8 +78,6 @@ export class LiveEngineerVoiceEngine {
   private readonly options: LiveEngineerVoiceEngineOptions;
   private readonly emitMessage: LiveEngineerVoiceEngineOptions["emit"];
   private readonly tracker = new OpponentPaceTracker();
-  private readonly spotter = new SpotterTracker();
-  private readonly accSpotterCars = new Set<number>();
   private readonly runtime = new LiveEngineerRuntime({
     maxQueue: 3,
     now: () => this.runtimeClockMs,
@@ -98,6 +103,8 @@ export class LiveEngineerVoiceEngine {
   private paceAvailable = false;
   private lastPaceLossSequence = -1;
   private pendingLapVoice: { callout: RaceEngineerCalloutMessageV3; rendered: LiveEngineerRenderedSpeech; lapNumber: number } | null = null;
+  private pendingPositionGain: { baseline: number; event: RaceEngineerTriggerEventV1; changedAtMs: number } | null = null;
+  private spotterQuietAtMs = 0;
   private lastFlagSegment: string | undefined;
   constructor(options: LiveEngineerVoiceEngineOptions) {
     this.options = options;
@@ -110,11 +117,18 @@ export class LiveEngineerVoiceEngine {
       if (this.options.isEnabled && !this.options.isEnabled()) return;
       this.consume(event.payload as RaceEngineerTriggerBatchV1);
     });
+    const unsubscribeSpotter = subscribe({ source: "proximity-radar", type: "spotter-events" }, (event) => {
+      if (this.options.isEnabled && !this.options.isEnabled()) return;
+      const payload = event.payload as { sessionId: string; events: readonly SpotterEventV1[] };
+      const frame = this.latest;
+      if (!frame || payload.sessionId !== String(frame.sessionId ?? "")) return;
+      this.consumeSpotterEvents(payload.events, frame);
+    });
     const unsubscribeStrategy = subscribe({ source: "race-strategy", durable: true }, (event) => {
       if (this.options.isEnabled && !this.options.isEnabled()) return;
       this.consumeStrategyEvents([pipelineEventToStrategyInput(event)]);
     });
-    this.detachPipeline = () => { unsubscribeBatches(); unsubscribeStrategy(); };
+    this.detachPipeline = () => { unsubscribeBatches(); unsubscribeSpotter(); unsubscribeStrategy(); };
   }
 
   detachEventPipeline(): void {
@@ -142,10 +156,69 @@ export class LiveEngineerVoiceEngine {
   }
 
   private submitTriggerEvents(events: readonly RaceEngineerTriggerEventV1[], frame: LiveResolvedSemanticFrame): void {
+    const now = observedMs(frame.observedAt);
     for (const event of events) {
-      const { position, previous } = event.payload;
-      const positionGained = event.eventKey === "position-changed" && typeof position === "number" && typeof previous === "number" && position < previous;
-      if (NON_ACTIONABLE_AUTOMATIC_EVENTS.has(event.eventKey) && !positionGained) continue;
+      if (event.eventKey === "position-changed") this.trackPositionChange(event, now);
+      else if (!NON_ACTIONABLE_AUTOMATIC_EVENTS.has(event.eventKey)) this.submitTriggerEvent(event, frame);
+    }
+    const settledGain = this.takeSettledPositionGain(frame, now);
+    if (settledGain) this.submitTriggerEvent(settledGain, frame);
+    this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
+  }
+
+  private trackPositionChange(event: RaceEngineerTriggerEventV1, now: number): void {
+    const { position, previous } = event.payload;
+    if (typeof position !== "number") return;
+    const pending = this.pendingPositionGain;
+    if (!pending) {
+      if (typeof previous === "number" && position < previous) this.pendingPositionGain = { baseline: previous, event, changedAtMs: now };
+      return;
+    }
+    this.pendingPositionGain = position < pending.baseline ? { baseline: pending.baseline, event, changedAtMs: now } : null;
+  }
+
+  // A gain is only voiced once it has held, the spotter is quiet and the driver is not still in a pack, so mid-battle swaps stay silent.
+  private takeSettledPositionGain(frame: LiveResolvedSemanticFrame, now: number): RaceEngineerTriggerEventV1 | null {
+    const pending = this.pendingPositionGain;
+    if (!pending) return null;
+    const heldMs = now - pending.changedAtMs;
+    if (heldMs > POSITION_GAIN_STALE_MS) {
+      this.pendingPositionGain = null;
+      return null;
+    }
+    if (heldMs < POSITION_SETTLE_MS || now < this.spotterQuietAtMs || this.carsCloseAhead(frame) >= 2) return null;
+    this.pendingPositionGain = null;
+    return { ...pending.event, sessionTimeMs: now, payload: { ...pending.event.payload, previous: pending.baseline } };
+  }
+
+  private carsCloseAhead(frame: LiveResolvedSemanticFrame): number {
+    const read = (id: string): unknown => {
+      const index = this.slots.get(id);
+      const value = index === undefined ? undefined : frame.values[index];
+      return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
+    };
+    const positions = read("race.competitor.position");
+    const xs = read("motion.competitor.position-x");
+    const zs = read("motion.competitor.position-z");
+    if (!Array.isArray(positions) || !Array.isArray(xs) || !Array.isArray(zs)) return 0;
+    const cars = read("race.competitor.car-index");
+    const player = read("identity.player-car-index");
+    const row = Array.isArray(cars) ? cars.indexOf(player) : typeof player === "number" ? player : -1;
+    const own = positions[row];
+    const x = xs[row];
+    const z = zs[row];
+    if (typeof own !== "number" || typeof x !== "number" || typeof z !== "number") return 0;
+    let count = 0;
+    for (let index = 0; index < positions.length; index += 1) {
+      const position = positions[index];
+      const cx = xs[index];
+      const cz = zs[index];
+      if (index !== row && typeof position === "number" && position < own && typeof cx === "number" && typeof cz === "number" && Math.hypot(cx - x, cz - z) <= PACK_RADIUS_M) count += 1;
+    }
+    return count;
+  }
+
+  private submitTriggerEvent(event: RaceEngineerTriggerEventV1, frame: LiveResolvedSemanticFrame): void {
       // Damage detector owns per-zone debounce and rearming; global cooldown would hide a new impact.
       const candidate: LiveEngineerRuntimeCandidate = {
         candidateId: event.triggerId, actionKey: event.eventKey, cooldownGroup: NO_COOLDOWN_EVENTS.has(event.eventKey) ? event.triggerId : `race-engineer:${event.family}:${event.eventKey}:${JSON.stringify(event.payload)}`, sourceFactIds: [...event.evidenceSemanticIds], policyVersion: "race-engineer-v3",
@@ -159,8 +232,6 @@ export class LiveEngineerVoiceEngine {
         this.triggerEvents.set(event.triggerId, event);
         while (this.triggerEvents.size > 64) this.triggerEvents.delete(this.triggerEvents.keys().next().value!);
       }
-    }
-    this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
   }
 
   private emitSelected(selected: readonly LiveEngineerRuntimeCandidate[], frame: LiveResolvedSemanticFrame): void {
@@ -238,8 +309,6 @@ export class LiveEngineerVoiceEngine {
     }
     const batchSelection = !!batch;
     if (batch) this.submitTriggerEvents(batch.events, frame);
-    if (frame.simulator === "acc") this.processACCSpotter(frame);
-    else if (frame.simulator === "iracing") this.processIRacingSpotter(frame);
     const caution = CAUTION_SEMANTIC_IDS.some((id) => {
       const resolved = values.get(id);
       return resolved?.state === "ok" && isCautionStatus(id, resolved.value);
@@ -299,8 +368,6 @@ export class LiveEngineerVoiceEngine {
 
   reset(): void {
     this.tracker.reset(this.timelineEpoch);
-    this.spotter.reset();
-    this.accSpotterCars.clear();
     this.decisions.clear();
     this.diagnostics.clear();
     this.triggerEvents.clear();
@@ -317,6 +384,8 @@ export class LiveEngineerVoiceEngine {
     this.paceAvailable = false;
     this.lastPaceLossSequence = -1;
     this.pendingLapVoice = null;
+    this.pendingPositionGain = null;
+    this.spotterQuietAtMs = 0;
   }
   private addOpponentFacts(pace: LiveEngineerPaceInput, frame: LiveResolvedSemanticFrame): void {
     const {
@@ -343,79 +412,6 @@ export class LiveEngineerVoiceEngine {
       this.tracker.addFact(fact);
     }
   }
-  private processACCSpotter(frame: LiveResolvedSemanticFrame): void {
-    if (frame.opponentSource && frame.opponentSource.state !== "available") {
-      this.spotter.reset();
-      this.accSpotterCars.clear();
-      return;
-    }
-    const read = (id: string): ResolvedValue<unknown> | undefined => {
-      const index = this.slots.get(id);
-      return index === undefined ? undefined : frame.values[index];
-    };
-    const scalar = (id: string): number | undefined => {
-      const value = read(id);
-      return value?.state === "ok" && value.freshness === "fresh" && finite(value.value) ? value.value : undefined;
-    };
-    const stringScalar = (id: string): string | undefined => {
-      const value = read(id);
-      return value?.state === "ok" && value.freshness === "fresh" && typeof value.value === "string" ? value.value : undefined;
-    };
-    const array = (id: string): readonly unknown[] | undefined => {
-      const value = read(id);
-      return value?.state === "ok" && value.freshness === "fresh" && Array.isArray(value.value) ? value.value : undefined;
-    };
-    const playerX = scalar("motion.position-x");
-    const playerZ = scalar("motion.position-z");
-    const playerSpeed = scalar("motion.speed");
-    const yaw = scalar("motion.yaw");
-    const playerIndex = scalar("identity.player-car-index");
-    const playerPit = stringScalar("race.pit-status");
-    const phase = scalar("session.session-state");
-    const indexes = array("race.competitor.car-index");
-    const connected = array("race.competitor.connected");
-    const positionsX = array("motion.competitor.position-x");
-    const positionsZ = array("motion.competitor.position-z");
-    const speeds = array("motion.competitor.speed");
-    const pits = array("race.competitor.pit-status");
-    if ([playerX, playerZ, playerSpeed, yaw, playerIndex, phase].some((value) => value === undefined) || !playerPit || !indexes || !connected || !positionsX || !positionsZ || !speeds || !pits) {
-      this.spotter.reset();
-      this.accSpotterCars.clear();
-      return;
-    }
-    if (indexes.length === 0 || indexes.length > 64 || !indexes.every((index) => finite(index) && Number.isInteger(index) && index >= 0) ||
-      new Set(indexes).size !== indexes.length || !indexes.includes(playerIndex) || connected[indexes.indexOf(playerIndex)] !== true ||
-      new Set([indexes.length, connected.length, positionsX.length, positionsZ.length, speeds.length, pits.length]).size !== 1 ||
-      !positionsX.every(finite) || !positionsZ.every(finite) || !speeds.every(finite) || !connected.every((value) => typeof value === "boolean") || !pits.every((value) => typeof value === "string")) {
-      this.spotter.reset();
-      this.accSpotterCars.clear();
-      return;
-    }
-    // A disappeared or disconnected row is lost evidence, not physical clearance.
-    for (let i = 0; i < indexes.length; i += 1) {
-      if (connected[i] === true) this.accSpotterCars.delete(indexes[i] as number);
-    }
-    if (this.accSpotterCars.size) this.spotter.reset();
-    this.accSpotterCars.clear();
-    const pitContext = isPitStatus(playerPit);
-    const formationLap = phase === 2 || phase === 3 || phase === 4;
-    const cautionContext = CAUTION_SEMANTIC_IDS.some((id) => {
-      const value = read(id);
-      return value?.state === "ok" && isCautionStatus(id, value.value);
-    });
-    const opponents = [];
-    for (let i = 0; i < indexes.length; i += 1) {
-      if (connected[i] === true && indexes[i] !== playerIndex) this.accSpotterCars.add(indexes[i] as number);
-      if (indexes[i] === playerIndex || connected[i] !== true || isPitStatus(pits[i]) || !finite(positionsX[i]) || !finite(positionsZ[i]) || !finite(speeds[i])) continue;
-      opponents.push({ id: String(indexes[i]), x: positionsX[i] as number, z: positionsZ[i] as number, speedMps: speeds[i] as number });
-    }
-    const events = this.spotter.update({ sessionId: String(frame.sessionId ?? ""), timelineEpoch: this.timelineEpoch, sourceSequence: frame.sequence, sessionTimeMs: this.runtimeClockMs, player: { x: playerX as number, z: playerZ as number, rotationRad: yaw as number, speedMps: playerSpeed as number, widthM: 1.8, lengthM: 4.8 }, opponents, pitContext, formationLap: formationLap || phase !== 5, cautionContext });
-    if (phase !== 5) return;
-    this.emitSpotterEvents(events, frame);
-  }
-
-
-
   private syncSlots(ids: readonly string[]): void {
     const cached = this.slotIds;
     if (cached === ids) return;
@@ -427,40 +423,13 @@ export class LiveEngineerVoiceEngine {
     for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
   }
 
-  private freshValue(frame: LiveResolvedSemanticFrame, id: string): unknown {
-    const index = this.slots.get(id);
-    const value = index === undefined ? undefined : frame.values[index];
-    return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
-  }
-
-  private processIRacingSpotter(frame: LiveResolvedSemanticFrame): void {
-    const carLeftRight = this.freshValue(frame, "identity.car-left-right");
-    if (!finite(carLeftRight)) {
-      this.spotter.reset();
-      return;
-    }
-    const phase = this.freshValue(frame, "session.session-state");
-    const speed = this.freshValue(frame, "motion.speed");
-    const events = this.spotter.updateNative({
-      sessionId: String(frame.sessionId ?? ""),
-      timelineEpoch: this.timelineEpoch,
-      sourceSequence: frame.sequence,
-      sessionTimeMs: this.runtimeClockMs,
-      carLeftRight,
-      playerSpeedMps: finite(speed) ? speed : undefined,
-      formationLap: phase === 2 || phase === 3 || phase === 4,
-      pitContext: isPitStatus(this.freshValue(frame, "race.on-pit-road")) || isPitStatus(this.freshValue(frame, "race.pit-status")),
-      cautionContext: CAUTION_SEMANTIC_IDS.some((id) => isCautionStatus(id, this.freshValue(frame, id))),
-    });
-    this.emitSpotterEvents(events, frame);
-  }
-
-  private emitSpotterEvents(events: readonly { state: Exclude<SpotterStateV1, "clear">; side: "left" | "right"; overlapCount: number; sourceSequence: number; sessionTimeMs: number; opponentIds: readonly string[] }[], frame: LiveResolvedSemanticFrame): void {
+  consumeSpotterEvents(events: readonly SpotterEventV1[], frame: LiveResolvedSemanticFrame): void {
     const batch: VoiceBatch = { callouts: [], renders: [] };
+    if (events.length) this.spotterQuietAtMs = observedMs(frame.observedAt) + SPOTTER_QUIET_MS;
     for (const event of events) {
       this.options.onSpotterEvent?.(event, frame);
       const candidateId = `${frame.sessionId ?? "none"}/${this.timelineEpoch}/${event.sourceSequence}/${event.state}/${event.opponentIds.join(",")}`;
-      const rendered = renderSpotter(event.state, `${candidateId}/spotter-v1`);
+      const rendered = renderSpotter(event.state);
       const callout: SpotterCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${candidateId}/spotter-v1`, candidateId, family: "spotter", sessionId: String(frame.sessionId ?? ""), timelineEpoch: this.timelineEpoch, sourceSequence: event.sourceSequence, priority: "high", createdSessionTimeMs: event.sessionTimeMs, expiresSessionTimeMs: event.sessionTimeMs + 2_000, render: { renderingVersion: "spotter-v1", textKey: rendered.textKey as SpotterCalloutMessageV3["render"]["textKey"], parameters: { state: event.state, overlapCount: event.opponentIds.length } } };
       this.emitMessage(callout);
       batch.callouts.push(callout);

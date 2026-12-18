@@ -1,5 +1,6 @@
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
+import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { LiveEngineerMessages } from "./ui-messages";
 
 export type { LiveEngineerMessages, ZeroArgMessageKey } from "./ui-messages";
@@ -10,6 +11,8 @@ export interface LiveEngineerDisplaySettings {
   radioTextCalloutsEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
+  radioProximityBeepEnabled: boolean;
+  radioProximityBeepVolume: number;
   pocketTtsPath: string;
 }
 
@@ -78,6 +81,8 @@ export interface LiveEngineerHost {
   voices: LiveEngineerVoicesApi;
   /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
   testRadioVolume(volume: number): Promise<void>;
+  /** Calls `listener` with the radar of every live frame (null when the frame carries none); returns the unsubscribe. */
+  subscribeRadar(listener: (radar: LiveRadarData | null) => void): () => void;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
   Dialog: ComponentType<LiveEngineerDialogPartProps>;

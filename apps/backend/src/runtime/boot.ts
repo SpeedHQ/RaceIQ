@@ -36,6 +36,8 @@ import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboa
 import { startTray } from "@raceiq/backend-core/runtime/platform/tray";
 import { initMotecTargets } from "../games/motec-init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
+import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
@@ -79,6 +81,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   if (process.env.RACEIQ_E2E !== "1") startGameProcessMonitor();
   initMotecTargets();
   registerDriverProfileLapNotifier(notifyDriverProfileLap);
+  registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
   void getChatGptPricing("boot");
 
   const assetDir = IS_COMPILED ? PUBLIC_DIR

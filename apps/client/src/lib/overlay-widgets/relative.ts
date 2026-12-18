@@ -1,5 +1,17 @@
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/telemetry/live/gap-trend";
 import { hasSemantic, isFiniteNumber, isPositiveInteger, readSemantic, readSeconds } from "./timing-common";
+
+export type RelativeTrend = LiveGapTrendNeighbour & { side: "ahead" | "behind" };
+
+export type TrendOutcome = "gaining" | "losing" | "stable";
+
+/** Player's outcome: ahead closing and behind opening are gains; null while no direction is known. */
+export function trendOutcome(trend: RelativeTrend): TrendOutcome | null {
+  if (trend.direction === null) return null;
+  if (trend.direction === "stable") return "stable";
+  return (trend.direction === "closing") === (trend.side === "ahead") ? "gaining" : "losing";
+}
 
 export interface RelativeRow {
   key: string;
@@ -10,6 +22,8 @@ export interface RelativeRow {
   /** Seconds relative to the player: negative = ahead on track, positive = behind. Native value, never computed. */
   gapS?: number;
   isPlayer: boolean;
+  /** Native gap trend from `context.gapTrend`, set only on the nearest ahead / behind row whose identity matches. */
+  trend?: RelativeTrend;
 }
 export type RelativeProjection =
   | { state: "unsupported" }
@@ -143,8 +157,34 @@ function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTele
  * Variant is chosen by which channels the schema defines (not `unavailable`), never by game id.
  */
 export function projectRelative(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
+  const projection = projectVariant(schema, frame);
+  return projection.state === "live" ? { state: "live", rows: attachTrends(projection.rows, frame.context.gapTrend) } : projection;
+}
+
+function projectVariant(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
   if (hasSemantic(schema, "timing.competitor.relative-gap")) return projectIracing(schema, frame);
   if (hasSemantic(schema, "timing.gap-ahead-ms") || hasSemantic(schema, "timing.gap-behind-ms")) return projectNeighbours(schema, frame);
   if (hasSemantic(schema, "race.competitor.position") && hasSemantic(schema, "timing.competitor.gap-to-ahead")) return projectF1(schema, frame);
   return { state: "unsupported" };
+}
+
+function nearestRow(rows: readonly RelativeRow[], side: "ahead" | "behind"): RelativeRow | undefined {
+  const playerIndex = rows.findIndex((row) => row.isPlayer);
+  if (playerIndex >= 0) return rows[playerIndex + (side === "ahead" ? -1 : 1)];
+  return side === "ahead" ? rows.findLast((row) => row.role === "ahead") : rows.find((row) => row.role === "behind");
+}
+
+function matchesRow(row: RelativeRow, side: "ahead" | "behind", trend: LiveGapTrendNeighbour): boolean {
+  return trend.carId === null ? row.key === side : row.key === `car-${trend.carId}`;
+}
+
+function attachTrends(rows: readonly RelativeRow[], gapTrend: LiveGapTrendData | null | undefined): readonly RelativeRow[] {
+  if (!gapTrend) return rows;
+  const matched = new Map<RelativeRow, RelativeTrend>();
+  for (const side of ["ahead", "behind"] as const) {
+    const trend = gapTrend[side];
+    const row = trend ? nearestRow(rows, side) : undefined;
+    if (trend && row && matchesRow(row, side, trend)) matched.set(row, { ...trend, side });
+  }
+  return matched.size ? rows.map((row) => matched.has(row) ? { ...row, trend: matched.get(row) } : row) : rows;
 }

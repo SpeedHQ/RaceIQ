@@ -36,6 +36,14 @@ interface SessionEndState {
   ended: boolean;
 }
 
+interface EvoFinishState {
+  lap: number | undefined;
+  lapChangedMs: number | undefined;
+  finished: boolean;
+}
+
+const WINNER_FLAG_LAG_MS = 3_000;
+
 const position: RaceEngineerTriggerFunction<SessionTriggerState> = (input, state): RaceEngineerTriggerResultV1 => {
   const { frame } = input;
   const current = frame.hasFresh("race.race-position") ? frame.ok<number>("race.race-position") : undefined;
@@ -213,7 +221,40 @@ const raceTime: RaceEngineerTriggerFunction<SessionTriggerState> = ({ frame }, s
   };
 };
 
-const sessionEndMessages: RaceEngineerTriggerFunction<SessionTriggerState> = ({ frame }, state) => {
+const evoRaceFinished: RaceEngineerTriggerFunction<SessionTriggerState> = ({ frame, sessionTimeMs }, state): RaceEngineerTriggerResultV1 => {
+  const flag = frame.hasFresh("race.flag-status") ? frame.ok("race.flag-status") : undefined;
+  const lapValue = frame.hasFresh("timing.lap-number") ? frame.ok<number>("timing.lap-number") : undefined;
+  const lap = Number.isInteger(lapValue) ? lapValue : undefined;
+  if (!state.armed) {
+    state.armed = true;
+    state.previous = { lap, lapChangedMs: undefined, finished: false } satisfies EvoFinishState;
+    return null;
+  }
+  const previous = state.previous as EvoFinishState;
+  const crossed = lap !== undefined && previous.lap !== undefined && lap > previous.lap;
+  previous.lap = lap;
+  if (crossed) previous.lapChangedMs = sessionTimeMs;
+  if (flag !== undefined && flag !== "checkered") previous.finished = false;
+  if (previous.finished || flag !== "checkered" || frame.ok("session.session-type") !== "race") return null;
+  const positionValue = frame.hasFresh("race.race-position") ? frame.ok<number>("race.race-position") : undefined;
+  const position = Number.isInteger(positionValue) && (positionValue as number) >= 1 ? positionValue as number : undefined;
+  // The winner's own crossing raises the checkered flag, which can land a frame after the lap counter ticks.
+  const winnerCrossing = !crossed && position === 1 && previous.lapChangedMs !== undefined && sessionTimeMs - previous.lapChangedMs <= WINNER_FLAG_LAG_MS;
+  if (!crossed && !winnerCrossing) return null;
+  previous.finished = true;
+  return {
+    eventKey: "race-finished",
+    severity: "info",
+    payload: position === undefined ? {} : { position },
+    evidenceSemanticIds: position === undefined
+      ? ["race.flag-status", "timing.lap-number", "session.session-type"]
+      : ["race.flag-status", "timing.lap-number", "session.session-type", "race.race-position"],
+  };
+};
+
+const sessionEndMessages: RaceEngineerTriggerFunction<SessionTriggerState> = (input, state) => {
+  if (input.frame.simulator === "ac-evo") return evoRaceFinished(input, state);
+  const { frame } = input;
   const current = sessionPhase(frame);
   if (current === undefined) {
     state.armed = false;

@@ -37,6 +37,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   radioTextCalloutsEnabled: true,
   radioStaticEnabled: true,
   radioVolume: 0.8,
+  radioProximityBeepEnabled: true,
+  radioProximityBeepVolume: 0.5,
   pocketTtsPath: "",
   liveEngineerVoiceId: "",
   sessionCleanupEnabled: false,

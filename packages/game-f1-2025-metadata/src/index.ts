@@ -37,6 +37,11 @@ export const f1Adapter: GameAdapter = {
   coordSystem: "f1-2025",
  
   nativeSectors: false,
+  getNativeSectorSplits(packet) {
+    const f1 = packet.f1;
+    if (!f1) return undefined;
+    return [f1.sector1Time > 0 ? f1.sector1Time : undefined, f1.sector2Time > 0 ? f1.sector2Time : undefined];
+  },
   appendsDelayedFinishFrame: true,
   authoritativeTrackLength: false,
   steeringCenter: 0,

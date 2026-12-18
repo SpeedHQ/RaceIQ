@@ -88,4 +88,18 @@ describe("calibratePlayerSlot", () => {
     }
     expect(state.slot).toBe(-1);
   });
+
+  test("identifies a parked player from the per-slot car-ID table without any motion", () => {
+    const page = Buffer.alloc(GRAPHICS_EVO.MAPPED_SIZE);
+    const setIds = (offset: number, a: bigint, b: bigint) => {
+      page.writeBigUInt64LE(a, offset);
+      page.writeBigUInt64LE(b, offset + 8);
+    };
+    for (let slot = 0; slot < ACTIVE_CARS; slot++) setIds(GRAPHICS_EVO.car_ids_base.offset + slot * 16, BigInt(slot + 1), BigInt(slot + 100));
+    setIds(GRAPHICS_EVO.player_car_id_a.offset, 6n, 105n);
+    setVelocity(0, 0, 0);
+    const state = createPlayerSlotState();
+    calibratePlayerSlot(physics, page, state, ACTIVE_CARS);
+    expect(state.slot).toBe(5);
+  });
 });

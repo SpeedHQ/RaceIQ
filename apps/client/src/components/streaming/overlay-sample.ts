@@ -6,7 +6,7 @@ import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { OverlaySampleTelemetry } from "@/lib/overlay-widgets/sample";
 import type { OverlayConfig } from "@/lib/streaming-config";
 import { KPA_PER_PSI, type OverlayData, type OverlayPressure } from "@/lib/streaming-data";
-import { fakeF1SemanticFixture, fakePit, fakeSectors, fakeSessionLaps } from "@/stories/fakeData";
+import { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps } from "@/stories/fakeData";
 import type { RecapSample } from "./widgets/RecapWidget";
 
 export interface LiveFixture {
@@ -84,22 +84,6 @@ const SAMPLE_SEGMENTS: LiveSegmentTiming = {
 };
 
 // F1 25 publishes competitor gaps, session clock, FIA flags and safety-car state natively.
-export const F1_OVERLAY_FIXTURE = withChannels(
-  fakeF1SemanticFixture,
-  "overlays",
-  [
-    { id: "race.competitor.position", unit: null, value: [1, 2, 3, 4, 5] },
-    { id: "timing.competitor.gap-to-ahead", unit: "s", value: [0, 1.204, 0.842, 1.517, 2.031] },
-    { id: "race.competitor.driver-name", unit: null, value: ["A. Driver", "B. Racer", "C. Player", "D. Pace", "E. Apex"] },
-    { id: "session.session-type", unit: null, value: "race" },
-    { id: "timing.session-time-left-ms", unit: "ms", value: 1_234_000 },
-    { id: "timing.total-laps", unit: null, value: 12 },
-    { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
-    { id: "race.safety-car-status", unit: null, value: 2 },
-  ],
-  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR },
-);
-
 const SAMPLE_RADAR: LiveRadarData = {
   version: 1,
   source: "positions",
@@ -114,6 +98,22 @@ const SAMPLE_RADAR: LiveRadarData = {
   left: 1,
   right: 0,
 };
+
+export const F1_OVERLAY_FIXTURE = withChannels(
+  fakeF1SemanticFixture,
+  "overlays",
+  [
+    { id: "race.competitor.position", unit: null, value: [1, 2, 3, 4, 5] },
+    { id: "timing.competitor.gap-to-ahead", unit: "s", value: [0, 1.204, 0.842, 1.517, 2.031] },
+    { id: "race.competitor.driver-name", unit: null, value: ["A. Driver", "B. Racer", "C. Player", "D. Pace", "E. Apex"] },
+    { id: "session.session-type", unit: null, value: "race" },
+    { id: "timing.session-time-left-ms", unit: "ms", value: 1_234_000 },
+    { id: "timing.total-laps", unit: null, value: 12 },
+    { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
+    { id: "race.safety-car-status", unit: null, value: 2 },
+  ],
+  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: fakeGapTrend },
+);
 
 export const SAMPLE_OVERLAY_TELEMETRY: OverlaySampleTelemetry = { ...F1_OVERLAY_FIXTURE, sessionLaps: fakeSessionLaps };
 

@@ -14,7 +14,7 @@ import {
   type CornerGeometry,
   type ReadyRacingLine,
 } from "../racing-line/compare";
-import { loadCachedReadyRacingLine } from "../racing-line/service";
+import { getPersonalRacingLine, loadCachedReadyRacingLine } from "../racing-line/service";
 
 export interface RacingLineReference {
   line: ReadyRacingLine;
@@ -33,9 +33,16 @@ export function segmentNamesByCornerKey(segments: readonly NamedSegment[]): Map<
   return names;
 }
 
-/** Reads the cached ready line only; never enqueues a build. */
+/** Ready line for the current lap set, or null while it is missing or still building; a miss enqueues the build. */
+async function buildableRacingLine(gameId: GameId, trackId: string, carId: string): Promise<ReadyRacingLine | null> {
+  const line = await getPersonalRacingLine(gameId, trackId, carId);
+  return line.status === "ready" ? line : null;
+}
+
+/** Prefers the cached ready line, even one built from an older lap set; otherwise builds for the current laps. */
 export const loadRacingLineReference: RacingLineLoader = async (gameId, trackId, carId) => {
-  const line = await loadCachedReadyRacingLine(gameId, trackId, carId);
+  const cached = await loadCachedReadyRacingLine(gameId, trackId, carId);
+  const line = cached ?? await buildableRacingLine(gameId, trackId, carId);
   if (!line) return null;
   return { line, segmentNames: segmentNamesByCornerKey(resolveLapSegments(gameId, trackId)) };
 };

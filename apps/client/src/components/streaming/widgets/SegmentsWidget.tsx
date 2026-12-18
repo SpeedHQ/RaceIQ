@@ -21,6 +21,7 @@ function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCa
   const timeS = showsLastPass ? card.lastTimeS : card.timeS;
   const deltaS = showsLastPass ? card.lastDeltaS : card.deltaS;
   const tone = showsLastPass ? card.lastTone : card.tone;
+  const previousLapS = showsLastPass ? card.lastReferenceS : card.state === "upcoming" ? undefined : card.referenceS;
   return (
     <li
       data-testid="segment-card"
@@ -38,6 +39,9 @@ function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCa
           {timeS === undefined ? "–" : formatSegmentTime(timeS)}
         </div>
         <div className={`text-sm font-bold tabular-nums ${TONE_TEXT[tone]}`}>{deltaS === undefined ? "–" : formatSegmentDelta(deltaS)}</div>
+        <div data-testid="segment-previous-lap" className="truncate text-app-caption tabular-nums text-app-text-muted">
+          {m.streaming_last_lap()} {previousLapS === undefined ? "–" : formatSegmentTime(previousLapS)}
+        </div>
       </div>
     </li>
   );

@@ -334,6 +334,26 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.race-finished",
+      "spokenText": "Checkered flag, that's the race.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p1",
+      "spokenText": "Get in there! P one, you've won it!",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p2",
+      "spokenText": "P two, great drive. Second place.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.race-finished-p3",
+      "spokenText": "P three, that's a podium! Well done.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.gap-ahead-closing",
       "spokenText": "You're closing the gap to the car ahead.",
       "role": "fixed"

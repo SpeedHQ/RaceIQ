@@ -2,12 +2,29 @@ import { describe, expect, test } from "bun:test";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
+import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/telemetry/live/gap-trend";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
 import type { RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { triggerDriverSwaps, triggerRatings, triggerTimings, triggerWatchedOpponents } from "@raceiq/live-engineer-core/race-engineer-triggers/timing-opponent-triggers";
 import { AccBroadcastState } from "@raceiq/capture-formats/acc/broadcast-state";
 import type { AccBroadcastCar } from "@raceiq/shared/telemetry/acc-broadcast";
+
+const neighbour = (carId: string | null, gapS: number, direction: LiveGapTrendNeighbour["direction"], closingSPerLap: number | null): LiveGapTrendNeighbour =>
+  ({ carId, gapS, direction, closingSPerLap });
+const trend = (sides: Partial<Pick<LiveGapTrendData, "ahead" | "behind">>): LiveGapTrendData =>
+  ({ version: 1, state: "live", ahead: null, behind: null, ...sides });
+const runTimings = (
+  state: PreviousValueState,
+  seconds: number,
+  gapTrend: LiveGapTrendData | null,
+  values: Record<string, unknown>,
+  simulator: LiveResolvedSemanticFrame["simulator"] = "acc",
+) => {
+  const source = new RaceEngineerTriggerFrame({ ...frame(seconds, values), simulator });
+  const result = triggerTimings({ frame: source, context: { ...source.context(), gapTrend }, sessionTimeMs: seconds * 1_000 }, state);
+  return result === null ? [] : "eventKey" in result ? [result] : result;
+};
 
 const resolved = (semanticId: string, current: unknown): ResolvedValue<unknown> => ({
   semanticId,
@@ -183,75 +200,66 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
 });
 
 describe("source-backed timing and driver changes", () => {
-  test("samples real ACC millisecond gaps, preserves car identity across reorder, and bounds trend announcements", () => {
+  test("announces closing and growing from tracker values for the ACC neighbours, then holds the 30 s cooldown", () => {
     const state = createPreviousValueState();
-    const consume = (seconds: number, overrides: Record<string, unknown> = {}) =>
-      run(triggerTimings, state, seconds, timingValues(overrides));
-    expect(consume(0)).toEqual([]);
-    expect(consume(1, { "timing.gap-ahead-ms": 6_000 })).toEqual([]);
-    expect(consume(10, {
-      "race.competitor.car-index": [9, 7, 0],
-      "race.competitor.driver-id": ["9:0", "7:0", "0:0"],
-      "race.competitor.position": [3, 1, 2],
-      "timing.gap-ahead-ms": 6_000,
-    })).toEqual([expect.objectContaining({
+    const consume = (seconds: number, gapTrend: LiveGapTrendData | null) =>
+      runTimings(state, seconds, gapTrend, timingValues());
+    expect(consume(0, trend({ ahead: neighbour("7", 4.5, "closing", 0.5) }))).toEqual([expect.objectContaining({
       eventKey: "gap-ahead-closing",
       subjectId: "7",
-      payload: { competitorIndex: 7, gapSeconds: 6, previousGapSeconds: 8, changeSeconds: -2 },
+      payload: { competitorIndex: 7, gapSeconds: 4.5, closingSPerLap: 0.5 },
     })]);
-    expect(consume(20, { "timing.gap-ahead-ms": 4_000, "timing.gap-behind-ms": 7_000 }))
-      .toEqual([expect.objectContaining({ eventKey: "gap-behind-growing", payload: {
-        competitorIndex: 9, gapSeconds: 7, previousGapSeconds: 4, changeSeconds: 3,
-      } })]);
-    expect(consume(30, { "timing.gap-ahead-ms": 7_000, "timing.gap-behind-ms": 7_000 })).toEqual([]);
-    expect(consume(40, { "timing.gap-ahead-ms": 9_000, "timing.gap-behind-ms": 7_000 }))
-      .toEqual([expect.objectContaining({ eventKey: "gap-ahead-growing", payload: {
-        competitorIndex: 7, gapSeconds: 9, previousGapSeconds: 7, changeSeconds: 2,
-      } })]);
-    expect(consume(50, { "timing.gap-ahead-ms": 9_400, "timing.gap-behind-ms": 7_000 })).toEqual([]);
-    expect(consume(60, { "timing.gap-ahead-ms": 11_000, "timing.gap-behind-ms": 7_000 })).toEqual([]);
-    expect(consume(70, { "timing.gap-ahead-ms": 11_000, "timing.gap-behind-ms": 5_000 }))
-      .toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", payload: {
-        competitorIndex: 9, gapSeconds: 5, previousGapSeconds: 7, changeSeconds: -2,
-      } })]);
+    expect(consume(10, trend({ ahead: neighbour("7", 4, "closing", 0.6) }))).toEqual([]);
+    expect(consume(20, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
+    expect(consume(31, trend({ ahead: neighbour("7", 4, "opening", -0.4), behind: neighbour("9", 3, "closing", 1.2) })).map(event => event.eventKey))
+      .toEqual(["gap-ahead-growing", "gap-behind-closing"]);
+    expect(consume(40, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
   });
 
-  test("rejects mismatched or duplicate rosters and reseeds a replacement neighbor", () => {
+  test("stays silent under the 0.3 s/lap threshold, beyond 5 s, without a reference lap, or with no tracker", () => {
     const state = createPreviousValueState();
-    const consume = (seconds: number, overrides: Record<string, unknown> = {}) =>
-      run(triggerTimings, state, seconds, timingValues(overrides));
-    expect(consume(0)).toEqual([]);
-    expect(consume(10, { "race.competitor.car-index": [0, 7, 7], "timing.gap-ahead-ms": 2_000 })).toEqual([]);
-    expect(consume(20, { "timing.gap-ahead-ms": 5_000 })).toEqual([]);
-    expect(consume(30, { "timing.gap-ahead-ms": 4_000 }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
-    expect(consume(40, { "race.competitor.driver-id": ["0:0", "7:0"] })).toEqual([]);
-    expect(consume(50, { "timing.gap-ahead-ms": 3_000 })).toEqual([]);
-    const replacement = {
-      "race.competitor.car-index": [0, 8, 9],
-      "race.competitor.driver-id": ["0:0", "8:0", "9:0"],
+    expect(runTimings(state, 0, trend({ ahead: neighbour("7", 4, "closing", 0.29) }), timingValues())).toEqual([]);
+    expect(runTimings(state, 10, trend({ ahead: neighbour("7", 5.1, "closing", 2) }), timingValues())).toEqual([]);
+    expect(runTimings(state, 20, trend({ ahead: neighbour("7", 4, "closing", null) }), timingValues())).toEqual([]);
+    expect(runTimings(state, 30, null, timingValues())).toEqual([]);
+    expect(runTimings(state, 40, trend({ ahead: neighbour("7", 4, "closing", 0.3) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+  });
+
+  test("a lapse below threshold re-arms the same trend after the cooldown; a replacement neighbour announces at once", () => {
+    const state = createPreviousValueState();
+    const closing = (car: string) => trend({ ahead: neighbour(car, 3, "closing", 0.5) });
+    expect(runTimings(state, 0, closing("7"), timingValues())).toHaveLength(1);
+    expect(runTimings(state, 10, trend({ ahead: neighbour("7", 3, "stable", 0.1) }), timingValues())).toEqual([]);
+    expect(runTimings(state, 15, closing("7"), timingValues())).toEqual([]);
+    expect(runTimings(state, 31, closing("7"), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    expect(runTimings(state, 32, closing("8"), timingValues()).map(event => event.subjectId)).toEqual(["8"]);
+  });
+
+  test("never announces under caution, in the pits, formation, spectating or outside a race, per game", () => {
+    const closing = trend({ ahead: neighbour("7", 3, "closing", 0.5) });
+    const green: Record<string, { simulator: LiveResolvedSemanticFrame["simulator"]; values: Record<string, unknown>; broken: Record<string, unknown>[] }> = {
+      acc: { simulator: "acc", values: {}, broken: [{ "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "session.session-state": 3 }, { "session.session-type": "qualifying" }, { "session.is-spectating": true }] },
+      "ac-evo": { simulator: "ac-evo", values: { "race.flag-status": "none" }, broken: [{ "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "race.flag-status": undefined }, { "session.session-type": "practice" }] },
+      "f1-2025": { simulator: "f1-2025", values: { "race.safety-car-status": 0, "race.flag-status": "none" }, broken: [{ "race.safety-car-status": 3 }, { "race.safety-car-status": 1 }, { "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "session.session-type": "qualifying" }] },
+      iracing: { simulator: "iracing", values: { "session.session-state": 4, "session.session-flags": 0x4, "race.on-pit-road": false }, broken: [{ "session.session-state": 3 }, { "session.session-flags": 0x4 | 0x8 }, { "session.session-flags": 0x4 | 0x4000 }, { "session.session-flags": 0 }, { "race.on-pit-road": true }, { "session.session-type": "practice" }] },
     };
-    expect(consume(60, { ...replacement, "timing.gap-ahead-ms": 1_000 })).toEqual([]);
-    expect(consume(70, { ...replacement, "timing.gap-ahead-ms": 2_000 }))
-      .toEqual([expect.objectContaining({ eventKey: "gap-ahead-growing", payload: {
-        competitorIndex: 8, gapSeconds: 2, previousGapSeconds: 1, changeSeconds: 1,
-      } })]);
-    expect(consume(80, { "race.competitor.position": [2, 1, 1] })).toEqual([]);
-    expect(consume(90, { "timing.gap-ahead-ms": 2_000 })).toEqual([]);
+    for (const [game, { simulator, values, broken }] of Object.entries(green)) {
+      expect(runTimings(createPreviousValueState(), 0, closing, timingValues(values), simulator).map(event => event.eventKey), game).toEqual(["gap-ahead-closing"]);
+      for (const [index, override] of broken.entries()) {
+        expect(runTimings(createPreviousValueState(), 0, closing, timingValues({ ...values, ...override }), simulator), `${game} #${index}`).toEqual([]);
+      }
+    }
   });
 
-  test("does not compare gaps across caution, pit, invalid samples, or timeline rewind", () => {
+  test("AC Evo has no neighbour identity: subject is the side and competitorIndex is null", () => {
+    const events = runTimings(createPreviousValueState(), 0, trend({ behind: neighbour(null, 2, "closing", 0.8) }), timingValues({ "race.flag-status": "none" }), "ac-evo");
+    expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", subjectId: "behind", payload: { competitorIndex: null, gapSeconds: 2, closingSPerLap: 0.8 } })]);
+  });
+
+  test("a timeline rewind drops the cooldown baseline", () => {
     const state = createPreviousValueState();
-    const consume = (seconds: number, overrides: Record<string, unknown> = {}) =>
-      run(triggerTimings, state, seconds, timingValues(overrides));
-    consume(0);
-    expect(consume(10, { "race.flag-status": "yellow", "timing.gap-ahead-ms": 1_000 })).toEqual([]);
-    expect(consume(20, { "timing.gap-ahead-ms": 2_000 })).toEqual([]);
-    expect(consume(30, { "race.competitor.pit-status": ["out", "pit_lane", "out"] })).toEqual([]);
-    expect(consume(40, { "timing.gap-ahead-ms": 1_000 })).toEqual([]);
-    expect(consume(50, { "timing.gap-ahead-ms": -1, "timing.gap-behind-ms": 999_999 })).toEqual([]);
-    expect(consume(60, { "timing.gap-ahead-ms": 6_000 })).toEqual([]);
-    expect(consume(10, { "timing.gap-ahead-ms": 1_000 })).toEqual([]);
-    expect(consume(20, { "timing.gap-ahead-ms": 2_000 }).map(event => event.eventKey)).toEqual(["gap-ahead-growing"]);
+    expect(runTimings(state, 100, trend({ ahead: neighbour("7", 3, "closing", 0.5) }), timingValues())).toHaveLength(1);
+    expect(runTimings(state, 10, trend({ ahead: neighbour("7", 3, "closing", 0.5) }), timingValues())).toHaveLength(1);
   });
 
   test("reports actual same-car driver replacement, not reorder or newly joined cars", () => {
@@ -294,17 +302,16 @@ describe("source-backed timing and driver changes", () => {
     expect(run(triggerDriverSwaps, createPreviousValueState(), 3, timingValues())).toEqual([]);
   });
 
-  test("catalog reset does not turn previous gaps or drivers into historical events", () => {
+  test("catalog reset does not turn a previous gap trend into a historical event", () => {
     const catalog = new RaceEngineerTriggerCatalog();
-    const relevant = (seconds: number, overrides: Record<string, unknown> = {}) =>
-      events(catalog, frame(seconds, timingValues(overrides))).filter(event => event.family === "Timings" || event.family === "DriverSwaps");
-    expect(relevant(0)).toEqual([]);
-    expect(relevant(10, { "timing.gap-ahead-ms": 6_000 }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    const closing = trend({ ahead: neighbour("7", 3, "closing", 0.5) });
+    const relevant = (seconds: number, gapTrend: LiveGapTrendData | null, overrides: Record<string, unknown> = {}) =>
+      catalog.consume(frame(seconds, timingValues(overrides)), undefined, gapTrend).events.filter(event => event.family === "Timings" || event.family === "DriverSwaps");
+    expect(relevant(0, trend({}))).toEqual([]);
+    expect(relevant(10, closing).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     catalog.reset();
-    expect(relevant(20, {
-      "timing.gap-ahead-ms": 2_000,
-      "race.competitor.driver-id": ["0:0", "7:1", "9:0"],
-    })).toEqual([]);
+    expect(relevant(20, closing, { "race.competitor.driver-id": ["0:0", "7:1", "9:0"] })).toEqual([]);
+    expect(relevant(30, closing).filter(event => event.family === "Timings")).toEqual([]);
   });
 
   test("broadcast realtime driver index supplies swap identity and name despite stale entry-list index", () => {

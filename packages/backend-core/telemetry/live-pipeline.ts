@@ -32,6 +32,8 @@ import { wsManager } from "../runtime/websocket-manager";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
+import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import type { LiveEngineerVoiceRequestV3, LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
@@ -93,6 +95,8 @@ export class LiveTelemetryPipeline {
   private _engineerEnabledCached = false;
   private _voiceEngine: LiveEngineerVoiceEngine;
   private _triggerCatalog = new RaceEngineerTriggerCatalog();
+  private _proximityRadar = new ProximityRadar();
+  private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
 
   private liveRunRoute(adapter: ServerGameAdapter, packet: TelemetryPacket): LiveRunRoute | null {
@@ -656,12 +660,14 @@ export class LiveTelemetryPipeline {
     const adapter = getServerGame(session.gameId);
 
     await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
-    this.segmentTracker.reset(session.gameId, trackIdentity);
+    await this.segmentTracker.reset(session.gameId, trackIdentity);
     this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
     loadSettings();
     this.pitTracker.reset();
     this._voiceEngine.reset();
     this._triggerCatalog.reset();
+    this._proximityRadar.reset();
+    this._gapTrend.reset();
     this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];
@@ -705,7 +711,7 @@ export class LiveTelemetryPipeline {
       onLapComplete: (event) => {
         this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
-        this.segmentTracker.onLapComplete(event.lapTime, event.isValid && isPaceLap(event.classification));
+        this.segmentTracker.onLapComplete(event.lapTime);
         if (event.isValid && isPaceLap(event.classification)) {
           this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
         }
@@ -1031,13 +1037,21 @@ export class LiveTelemetryPipeline {
       runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });
+    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    if ((radarResult?.radar || gapTrend) && projection.frame) {
+      projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) } };
+    }
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
-        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame));
+        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame, undefined, gapTrend));
       } catch (error) {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }
+    }
+    if (radarResult?.events.length) {
+      publishTransient("proximity-radar", "spotter-events", { sessionId: String(projection.radarFrame!.sessionId ?? ""), sourceSequence: projection.radarFrame!.sequence, events: radarResult.events });
     }
 
     if (!this._skipDevState && this.ws.wantsDevState) {

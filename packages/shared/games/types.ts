@@ -112,6 +112,9 @@ export interface GameAdapter {
   /** Lap sectors are the telemetry-supplied layout (getNativeSectorLayout) rather than RaceIQ geometry. */
   nativeSectors: boolean;
 
+  /** Current-lap sector durations (seconds) the game itself reports; entries stay undefined until the game reports that sector complete. */
+  getNativeSectorSplits?(packet: TelemetryPacket): readonly (number | undefined)[] | undefined;
+
   /** Read the source-defined sector layout from a normalized telemetry frame. When `nativeSectors` is false, it only feeds the lap's separate native split times. */
   getNativeSectorLayout?(packet: TelemetryPacket):
     | {

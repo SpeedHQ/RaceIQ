@@ -196,6 +196,13 @@ export const lmuAdapter: GameAdapter = {
   },
   coordSystem: "lmu-world",
   nativeSectors: false,
+  getNativeSectorSplits(packet) {
+    const lmu = packet.lmu;
+    if (lmu?.currentSector1 === undefined || lmu.currentSector1 <= 0) return undefined;
+    // currentSector2 is cumulative S1+S2.
+    const s2 = lmu.currentSector2 !== undefined && lmu.currentSector2 > lmu.currentSector1 ? lmu.currentSector2 - lmu.currentSector1 : undefined;
+    return [lmu.currentSector1, s2];
+  },
   appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true,
   steeringCenter: 0,

@@ -135,7 +135,7 @@ export function drawLiveTrack({
     })
     : null;
   const proximity = zoom === "proximity" ? point : null;
-  if (point) advanceHeading(headingRef.current, point);
+  if (zoom === "proximity") advanceHeading(headingRef.current, point, performance.now());
   const { scale, offsetX, offsetZ } = trackWindowTransform({ minX, maxX, minZ, maxZ }, w, h, 20, proximity);
   const heading = proximity ? headingRef.current.angle : null;
   const rotation = heading === null ? 0 : headingUpRotation(heading);
