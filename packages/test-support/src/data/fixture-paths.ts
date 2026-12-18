@@ -16,6 +16,7 @@ export const FIXTURES: Record<GameId, string[]> = {
     "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
     "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
   ],
+  gt7: [],
   ams2: [sparse("ams2-race-pit-stop")],
   lmu: [sparse("lmu-2026-10-22T21-59-41-929Z")],
 };

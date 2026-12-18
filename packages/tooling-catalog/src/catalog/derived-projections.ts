@@ -117,6 +117,7 @@ function addSectorDerivedVariables(
         "current lap time - time at native sector-index transition",
         "RaceIQ times LMU native sector transitions.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -203,6 +204,7 @@ function addSectorDerivedVariables(
         "source-not-provided",
         "LMU source frames expose current sector index but not completed current-lap sector splits.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -246,6 +248,7 @@ function addSectorDerivedVariables(
         "source-not-provided",
         "LMU source frames do not expose completed sector split times.",
       ),
+      gt7: unavailable("source-not-provided", "GT7 telemetry does not provide sector boundaries or split times."),
     },
   );
 
@@ -429,6 +432,7 @@ function addCrossSourceProjections(
       "source-not-provided",
       "Forza packet provides fuel fraction but no tank capacity, so litres cannot be derived safely.",
     ),
+    gt7: unavailable("source-not-provided", "GT7 fuel capacity is not a reliable fuel-volume channel across combustion and electric cars."),
     "f1-2025": derivedLink(
       "fraction and L",
       ["TelemetryPacket.Fuel", "TelemetryPacket.FuelCapacity"],
@@ -486,6 +490,12 @@ function addCrossSourceProjections(
       "fraction * 100",
       "RaceIQ converts F1 fuel fraction to percentage.",
     );
+    fuelPercent.games.gt7 = derivedLink(
+      "native fuel units",
+      ["GT7.Packet.0x44.fuelLevel", "GT7.Packet.0x48.fuelCapacity"],
+      "fuel level / capacity * 100 when capacity is positive and both values use the same units",
+      "GT7 fuel percentage can be computed from matching level and capacity; no percentage is available when capacity is not reported.",
+    );
     for (const gameId of ["acc", "ac-evo", "lmu", "ams2"] as const) {
       fuelPercent.games[gameId] = derivedLink(
         "L",
@@ -516,5 +526,6 @@ function addCrossSourceProjections(
     ),
     ams2: unavailable("source-not-provided", "AMS2 provides no competitor timing."),
     lmu: unavailable("source-not-provided", "LMU provides no competitor timing."),
+    gt7: unavailable("source-not-provided", "GT7 provides no competitor timing."),
   });
 }

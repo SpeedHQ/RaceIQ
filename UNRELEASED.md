@@ -1,4 +1,5 @@
 ### Features
+- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.

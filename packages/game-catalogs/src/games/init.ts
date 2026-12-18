@@ -5,13 +5,14 @@ import { accAdapter } from "@raceiq/game-acc-metadata/index";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
 import { ams2Adapter } from "@raceiq/game-ams2-metadata/index";
+import { gt7Adapter } from "@raceiq/game-gt7-metadata/index";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 
-export function gameAdapters() {
-  return [forzaAdapter, f1Adapter, accAdapter, acEvoAdapter, iracingAdapter, lmuAdapter, ams2Adapter];
+export function gameAdapters(enableGt7 = false) {
+  return [forzaAdapter, f1Adapter, accAdapter, acEvoAdapter, iracingAdapter, lmuAdapter, ams2Adapter, ...(enableGt7 ? [gt7Adapter] : [])];
 }
 
 /** Register game adapters. Call once at app startup. */
-export function initGameAdapters(): void {
-  for (const adapter of gameAdapters()) registerGame(adapter);
+export function initGameAdapters(enableGt7 = false): void {
+  for (const adapter of gameAdapters(enableGt7)) registerGame(adapter);
 }

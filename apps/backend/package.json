@@ -69,6 +69,7 @@
     "@raceiq/game-kunos": "workspace:*",
     "@raceiq/game-lmu": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",
+    "@raceiq/game-gt7": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
@@ -83,7 +84,6 @@
     "@raceiq/telemetry-core": "workspace:*",
     "@raceiq/tooling-catalog": "workspace:*",
     "@raceiq/tooling-data": "workspace:*",
-    "@raceiq/tooling-release": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "ai": "7.1.5",
     "drizzle-orm": "^0.45.4",
@@ -97,7 +97,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@raceiq/test-fixtures": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {

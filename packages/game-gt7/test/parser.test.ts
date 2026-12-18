@@ -1,0 +1,146 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
+import { gt7TrackName, identifyGT7Track } from "@raceiq/game-gt7-metadata/tracks";
+import { decryptGT7Datagram, gt7Parser } from "../src/parser";
+import signatures from "@raceiq/game-gt7-metadata/track-signatures.json";
+
+const packetFixture = readFileSync(new URL("./fixtures/gt7-format-c-packet.udp", import.meta.url));
+
+function makePacket(update: (raw: Buffer) => void): Buffer {
+  const encrypted = Buffer.from(packetFixture);
+  const raw = decryptGT7Datagram(encrypted);
+  if (!raw) throw new Error("Invalid GT7 test fixture");
+  const stream = Buffer.alloc(encrypted.length);
+  for (let index = 0; index < encrypted.length; index++) stream[index] = encrypted[index]! ^ raw[index]!;
+  update(raw);
+  if (!raw.subarray(0x40, 0x44).equals(decryptGT7Datagram(packetFixture)!.subarray(0x40, 0x44))) {
+    throw new Error("Test packet update must preserve the cleartext nonce source");
+  }
+  const output = Buffer.alloc(raw.length);
+  for (let index = 0; index < raw.length; index++) output[index] = raw[index]! ^ stream[index]!;
+  return output;
+}
+
+describe("GT7 packet foundation", () => {
+  it("decrypts and normalizes a supported format C packet", () => {
+    const state = gt7Parser.createParserState();
+    const packet = gt7Parser.tryParse(packetFixture, state, 1_000);
+
+    expect(decryptGT7Datagram(packetFixture)?.readUInt32LE(0)).toBe(0x47375330);
+    expect(packet).toMatchObject({
+      gameId: "gt7",
+      carId: "2184",
+      trackId: "unknown",
+      IsRaceOn: 1,
+      LapNumber: 1,
+      CurrentLap: 12.345,
+      LastLap: 87,
+      BestLap: 90,
+      Fuel: 42,
+      FuelCapacity: 100,
+      Speed: 15.5,
+      PositionX: -10.5,
+      PositionY: 1.25,
+      PositionZ: 20.75,
+      Gear: 2,
+      gt7: { sessionType: "time-trial", suggestedGear: 1 },
+    });
+  });
+
+  it("preserves format C category and resumes parser state from a checkpoint", () => {
+    const state = gt7Parser.createParserState();
+    const packet = makePacket((raw) => raw.write("GR3\0", 0x16c, "ascii"));
+    expect(gt7Parser.tryParse(packet, state, 1_000)?.gt7?.carCategory).toBe("GR3");
+    const checkpoint = gt7Parser.captureParserCheckpoint(state)!;
+    const restored = gt7Parser.restoreParserCheckpoint(null, checkpoint)!;
+    expect(gt7Parser.tryParse(packet, restored, 2_000)).toEqual(gt7Parser.tryParse(packet, state, 2_000));
+    expect(restored).toEqual(state);
+    expect(gt7Parser.restoreParserCheckpoint(null, checkpoint.subarray(0, 6))).toBeNull();
+    expect(gt7Parser.tryParse(Buffer.concat([packet, Buffer.alloc(1)]), state)).toBeNull();
+  });
+
+  it("rejects malformed session and identity state when saving a checkpoint", () => {
+    const state = gt7Parser.createParserState();
+    expect(gt7Parser.captureParserCheckpoint({ ...state, trackId: 10 } as unknown as typeof state)).toBeNull();
+    expect(gt7Parser.captureParserCheckpoint({ ...state, sessionType: "invalid" } as unknown as typeof state)).toBeNull();
+  });
+
+  it("decodes the aid flags and avoids sampling the first frame of a new lap", () => {
+    const state = gt7Parser.createParserState();
+    const first = makePacket(raw => {
+      raw.writeUInt16LE(1 | (1 << 11) | (1 << 10) | (1 << 6) | (1 << 5), 0x8e);
+      raw.writeInt32LE(100, 0x15c);
+    });
+    expect(gt7Parser.tryParse(first, state, 1_000)).toMatchObject({ HandBrake: 255, gt7: { driverAids: 15 } });
+    gt7Parser.tryParse(first, state, 1_500);
+    expect(state.lapDistanceM).toBeGreaterThan(0);
+    const next = makePacket(raw => raw.writeUInt16LE(2, 0x74));
+    gt7Parser.tryParse(next, state, 1_750);
+    expect(state.lapDistanceM).toBe(0);
+    expect(state.lapPositions).toHaveLength(1);
+  });
+
+  it("projects the quaternion's local nose onto the world heading", () => {
+    const state = gt7Parser.createParserState();
+    const north = makePacket(raw => {
+      raw.writeFloatLE(0, 0x1c);
+      raw.writeFloatLE(0, 0x20);
+      raw.writeFloatLE(0, 0x24);
+      raw.writeFloatLE(1, 0x28);
+    });
+    expect(Math.abs(gt7Parser.tryParse(north, state)!.Yaw)).toBeCloseTo(Math.PI);
+    const turned = makePacket(raw => {
+      raw.writeFloatLE(0, 0x1c);
+      raw.writeFloatLE(Math.SQRT1_2, 0x20);
+      raw.writeFloatLE(0, 0x24);
+      raw.writeFloatLE(Math.SQRT1_2, 0x28);
+    });
+    expect(gt7Parser.tryParse(turned, state)!.Yaw).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it("rejects datagrams without valid GT7 packet magic", () => {
+    const invalid = Buffer.from(packetFixture);
+    invalid[0]! ^= 0xff;
+
+    expect(decryptGT7Datagram(invalid)).toBeNull();
+    expect(gt7Parser.canHandle(invalid)).toBe(false);
+  });
+
+  it("normalizes GT7's no-lap sentinel to lap zero", () => {
+    const state = gt7Parser.createParserState();
+    const packet = gt7Parser.tryParse(makePacket((raw) => raw.writeUInt16LE(0xffff, 0x74)), state, 1_000);
+
+    expect(packet?.LapNumber).toBe(0);
+    const checkpoint = gt7Parser.captureParserCheckpoint(state);
+    expect(checkpoint).not.toBeNull();
+    expect(gt7Parser.restoreParserCheckpoint(state, checkpoint!)?.lapNumber).toBe(0);
+  });
+
+  it("falls back to elapsed time when the native lap time is outside its valid range", () => {
+    const state = gt7Parser.createParserState();
+    gt7Parser.tryParse(packetFixture, state, 1_000);
+    const packet = gt7Parser.tryParse(makePacket((raw) => raw.writeInt32LE(3_600_001, 0x15c)), state, 3_000);
+
+    expect(packet?.CurrentLap).toBe(2);
+  });
+});
+
+describe("GT7 track matching", () => {
+  it("uses signature names when a matched layout is missing from the display catalog", () => {
+    expect(gt7TrackName("c272b2")).toBe("24 Heures du Mans Racing Circuit");
+  });
+
+  it("keeps a high-confidence spatial match when integrated lap distance is skewed", () => {
+    const track = signatures.signatures.find((signature) => signature.name === "Deep Forest Raceway");
+    if (!track?.path) throw new Error("Deep Forest reference signature missing");
+
+    expect(identifyGT7Track({
+      lengthM: track.lengthM * 1.08,
+      minX: track.minX,
+      maxX: track.maxX,
+      minZ: track.minZ,
+      maxZ: track.maxZ,
+      points: track.path.slice(0, 80).map(([x, z]) => [x, z] as const),
+    })).toBe(track.id);
+  });
+});
