@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "ウィジェットを選択",
   "overlays_toolbar_back": "戻る",
   "overlays_toolbar_done": "完了",
+  "overlays_toolbar_search_widgets": "ウィジェットを検索…",
+  "overlays_toolbar_search_empty": "検索条件に一致するウィジェットがありません。",
   "overlays_canvas_move": "{widget}を移動",
   "overlays_canvas_resize": "{widget}のサイズを変更",
   "overlays_canvas_center_horizontally": "水平方向に中央揃え",

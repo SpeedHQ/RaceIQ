@@ -365,6 +365,7 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "driver-changed": fixed("An opponent has changed drivers.", "Driver swap for an opponent."),
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,
+  "pace-update": fixed("Your pace is looking good.", "Pace is looking good, keep it up.", "Good pace this lap, keep it going."),
   "push-now": fixed("Closing laps. Fuel looks good. Push now.", "Fuel is good. Push now.", "Fuel is fine, time to push."),
   "drs-open": fixed("DRS is open.", "DRS open."), "drs-closed": fixed("DRS is closed.", "DRS closed."),
 };

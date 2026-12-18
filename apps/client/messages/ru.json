@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Выберите виджет",
   "overlays_toolbar_back": "Назад",
   "overlays_toolbar_done": "Готово",
+  "overlays_toolbar_search_widgets": "Поиск виджетов…",
+  "overlays_toolbar_search_empty": "Нет виджетов, соответствующих вашему запросу.",
   "overlays_canvas_move": "Переместить {widget}",
   "overlays_canvas_resize": "Изменить размер {widget}",
   "overlays_canvas_center_horizontally": "Центрировать по горизонтали",

@@ -29,9 +29,9 @@ export function OverlayPanel({ title, meta, children, className, bodyClassName }
   bodyClassName?: string;
 }) {
   return (
-    <section aria-label={title} className={cn("flex h-full w-full min-w-0 flex-col overflow-hidden rounded-md border border-app-border bg-app-bg text-app-text", className)}>
+    <section aria-label={title} className={cn("flex h-full w-full min-w-0 flex-col overflow-hidden text-app-text", className)}>
       {title && (
-        <header className="flex h-8 shrink-0 items-center gap-2 border-b border-app-border bg-app-bg px-3">
+        <header className="flex h-8 shrink-0 items-center gap-2 border-b border-app-border px-3">
           <span aria-hidden="true" className="h-3.5 w-0.5 rounded-full bg-app-accent" />
           <h2 className="truncate text-app-label font-semibold uppercase tracking-(--tracking-app-label) text-app-text-secondary">{title}</h2>
           {meta !== undefined && <div className="ml-auto flex shrink-0 items-center gap-2 font-mono text-app-label tabular-nums text-app-text-muted">{meta}</div>}

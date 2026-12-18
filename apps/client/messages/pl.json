@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Wybierz widżet",
   "overlays_toolbar_back": "Wstecz",
   "overlays_toolbar_done": "Gotowe",
+  "overlays_toolbar_search_widgets": "Wyszukaj widżety…",
+  "overlays_toolbar_search_empty": "Brak widżetów pasujących do wyszukiwania.",
   "overlays_canvas_move": "Przesuń: {widget}",
   "overlays_canvas_resize": "Zmień rozmiar: {widget}",
   "overlays_canvas_center_horizontally": "Wyśrodkuj w poziomie",

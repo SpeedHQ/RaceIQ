@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "विजेट चुनें",
   "overlays_toolbar_back": "वापस",
   "overlays_toolbar_done": "हो गया",
+  "overlays_toolbar_search_widgets": "विजेट खोजें…",
+  "overlays_toolbar_search_empty": "आपकी खोज से कोई विजेट मेल नहीं खाता।",
   "overlays_canvas_move": "{widget} को खिसकाएँ",
   "overlays_canvas_resize": "{widget} का आकार बदलें",
   "overlays_canvas_center_horizontally": "क्षैतिज रूप से केंद्रित करें",

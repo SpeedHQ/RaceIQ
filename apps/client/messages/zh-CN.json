@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "选择小组件",
   "overlays_toolbar_back": "返回",
   "overlays_toolbar_done": "完成",
+  "overlays_toolbar_search_widgets": "搜索小组件…",
+  "overlays_toolbar_search_empty": "没有找到与您的搜索匹配的小组件。",
   "overlays_canvas_move": "移动{widget}",
   "overlays_canvas_resize": "调整{widget}的大小",
   "overlays_canvas_center_horizontally": "水平居中",

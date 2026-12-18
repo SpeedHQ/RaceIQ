@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { OVERLAY_MIN_WIDTH, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
-import { boundsFromRect, centerRect, parseCanvasMonitors, placementRect, resizeRect, snapRect, type CanvasMonitor } from "../src/lib/overlay-canvas";
+import { boundsFromRect, centerRect, parseCanvasMonitors, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor } from "../src/lib/overlay-canvas";
 import { addPlacement, updatePlacement } from "../src/lib/overlay-layout-edit";
 
 // Secondary monitor sits left of primary; canvas origin is the union's top-left.
@@ -167,5 +167,28 @@ describe("resizeRect", () => {
 
   test("clamps to min without moving the fixed edge", () => {
     expect(resizeRect(start, { x: -1, y: 1 }, 500, -500, 40)).toEqual({ x: 260, y: 100, width: 40, height: 40 });
+  });
+});
+
+describe("rectJoins", () => {
+  const none = { top: false, right: false, bottom: false, left: false, topLeft: false, topRight: false, bottomRight: false, bottomLeft: false };
+
+  test("equal-height side-by-side rects share one border and square the touching corners", () => {
+    const left = { x: 0, y: 0, width: 100, height: 50 };
+    const right = { x: 100, y: 0, width: 80, height: 50 };
+    expect(rectJoins(right, [left])).toEqual({ ...none, left: true, topLeft: true, bottomLeft: true });
+    expect(rectJoins(left, [right])).toEqual({ ...none, topRight: true, bottomRight: true });
+  });
+
+  test("a partly covered side keeps its border and only squares corners the neighbour reaches", () => {
+    const wide = { x: 0, y: 0, width: 200, height: 40 };
+    const below = { x: 150, y: 40, width: 100, height: 40 };
+    expect(rectJoins(below, [wide])).toEqual({ ...none, topLeft: true });
+    expect(rectJoins(wide, [below])).toEqual({ ...none, bottomRight: true });
+  });
+
+  test("rects that only meet at a corner or sit apart are not joined", () => {
+    const base = { x: 0, y: 0, width: 100, height: 100 };
+    expect(rectJoins(base, [{ x: 100, y: 100, width: 50, height: 50 }, { x: 101, y: 0, width: 50, height: 50 }])).toEqual(none);
   });
 });

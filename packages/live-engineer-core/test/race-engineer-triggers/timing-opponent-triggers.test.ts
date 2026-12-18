@@ -140,6 +140,30 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     expect(lapPayload(6, 7, 88)).toEqual([{ lap: 6, time: 88, improvement: "personal-best" }]);
   });
 
+  test("occasionally calls good pace mid-lap against the best lap's halfway split", () => {
+    const catalog = new RaceEngineerTriggerCatalog();
+    let sequence = 0;
+    let lastLap = 0;
+    const paceUpdates = (values: Record<string, unknown>) =>
+      events(catalog, frame(sequence++, { "timing.last-lap": lastLap, "timing.current-lap-valid": true, ...values }))
+        .filter((event) => event.eventKey === "pace-update").map((event) => event.payload);
+    const drive = (lap: number, midLapTime: number, lapTime: number) => {
+      const updates = [
+        ...paceUpdates({ "timing.lap-number": lap, "timing.lap-fraction": 0.1, "timing.current-lap": 5 }),
+        ...paceUpdates({ "timing.lap-number": lap, "timing.lap-fraction": 0.6, "timing.current-lap": midLapTime }),
+      ];
+      lastLap = lapTime;
+      return updates;
+    };
+    paceUpdates({ "timing.lap-number": 1, "timing.lap-fraction": 0, "timing.current-lap": 0 });
+    expect(drive(1, 45, 90)).toEqual([]);
+    expect(drive(2, 45.3, 90.6)).toEqual([{ lap: 2, deltaMs: 300 }]);
+    expect(drive(3, 45, 90)).toEqual([]);
+    expect(drive(4, 45, 90)).toEqual([]);
+    expect(drive(5, 46, 92)).toEqual([]);
+    expect(drive(6, 45.2, 90.4)).toEqual([{ lap: 6, deltaMs: 200 }]);
+  });
+
   test("emits one opponent lap-completed event per competitor increment, not fresh-array churn", () => {
     const catalog = new RaceEngineerTriggerCatalog();
     events(catalog, frame(0, { "race.competitor.laps-complete": [1] }));

@@ -43,6 +43,7 @@ export interface WSData {
 }
 
 const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
+const IDLE_FRAME_EXPIRY_MS = 5000;
 
 export interface FourWheelHistory {
   fl: number[];
@@ -211,7 +212,7 @@ export class WebSocketManager {
   }
 
   addClient(ws: ServerWebSocket<WSData>): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     this.clients.add(ws);
     let sendFailed = false;
     if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
@@ -297,7 +298,7 @@ export class WebSocketManager {
       trackId: string;
     } | null;
   }): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     if (this.clients.size === 0) return;
     const json = JSON.stringify({ type: "status", ...status });
     for (const client of this.clients) {
@@ -350,10 +351,12 @@ export class WebSocketManager {
     }
   }
 
-  private expireAMS2Frame(): void {
-    // AMS2 stops updating shared memory after leaving a session. Keep the
-    // schema so the projector can resume without emitting it again.
-    if (this.liveSimulator !== "ams2" || !this.lastFrame || Date.now() - this.lastProjectionAt < 5000) return;
+  private expireIdleFrame(): void {
+    // Sources stop producing frames after leaving a session; replaying the last
+    // frame would keep clients (radar beeps, dashboards) in that session. FM goes
+    // silent during pit service, so its frame stays. Keep the schema so the
+    // projector can resume without emitting it again.
+    if (this.liveSimulator === "fm-2023" || !this.lastFrame || Date.now() - this.lastProjectionAt < IDLE_FRAME_EXPIRY_MS) return;
     this.lastFrame = null;
     this.lastFrameJson = null;
     this.lastDevPacketJson = null;
@@ -477,7 +480,7 @@ export class WebSocketManager {
   }
 
   private _pushToClients(): void {
-    this.expireAMS2Frame();
+    this.expireIdleFrame();
     if (this.clients.size === 0) return;
     const frameJson = this.serializeLatestFrame();
     const schemaJson = this.pendingSchemaJson;

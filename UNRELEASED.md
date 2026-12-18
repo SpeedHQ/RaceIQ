@@ -1,8 +1,8 @@
 ### Features
 
-- The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one.
+- The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
-- Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
+- Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
 - Press Alt+1 in game to hide the game overlay when it covers a menu, again to edit its layout, and again to show it; change the hotkey on the Game overlay page.
 - The Brake points overlay can use your personal racing line as its reference, and after each corner shows your time through it, time gained or lost, and how your brake point and braking distance compare.
 - On Session Analyse and the Pit Crew dashboard, see per-stint fuel use and average tire wear, kept across sessions and restarts and used to estimate pit stops.
@@ -21,6 +21,7 @@
 - New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each, your last lap's time there, and the gain or loss against it, even when the last lap was invalid; it is part of the Practice starter layout.
 - New Proximity radar overlay widget shows the cars around you from above, hides itself when no one is nearby, and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
+- Search the overlay editor's widget catalog and your placed widgets by name or description.
 - AC Evo game overlays offer an AC EVO race starter layout in the preset menu.
 - The Relative overlay shows whether you are gaining on the car ahead or the car behind is gaining on you, in seconds per lap, and the Race Engineer calls it in ACC, AC Evo, iRacing and F1 25.
 - In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
@@ -30,6 +31,7 @@
 
 - Live dashboard and overlay race panels show the game's own sector times in F1 25, ACC, AMS2, and Le Mans Ultimate.
 - Spoken lap times now say "point" before the tenth, so 1:20.2 no longer sounds like 1:22.
+- The proximity beeper stops and live panels clear when you leave a session or the game server disconnects, instead of repeating the last moment.
 - The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
 - Game overlays now stay visible when a race loads, instead of needing to be stopped and started again.
 - ACC and AC Evo live dashboards no longer show an opponent standings panel.

@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Escolha um widget",
   "overlays_toolbar_back": "Voltar",
   "overlays_toolbar_done": "Concluir",
+  "overlays_toolbar_search_widgets": "Pesquisar widgets…",
+  "overlays_toolbar_search_empty": "Nenhum widget corresponde à sua pesquisa.",
   "overlays_canvas_move": "Mover {widget}",
   "overlays_canvas_resize": "Redimensionar {widget}",
   "overlays_canvas_center_horizontally": "Centralizar horizontalmente",

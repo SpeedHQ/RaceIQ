@@ -69,9 +69,11 @@ async function testRadioVolume(volume: number) {
 const subscribeRadar: LiveEngineerHost["subscribeRadar"] = (listener) => {
   let last = telemetryStore.get().telemetryFrame;
   const subscription = telemetryStore.subscribe((state) => {
-    if (state.telemetryFrame === last) return;
-    last = state.telemetryFrame;
-    listener(last?.context.radar ?? null);
+    const next = state.telemetryFrame;
+    if (next === last) return;
+    const repeated = next && last && next.streamId === last.streamId && next.sequence === last.sequence;
+    last = next;
+    if (!repeated) listener(next?.context.radar ?? null);
   });
   return () => subscription.unsubscribe();
 };

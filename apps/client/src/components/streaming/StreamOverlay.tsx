@@ -74,8 +74,27 @@ function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
 }
 
-function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, heightScaled: boolean) {
-  const scale = fill && heightScaled ? viewport.height / size.height : Math.min(viewport.width / size.width, viewport.height / size.height);
+type ScaleAxis = "fit" | "width" | "height";
+
+// Content-height widgets (row lists, single-line strips) keep their text size when only the box height changes.
+// Segments show fewer cards when narrowed, so their text scales with height alone instead of shrinking.
+const SCALE_AXIS: Partial<Record<OverlayWidget, ScaleAxis>> = {
+  relative: "width",
+  standings: "width",
+  nearby: "width",
+  pitwindow: "width",
+  session: "width",
+  flags: "width",
+  delta: "width",
+  brakepoints: "width",
+  throttlepoints: "width",
+  segments: "height",
+};
+
+function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, axis: ScaleAxis) {
+  const scale = fill && axis === "width" ? viewport.width / size.width
+    : fill && axis === "height" ? viewport.height / size.height
+    : Math.min(viewport.width / size.width, viewport.height / size.height);
   const stretch = fill && scale > 0;
   return { scale, layoutWidth: stretch ? viewport.width / scale : size.width, layoutHeight: stretch ? viewport.height / scale : size.height };
 }
@@ -88,6 +107,12 @@ function StatusPanel({ status }: { status: OverlayData["status"] }) {
     </OverlayPanel>
   );
 }
+
+/**
+ * The one frame every widget sits in; widgets draw content only. Corners a flush neighbour reaches are
+ * squared and a border the neighbour already draws is dropped, driven by `data-join-*` on the `group/overlay` placement box.
+ */
+const OVERLAY_CONTAINER = "absolute inset-0 overflow-hidden rounded-lg border border-app-border bg-app-bg/95 text-app-text backdrop-blur-sm group-data-join-top/overlay:border-t-0 group-data-join-right/overlay:border-r-0 group-data-join-bottom/overlay:border-b-0 group-data-join-left/overlay:border-l-0 group-data-join-tl/overlay:rounded-tl-none group-data-join-tr/overlay:rounded-tr-none group-data-join-br/overlay:rounded-br-none group-data-join-bl/overlay:rounded-bl-none";
 
 function useElementViewport<T extends HTMLElement>(initial: { width: number; height: number }) {
   const ref = useRef<T>(null);
@@ -116,12 +141,11 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const { ref: canvasRef, viewport } = useElementViewport<HTMLDivElement>(size);
   // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
   // so the widget fills the whole browser source or overlay window instead of leaving empty space.
-  // Segments show fewer cards when narrowed, so their text scales with height alone instead of shrinking.
-  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, config.widget === "segments");
+  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit");
   const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap" && config.widget !== "menu";
   return (
-    <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
-      <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
+    <div ref={canvasRef} className={config.widget === "menu" ? "absolute inset-0 overflow-hidden bg-transparent" : config.widget === "radar" ? "absolute inset-0 overflow-hidden bg-transparent text-app-text" : OVERLAY_CONTAINER} style={{ opacity: config.opacity }}>
+      <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left" }}>
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
             {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample, mapZoom })}

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { WidgetStatus } from "@/lib/overlay-widgets/timing-common";
 import { m } from "@/paraglide/messages";
 
-export const TIMING_PANEL = "min-w-0 max-w-full rounded-lg border border-app-border/70 bg-app-bg/95 shadow-xl backdrop-blur-sm";
+export const TIMING_PANEL = "min-w-0 max-w-full";
 
 function statusText(status: Exclude<WidgetStatus, "live">): string {
   switch (status) {

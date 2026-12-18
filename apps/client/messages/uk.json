@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Виберіть віджет",
   "overlays_toolbar_back": "Назад",
   "overlays_toolbar_done": "Готово",
+  "overlays_toolbar_search_widgets": "Пошук віджетів…",
+  "overlays_toolbar_search_empty": "Немає віджетів, які відповідають вашому запиту.",
   "overlays_canvas_move": "Перемістити {widget}",
   "overlays_canvas_resize": "Змінити розмір {widget}",
   "overlays_canvas_center_horizontally": "Центрувати по горизонталі",

@@ -389,6 +389,11 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.pace-update",
+      "spokenText": "Your pace is looking good.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.push-now",
       "spokenText": "Closing laps. Fuel looks good. Push now.",
       "role": "fixed"

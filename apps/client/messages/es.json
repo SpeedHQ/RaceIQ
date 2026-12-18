@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Elige un widget",
   "overlays_toolbar_back": "Atrás",
   "overlays_toolbar_done": "Listo",
+  "overlays_toolbar_search_widgets": "Buscar widgets…",
+  "overlays_toolbar_search_empty": "Ningún widget coincide con tu búsqueda.",
   "overlays_canvas_move": "Mover {widget}",
   "overlays_canvas_resize": "Cambiar tamaño de {widget}",
   "overlays_canvas_center_horizontally": "Centrar horizontalmente",

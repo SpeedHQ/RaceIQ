@@ -12,10 +12,13 @@ export function resolveAcEvoSessionType(staticBuf: Buffer, graphicsBuf: Buffer):
   const type = acEvoSessionTypeFromName(name) ?? ACEVO_SESSION_TYPE_NAMES[staticBuf.readInt32LE(STATIC_EVO.session.offset)] ?? "unknown";
   if (type !== "race") return type;
   // AC Evo 0.10 leaves the static page on "Race" when an online server cycles back
-  // to qualifying; a real race is always either timed or has a lap count.
+  // to qualifying. Online timed races also report is_timed_race=false and total_lap=0,
+  // but only a race counts session laps; qualifying keeps current_lap at 0.
   const timed = staticBuf.readUInt8(STATIC_EVO.is_timed_race.offset) !== 0;
-  const totalLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.total_lap);
-  return timed || totalLaps > 0 ? type : "unknown";
+  const sessionState = GRAPHICS_EVO.session_state_base.offset;
+  const totalLaps = graphicsBuf.readInt32LE(sessionState + SESSION_STATE.total_lap);
+  const currentLap = graphicsBuf.readInt32LE(sessionState + SESSION_STATE.current_lap);
+  return timed || totalLaps > 0 || currentLap > 0 ? type : "unknown";
 }
 
 /** Read a null-terminated single-byte string from a buffer (char[maxBytes]). */

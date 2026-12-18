@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "Kies een widget",
   "overlays_toolbar_back": "Terug",
   "overlays_toolbar_done": "Klaar",
+  "overlays_toolbar_search_widgets": "Zoek widgets…",
+  "overlays_toolbar_search_empty": "Er zijn geen widgets die overeenkomen met uw zoekopdracht.",
   "overlays_canvas_move": "{widget} verplaatsen",
   "overlays_canvas_resize": "Formaat van {widget} wijzigen",
   "overlays_canvas_center_horizontally": "Horizontaal centreren",

@@ -30,20 +30,46 @@ const player = { lengthM: RADAR_PLAYER_LENGTH_M, widthM: RADAR_PLAYER_WIDTH_M };
 
 const waiting = (source: LiveRadarData["source"]): LiveRadarData => ({ version: 1, source, state: "waiting", rangeM: RADAR_RANGE_M, player, cars: [], left: 0, right: 0 });
 
+type PlanarHeading = { x: number; z: number };
+interface MotionHeading { anchor: PlanarHeading | null; heading: PlanarHeading | null }
+
+const newMotionHeading = (): MotionHeading => ({ anchor: null, heading: null });
+
+function advanceMotionHeading(track: MotionHeading, x: number, z: number): void {
+  const anchor = track.anchor;
+  if (!anchor) {
+    track.anchor = { x, z };
+    return;
+  }
+  const dx = x - anchor.x;
+  const dz = z - anchor.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < MIN_HEADING_STEP_M) return;
+  track.anchor = { x, z };
+  track.heading = distance > TELEPORT_M ? null : { x: dx / distance, z: dz / distance };
+}
+
+/** Clockwise angle of a car's travel from `reference` (towards the reference driver's right), in (-π, π]. */
+function headingFromMotion(motion: MotionHeading | undefined, reference: PlanarHeading): number | null {
+  if (!motion?.heading) return null;
+  const { forwardM, rightM } = toVehicleOffset(motion.heading.x, motion.heading.z, reference);
+  return Math.atan2(rightM, forwardM);
+}
+
 export class ProximityRadar {
   private readonly spotter = new SpotterTracker();
   private slots = new Map<string, number>();
   private slotIds: readonly string[] | null = null;
   private streamKey = "";
   private timelineEpoch = 0;
-  private anchor: { x: number; z: number } | null = null;
-  private heading: { x: number; z: number } | null = null;
+  private playerMotion = newMotionHeading();
+  private readonly opponentMotion = new Map<number, MotionHeading>();
   private readonly knownCars = new Set<number>();
 
   reset(): void {
     this.spotter.reset();
-    this.anchor = null;
-    this.heading = null;
+    this.playerMotion = newMotionHeading();
+    this.opponentMotion.clear();
     this.knownCars.clear();
   }
 
@@ -124,8 +150,8 @@ export class ProximityRadar {
       return { radar: waiting("positions"), events: [] };
     };
     if (frame.opponentSource && frame.opponentSource.state !== "available") {
-      this.anchor = null;
-      this.heading = null;
+      this.playerMotion = newMotionHeading();
+      this.opponentMotion.clear();
       return invalid();
     }
     const playerIndex = this.fresh(frame, "identity.player-car-index");
@@ -158,8 +184,19 @@ export class ProximityRadar {
       if (i !== playerRow && (!connected || connected[i] === true)) this.knownCars.add(indexes[i] as number);
     }
 
-    this.updateHeading(playerX, playerZ);
-    const heading = this.heading;
+    advanceMotionHeading(this.playerMotion, playerX, playerZ);
+    const heading = this.playerMotion.heading;
+    if (!yaws) {
+      for (let i = 0; i < count; i += 1) {
+        const x = positionsX[i];
+        const z = positionsZ[i];
+        if (i === playerRow || !finite(x) || !finite(z)) continue;
+        const carIndex = indexes[i] as number;
+        let motion = this.opponentMotion.get(carIndex);
+        if (!motion) this.opponentMotion.set(carIndex, motion = newMotionHeading());
+        advanceMotionHeading(motion, x, z);
+      }
+    }
     const playerSpeedValue = this.fresh(frame, "motion.speed");
     const playerRowSpeed = speeds?.[playerRow];
     const playerSpeed = finite(playerSpeedValue) ? playerSpeedValue : finite(playerRowSpeed) ? playerRowSpeed : undefined;
@@ -194,7 +231,9 @@ export class ProximityRadar {
           id: String(indexes[i]),
           forwardM,
           rightM,
-          headingRad: finite(yaw) && finite(playerYaw) ? yawRightOf(canonicalYaw(frame.simulator, yaw), canonicalYaw(frame.simulator, playerYaw)) : null,
+          headingRad: finite(yaw) && finite(playerYaw)
+            ? yawRightOf(canonicalYaw(frame.simulator, yaw), canonicalYaw(frame.simulator, playerYaw))
+            : headingFromMotion(this.opponentMotion.get(indexes[i] as number), heading),
           alongside: !alongside ? "none" : Math.abs(rightM) < CLOSE_LATERAL_M ? "close" : "near",
           distance: Math.hypot(forwardM, rightM),
         });
@@ -229,19 +268,5 @@ export class ProximityRadar {
       formationLap,
       cautionContext: this.cautionContext(frame),
     });
-  }
-
-  private updateHeading(x: number, z: number): void {
-    const anchor = this.anchor;
-    if (!anchor) {
-      this.anchor = { x, z };
-      return;
-    }
-    const dx = x - anchor.x;
-    const dz = z - anchor.z;
-    const distance = Math.hypot(dx, dz);
-    if (distance < MIN_HEADING_STEP_M) return;
-    this.anchor = { x, z };
-    this.heading = distance > TELEPORT_M ? null : { x: dx / distance, z: dz / distance };
   }
 }

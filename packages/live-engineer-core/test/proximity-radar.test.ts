@@ -111,6 +111,16 @@ test("B-3 heading is held while the player stops", () => {
   expect(stopped.radar!.cars[0]!.forwardM).toBeCloseTo(3.9, 6);
 });
 
+test("opponent heading comes from its motion when the game reports no yaw", () => {
+  const radar = new ProximityRadar();
+  const noYaw = { "motion.competitor.yaw": undefined };
+  feed(radar, makeFrame(0, { x: 0, z: 0 }, [{ x: -3, z: 5 }], noYaw, "ac-evo"));
+  const first = feed(radar, makeFrame(1, { x: 0, z: 2 }, [{ x: -1, z: 5 }], noYaw, "ac-evo"));
+  expect(first.radar!.cars[0]!.headingRad).toBeCloseTo(-Math.PI / 2, 6);
+  const turned = feed(radar, makeFrame(2, { x: 0, z: 4 }, [{ x: -1, z: 7 }], noYaw, "ac-evo"));
+  expect(turned.radar!.cars[0]!.headingRad).toBeCloseTo(0, 6);
+});
+
 test("B-3 waits when the player index is missing or out of range", () => {
   for (const index of [undefined, 9]) {
     const radar = new ProximityRadar();

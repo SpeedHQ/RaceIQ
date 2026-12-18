@@ -3835,6 +3835,8 @@
   "overlays_toolbar_catalog_title": "위젯 선택",
   "overlays_toolbar_back": "뒤로",
   "overlays_toolbar_done": "완료",
+  "overlays_toolbar_search_widgets": "위젯 검색…",
+  "overlays_toolbar_search_empty": "검색어와 일치하는 위젯이 없습니다.",
   "overlays_canvas_move": "{widget} 이동",
   "overlays_canvas_resize": "{widget} 크기 조절",
   "overlays_canvas_center_horizontally": "가로 가운데 정렬",

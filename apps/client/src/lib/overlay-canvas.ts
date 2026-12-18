@@ -51,6 +51,79 @@ function closestOffset(edges: readonly number[], targets: readonly number[], thr
   return best;
 }
 
+/**
+ * Sides: the border there is redundant because a flush neighbour's border covers the whole side
+ * (when both cover each other, the lower/right rect drops its top/left). Corners: a flush neighbour reaches it.
+ */
+export interface RectJoins {
+  top: boolean;
+  right: boolean;
+  bottom: boolean;
+  left: boolean;
+  topLeft: boolean;
+  topRight: boolean;
+  bottomRight: boolean;
+  bottomLeft: boolean;
+}
+
+const JOIN_TOLERANCE = 0.5;
+
+function spansOverlap(aStart: number, aSize: number, bStart: number, bSize: number): boolean {
+  return Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart) > JOIN_TOLERANCE;
+}
+
+function touches(a: number, b: number): boolean {
+  return Math.abs(a - b) <= JOIN_TOLERANCE;
+}
+
+function reaches(start: number, size: number, point: number): boolean {
+  return start - JOIN_TOLERANCE <= point && point <= start + size + JOIN_TOLERANCE;
+}
+
+function within(start: number, size: number, outerStart: number, outerSize: number): boolean {
+  return reaches(outerStart, outerSize, start) && reaches(outerStart, outerSize, start + size);
+}
+
+/** Where `rect` sits flush against another rect, e.g. after an edge-to-edge snap. */
+export function rectJoins(rect: CanvasRect, others: readonly CanvasRect[]): RectJoins {
+  const joins: RectJoins = { top: false, right: false, bottom: false, left: false, topLeft: false, topRight: false, bottomRight: false, bottomLeft: false };
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  for (const other of others) {
+    if (spansOverlap(rect.x, rect.width, other.x, other.width)) {
+      const reachesLeft = reaches(other.x, other.width, rect.x);
+      const reachesRight = reaches(other.x, other.width, right);
+      const covered = within(rect.x, rect.width, other.x, other.width);
+      if (touches(rect.y, other.y + other.height)) {
+        joins.top ||= covered;
+        joins.topLeft ||= reachesLeft;
+        joins.topRight ||= reachesRight;
+      }
+      if (touches(bottom, other.y)) {
+        joins.bottom ||= covered && !within(other.x, other.width, rect.x, rect.width);
+        joins.bottomLeft ||= reachesLeft;
+        joins.bottomRight ||= reachesRight;
+      }
+    }
+    if (spansOverlap(rect.y, rect.height, other.y, other.height)) {
+      const reachesTop = reaches(other.y, other.height, rect.y);
+      const reachesBottom = reaches(other.y, other.height, bottom);
+      const covered = within(rect.y, rect.height, other.y, other.height);
+      if (touches(rect.x, other.x + other.width)) {
+        joins.left ||= covered;
+        joins.topLeft ||= reachesTop;
+        joins.bottomLeft ||= reachesBottom;
+      }
+      if (touches(right, other.x)) {
+        joins.right ||= covered && !within(other.y, other.height, rect.y, rect.height);
+        joins.topRight ||= reachesTop;
+        joins.bottomRight ||= reachesBottom;
+      }
+    }
+  }
+  return joins;
+}
+
 /** Edges a resize drags per axis: -1 start (left/top), 1 end (right/bottom), 0 untouched. */
 export interface ResizeEdges {
   x: -1 | 0 | 1;

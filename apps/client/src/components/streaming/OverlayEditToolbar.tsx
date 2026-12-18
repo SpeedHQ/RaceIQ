@@ -1,7 +1,8 @@
 import { useState, type CSSProperties, type HTMLAttributes } from "react";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Search, Trash2 } from "lucide-react";
 import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, hasTrackMapZoom, isInputMarkerWidget, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import type { OverlayHost } from "@/hooks/useOverlayHost";
@@ -18,13 +19,32 @@ export type OverlayLayoutDraft = ReturnType<typeof useOverlayLayoutDraft>;
 
 const TOOLBAR_LIST_MAX_HEIGHT = 560;
 
+function matchesWidgetSearch(widget: OverlayWidget, search: string): boolean {
+  const needle = search.trim().toLocaleLowerCase();
+  if (needle === "") return true;
+  const copy = overlayWidgetCopy(widget);
+  return `${copy.title} ${copy.explain}`.toLocaleLowerCase().includes(needle);
+}
+
+function WidgetSearch({ value, onChange, autoFocus }: { value: string; onChange: (value: string) => void; autoFocus?: boolean }) {
+  return <div className="relative">
+    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-app-text-muted" />
+    <Input type="search" autoFocus={autoFocus} className="pl-8" value={value} placeholder={m.overlays_toolbar_search_widgets()}
+      aria-label={m.overlays_toolbar_search_widgets()} onChange={(event) => onChange(event.target.value)} />
+  </div>;
+}
+
 function WidgetCatalog({ unit, onBack, onPick }: { unit: OverlayLayoutDraft["layout"]["unit"]; onBack: () => void; onPick: (widget: OverlayWidget) => void }) {
+  const [search, setSearch] = useState("");
+  const widgets = OVERLAY_WIDGETS.filter((widget) => matchesWidgetSearch(widget, search));
   return <section aria-label={m.overlays_toolbar_catalog_title()} className="space-y-2">
     <div className="flex items-center gap-2">
       <Button type="button" size="sm" variant="app-ghost" onClick={onBack}><ArrowLeft className="size-3.5" />{m.overlays_toolbar_back()}</Button>
       <h2 className="text-sm font-semibold">{m.overlays_toolbar_catalog_title()}</h2>
     </div>
-    <ul className="grid grid-cols-2 gap-3">{OVERLAY_WIDGETS.map((widget) => {
+    <WidgetSearch value={search} onChange={setSearch} autoFocus />
+    {widgets.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_toolbar_search_empty()}</p>}
+    <ul className="grid grid-cols-2 gap-3">{widgets.map((widget) => {
       const copy = overlayWidgetCopy(widget);
       return <li key={widget} className="min-w-0">
         <button type="button" className="flex h-full w-full flex-col gap-2 rounded-lg border border-app-border bg-app-surface p-3 text-left hover:border-app-accent hover:bg-app-surface-hover"
@@ -40,7 +60,13 @@ function WidgetCatalog({ unit, onBack, onPick }: { unit: OverlayLayoutDraft["lay
 }
 
 function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["layout"]["placements"]; edit: OverlayLayoutDraft["edit"] }) {
-  return <ul className="space-y-2">{placements.map((placement) => {
+  const [search, setSearch] = useState("");
+  if (placements.length === 0) return null;
+  const visible = placements.filter((placement) => matchesWidgetSearch(placement.widget, search));
+  return <div className="space-y-2">
+    <WidgetSearch value={search} onChange={setSearch} />
+    {visible.length === 0 && <p className="text-sm text-app-text-muted">{m.overlays_toolbar_search_empty()}</p>}
+    <ul className="space-y-2">{visible.map((placement) => {
     const title = overlayWidgetCopy(placement.widget).title;
     return <li key={placement.id} className="flex flex-wrap items-center gap-2 rounded-md border border-app-border bg-app-surface px-3 py-2">
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
@@ -55,7 +81,8 @@ function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["l
       {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect className="basis-full" widgetTitle={title} value={placement.mapZoom}
         onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
     </li>;
-  })}</ul>;
+    })}</ul>
+  </div>;
 }
 
 function ToolbarBody({ draft, catalogOpen, onCatalogOpenChange }: { draft: OverlayLayoutDraft; catalogOpen: boolean; onCatalogOpenChange: (open: boolean) => void }) {

@@ -5,7 +5,7 @@ import { useOverlayHost } from "@/hooks/useOverlayHost";
 import { client } from "@/lib/rpc";
 import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
 import { ContextMenu } from "@/components/ui/DropdownMenu";
-import { boundsFromRect, centerRect, placementRect, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type ResizeEdges, type SnapGuide } from "@/lib/overlay-canvas";
+import { boundsFromRect, centerRect, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type RectJoins, type ResizeEdges, type SnapGuide } from "@/lib/overlay-canvas";
 import { bringPlacementToFront, removePlacement, setPlacementMenuWindow, updatePlacement } from "@/lib/overlay-layout-edit";
 import { m } from "@/paraglide/messages";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
@@ -63,12 +63,13 @@ function postMenuOpen(open: boolean) {
   void client.api.overlays.menu.$post({ json: { open } }).catch(() => undefined);
 }
 
-function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
+function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
   placement: OverlayPlacement;
   windowTitle?: string;
   unit: "metric" | "imperial";
   base: CanvasRect;
   snapTargets: readonly CanvasRect[];
+  joins?: RectJoins;
   dpr: number;
   editing: boolean;
   monitors: readonly CanvasMonitor[];
@@ -147,7 +148,11 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
           ? { left: guide.position / dpr, top: 0, bottom: 0, width: 1 }
           : { top: guide.position / dpr, left: 0, right: 0, height: 1 }} />
     ))}
-    <div className={editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"} style={style}>
+    <div className={`group/overlay ${editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"}`} style={style}
+      data-join-top={joins?.top || undefined} data-join-right={joins?.right || undefined}
+      data-join-bottom={joins?.bottom || undefined} data-join-left={joins?.left || undefined}
+      data-join-tl={joins?.topLeft || undefined} data-join-tr={joins?.topRight || undefined}
+      data-join-br={joins?.bottomRight || undefined} data-join-bl={joins?.bottomLeft || undefined}>
       {windowTitle !== undefined
         ? <div aria-hidden="true" className="size-full rounded-lg border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
@@ -277,7 +282,8 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
     <div className={`fixed inset-0 overflow-hidden bg-transparent ${editing ? "" : "pointer-events-none"}`}>
       {editing ? <div aria-hidden="true" className="absolute inset-0 bg-overlay-scrim" /> : null}
       {placed.map(({ placement, base }) => {
-        const snapTargets = [...monitors, ...placed.filter((other) => other.placement.id !== placement.id).map((other) => other.base)];
+        const neighbours = placed.filter((other) => other.placement.id !== placement.id).map((other) => other.base);
+        const snapTargets = [...monitors, ...neighbours];
         const windowMonitor = editing && placement.widget === "menu" ? monitorAt(base, monitors) : undefined;
         const windowBase = windowMonitor ? menuWindowRect(placement, windowMonitor, monitors) : undefined;
         return (
@@ -298,7 +304,7 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
                 }}
                 onDisable={() => undefined} onDelete={() => undefined} onOpenMenu={() => undefined} />
             ) : null}
-            <PlacementBox placement={placement} unit={layout.unit} base={base} snapTargets={snapTargets} dpr={dpr} editing={editing} monitors={monitors}
+            <PlacementBox placement={placement} unit={layout.unit} base={base} snapTargets={snapTargets} joins={rectJoins(base, neighbours)} dpr={dpr} editing={editing} monitors={monitors}
               onCommit={(bounds) => edit((current) => updatePlacement(current, placement.id, bounds))}
               onDisable={() => edit((current) => updatePlacement(current, placement.id, { enabled: false }))}
               onDelete={() => edit((current) => removePlacement(current, placement.id))}
