@@ -1,4 +1,5 @@
 ### Features
+- AI corner analysis reports signed brake onset relative to entry and preserves missing measurements.
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
