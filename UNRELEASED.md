@@ -1,5 +1,5 @@
 ### Features
-- Add Gran Turismo 7 packet decoding, car names and track identification for recorded telemetry.
+- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
 

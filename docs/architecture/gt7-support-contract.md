@@ -1,5 +1,14 @@
 # GT7 support contract
 
+## Experimental rollout
+
+GT7 is off by default in development and in release builds. Set
+`RACEIQ_ENABLE_GT7=1` in the backend process environment and restart to opt
+in. The dashboard reads the flag from the backend before registering the
+GT7 catalog. Parser and catalog tests can still exercise the foundation.
+This flag alone does not enable live capture: the parser foundation does
+not register a GT7 server capture adapter.
+
 ## Scope
 
 Initial GT7 support means live packet capture, normalized live telemetry, and lap/session recording through the existing RaceIQ pipeline. Shared lap analysis remains the consumer of recorded samples.

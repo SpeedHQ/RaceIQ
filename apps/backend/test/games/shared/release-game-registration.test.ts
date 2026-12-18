@@ -8,8 +8,12 @@ const ids = (adapters: readonly { id: string }[]) => adapters.map((adapter) => a
 const serverGames = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
 
 describe("game registration", () => {
-  test("registers GT7 metadata without enabling server capture in the parser foundation", () => {
-    expect(ids(gameAdapters()).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
+  test("keeps GT7 out of the default catalog", () => {
+    expect(ids(gameAdapters()).toSorted()).toEqual(serverGames.toSorted());
+  });
+
+  test("allows GT7 metadata opt-in without enabling server capture in the parser foundation", () => {
+    expect(ids(gameAdapters(true)).toSorted()).toEqual([...serverGames, "gt7"].toSorted());
     expect(ids(serverGameAdapters()).toSorted()).toEqual(serverGames.toSorted());
   });
 

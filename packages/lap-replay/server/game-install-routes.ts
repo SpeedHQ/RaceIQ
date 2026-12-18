@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { Hono } from "hono";
 import { z } from "zod";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
 import { archiveIdentity, discoversHostInstalls, evoArchiveOverride, findEvoSceneArchive, isLocalAbsolute, steamGameDirectories } from "./evo-scene-install";
 import { f1CarArchive, f1GameRoots, f1TracksDirectory } from "./f1-scene-install";
@@ -59,6 +60,12 @@ function validDirectory(game: GameId, directory: string): string | undefined {
   } catch { /* The selected folder is missing or inaccessible. */ }
 }
 
+function gameInstallId(value: string): GameId | undefined {
+  const game = GameIdSchema.safeParse(value);
+  if (!game.success || (game.data === "gt7" && !featureFlags().gt7)) return;
+  return game.data;
+}
+
 export const gameInstallRoutes = new Hono()
   .onError((_error, c) => c.json({ error: "Game installation settings unavailable" }, 503, { "Cache-Control": "no-store" }))
   .use(path, async (c, next) => {
@@ -66,13 +73,12 @@ export const gameInstallRoutes = new Hono()
     await next();
   })
   .get(path, c => {
-    const game = GameIdSchema.safeParse(c.req.param("game"));
-    return game.success ? c.json(status(game.data)) : c.json({ error: "Unknown game" }, 404);
+    const game = gameInstallId(c.req.param("game"));
+    return game ? c.json(status(game)) : c.json({ error: "Unknown game" }, 404);
   })
   .put(path, async c => {
-    const parsedGame = GameIdSchema.safeParse(c.req.param("game"));
-    if (!parsedGame.success) return c.json({ error: "Unknown game" }, 404);
-    const game = parsedGame.data;
+    const game = gameInstallId(c.req.param("game"));
+    if (!game) return c.json({ error: "Unknown game" }, 404);
     const selection = selectionSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!selection.success) return c.json({ code: "INVALID_DIRECTORY", error: "Expected a directory or null" }, 400);
     const requested = selection.data.directory;
