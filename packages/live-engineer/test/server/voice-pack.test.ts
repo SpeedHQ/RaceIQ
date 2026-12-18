@@ -43,12 +43,12 @@ test("missing pack requires download, matching complete pack becomes ready on re
 
 test("compatible newer recording revision remains ready", async () => {
   const { root, pack, manifest } = await fixture();
-  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "3.1.0" }));
-  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "3.1.0" });
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "3.2.0" }));
+  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "3.2.0" });
 });
 
 for (const patch of [
-  { packageVersion: "0.9.0" }, { packageVersion: undefined },
+  { packageVersion: "0.9.0" }, { packageVersion: "4.0.0" }, { packageVersion: undefined },
   { engineVersion: 0 }, { engineVersion: 2 }, { language: "fr" },
   { defaultVoiceId: "missing" }, { language: "de" }, { voices: [{ ...voiceEntry(new Uint8Array([1])), language: "de" }] }, { voices: [] },
   { voices: [{ ...voiceEntry(new Uint8Array([1])), path: "../outside.safetensors" }] },
@@ -132,7 +132,7 @@ test("automatic schedule gates each remote lookup and uses startup cadence witho
 
 test("real HTTP release mirror discovers and atomically installs compatible package", async () => {
   const { root, pack } = await fixture();
-  const version = "3.1.0";
+  const version = "3.2.0";
   const entries = {
     "live-engineer/voices/manifest.json": new TextEncoder().encode(JSON.stringify({
       ...LIVE_ENGINEER_AUDIO_PACKAGE,
@@ -194,13 +194,13 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   expect(await repair.json()).toMatchObject({ state: "ready", installedVersion: version });
   expect([...await readFile(join(pack, "aussie-short.safetensors"))]).toEqual([2]);
   const manifest = JSON.parse(await readFile(join(pack, "manifest.json"), "utf8"));
-  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0" }));
-  expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "ready", installedVersion: "9.0.0", updateAvailable: false });
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "3.9.0" }));
+  expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "ready", installedVersion: "3.9.0", updateAvailable: false });
   const unchanged = await fetch(`${apiUrl}/install`, { method: "POST" });
-  expect(await unchanged.json()).toMatchObject({ state: "ready", installedVersion: "9.0.0" });
-  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0", defaultVoiceId: "missing" }));
+  expect(await unchanged.json()).toMatchObject({ state: "ready", installedVersion: "3.9.0" });
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "3.9.0", defaultVoiceId: "missing" }));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({
-    state: "update-required", installedVersion: "9.0.0", latestVersion: version, updateAvailable: true,
+    state: "update-required", installedVersion: "3.9.0", latestVersion: version, updateAvailable: true,
   });
   const repaired = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(repaired.status).toBe(200);

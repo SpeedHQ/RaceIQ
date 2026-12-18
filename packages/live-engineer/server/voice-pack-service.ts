@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { setTimeout, setInterval, clearTimeout, clearInterval } from "node:timers";
 import {
   compareVoicePackageVersions,
+  isCompatibleVoicePackageVersion,
   isCompatibleLiveEngineerVoicePackManifest,
   isSupportedLiveEngineerVoicePackage,
   LIVE_ENGINEER_AUDIO_PACKAGE,
@@ -66,8 +67,7 @@ function parseLatestTag(location: string | null, locale: LiveEngineerCalloutLang
   const match = /^voice-packs-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(tag);
   if (!match) return null;
   const version = `${match[1]}.${match[2]}.${match[3]}`;
-  const order = compareVoicePackageVersions(version, LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion);
-  if (order === undefined || order < 0) return null;
+  if (!isCompatibleVoicePackageVersion(version)) return null;
   return {
     engineVersion: LIVE_ENGINEER_AUDIO_PACKAGE.engineVersion,
     language: locale,

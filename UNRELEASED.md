@@ -3,6 +3,7 @@
 
 - Race Engineer and spotter radio callouts can now be spoken in German, French, Italian, Spanish, Portuguese or Dutch, following the app language by default or a Callout language you pick, and the engineer greets you when the language or voice changes.
 - Live Engineer settings can now install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
+- In Live Engineer settings, English callouts now offer five more radio voices: Fantine, Anna, Vera, Paul and George.
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.

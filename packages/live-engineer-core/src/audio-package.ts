@@ -19,6 +19,11 @@ export function compareVoicePackageVersions(left: string, right: string): number
 
 export const LIVE_ENGINEER_AUDIO_PACKAGE = descriptor;
 
+export function isCompatibleVoicePackageVersion(version: string): boolean {
+  const order = compareVoicePackageVersions(version, descriptor.packageVersion);
+  return order !== undefined && order >= 0 && version.split(".")[0] === descriptor.packageVersion.split(".")[0];
+}
+
 export type LiveEngineerVoicePackStatus = {
   state: "download-required" | "update-required" | "ready";
   requiredVersion: string;
@@ -67,8 +72,7 @@ export interface LiveEngineerVoicePackManifest extends LiveEngineerVoicePackageI
 export function isSupportedLiveEngineerVoicePackage(value: unknown, language: LiveEngineerCalloutLanguage): value is LiveEngineerVoicePackageIdentity {
   if (!value || typeof value !== "object") return false;
   const identity = value as Record<string, unknown>;
-  const order = typeof identity.packageVersion === "string" ? compareVoicePackageVersions(identity.packageVersion, descriptor.packageVersion) : undefined;
-  return order !== undefined && order >= 0 && identity.engineVersion === descriptor.engineVersion && identity.language === language;
+  return typeof identity.packageVersion === "string" && isCompatibleVoicePackageVersion(identity.packageVersion) && identity.engineVersion === descriptor.engineVersion && identity.language === language;
 }
 
 const VOICE_ID = /^[a-z0-9][a-z0-9-]*$/;
