@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
-import type { WetnessBucket } from "../../contracts/race-time-strategy";
+import type { WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import {
   fitPaceCells,
   fitPitTimeModel,
@@ -8,7 +8,7 @@ import {
   type PaceFitLap,
   type PitFitStop,
   type PitTimeSettings,
-} from "../../server/pace-evidence";
+} from "@raceiq/race-strategy-core/server/pace-evidence";
 
 const NOW = new Date("2026-06-01T00:00:00.000Z");
 const NOW_ISO = NOW.toISOString();

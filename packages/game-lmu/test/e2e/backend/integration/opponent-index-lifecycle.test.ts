@@ -18,7 +18,7 @@ try {
   const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
   // Load the feature after database initialization in this isolated child.
-  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy/server");
+  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
   initGameAdapters();
   registerRaceStrategyFeature();
   registerServerGame(lmuServerAdapter);

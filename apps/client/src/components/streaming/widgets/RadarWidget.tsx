@@ -46,10 +46,10 @@ function CarSprite({ car, lengthM, widthM }: { car: Pick<RadarDrawableCar, "x" |
   return (
     <g transform={`translate(${car.x} ${car.y}) rotate(${car.rotationDeg})`}>
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
-        <rect key={`${sx}${sy}`} x={sx * wheelX - wheelW / 2} y={sy * wheelY - wheelL / 2} width={wheelW} height={wheelL} rx={wheelW * 0.25} fill="#111827" />
+        <rect key={`${sx}${sy}`} x={sx * wheelX - wheelW / 2} y={sy * wheelY - wheelL / 2} width={wheelW} height={wheelL} rx={wheelW * 0.25} fill="var(--radar-car-wheel)" />
       ))}
-      <path d={body} fill={TONE_FILL[car.tone]} stroke="rgba(0,0,0,0.55)" strokeWidth={0.12} strokeLinejoin="round" />
-      <path d={cockpit} fill="rgba(15,23,42,0.75)" />
+      <path d={body} fill={TONE_FILL[car.tone]} stroke="var(--radar-car-outline)" strokeWidth={0.12} strokeLinejoin="round" />
+      <path d={cockpit} fill="var(--radar-car-cockpit)" />
     </g>
   );
 }

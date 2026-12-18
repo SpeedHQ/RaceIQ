@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import { AMS2_DUMP_MAGIC, readAMS2DumpFrames, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { detectGameIdFromBuffer, importSessionBin } from "@raceiq/backend-core/session-capture/import-capture";

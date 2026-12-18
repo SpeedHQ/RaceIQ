@@ -1,8 +1,8 @@
 import type { FourWheels, LiveStrategy, MetricRate, PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "../contracts/race-plan";
-import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, ResolveSessionAdherenceCheckpointsInput, StrategyAdherenceModel } from "../contracts/strategy-adherence";
-import { supportsRaceRefueling } from "../contracts/race-rules";
-import { ADHERENCE_MIN_BAND_FRACTION, overPlanThreshold, type PlanningMetric } from "../contracts/planning-rate";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { AdherenceCheckpoint, AdherencePoint, AdherenceResource, AdaptivePitWindow, BuildStrategyAdherence, BuildStrategyAdherenceInput, ResolveAdherenceCheckpoints, ResolveAdherenceCheckpointsInput, ResolveSessionAdherenceCheckpointsInput, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
+import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
+import { ADHERENCE_MIN_BAND_FRACTION, overPlanThreshold, type PlanningMetric } from "@raceiq/race-strategy-core/contracts/planning-rate";
 
 type Metric = "fuel" | number;
 type Limiter = NonNullable<AdaptivePitWindow["limitedBy"]>;

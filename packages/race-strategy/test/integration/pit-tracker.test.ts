@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { PitTracker } from "@raceiq/race-strategy/server";
+import { PitTracker } from "@raceiq/race-strategy-core/server";
 
 function pkt(overrides: Partial<TelemetryPacket>): TelemetryPacket {
   return {

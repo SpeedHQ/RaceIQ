@@ -4,7 +4,7 @@ import {
   RacePlanInputSchema,
   RacePlanSchema,
   type RacePlanStintInput,
-} from "../../contracts/race-plan";
+} from "@raceiq/race-strategy-core/contracts/race-plan";
 import {
   compoundClass,
   compoundFeasibleForWetness,
@@ -13,8 +13,8 @@ import {
   meetsF1TwoCompoundRule,
   supportsRaceRefueling,
   weatherCategoryForWetness,
-} from "../../contracts/race-rules";
-import { measurePitStop } from "../../server/pit-stop-measurement";
+} from "@raceiq/race-strategy-core/contracts/race-rules";
+import { measurePitStop } from "@raceiq/race-strategy-core/server/pit-stop-measurement";
 
 const compound = (name: string | null) => [name, name, name, name] as [string | null, string | null, string | null, string | null];
 

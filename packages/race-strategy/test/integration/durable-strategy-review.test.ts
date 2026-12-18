@@ -16,7 +16,7 @@ import {
   StintMetricAccumulator,
   STRATEGY_ALGORITHM_VERSION,
   strategyContext,
-} from "@raceiq/race-strategy/server";
+} from "@raceiq/race-strategy-core/server";
 
 initStrategyTestAdapters();
 

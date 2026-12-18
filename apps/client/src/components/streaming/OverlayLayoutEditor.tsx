@@ -143,7 +143,7 @@ export function OverlayLayoutEditor() {
       return <li key={placement.id}><Collapsible>
         <div className="flex items-center gap-2 px-2 py-1.5">
           <CollapsibleTrigger aria-label={`${m.common_edit()}: ${title}`}
-            className="group flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-app-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent">
+            className="group flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-app-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent">
             <ChevronRight className="size-3.5 shrink-0 text-app-text-muted transition-transform group-data-[panel-open]:rotate-90" />
             <span className={`truncate text-sm font-medium ${placement.enabled ? "" : "text-app-text-muted"}`}>{title}</span>
             <span className="ml-auto hidden shrink-0 text-xs tabular-nums text-app-text-muted sm:inline">{placement.width}×{placement.height} · {monitor}</span>

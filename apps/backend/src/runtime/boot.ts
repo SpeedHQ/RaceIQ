@@ -44,7 +44,7 @@ import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
-import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy/server";
+import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { readDesktopHostOptions } from "./desktop-host";
 import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";

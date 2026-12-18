@@ -54,7 +54,7 @@
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
-    "@raceiq/race-strategy": "workspace:*",
-    "@raceiq/live-engineer-core": "workspace:*"
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   }
 }

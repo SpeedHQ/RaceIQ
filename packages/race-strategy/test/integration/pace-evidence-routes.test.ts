@@ -11,7 +11,7 @@ import {
   LAP_CONDITIONS_DERIVATION_VERSION,
   racePlanRoutes,
   rememberSessionForecast,
-} from "@raceiq/race-strategy/server";
+} from "@raceiq/race-strategy-core/server";
 import { initStrategyTestAdapters } from "../support/init";
 
 initStrategyTestAdapters();

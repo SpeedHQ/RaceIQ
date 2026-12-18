@@ -9,7 +9,7 @@ import { startDashboardProcessor, type DashboardProcessorHandle } from "@raceiq/
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { initMotecTargets } from "../games/motec-init";
 import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
-import { backfillLapConditions, backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/race-strategy/server";
+import { backfillLapConditions, backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { countStaleSessions, deleteEmptySessions, getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";

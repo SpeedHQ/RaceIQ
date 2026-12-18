@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { saveLapConditions, LAP_CONDITIONS_DERIVATION_VERSION } from "../../server";
+import { saveLapConditions, LAP_CONDITIONS_DERIVATION_VERSION } from "@raceiq/race-strategy-core/server";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { listEvents, subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
-import { RacePlanSchema, type RacePlan } from "../../contracts/race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent, upcomingStopLaps, type StrategyEvent } from "../../contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent, upcomingStopLaps, type StrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,
@@ -18,8 +18,8 @@ import {
   processLiveLap,
   racePlanRoutes,
   type LiveLapInput,
-} from "../../server";
-import type { PitServiceEvidence } from "../../server/strategy-context";
+} from "@raceiq/race-strategy-core/server";
+import type { PitServiceEvidence } from "@raceiq/race-strategy-core/server/strategy-context";
 import { initStrategyTestAdapters } from "../support/init";
 
 initStrategyTestAdapters();

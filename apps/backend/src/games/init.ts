@@ -7,7 +7,7 @@ import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { iracingServerAdapter } from "@raceiq/game-iracing";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
-import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 
 export function nativeTelemetryGameIds() {
   return ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const;

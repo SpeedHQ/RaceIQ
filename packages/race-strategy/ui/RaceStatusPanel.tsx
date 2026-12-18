@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RacePlan } from "../contracts/race-plan";
-import { upcomingStopLaps, type RacePlanExecution, type RaceStrategySnapshot } from "../contracts/race-time-strategy";
-import type { RaceStrategyMessages } from "../contracts";
-import type { RaceStatusState } from "../contracts/race-planner-state";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { upcomingStopLaps, type RacePlanExecution, type RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
+import type { RaceStatusState } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { PitEstimateHeader } from "./PitEstimateHeader";
 import { PitWindow } from "./PitWindow";
 import { RaceFinishSummary } from "./RaceFinishSummary";
-import type { RacePlannerFuelUnit } from "../contracts/race-planner-state";
+import type { RacePlannerFuelUnit } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { adherenceStateClass, adherenceStateText, reasonText, windowText } from "./StrategyAdherence";
 import { fuelValueText } from "./strategy-format";
 import { executionStateText, liveMessages, offPlanReasonText } from "./live-messages";

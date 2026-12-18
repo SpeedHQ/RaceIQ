@@ -15,7 +15,7 @@ try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
   const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
-  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy/server");
+  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
   initGameAdapters();
   registerRaceStrategyFeature();
   registerServerGame(lmuServerAdapter);
@@ -88,7 +88,7 @@ const runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-
 const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
 const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
 const { lmuServerAdapter } = await import("@raceiq/game-lmu");
-const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy/server");
+const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
 initGameAdapters();
 registerRaceStrategyFeature();
 registerServerGame(lmuServerAdapter);

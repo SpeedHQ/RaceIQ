@@ -22,7 +22,7 @@ import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } f
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
-import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy/contracts/race-time-strategy";
+import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
 

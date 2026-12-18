@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StrategyEventSchema, toStrategyEvent, type StrategyEvent } from "../contracts/race-time-strategy";
+import { StrategyEventSchema, toStrategyEvent, type StrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 
 function parseStrategyPipelineEvent(value: unknown, sessionId: number): StrategyEvent | null {

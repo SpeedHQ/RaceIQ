@@ -63,11 +63,11 @@ const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
 export const LIVE_INGRESS_PACKET_OVERHEAD_BYTES = 16 * 1024;
 
-function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker {
+function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: boolean): InputMarkerTracker {
   return new InputMarkerTracker(
     skipHistorySeeding ? null : loadAllTimeBestMarkerLap,
     undefined,
-    skipHistorySeeding ? null : loadRacingLineReference,
+    skipHistorySeeding || !racingLineMarkers ? null : loadRacingLineReference,
   );
 }
 
@@ -202,6 +202,8 @@ export class LiveTelemetryPipeline {
     options?: {
       bypassPacketRateFilter?: boolean;
       skipHistorySeeding?: boolean;
+      /** False while replaying a capture: a line built mid-import would cache laps whose telemetry is not yet readable. */
+      racingLineMarkers?: boolean;
       skipDevState?: boolean;
       engineerEnabled?: boolean | ((gameId: GameId) => boolean);
       prepareOnly?: boolean;
@@ -221,7 +223,7 @@ export class LiveTelemetryPipeline {
       : new SparseSessionRecorderAdapter("mine", {}, "offline"));
     this._bypassPacketRateFilter = options?.bypassPacketRateFilter ?? false;
     this._skipHistorySeeding = options?.skipHistorySeeding ?? false;
-    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding);
+    this.inputMarkerTracker = inputMarkerTrackerFor(this._skipHistorySeeding, options?.racingLineMarkers ?? true);
     this._skipDevState = options?.skipDevState ?? false;
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;

@@ -17,7 +17,7 @@ import {
   getLapConditions,
   getLapConditionsBackfillProgress,
   saveLapConditions,
-} from "@raceiq/race-strategy/server";
+} from "@raceiq/race-strategy-core/server";
 
 initStrategyTestAdapters();
 

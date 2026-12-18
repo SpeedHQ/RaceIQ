@@ -5,11 +5,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo, type RacePlanInput } from "../../contracts/race-plan";
-import { StintsResponseSchema } from "../../contracts/strategy-schemas";
+import { ActiveRacePlansResponseSchema, RacePlanGenerationEvidenceResponseSchema, RacePlanRecalculationResponseSchema, RacePlanSchema, RacePlansResponseSchema, type RacePlanCombo, type RacePlanInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { generateRacePlanStints } from "../../contracts/generate-race-plan";
-import { planningRate } from "../../contracts/planning-rate";
+import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
+import { planningRate } from "@raceiq/race-strategy-core/contracts/planning-rate";
 import { ingestF1Laps } from "./f1-source";
 import { StrategyRuntime } from "./runtime";
 

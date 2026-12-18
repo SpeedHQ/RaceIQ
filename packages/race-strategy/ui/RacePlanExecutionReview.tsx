@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { RacePlan } from "../contracts/race-plan";
-import type { PitStopRecord, RaceStrategySnapshot } from "../contracts/race-time-strategy";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { PitStopRecord, RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 import { compoundLabel, fuelValueText } from "./strategy-format";
 import { StrategyEventList } from "./StrategyEventList";

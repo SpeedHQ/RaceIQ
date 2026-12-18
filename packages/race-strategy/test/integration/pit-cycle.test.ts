@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { classifyPitCycleLap, forzaPitTransitionEvidence } from "@raceiq/analysis-core/racing/laps/pit-cycle";
-import { StrategyBoundary, StrategyBoundaryTracker, strategyBoundaryReason, strategyBoundarySplits } from "@raceiq/race-strategy/server";
-import { StrategyRebuild } from "@raceiq/race-strategy/server";
+import { StrategyBoundary, StrategyBoundaryTracker, strategyBoundaryReason, strategyBoundarySplits } from "@raceiq/race-strategy-core/server";
+import { StrategyRebuild } from "@raceiq/race-strategy-core/server";
 import type { LapCompleteEvent } from "@raceiq/game-sdk/lap-detection/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { initStrategyTestAdapters } from "../support/init";

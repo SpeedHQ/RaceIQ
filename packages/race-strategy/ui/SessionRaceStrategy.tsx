@@ -13,8 +13,8 @@ import { AutoPlanBadge } from "./AutoPlanBadge";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { buildStrategyAdherence, resolveSessionAdherenceCheckpoints } from "./strategy-adherence-model";
 import { StrategyAdherence } from "./StrategyAdherence";
-import { supportsRaceRefueling } from "../contracts/race-rules";
-import { upcomingStopLaps } from "../contracts/race-time-strategy";
+import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
+import { upcomingStopLaps } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 const NO_WEAR: FourWheels<number | null> = [null, null, null, null];
 

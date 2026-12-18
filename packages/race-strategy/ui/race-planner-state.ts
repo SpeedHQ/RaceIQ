@@ -1,7 +1,7 @@
 import type { PacketUnit } from "@raceiq/shared/games/types";
-import type { RacePlan } from "../contracts/race-plan";
-import { upcomingStopLaps, type RacePlanExecution } from "../contracts/race-time-strategy";
-import type { RacePlannerFuelInput, RacePlannerFuelState, RacePlannerProgress, RacePlannerState, RacePlannerStateInput, RaceStatusState } from "../contracts/race-planner-state";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { upcomingStopLaps, type RacePlanExecution } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import type { RacePlannerFuelInput, RacePlannerFuelState, RacePlannerProgress, RacePlannerState, RacePlannerStateInput, RaceStatusState } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { planRefuelAtStop, racePlanProgress } from "./race-plan-projection";
 
 export function planFuelRemaining(plan: RacePlan, fuel: RacePlannerFuelInput, packetUnit: PacketUnit): number | null {

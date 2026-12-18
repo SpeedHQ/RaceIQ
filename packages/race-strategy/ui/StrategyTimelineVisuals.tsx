@@ -1,6 +1,6 @@
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { LiveStrategy, MetricRate } from "@raceiq/shared/racing/live/strategy";
-import type { RaceStrategyMessages } from "../contracts";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 
 export type TireReading = {
   label: "FL" | "FR" | "RL" | "RR";

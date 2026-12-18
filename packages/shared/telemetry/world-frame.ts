@@ -5,7 +5,7 @@
  *
  * Every adapter reports positions in this frame. Headings differ: ACC's native heading
  * grows towards the driver's right and is converted here; AC Evo converts in its parser.
- * `apps/backend/test/telemetry/world-frame.test.ts` checks every game against recordings.
+ * The backend world-frame test checks every game against recordings.
  */
 export interface PlanarDirection {
   x: number;

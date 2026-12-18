@@ -1,5 +1,5 @@
 import { useRaceStrategyHost } from "./host";
-import type { RaceStrategyMessages } from "../contracts";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
 
 interface PitWindowProps {

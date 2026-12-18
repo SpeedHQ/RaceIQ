@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { generateRacePlanStints } from "../../contracts/generate-race-plan";
-import { StintMetricAccumulator, type StintIdentity } from "../../server/stint-accumulator";
-import type { LapMetricContribution } from "../../server/lap-metrics";
+import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
+import { StintMetricAccumulator, type StintIdentity } from "@raceiq/race-strategy-core/server/stint-accumulator";
+import type { LapMetricContribution } from "@raceiq/race-strategy-core/server/lap-metrics";
 
 const thresholds = () => ({ cliffPct: 40, deadPct: 20 });
 

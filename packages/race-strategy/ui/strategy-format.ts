@@ -1,8 +1,8 @@
-import { classifyRacePlanWeather } from "../contracts/race-plan-evidence";
+import { classifyRacePlanWeather } from "@raceiq/race-strategy-core/contracts/race-plan-evidence";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { useMemo } from "react";
-import type { RaceStrategyMessages } from "../contracts/messages";
-import type { RacePlannerFuelUnit } from "../contracts/race-planner-state";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
+import type { RacePlannerFuelUnit } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { useRaceStrategyHost } from "./host";
 
 const pad = (value: number, width: number) => String(value).padStart(width, "0");

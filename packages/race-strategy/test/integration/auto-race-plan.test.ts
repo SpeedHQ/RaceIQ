@@ -6,9 +6,9 @@ import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { RacePlanSchema, type RacePlan } from "../../contracts/race-plan";
-import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "../../contracts/auto-race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent } from "../../contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { AUTO_PLAN_LOCK_LAPS, AutoRacePlanStatusSchema } from "@raceiq/race-strategy-core/contracts/auto-race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,
@@ -21,10 +21,10 @@ import {
   racePlanRoutes,
   setActiveStrategySession,
   type LiveLapInput,
-} from "../../server";
-import type { PitServiceEvidence } from "../../server/strategy-context";
-import { saveAutoPlanInTransaction } from "../../server/auto-race-plan";
-import { captureSessionRacePlan, getRacePlanGenerationReport } from "../../server";
+} from "@raceiq/race-strategy-core/server";
+import type { PitServiceEvidence } from "@raceiq/race-strategy-core/server/strategy-context";
+import { saveAutoPlanInTransaction } from "@raceiq/race-strategy-core/server/auto-race-plan";
+import { captureSessionRacePlan, getRacePlanGenerationReport } from "@raceiq/race-strategy-core/server";
 import { initStrategyTestAdapters } from "../support/init";
 
 initStrategyTestAdapters();

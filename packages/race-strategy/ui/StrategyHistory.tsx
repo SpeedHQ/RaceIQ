@@ -8,11 +8,11 @@ import { useClearPitEstimateHistory, usePitEstimatePage, useStrategyStints } fro
 import { useRaceStrategyHost } from "./host";
 import { compoundLabel, formatSessionClock, setupText, useStrategyFormat } from "./strategy-format";
 import { useCatalogLabels } from "./catalog-labels";
-import { supportsRaceRefueling } from "../contracts/race-rules";
+import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
 import { Disclosure } from "./Disclosure";
 import { useRaceStrategySnapshot } from "./live-strategy-queries";
 import { RacePlanExecutionReview } from "./RacePlanExecutionReview";
-import type { RaceStrategyMessages } from "../contracts";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 
 const wheelLabels = ["FL", "FR", "RL", "RR"] as const;
 

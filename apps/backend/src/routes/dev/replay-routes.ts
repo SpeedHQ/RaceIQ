@@ -12,7 +12,7 @@ import { readRecordedTelemetry } from "../../session-capture/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
-import { PitTracker } from "@raceiq/race-strategy/server";
+import { PitTracker } from "@raceiq/race-strategy-core/server";
 import { InputMarkerTracker, markerLapDistanceM } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";

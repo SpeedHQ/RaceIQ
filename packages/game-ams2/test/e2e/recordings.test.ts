@@ -8,7 +8,7 @@ import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { getLastParsedFrameSequence, parsePacket, materializeParserInitializationPlan, replayParserInitializationPlan, resetParserState, subscribeParserSource } from "@raceiq/backend-core/games/packet-dispatch";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";

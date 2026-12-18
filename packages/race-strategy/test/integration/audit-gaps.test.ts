@@ -23,10 +23,10 @@ import {
   STRATEGY_ALGORITHM_VERSION,
   strategyContext,
   strategySessionRoutes,
-} from "@raceiq/race-strategy/server";
+} from "@raceiq/race-strategy-core/server";
 
-import { getActivePlanFuelReserve } from "../../server/active-plan-reserve";
-import { getStrategyStint } from "../../server/strategy-queries";
+import { getActivePlanFuelReserve } from "@raceiq/race-strategy-core/server/active-plan-reserve";
+import { getStrategyStint } from "@raceiq/race-strategy-core/server/strategy-queries";
 
 initStrategyTestAdapters();
 

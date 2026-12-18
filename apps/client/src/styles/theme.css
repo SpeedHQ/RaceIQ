@@ -105,6 +105,11 @@
   --severity-critical: #ef4444;
   --operating-cold: #3b82f6;
 
+  /* Proximity radar car sprites. */
+  --radar-car-wheel: #111827;
+  --radar-car-outline: #0000008c;
+  --radar-car-cockpit: #0f172abf;
+
   /* Distinct vehicle-state roles that do not fit the shared scale. */
   --tire-temperature-hot: var(--color-amber-500);
 

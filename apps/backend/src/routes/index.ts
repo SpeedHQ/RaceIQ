@@ -41,7 +41,7 @@ import { overlaysPresetsRoutes } from "./overlays-presets-routes";
 import { overlaysHostRoutes } from "./overlays-host-routes";
 
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
-import { racePlanRoutes } from "@raceiq/race-strategy/server";
+import { racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { racePlanChatRoutes } from "./race-plan-chat-routes";
 const app = new Hono()
   .use("/*", async (c, next) => {

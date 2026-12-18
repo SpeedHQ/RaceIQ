@@ -28,9 +28,9 @@
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-catalogs": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
-    "@raceiq/race-strategy": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/telemetry-core": "workspace:*",
-    "@raceiq/test-support": "workspace:*"
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   }
 }

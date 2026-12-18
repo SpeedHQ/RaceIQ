@@ -3,7 +3,7 @@ import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared
 import { useRaceStrategyHost } from "./host";
 import { Disclosure } from "./Disclosure";
 import { compoundLabel, setupText, useStrategyFormat } from "./strategy-format";
-import type { RaceStrategyMessages } from "../contracts";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 
 const wheels = ["FL", "FR", "RL", "RR"] as const;
 export type ThermalPopulation = "hot" | "cold";

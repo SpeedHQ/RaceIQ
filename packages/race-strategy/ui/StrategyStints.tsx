@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { ReactNode, RefObject } from "react";
 import { useRaceStrategyHost } from "./host";
-import type { RaceStrategyMessages } from "../contracts";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { MetricRate, StrategyLapMetric, StintSummary } from "@raceiq/shared/racing/live/strategy";

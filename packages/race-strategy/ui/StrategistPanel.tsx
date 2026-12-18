@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { z } from "zod";
-import { RacePlanBaselineSchema, type RacePlanBaseline } from "../contracts/race-plan";
-import type { RaceStrategyMessages, RaceStrategyToolCall } from "../contracts";
-import type { DraftChange } from "../contracts/draft-ops";
+import { RacePlanBaselineSchema, type RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
+import type { RaceStrategyToolCall } from "../contracts";
+import type { DraftChange } from "@raceiq/race-strategy-core/contracts/draft-ops";
 import { useRaceStrategyHost } from "./host";
 
 const EditResultSchema = z.object({

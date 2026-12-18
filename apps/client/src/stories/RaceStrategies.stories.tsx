@@ -7,7 +7,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import type { MetricRate, StintSummary } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanSummary } from "@raceiq/race-strategy/contracts/race-plan";
+import type { RacePlan, RacePlanBaseline, RacePlanInput, RacePlanSummary } from "@raceiq/race-strategy-core/contracts/race-plan";
 import type { RaceStrategyChatProps, RaceStrategyHost } from "@raceiq/race-strategy/contracts";
 import { RaceStrategiesPage, RaceStrategyProvider, useRaceStrategyHost } from "@raceiq/race-strategy/ui";
 import { RaceStrategyHostProvider } from "../features/race-strategy-host";

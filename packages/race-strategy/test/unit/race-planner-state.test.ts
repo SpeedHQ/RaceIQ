@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { RacePlan } from "../../contracts/race-plan";
-import type { AdaptivePitWindow, AdherenceResource, StrategyAdherenceModel } from "../../contracts/strategy-adherence";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { AdaptivePitWindow, AdherenceResource, StrategyAdherenceModel } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import type { StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { deriveRacePlannerState } from "../../ui/race-planner-state";

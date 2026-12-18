@@ -1,5 +1,5 @@
-import type { RaceStrategyMessages } from "../contracts/messages";
-import type { WetnessBucket } from "../contracts/race-time-strategy";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
+import type { WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 export interface PlannerMessages extends RaceStrategyMessages {
   race_plan_optimize_failed: () => string;

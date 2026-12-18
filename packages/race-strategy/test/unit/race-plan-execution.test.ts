@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { RacePlanSchema, type RacePlan } from "../../contracts/race-plan";
-import { PitLaneEntrySchema, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "../../contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { PitLaneEntrySchema, type PitLaneEntry, type PitStopRecord, type RacePlanExecution } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import {
   boxSuggestionFor,
   createLapTaskQueue,
@@ -12,9 +12,9 @@ import {
   stopLimitExceeded,
   stopServiceFromVisit,
   tyreVerdict,
-} from "../../server/race-plan-execution";
-import { fitPaceCells, withFittedCompoundCell, type PaceFitLap } from "../../server/pace-evidence";
-import type { PitServiceEvidence } from "../../server/strategy-context";
+} from "@raceiq/race-strategy-core/server/race-plan-execution";
+import { fitPaceCells, withFittedCompoundCell, type PaceFitLap } from "@raceiq/race-strategy-core/server/pace-evidence";
+import type { PitServiceEvidence } from "@raceiq/race-strategy-core/server/strategy-context";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 const four = <T>(value: T) => [value, value, value, value] as [T, T, T, T];

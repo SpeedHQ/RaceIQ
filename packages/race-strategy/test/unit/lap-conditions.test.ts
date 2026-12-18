@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { measurePitStop } from "../../server/pit-stop-measurement";
-import { weatherCategory, weatherCategoryForWetness, wetnessBucket } from "../../server/strategy-context";
+import { measurePitStop } from "@raceiq/race-strategy-core/server/pit-stop-measurement";
+import { weatherCategory, weatherCategoryForWetness, wetnessBucket } from "@raceiq/race-strategy-core/server/strategy-context";
 
 function packet(gameId: TelemetryPacket["gameId"], fields: Partial<TelemetryPacket> = {}): TelemetryPacket {
   return { gameId, TimestampMS: 0, LapNumber: 1, ...fields } as TelemetryPacket;

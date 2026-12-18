@@ -1,4 +1,4 @@
-import type { RankedPlan } from "../contracts/race-time-strategy";
+import type { RankedPlan } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import { useRaceStrategyHost } from "./host";
 import { PitTimeTotal } from "./PlanSummary";
 import { plannerMessages, conditionLabel } from "./planner-messages";

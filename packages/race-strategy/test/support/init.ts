@@ -5,7 +5,7 @@ import { forzaServerAdapter } from "@raceiq/game-fm-2023";
 import { f1ServerAdapter } from "@raceiq/game-f1-2025";
 import { accServerAdapter } from "@raceiq/game-acc";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
-import { registerRaceStrategyFeature } from "@raceiq/race-strategy/server";
+import { registerRaceStrategyFeature } from "@raceiq/race-strategy-core/server";
 
 /** Register only the real adapters required by the feature's integration suites. */
 export function initStrategyTestAdapters(): void {

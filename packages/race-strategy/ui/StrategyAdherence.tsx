@@ -3,15 +3,15 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels, LiveStrategy } from "@raceiq/shared/racing/live/strategy";
-import type { RacePlan } from "../contracts/race-plan";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { resolveAdherenceCheckpoints, buildStrategyAdherence } from "./strategy-adherence-model";
 import { usePitEstimatePage, useStrategyStints } from "./stint-strategy";
 import { useRaceStrategyHost } from "./host";
-import type { RaceStrategyMessages } from "../contracts/messages";
-import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow } from "../contracts/strategy-adherence";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
+import type { StrategyAdherenceModel, AdherencePoint, AdherenceReason, AdherenceResource, AdaptivePitWindow } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { supportsRaceRefueling } from "../contracts/race-rules";
+import { supportsRaceRefueling } from "@raceiq/race-strategy-core/contracts/race-rules";
 
 type SemanticStatus = LiveTelemetryView["statusBySemanticId"][string];
 

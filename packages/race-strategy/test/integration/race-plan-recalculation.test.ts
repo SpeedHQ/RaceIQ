@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
-import { createRacePlan, deleteRacePlan, recalculateRacePlan, RacePlanEvidenceUnavailableError, racePlanRoutes } from "@raceiq/race-strategy/server";
+import { createRacePlan, deleteRacePlan, recalculateRacePlan, RacePlanEvidenceUnavailableError, racePlanRoutes } from "@raceiq/race-strategy-core/server";
 import { getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { generateRacePlanStints } from "@raceiq/race-strategy/contracts";
+import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { initStrategyTestAdapters } from "../support/init";
 

@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { client, db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
-import { backfillSessionStrategies, createRacePlan, deleteRacePlan, getRacePlanGenerationEvidence, recalculateRacePlan } from "@raceiq/race-strategy/server";
+import { backfillSessionStrategies, createRacePlan, deleteRacePlan, getRacePlanGenerationEvidence, recalculateRacePlan } from "@raceiq/race-strategy-core/server";
 import type { StintSummary } from "@raceiq/shared/racing/live/strategy";
-import { needsStrategyBackfill } from "../../server/strategy-backfill";
+import { needsStrategyBackfill } from "@raceiq/race-strategy-core/server/strategy-backfill";
 import { initStrategyTestAdapters } from "../support/init";
 
 initStrategyTestAdapters();

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { aggregateRacePlanEvidence } from "../../contracts/race-plan-evidence";
-import type { RacePlan } from "../../contracts/race-plan";
+import { aggregateRacePlanEvidence } from "@raceiq/race-strategy-core/contracts/race-plan-evidence";
+import type { RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
 import type { PitEstimateRecord, StintSummary } from "@raceiq/shared/racing/live/strategy";
 import { buildStrategyAdherence, resolveAdherenceCheckpoints, resolveSessionAdherenceCheckpoints } from "../../ui/strategy-adherence-model";
 import { projectRacePlanStint } from "../../ui/race-plan-projection";
-import type { BuildStrategyAdherenceInput, ResolveAdherenceCheckpointsInput } from "../../contracts/strategy-adherence";
+import type { BuildStrategyAdherenceInput, ResolveAdherenceCheckpointsInput } from "@raceiq/race-strategy-core/contracts/strategy-adherence";
 
 const rate = (value: number | null, unit: "L/lap" | "wearFraction/lap" | "energyFraction/lap" = "L/lap") => ({ value, unit, eligibleLaps: 4, source: "history" as const, provisional: false, unavailableReason: null });
 const summary: StintSummary = {

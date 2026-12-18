@@ -6,7 +6,7 @@ import {
   getSessionForecast,
   normalizeForecast,
   rememberSessionForecast,
-} from "../../server/weather-forecast";
+} from "@raceiq/race-strategy-core/server/weather-forecast";
 
 function f1Packet(samples: { timeOffsetMinutes: number; weather: number; rainPercentage: number }[]): TelemetryPacket {
   return {

@@ -4,8 +4,8 @@ import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-qu
 import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy/contracts/race-plan";
-import { RaceStrategySnapshotSchema, toStrategyEvent, type StrategyEvent } from "@raceiq/race-strategy/contracts/race-time-strategy";
+import { RacePlanSchema, type RacePlan } from "@raceiq/race-strategy-core/contracts/race-plan";
+import { RaceStrategySnapshotSchema, toStrategyEvent, type StrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import {
   clearPaceEvidenceCache,
   clearSessionForecast,
@@ -13,7 +13,7 @@ import {
   getRaceStrategySnapshot,
   racePlanRoutes,
   registerRaceStrategyFeature,
-} from "@raceiq/race-strategy/server";
+} from "@raceiq/race-strategy-core/server";
 import { raceStrategistTools } from "../../../src/mastra/tools/race-strategist";
 
 initGameAdapters();

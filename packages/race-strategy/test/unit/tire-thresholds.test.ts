@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { getPacketTireCompound, getTireCompoundOptions, getTireCoreTempRange, getTireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { PitTracker } from "@raceiq/race-strategy/server";
+import { PitTracker } from "@raceiq/race-strategy-core/server";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 
 initGameAdapters();

@@ -1,10 +1,10 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
 import { listEvents } from "@raceiq/event-pipeline";
-import { toStrategyEvent } from "@raceiq/race-strategy/contracts/race-time-strategy";
-import { applyDraftOps, DraftOpSchema, type DraftSimulation } from "@raceiq/race-strategy/contracts";
-import { getRaceStrategySnapshot, planningRates, simulateRacePlan, type PlanEvidenceLoader } from "@raceiq/race-strategy/server";
-import type { RacePlanBaseline, RacePlanGeneration, RacePlanInput, RacePlanStintInput } from "@raceiq/race-strategy/contracts/race-plan";
+import { toStrategyEvent } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
+import { applyDraftOps, DraftOpSchema, type DraftSimulation } from "@raceiq/race-strategy-core/contracts";
+import { getRaceStrategySnapshot, planningRates, simulateRacePlan, type PlanEvidenceLoader } from "@raceiq/race-strategy-core/server";
+import type { RacePlanBaseline, RacePlanGeneration, RacePlanInput, RacePlanStintInput } from "@raceiq/race-strategy-core/contracts/race-plan";
 
 /**
  * Per-turn strategist state. `draft` starts as the planner's posted draft and

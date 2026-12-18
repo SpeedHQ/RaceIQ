@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { advanceDamageTrack, damageChannelsFromPacket, hasDamage, lapDamage, repairAdvice, toDamageState, type DamageLap, type DamageTrack } from "../../server/damage-cost";
+import { advanceDamageTrack, damageChannelsFromPacket, hasDamage, lapDamage, repairAdvice, toDamageState, type DamageLap, type DamageTrack } from "@raceiq/race-strategy-core/server/damage-cost";
 
 const accPacket = (front: number): TelemetryPacket => ({ gameId: "acc", acc: { carDamage: { front, rear: 0, left: 0, right: 0, centre: 0 } } } as unknown as TelemetryPacket);
 const ZERO = { "carDamage.front": 0, "carDamage.rear": 0, "carDamage.left": 0, "carDamage.right": 0, "carDamage.centre": 0 };

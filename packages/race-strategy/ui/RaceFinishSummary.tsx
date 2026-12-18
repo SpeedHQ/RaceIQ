@@ -1,6 +1,6 @@
 import type { LivePitData } from "@raceiq/shared/racing/live/types";
-import type { RaceStrategyMessages } from "../contracts";
-import type { RacePlannerFuelUnit } from "../contracts/race-planner-state";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts";
+import type { RacePlannerFuelUnit } from "@raceiq/race-strategy-core/contracts/race-planner-state";
 import { fuelValueText } from "./strategy-format";
 import { liveMessages } from "./live-messages";
 

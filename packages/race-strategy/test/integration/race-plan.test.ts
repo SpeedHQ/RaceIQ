@@ -18,8 +18,8 @@ import {
   captureSessionRacePlan,
   getSessionRaceStrategy,
   strategySessionRoutes,
-} from "@raceiq/race-strategy/server";
-import { estimateRaceLaps, RacePlanInputSchema } from "../../contracts/race-plan";
+} from "@raceiq/race-strategy-core/server";
+import { estimateRaceLaps, RacePlanInputSchema } from "@raceiq/race-strategy-core/contracts/race-plan";
 
 
 const sourceEvidence = {
@@ -241,9 +241,9 @@ describe("saved race plan persistence", () => {
     const created = await createRacePlan(planInput(sessionId));
     plans.push(created.id);
     await setActiveRacePlan({ gameId: created.gameId, carId: created.carId, trackId: created.trackId, planId: created.id });
-    const invalid = { ...planInput(sessionId), stints: [{ ...planInput(sessionId).stints[0]!, compounds: ["soft", null, null, null] as [string | null, string | null, string | null, string | null] }] };
+    const invalid = { ...planInput(sessionId), pi: 700 };
     await expect(updateRacePlan(created.id, invalid)).rejects.toBeInstanceOf(InvalidRacePlanSourceError);
-    expect((await listRacePlans("fm-2023")).find(({ id }) => id === created.id)?.stints[0]?.compounds[0]).toBeNull();
+    expect((await listRacePlans("fm-2023")).find(({ id }) => id === created.id)?.pi).toBe(800);
 
     expect(await deleteRacePlan(created.id)).toEqual({ deleted: true, gameId: "fm-2023" });
     plans.splice(plans.indexOf(created.id), 1);

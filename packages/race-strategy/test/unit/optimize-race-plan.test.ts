@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { generateRacePlanStints } from "../../contracts/generate-race-plan";
-import { defaultMinPitStops } from "../../contracts/race-rules";
-import type { RacePlanBaseline } from "../../contracts/race-plan";
+import { generateRacePlanStints } from "@raceiq/race-strategy-core/contracts/generate-race-plan";
+import { defaultMinPitStops } from "@raceiq/race-strategy-core/contracts/race-rules";
+import type { RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race-plan";
 import {
   optimizeRacePlan,
   optimizeRacePlanResult,
   type OptimizeRacePlanInput,
-} from "../../contracts/optimize-race-plan";
-import type { PaceCell, PaceEvidence, PitTimeModel, WetnessBucket } from "../../contracts/race-time-strategy";
+} from "@raceiq/race-strategy-core/contracts/optimize-race-plan";
+import type { PaceCell, PaceEvidence, PitTimeModel, WetnessBucket } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 const thresholds = (_compound: string) => ({ cliffPct: 50, deadPct: 100 });
 
