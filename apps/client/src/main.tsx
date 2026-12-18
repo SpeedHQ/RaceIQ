@@ -39,9 +39,9 @@ function ClientBootstrap() {
     setFailed(false);
     try {
       markClientLoadStage("loading runtime feature flags");
-      await loadClientReleaseFeatures();
+      const features = await loadClientReleaseFeatures();
       markClientLoadStage("initializing game adapters");
-      initGameAdapters();
+      initGameAdapters(features.gt7);
       markClientLoadStage("creating router");
       setRouter(createAppRouter());
     } catch {
