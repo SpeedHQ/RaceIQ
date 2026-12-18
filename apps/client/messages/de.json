@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Der Zeitmodus benötigt aufgezeichnete Runden für dieses Auto und diese Strecke. Zu Runden wechseln.",
   "overlays_streaming_widget_menu_title": "Menü",
   "overlays_streaming_widget_menu_description": "Eine Schaltfläche im Spiel, die den Kraftstoffrechner und den Rennplaner öffnet. Klicke während der Fahrt darauf, um das Menü zu öffnen, und schließe es, um zum Spiel zurückzukehren.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Eine Schaltfläche im Spiel, die den Kraftstoffrechner öffnet. Klicke während der Fahrt darauf, um das Menü zu öffnen, und schließe es dann, um zum Spiel zurückzukehren.",
   "overlays_menu_open": "Menü öffnen",
   "overlays_menu_close": "Menü schließen",
   "overlays_menu_title": "RaceIQ-Menü",

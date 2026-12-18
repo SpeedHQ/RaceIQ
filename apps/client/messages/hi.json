@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "समय मोड के लिए इस कार और ट्रैक के रिकॉर्ड किए गए लैप्स चाहिए। लैप्स मोड चुनें।",
   "overlays_streaming_widget_menu_title": "मेन्यू",
   "overlays_streaming_widget_menu_description": "गेम में एक बटन जो ईंधन कैलकुलेटर और रेस प्लानर खोलता है। ड्राइविंग के दौरान मेन्यू खोलने के लिए इस पर क्लिक करें, फिर गेम में लौटने के लिए इसे बंद करें।",
+  "overlays_streaming_widget_menu_description_fuel_only": "गेम में एक बटन जो ईंधन कैलकुलेटर खोलता है। ड्राइविंग करते समय मेनू खोलने के लिए इस पर क्लिक करें, फिर गेम पर लौटने के लिए इसे बंद करें।",
   "overlays_menu_open": "मेन्यू खोलें",
   "overlays_menu_close": "मेन्यू बंद करें",
   "overlays_menu_title": "RaceIQ मेन्यू",

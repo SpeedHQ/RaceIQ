@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Для режима времени нужны записанные круги для этой машины и трассы. Переключитесь на круги.",
   "overlays_streaming_widget_menu_title": "Меню",
   "overlays_streaming_widget_menu_description": "Кнопка в игре, которая открывает калькулятор топлива и планировщик гонки. Нажмите на неё во время езды, чтобы открыть меню, а затем закройте его, чтобы вернуться в игру.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Кнопка в игре, открывающая калькулятор топлива. Нажмите её во время езды, чтобы открыть меню, затем закройте его, чтобы вернуться в игру.",
   "overlays_menu_open": "Открыть меню",
   "overlays_menu_close": "Закрыть меню",
   "overlays_menu_title": "Меню RaceIQ",

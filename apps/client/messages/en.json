@@ -4269,6 +4269,7 @@
   "overlays_trackmap_zoom_proximity": "Proximity",
   "overlays_streaming_widget_menu_title": "Menu",
   "overlays_streaming_widget_menu_description": "A button in the game that opens the fuel calculator and race planner. Click it while driving to open the menu, then close it to return to the game.",
+  "overlays_streaming_widget_menu_description_fuel_only": "A button in the game that opens the fuel calculator. Click it while driving to open the menu, then close it to return to the game.",
   "overlays_menu_open": "Open menu",
   "overlays_menu_close": "Close menu",
   "overlays_menu_title": "RaceIQ menu",

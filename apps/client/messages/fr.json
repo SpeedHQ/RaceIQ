@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Le mode temps nécessite des tours enregistrés pour cette voiture et ce circuit. Passez en tours.",
   "overlays_streaming_widget_menu_title": "Menu",
   "overlays_streaming_widget_menu_description": "Un bouton dans le jeu qui ouvre le calculateur de carburant et le planificateur de course. Cliquez dessus en conduisant pour ouvrir le menu, puis fermez-le pour revenir au jeu.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Un bouton dans le jeu qui ouvre le calculateur de carburant. Cliquez dessus en conduisant pour ouvrir le menu, puis fermez-le pour revenir au jeu.",
   "overlays_menu_open": "Ouvrir le menu",
   "overlays_menu_close": "Fermer le menu",
   "overlays_menu_title": "Menu RaceIQ",

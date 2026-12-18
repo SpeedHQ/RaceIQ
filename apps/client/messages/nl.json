@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Tijdmodus heeft opgenomen ronden nodig voor deze auto en baan. Schakel naar ronden.",
   "overlays_streaming_widget_menu_title": "Menu",
   "overlays_streaming_widget_menu_description": "Een knop in de game die de brandstofcalculator en de raceplanner opent. Klik erop tijdens het rijden om het menu te openen en sluit het om terug te keren naar de game.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Een knop in het spel die de brandstofcalculator opent. Klik erop tijdens het rijden om het menu te openen en sluit het daarna om terug te keren naar het spel.",
   "overlays_menu_open": "Menu openen",
   "overlays_menu_close": "Menu sluiten",
   "overlays_menu_title": "RaceIQ-menu",

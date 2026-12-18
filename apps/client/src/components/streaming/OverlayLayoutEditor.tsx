@@ -16,6 +16,7 @@ import {
   type OverlayWidget,
 } from "@raceiq/shared/overlays/layout";
 import { getAllGames } from "@raceiq/shared/games/registry";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -72,7 +73,10 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   segments: { title: m.overlays_streaming_widget_segments_title, explain: m.overlays_streaming_widget_segments_description },
   pitwindow: { title: m.overlays_streaming_widget_pitwindow_title, explain: m.overlays_streaming_widget_pitwindow_description },
   race: { title: m.overlays_streaming_widget_race_title, explain: m.overlays_streaming_widget_race_description },
-  menu: { title: m.overlays_streaming_widget_menu_title, explain: m.overlays_streaming_widget_menu_description },
+  menu: {
+    title: m.overlays_streaming_widget_menu_title,
+    explain: () => featureFlags().racePlanner ? m.overlays_streaming_widget_menu_description() : m.overlays_streaming_widget_menu_description_fuel_only(),
+  },
 };
 
 export function overlayWidgetCopy(widget: OverlayWidget): { title: string; explain: string } {

@@ -1,6 +1,7 @@
 import { useRef, useEffect } from "react";
 import { X } from "lucide-react";
 import { PitEstimate } from "@raceiq/race-strategy/ui";
+import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOverlayData } from "@/hooks/useOverlayData";
@@ -31,6 +32,7 @@ function FuelCalculatorTab({ unit }: { unit: OverlayConfig["unit"] }) {
 
 export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dpr: number; unit: OverlayConfig["unit"]; onClose: () => void }) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const racePlanner = useFeatureFlag("racePlanner");
   useEffect(() => {
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -56,12 +58,12 @@ export function OverlayMenu({ rect, dpr, unit, onClose }: { rect: CanvasRect; dp
             <div className="flex items-center justify-between gap-2 border-b border-app-border px-3 py-2">
               <TabsList variant="pills">
                 <TabsTrigger value="fuel" variant="pills">{m.overlays_menu_tab_fuel()}</TabsTrigger>
-                <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>
+                {racePlanner && <TabsTrigger value="planner" variant="pills">{m.overlays_menu_tab_planner()}</TabsTrigger>}
               </TabsList>
               <Button type="button" size="icon-sm" variant="default" aria-label={m.overlays_menu_close()} onClick={onClose}><X /></Button>
             </div>
             <TabsContent value="fuel" className="min-h-0 flex-1 overflow-auto p-3"><FuelCalculatorTab unit={unit} /></TabsContent>
-            <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>
+            {racePlanner && <TabsContent value="planner" className="min-h-0 flex-1 overflow-auto p-3"><RacePlannerTab /></TabsContent>}
           </Tabs>
         </div>
     </div>

@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "La modalità tempo richiede giri registrati per questa auto e pista. Passa ai giri.",
   "overlays_streaming_widget_menu_title": "Menu",
   "overlays_streaming_widget_menu_description": "Un pulsante nel gioco che apre il calcolatore del carburante e il pianificatore di gara. Fai clic mentre guidi per aprire il menu, poi chiudilo per tornare al gioco.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Un pulsante nel gioco che apre il calcolatore del carburante. Fai clic su di esso mentre guidi per aprire il menu, poi chiudilo per tornare al gioco.",
   "overlays_menu_open": "Apri menu",
   "overlays_menu_close": "Chiudi menu",
   "overlays_menu_title": "Menu RaceIQ",

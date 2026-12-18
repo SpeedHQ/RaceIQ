@@ -64,6 +64,7 @@
 
 ### Internal
 
+- Put the race planner (Race strategy page, live race plan controls, overlay planner tab) behind a `racePlanner` release feature flag, off in release builds.
 - Isolate the legacy LMU opponent-removal integration test from background indexing.
 - Recording test fixtures can be prepared from a fresh checkout before the session output directory exists.
 - `bun run dev` runs the crash-handling bootstrap, so fatal dev-server errors land in `data/crash.log` beside the dev database and `raceiq.log`.

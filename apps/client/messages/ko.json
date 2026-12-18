@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "시간 모드는 이 차량과 트랙의 기록된 랩이 필요합니다. 랩 모드로 전환하세요.",
   "overlays_streaming_widget_menu_title": "메뉴",
   "overlays_streaming_widget_menu_description": "게임 내에서 연료 계산기와 레이스 플래너를 여는 버튼입니다. 주행 중에 클릭하여 메뉴를 열고, 닫으면 게임으로 돌아갑니다.",
+  "overlays_streaming_widget_menu_description_fuel_only": "연료 계산기를 여는 게임 내 버튼입니다. 주행 중에 클릭하여 메뉴를 열고, 닫으면 게임으로 돌아갑니다.",
   "overlays_menu_open": "메뉴 열기",
   "overlays_menu_close": "메뉴 닫기",
   "overlays_menu_title": "RaceIQ 메뉴",

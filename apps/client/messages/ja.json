@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "時間モードには、この車とコースの記録済みラップが必要です。周回に切り替えてください。",
   "overlays_streaming_widget_menu_title": "メニュー",
   "overlays_streaming_widget_menu_description": "ゲーム内で燃料計算機とレースプランナーを開くボタンです。走行中にクリックしてメニューを開き、閉じるとゲームに戻ります。",
+  "overlays_streaming_widget_menu_description_fuel_only": "ゲーム内にある、燃料計算ツールを開くボタンです。運転中にクリックしてメニューを開き、閉じるとゲームに戻ります。",
   "overlays_menu_open": "メニューを開く",
   "overlays_menu_close": "メニューを閉じる",
   "overlays_menu_title": "RaceIQ メニュー",

@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Tryb czasu wymaga zapisanych okrążeń dla tego auta i toru. Przełącz na okrążenia.",
   "overlays_streaming_widget_menu_title": "Menu",
   "overlays_streaming_widget_menu_description": "Przycisk w grze, który otwiera kalkulator paliwa i planer wyścigu. Kliknij go podczas jazdy, aby otworzyć menu, a następnie zamknij je, aby wrócić do gry.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Przycisk w grze, który otwiera kalkulator paliwa. Kliknij go podczas jazdy, aby otworzyć menu, a następnie zamknij je, aby wrócić do gry.",
   "overlays_menu_open": "Otwórz menu",
   "overlays_menu_close": "Zamknij menu",
   "overlays_menu_title": "Menu RaceIQ",

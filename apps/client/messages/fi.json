@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Aikatila vaatii tämän auton ja radan tallennettuja kierroksia. Vaihda kierroksiin.",
   "overlays_streaming_widget_menu_title": "Valikko",
   "overlays_streaming_widget_menu_description": "Pelin sisäinen painike, joka avaa polttoainelaskurin ja kilpailusuunnittelijan. Napsauta sitä ajon aikana avataksesi valikon ja sulje se palataksesi peliin.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Pelin sisäinen painike, joka avaa polttoainelaskurin. Napsauta sitä ajon aikana avataksesi valikon ja sulje se palataksesi peliin.",
   "overlays_menu_open": "Avaa valikko",
   "overlays_menu_close": "Sulje valikko",
   "overlays_menu_title": "RaceIQ-valikko",

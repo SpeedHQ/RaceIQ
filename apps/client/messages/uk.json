@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "Режим часу потребує записаних кіл для цього авто й траси. Перемкніться на кола.",
   "overlays_streaming_widget_menu_title": "Меню",
   "overlays_streaming_widget_menu_description": "Кнопка в грі, яка відкриває калькулятор пального та планувальник перегонів. Натисніть її під час їзди, щоб відкрити меню, а потім закрийте його, щоб повернутися до гри.",
+  "overlays_streaming_widget_menu_description_fuel_only": "Кнопка в грі, що відкриває калькулятор пального. Натисніть її під час їзди, щоб відкрити меню, а потім закрийте його, щоб повернутися до гри.",
   "overlays_menu_open": "Відкрити меню",
   "overlays_menu_close": "Закрити меню",
   "overlays_menu_title": "Меню RaceIQ",

@@ -147,6 +147,7 @@ export function validateTuneReviewSearch(search: Record<string, unknown>): TuneR
 
 export function supportsGameFeature(prefix: string, feature: GameRouteFeature): boolean {
   if (prefix === "f125" && feature === "experiments" && !featureFlags().f1Experiments) return false;
+  if (feature === "strategy" && !featureFlags().racePlanner) return false;
   return ROUTE_FEATURES[feature].includes(prefix);
 }
 export function setupEngineerGameIdForRoutePrefix(prefix: string): "acc" | "ac-evo" | "f1-2025" | undefined {

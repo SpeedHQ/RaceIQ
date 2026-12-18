@@ -4286,6 +4286,7 @@
   "overlays_fuelcalc_time_needs_lap_time": "时间模式需要此车辆和赛道的已记录圈数。请切换到圈数。",
   "overlays_streaming_widget_menu_title": "菜单",
   "overlays_streaming_widget_menu_description": "游戏中的一个按钮，可打开燃油计算器和比赛规划器。驾驶时点击它即可打开菜单，关闭后返回游戏。",
+  "overlays_streaming_widget_menu_description_fuel_only": "游戏中的一个按钮，用于打开燃油计算器。驾驶时点击它即可打开菜单，关闭菜单后即可返回游戏。",
   "overlays_menu_open": "打开菜单",
   "overlays_menu_close": "关闭菜单",
   "overlays_menu_title": "RaceIQ 菜单",

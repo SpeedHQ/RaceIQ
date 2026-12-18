@@ -254,9 +254,9 @@ function liveIdentity(view: LiveTelemetryView | undefined, packet: TelemetryPack
 }
 
 function useLiveRacePlan(gameId: GameId, identity: LiveIdentity, sessionId: number | null): { plan: RacePlan | null; mismatch: boolean; snapshot: RaceStrategySnapshot | null } {
-  const { useTelemetryState } = useRaceStrategyHost();
+  const { useTelemetryState, supportsStrategy } = useRaceStrategyHost();
   const snapshot = useTelemetryState((state) => state.raceStrategySnapshot ?? null);
-  if (!snapshot || (sessionId != null && snapshot.sessionId !== sessionId)) return { plan: null, mismatch: false, snapshot: null };
+  if (!supportsStrategy || !snapshot || (sessionId != null && snapshot.sessionId !== sessionId)) return { plan: null, mismatch: false, snapshot: null };
   const selected = snapshot.plan;
   if (!selected) return { plan: null, mismatch: false, snapshot };
   if (identity.carId == null || identity.trackId == null) return { plan: null, mismatch: false, snapshot };
@@ -406,6 +406,7 @@ function PitEstimatePanels({
   gameId, sessionId, historyDriverKey, identity, dialogPit, pitBadge, fuel, fuelRate, packetUnit, tires, strategy,
   activePlan, model, snapshot, historyRecent, failed, planMismatch, statusOnly, m,
 }: PitEstimatePanelsProps) {
+  const { supportsStrategy } = useRaceStrategyHost();
   const lm = liveMessages(m);
   const execution = snapshot?.execution ?? null;
   if (statusOnly) {
@@ -452,7 +453,7 @@ function PitEstimatePanels({
     <div data-testid={activePlan ? "race-strategy-live" : "pit-estimate-live"} className="min-w-0 text-sm">
       <PitEstimateHeader title={m.race_plan_title()} status={activePlan?.origin === "auto" ? <AutoPlanBadge /> : !activePlan && snapshot?.autoPlan ? <AutoPlanStatusText autoPlan={snapshot.autoPlan} /> : null}>
         <div className="flex items-center gap-2">
-          <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={snapshot ? (execution?.planId ?? activePlan?.id ?? null) : null} />
+          {supportsStrategy && <RacePlanPicker gameId={gameId} carId={identity.carId} trackId={identity.trackId} pi={identity.pi} activePlanId={snapshot ? (execution?.planId ?? activePlan?.id ?? null) : null} />}
           {dialog}
         </div>
       </PitEstimateHeader>
@@ -467,7 +468,7 @@ function PitEstimatePanels({
         {activePlan && execution && snapshot && <LiveRacePlanPanel snapshot={snapshot} plan={activePlan} />}
         {snapshot && <LiveDamageSection damage={snapshot.damage} />}
         {snapshot && <StrategyEventList sessionId={snapshot.sessionId} testId="live-plan-events" itemTestId="live-plan-event" limit={8} />}
-        <PlanAdherence plan={activePlan} model={model} tires={tires} m={m} emptyMessage={planMismatch ? m.race_plan_mismatch() : m.race_plan_none_loaded()} />
+        {supportsStrategy && <PlanAdherence plan={activePlan} model={model} tires={tires} m={m} emptyMessage={planMismatch ? m.race_plan_mismatch() : m.race_plan_none_loaded()} />}
         </div>
       </section>
     </div>
