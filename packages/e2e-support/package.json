@@ -19,6 +19,7 @@
     "./server/seed-screenshot-data": "./src/server/seed-screenshot-data.ts",
     "./server/seeded-database": "./src/server/seeded-database.ts",
     "./support/browser-errors": "./src/support/browser-errors.ts",
+    "./support/capture-trim": "./src/support/capture-trim.ts",
     "./support/responsive/assertions": "./src/support/responsive/assertions.ts",
     "./support/responsive/cases": "./src/support/responsive/cases.ts",
     "./support/responsive/live-screenshot": "./src/support/responsive/live-screenshot.ts",
