@@ -8,6 +8,7 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ACEVO_PACKED_MAGIC, ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { PHYSICS as EVO_PHYSICS, GRAPHICS_EVO, STATIC_EVO, ACEVO_CAR_LOCATION } from "@raceiq/capture-formats/ac-evo/structs";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
+import { decryptGT7Datagram } from "@raceiq/game-gt7/parser";
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
@@ -314,4 +315,31 @@ describe("processTelemetryBatch", () => {
   test("returns empty outcomes for empty complete payload", async () => {
     expect(await processTelemetryBatch("fm-2023", [])).toEqual({ sessions: [], laps: [] });
   });
+});
+
+test("GT7 batch replay starts the lap at the native timer even when the lap count does not change", async () => {
+  const wire = readFileSync(new URL("../../game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
+  const raw = decryptGT7Datagram(wire)!;
+  const frames: TelemetryBatchFrame[] = [];
+  const add = (lap: number, ms: number, lastMs: number, x: number, z: number) => {
+    const packet = Buffer.from(raw);
+    packet.writeUInt16LE(lap, 0x74);
+    packet.writeInt32LE(lastMs, 0x7c);
+    packet.writeInt32LE(ms, 0x15c);
+    packet.writeFloatLE(x, 0x04);
+    packet.writeFloatLE(z, 0x0c);
+    packet.writeFloatLE(50, 0x4c);
+    const data = Buffer.from(wire);
+    for (let index = 0; index < data.length; index++) data[index] = data[index]! ^ raw[index]! ^ packet[index]!;
+    frames.push({ data, rawByteOffset: frames.length * 380, timestampMs: 1000 + frames.length * 200 });
+  };
+  add(1, 0, 0, 800, 0);
+  add(1, 0, 0, 825, 0);
+  for (let index = 0; index <= 60; index++) {
+    const angle = index / 60 * 2 * Math.PI;
+    add(1, index * 200 + 17, 0, 100 * Math.sin(angle), 100 * Math.cos(angle));
+  }
+  add(2, 0, 12_017, 0, 100);
+  const result = await processTelemetryBatch("gt7", frames);
+  expect(result.laps[0]).toMatchObject({ lapNumber: 1, lapTime: 12.017, valid: true, complete: true, byteOffset: 760, frameCount: 61 });
 });

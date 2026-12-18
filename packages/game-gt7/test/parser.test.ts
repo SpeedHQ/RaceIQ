@@ -80,6 +80,18 @@ describe("GT7 packet foundation", () => {
     expect(state.lapPositions).toHaveLength(1);
   });
 
+  it("marks the native Format C timer starting within the same lap, including after checkpoint restore", () => {
+    const state = gt7Parser.createParserState();
+    const untimed = makePacket(raw => raw.writeInt32LE(0, 0x15c));
+    const timed = makePacket(raw => raw.writeInt32LE(17, 0x15c));
+    expect(gt7Parser.tryParse(untimed, state, 1_000)?.gt7?.nativeLapStarted).toBeUndefined();
+    const restored = gt7Parser.restoreParserCheckpoint(null, gt7Parser.captureParserCheckpoint(state)!)!;
+    const start = gt7Parser.tryParse(timed, state, 1_017);
+    expect(start).toMatchObject({ LapNumber: 1, CurrentLap: 0.017, gt7: { nativeLapStarted: true } });
+    expect(gt7Parser.tryParse(timed, restored, 1_017)).toEqual(start);
+    expect(gt7Parser.tryParse(timed, state, 1_034)?.gt7?.nativeLapStarted).toBeUndefined();
+  });
+
   it("projects the quaternion's local nose onto the world heading", () => {
     const state = gt7Parser.createParserState();
     const north = makePacket(raw => {

@@ -34,6 +34,7 @@ Initial GT7 support means live packet capture, normalized live telemetry, and la
 ## Shared consumption
 
 - Store GT7's coarse `race` / `time-trial` session type through the common session API. The adapter uses the existing server game registry, lap detector, live pipeline, recording codec, WebSocket broadcast, and common session/lap APIs.
+- Format C can hold the lap number constant during the untimed outlap. An observed native lap-clock start opens the timed lap window in live capture and reprocessing; earlier datagrams remain available as auxiliary capture data.
 - GT7 does not provide a native session UID. Session continuity derives from car, track, lap progression, and timing through the common detector.
 - No GT7-specific analysis or live UI is required in this first slice; common components render channels declared by its capability model.
 
@@ -47,11 +48,11 @@ Initial GT7 support means live packet capture, normalized live telemetry, and la
 
 The committed format-C fixture is a single datagram. It exercises decoding and
 field mapping, with synthetic mutations for category and checkpoint tests.
-It cannot establish full-lap track attribution, reverse-layout discrimination,
-session boundaries, live network behavior, or the accuracy of orientation
-against a real driving line. Validate these on a console recording before
-claiming calibration. The quaternion-to-Euler conversion and scene signs
-remain provisional until checked against known headings and turns.
+It cannot establish real-lap behavior by itself. An archived PS5 recording
+was replayed locally to confirm the timed start and track identity for one
+completed lap. That recording is not distributed as a fixture. Reverse-layout
+discrimination, live network behavior, and orientation against a known driving
+line still require console validation.
 
 Track matching uses bundled signatures and leaves ambiguous or unsupported
 layouts unknown. A completed lap is needed before attribution can be resolved.

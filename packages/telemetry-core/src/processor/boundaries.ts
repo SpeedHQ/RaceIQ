@@ -64,11 +64,18 @@ export type LapResetResult =
   | { action: "complete-final-lap" }
   | { action: "reset-restart" };
 
+/** GT7 can hold lap 1 throughout an outlap; the native clock identifies the real start. */
+export function isGT7NativeLapStart(previous: TelemetryPacket, packet: TelemetryPacket): boolean {
+  return packet.gameId === "gt7" && packet.gt7?.nativeLapStarted === true &&
+    previous.LapNumber === packet.LapNumber && previous.CurrentLap === 0;
+}
+
 export function detectLapReset(
   lastBufferedPacket: TelemetryPacket,
   lastLastLap: number,
   packet: TelemetryPacket,
 ): LapResetResult {
+  if (isGT7NativeLapStart(lastBufferedPacket, packet)) return { action: "reset-untimed-lap" };
   const lapTimeReset = lastBufferedPacket.CurrentLap > 5 && packet.CurrentLap === 0;
   const distanceDrop = lastBufferedPacket.DistanceTraveled - packet.DistanceTraveled > 500;
   if (!lapTimeReset && !distanceDrop) return { action: "none" };

@@ -1,5 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { detectLapBoundary, detectLapReset, detectSessionBoundary, type LapResetResult } from "./boundaries";
+import { detectLapBoundary, detectLapReset, detectSessionBoundary, isGT7NativeLapStart, type LapResetResult } from "./boundaries";
 
 /** Detector-owned source window; end is resolved from start ordinal and count. */
 export interface DetectorOwnershipWindow {
@@ -186,16 +186,18 @@ export class OrdinalDetectorEngine {
       detectLapBoundary(s.lapNumber, packet);
       return true;
     }
-    if (
-      s.lapNumber >= 0 &&
-      s.lapBuffer.length > 30 &&
-      packet.LapNumber === s.lapNumber &&
-      previous &&
-      detectLapReset(previous, s.lastLastLap, packet).action !== "none"
-    ) return true;
+    if (previous && this.bufferedLapReset(previous, packet).action !== "none") return true;
     return s.lastTimestampMS > 0 &&
       packet.TimestampMS < s.lastTimestampMS &&
       packet.LapNumber === s.lapNumber;
+  }
+
+  private bufferedLapReset(previous: TelemetryPacket, packet: TelemetryPacket): LapResetResult {
+    const s = this.state;
+    if (s.lapNumber < 0 || packet.LapNumber !== s.lapNumber) return { action: "none" };
+    const sameLapF1Rewind = packet.gameId === "f1-2025" && s.lastTimestampMS > 0 && packet.TimestampMS < s.lastTimestampMS;
+    if (sameLapF1Rewind || (s.lapBuffer.length <= 30 && !isGT7NativeLapStart(previous, packet))) return { action: "none" };
+    return (this.effects.resolveLapReset ?? detectLapReset)(previous, s.lastLastLap, packet);
   }
 
   setCurrentLapByteOffset(offset: number, rawOrdinal?: number): void {
@@ -314,9 +316,9 @@ export class OrdinalDetectorEngine {
       s.lastPacketTime = now;
       return;
     }
-    const sameLapRewind = packet.LapNumber === s.lapNumber && s.lastTimestampMS > 0 && packet.TimestampMS < s.lastTimestampMS;
-    if (s.lapNumber >= 0 && s.lapBuffer.length > 30 && packet.LapNumber === s.lapNumber && !(packet.gameId === "f1-2025" && sameLapRewind)) {
-      const reset = (this.effects.resolveLapReset ?? detectLapReset)(s.lapBuffer[s.lapBuffer.length - 1], s.lastLastLap, packet);
+    const lastBufferedPacket = s.lapBuffer.at(-1);
+    if (lastBufferedPacket) {
+      const reset = this.bufferedLapReset(lastBufferedPacket, packet);
       if (reset.action === "complete-final-lap") {
         this.effects.log?.(`[Lap] Final lap completed: LastLap ${s.lastLastLap.toFixed(3)} -> ${packet.LastLap.toFixed(3)}`);
         await this.complete(packet);

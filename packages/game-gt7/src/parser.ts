@@ -225,7 +225,7 @@ function updateLapTimer(state: GT7ParserState, input: LapSamplingInput): boolean
   return startLapTimer(state, input);
 }
 
-function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): void {
+function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): boolean {
   const timerStarting = updateLapTimer(state, input);
   const samplingActive = input.packetLapTimeMs === null ? input.active : Boolean(state.lapTimerActive);
   const newLap = input.lapChanged || input.sessionReset || timerStarting;
@@ -233,6 +233,7 @@ function advanceLapSampling(state: GT7ParserState, input: LapSamplingInput): voi
   const sampleThisFrame = samplingActive && !newLap;
   integrateGT7Distance(state, input, sampleThisFrame);
   if (sampleThisFrame) sampleLapPosition(state, input.positionX, input.positionZ);
+  return timerStarting;
 }
 
 function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number, speed: number, flags: number) {
@@ -249,12 +250,12 @@ function updateGT7State(raw: Buffer, state: GT7ParserState, timestampMs: number,
   const sessionReset = isGT7SessionReset(state, carId, sessionType, lapNumber, flags);
   if (sessionReset) state.trackId = null;
   if (lapChanged && !sessionReset) identifyCompletedLap(state);
-  advanceLapSampling(state, { lapChanged, sessionReset, active, packetLapTimeMs, timestampMs, speed, positionX, positionZ });
+  const nativeLapStarted = advanceLapSampling(state, { lapChanged, sessionReset, active, packetLapTimeMs, timestampMs, speed, positionX, positionZ });
   state.previousTimestampMs = timestampMs;
   state.lapNumber = lapNumber;
   state.carId = carId;
   state.sessionType = sessionType;
-  return { active, lapNumber, carId, sessionType };
+  return { active, lapNumber, carId, sessionType, nativeLapStarted };
 }
 
 function readDriverAids(flags: number): number {
@@ -282,7 +283,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   const f = (offset: number) => finiteFloat(raw, offset);
   const speed = f(0x4c);
   const flags = raw.readUInt16LE(0x8e);
-  const { active, lapNumber, carId, sessionType } = updateGT7State(raw, state, timestampMs, speed, flags);
+  const { active, lapNumber, carId, sessionType, nativeLapStarted } = updateGT7State(raw, state, timestampMs, speed, flags);
   const gearByte = raw[0x90]!;
   const suggestedGear = gearByte >>> 4;
   const gear = normalizeWheelGear(gearByte & 0x0f);
@@ -302,6 +303,7 @@ function parseGT7(buffer: Buffer, state: GT7ParserState, timestampMs = Date.now(
   return {
     gameId: "gt7", carId, trackId: state.trackId ?? "unknown", gt7: {
       sessionType,
+      ...(nativeLapStarted ? { nativeLapStarted: true as const } : {}),
       ...(suggestedGear < 15 ? { suggestedGear: normalizeWheelGear(suggestedGear) } : {}), driverAids: aids,
       ...(carCategory ? { carCategory } : {}),
     },
