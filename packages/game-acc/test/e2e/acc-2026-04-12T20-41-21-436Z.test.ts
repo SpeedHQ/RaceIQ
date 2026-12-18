@@ -2,7 +2,7 @@ import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertBrandHatchSectorBounds, lapSummary, RECORDINGS_DIR } from "./shared";
 import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 
@@ -11,7 +11,7 @@ const recording = join(RECORDINGS_DIR, recordingFile);
 
 describe(recordingFile, () => {
   test.skipIf(!existsSync(recording))("pit lap sectors null, outlap and valid laps have correct sectors", async () => {
-    const { laps } = await parseDump(accRecordingSupport, recording);
+    const { laps } = await parseDumpOnce(accRecordingSupport, recording);
     for (const l of laps) console.log(lapSummary(l));
 
     // 6 laps: pit lap + outlap + 2 valid + short invalid + incomplete

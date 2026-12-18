@@ -422,6 +422,20 @@ describe("recording frequency settings", () => {
     }
   });
 
+  test("PUT /api/settings persists the unit preferences that GET returns", async () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ unit: "metric", temperatureUnit: "C", udpPort: 5301 }));
+    for (const [unit, temperatureUnit] of [["imperial", "F"], ["metric", "C"]] as const) {
+      const saved = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ unit, temperatureUnit }),
+      });
+      expect(saved.status).toBe(200);
+      const read = await (await settingsRoutes.request("/api/settings")).json();
+      expect(read).toMatchObject({ unit, temperatureUnit });
+      expect(loadSettings()).toMatchObject({ unit, temperatureUnit });
+    }
+  });
+
   test("invalid and failed opponent preference saves preserve confirmed policy", async () => {
     saveSettings({ ...loadSettings(), recordLmuOpponents: false });
     const before = readFileSync(SETTINGS_PATH, "utf-8");

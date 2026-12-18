@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { z } from "zod";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { ChatHistorySchema, ExperimentSchema, LapSchema, cleanupDisposableChat, openChatRow, saveDisposableChat, seededChats } from "./helpers";
+import { ChatHistorySchema, ExperimentSchema, LapSchema, cleanupDisposableChat, saveDisposableChat, seededChats } from "./helpers";
 
 test("disposable Analyse and tune threads delete through production persistence", async ({ page, request }) => {
   test.setTimeout(60_000);
@@ -53,10 +53,11 @@ test("disposable Analyse and tune threads delete through production persistence"
     expect(tuneHistory.ok(), "disposable tune history response").toBe(true);
     expect(ChatHistorySchema.parse(await tuneHistory.json()).messages).toHaveLength(1);
     await page.goto("/f125/chats", { waitUntil: "domcontentloaded" });
-    await openChatRow(page, "tune");
+    const tuneRow = page.getByTestId(`chat-row-${tuneThreadId}`);
+    await expect(tuneRow).toHaveCount(1);
+    await tuneRow.getByRole("button", { name: "Open", exact: true }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`/f125/experiments/${experiment.id}`);
     await page.goto("/f125/chats", { waitUntil: "domcontentloaded" });
-    const tuneRow = page.getByTestId(`chat-row-${tuneThreadId}`);
     await expect(tuneRow).toHaveCount(1);
     page.once("dialog", (dialog) => dialog.accept());
     await tuneRow.getByTitle("Delete chat").click();

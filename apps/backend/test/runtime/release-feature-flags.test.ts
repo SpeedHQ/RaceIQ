@@ -3,15 +3,15 @@ import { defaultFeatureFlags, isLiveEngineerSubsystemEnabled } from "@raceiq/sha
 
 describe("release feature flags", () => {
   test("release defaults are off", () => {
-    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, liveSpotterEngineer: false });
+    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: false });
   });
 
   test("development defaults are on", () => {
-    expect(defaultFeatureFlags(false)).toEqual({ f1Experiments: true, gameOverlays: true, liveSpotterEngineer: true });
+    expect(defaultFeatureFlags(false)).toEqual({ f1Experiments: true, gameOverlays: true, gt7: false, liveSpotterEngineer: true });
   });
 
   test("allows F1 opponent pace without enabling F1 positional spotter", () => {
-    const flags = { f1Experiments: false, gameOverlays: false, liveSpotterEngineer: true } as const;
+    const flags = { f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: true } as const;
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "opponent-pace")).toBe(true);
     expect(isLiveEngineerSubsystemEnabled(flags, "f1-2025", "live-spotter")).toBe(false);
   });

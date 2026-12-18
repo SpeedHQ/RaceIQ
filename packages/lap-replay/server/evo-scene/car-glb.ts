@@ -4,6 +4,7 @@ import { decodeMesh, meshBounds } from "./mesh";
 import { block, fields } from "./scene-wire";
 import { decodeMaterial, type Surface } from "./texture";
 import { evoCarWheels } from "./car-wheels";
+import { packGlbContainer } from "../scene-engine/glb-container";
 import { carSetupBumpstopRanges } from "@raceiq/game-ac-evo/carsetup";
 import { parseCarSetup } from "@raceiq/game-ac-evo/carsetup-wire";
 
@@ -398,24 +399,13 @@ function buildPrimitive(context: PrimitiveContext, group: { start: number; count
 /** Wraps the JSON chunk and the packed buffers into a binary glTF container. */
 function packGlb(json: Buffer, state: GlbState): Buffer<ArrayBuffer> {
   const { buffers, bufferViews, binLength } = state;
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const bin = 20 + jsonLength;
-  const glb = Buffer.allocUnsafe(bin + 8 + binLength);
-  glb.write("glTF", 0, "ascii");
-  glb.writeUInt32LE(2, 4);
-  glb.writeUInt32LE(glb.length, 8);
-  glb.writeUInt32LE(jsonLength, 12);
-  glb.write("JSON", 16, "ascii");
-  json.copy(glb, 20);
-  glb.fill(0x20, 20 + json.length, bin);
-  glb.writeUInt32LE(binLength, bin);
-  glb.write("BIN\0", bin + 4, "ascii");
-  for (let i = 0; i < buffers.length; i++) {
-    const { byteOffset, byteLength } = bufferViews[i]!;
-    glb.set(buffers[i]!, bin + 8 + byteOffset);
-    glb.fill(0, bin + 8 + byteOffset + byteLength, bin + 8 + byteOffset + Math.ceil(byteLength / 4) * 4);
-  }
-  return glb;
+  return packGlbContainer(json, binLength, (glb, binOffset) => {
+    for (let i = 0; i < buffers.length; i++) {
+      const { byteOffset, byteLength } = bufferViews[i]!;
+      glb.set(buffers[i]!, binOffset + byteOffset);
+      glb.fill(0, binOffset + byteOffset + byteLength, binOffset + byteOffset + Math.ceil(byteLength / 4) * 4);
+    }
+  });
 }
 
 export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<ArrayBuffer> | undefined {
@@ -438,7 +428,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   if (!bounds.every(Number.isFinite) || !normals || bounds[5] - bounds[2] < wheelbase) throw new Error("Invalid EVO car geometry");
   const paint = installedBodyPaint(archive, root, model);
   const bodyLength = bounds[5] - bounds[2];
-  const evoChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
+  const installedChassis = { halfWheelbase: wheelbase / 2, halfFrontTrack: front / 2, halfRearTrack: rear / 2, bodyLength, ...wheels.sizes, wheelCenters: wheels.wheelCenters };
   // EVO +Z forward becomes replay +X forward.
   // Uncalibrated bodies retain 3 cm clearance with default 33 cm virtual tires.
   const rotation = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
@@ -457,7 +447,7 @@ export function evoCarGlb(archive: EvoSceneArchive, model: string): Buffer<Array
   const { materials, textures, images, useTransform, binLength, bufferViews, accessors } = state;
   const json = Buffer.from(JSON.stringify({
     asset: { version: "2.0" }, scene: 0,
-    scenes: [{ nodes: [0], extras: { evoChassis } }], nodes: [{ mesh: 0, rotation, translation }],
+    scenes: [{ nodes: [0], extras: { installedChassis } }], nodes: [{ mesh: 0, rotation, translation }],
     meshes: [{ primitives }], buffers: [{ byteLength: binLength }], bufferViews, accessors,
     ...(materials.length ? { materials } : {}),
     ...(textures.length ? { textures, images } : {}),

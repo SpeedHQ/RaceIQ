@@ -93,6 +93,8 @@ jobs:
             apps/e2e/test-data-seed-producer/sessions/
           key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
 
+      - uses: ./.github/actions/bun-cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
       - name: Install workspace dependencies
         if: steps.seed-cache.outputs.cache-hit != 'true'
         run: bun packages/tooling/ci/workflow-ops.ts install-retry

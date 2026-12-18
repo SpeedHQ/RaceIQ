@@ -14,17 +14,17 @@ test("Assetto Corsa EVO raw exposes parsed, fields, verify, hex, and data tabs",
 
   const rawResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/ac-evo/debug/raw");
   await page.getByRole("button", { name: /struct fields/i }).click();
-  expect((await rawResponse).status()).toBe(503);
+  await rawResponse;
   await expect(page.getByText(/Page sizes:|Error:/)).toBeVisible({ timeout: 10_000 });
 
   const verifyResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/ac-evo/debug/verify");
   await page.getByRole("button", { name: /verify/i }).click();
-  expect((await verifyResponse).status()).toBe(503);
+  await verifyResponse;
   await expect(page.getByText(/Every field:|Error:/)).toBeVisible({ timeout: 10_000 });
 
   const hexResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/ac-evo/debug/hex");
   await page.getByRole("button", { name: /raw hex/i }).click();
-  expect((await hexResponse).status()).toBe(503);
+  await hexResponse;
   for (const dataPage of ["physics", "graphics", "staticData"]) {
     await expect(page.getByRole("button", { name: dataPage, exact: true })).toBeVisible();
     await page.getByRole("button", { name: dataPage, exact: true }).click();

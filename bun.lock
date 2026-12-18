@@ -53,6 +53,7 @@
         "@raceiq/game-f1-2025-metadata": "workspace:*",
         "@raceiq/game-fm-2023": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
+        "@raceiq/game-gt7": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-kunos": "workspace:*",
@@ -73,7 +74,6 @@
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tooling-catalog": "workspace:*",
         "@raceiq/tooling-data": "workspace:*",
-        "@raceiq/tooling-release": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
         "ai": "7.1.5",
         "drizzle-orm": "^0.45.4",
@@ -87,7 +87,6 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
-        "@raceiq/test-fixtures": "workspace:*",
         "@raceiq/test-support": "workspace:*",
       },
     },
@@ -536,6 +535,7 @@
         "@raceiq/game-ams2-metadata": "workspace:*",
         "@raceiq/game-f1-2025-metadata": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
+        "@raceiq/game-gt7-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -582,6 +582,19 @@
     },
     "packages/game-fm-2023-metadata": {
       "name": "@raceiq/game-fm-2023-metadata",
+      "dependencies": {
+        "@raceiq/shared": "workspace:*",
+      },
+    },
+    "packages/game-gt7": {
+      "name": "@raceiq/game-gt7",
+      "dependencies": {
+        "@raceiq/game-gt7-metadata": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+      },
+    },
+    "packages/game-gt7-metadata": {
+      "name": "@raceiq/game-gt7-metadata",
       "dependencies": {
         "@raceiq/shared": "workspace:*",
       },
@@ -709,6 +722,7 @@
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-f1-2025": "workspace:*",
         "@raceiq/game-fm-2023": "workspace:*",
+        "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
@@ -1000,6 +1014,7 @@
         "@raceiq/game-ams2": "workspace:*",
         "@raceiq/game-f1-2025": "workspace:*",
         "@raceiq/game-fm-2023": "workspace:*",
+        "@raceiq/game-gt7": "workspace:*",
         "@raceiq/game-iracing": "workspace:*",
         "@raceiq/game-lmu": "workspace:*",
         "@raceiq/shared": "workspace:*",
@@ -1895,6 +1910,10 @@
     "@raceiq/game-fm-2023": ["@raceiq/game-fm-2023@workspace:packages/game-fm-2023"],
 
     "@raceiq/game-fm-2023-metadata": ["@raceiq/game-fm-2023-metadata@workspace:packages/game-fm-2023-metadata"],
+
+    "@raceiq/game-gt7": ["@raceiq/game-gt7@workspace:packages/game-gt7"],
+
+    "@raceiq/game-gt7-metadata": ["@raceiq/game-gt7-metadata@workspace:packages/game-gt7-metadata"],
 
     "@raceiq/game-iracing": ["@raceiq/game-iracing@workspace:packages/game-iracing"],
 

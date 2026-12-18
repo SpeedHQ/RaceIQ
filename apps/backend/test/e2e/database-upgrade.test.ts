@@ -437,6 +437,45 @@ test("startup discovers Tourist in already-processed AC Evo recordings and does 
     temporaryDirectories.push(temporary);
   }
 }, 240_000);
+test("startup replay and cleanup skip sessions created after boot", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-session-fence-"));
+  const dataDir = join(temporary, "data");
+  mkdirSync(dataDir);
+  let backend: StartupBackend | undefined;
+  let database: InstanceType<typeof Database> | undefined;
+  try {
+    await command([process.execPath, "--eval", `
+      import { closeDb } from "./packages/db/index";
+      import { initDb } from "./packages/db/init";
+      await initDb();
+      closeDb();
+    `], ROOT, environment(dataDir));
+    database = new Database(join(dataDir, "app.db"));
+    const insert = database.prepare(`
+      INSERT INTO sessions(game_id,car_id,track_id,lap_detector_version,capture_format_version,raw_file)
+      VALUES('ac-evo','Test car','Test track',?,1,?)
+    `);
+    const historical = insert.run(LAP_DETECTOR_AC_EVO_ID, null).lastInsertRowid;
+
+    backend = startBranch(dataDir, "replay-stale");
+    await backend.waitFor("[E2E] Stage entered: replay-stale");
+    const newEmpty = insert.run(LAP_DETECTOR_AC_EVO_ID, null).lastInsertRowid;
+    const newUnfinalized = insert.run(null, join(dataDir, "capture-not-finalized.bin")).lastInsertRowid;
+    await backend.releaseStage();
+    await backend.ready();
+    await backend.waitFor(COMPLETE);
+
+    const findSession = database.prepare("SELECT lap_detector_version FROM sessions WHERE id=?");
+    expect(findSession.get(historical)).toBeUndefined();
+    expect(findSession.get(newEmpty)).toMatchObject({ lap_detector_version: LAP_DETECTOR_AC_EVO_ID });
+    expect(findSession.get(newUnfinalized)).toMatchObject({ lap_detector_version: null });
+  } finally {
+    await backend?.stop();
+    database?.close();
+    temporaryDirectories.push(temporary);
+  }
+}, 60_000);
+
 test("stop drains a paused startup stage and suppresses every successor", async () => {
   const temporary = mkdtempSync(join(tmpdir(), "raceiq-startup-stop-"));
   const dataDir = join(temporary, "data");

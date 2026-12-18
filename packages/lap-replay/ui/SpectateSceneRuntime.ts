@@ -6,6 +6,7 @@ import type { ReplaySession, SpectateController, SpectatePose, SpectateReading, 
 import type { TrackMapBoundaries, Point } from "../contracts/host"
 import type { ReplayModelResources } from "../contracts/host";
 import { createCarBody, type CarBodyInstance } from "@raceiq/scene-3d/wireframe/CarBody";
+import type { CarModelEnrichment } from "@raceiq/scene-3d/model-types";
 
 
 import { resolveCssColor, resolveCssFont } from "@raceiq/scene-3d/rendering/css-values";
@@ -223,7 +224,7 @@ export function wheelLabelsNeedRefresh(playing: boolean, now: number, lastUpdate
 }
 /**
  * `groundLift`: car group height above the recorded position, metres, for a track drawn at recorded height.
- * Installed AC EVO/F1 bodies place their wheels from game geometry; catalogue models centre their wheels on
+ * Installed AC EVO/F1/Forza bodies place their wheels from game geometry; catalogue models centre their wheels on
  * the frame, so they rise by their tyre radius. See `carLift` for roads drawn at their own height.
  */
 type Slot = { body: CarBodyInstance | null; generation: number; wheels: WheelResource[]; springs: SuspensionSpringResource[]; drivetrain: DrivetrainResource | null; wheelInfo: WheelInfoState | null; config: AnalysisWheelConfig | null; groundLift: number; contactDrop: number };
@@ -268,6 +269,39 @@ type ActiveEvoScene = {
   onState: (state: EvoSceneState) => void;
 };
 const f1InstalledCarPath = `${sceneApis["f1-2025"]}/car.glb`;
+type CarModel = CarModelEnrichment & { hasModel: boolean };
+
+async function loadInstalledCarBody(model: CarModel, modelPath: string, mode: CarModelMode): Promise<{ body: CarBodyInstance; model: CarModel } | undefined> {
+  const installed = { ...model, modelPath };
+  let body: CarBodyInstance | undefined;
+  try {
+    body = await createCarBody(installed, mode, 0, true, { prealignedBody: true });
+    const dimensions: Partial<Pick<CarModel, "halfWheelbase" | "halfFrontTrack" | "halfRearTrack" | "bodyLength" |
+      "wheelCenters" | "frontTireRadius" | "rearTireRadius" | "frontTireWidth" | "rearTireWidth">> | undefined =
+      body.root.children[0]?.userData.installedChassis;
+    const { halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength } = dimensions ?? {};
+    const positive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+    if (!positive(halfWheelbase) || !positive(halfFrontTrack) || !positive(halfRearTrack) || !positive(bodyLength)) {
+      throw new Error("Invalid installed chassis dimensions");
+    }
+    const centers = dimensions?.wheelCenters;
+    return {
+      body,
+      model: {
+        ...installed, halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength,
+        wheelCenters: Array.isArray(centers) && centers.length === 4 && centers.every(point =>
+          Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) ? centers : undefined,
+        frontTireRadius: positive(dimensions?.frontTireRadius) ? dimensions.frontTireRadius : installed.frontTireRadius,
+        rearTireRadius: positive(dimensions?.rearTireRadius) ? dimensions.rearTireRadius : installed.rearTireRadius,
+        frontTireWidth: positive(dimensions?.frontTireWidth) ? dimensions.frontTireWidth : installed.frontTireWidth,
+        rearTireWidth: positive(dimensions?.rearTireWidth) ? dimensions.rearTireWidth : installed.rearTireWidth,
+      },
+    };
+  } catch {
+    body?.dispose();
+    return undefined;
+  }
+}
 // The decoder centers the body between the axle bones and exports in car-local meters.
 const f1InstalledCarAxles = { halfWheelbase: 1.79936, halfFrontTrack: 0.804, halfRearTrack: 0.7691 };
 const SCHEMATIC_LINE_WIDTH = 1.5;
@@ -1578,33 +1612,15 @@ export class SpectateSceneRuntime {
     let installedBody = false;
     const mode = this.carModelMode === "hidden" ? "solid" : this.carModelMode;
     let body: CarBodyInstance | undefined;
-    if (this.pair.gameId === "ac-evo" && lap.carId) {
-      const installed = { ...model, modelPath: `${sceneApis["ac-evo"]}/car.glb?carId=${encodeURIComponent(lap.carId)}` };
-      try {
-        body = await createCarBody(installed, mode, 0, true, { prealignedBody: true });
-        const dimensions: Partial<Pick<typeof model, "halfWheelbase" | "halfFrontTrack" | "halfRearTrack" | "bodyLength" |
-          "wheelCenters" | "frontTireRadius" | "rearTireRadius" | "frontTireWidth" | "rearTireWidth">> | undefined =
-          body.root.children[0]?.userData.evoChassis;
-        const { halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength } = dimensions ?? {};
-        const positive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
-        if (!positive(halfWheelbase) || !positive(halfFrontTrack) || !positive(halfRearTrack) || !positive(bodyLength)) {
-          throw new Error("Invalid installed EVO chassis dimensions");
-        }
-        const centers = dimensions?.wheelCenters;
-        model = {
-          ...installed, halfWheelbase, halfFrontTrack, halfRearTrack, bodyLength,
-          wheelCenters: Array.isArray(centers) && centers.length === 4 && centers.every(point =>
-            Array.isArray(point) && point.length === 3 && point.every(Number.isFinite)) ? centers : undefined,
-          frontTireRadius: positive(dimensions?.frontTireRadius) ? dimensions.frontTireRadius : installed.frontTireRadius,
-          rearTireRadius: positive(dimensions?.rearTireRadius) ? dimensions.rearTireRadius : installed.rearTireRadius,
-          frontTireWidth: positive(dimensions?.frontTireWidth) ? dimensions.frontTireWidth : installed.frontTireWidth,
-          rearTireWidth: positive(dimensions?.rearTireWidth) ? dimensions.rearTireWidth : installed.rearTireWidth,
-        };
+    if ((this.pair.gameId === "ac-evo" || this.pair.gameId === "fm-2023") && lap.carId) {
+      const installed = await loadInstalledCarBody(
+        model, `${sceneApis[this.pair.gameId]}/car.glb?carId=${encodeURIComponent(lap.carId)}`, mode,
+      );
+      if (installed) {
+        body = installed.body;
+        model = installed.model;
         generic = false;
         installedBody = true;
-      } catch {
-        body?.dispose();
-        body = undefined;
       }
       if (this.disposed || gen !== slot.generation) {
         body?.dispose();
@@ -1653,6 +1669,8 @@ export class SpectateSceneRuntime {
       temperatureSemanticId: temperature.source !== "unavailable" && temperature.binding?.kind === "value"
         ? temperature.binding.semanticId : "tire.temperature.surface.representative",
       temperatureThresholds: adapter.tireTempThresholds,
+      // Forza worlds are mirror images of the real circuits.
+      mirroredWorld: this.pair.gameId === "fm-2023",
     };
     // World position and heading already account for F1's reflected X axis.
     // Mirroring the car here would place its left wheels on the driver's right.

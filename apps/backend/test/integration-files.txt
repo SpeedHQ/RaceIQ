@@ -20,6 +20,7 @@ apps/backend/test/db/lap-read-batching.test.ts
 apps/backend/test/db/migrations/dashboard-migration.test.ts
 apps/backend/test/db/migrations/migration-regression.test.ts
 apps/backend/test/db/telemetry-version-identity.test.ts
+apps/backend/test/driver-profile/e2e-migrated-shell-profile-runs.test.ts
 apps/backend/test/driver-profile/load-insights.test.ts
 apps/backend/test/driver-profile/runner.test.ts
 apps/backend/test/driver-profile/runs.test.ts
@@ -136,3 +137,5 @@ apps/backend/test/live-strategy/race-time-left-pipeline.test.ts
 apps/backend/test/overlays/hide-hotkey.test.ts
 apps/backend/test/fuel-calculator/fuel-calculator-route.test.ts
 apps/backend/test/live-strategy/segment-carousel-pipeline.test.ts
+apps/backend/test/routes/e2e-migrated-compare-api.test.ts
+apps/backend/test/routes/e2e-migrated-dev-routes.test.ts

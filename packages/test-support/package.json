@@ -37,6 +37,7 @@
     "./motec/ld": "./src/motec/ld.ts",
     "./recordings/fixtures": "./src/recordings/fixtures.ts",
     "./recordings/parse-dump": "./src/recordings/parse-dump.ts",
+    "./recordings/parse-dump-once": "./src/recordings/parse-dump-once.ts",
     "./recordings/replayed-kunos-memory-reader": "./src/recordings/replayed-kunos-memory-reader.ts",
     "./recordings/replayed-udp-data-source": "./src/recordings/replayed-udp-data-source.ts",
     "./recordings/session-frames": "./src/recordings/session-frames.ts",

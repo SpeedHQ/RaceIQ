@@ -5,6 +5,7 @@ import { loadClientReleaseFeatures } from "../src/lib/release-features";
 const flags = {
   f1Experiments: true,
   gameOverlays: true,
+  gt7: true,
   liveSpotterEngineer: true,
 } as const;
 
@@ -14,7 +15,7 @@ afterEach(() => setFeatureFlags(original));
 
 describe("release feature bootstrap", () => {
   test("loads all flags from public authentication status before login", async () => {
-    setFeatureFlags({ f1Experiments: false, gameOverlays: false, liveSpotterEngineer: false });
+    setFeatureFlags({ f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: false });
     const result = await loadClientReleaseFeatures(async () => Response.json({ authenticated: false, features: flags }));
     expect(result).toEqual(flags);
     expect(featureFlags()).toEqual(flags);

@@ -1,4 +1,5 @@
 ### Features
+- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - Race Engineer and spotter radio callouts can now be spoken in German, French, Italian, Spanish, Portuguese or Dutch, following the app language by default or a Callout language you pick, and the engineer greets you when the language or voice changes.
 - Live Engineer settings can now install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
@@ -30,8 +31,11 @@
 - In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
 - The Race Engineer now follows up on the car ahead or behind ("he's still gaining", "you're losing him") and names the car again when other calls came in between. It also tells you when the cars ahead are battling, warns of slow or stopped cars ahead, and calls crashes elsewhere on track by corner, nearest first, with one call for a group of cars crashed together and fewer repeat calls for far-away single crashes. The spotter only calls cars racing alongside you, not cars you drive past.
 - New in-game overlay Menu button opens a fuel calculator (fuel needed by laps or race time, with a safety margin, from your recorded laps or live consumption) and the race planner, then returns you to the game when closed.
+- Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- Forza replay uses the bundled car without a server error when the game is not installed.
+- Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
 - In AC Evo, the Race Engineer no longer tells you minor bodywork damage is fine after a crash that damaged the suspension, and no longer repeats each bodywork call as general car damage.
 - Live dashboard and overlay race panels show the game's own sector times in F1 25, ACC, AMS2, and Le Mans Ultimate.
@@ -41,6 +45,7 @@
 - The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
 - Game overlays now stay visible when a race loads, instead of needing to be stopped and started again.
 - ACC and AC Evo live dashboards no longer show an opponent standings panel.
+- Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
 - Recordings save, close and replay correctly on Windows.
 - Recording storage upgrades on Windows no longer fail while showing progress.
 - Keep ACC laps readable and exportable when recordings include opponent data.
@@ -55,10 +60,16 @@
 - AC Evo sessions that start while a new track is still loading now get pit estimates, race plan tracking and strategy callouts, instead of showing "Projection unavailable" for the whole session.
 - The car damage overlay now shows damage for ACC and AC Evo instead of waiting for telemetry, and for F1 25 includes tyre, brake, engine, DRS and ERS damage; the ACC and AC Evo live dashboards also show car damage.
 - The live track map and Track map overlay now draw AC Evo Nürburgring Tourist as you drive and show your car, instead of staying blank, and in AC Evo no longer mark another driver as you before your car has been identified.
+- Going back to Home from a game page no longer shows an error screen.
 
 ### Internal
 
+- Isolate the legacy LMU opponent-removal integration test from background indexing.
+- Recording test fixtures can be prepared from a fresh checkout before the session output directory exists.
+- `bun run dev` runs the crash-handling bootstrap, so fatal dev-server errors land in `data/crash.log` beside the dev database and `raceiq.log`.
 - Split race-strategy server, planner, and dashboard code into smaller units so the Fallow complexity and dead-code audit passes.
 - Race strategy and Race Engineer events flow through a shared `@raceiq/event-pipeline` package, and race-strategy end-to-end tests run in parallel.
 - Live Spotter and Race Engineer radio (voice packs, optional radio static around engineer calls, per-component damage including AC Evo suspension and AMS2, flag colour, pace and opponent callouts, Engineer Replay, playback on every page and from a hidden desktop window that keeps talking when RaceIQ is minimised to the tray, and a "Radio check" when the volume changes) and F1 25 experiments are on in development and CI builds and off in release binaries, which hide their UI, routes and voice-pack checks. Every radio line is now synthesized live by Pocket TTS from its phrase text (premade Qwen clips and clip playback removed), and the voice pack ships voice-clone samples that Pocket TTS speaks with; drivers can also add their own voice from a short audio sample in Live Engineer settings. Radio lines now use natural, varied wording with live data (positions, laps, natural lap-time and gap readouts), and callouts raised together are spoken as one message instead of being dropped. Damage calls now sound like an engineer and escalate in three stages (light knocks you can drive on, heavy damage, and severe damage that needs a stop), with ten phrasings per stage. The spotter calls "Car left", "Three wide", "Still there" and "Clear" from pre-synthesized lines so calls are not dropped, and an optional proximity beep with its own volume speeds up as a car alongside gets closer. The radio's server routes, UI, phrase catalog and voice samples live in the `@raceiq/live-engineer` feature package, and the callout engine and wire contracts in `@raceiq/live-engineer-core`.
 - Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
+- Faster CI: every workflow restores one Bun package cache saved once per platform, browser E2E shards skip full-history checkout and upload smaller artifacts; API-only and pure-logic E2E checks moved to Bun unit/integration tests, and recording suites parse each recording once.
+- The Windows desktop app copies backend crash output into `raceiq.log`, so native crashes such as shutdown exit code 3 leave a readable cause; the log also records memory use at startup and on main-thread stalls.

@@ -117,7 +117,7 @@ describe("FM 2023 telemetry catalog coverage", () => {
           },
           {
             semanticId: "motion.position-x",
-            mappingStatus: "derived",
+            mappingStatus: "normalized",
             unit: "m",
             accepts: (value): boolean => isFiniteNumber(value) && Math.abs(value) < 100_000,
             minimumRange: 10,

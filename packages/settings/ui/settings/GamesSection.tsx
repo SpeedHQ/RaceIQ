@@ -1,6 +1,7 @@
 import { Switch, useSaveSettings, useSettings } from "../bindings";
 import { useSettingsHost } from "../host";
 import { getAllGames } from "@raceiq/shared/games/registry";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { gameAdapters } from "@raceiq/game-catalogs/games/init";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { GameInstallLocation } from "./GameInstallLocations";
@@ -8,13 +9,12 @@ import { IRacingCapture } from "./IRacingCapture";
 import { TireThresholdControls } from "./TireThresholdControls";
 import { PitTimeFallbackControls } from "./PitTimeFallbackControls";
 
-const games = gameAdapters();
-
 export function GamesSection() {
   const { m } = useSettingsHost();
   const { displaySettings } = useSettings();
   const saveSettings = useSaveSettings();
   const hiddenGames: string[] = displaySettings.hiddenGames ?? [];
+  const games = gameAdapters(featureFlags().gt7);
   const visibleAdapters = new Set(getAllGames().map(game => game.id));
 
   function setVisible(gameId: string, visible: boolean) {
@@ -35,7 +35,14 @@ export function GamesSection() {
           return (
             <li key={id} className="px-5 py-3">
               <section aria-labelledby={labelId}>
-                <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                {id === "gt7" ? (
+                  <div className="flex items-center justify-between gap-4">
+                    {heading}
+                    {toggle}
+                  </div>
+                ) : (
+                  <GameInstallLocation gameId={gameId} name={displayName} heading={heading} toggle={toggle} />
+                )}
                 {id === "iracing" && <IRacingCapture />}
               </section>
             </li>

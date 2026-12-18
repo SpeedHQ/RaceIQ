@@ -1,6 +1,8 @@
 import type { MessagePort } from "node:worker_threads";
+import { memorySnapshot } from "./system-summary";
 import { recoverRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
 import { existsSync } from "node:fs";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
@@ -9,6 +11,7 @@ import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
 import { initServerGameAdapters } from "../games/init";
+import { getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { startGameProcessMonitor } from "@raceiq/backend-core/games/running-game";
 import { DB_PATH, client, readClient } from "@raceiq/db";
 import { initDb } from "@raceiq/db/init";
@@ -73,7 +76,7 @@ function recordingGameIdFromArgs(args: readonly string[]): string | null {
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
-  initGameAdapters();
+  initGameAdapters(featureFlags().gt7);
   initServerGameAdapters();
   setRacingLineBuildRunner(buildRacingLineOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
@@ -191,12 +194,15 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
   if (!dumpMode) {
+    // Fence startup cleanup before telemetry listeners accept live sessions.
+    const startupSessionIdHighWater = await getSessionIdHighWater();
     startupWorker = startStartupWorker(
       () => wsManager.notifyDashboardUpdated(),
       (reprocessed) => wsManager.broadcastNotification({ type: "lap-reprocessed", ...reprocessed }),
       (event) => publishStrategyChanges([event]),
       () => wsManager.setStaleSessionsNotification(null),
       options.testDependencies?.workerPort,
+      startupSessionIdHighWater,
     );
     stopLiveEngineerVoicePackChecks = liveEngineerVoicePack.startAutomaticChecks();
   }
@@ -230,7 +236,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   if (!dumpMode) startMaintenanceJobs();
 
-  console.log("[Server] RaceIQ Server is ready!");
+  console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
     process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);

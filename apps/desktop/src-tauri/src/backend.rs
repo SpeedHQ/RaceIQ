@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -150,7 +150,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
     drop(reserved_port);
     command
         .env("RACEIQ_DESKTOP", "1")
-        .env("DATA_DIR", directory)
+        .env("DATA_DIR", &directory)
         .env("SERVER_PORT", server_port.to_string())
         .env_remove("RACEIQ_DISABLE_IN_APP_UPDATE")
         .env_remove("RACEIQ_TEST_MODE")
@@ -226,9 +226,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
             }
         }
     });
+    let log_path = directory.join("raceiq.log");
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
             eprintln!("{line}");
+            append_backend_stderr(&log_path, &line);
         }
     });
     let (protocol_version, url) =
@@ -440,6 +442,19 @@ fn wait_for_watched_exit(child: &mut Child) -> Result<Option<std::process::ExitS
     Ok(None)
 }
 
+// The backend's logger writes only to stdout and raceiq.log, so stderr carries what it
+// cannot log itself, such as Bun crash reports. A GUI app has no console to show it.
+// Open per line: a held handle would block the backend's log rotation rename on Windows.
+fn append_backend_stderr(log_path: &Path, line: &str) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+    {
+        let _ = writeln!(file, "ERROR [raceiq] [Backend/stderr] {line}");
+    }
+}
+
 #[cfg(unix)]
 fn request_graceful_exit(child: &Child) -> Result<(), String> {
     // SIGTERM lets Bun flush captures and drain workers. Never hard-kill recording work.
@@ -452,7 +467,22 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{reserve_server_port, validate_url, BackendMessage};
+    use super::{append_backend_stderr, reserve_server_port, validate_url, BackendMessage};
+
+    #[test]
+    fn appends_backend_stderr_after_existing_log_lines() {
+        let dir = std::env::temp_dir().join(format!("raceiq-stderr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let log = dir.join("raceiq.log");
+        std::fs::write(&log, "INFO [raceiq] [UDP] Listener stopped\n").expect("seed log");
+        append_backend_stderr(&log, "panic(main thread): Segmentation fault");
+        let text = std::fs::read_to_string(&log).expect("read log");
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+        assert_eq!(
+            text,
+            "INFO [raceiq] [UDP] Listener stopped\nERROR [raceiq] [Backend/stderr] panic(main thread): Segmentation fault\n"
+        );
+    }
 
     #[test]
     fn parses_the_desktop_set_record() {

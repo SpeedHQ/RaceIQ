@@ -1,9 +1,9 @@
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
-import type { TireTemperatureReading } from "@raceiq/scene-3d/tire-temperature-profile";
+import { formatFuelCapacity, formatPressure, fuelForDisplay, temperatureReadings, type DisplayFuel } from "./widget-format";
 import type { OverlayConfig } from "@/lib/streaming-config";
-import type { OverlayCorner, OverlayData, OverlayPressure } from "@/lib/streaming-data";
+import type { OverlayCorner, OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
 import { isUndamaged } from "@/lib/car-damage";
 import { CarDamageDiagram } from "../../telemetry/CarDamageDiagram";
@@ -13,23 +13,7 @@ import { DASH, formatOverlayFixed, OverlayMeter, OverlayNotice, OverlayPanel, Ov
 const AXLES: readonly (readonly [OverlayCorner, OverlayCorner])[] = [["fl", "fr"], ["rl", "rr"]];
 const IDLE_WHEEL = { state: "idle" as const, slipRatio: 0 };
 const FALLBACK_THRESHOLDS_C = { cold: 75, warm: 115, hot: 150 };
-const LITRES_PER_US_GALLON = 3.785411784;
 const NO_CARCASS_BANDS = [null, null, null] as const;
-
-function formatPressure(pressure: OverlayPressure | undefined): string {
-  return pressure === undefined ? DASH : `${pressure.value.toFixed(pressure.unit === "psi" ? 1 : 0)} ${pressure.unit}`;
-}
-
-type OverlayTireWheel = NonNullable<OverlayData["tires"]>["wheels"][OverlayCorner];
-
-/** Only bands the game reports; the single carcass reading is dropped when a left/middle/right split exists. */
-function temperatureReadings(wheel: OverlayTireWheel): TireTemperatureReading[] {
-  const readings: TireTemperatureReading[] = [];
-  if (wheel.tempC !== undefined) readings.push({ kind: "surface", value: wheel.tempC });
-  if (wheel.coreTempC !== undefined) readings.push({ kind: "core", value: wheel.coreTempC });
-  if (wheel.carcassBandsC === undefined && wheel.carcassTempC !== undefined) readings.push({ kind: "carcass", value: wheel.carcassTempC });
-  return readings.length > 0 || wheel.carcassBandsC !== undefined ? readings : [{ kind: "surface", value: null }];
-}
 
 export function TiresWidget({ data, unit }: { data: OverlayData; unit: OverlayConfig["unit"] }) {
   const tires = data.tires;
@@ -91,22 +75,6 @@ export function fuelLapsColor(laps: number | undefined): string | undefined {
   return severityColor(laps < 1.5 ? 3 : laps < 3 ? 2 : 1);
 }
 
-type OverlayFuelData = NonNullable<OverlayData["fuel"]>;
-type DisplayFuel = Omit<OverlayFuelData, "unit"> & { unit: OverlayFuelData["unit"] | "gal"; capacity?: number; capacityUnit: "L" | "gal" };
-
-/** Litres convert to US gallons for imperial; percentage readings keep their native unit. */
-export function fuelAmountForDisplay(amount: number, nativeUnit: OverlayFuelData["unit"], unit: OverlayConfig["unit"]): { amount: number; unit: DisplayFuel["unit"] } {
-  return nativeUnit === "L" && unit === "imperial" ? { amount: amount / LITRES_PER_US_GALLON, unit: "gal" } : { amount, unit: nativeUnit };
-}
-
-function fuelForDisplay(fuel: OverlayFuelData, unit: OverlayConfig["unit"]): DisplayFuel {
-  const imperial = unit === "imperial";
-  const toDisplay = (litres: number | undefined) => litres === undefined || !imperial ? litres : litres / LITRES_PER_US_GALLON;
-  const capacity = { capacity: toDisplay(fuel.capacityL), capacityUnit: imperial ? "gal" as const : "L" as const };
-  if (fuel.unit !== "L" || !imperial) return { ...fuel, ...capacity };
-  return { ...fuel, ...capacity, amount: fuel.amount / LITRES_PER_US_GALLON, perLap: toDisplay(fuel.perLap), unit: "gal" };
-}
-
 function FuelReadout({ fuel }: { fuel: DisplayFuel }) {
   const fillPct = fuel.fillRatio === undefined ? undefined : fuel.fillRatio * 100;
   const levelColor = fillPct === undefined ? "var(--app-accent)" : severityRangeColor(100 - fillPct, [70, 85, 92]);
@@ -118,7 +86,7 @@ function FuelReadout({ fuel }: { fuel: DisplayFuel }) {
           <span className="text-app-subtext font-medium text-app-text-muted">{fuel.unit}</span>
         </div>
         <div className="flex flex-col items-end gap-0.5 font-mono text-app-detail tabular-nums text-app-text-secondary">
-          {fuel.capacity !== undefined && <span>{m.overlays_car_fuel_capacity()} {fuel.capacity.toFixed(1)} {fuel.capacityUnit}</span>}
+          {fuel.capacity !== undefined && <span>{m.overlays_car_fuel_capacity()} {formatFuelCapacity(fuel)}</span>}
           {fillPct !== undefined && fuel.unit !== "%" && <span>{Math.round(fillPct)}%</span>}
         </div>
       </div>

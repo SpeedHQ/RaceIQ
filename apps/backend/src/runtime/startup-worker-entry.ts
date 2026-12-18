@@ -1,5 +1,6 @@
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
@@ -11,7 +12,7 @@ import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconc
 import { backfillLapConditions, backfillSessionStrategies, subscribeStrategyHistory } from "@raceiq/race-strategy/server";
 import { ALL_DETECTOR_IDS, STARTUP_QUEUE } from "./startup-jobs";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
-import { countStaleSessions, deleteEmptySessions } from "@raceiq/backend-core/db/session-queries";
+import { countStaleSessions, deleteEmptySessions, getSessionIdHighWater } from "@raceiq/backend-core/db/session-queries";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
@@ -27,6 +28,7 @@ let backgroundTasks: Promise<void>[] = [];
 let processor: DashboardProcessorHandle | null = null;
 let workerInitialized = false;
 let shutdownPromise: Promise<void> | null = null;
+let sessionIdHighWater: number | undefined = (workerData as { sessionIdHighWater?: number } | undefined)?.sessionIdHighWater;
 const leaseListeners = new Set<(message: WriteLeaseResponse) => void>();
 const testPort = (workerData as { workerTestPort?: MessagePort } | undefined)?.workerTestPort;
 let testEventSequence = 0;
@@ -119,7 +121,7 @@ const startupStages = {
     async run() {
       const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-      });
+      }, sessionIdHighWater);
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },
@@ -129,7 +131,7 @@ const startupStages = {
       return `failed=${counts.failed}, missingCapture=${counts.missingCapture}, stale=${counts.stale}`;
     },
     async onComplete(counts, signal) {
-      await deleteEmptySessions();
+      await deleteEmptySessions({ throughSessionId: sessionIdHighWater });
       if (signal.aborted) return;
       port.postMessage({ type: "clear-stale-sessions" });
       console.log("[SessionRepair] Historical session reconciliation complete:", counts);
@@ -151,10 +153,11 @@ const startupStageRunner = createStartupStageRunner(
 
 async function start(): Promise<void> {
   try {
-    initGameAdapters();
+    initGameAdapters(featureFlags().gt7);
     initServerGameAdapters();
     initMotecTargets();
     await initDb();
+    sessionIdHighWater ??= await getSessionIdHighWater();
     await hydrateDiscoveredAcEvoCars();
     await hydrateDiscoveredAcEvoTracks();
     for (const gameId of ["iracing", "lmu"] as const) {

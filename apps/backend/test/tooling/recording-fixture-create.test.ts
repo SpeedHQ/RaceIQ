@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -11,7 +11,7 @@ import {
 } from "@raceiq/capture-formats/iracing/dump-decoder";
 import { createRecordingFixture } from "@raceiq/test-support/data/create-recording-fixture";
 import { dumpSourceFrames, dumpSourceFramesAsync } from "@raceiq/test-support/data/dump-source-frames";
-import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
+import { materializeRawFixture, publishSessionTestFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import {
   readRecordingFixtureIndex,
   restoreRawRecordingFixture,
@@ -47,6 +47,19 @@ function record(type: number, payload: Buffer): Buffer {
   prefix.writeUInt32LE(payload.length, 1);
   return Buffer.concat([prefix, payload]);
 }
+
+test("publishes the cached recording for concurrent test owners on a cold checkout", async () => {
+  directory = await mkdtemp(join(tmpdir(), "raceiq-fixture-"));
+  const name = "recording.bin.gz";
+  const cached = join(directory, name);
+  await writeFile(cached, "cached raw data");
+  const sessionDir = join(directory, "artifacts", "sessions");
+
+  await Promise.all(Array.from({ length: 4 }, () => publishSessionTestFixture(cached, sessionDir)));
+
+  expect(await readFile(join(sessionDir, name), "utf8")).toBe("cached raw data");
+  expect(await readdir(sessionDir)).toEqual([name]);
+});
 
 describe("fixtures:create", () => {
   test("rejects legacy dumps for new fixtures while legacy fixtures still read", async () => {

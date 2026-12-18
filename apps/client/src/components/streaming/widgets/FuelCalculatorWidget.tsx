@@ -13,7 +13,7 @@ import type { OverlayData } from "@/lib/streaming-data";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { m } from "@/paraglide/messages";
 import { DASH, OverlayLabel, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
-import { fuelAmountForDisplay } from "./CarWidgets";
+import { fuelAmountForDisplay } from "./widget-format";
 
 type Mode = FuelCalcInput["mode"];
 interface Stored { mode: Mode; raceLaps?: number; raceMinutes?: number; marginLaps: number }

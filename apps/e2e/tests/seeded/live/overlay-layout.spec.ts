@@ -174,23 +174,14 @@ test.describe("game overlays layout", () => {
     }
   });
 
-  // S5. Server rejects over-limit and duplicate-id layouts without touching the stored one; the UI
-  // disables Add at the limit and keeps its edits when a save is rejected.
-  test("S5 limit disables Add; invalid PUTs return 400 invalid-layout; UI keeps edits on rejected save", async ({ page, request }) => {
+  // S5. The UI disables Add at the limit and keeps its edits when a save is rejected. Server-side
+  // limit/duplicate validation lives in apps/backend/test/overlays/layout-routes.test.ts.
+  test("S5 limit disables Add; UI keeps edits on rejected save", async ({ page, request }) => {
     const full = layoutOf(MAX_PLACEMENTS);
-    const accepted = await request.put("/api/overlays/layout", { data: full });
-    expect(accepted.status(), "24 placements are accepted").toBe(200);
+    setStoredLayout(full);
     expect(await getLayout(request)).toEqual(full);
 
-    const overLimit = await request.put("/api/overlays/layout", { data: layoutOf(MAX_PLACEMENTS + 1) });
-    expect(overLimit.status()).toBe(400);
-    expect(await overLimit.json()).toEqual({ error: "invalid-layout" });
-
     const duplicated = { ...full, placements: full.placements.map((entry, index) => (index === 1 ? { ...entry, id: full.placements[0]!.id } : entry)) };
-    const duplicateResponse = await request.put("/api/overlays/layout", { data: duplicated });
-    expect(duplicateResponse.status()).toBe(400);
-    expect(await duplicateResponse.json()).toEqual({ error: "invalid-layout" });
-    expect(await getLayout(request), "stored layout unchanged after rejected PUTs").toEqual(full);
 
     const gameOverlay = await openGameOverlay(page);
     await expect(gameOverlay.rows).toHaveCount(MAX_PLACEMENTS);
