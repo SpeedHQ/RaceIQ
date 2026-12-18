@@ -31,7 +31,7 @@ function start() {
     const request = pending.get(reply.seq);
     if (!request) return;
     pending.delete(reply.seq);
-    request.resolve(new Response(reply.body, { status: reply.status, headers: reply.headers }));
+    request.resolve(new Response(reply.status === 204 ? null : reply.body, { status: reply.status, headers: reply.headers }));
     if (!pending.size) worker.unref();
   });
   return host;

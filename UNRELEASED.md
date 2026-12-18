@@ -5,6 +5,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
 - Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
