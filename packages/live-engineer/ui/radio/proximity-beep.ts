@@ -1,6 +1,7 @@
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 
 export const BEEP_FAR_M = 15;
+export const BEEP_AHEAD_FAR_M = 4;
 export const BEEP_NEAR_M = 1.5;
 export const BEEP_SLOWEST_MS = 700;
 export const BEEP_FASTEST_MS = 60;
@@ -26,7 +27,8 @@ export function proximityBeep(radar: BeepRadar | null): ProximityBeep | null {
   let nearest: BeepRadar["cars"][number] | null = null;
   let nearestM = Infinity;
   for (const car of radar.cars) {
-    const distance = Math.hypot(car.forwardM, car.rightM);
+    const forwardM = car.forwardM > 0 ? car.forwardM * (BEEP_FAR_M / BEEP_AHEAD_FAR_M) : car.forwardM;
+    const distance = Math.hypot(forwardM, car.rightM);
     if (distance < nearestM) { nearest = car; nearestM = distance; }
   }
   if (!nearest || nearestM > BEEP_FAR_M) return null;

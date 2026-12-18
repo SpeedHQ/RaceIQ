@@ -1,28 +1,31 @@
 import { expect, test } from "bun:test";
 import type { LiveRadarCar } from "@raceiq/shared/telemetry/live/radar";
-import { BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, proximityBeep } from "../../ui/radio/proximity-beep";
+import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, proximityBeep } from "../../ui/radio/proximity-beep";
 
 const car = (forwardM: number, rightM: number, alongside: LiveRadarCar["alongside"] = "none"): LiveRadarCar => ({ id: "1", forwardM, rightM, headingRad: null, alongside });
 const positions = (cars: LiveRadarCar[]) => ({ source: "positions", state: "live", cars, left: 0, right: 0 }) as const;
 
 test("interval shrinks as the nearest car closes in", () => {
-  expect(proximityBeep(positions([car(15, 0)]))?.intervalMs).toBe(BEEP_SLOWEST_MS);
+  expect(proximityBeep(positions([car(-BEEP_FAR_M, 0)]))?.intervalMs).toBe(BEEP_SLOWEST_MS);
+  expect(proximityBeep(positions([car(BEEP_AHEAD_FAR_M, 0)]))?.intervalMs).toBe(BEEP_SLOWEST_MS);
   expect(proximityBeep(positions([car(0, 1, "close")]))?.intervalMs).toBe(BEEP_FASTEST_MS);
-  const mid = proximityBeep(positions([car(6, 2)]))!.intervalMs;
+  const mid = proximityBeep(positions([car(-6, 2)]))!.intervalMs;
   expect(mid).toBeGreaterThan(BEEP_FASTEST_MS);
   expect(mid).toBeLessThan(BEEP_SLOWEST_MS);
 });
 
 test("cars beyond range are silent; nearest car decides cadence and side", () => {
-  expect(proximityBeep(positions([car(16, 0)]))).toBeNull();
+  expect(proximityBeep(positions([car(-(BEEP_FAR_M + 1), 0)]))).toBeNull();
+  expect(proximityBeep(positions([car(BEEP_AHEAD_FAR_M + 1, 0)]))).toBeNull();
+  expect(proximityBeep(positions([car(-(BEEP_AHEAD_FAR_M + 1), 0)]))).not.toBeNull();
   expect(proximityBeep(positions([car(10, 0), car(0, -2, "near")]))).toEqual(proximityBeep(positions([car(0, -2, "near")])));
 });
 
 test("beep pans toward the nearest car's side", () => {
   expect(proximityBeep(positions([car(0, -2.5, "near")]))?.pan).toBe(-1);
   expect(proximityBeep(positions([car(0, 3, "near")]))?.pan).toBe(1);
-  expect(proximityBeep(positions([car(8, 0)]))?.pan).toBe(0);
-  const slightlyRight = proximityBeep(positions([car(4, 1)]))!.pan;
+  expect(proximityBeep(positions([car(-8, 0)]))?.pan).toBe(0);
+  const slightlyRight = proximityBeep(positions([car(-4, 1)]))!.pan;
   expect(slightlyRight).toBeGreaterThan(0);
   expect(slightlyRight).toBeLessThan(1);
 });
