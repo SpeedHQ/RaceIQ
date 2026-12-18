@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Zoomer la carte ici",
   "racing_line_shown_on_map": "Zoomé sur la carte",
   "racing_line_select_corner": "Sélectionner le virage {corner}",
-  "review_coaching": "Coaching"
+  "review_coaching": "Coaching",
+  "practice_reference_title": "Référence de séance",
+  "practice_reference_personal": "Meilleur tour personnel",
+  "practice_reference_step": "Étape suivante (0,4 % plus rapide)",
+  "practice_reference_fastest": "Plus rapide disponible localement",
+  "practice_reference_tolerance": "Tolérance de la cible",
+  "practice_reference_conditions": "Jeu, circuit et voiture identiques ; conditions et commandes non vérifiées.",
+  "practice_reference_missing": "Aucune référence compatible disponible.",
+  "practice_reference_target": "Cible suivante : {time}",
+  "practice_reference_import": "Importer une archive de tours partagée"
 }

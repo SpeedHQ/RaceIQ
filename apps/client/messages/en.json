@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Zoom map here",
   "racing_line_shown_on_map": "Zoomed on map",
   "racing_line_select_corner": "Select corner {corner}",
-  "review_coaching": "Coaching"
+  "review_coaching": "Coaching",
+  "practice_reference_title": "Practice reference",
+  "practice_reference_personal": "Personal best",
+  "practice_reference_step": "Next step (0.4% faster)",
+  "practice_reference_fastest": "Fastest available locally",
+  "practice_reference_tolerance": "Target tolerance",
+  "practice_reference_conditions": "Game, track and car match; conditions and input channels are unverified.",
+  "practice_reference_missing": "No matching reference available.",
+  "practice_reference_target": "Next-step target: {time}",
+  "practice_reference_import": "Import shared lap archive"
 }

@@ -16,6 +16,8 @@ import { PitEstimate } from "../telemetry/PitEstimate";
 import { TireGrid } from "../telemetry/TireGrid";
 import { useUnits } from "../../hooks/useUnits";
 import { Button } from "../ui/button";
+import { PracticeReferences } from "./PracticeReferences";
+import { isPracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import { F1CarDamageSection, type F1CarDamageLabels } from "./F1CarDamageSection";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -136,6 +138,7 @@ export function F1LiveDashboard() {
           showTrackMap={false}
           showSectors={true}
         />
+        {(typeof view.session.type === "string" && (isPracticeSession(view.session.type) || view.session.type === "short-practice" || view.session.type === "time-trial")) && view.identity.trackId && view.identity.carId && <PracticeReferences key={JSON.stringify([view.identity.trackId, view.identity.carId])} trackId={view.identity.trackId} carId={view.identity.carId} />}
         <div className="shrink-0 h-[240px]">
           <LapTimeChart sessionLaps={sessionLaps} />
         </div>

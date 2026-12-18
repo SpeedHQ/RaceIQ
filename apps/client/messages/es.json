@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Ampliar mapa aquí",
   "racing_line_shown_on_map": "Ampliado en el mapa",
   "racing_line_select_corner": "Seleccionar curva {corner}",
-  "review_coaching": "Entrenamiento"
+  "review_coaching": "Entrenamiento",
+  "practice_reference_title": "Referencia de práctica",
+  "practice_reference_personal": "Mejor vuelta personal",
+  "practice_reference_step": "Siguiente paso (0,4% más rápido)",
+  "practice_reference_fastest": "Más rápida disponible localmente",
+  "practice_reference_tolerance": "Tolerancia del objetivo",
+  "practice_reference_conditions": "Coinciden juego, pista y coche; condiciones y controles sin verificar.",
+  "practice_reference_missing": "No hay referencia compatible.",
+  "practice_reference_target": "Objetivo del siguiente paso: {time}",
+  "practice_reference_import": "Importar archivo de vueltas compartido"
 }

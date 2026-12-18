@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Приблизить карту сюда",
   "racing_line_shown_on_map": "Приближено на карте",
   "racing_line_select_corner": "Выбрать поворот {corner}",
-  "review_coaching": "Коучинг"
+  "review_coaching": "Коучинг",
+  "practice_reference_title": "Эталон практики",
+  "practice_reference_personal": "Лучший личный круг",
+  "practice_reference_step": "Следующий шаг (быстрее на 0,4%)",
+  "practice_reference_fastest": "Самый быстрый локальный круг",
+  "practice_reference_tolerance": "Допуск цели",
+  "practice_reference_conditions": "Игра, трасса и машина совпадают; условия и данные управления не проверены.",
+  "practice_reference_missing": "Подходящий эталон недоступен.",
+  "practice_reference_target": "Следующая цель: {time}",
+  "practice_reference_import": "Импортировать общий архив кругов"
 }

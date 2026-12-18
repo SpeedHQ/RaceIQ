@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Powiększ mapę tutaj",
   "racing_line_shown_on_map": "Powiększono na mapie",
   "racing_line_select_corner": "Wybierz zakręt {corner}",
-  "review_coaching": "Coaching"
+  "review_coaching": "Coaching",
+  "practice_reference_title": "Punkt odniesienia",
+  "practice_reference_personal": "Najlepsze własne okrążenie",
+  "practice_reference_step": "Następny cel (0,4% szybciej)",
+  "practice_reference_fastest": "Najszybsze dostępne lokalnie",
+  "practice_reference_tolerance": "Tolerancja celu",
+  "practice_reference_conditions": "Gra, tor i auto są zgodne; warunki i sterowanie nie zostały sprawdzone.",
+  "practice_reference_missing": "Brak pasującego odniesienia.",
+  "practice_reference_target": "Następny cel: {time}",
+  "practice_reference_import": "Importuj udostępnione archiwum okrążeń"
 }

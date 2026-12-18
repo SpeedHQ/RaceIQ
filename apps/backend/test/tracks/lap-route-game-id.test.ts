@@ -79,6 +79,19 @@ describe("GET /api/laps/:id game context", () => {
     });
   });
 
+  test("practice references use game header and exact car and track scope", async () => {
+    const own = await insertLap();
+    await db.update(sessions).set({ rawFile: "capture.bin" }).where(eq(sessions.id, sessionIds.at(-1)!));
+    await db.update(laps).set({ classification: "pace", rawByteOffset: 0, rawFrameCount: 60 }).where(eq(laps.id, own));
+    const missingHeader = await lapRoutes.request("/api/practice/references?trackId=1&carId=1");
+    expect(missingHeader.status).toBe(400);
+    const response = await lapRoutes.request("/api/practice/references?trackId=1&carId=1", { headers: { "X-Game-Id": "iracing" } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ scope: "local", personalBest: { id: own }, fastest: { id: own }, nextStep: null, targetSeconds: 89.64 });
+    const unmatched = await lapRoutes.request("/api/practice/references?trackId=other&carId=1", { headers: { "X-Game-Id": "iracing" } });
+    expect(await unmatched.json()).toMatchObject({ personalBest: null, candidates: [] });
+  });
+
   test("rejects game context that does not own the lap", async () => {
     const lapId = await insertLap();
 

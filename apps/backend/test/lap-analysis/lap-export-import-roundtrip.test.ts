@@ -21,7 +21,7 @@ import { LAPS_ZIP_LIMITS } from "@raceiq/backend-core/archive/bounded-unzip";
 import { and, eq, inArray } from "drizzle-orm";
 import { unzipSync, zipSync } from "fflate";
 import { db } from "@raceiq/db";
-import { sessions, laps } from "@raceiq/db/schema";
+import { sessions, laps, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { META_FRAME_BYTES, encodeSegmentContextEndFrame, encodeSegmentContextFrame, iterateSessionCaptureRecords, iterateSessionFrames } from "@raceiq/capture-formats/session/framing";
@@ -55,6 +55,8 @@ import { importSessionBin } from "@raceiq/backend-core/session-capture/import-ca
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
+import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -322,6 +324,31 @@ describe("lap export → import round-trip (real capture)", () => {
     const importedRow = await db.select().from(laps).where(eq(laps.id, imported.laps[0]!.lapId)).get();
     expect(importedRow).toMatchObject({ lapTime: 0, isValid: false, classification: "in_lap", sectorTimes: null });
     expect((await queryLapTelemetryBySemanticId(importedRow!.id, ["motion.speed"]))?.envelopes.length).toBe(original?.envelopes.length);
+  }, 120000);
+
+  test("shared F1 archive becomes a separate local practice reference", async () => {
+    const { sid, rows } = await seedSession({ capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz", gameId: "f1-2025", minimumLaps: 1 });
+    const exported = rows.filter((lap) => lap.isValid && lap.classification === "pace").sort((a, b) => a.lapTime - b.lapTime)[0];
+    expect(exported).toBeDefined();
+    const source = await db.select().from(sessions).where(eq(sessions.id, sid)).get();
+    const archive = await buildLapsZip([exported!.id]);
+    const imported = await importLapsZip(archive.bytes, { ownership: "others" });
+    expect(imported.errors).toEqual([]);
+    expect(imported.laps).toHaveLength(1);
+    createdSessions.push(imported.laps[0]!.sessionId);
+    const importedSession = await db.select().from(sessions).where(eq(sessions.id, imported.laps[0]!.sessionId)).get();
+    if (importedSession?.rawFile) tmpFiles.push(importedSession.rawFile);
+    expect(importedSession?.ownership).toBe("others");
+    const importedRow = await db.select().from(laps).where(eq(laps.id, imported.laps[0]!.lapId)).get();
+    const packets = await parseRawLapFrames(captureSource(importedSession!), importedRow!.rawByteOffset!, importedRow!.rawFrameCount!);
+    expect(packets.length).toBeGreaterThan(0);
+    // This test does not start the background split worker; simulate its
+    // completed queue after confirming the imported capture is readable.
+    await db.delete(sessionCaptureSplitJobs).where(inArray(sessionCaptureSplitJobs.sessionId, [sid, importedSession!.id])).run();
+    const candidates = await getLaps("f1-2025", 1_000_000, undefined, { trackId: source!.trackId, carId: source!.carId });
+    const catalog = selectPracticeReferences(candidates, "f1-2025", source!.trackId, source!.carId);
+    expect(catalog.candidates.some((lap) => lap.sessionId === importedSession!.id && lap.ownership === "others")).toBe(true);
+    expect(catalog.personalBest?.ownership).toBe("mine");
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {

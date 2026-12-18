@@ -1,4 +1,5 @@
 ### Features
+- Choose a local practice reference lap on the F1 live dashboard and import or export shared lap archives.
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.

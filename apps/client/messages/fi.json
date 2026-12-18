@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "Zoomaa kartta tähän",
   "racing_line_shown_on_map": "Zoomaattu kartalla",
   "racing_line_select_corner": "Valitse mutka {corner}",
-  "review_coaching": "Valmennus"
+  "review_coaching": "Valmennus",
+  "practice_reference_title": "Harjoituksen vertailu",
+  "practice_reference_personal": "Oma paras kierros",
+  "practice_reference_step": "Seuraava tavoite (0,4 % nopeampi)",
+  "practice_reference_fastest": "Nopein paikallisesti saatavilla",
+  "practice_reference_tolerance": "Tavoitteen toleranssi",
+  "practice_reference_conditions": "Peli, rata ja auto vastaavat; olosuhteita ja ohjaimia ei ole tarkistettu.",
+  "practice_reference_missing": "Sopivaa vertailua ei ole saatavilla.",
+  "practice_reference_target": "Seuraava tavoite: {time}",
+  "practice_reference_import": "Tuo jaettu kierrosarkisto"
 }

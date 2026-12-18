@@ -3537,5 +3537,14 @@
   "racing_line_focus_on_map": "मैप यहाँ ज़ूम करें",
   "racing_line_shown_on_map": "मैप पर ज़ूम किया गया",
   "racing_line_select_corner": "कॉर्नर {corner} चुनें",
-  "review_coaching": "कोचिंग"
+  "review_coaching": "कोचिंग",
+  "practice_reference_title": "अभ्यास संदर्भ",
+  "practice_reference_personal": "व्यक्तिगत सर्वश्रेष्ठ लैप",
+  "practice_reference_step": "अगला लक्ष्य (0.4% तेज)",
+  "practice_reference_fastest": "स्थानीय सबसे तेज लैप",
+  "practice_reference_tolerance": "लक्ष्य सहनशीलता",
+  "practice_reference_conditions": "गेम, ट्रैक और कार मेल खाते हैं; परिस्थितियों और इनपुट की पुष्टि नहीं हुई।",
+  "practice_reference_missing": "कोई मेल खाता संदर्भ उपलब्ध नहीं।",
+  "practice_reference_target": "अगला लक्ष्य: {time}",
+  "practice_reference_import": "साझा लैप संग्रह आयात करें"
 }
