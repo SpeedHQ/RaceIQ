@@ -15,18 +15,58 @@ import { initServerGameAdapters } from "../../src/games/init";
 
 initServerGameAdapters();
 
-function nativeFrame(packetId: number, body: Buffer): Buffer {
+function nativeFrame(packetId: number, body: Buffer, sessionUid = 1n): Buffer {
   const frame = Buffer.alloc(F1_HEADER_SIZE + body.length);
   frame.writeUInt16LE(2025, 0);
   frame.writeUInt8(25, 2);
   frame.writeUInt8(1, 3);
   frame.writeUInt8(1, 5);
   frame.writeUInt8(packetId, 6);
-  frame.writeBigUInt64LE(1n, 7);
+  frame.writeBigUInt64LE(sessionUid, 7);
   frame.writeUInt8(255, 28);
   body.copy(frame, F1_HEADER_SIZE);
   return frame;
 }
+
+test("race reconciliation ignores qualifying packets appended after final classification", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "f1-result-tail-"));
+  const sessionId = await insertSession("0", "0", "f1-2025", "race");
+  try {
+    const path = join(directory, "session.bin");
+    const sessionFrame = (code: number, uid: bigint) => {
+      const body = Buffer.alloc(125);
+      body.writeUInt8(code, 6);
+      return nativeFrame(F1_PACKET_IDS.SESSION, body, uid);
+    };
+    const final = Buffer.alloc(47);
+    final[0] = 1; // Classified cars
+    final[1] = 22; // Position
+    final[3] = 17; // Grid
+    final[6] = 3; // Finished
+    const frames = [
+      sessionFrame(15, 1n),
+      nativeFrame(F1_PACKET_IDS.MOTION, Buffer.alloc(60)),
+      nativeFrame(F1_PACKET_IDS.LAP_DATA, Buffer.alloc(57)),
+      nativeFrame(F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60)),
+      nativeFrame(F1_PACKET_IDS.FINAL_CLASSIFICATION, final),
+      sessionFrame(8, 2n),
+      nativeFrame(F1_PACKET_IDS.MOTION, Buffer.alloc(60), 2n),
+      nativeFrame(F1_PACKET_IDS.LAP_DATA, Buffer.alloc(57), 2n),
+      nativeFrame(F1_PACKET_IDS.CAR_TELEMETRY, Buffer.alloc(60), 2n),
+    ];
+    await Bun.write(path, Buffer.concat([encodeMetaFrame(), encodeSparseCaptureFormatFrame(), ...frames.flatMap((frame) => [encodeFrameLength(frame.length), frame])]));
+    await updateSessionRawFile(sessionId, path, "test");
+
+    await reconcileSessionResult(sessionId, "f1-2025");
+    expect(await getSessionResult(sessionId, "f1-2025")).toMatchObject({
+      sessionType: "race", finishingPosition: 22, gridPosition: 17, outcomeStatus: "confirmed",
+      evidence: { conflicts: [] },
+    });
+  } finally {
+    await deleteSession(sessionId);
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 async function capture(path: string, sessionCodes: number[]): Promise<void> {
   const frames = [

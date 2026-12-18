@@ -2285,6 +2285,18 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `DROP TABLE IF EXISTS track_outlines`,
     ],
   },
+  {
+    version: 92,
+    name: "separate grid from qualifying result position",
+    sql: [
+      `ALTER TABLE session_results ADD COLUMN grid_position INTEGER`,
+      `UPDATE session_results
+       SET grid_position = COALESCE(grid_position, qualifying_position),
+           qualifying_position = CASE WHEN session_type = 'qualifying' THEN finishing_position ELSE NULL END,
+           processor_version = 'race-result-v5'
+       WHERE session_id IN (SELECT id FROM sessions WHERE game_id = 'f1-2025')`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

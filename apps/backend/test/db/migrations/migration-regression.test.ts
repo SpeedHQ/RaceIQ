@@ -7,6 +7,28 @@ import {
 } from "@raceiq/test-support/db/migrations";
 
 describe("migration regressions", () => {
+  test("v92 separates stored F1 grid positions from qualifying results", async () => {
+    const client = await newMigratedClient(91);
+    try {
+      await client.execute(`INSERT INTO sessions (id,car_id,track_id,game_id) VALUES
+        (1,'1','1','f1-2025'), (2,'1','1','f1-2025'), (3,'1','1','lmu')`);
+      await client.execute(`INSERT INTO session_results
+        (session_id,session_type,finishing_position,qualifying_position,processor_version) VALUES
+        (1,'race',2,5,'race-result-v5'), (2,'qualifying',3,9,'race-result-v5'), (3,'race',1,4,'other')`);
+      expect(await runMigrations(client)).toBe(1);
+      const { rows } = await client.execute(`SELECT grid_position,qualifying_position,processor_version
+        FROM session_results ORDER BY session_id`);
+      expect(rows).toMatchObject([
+        { grid_position: 5, qualifying_position: null, processor_version: "race-result-v5" },
+        { grid_position: 9, qualifying_position: 3, processor_version: "race-result-v5" },
+        { grid_position: null, qualifying_position: 4, processor_version: "other" },
+      ]);
+      expect(await runMigrations(client)).toBe(0);
+    } finally {
+      client.close();
+    }
+  });
+
   test("AC Evo layout backfill queues every stored layout once without invalidating other games", async () => {
     const client = await newMigratedClient(75);
     try {

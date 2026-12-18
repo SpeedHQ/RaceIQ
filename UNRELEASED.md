@@ -1,4 +1,5 @@
 ### Features
+- F1 race results show the starting grid slot separately from the qualifying result.
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
