@@ -21,6 +21,7 @@
 - New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each, your last lap's time there, and the gain or loss against it, even when the last lap was invalid; it is part of the Practice starter layout.
 - New Proximity radar overlay widget shows the cars around you from above, hides itself when no one is nearby, and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
+- AC Evo game overlays offer an AC EVO race starter layout in the preset menu.
 - The Relative overlay shows whether you are gaining on the car ahead or the car behind is gaining on you, in seconds per lap, and the Race Engineer calls it in ACC, AC Evo, iRacing and F1 25.
 - In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
 - New in-game overlay Menu button opens a fuel calculator (fuel needed by laps or race time, with a safety margin, from your recorded laps or live consumption) and the race planner, then returns you to the game when closed.

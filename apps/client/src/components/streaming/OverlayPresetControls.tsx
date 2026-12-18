@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useOverlayPresets } from "@/hooks/useOverlayPresets";
-import { OVERLAY_STARTER_KINDS, starterPresetLayout, type OverlayStarterKind } from "@/lib/overlay-starter-presets";
+import { overlayStarterKinds, starterPresetLayout, type OverlayStarterKind } from "@/lib/overlay-starter-presets";
 import { m } from "@/paraglide/messages";
 import { useGameStore } from "@/stores/game";
 import type { OverlayLayoutDraft } from "./OverlayEditToolbar";
@@ -14,7 +14,9 @@ const STARTER_PREFIX = "starter:";
 const SELECT_CLASS = "mt-1 block w-full rounded-md border border-app-border bg-app-surface px-2 py-1.5 text-sm";
 
 function starterLabel(kind: OverlayStarterKind): string {
-  return kind === "race" ? m.overlays_presets_starter_race() : m.overlays_presets_starter_practice();
+  if (kind === "race") return m.overlays_presets_starter_race();
+  if (kind === "practice") return m.overlays_presets_starter_practice();
+  return m.overlays_presets_starter_ac_evo_race();
 }
 
 function failureMessage(error: unknown, fallback: string): string {
@@ -59,7 +61,7 @@ function PresetSelectors({ games, gameId, selectedValue, presets, onGameChange, 
     <label className="block text-xs font-medium">{m.overlays_presets_preset()}
       <select aria-label={m.overlays_presets_preset()} className={SELECT_CLASS} value={selectedValue} onChange={(event) => onPresetChange(event.target.value)}>
         <optgroup label={m.overlays_presets_group_starters()}>
-          {OVERLAY_STARTER_KINDS.map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
+          {overlayStarterKinds(gameId).map((kind) => <option key={kind} value={`${STARTER_PREFIX}${kind}`}>{starterLabel(kind)}</option>)}
         </optgroup>
         {presets.length > 0 && <optgroup label={m.overlays_presets_group_saved()}>
           {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
