@@ -4,12 +4,12 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "./race-plan";
-import type { RaceStrategySnapshot } from "./race-time-strategy";
+import type { RacePlanGeneration, RacePlanInput, RacePlanWeather, SetActiveRacePlanInput } from "@raceiq/race-strategy-core/contracts/race-plan";
+import type { RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { AnalysisTelemetryModel } from "@raceiq/shared/games/types";
-import type { RaceStrategyMessages } from "./messages";
+import type { RaceStrategyMessages } from "@raceiq/race-strategy-core/contracts/messages";
 interface RaceStrategySearchOption { value: string; label: string }
 interface RaceStrategyMenuItem { key: string; label: string; onClick(): void; disabled?: boolean; className?: string }
 
