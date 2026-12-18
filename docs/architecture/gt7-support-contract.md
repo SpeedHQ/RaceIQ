@@ -1,5 +1,13 @@
 # GT7 support contract
 
+## Experimental rollout
+
+GT7 is off by default in development and release builds. Set
+`RACEIQ_ENABLE_GT7=1` in the backend process environment and restart to opt in.
+This enables the dashboard catalog, server capture adapter, and UDP transport.
+With the flag off, GT7 does not open its UDP port or send heartbeats, and
+interrupted GT7 recordings are left untouched until the next opt-in startup.
+
 ## Scope
 
 Initial GT7 support means live packet capture, normalized live telemetry, and lap/session recording through the existing RaceIQ pipeline. Shared lap analysis remains the consumer of recorded samples.

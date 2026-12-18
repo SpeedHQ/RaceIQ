@@ -7,8 +7,8 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { createLiveGameParserCodec } from "../../src/session-capture/live-game-codecs";
 
 test("GT7 live checkpoint restores the next frame and attributes a resolved track to the session", async () => {
-  initGameAdapters();
-  initServerGameAdapters();
+  initGameAdapters(true);
+  initServerGameAdapters(true);
   const frame = await readFile(new URL("../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
   const codec = createLiveGameParserCodec("gt7");
   const state = codec.createState();

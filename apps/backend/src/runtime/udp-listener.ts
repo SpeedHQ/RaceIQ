@@ -17,6 +17,7 @@ import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { createSocket } from "node:dgram";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { GT7Transport, readGT7TransportConfig } from "./gt7-transport";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
@@ -88,7 +89,7 @@ export class UdpListener {
 
 
   async start(port: number = 5301, hostname: string = "0.0.0.0"): Promise<void> {
-    const gt7Config = readGT7TransportConfig(process.env);
+    const gt7Config = featureFlags().gt7 ? readGT7TransportConfig(process.env) : null;
     this._port = port;
     this._hostname = hostname;
     console.log(`[UDP] Starting listener on ${hostname}:${port}...`);
@@ -207,7 +208,7 @@ export class UdpListener {
     this._socket = { stop: () => sock.close() };
 
     try {
-      await this.gt7Transport.start(gt7Config, sock, hostname, frame => { Effect.runFork(this.receivePacket(frame)); });
+      if (gt7Config) await this.gt7Transport.start(gt7Config, sock, hostname, frame => { Effect.runFork(this.receivePacket(frame)); });
     } catch (error) {
       await this.stop();
       throw error;

@@ -1,5 +1,6 @@
 import { parentPort, workerData, type MessagePort } from "node:worker_threads";
 import type { DashboardPublicationHooks } from "@raceiq/backend-core/db/dashboard-summary-queries";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../games/init";
 import { closeDb } from "@raceiq/db";
@@ -151,8 +152,8 @@ const startupStageRunner = createStartupStageRunner(
 
 async function start(): Promise<void> {
   try {
-    initGameAdapters();
-    initServerGameAdapters();
+    initGameAdapters(featureFlags().gt7);
+    initServerGameAdapters(featureFlags().gt7);
     initMotecTargets();
     await initDb();
     sessionIdHighWater ??= await getSessionIdHighWater();

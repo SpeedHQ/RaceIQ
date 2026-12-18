@@ -1,4 +1,5 @@
 import { parentPort } from "node:worker_threads";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
@@ -11,7 +12,7 @@ import type { DecodeReply, DecodeRequest } from "./decode-pool";
 // Scene decoding is CPU-bound. Running it here keeps the scene worker free to index venues and serve cells.
 const port = parentPort!;
 
-initGameAdapters();
+initGameAdapters(featureFlags().gt7);
 for (const adapter of decodeWorkerServerAdapters) {
   registerServerGame(adapter);
   registerGame(adapter);

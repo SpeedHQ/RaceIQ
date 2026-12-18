@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { createSocket, type Socket } from "node:dgram";
 import { readFile } from "node:fs/promises";
+import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { UdpListener } from "../../src/runtime/udp-listener";
@@ -38,10 +40,39 @@ async function withTimeout<T>(promise: Promise<T>): Promise<T> {
   }
 }
 
+test("flag off leaves the GT7 port unbound and skips direct heartbeat", async () => {
+  const flags = featureFlags();
+  const saved = process.env;
+  const listener = new UdpListener();
+  const probe = createSocket("udp4");
+  const consoleSocket = createSocket("udp4");
+  const heartbeats: Buffer[] = [];
+  consoleSocket.on("message", frame => heartbeats.push(frame));
+  try {
+    await bind(consoleSocket, 33739);
+    const gt7Port = await bind(probe, 0);
+    process.env = { ...saved, GT7_UDP_PORT: String(gt7Port), GT7_TELEMETRY_MODE: "direct", GT7_PS_IP: "127.0.0.1" };
+    setFeatureFlags({ ...flags, gt7: false });
+    // Starting the shared listener succeeds even while the GT7 port is occupied.
+    await listener.start(0, "127.0.0.1");
+    expect(listener.port).not.toBe(gt7Port);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(heartbeats).toHaveLength(0);
+  } finally {
+    await listener.stop();
+    await close(probe);
+    await close(consoleSocket);
+    process.env = saved;
+    setFeatureFlags(flags);
+  }
+});
+
 for (const mode of ["relay", "direct"] as const) {
   test(`GT7 ${mode} receives the original datagram and handles heartbeats`, async () => {
-    initGameAdapters();
-    initServerGameAdapters();
+    initGameAdapters(true);
+    initServerGameAdapters(true);
+    resetParserState("gt7");
+    const flags = featureFlags();
     const saved = { ...process.env };
     const consoleSocket = createSocket("udp4");
     const sender = createSocket("udp4");
@@ -59,6 +90,7 @@ for (const mode of ["relay", "direct"] as const) {
       process.env.GT7_TELEMETRY_MODE = mode;
       process.env.GT7_PS_IP = "127.0.0.1";
       delete process.env.GT7_PACKET_FORMAT;
+      setFeatureFlags({ ...flags, gt7: true });
       await listener.start(0, "127.0.0.1");
       const fixture = await readFile(new URL("../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
       sender.send(fixture, gt7Port, "127.0.0.1");
@@ -74,6 +106,7 @@ for (const mode of ["relay", "direct"] as const) {
       }
     } finally {
       await listener.stop();
+      setFeatureFlags(flags);
       sender.close();
       await close(consoleSocket);
       for (const key of ["GT7_UDP_PORT", "GT7_TELEMETRY_MODE", "GT7_PS_IP", "GT7_PACKET_FORMAT"]) {

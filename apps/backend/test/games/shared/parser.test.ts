@@ -4,7 +4,7 @@ import { initServerGameAdapters } from "../../../src/games/init";
 import { readFileSync } from "node:fs";
 import { encodeFrameLength, encodeSparseCaptureFormatFrame } from "@raceiq/capture-formats/session/framing";
 import { detectGameIdFromBuffer } from "@raceiq/backend-core/session-capture/import-capture";
-import { parseLiveOnlyPacket, parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
+import { parseLiveOnlyPacket, parsePacket, resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
 
 // Register game adapters before tests run
 initGameAdapters();
@@ -105,6 +105,9 @@ describe("parsePacket", () => {
   });
 
   test("prefers a validated GT7 datagram to a cached Forza size match", () => {
+    initGameAdapters(true);
+    initServerGameAdapters(true);
+    resetParserState("gt7");
     const gt7 = readFileSync(new URL("../../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
     const forza = buildMockPacket();
     expect(parsePacket(forza)?.gameId).toBe("fm-2023");

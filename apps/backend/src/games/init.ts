@@ -13,7 +13,7 @@ export function nativeTelemetryGameIds() {
   return ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
 }
 
-export function serverGameAdapters() {
+export function serverGameAdapters(enableGt7 = false) {
   return [
     f1ServerAdapter,
     forzaServerAdapter,
@@ -22,13 +22,13 @@ export function serverGameAdapters() {
     iracingServerAdapter,
     lmuServerAdapter,
     ams2ServerAdapter,
-    gt7ServerAdapter,
+    ...(enableGt7 ? [gt7ServerAdapter] : []),
   ];
 }
 
 /** Register server game adapters. Call once at server startup. */
-export function initServerGameAdapters(): void {
-  for (const adapter of serverGameAdapters()) {
+export function initServerGameAdapters(enableGt7 = false): void {
+  for (const adapter of serverGameAdapters(enableGt7)) {
     registerServerGame(adapter);
     // Server adapters override shared stub name-resolution methods.
     registerGame(adapter);

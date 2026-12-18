@@ -1,5 +1,5 @@
 ### Features
-- Record and review Gran Turismo 7 live sessions with car names and track identification.
+- Record and review Gran Turismo 7 live sessions with the experimental GT7 option enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
