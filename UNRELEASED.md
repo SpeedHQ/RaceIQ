@@ -7,6 +7,7 @@
 ### Fixes
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
+- F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
 - Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
 - Recordings save, close and replay correctly on Windows.
 - Recording storage upgrades on Windows no longer fail while showing progress.
