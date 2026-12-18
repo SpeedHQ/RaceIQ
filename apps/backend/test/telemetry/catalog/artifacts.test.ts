@@ -244,3 +244,25 @@ test("AMS2 catalog preserves native units, explicit identity sources and extensi
     expect(sources.find((source) => source.path === path)?.dataType).toBeTruthy();
   }
 });
+
+
+test("GT7 catalog distinguishes native packet sources, derivations and placeholders", () => {
+  expect(getTelemetryVariable("brakes.hand-brake").games.gt7).toMatchObject({
+    kind: "normalized",
+    sources: ["GT7.Packet.0x8e.flags.handBrake"],
+  });
+  expect(getTelemetryVariable("timing.current-lap").games.gt7).toMatchObject({
+    kind: "derived",
+    sources: expect.arrayContaining(["GT7.Packet.0x15c.lapTimeMs", "RaceIQ.SystemClock"]),
+  });
+  expect(getTelemetryVariable("tires.tire-slip-ratio").games.gt7).toMatchObject({
+    kind: "derived",
+    sources: { FR: ["GT7.Packet.0xa8.wheelRotation.FR", "GT7.Packet.0xb8.wheelRadius.FR", "GT7.Packet.0x4c.speed"] },
+  });
+  expect(getTelemetryVariable("fuel.fuel-percent").games.gt7).toMatchObject({
+    kind: "derived",
+    sources: ["GT7.Packet.0x44.fuelLevel", "GT7.Packet.0x48.fuelCapacity"],
+  });
+  expect(getTelemetryVariable("fuel.remaining-volume").games.gt7).toMatchObject({ kind: "unavailable" });
+  expect(getTelemetryVariable("inputs.steer").games.gt7).toMatchObject({ kind: "unavailable", reason: "parser-placeholder" });
+});

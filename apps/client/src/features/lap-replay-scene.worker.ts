@@ -11,8 +11,8 @@ declare const fonts: FontFaceSet;
 fonts.add(markerFont);
 void markerFont.load().catch(() => { /* Use the theme's system fallback. */ });
 
-startSpectateSceneWorker((request) => {
+startSpectateSceneWorker((request, gameId) => {
   // Its adapter registry is not shared across threads.
-  initGameAdapters();
+  initGameAdapters(gameId === "gt7");
   return { loadCarModelConfigs: () => loadCarModelConfigs(request), resolveCarModelSelection };
 });

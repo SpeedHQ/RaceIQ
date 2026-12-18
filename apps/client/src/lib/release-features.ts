@@ -8,6 +8,7 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   return (
     typeof flags.f1Experiments === "boolean" &&
     typeof flags.gameOverlays === "boolean" &&
+    typeof flags.gt7 === "boolean" &&
     typeof flags.liveSpotterEngineer === "boolean" &&
     Array.isArray(flags.liveSpotterEngineerGameIds) &&
     flags.liveSpotterEngineerGameIds.every((gameId) => typeof gameId === "string")
@@ -25,6 +26,7 @@ export async function loadClientReleaseFeatures(
   const flags: ReleaseFeatureFlags = {
     f1Experiments: value.f1Experiments,
     gameOverlays: value.gameOverlays,
+    gt7: value.gt7,
     liveSpotterEngineer: value.liveSpotterEngineer,
     liveSpotterEngineerGameIds: [...value.liveSpotterEngineerGameIds],
   };

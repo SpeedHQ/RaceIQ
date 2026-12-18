@@ -59,6 +59,13 @@ export function enrichCatalogContracts(
 ): void {
   const allSources = GAME_IDS.flatMap((gameId) => inventories[gameId]);
   for (const variable of variables.values()) {
+    for (const gameId of GAME_IDS) {
+      variable.games[gameId] ??= {
+        kind: "unavailable",
+        reason: "source-not-provided",
+        description: `${gameId} does not provide this semantic channel.`,
+      };
+    }
     const sourceVariables = allSources.filter(
       (source) => source.semanticId === variable.id,
     );
