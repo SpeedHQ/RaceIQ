@@ -179,8 +179,7 @@ test("session importer previews and confirms a dropped original IBT with selecte
     const imported = z.object({ laps: z.array(z.object({ sessionId: z.number(), lapId: z.number() })) }).parse(await response.json());
     importedIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
     const savedLaps = (await lapsFor(request, "iracing")).filter((lap) => importedIds.includes(lap.sessionId));
-    expect(savedLaps.length).toBeGreaterThan(0);
-    for (const lap of savedLaps) expect(lap).toMatchObject({ ownership: "others", source: "ibt" });
+    expect(savedLaps).toEqual([expect.objectContaining({ ownership: "others", source: "ibt", lapNumber: 1, rawFrameCount: 7836 })]);
     await expect(page.getByRole("dialog").getByRole("button", { name: "Done", exact: true })).toBeVisible();
   } finally {
     if (importedIds.length) {

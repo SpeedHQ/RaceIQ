@@ -278,21 +278,41 @@ interface FileImports {
 }
 
 // Tests that spawn `bun run <name>` depend on the script's entry files, not on any import.
-function scriptEntries(root: string): Map<string, string[]> {
-  const { scripts = {} } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
-  const entries = new Map<string, string[]>();
-  for (const [name, command] of Object.entries(scripts)) {
-    if (!name.includes(":")) continue;
-    const files = command.split(/\s+/).flatMap((token) => existingSourceReference(root, token) ?? []);
-    if (files.length > 0) entries.set(name, files);
+const RUN_SCRIPT = /(?:^|\s)run\s+([\w:.@/-]+)/g;
+const RUN_SCRIPT_ARGS = /["'`]run["'`]\s*,\s*["'`]([\w:.@/-]+)["'`]/g;
+
+type ScriptResolver = (scope: string, name: string) => string[];
+
+function scriptResolver(root: string, workspaces: Workspace[]): ScriptResolver {
+  const scopes = new Map<string, Record<string, string>>();
+  for (const dir of ["", ...workspaces.map((workspace) => workspace.dir)]) {
+    const { scripts } = JSON.parse(readFileSync(resolve(root, dir, "package.json"), "utf8")) as { scripts?: Record<string, string> };
+    if (scripts) scopes.set(dir, scripts);
   }
-  return entries;
+  const cache = new Map<string, string[]>();
+  const entries = (scope: string, name: string, seen: Set<string>): string[] => {
+    for (const owner of scope ? [scope, ""] : [""]) {
+      const command = scopes.get(owner)?.[name];
+      if (command === undefined) continue;
+      const key = `${owner}\0${name}`;
+      const cached = cache.get(key);
+      if (cached) return cached;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const files = command.split(/\s+/).flatMap((token) => existingSourceReference(root, posix.join(owner, token)) ?? []);
+      for (const [, nested] of command.matchAll(RUN_SCRIPT)) files.push(...entries(owner, nested!, seen));
+      cache.set(key, files);
+      return files;
+    }
+    return [];
+  };
+  return (scope, name) => entries(scope, name, new Set());
 }
 
 function analyzeFileImports(
   root: string,
   workspaces: Workspace[],
-  scripts: Map<string, string[]>,
+  scripts: ScriptResolver,
   file: string,
   source: string,
   imports: Array<{ path: string; kind: string }>,
@@ -304,16 +324,23 @@ function analyzeFileImports(
     if (kind === "import-rule" || kind === "url-token") continue;
     addSpecifierResult(resolveSpecifier(root, workspaces, file, specifier), targets, packages, missing);
   }
+  const scope = workspaceOf(workspaces, file) ?? "";
+  const addScript = (name: string) => {
+    for (const entry of scripts(scope, name)) targets.add(entry);
+  };
   for (const match of source.matchAll(STRING_LITERAL)) {
-    addReferenceTargets(root, file, match[2]!, targets);
-    for (const entry of scripts.get(match[2]!) ?? []) targets.add(entry);
+    const text = match[2]!;
+    addReferenceTargets(root, file, text, targets);
+    if (text.includes(":") && !/\s/.test(text)) addScript(text);
+    for (const [, name] of text.matchAll(RUN_SCRIPT)) addScript(name!);
   }
+  for (const [, name] of source.matchAll(RUN_SCRIPT_ARGS)) addScript(name!);
   return { targets, packages, missing };
 }
 
 export function buildImportGraph(root: string): ImportGraph {
   const workspaces = loadWorkspaces(root);
-  const scripts = scriptEntries(root);
+  const scripts = scriptResolver(root, workspaces);
   const files: string[] = [];
   for (const top of ["apps", "packages"]) walk(root, top, files);
   const tsx = new Bun.Transpiler({ loader: "tsx" });
@@ -938,18 +965,25 @@ function referrersOf(ctx: SelectionContext, file: string): Set<string> {
   if (cached) return cached;
   const hits = new Set<string>();
   const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const base = new RegExp(`(?<![\\w.-])${escape(posix.basename(file))}(?![\\w-])`);
+  const separator = `["'\`]?\\s*[,/\\\\]\\s*["'\`]?`;
+  const basename = escape(posix.basename(file));
+  const base = new RegExp(`(?<![\\w.-])${basename}(?![\\w-])`);
   const workspace = workspaceFor(ctx, file);
   const segments = posix.dirname(file).split("/").filter((segment) => segment !== ".");
-  const from = workspace ? workspace.split("/").length - 1 : 0;
-  const ancestors = segments.slice(from).map((name) => new RegExp(`["'\`/\\\\]${escape(name)}["'\`/\\\\]`));
+  const from = workspace ? workspace.split("/").length : 0;
+  // The workspace folder counts only as a path ("packages/x", "packages", "x"), never inside a scoped package name.
+  const workspacePath = workspace ? `(?<![\\w@-])${workspace.split("/").map(escape).join(separator)}` : undefined;
+  const ancestors = workspacePath ? [new RegExp(`${workspacePath}(?![\\w-])`)] : [];
+  for (const name of segments.slice(from)) ancestors.push(new RegExp(`["'\`/\\\\]${escape(name)}["'\`/\\\\]`));
+  const deeper = segments.slice(from).at(-1);
+  const parentPath = deeper ? `(?<![\\w.-])${escape(deeper)}` : workspacePath;
+  // Generic basenames (settings.json, index.ts) elsewhere usually name a different file; outside the
+  // file's own workspace a basename only counts when joined to its own directory's name.
+  const pathEnd = parentPath ? new RegExp(`${parentPath}${separator}${basename}(?![\\w-])`) : base;
   for (const source of ctx.sourceFiles) {
     const text = textOf(ctx, source);
-    const mentionsAncestor = ancestors.some((pattern) => pattern.test(text));
-    // Generic basenames (settings.json, index.ts) elsewhere usually name a different file; outside the
-    // file's own workspace a basename only counts alongside one of its directory names.
-    const nearby = !workspace || workspaceFor(ctx, source) === workspace || mentionsAncestor;
-    if ((nearby && base.test(text)) || (mentionsAncestor && DIRECTORY_SCAN.test(text))) hits.add(source);
+    const named = (workspaceFor(ctx, source) === workspace ? base : pathEnd).test(text);
+    if (named || (DIRECTORY_SCAN.test(text) && ancestors.some((pattern) => pattern.test(text)))) hits.add(source);
   }
   ctx.referrerCache.set(file, hits);
   return hits;

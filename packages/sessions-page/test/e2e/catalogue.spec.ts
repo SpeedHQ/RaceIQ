@@ -86,6 +86,10 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   const template = seededBefore[0];
   if (!template) throw new Error("Pagination requires a seeded session");
   const listed = Array.from({ length: 26 }, (_, index) => ({ ...template, id: 1_000_000_000 + index, notes: label }));
+  const stubbedSessionRequests: string[] = [];
+  page.on("request", (request) => {
+    if (listed.some(({ id }) => request.url().includes(`/${id}`))) stubbedSessionRequests.push(request.url());
+  });
   await page.route(
     (url) => url.pathname === "/api/sessions",
     async (route) => {
@@ -109,4 +113,5 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   await search.fill(label);
   await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
   expect(browserErrors.errors).toEqual([]);
+  expect(stubbedSessionRequests, "stubbed sessions exist only in the list response").toEqual([]);
 });

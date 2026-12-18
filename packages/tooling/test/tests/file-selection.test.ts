@@ -18,7 +18,7 @@ function ownerPackage(name: string): string {
 
 beforeAll(() => {
   root = mkdtempSync(resolve(tmpdir(), "raceiq-file-selection-"));
-  write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"], scripts: { "fx:seed": "bun packages/lib-a/scripts/seed.ts --clean" } }));
+  write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"], scripts: { "fx:seed": "bun packages/lib-a/scripts/seed.ts --clean", "fx:chain": "bun run fx:seed" } }));
   write("packages/lib-a/package.json", JSON.stringify({ name: "@fx/lib-a", exports: { ".": "./src/index.ts" } }));
   write("packages/lib-a/src/index.ts", "export { helper } from \"./helper\";\n");
   write("packages/lib-a/src/helper.ts", "export const helper = 1;\n");
@@ -99,9 +99,12 @@ beforeAll(() => {
   write("NOTES.md", "x\n");
   write("packages/lib-a/ci/fixture.txt", "x\n");
   write("packages/lib-a/conf/settings.json", "{}\n");
+  write("packages/lib-a/settings.json", "{}\n");
   write("packages/lib-a/scripts/seed.ts", "import \"../src/seed-dep\";\n");
   write("packages/lib-a/src/seed-dep.ts", "export const seed = 1;\n");
-  write("packages/scan/package.json", ownerPackage("@fx/scan"));
+  write("packages/lib-a/src/gen-dep.ts", "export const gen = 1;\n");
+  write("packages/scan/package.json", JSON.stringify({ ...JSON.parse(ownerPackage("@fx/scan")), scripts: { gen: "bun ./scripts/gen.ts" } }));
+  write("packages/scan/scripts/gen.ts", "import \"../../lib-a/src/gen-dep\";\n");
   const scanTests = {
     "dot-scanner": "import { readdirSync } from \"node:fs\";\nexport const files = readdirSync(\"./specific\");\n",
     "notes-reader": "export const notes = \"NOTES.md\";\n",
@@ -109,6 +112,10 @@ beforeAll(() => {
     "generic-settings": "export const settings = join(dataDir, \"settings.json\");\n",
     "conf-settings": "export const settings = \"packages/lib-a/conf/settings.json\";\n",
     "seed-spawner": "export const proc = Bun.spawn([\"bun\", \"run\", \"fx:seed\"]);\n",
+    "shell-spawner": "export const proc = Bun.spawnSync([\"sh\", \"-c\", \"bun run fx:chain --verbose\"]);\n",
+    "workspace-spawner": "export const proc = Bun.spawn([\"bun\", \"run\", \"gen\"]);\n",
+    "scoped-settings": "export const pkg = \"@fx/lib-a/\";\nexport const settings = join(dir, \"settings.json\");\n",
+    "workspace-settings": "export const settings = join(root, \"packages\", \"lib-a\", \"settings.json\");\n",
   };
   write("packages/scan/test/unit-files.txt", Object.keys(scanTests).map((name) => `packages/scan/test/${name}.test.ts`).join("\n") + "\n");
   for (const [name, content] of Object.entries(scanTests)) write(`packages/scan/test/${name}.test.ts`, content);
@@ -213,7 +220,21 @@ describe("planTestSelection", () => {
   test("spawned package script selects tests through its entry file's imports", () => {
     expect(plan(["packages/lib-a/src/seed-dep.ts"]).owners["@fx/scan"]?.unit).toEqual({
       mode: "files",
-      files: ["packages/scan/test/seed-spawner.test.ts"],
+      files: ["packages/scan/test/seed-spawner.test.ts", "packages/scan/test/shell-spawner.test.ts"],
+    });
+  });
+
+  test("workspace script spawned by name resolves against the spawning test's workspace", () => {
+    expect(plan(["packages/lib-a/src/gen-dep.ts"]).owners["@fx/scan"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/scan/test/workspace-spawner.test.ts"],
+    });
+  });
+
+  test("workspace folder counts as a directory mention only as a path, not inside a scoped package name", () => {
+    expect(plan(["packages/lib-a/settings.json"]).owners["@fx/scan"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/scan/test/workspace-settings.test.ts"],
     });
   });
 

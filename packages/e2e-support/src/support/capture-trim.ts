@@ -16,10 +16,12 @@ export function fmOneLapDump(): TrimmedCapture {
   const [first, last] = [7_900, 11_200];
   let offset = 0;
   let start = 0;
-  for (let frame = 0; frame < last && offset + 4 <= source.length; frame++) {
+  let frame = 0;
+  for (; frame < last && offset + 4 <= source.length; frame++) {
     if (frame === first) start = offset;
     offset += 4 + source.readUInt32LE(offset);
   }
+  if (frame !== last) throw new Error(`FM dump fixture has ${frame} frames; the one-lap cut needs ${last}`);
   return { name: "fm-2023-one-lap.bin", mimeType: "application/octet-stream", buffer: source.subarray(start, offset) };
 }
 
