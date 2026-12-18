@@ -555,12 +555,21 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
   await testInfo.attach("native-motion", { body: JSON.stringify(motion), contentType: "application/json" });
   await page.screenshot({ path: testInfo.outputPath("f1-spectate-desktop.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
-  const input = await page.getByRole("region", { name: "Driver input comparison" }).boundingBox();
-  const overview = await page.getByRole("region", { name: "Circuit overview", exact: true }).boundingBox();
-  const playback = await clock.boundingBox();
-  if (!input || !overview || !playback) throw new Error("F1 responsive controls have no layout");
-  expect(overview.y + overview.height).toBeLessThanOrEqual(input.y);
-  expect(input.y + input.height).toBeLessThanOrEqual(playback.y);
+  await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
+  // Read all edges in one browser frame: the responsive layout updates asynchronously.
+  const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {
+    const input = workspace.querySelector("[data-spectate-inputs]")?.getBoundingClientRect();
+    const overview = workspace.querySelector("[data-spectate-overview]")?.getBoundingClientRect();
+    const playback = workspace.querySelector("[data-spectate-playback]")?.getBoundingClientRect();
+    const hasLayout = (rect: DOMRect | undefined): rect is DOMRect =>
+      rect !== undefined && rect.width > 0 && rect.height > 0;
+    if (!hasLayout(input) || !hasLayout(overview) || !hasLayout(playback)) {
+      throw new Error("F1 responsive controls have no layout");
+    }
+    return { overviewBottom: overview.bottom, inputTop: input.top, inputBottom: input.bottom, playbackTop: playback.top };
+  });
+  expect(layout.overviewBottom).toBeLessThanOrEqual(layout.inputTop);
+  expect(layout.inputBottom).toBeLessThanOrEqual(layout.playbackTop);
   await expect(rail).toBeVisible();
   await rail.scrollIntoViewIfNeeded();
   await expect(rail).toBeInViewport();
