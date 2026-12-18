@@ -277,9 +277,22 @@ interface FileImports {
   missing: string[];
 }
 
+// Tests that spawn `bun run <name>` depend on the script's entry files, not on any import.
+function scriptEntries(root: string): Map<string, string[]> {
+  const { scripts = {} } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
+  const entries = new Map<string, string[]>();
+  for (const [name, command] of Object.entries(scripts)) {
+    if (!name.includes(":")) continue;
+    const files = command.split(/\s+/).flatMap((token) => existingSourceReference(root, token) ?? []);
+    if (files.length > 0) entries.set(name, files);
+  }
+  return entries;
+}
+
 function analyzeFileImports(
   root: string,
   workspaces: Workspace[],
+  scripts: Map<string, string[]>,
   file: string,
   source: string,
   imports: Array<{ path: string; kind: string }>,
@@ -291,12 +304,16 @@ function analyzeFileImports(
     if (kind === "import-rule" || kind === "url-token") continue;
     addSpecifierResult(resolveSpecifier(root, workspaces, file, specifier), targets, packages, missing);
   }
-  for (const match of source.matchAll(STRING_LITERAL)) addReferenceTargets(root, file, match[2]!, targets);
+  for (const match of source.matchAll(STRING_LITERAL)) {
+    addReferenceTargets(root, file, match[2]!, targets);
+    for (const entry of scripts.get(match[2]!) ?? []) targets.add(entry);
+  }
   return { targets, packages, missing };
 }
 
 export function buildImportGraph(root: string): ImportGraph {
   const workspaces = loadWorkspaces(root);
+  const scripts = scriptEntries(root);
   const files: string[] = [];
   for (const top of ["apps", "packages"]) walk(root, top, files);
   const tsx = new Bun.Transpiler({ loader: "tsx" });
@@ -312,7 +329,7 @@ export function buildImportGraph(root: string): ImportGraph {
       edges.set(file, []);
       continue;
     }
-    const result = analyzeFileImports(root, workspaces, file, source, imports);
+    const result = analyzeFileImports(root, workspaces, scripts, file, source, imports);
     edges.set(file, [...result.targets]);
     if (result.packages.size > 0) packages.set(file, [...result.packages]);
     if (result.missing.length > 0) unresolved.set(file, result.missing);
@@ -916,22 +933,23 @@ function packageTurboChanged(ctx: SelectionContext, file: string): boolean {
   return result;
 }
 
-function directoryMentioned(text: string, ancestors: string[]): boolean {
-  return DIRECTORY_SCAN.test(text) && ancestors.some((name) => text.includes(name));
-}
-
 function referrersOf(ctx: SelectionContext, file: string): Set<string> {
   const cached = ctx.referrerCache.get(file);
   if (cached) return cached;
   const hits = new Set<string>();
-  const base = posix.basename(file);
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const base = new RegExp(`(?<![\\w.-])${escape(posix.basename(file))}(?![\\w-])`);
   const workspace = workspaceFor(ctx, file);
-  const segments = posix.dirname(file).split("/");
+  const segments = posix.dirname(file).split("/").filter((segment) => segment !== ".");
   const from = workspace ? workspace.split("/").length - 1 : 0;
-  const ancestors = segments.slice(from);
+  const ancestors = segments.slice(from).map((name) => new RegExp(`["'\`/\\\\]${escape(name)}["'\`/\\\\]`));
   for (const source of ctx.sourceFiles) {
     const text = textOf(ctx, source);
-    if (text.includes(base) || directoryMentioned(text, ancestors)) hits.add(source);
+    const mentionsAncestor = ancestors.some((pattern) => pattern.test(text));
+    // Generic basenames (settings.json, index.ts) elsewhere usually name a different file; outside the
+    // file's own workspace a basename only counts alongside one of its directory names.
+    const nearby = !workspace || workspaceFor(ctx, source) === workspace || mentionsAncestor;
+    if ((nearby && base.test(text)) || (mentionsAncestor && DIRECTORY_SCAN.test(text))) hits.add(source);
   }
   ctx.referrerCache.set(file, hits);
   return hits;

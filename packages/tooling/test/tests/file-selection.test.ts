@@ -18,7 +18,7 @@ function ownerPackage(name: string): string {
 
 beforeAll(() => {
   root = mkdtempSync(resolve(tmpdir(), "raceiq-file-selection-"));
-  write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"] }));
+  write("package.json", JSON.stringify({ private: true, workspaces: ["packages/*"], scripts: { "fx:seed": "bun packages/lib-a/scripts/seed.ts --clean" } }));
   write("packages/lib-a/package.json", JSON.stringify({ name: "@fx/lib-a", exports: { ".": "./src/index.ts" } }));
   write("packages/lib-a/src/index.ts", "export { helper } from \"./helper\";\n");
   write("packages/lib-a/src/helper.ts", "export const helper = 1;\n");
@@ -95,6 +95,23 @@ beforeAll(() => {
     "packages/refs/test/missing.test.ts",
     "export const refs = [\"./packages/refs/src/missing-target.ts\", \"packages/refs/src/missing-target.ts\"];\n",
   );
+
+  write("NOTES.md", "x\n");
+  write("packages/lib-a/ci/fixture.txt", "x\n");
+  write("packages/lib-a/conf/settings.json", "{}\n");
+  write("packages/lib-a/scripts/seed.ts", "import \"../src/seed-dep\";\n");
+  write("packages/lib-a/src/seed-dep.ts", "export const seed = 1;\n");
+  write("packages/scan/package.json", ownerPackage("@fx/scan"));
+  const scanTests = {
+    "dot-scanner": "import { readdirSync } from \"node:fs\";\nexport const files = readdirSync(\"./specific\");\n",
+    "notes-reader": "export const notes = \"NOTES.md\";\n",
+    "ci-scanner": "import { readdirSync } from \"node:fs\";\nexport const files = readdirSync(join(root, \"ci\"));\n",
+    "generic-settings": "export const settings = join(dataDir, \"settings.json\");\n",
+    "conf-settings": "export const settings = \"packages/lib-a/conf/settings.json\";\n",
+    "seed-spawner": "export const proc = Bun.spawn([\"bun\", \"run\", \"fx:seed\"]);\n",
+  };
+  write("packages/scan/test/unit-files.txt", Object.keys(scanTests).map((name) => `packages/scan/test/${name}.test.ts`).join("\n") + "\n");
+  for (const [name, content] of Object.entries(scanTests)) write(`packages/scan/test/${name}.test.ts`, content);
 });
 
 function libCManifest(exports: Record<string, unknown> = { ".": "./src/index.ts", "./x": "./src/x.ts", "./y": "./src/y.ts" }): string {
@@ -173,6 +190,31 @@ describe("planTestSelection", () => {
   test("un-imported fixture selects tests that reference its basename", () => {
     const result = plan(["packages/owner/test/fixtures/ref-me.txt"]);
     expect(result.owners["@fx/owner"]?.unit).toEqual({ mode: "files", files: ["packages/owner/test/d.test.ts"] });
+  });
+
+  test("root file matches by basename only, never by directory scans", () => {
+    expect(plan(["NOTES.md"]).owners["@fx/scan"]?.unit).toEqual({ mode: "files", files: ["packages/scan/test/notes-reader.test.ts"] });
+  });
+
+  test("directory scans match whole path segments, not substrings", () => {
+    expect(plan(["packages/lib-a/ci/fixture.txt"]).owners["@fx/scan"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/scan/test/ci-scanner.test.ts"],
+    });
+  });
+
+  test("generic basename outside its workspace needs a directory mention", () => {
+    expect(plan(["packages/lib-a/conf/settings.json"]).owners["@fx/scan"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/scan/test/conf-settings.test.ts"],
+    });
+  });
+
+  test("spawned package script selects tests through its entry file's imports", () => {
+    expect(plan(["packages/lib-a/src/seed-dep.ts"]).owners["@fx/scan"]?.unit).toEqual({
+      mode: "files",
+      files: ["packages/scan/test/seed-spawner.test.ts"],
+    });
   });
 
   test("dependency workspace package.json selects only tests reaching it; owner package.json selects all", () => {
