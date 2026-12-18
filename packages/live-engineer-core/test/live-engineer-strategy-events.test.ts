@@ -6,17 +6,22 @@ import { renderRaceEngineerEvent } from "@raceiq/live-engineer-core/live-enginee
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { strategyEventToTrigger, type StrategyEventInput } from "@raceiq/live-engineer-core/race-engineer-triggers/strategy-events";
 
+const PLAN_CREATED = /^(New plan created|We've built a new plan|New strategy ready)\.$/;
+const PLAN_SET = /^(New plan set|Switching to the new plan|New plan is active)\.$/;
+
 const STRATEGY_EVENT_TYPES = [
   "pit-stop", "drive-through", "stop-go", "off-plan", "replacement-plan-created", "replacement-plan-updated",
   "no-feasible-plan", "faster-plan-offered", "faster-plan-withdrawn", "box-suggestion", "plan-adopted",
   "plan-switched", "stop-limit-exceeded", "damage-detected", "damage-measured", "repair-advice",
-  "damage-repaired", "conditions-changed", "forecast-changed",
+  "damage-repaired", "conditions-changed", "forecast-changed", "auto-plan-ready", "strategy-pending",
 ] as const;
 
 const SPOKEN_STRATEGY_LINES: Readonly<Record<string, string>> = {
   "replacement-plan-created": "New plan created.",
   "plan-switched": "New plan set.",
   "plan-adopted": "New plan set.",
+  "auto-plan-ready": "We have a strategy now.",
+  "strategy-pending": "We'll monitor the car and come up with a strategy.",
 };
 
 const strategyEvent = (id: number, eventKey: string = "replacement-plan-created"): StrategyEventInput => ({
@@ -69,7 +74,8 @@ test("C24: consume produces exactly one callout with text 'New plan created.' an
   engine.consume(frame(10));
   engine.consumeStrategyEvents([strategyEvent(1)]);
   expect(callouts(emitted)).toHaveLength(1);
-  expect(callouts(emitted)[0]).toMatchObject({ family: "race-engineer", render: { text: "New plan created.", textKey: "replacement-plan-created" } });
+  expect(callouts(emitted)[0]).toMatchObject({ family: "race-engineer", render: { textKey: "replacement-plan-created" } });
+  expect(callouts(emitted)[0]!.render.text).toMatch(PLAN_CREATED);
   expect(voiceLines(emitted)).toHaveLength(1);
 });
 
@@ -105,8 +111,17 @@ test("C25/V4: replacement-plan-created plays at once while in the pit lane", () 
   engine.consume(frame(10, { "race.pit-status": "in-pit", "race.on-pit-road": true }));
   engine.consumeStrategyEvents([strategyEvent(1)]);
   expect(callouts(emitted)).toHaveLength(1);
-  expect(callouts(emitted)[0]!.render.text).toBe("New plan created.");
+  expect(callouts(emitted)[0]!.render.text).toMatch(PLAN_CREATED);
   expect(voiceLines(emitted)).toHaveLength(1);
+});
+
+test("plan callouts read out the stops left and the next box lap", () => {
+  const render = (eventKey: string, payload: StrategyEventInput["payload"]) =>
+    renderRaceEngineerEvent(strategyEventToTrigger({ ...strategyEvent(1, eventKey), payload })!)?.text;
+  expect(render("replacement-plan-created", { nextStopLap: 20, remainingStops: 2 })).toBe("New plan created. Two stops, box on lap twenty.");
+  expect(render("plan-adopted", { nextStopLap: 31, remainingStops: 1 })).toBe("New plan set. One stop, box on lap thirty-one.");
+  expect(render("auto-plan-ready", { nextStopLap: null, remainingStops: 0 })).toBe("We have a strategy now. No more stops, run to the finish.");
+  expect(render("plan-switched", { remainingStops: 1 })).toBe("New plan set. One stop.");
 });
 
 test("setting a new plan and adopting a recalculated plan are each called out", () => {
@@ -116,7 +131,8 @@ test("setting a new plan and adopting a recalculated plan are each called out", 
   engine.consumeStrategyEvents([strategyEvent(1, "plan-switched")]);
   engine.consumeStrategyEvents([strategyEvent(2, "plan-adopted")]);
   engine.consumeStrategyEvents([strategyEvent(3, "plan-switched")]);
-  expect(callouts(emitted).map((callout) => callout.render.text)).toEqual(["New plan set.", "New plan set.", "New plan set."]);
+  expect(callouts(emitted).map((callout) => callout.render.textKey)).toEqual(["plan-switched", "plan-adopted", "plan-switched"]);
+  for (const callout of callouts(emitted)) expect(callout.render.text).toMatch(PLAN_SET);
   expect(voiceLines(emitted)).toHaveLength(3);
 });
 
@@ -165,7 +181,7 @@ test("pipeline: durable strategy event yields one 'New plan created.' callout, d
   await settle();
   engine.detachEventPipeline();
   expect(callouts(emitted)).toHaveLength(1);
-  expect(callouts(emitted)[0]).toMatchObject({ render: { text: "New plan created." } });
+  expect(callouts(emitted)[0]!.render.text).toMatch(PLAN_CREATED);
   expect(voiceLines(emitted)).toHaveLength(1);
   publish(strategyPipelineEvent(2));
   await settle();

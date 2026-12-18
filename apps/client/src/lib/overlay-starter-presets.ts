@@ -13,8 +13,8 @@ export type OverlayStarterKind = "race" | "practice";
 export const OVERLAY_STARTER_KINDS: readonly OverlayStarterKind[] = ["race", "practice"];
 
 const STARTER_WIDGETS: Record<OverlayStarterKind, readonly OverlayWidget[]> = {
-  race: ["timing", "delta", "relative", "standings", "session", "flags", "fuel", "pit", "tires"],
-  practice: ["timing", "delta", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"],
+  race: ["timing", "delta", "relative", "standings", "session", "flags", "fuel", "pit", "fuelgauge", "tiregauges", "pitwindow", "race", "tires"],
+  practice: ["timing", "delta", "segments", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"],
 };
 
 const SCREEN_WIDTH = 1920;

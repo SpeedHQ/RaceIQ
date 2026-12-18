@@ -32,6 +32,11 @@ describe("parseOverlayLayoutStrict", () => {
     expect(parseOverlayLayoutStrict(value) as unknown).toEqual(value);
   });
 
+  test("accepts mapZoom on the track map", () => {
+    const value = layout([placement("a", { widget: "trackmap", mapZoom: "proximity" })]);
+    expect(parseOverlayLayoutStrict(value) as unknown).toEqual(value);
+  });
+
   test("accepts exactly the maximum number of placements", () => {
     const placements = Array.from({ length: MAX_OVERLAY_PLACEMENTS }, (_, i) => placement(`p${i}`));
     expect(parseOverlayLayoutStrict(layout(placements))).not.toBeNull();
@@ -56,6 +61,8 @@ describe("parseOverlayLayoutStrict", () => {
     ["opacity below range", layout([placement("a", { opacity: 0.1 })])],
     ["opacity above range", layout([placement("a", { opacity: 1.1 })])],
     ["NaN opacity", layout([placement("a", { opacity: Number.NaN })])],
+    ["mapZoom on a widget without zoom", layout([placement("a", { mapZoom: "proximity" })])],
+    ["unknown mapZoom", layout([placement("a", { widget: "trackmap", mapZoom: "close" })])],
   ];
   for (const [name, value] of invalid) {
     test(`rejects ${name}`, () => {
@@ -82,5 +89,44 @@ describe("parseOverlayLayoutLenient", () => {
     for (const value of [null, undefined, 3, "x", [], { version: 9 }, { version: 1 }]) {
       expect(parseOverlayLayoutLenient(value)).toEqual({ version: 1, unit: "metric", placements: [] });
     }
+  });
+});
+
+describe("menuWindow", () => {
+  const menu = (menuWindow: unknown, widget = "menu") => placement("m", { widget, width: 56, height: 56, menuWindow });
+
+  test("keeps a valid window on a menu placement", () => {
+    const window = { x: -20, y: 30, width: 800, height: 500 };
+    expect(parseOverlayLayoutStrict(layout([menu(window)]))?.placements[0]?.menuWindow).toEqual(window);
+    expect(parseOverlayLayoutLenient(layout([menu(window)])).placements[0]?.menuWindow).toEqual(window);
+  });
+
+  test("clamps undersized windows to the minimum", () => {
+    const parsed = parseOverlayLayoutLenient(layout([menu({ x: 1, y: 2, width: 100, height: 50 })]));
+    expect(parsed.placements[0]?.menuWindow).toEqual({ x: 1, y: 2, width: 480, height: 320 });
+  });
+
+  test("drops invalid windows without rejecting the placement", () => {
+    for (const bad of [{ x: 1.5, y: 0, width: 800, height: 500 }, { x: 0, y: 0, width: 800 }, "big", null]) {
+      expect(parseOverlayLayoutStrict(layout([menu(bad)]))?.placements[0]).not.toHaveProperty("menuWindow");
+    }
+  });
+
+  test("drops the window on non-menu placements", () => {
+    const parsed = parseOverlayLayoutStrict(layout([menu({ x: 0, y: 0, width: 800, height: 500 }, "relative")]));
+    expect(parsed?.placements[0]).not.toHaveProperty("menuWindow");
+  });
+});
+
+describe("legacy fuelcalc placement", () => {
+  test("B1: parses as a 56x56 menu and keeps other fields", () => {
+    const legacy = placement("f", { widget: "fuelcalc", x: 12, y: 34, width: 420, height: 320, opacity: 0.5, monitor: "m1", enabled: false });
+    const expected: OverlayPlacement = { id: "f", widget: "menu", x: 12, y: 34, width: 56, height: 56, opacity: 0.5, monitor: "m1", enabled: false };
+    expect(parseOverlayLayoutLenient(layout([legacy])).placements).toEqual([expected]);
+    expect(parseOverlayLayoutStrict(layout([legacy]))?.placements).toEqual([expected]);
+  });
+
+  test("menu accepts its 56x56 size", () => {
+    expect(parseOverlayLayoutStrict(layout([placement("m", { widget: "menu", width: 56, height: 56 })]))).not.toBeNull();
   });
 });

@@ -38,6 +38,7 @@ interface PitEstimateProps {
   packet?: TelemetryPacket;
   view?: LiveTelemetryView;
   pit: LivePitData | null;
+  statusOnly?: boolean;
 }
 
 type Wears = [number, number, number, number];
@@ -397,15 +398,20 @@ interface PitEstimatePanelsProps {
   historyRecent: boolean;
   failed: boolean;
   planMismatch: boolean;
+  statusOnly?: boolean;
   m: RaceStrategyMessages;
 }
 
 function PitEstimatePanels({
   gameId, sessionId, historyDriverKey, identity, dialogPit, pitBadge, fuel, fuelRate, packetUnit, tires, strategy,
-  activePlan, model, snapshot, historyRecent, failed, planMismatch, m,
+  activePlan, model, snapshot, historyRecent, failed, planMismatch, statusOnly, m,
 }: PitEstimatePanelsProps) {
   const lm = liveMessages(m);
   const execution = snapshot?.execution ?? null;
+  if (statusOnly) {
+    const state = deriveRacePlannerState({ plan: activePlan, model, currentLap: identity.lap, fuel: plannerFuel(fuel), packetUnit, execution });
+    return <RaceStatusPanel pit={dialogPit} status={state.status} pitBadge={pitBadge} m={m} fuelUnit={fuel.display.unit === "L" ? "L" : "tankFraction"} execution={execution} plan={activePlan} limits={snapshot?.limits ?? null} />;
+  }
   const adherenceWidget = activePlan && model ? (
     <StrategyAdherence
       model={model}
@@ -501,7 +507,7 @@ function MeasuredStrategyBody({ plan, view, packetUnit, wears, healthAvailable, 
   return <PitEstimatePanels {...props} packetUnit={packetUnit} activePlan={plan} model={model} historyRecent={historyRecent} failed={failed} />;
 }
 
-function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimateProps & { gameId: GameId; resolved: ResolvedPitStrategy }) {
+function PitEstimateBody({ gameId, packet, view, pit, statusOnly, resolved }: PitEstimateProps & { gameId: GameId; resolved: ResolvedPitStrategy }) {
   const { m, analysisTelemetry } = useRaceStrategyHost();
   const { strategyRateText } = useStrategyFormat();
   const { strategy, receivedStrategy, receivedRevisionCurrent } = resolved;
@@ -536,26 +542,26 @@ function PitEstimateBody({ gameId, packet, view, pit, resolved }: PitEstimatePro
     historyRecent: false,
     failed: false,
     planMismatch: mismatch,
+    statusOnly,
     m,
   };
   return <ActiveStrategyBody {...panelProps} plan={activePlan} view={view} packetUnit={telemetryModel.fuel.packetUnit} wears={wears} healthAvailable={healthAvailable} />;
 }
-/** The live dashboard's fuel and tire health gauges, without race-plan or history chrome. */
-export function PitGauges({ gameId, view, pit }: { gameId: GameId; view: LiveTelemetryView; pit: LivePitData | null }) {
+/** The live dashboard's fuel gauge, without race-plan or history chrome. */
+export function PitFuelGauge({ gameId, view }: { gameId: GameId; view: LiveTelemetryView }) {
+  const { m } = useRaceStrategyHost();
+  const fuel = liveFuel(view, undefined, getGame(gameId).telemetry.fuel);
+  return <FuelGauge fuel={fuel} m={m} />;
+}
+
+/** The live dashboard's tire health gauges, without race-plan or history chrome. */
+export function PitTireGauges({ gameId, view, pit }: { gameId: GameId; view: LiveTelemetryView; pit: LivePitData | null }) {
   const { m, analysisTelemetry } = useRaceStrategyHost();
-  const adapter = getGame(gameId);
-  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(adapter);
+  const analysis = analysisTelemetry ?? resolveAnalysisTelemetry(getGame(gameId));
   const wears = liveWears(view, undefined);
   const healthAvailable = tireHealthAvailable(view, undefined, wears, analysis);
-  const fuel = liveFuel(view, undefined, adapter.telemetry.fuel);
   const tires = tireRows(wears, healthAvailable, analysis, pit?.strategy ?? null, pit, () => false);
-  return <div className="flex min-w-0 items-start gap-4">
-    <div className="flex shrink-0 flex-col items-center gap-1.5">
-      <p className="text-xs font-semibold text-app-text-muted">{m.label_fuel()}</p>
-      <FuelGauge fuel={fuel} m={m} />
-    </div>
-    <div className="min-w-0 flex-1"><TireHealthGauges tires={tires} m={m} /></div>
-  </div>;
+  return <TireHealthGauges tires={tires} m={m} />;
 }
 
 
@@ -563,8 +569,13 @@ export function PitGauges({ gameId, view, pit }: { gameId: GameId; view: LiveTel
  * PitEstimate — Displays server-computed fuel and tire estimates.
  * All computation happens server-side in PitTracker; this component just renders.
  */
-export function PitEstimate({ packet, view, pit }: PitEstimateProps) {
+export function PitEstimate({ packet, view, pit, statusOnly }: PitEstimateProps) {
   const resolved = usePitStrategy(packet, view, pit);
   if (!resolved.gameId) return null;
-  return <PitEstimateBody gameId={resolved.gameId} packet={packet} view={view} pit={pit} resolved={resolved} />;
+  return <PitEstimateBody gameId={resolved.gameId} packet={packet} view={view} pit={pit} statusOnly={statusOnly} resolved={resolved} />;
+}
+
+/** The live dashboard's race status card, read-only. */
+export function LiveRaceStatus({ view, pit }: { view: LiveTelemetryView; pit: LivePitData | null }) {
+  return <PitEstimate view={view} pit={pit} statusOnly />;
 }

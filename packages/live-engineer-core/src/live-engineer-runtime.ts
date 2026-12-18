@@ -55,9 +55,13 @@ export class LiveEngineerRuntime {
     return make("selected");
   }
   selectNext(now = this.now()): LiveEngineerRuntimeCandidate | null {
+    return this.selectReady(now, 1)[0] ?? null;
+  }
+  selectReady(now = this.now(), max = Number.POSITIVE_INFINITY): LiveEngineerRuntimeCandidate[] {
     this.prune(now);
-    while (this.queue.length) { const candidate = this.queue.shift()!; if (candidate.expiresSessionTimeMs <= now) { this.decide(candidate, "expired", now); continue; } if (!this.revalidate(candidate)) { this.decide(candidate, "context-blocked", now); continue; } this.cooldown.set(candidate.cooldownGroup, now); this.onSelected?.(candidate); return candidate; }
-    return null;
+    const ready: LiveEngineerRuntimeCandidate[] = [];
+    while (ready.length < max && this.queue.length) { const candidate = this.queue.shift()!; if (candidate.expiresSessionTimeMs <= now) { this.decide(candidate, "expired", now); continue; } if (!this.revalidate(candidate)) { this.decide(candidate, "context-blocked", now); continue; } this.cooldown.set(candidate.cooldownGroup, now); this.onSelected?.(candidate); ready.push(candidate); }
+    return ready;
   }
   get pendingCount(): number { return this.queue.length; }
   get diagnostics(): readonly LiveEngineerDecisionV1[] { return this.recent; }

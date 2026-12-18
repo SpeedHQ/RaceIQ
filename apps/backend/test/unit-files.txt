@@ -105,6 +105,7 @@ apps/backend/test/race-results/race-results-authority.test.ts
 apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts
 apps/backend/test/routes/dashboard-routes.test.ts
+apps/backend/test/fuel-calculator/compute-fuel-calc.test.ts
 apps/backend/test/routes/diagnostics-routes.test.ts
 apps/backend/test/routes/recording-support.test.ts
 apps/backend/test/runtime/chatgpt-subscription-ingress.test.ts

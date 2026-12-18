@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Mutex,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -23,7 +23,11 @@ pub struct Backend {
     origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
+    // `bun --watch` restarts the backend whenever a source file changes, even mid-shutdown.
+    watched: AtomicBool,
 }
+
+const WATCHED_SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
 pub fn load_keep_running(app: &AppHandle) -> Result<bool, String> {
     let path = app
@@ -133,6 +137,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         None => compiled_backend(app)?,
     };
     let state = app.state::<Backend>();
+    state.watched.store(dev_url.is_some(), Ordering::SeqCst);
     let mut owned_child = state.child.lock().map_err(|_| "Backend lock poisoned")?;
     if state.shutdown.is_started() {
         return Err("Launch cancelled".into());
@@ -398,12 +403,41 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             #[cfg(unix)]
             request_graceful_exit(&child)?;
         }
-        let status = child.wait().map_err(|error| error.to_string())?;
+        let status = if app.state::<Backend>().watched.load(Ordering::SeqCst) {
+            match wait_for_watched_exit(&mut child)? {
+                Some(status) => status,
+                None => return Ok(()),
+            }
+        } else {
+            child.wait().map_err(|error| error.to_string())?
+        };
         if !status.success() {
             return Err(format!("Backend exited with {status}"));
         }
     }
     Ok(())
+}
+
+/// Dev only: edits during the graceful drain make `bun --watch` boot the backend again, so the host
+/// would wait forever and silently ignore overlay records while it does.
+fn wait_for_watched_exit(child: &mut Child) -> Result<Option<std::process::ExitStatus>, String> {
+    let deadline = Instant::now() + WATCHED_SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    eprintln!("RaceIQ: watched dev backend still running after {WATCHED_SHUTDOWN_GRACE:?}; terminating it");
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+        .creation_flags(0x0800_0000)
+        .status();
+    #[cfg(not(windows))]
+    let _ = child.kill();
+    child.wait().map_err(|error| error.to_string())?;
+    Ok(None)
 }
 
 #[cfg(unix)]

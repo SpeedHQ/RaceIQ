@@ -51,6 +51,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   private previous: TelemetryPacket | null = null;
   private driverKey = "local-player";
   private ordinal = 0;
+  private identityPending = false;
   private epoch = 0;
   private captureEpoch = "";
   private readonly boundaryTracker = new StrategyBoundaryTracker();
@@ -118,6 +119,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   private createStint(packet: TelemetryPacket): void {
     if (!this.session) return;
+    // AC Evo can start a session before its static page names the car or track; the session row is backfilled later,
+    // so a stint keyed to the blank identity would fail every identity check and be discarded for the whole session.
+    this.identityPending = !packet.carId || !packet.trackId;
+    if (this.identityPending) return;
     const context = strategyContext(packet);
     const ordinal = ++this.ordinal;
     const accumulator = new StintMetricAccumulator({ ...context, id: `stint-${this.session.sessionId}-${this.driverKey}-${ordinal}`, sessionId: this.session.sessionId, driverKey: this.driverKey, ordinal, startedAt: new Date().toISOString() });
@@ -184,6 +189,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     });
   }
   observe(packet: TelemetryPacket): void {
+    if (!this.active && this.identityPending && this.session?.gameId === packet.gameId) {
+      this.createStint(packet);
+      if (this.active) void this.capturePlan(this.active);
+    }
     const state = this.active;
     if (!state || !this.session || packet.gameId !== this.session.gameId) return;
     rememberSessionForecast(this.session.sessionId, packet);
@@ -447,6 +456,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
     });
   }
   async finish(): Promise<void> {
+    this.identityPending = false;
     if (this.session) {
       clearSessionForecast(this.session.sessionId);
       setActiveStrategySession(null);
@@ -472,7 +482,7 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   discardSession(sessionId: number): void {
     clearSessionForecast(sessionId);
-    if (this.session?.sessionId === sessionId) setActiveStrategySession(null);
+    if (this.session?.sessionId === sessionId) { this.identityPending = false; setActiveStrategySession(null); }
     this.pitVisits.clear();
     this.rejectAdmissions(sessionId);
     for (const job of this.jobs) if (job.state.live.sessionId === sessionId) job.state.cancelled = true;

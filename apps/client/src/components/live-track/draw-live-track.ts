@@ -5,6 +5,8 @@ import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-samp
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
 import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
+import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@/lib/overlay-widgets/track-map";
+import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
 export interface Point {
   x: number;
   z: number;
@@ -35,6 +37,10 @@ function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, race
   ctx.textBaseline = "alphabetic";
 }
 
+function lapDistanceFraction(sample: LiveTrackSample, distance: { startDist: number; totalDist: number }): number | undefined {
+  return distance.totalDist > 50 && sample.distanceM !== undefined ? Math.max(0, Math.min((sample.distanceM - distance.startDist) / distance.totalDist, 1)) : undefined;
+}
+
 export function drawLiveTrack({
   canvasRef,
   sample,
@@ -48,6 +54,8 @@ export function drawLiveTrack({
   liveTraceRef,
   deadReckonedPosRef,
   lapDistRef,
+  headingRef,
+  zoom = "full",
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   sample: LiveTrackSample | null;
@@ -61,6 +69,8 @@ export function drawLiveTrack({
   liveTraceRef: MutableRefObject<Point[]>;
   deadReckonedPosRef: MutableRefObject<Point | null>;
   lapDistRef: MutableRefObject<{ startDist: number; totalDist: number; lastLap: number }>;
+  headingRef: MutableRefObject<HeadingState>;
+  zoom?: TrackMapZoom;
 }) {
   const canvas = canvasRef.current;
   if (!canvas) return;
@@ -114,18 +124,33 @@ export function drawLiveTrack({
     }
   }
 
-  const rangeX = maxX - minX || 1;
-  const rangeZ = maxZ - minZ || 1;
-  const padding = 20;
-  const scaleX = (w - padding * 2) / rangeX;
-  const scaleZ = (h - padding * 2) / rangeZ;
-  const scale = Math.min(scaleX, scaleZ);
-  const offsetX = (w - rangeX * scale) / 2;
-  const offsetZ = (h - rangeZ * scale) / 2;
+  // Games that list every car (AC Evo) report the player's slot only once identified; until then the
+  // player position is a guess at one of those cars, so no car is marked as the player.
+  const playerIdentified = sample?.playerCarIndex !== undefined || !sample?.competitors?.length;
+  const point = sample && playerIdentified
+    ? pointForLiveTrackSample(sample, displayOutline, {
+      useWorldPosition: isLiveTrace || isRecorded || boundaryCenter !== null,
+      deadReckonedPosition: isLiveTrace ? deadReckonedPosRef.current : null,
+      distanceFraction: lapDistanceFraction(sample, lapDistRef.current),
+    })
+    : null;
+  const proximity = zoom === "proximity" ? point : null;
+  if (point) advanceHeading(headingRef.current, point);
+  const { scale, offsetX, offsetZ } = trackWindowTransform({ minX, maxX, minZ, maxZ }, w, h, 20, proximity);
+  const heading = proximity ? headingRef.current.angle : null;
+  const rotation = heading === null ? 0 : headingUpRotation(heading);
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
 
   // Transform world-space to canvas pixels. Coords normalized server-side.
+  // Proximity rotates about the canvas centre (the car) so the direction of travel points up.
   function toCanvas(x: number, z: number): [number, number] {
-    return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
+    const cx = offsetX + (x - minX) * scale;
+    const cy = offsetZ + (z - minZ) * scale;
+    if (rotation === 0) return [cx, cy];
+    const dx = cx - w / 2;
+    const dy = cy - h / 2;
+    return [w / 2 + dx * cos - dy * sin, h / 2 + dx * sin + dy * cos];
   }
   drawPitLines(ctx, pitLines, toCanvas);
 
@@ -287,14 +312,6 @@ export function drawLiveTrack({
 
   // Live car position. Selection follows semantic availability, not simulator.
   if (sample) {
-    const distance = lapDistRef.current;
-    const distanceFraction = distance.totalDist > 50 && sample.distanceM !== undefined ? Math.max(0, Math.min((sample.distanceM - distance.startDist) / distance.totalDist, 1)) : undefined;
-    const point = pointForLiveTrackSample(sample, displayOutline, {
-      useWorldPosition: isLiveTrace || isRecorded || boundaryCenter !== null,
-      deadReckonedPosition: isLiveTrace ? deadReckonedPosRef.current : null,
-      distanceFraction,
-    });
-
     if (sample.competitors && (isLiveTrace || isRecorded || boundaryCenter !== null)) {
       for (const competitor of sample.competitors) {
         if (competitor.carIndex === sample.playerCarIndex) continue;

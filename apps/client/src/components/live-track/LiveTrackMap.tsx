@@ -5,6 +5,8 @@ import { client } from "@/lib/rpc";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView } from "./live-track-sample";
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
 import type { PitLine } from "@/lib/canvas/draw-track";
+import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
+import type { HeadingState } from "@/lib/overlay-widgets/track-map";
 
 interface Props {
   view: LiveTelemetryView | null;
@@ -12,9 +14,10 @@ interface Props {
   issues?: TuneIssue[];
   /** Fills the parent's height, for broadcast overlays. */
   embedded?: boolean;
+  zoom?: TrackMapZoom;
 }
 
-export function LiveTrackMap({ view, issues, embedded = false }: Props) {
+export function LiveTrackMap({ view, issues, embedded = false, zoom = "full" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sample = useMemo(() => (view ? liveTrackSampleFromView(view) : null), [view]);
   const gameId = sample?.simulator ?? null;
@@ -40,6 +43,7 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
   const previousSampleRef = useRef<LiveTrackSample | null>(null);
   const deadReckonedLapRef = useRef<number | null>(null);
   const traceMinDist = 3;
+  const headingRef = useRef<HeadingState>({ anchor: null, angle: null });
 
   // Auto-detect track changes from canonical identity and fetch outline.
   useEffect(() => {
@@ -55,6 +59,7 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
     previousSampleRef.current = null;
     deadReckonedLapRef.current = null;
     lapDistRef.current = { startDist: 0, totalDist: 0, lastLap: -1 };
+    headingRef.current = { anchor: null, angle: null };
     setOutline(null);
     setOutlineClosed(true);
     setPitLines([]);
@@ -77,19 +82,26 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
       .then((r) => r.json() as any) // eslint-disable-line @typescript-eslint/no-explicit-any
       .then((data: any) => {
         if (data.points && Array.isArray(data.points)) {
-          setOutline(data.points);
+          const usable = data.points.length >= 2;
+          setOutline(usable ? data.points : null);
           setOutlineClosed(data.closed !== false);
           setPitLines(Array.isArray(data.pitLines) ? data.pitLines : []);
-          setIsRecorded(!!data.recorded);
-        } else if (Array.isArray(data)) {
+          setIsRecorded(usable && !!data.recorded);
+          setNoOutline(!usable);
+        } else if (Array.isArray(data) && data.length >= 2) {
           setOutline(data);
           setOutlineClosed(true);
           setPitLines([]);
           setIsRecorded(false);
+          setNoOutline(false);
+        } else if (Array.isArray(data)) {
+          setOutline(null);
+          setPitLines([]);
+          setIsRecorded(false);
+          setNoOutline(true);
         } else {
           throw new Error("invalid format");
         }
-        setNoOutline(false);
       })
       .catch(() => {
         setOutline(null);
@@ -116,7 +128,7 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
   // Build a live trace from canonical world position when available. When it is
   // unavailable, dead-reckon from canonical speed and yaw without simulator switches.
   useEffect(() => {
-    if (!sample) return;
+    if (!sample || (sample.playerCarIndex === undefined && sample.competitors?.length)) return;
     let position = sample.positionM ?? null;
     if (!position && sample.yawRad !== undefined && sample.speedMps !== undefined) {
       const previousSample = previousSampleRef.current;
@@ -142,7 +154,7 @@ export function LiveTrackMap({ view, issues, embedded = false }: Props) {
 
   // Redraw
   useEffect(() => {
-    drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef });
+    drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom });
   });
 
   return <TrackMapFrame canvasRef={canvasRef} embedded={embedded} />;

@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "467fbdfefcf6e3b273a3f949b8af14cba907372c962b6a40f4000f3c787997f1"
+    "contentHash": "6882e5c4559b9bf8fe3e2cfa98d1ef9cef68cf6a2a039aba86544b4466b33fcf"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -1122,6 +1122,7 @@
         "timing.grid-lap-valid-bit-flags",
         "timing.grid-position",
         "timing.ideal-lap-time",
+        "timing.is-last-lap",
         "timing.lap-delta-to-best-lap",
         "timing.lap-delta-to-best-lap-rate",
         "timing.lap-delta-to-best-lap-valid",
@@ -59527,6 +59528,68 @@
       "limitations": []
     },
     {
+      "id": "timing.is-last-lap",
+      "label": "Is Last Lap",
+      "description": "Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race.",
+      "parentId": "timing",
+      "canonicalUnit": "boolean",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "boolean",
+          "sources": [
+            "acc.acEvo.isLastLap"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "timing.lap-delta-to-best-lap",
       "label": "Lap Delta To Best Lap",
       "description": "Delta time for best lap",
@@ -87272,6 +87335,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.isLastLap",
+        "label": "Is Last Lap",
+        "unit": "boolean",
+        "dataType": "boolean",
+        "count": 1,
+        "description": "Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race.",
+        "semanticId": "timing.is-last-lap",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.isOnline",
         "label": "Is Online",
         "unit": "boolean",
@@ -104711,7 +104786,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 920,
+    "semanticVariables": 921,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -104741,13 +104816,13 @@
         "recorded": 207
       },
       "ac-evo": {
-        "total": 299,
+        "total": 300,
         "packet": 127,
-        "extension": 140,
+        "extension": 141,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 267
+        "recorded": 268
       },
       "iracing": {
         "total": 980,

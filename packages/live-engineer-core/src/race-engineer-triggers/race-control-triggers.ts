@@ -26,6 +26,8 @@ export const triggerPenalties: RaceEngineerTriggerFunction<PreviousValueState> =
 };
 const IRACING_REPAIR_FLAG = 0x00100000;
 const MECHANICAL_FLAGS: Record<string, true> = { orange: true, orange_circle: true, repair: true };
+const FLAG_SETTLE_MS = 500;
+const URGENT_FLAGS: Record<string, true> = { red: true, black: true };
 type FlagState = PreviousValueState & { candidate?: unknown; changedAt?: number; reminderAfterLap?: number };
 type FlagInput = Parameters<RaceEngineerTriggerFunction<PreviousValueState>>[0];
 const currentFlag = (input: FlagInput): unknown => {
@@ -51,7 +53,7 @@ export const triggerFlagsMonitor: RaceEngineerTriggerFunction<PreviousValueState
     return draft("flag-change", "warning", { previous: String(current), current: String(current), reminder: true }, [...evidence, "timing.lap-number"]);
   }
   if (!Object.is(current, s.candidate)) { s.candidate = current; s.changedAt = input.sessionTimeMs; }
-  if (s.changedAt === undefined || input.sessionTimeMs - s.changedAt < 2000 || input.context.pit || input.context.formation) return null;
+  if (s.changedAt === undefined || (input.sessionTimeMs - s.changedAt < FLAG_SETTLE_MS && !(typeof current === "string" && Object.hasOwn(URGENT_FLAGS, current))) || input.context.pit || input.context.formation) return null;
   const previous = s.previous;
   s.previous = current; s.candidate = undefined; s.changedAt = undefined;
   s.reminderAfterLap = mechanical && finite(lap) ? lap : undefined;

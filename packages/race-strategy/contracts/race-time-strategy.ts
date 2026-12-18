@@ -223,7 +223,8 @@ export type StrategyEventType =
   | "damage-repaired"
   | "conditions-changed"
   | "forecast-changed"
-  | "auto-plan-ready";
+  | "auto-plan-ready"
+  | "strategy-pending";
 
 export interface StrategyEvent {
   id: number;
@@ -403,7 +404,7 @@ export const StrategyEventTypeSchema: z.ZodType<StrategyEventType> = z.enum([
   "pit-stop", "drive-through", "stop-go", "off-plan", "replacement-plan-created", "replacement-plan-updated",
   "no-feasible-plan", "faster-plan-offered", "faster-plan-withdrawn", "box-suggestion", "plan-adopted",
   "plan-switched", "stop-limit-exceeded", "damage-detected", "damage-measured", "repair-advice",
-  "damage-repaired", "conditions-changed", "forecast-changed", "auto-plan-ready",
+  "damage-repaired", "conditions-changed", "forecast-changed", "auto-plan-ready", "strategy-pending",
 ]);
 
 export const StrategyEventSchema: z.ZodType<StrategyEvent> = z.object({

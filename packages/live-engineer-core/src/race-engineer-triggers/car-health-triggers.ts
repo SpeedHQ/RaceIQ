@@ -41,7 +41,7 @@ type DamageState = { reported: number; current: number | null; value: number; pe
 function damageLevel(signal: DamageSignal, value: unknown): number | null {
   if (signal.kind === "flag") return value === true || value === 1 ? 1 : value === false || value === 0 ? 0 : null;
   if (!finite(value) || value < 0) return null;
-  if (signal.kind === "percentage") return value > 100 ? null : value <= 5 ? 0 : value >= 30 ? 2 : 1;
+  if (signal.kind === "percentage") return value > 100 ? null : value <= 5 ? 0 : value >= 60 ? 3 : value >= 30 ? 2 : 1;
   if (signal.kind === "bodywork") return value > .05 ? 1 : 0;
   if (signal.kind === "bitfield") return Number.isInteger(value) && value <= 0xffffffff ? (value & signal.mask!) !== 0 ? 1 : 0 : null;
   return value > 0 ? 1 : 0;

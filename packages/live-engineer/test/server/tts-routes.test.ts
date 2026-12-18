@@ -21,7 +21,7 @@ async function harness(initial: { pocketTtsPath: string }) {
     resolveInstalledVoice: () => installedVoice.path,
     dataDir,
     resolveOnPath: () => null,
-    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log")],
+    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log")],
     startupTimeoutMs: 10_000,
   });
   cleanups.push(() => engine.stop(), () => rm(dataDir, { recursive: true, force: true }));
@@ -45,6 +45,16 @@ test("live mode starts lazily and returns engine WAV with the reference voice ma
   expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("RIFF");
   expect(await (await h.get()).json()).toEqual({ state: "ready" });
   expect((await readFile(join(h.dataDir, "live-engineer", "tts", "aussie-short.safetensors"))).length).toBeGreaterThan(0);
+});
+
+test("a repeated line replays the first take until the voice changes", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const first = new Uint8Array(await (await h.post({ text: "Box this lap." })).arrayBuffer());
+  const second = new Uint8Array(await (await h.post({ text: "Box this lap." })).arrayBuffer());
+  expect(second).toEqual(first);
+  h.installedVoice.path = join(h.dataDir, "pack-voice.safetensors");
+  expect((await h.post({ text: "Box this lap." })).status).toBe(200);
+  expect((await readFile(join(h.dataDir, "requests.log"), "utf8")).trim().split("\n")).toEqual(["Box this lap.", "Box this lap."]);
 });
 
 test("invalid bodies are rejected", async () => {

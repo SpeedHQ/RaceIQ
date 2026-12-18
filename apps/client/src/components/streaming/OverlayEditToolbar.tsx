@@ -1,13 +1,14 @@
 import { useState, type CSSProperties, type HTMLAttributes } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
-import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, isInputMarkerWidget, type OverlayWidget } from "@raceiq/shared/overlays/layout";
+import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGETS, hasAudibleCountdown, hasTrackMapZoom, isInputMarkerWidget, type OverlayWidget } from "@raceiq/shared/overlays/layout";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { m } from "@/paraglide/messages";
 import type { OverlayHost } from "@/hooks/useOverlayHost";
 import type { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
-import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementReference, updatePlacement } from "@/lib/overlay-layout-edit";
+import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCountdown, setPlacementMapZoom, setPlacementReference, updatePlacement } from "@/lib/overlay-layout-edit";
 import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
+import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
 import { OverlayPresetControls } from "./OverlayPresetControls";
@@ -51,6 +52,8 @@ function PlacementList({ placements, edit }: { placements: OverlayLayoutDraft["l
         onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
       {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle className="basis-full" widgetTitle={title} checked={placement.audibleCountdown === true}
         onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
+      {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect className="basis-full" widgetTitle={title} value={placement.mapZoom}
+        onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
     </li>;
   })}</ul>;
 }

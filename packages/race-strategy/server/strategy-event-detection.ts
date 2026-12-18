@@ -149,7 +149,7 @@ export function detectStrategyEvents(input: StrategyChangeInput): StrategyEventD
     const payload = { planId: after.planId, reason: change.reason, nextStopLap: change.nextStopLap, remainingStops: change.remainingStops, projectedFinishSeconds: change.projectedFinishSeconds };
     if (change.kind === "created") add("replacement-plan-created", "warning", payload, String(after.planId));
     else if (change.kind === "updated") add("replacement-plan-updated", "info", payload, `${after.planId}:${lap}`);
-    else add("plan-switched", "info", { planId: after.planId }, `${after.planId}:${lap}`);
+    else add("plan-switched", "info", { planId: after.planId, nextStopLap: change.nextStopLap, remainingStops: change.remainingStops }, `${after.planId}:${lap}`);
   }
 
   if (baseline.activeFeasible && !after.activeFeasible) {

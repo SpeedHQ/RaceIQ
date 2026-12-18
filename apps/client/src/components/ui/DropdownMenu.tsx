@@ -81,10 +81,11 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
 interface ContextMenuProps {
   trigger: ReactElement;
   items: DropdownMenuActionItem[];
+  footer?: ReactNode;
 }
 
 /** Right-click menu opened on `trigger`, styled like `DropdownMenu`. */
-export function ContextMenu({ trigger, items }: ContextMenuProps) {
+export function ContextMenu({ trigger, items, footer }: ContextMenuProps) {
   return (
     <ContextMenuPrimitive.Root>
       <ContextMenuPrimitive.Trigger render={trigger} />
@@ -103,6 +104,7 @@ export function ContextMenu({ trigger, items }: ContextMenuProps) {
                 <span>{item.label}</span>
               </ContextMenuPrimitive.Item>
             ))}
+            {footer ? <div className="mt-1 border-t border-app-border-input px-3 py-2">{footer}</div> : null}
           </ContextMenuPrimitive.Popup>
         </ContextMenuPrimitive.Positioner>
       </ContextMenuPrimitive.Portal>

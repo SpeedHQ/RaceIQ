@@ -73,10 +73,19 @@ function measuredLaps(readiness: RacePlanGenerationReadiness): AutoRacePlanStatu
   return { fuel: readiness.fuelLaps, tires: readiness.tireLaps };
 }
 
-async function completedRaceSeconds(sessionId: number): Promise<number> {
-  const result = await client.execute({ sql: "SELECT COALESCE(SUM(lap_time), 0) AS total FROM laps WHERE session_id = ?", args: [sessionId] });
+interface CompletedRaceLaps {
+  totalSeconds: number;
+  shortestLapSeconds: number | null;
+}
+
+async function completedRaceLaps(sessionId: number): Promise<CompletedRaceLaps> {
+  const result = await client.execute({
+    sql: "SELECT COALESCE(SUM(lap_time), 0) AS total, MIN(CASE WHEN lap_time > 0 THEN lap_time END) AS shortest FROM laps WHERE session_id = ?",
+    args: [sessionId],
+  });
   const total = Number(result.rows[0]?.total ?? 0);
-  return Number.isFinite(total) ? total : 0;
+  const shortest = Number(result.rows[0]?.shortest);
+  return { totalSeconds: Number.isFinite(total) ? total : 0, shortestLapSeconds: Number.isFinite(shortest) && shortest > 0 ? shortest : null };
 }
 
 function autoPlanName(trackName: string, totalLaps: number): string {
@@ -114,7 +123,10 @@ export async function evaluateAutoRacePlan(
   if (capacityLiters == null || !Number.isFinite(capacityLiters) || capacityLiters <= 0) return waiting("capacity");
 
   const timed = !lapRace;
-  const blocking = readiness.missing.filter((entry) => entry !== "pace" || timed);
+  const completed = timed ? await completedRaceLaps(session.id) : null;
+  // Invalid laps carry no pace evidence; the shortest completed lap overestimates the lap count, so fuel errs high.
+  const averageLapSeconds = baseline?.averageLapSeconds ?? completed?.shortestLapSeconds ?? null;
+  const blocking = readiness.missing.filter((entry) => entry !== "pace" || (timed && averageLapSeconds == null));
   if (!baseline || blocking.length > 0) return waiting("evidence", readiness.missing);
 
   const failed = (reason: "invalid-pit-stop-limits" | "limit-cannot-be-met" | "no-feasible-plan") =>
@@ -126,9 +138,8 @@ export async function evaluateAutoRacePlan(
     raceLength = { mode: "laps" };
     totalLaps = totalLapsLive!;
   } else {
-    const averageLapSeconds = baseline.averageLapSeconds;
     if (averageLapSeconds == null) return waiting("evidence", readiness.missing.includes("pace") ? readiness.missing : [...readiness.missing, "pace"]);
-    const durationSeconds = timeLeft! + await completedRaceSeconds(session.id);
+    const durationSeconds = timeLeft! + completed!.totalSeconds;
     const estimated = estimateRaceLaps(durationSeconds, averageLapSeconds);
     if (estimated == null) return waiting("race-length");
     raceLength = { mode: "time", durationSeconds, averageLapSeconds };

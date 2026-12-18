@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { buildTrackGeometry, lapFractionMarker, selectTrackOutline, trackMapSource } from "../../src/lib/overlay-widgets/track-map";
+import { PROXIMITY_RADIUS_M, advanceHeading, buildTrackGeometry, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource, trackWindowTransform, type HeadingState } from "../../src/lib/overlay-widgets/track-map";
 import { makeSchema } from "./helpers";
 
 const square = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }, { x: 0, z: 100 }];
@@ -57,5 +57,44 @@ describe("track geometry", () => {
     expect(point.z).toBeCloseTo(0, 6);
     expect(point.x).toBeGreaterThan(0);
     expect(lapFractionMarker(undefined, outline)).toBeNull();
+  });
+});
+
+describe("trackWindowTransform", () => {
+  const bounds = { minX: 0, maxX: 1000, minZ: 0, maxZ: 500 };
+
+  it("fits the bounds with padding when not zoomed", () => {
+    const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, 220, 120, 10);
+    expect(scale).toBeCloseTo(0.2, 9);
+    expect(offsetX).toBeCloseTo(10, 9);
+    expect(offsetZ).toBeCloseTo(10, 9);
+  });
+
+  it("centres the car and maps the short side to a 300 m window in proximity", () => {
+    const center = { x: 400, z: 250 };
+    const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, 400, 200, 20, center);
+    expect(scale).toBeCloseTo(200 / (PROXIMITY_RADIUS_M * 2), 9);
+    expect(offsetX + (center.x - bounds.minX) * scale).toBeCloseTo(200, 9);
+    expect(offsetZ + (center.z - bounds.minZ) * scale).toBeCloseTo(100, 9);
+  });
+});
+
+describe("proximity heading", () => {
+  it("rotates the direction of travel to point up once the car has moved", () => {
+    const state: HeadingState = { anchor: null, angle: null };
+    advanceHeading(state, { x: 0, z: 0 });
+    advanceHeading(state, { x: 1, z: 0 });
+    expect(state.angle).toBeNull();
+    advanceHeading(state, { x: 10, z: 0 });
+    const rotation = headingUpRotation(state.angle!);
+    expect(Math.cos(rotation)).toBeCloseTo(0, 9);
+    expect(Math.sin(rotation)).toBeCloseTo(-1, 9);
+  });
+
+  it("ignores teleports such as a reset to the pits", () => {
+    const state: HeadingState = { anchor: { x: 0, z: 0 }, angle: 0 };
+    advanceHeading(state, { x: 0, z: 5_000 });
+    expect(state.angle).toBe(0);
+    expect(state.anchor).toEqual({ x: 0, z: 5_000 });
   });
 });

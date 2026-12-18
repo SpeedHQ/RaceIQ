@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { PitGauges } from "@raceiq/race-strategy/ui";
+import { PitFuelGauge, PitTireGauges } from "@raceiq/race-strategy/ui";
 import type { InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import {
   formatMarkerDistance,
@@ -184,9 +184,30 @@ export function PitWidget({ unit }: { unit: OverlayUnit }) {
   return (
     <TimingWidgetFrame status={feed.status}>
       <OverlayPanel title={m.overlays_streaming_widget_pit_title()} meta={live?.limitedBy ? PIT_LIMIT_LABEL[live.limitedBy]() : undefined} bodyClassName="flex flex-col justify-between gap-3 p-3">
-        {feed.view && <PitGauges gameId={feed.view.simulator} view={feed.view} pit={feed.frame?.context.pit ?? null} />}
         <PitStats pit={live} />
         {!live && <p role="status" className="text-app-caption text-app-text-muted">{m.overlays_pit_waiting_hint()}</p>}
+      </OverlayPanel>
+    </TimingWidgetFrame>
+  );
+}
+
+export function FuelGaugeWidget({ unit }: { unit: OverlayUnit }) {
+  const feed = useWidgetFeed(unit);
+  return (
+    <TimingWidgetFrame status={feed.status}>
+      <OverlayPanel title={m.overlays_streaming_widget_fuelgauge_title()} bodyClassName="flex items-center justify-center p-3">
+        {feed.view && <PitFuelGauge gameId={feed.view.simulator} view={feed.view} />}
+      </OverlayPanel>
+    </TimingWidgetFrame>
+  );
+}
+
+export function TireGaugesWidget({ unit }: { unit: OverlayUnit }) {
+  const feed = useWidgetFeed(unit);
+  return (
+    <TimingWidgetFrame status={feed.status}>
+      <OverlayPanel title={m.overlays_streaming_widget_tiregauges_title()} bodyClassName="flex items-center p-3">
+        {feed.view && <PitTireGauges gameId={feed.view.simulator} view={feed.view} pit={feed.frame?.context.pit ?? null} />}
       </OverlayPanel>
     </TimingWidgetFrame>
   );

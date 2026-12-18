@@ -45,6 +45,8 @@ interface OverlayHostChannel {
   stop(): OverlayHostStatus;
   /** Returns null when overlays are not running. */
   setEditing(editing: boolean): OverlayHostStatus | null;
+  /** Ignored unless overlays are running, not editing, and the layout has an enabled menu placement. */
+  setMenuOpen(open: boolean): void;
   /** Persists the hotkey and re-applies while active; accepted in every state. */
   setHideHotkey(hotkey: string): OverlayHostStatus;
   handleMessage(message: unknown): void;
@@ -77,6 +79,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   let state: OverlayHostStatus["state"] = fixedReason ? "unsupported" : "stopped";
   let reason: OverlayHostReason | undefined = fixedReason ?? undefined;
   let editing = false;
+  let menuOpen = false;
   let hideHotkeyRegistered = true;
   let monitors: OverlayMonitor[] = [];
   let cancelTimer: (() => void) | null = null;
@@ -107,8 +110,9 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
 
   const emitApply = (running: boolean) => {
     const layout = deps.layoutStore.getLayout();
+    if (!running || editing || !layout.placements.some((p) => p.widget === "menu" && p.enabled)) menuOpen = false;
     try {
-      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, gameProcesses: deps.gameProcesses(), hideHotkey: deps.layoutStore.getHideHotkey(), layout })}\n`);
+      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, gameProcesses: deps.gameProcesses(), hideHotkey: deps.layoutStore.getHideHotkey(), layout })}\n`);
     } catch (error) {
       console.error("[Overlays] Could not reach desktop host:", error);
       if (running) fail();
@@ -139,6 +143,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     deps.layoutStore.setRemembered(false);
     if (wasStopped) return status();
     editing = false;
+    menuOpen = false;
     emitApply(false);
     setState("stopped", undefined, false);
     return status();
@@ -153,6 +158,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
 
   const onEditing = (message: Record<string, unknown>) => {
     if (state !== "running" || typeof message.editing !== "boolean" || message.editing === editing) return;
+    menuOpen = false;
     setState("running", undefined, message.editing);
     emitApply(true);
   };
@@ -191,10 +197,17 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
       if (state !== "running") return null;
       if (next !== editing) {
         editing = next;
+        menuOpen = false;
         deps.broadcast({ type: "overlay-host-status", status: status() });
         emitApply(true);
       }
       return status();
+    },
+    setMenuOpen(open) {
+      if (state !== "running" || editing || open === menuOpen) return;
+      if (open && !deps.layoutStore.getLayout().placements.some((p) => p.widget === "menu" && p.enabled)) return;
+      menuOpen = open;
+      emitApply(true);
     },
     setHideHotkey(hotkey) {
       deps.layoutStore.setHideHotkey(hotkey);

@@ -15,6 +15,7 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
 import { SectorTracker } from "../live-strategy/sector-tracker";
+import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
 import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from "../live-strategy/input-marker-tracker";
 import { loadRacingLineReference } from "../live-strategy/racing-line-markers";
@@ -68,6 +69,7 @@ function inputMarkerTrackerFor(skipHistorySeeding: boolean): InputMarkerTracker 
 
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
+  private segmentTracker = new SegmentTracker();
   private pitTracker = raceStrategyRuntime().createPitTracker();
   private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
@@ -654,6 +656,7 @@ export class LiveTelemetryPipeline {
     const adapter = getServerGame(session.gameId);
 
     await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
+    this.segmentTracker.reset(session.gameId, trackIdentity);
     this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
     loadSettings();
     this.pitTracker.reset();
@@ -702,6 +705,7 @@ export class LiveTelemetryPipeline {
       onLapComplete: (event) => {
         this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
+        this.segmentTracker.onLapComplete(event.lapTime, event.isValid && isPaceLap(event.classification));
         if (event.isValid && isPaceLap(event.classification)) {
           this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
         }
@@ -1008,6 +1012,12 @@ export class LiveTelemetryPipeline {
     const liveIssues = this._liveIssuesEnabled ? detectLiveIssues(packet, this.sectorTracker.getTrackLength()) : undefined;
 
     const inputMarkers = this._feedInputMarkers(packet, sectors);
+    const segmentTrackLengthM = this.sectorTracker.getTrackLength();
+    const segments = this.segmentTracker.feed(
+      packet,
+      markerLapDistanceM(packet, sectors, segmentTrackLengthM, this.sectorTracker.getLapDistStart()),
+      segmentTrackLengthM,
+    );
 
     const projection = this.projector.project({
       packet,
@@ -1017,6 +1027,7 @@ export class LiveTelemetryPipeline {
       pit,
       liveIssues,
       inputMarkers,
+      segments,
       runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });

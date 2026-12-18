@@ -5,6 +5,7 @@ import { isOverlayHideHotkey } from "@raceiq/shared/overlays/hotkey";
 import { overlayHostChannel } from "../overlays/host-channel";
 
 const EditingBody = z.object({ editing: z.boolean() });
+const MenuBody = z.object({ open: z.boolean() });
 const HideHotkeyBody = z.object({ hotkey: z.string().refine(isOverlayHideHotkey) });
 
 export const overlaysHostRoutes = new Hono()
@@ -24,6 +25,16 @@ export const overlaysHostRoutes = new Hono()
       const status = overlayHostChannel.setEditing(c.req.valid("json").editing);
       if (!status) return c.json({ error: "not-running" as const }, 409);
       return c.json(status, 200);
+    },
+  )
+  .post(
+    "/api/overlays/menu",
+    zValidator("json", MenuBody, (result, c) => {
+      if (!result.success) return c.json({ error: "invalid-body" as const }, 400);
+    }),
+    (c) => {
+      overlayHostChannel.setMenuOpen(c.req.valid("json").open);
+      return c.body(null, 204);
     },
   )
   .put(

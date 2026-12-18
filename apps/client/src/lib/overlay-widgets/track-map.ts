@@ -36,8 +36,66 @@ export function selectTrackOutline(
   return isPoints(points) ? { points, closed: object?.closed !== false } : null;
 }
 
+/** Half the world window shown by the proximity zoom: the shorter canvas side spans twice this. */
+export const PROXIMITY_RADIUS_M = 150;
+
+/** Direction of travel in map coordinates, re-measured once the car has moved HEADING_MIN_STEP_M from `anchor`. */
+export interface HeadingState { anchor: MapPoint | null; angle: number | null }
+
+const HEADING_MIN_STEP_M = 4;
+
+export function advanceHeading(state: HeadingState, point: MapPoint): void {
+  if (!state.anchor) {
+    state.anchor = point;
+    return;
+  }
+  const dx = point.x - state.anchor.x;
+  const dz = point.z - state.anchor.z;
+  const step = Math.hypot(dx, dz);
+  if (step < HEADING_MIN_STEP_M) return;
+  if (step < PROXIMITY_RADIUS_M) state.angle = Math.atan2(dz, dx);
+  state.anchor = point;
+}
+
+/** Rotation (radians, screen y-down) that turns a direction at `angle` to point straight up. */
+export function headingUpRotation(angle: number): number {
+  return -Math.PI / 2 - angle;
+}
+
+export interface TrackWindowTransform {
+  scale: number;
+  offsetX: number;
+  offsetZ: number;
+}
+
+/**
+ * World-to-canvas transform (`canvas = offset + (world - min) * scale`). Full fits the bounds with padding;
+ * proximity centres `center` and maps the shorter canvas side to 2 * PROXIMITY_RADIUS_M.
+ */
+export function trackWindowTransform(
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  width: number,
+  height: number,
+  padding: number,
+  proximityCenter?: MapPoint | null,
+): TrackWindowTransform {
+  if (proximityCenter) {
+    const scale = Math.min(width, height) / (PROXIMITY_RADIUS_M * 2);
+    return {
+      scale,
+      offsetX: width / 2 - (proximityCenter.x - bounds.minX) * scale,
+      offsetZ: height / 2 - (proximityCenter.z - bounds.minZ) * scale,
+    };
+  }
+  const rangeX = bounds.maxX - bounds.minX || 1;
+  const rangeZ = bounds.maxZ - bounds.minZ || 1;
+  const scale = Math.min((width - padding * 2) / rangeX, (height - padding * 2) / rangeZ);
+  return { scale, offsetX: (width - rangeX * scale) / 2, offsetZ: (height - rangeZ * scale) / 2 };
+}
+
 interface TrackGeometry {
   path: string;
+  scale: number;
   toCanvas: (point: MapPoint) => { x: number; y: number };
 }
 
@@ -59,7 +117,7 @@ export function buildTrackGeometry(outline: TrackOutline, width: number, height:
     const { x, y } = toCanvas(p);
     return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
   });
-  return { path: commands.join(" ") + (outline.closed ? " Z" : ""), toCanvas };
+  return { path: commands.join(" ") + (outline.closed ? " Z" : ""), toCanvas, scale };
 }
 
 /** Marker position in outline coordinates: the lap fraction projected along the outline. */

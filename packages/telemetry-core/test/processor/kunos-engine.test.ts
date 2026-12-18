@@ -205,3 +205,34 @@ describe("Kunos line crossing evidence", () => {
     expect(candidates).toEqual([2]);
   });
 });
+
+describe("Kunos open-route ownership", () => {
+  test("frames buffered before the route is recognised leave no window open when the session ends", async () => {
+    let openRoute = false;
+    const detector = new KunosDetectorEngine({
+      createSession: async () => {}, backfillSessionIdentifiers: () => {}, isPitOnly: () => false,
+      isOpenRoute: () => openRoute, isRoadNetwork: () => false,
+      emitLap: async () => {},
+    });
+    const open = new Map<number, string>();
+    let ordinal = 0;
+    const feed = async (fields: Partial<TelemetryPacket>) => {
+      detector.observeSourceRecord(ordinal * 100, ordinal * 100 + 100, ordinal);
+      await detector.feed(packet("ac-evo", { LapNumber: 0, LastLap: 0, IsRaceOn: 1, acc: { isValidLap: true } as never, ...fields }), ordinal * 100, ordinal);
+      ordinal++;
+      for (const { kind, window } of detector.drainOwnershipTransitions()) {
+        if (!window || window.startOffset === null) continue;
+        if (kind === "window-start") open.set(window.startOffset, kind);
+        if (kind === "window-finalized" || kind === "final-incomplete" || kind === "window-abandoned") open.delete(window.startOffset);
+      }
+    };
+    for (let index = 0; index < 5; index++) await feed({ CurrentLap: 0 });
+    openRoute = true;
+    for (let index = 0; index < 20; index++) await feed({ CurrentLap: index * 0.5, DistanceTraveled: index * 10 });
+    await detector.finalize();
+    for (const { kind, window } of detector.drainOwnershipTransitions()) {
+      if (window && (kind === "window-finalized" || kind === "final-incomplete" || kind === "window-abandoned")) open.delete(window.startOffset!);
+    }
+    expect([...open.keys()]).toEqual([]);
+  });
+});

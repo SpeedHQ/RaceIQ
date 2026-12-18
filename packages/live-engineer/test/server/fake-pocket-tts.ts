@@ -30,6 +30,7 @@ wav.set([0x64, 0x61, 0x74, 0x61], 36);
 view.setUint32(40, 2, true);
 
 const voiceLog = args.includes("--voice-log") ? args[args.indexOf("--voice-log") + 1] : undefined;
+const requestLog = args.includes("--request-log") ? args[args.indexOf("--request-log") + 1] : undefined;
 if (voiceLog) appendFileSync(voiceLog, `${voice}\n`);
 
 Bun.serve({
@@ -41,6 +42,7 @@ Bun.serve({
     if (request.method === "POST" && url.pathname === "/tts") {
       const form = await request.formData();
       if (!form.get("text") || form.has("voice_url") || form.has("voice_wav") || !voice) return new Response("bad", { status: 400 });
+      if (requestLog) appendFileSync(requestLog, `${form.get("text")}\n`);
       return new Response(wav, { headers: { "content-type": "audio/wav" } });
     }
     return new Response("missing", { status: 404 });

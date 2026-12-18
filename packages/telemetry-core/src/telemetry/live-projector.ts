@@ -7,13 +7,13 @@ import { isEngineerSupportedGameId, liveEngineerRequiredSemanticIds, liveSemanti
 import type { LiveResolvedSemanticFrame } from "./live/semantic-frame";
 import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LiveRunRoute, LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import type { LivePitData, LiveSectorData, LiveSegmentTiming } from "@raceiq/shared/racing/live/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
 import { lmuSourceTimestamp, lmuTelemetryTimestamp } from "@raceiq/shared/telemetry/lmu-source-time";
 import { encodeLiveFrame, encodeLiveSchema } from "./live-wire";
 import { encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
-export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
+export interface LiveProjectionInput { packet: TelemetryPacket; /** Native source channels beyond the packet (iRacing CarIdx arrays, session info). */ nativeValues?: Readonly<Record<string, unknown>>; sessionId?: number | null; sectors?: LiveSectorData | null; pit?: LivePitData | null; liveIssues?: readonly TuneIssue[]; inputMarkers?: LiveInputMarkers | null; segments?: LiveSegmentTiming | null; runRoute?: LiveRunRoute | null; receivedAtMs: number; }
 export interface LiveTelemetryProjectorOptions { engineerSemanticIds?: readonly string[]; engineerEnabled?: boolean | ((gameId: GameId) => boolean); allowUnsupportedGame?: boolean; }
 export interface LiveProjection { schema?: LiveTelemetrySchemaMessageV1; frame?: LiveTelemetryFrameMessageV1; semanticFrame: LiveResolvedSemanticFrame; }
 type StateMap = Record<number, "missing" | "stale" | "invalid" | "not-applicable" | "error">;
@@ -96,7 +96,7 @@ export class LiveTelemetryProjector {
     const sequence = this.sequence + 1;
     this.sequence = sequence;
     const opponentSource = gameId === "acc" ? input.packet.acc?.broadcastSource ?? { source: "acc-broadcast" as const, state: "unavailable" as const, reasonCode: "not-connected" } : undefined;
-    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
+    const frame = encodeLiveFrame({ schemaId: this.schema!.schemaId, streamId: this.streamId, sessionId: this.sessionId, sequence, observedAt, receivedAtMs: input.receivedAtMs, values: publicResolved, ...(Object.keys(states).length ? { states } : {}), ...(Object.keys(freshness).length ? { freshness } : {}), context: { ...(input.sectors ? { sectors: input.sectors } : {}), ...(input.pit ? { pit: input.pit } : {}), ...(input.liveIssues ? { liveIssues: input.liveIssues } : {}), ...(input.inputMarkers ? { inputMarkers: input.inputMarkers } : {}), ...(input.segments ? { segments: input.segments } : {}), ...(input.runRoute ? { runRoute: input.runRoute } : {}), ...(opponentSource ? { opponentSource } : {}) }, ...(gameId === "lmu" && input.packet.lmuContext ? { lmu: encodeLmuContext(input.packet.lmuContext) } : {}) });
     return {
       ...(sequence === 0 ? { schema: this.schema } : {}),
       frame,

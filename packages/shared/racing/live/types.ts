@@ -15,6 +15,40 @@ export interface LiveSectorData {
   deltaToLast: number;
 }
 
+export type LiveSegmentState = "done" | "active" | "upcoming";
+
+export interface LiveSegmentTimingEntry {
+  /** Stable within one track: segment index in curated order, as a string. */
+  key: string;
+  name: string;
+  type: "corner" | "straight";
+  /** Official turn number (corners only). */
+  number?: number;
+  state: LiveSegmentState;
+  /** done: segment time this lap; active: elapsed since entry; upcoming: null. Seconds. */
+  timeS: number | null;
+  /** Same segment on the session best lap; null until a valid best lap exists. Seconds. */
+  referenceS: number | null;
+  /** done: timeS vs reference; active: running delta since entry; upcoming or no reference: null. Negative = faster. */
+  deltaS: number | null;
+  /** Most recent completed pass of this segment: this lap once done, else the previous lap. Carries the lap's last segments across the line. */
+  lastTimeS: number | null;
+  /** Delta of that pass against the reference at the time it completed. */
+  lastDeltaS: number | null;
+}
+
+export type LiveSegmentTiming =
+  | { status: "unsupported"; reason: "no-lap-distance" | "no-segments" }
+  | {
+    status: "live";
+    lapNumber: number;
+    /** Index into `segments` of the active entry; null before the first boundary is crossed. */
+    activeIndex: number | null;
+    /** Session best lap time the references come from; null until one exists. */
+    referenceLapS: number | null;
+    segments: LiveSegmentTimingEntry[];
+  };
+
 export interface LivePitData {
   /** Durable per-metric provenance; null until a persisted session is available. */
   strategy?: LiveStrategy | null;

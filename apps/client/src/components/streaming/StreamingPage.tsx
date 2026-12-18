@@ -4,14 +4,15 @@ import { Button } from "@/components/ui/button";
 import { m } from "@/paraglide/messages";
 import { useSettings } from "@/hooks/settings";
 import { buildOverlayUrl, type OverlayConfig, type OverlayWidget } from "@/lib/streaming-config";
-import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, isInputMarkerWidget } from "@raceiq/shared/overlays/layout";
+import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, hasTrackMapZoom, isInputMarkerWidget, type TrackMapZoom } from "@raceiq/shared/overlays/layout";
 import { DEFAULT_INPUT_MARKER_REFERENCE, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
+import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { OVERLAY_WIDGET_REQUIRED_SEMANTICS } from "@/lib/overlay-widget-availability";
 import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 
-const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; title: () => string; explain: () => string }[] = OVERLAY_WIDGETS.map((widget) => ({
+const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; title: () => string; explain: () => string }[] = OVERLAY_WIDGETS.filter((widget) => widget !== "menu").map((widget) => ({
   widget,
   ...OVERLAY_WIDGET_SIZES[widget],
   title: () => overlayWidgetCopy(widget).title,
@@ -24,11 +25,12 @@ export function StreamingPage() {
   const [unit, setUnit] = useState<"metric" | "imperial">(displaySettings.unit);
   const [feedback, setFeedback] = useState<Record<string, "copied" | "manual" | undefined>>({});
   const [references, setReferences] = useState<Partial<Record<OverlayWidget, InputMarkerReference>>>({});
+  const [zooms, setZooms] = useState<Partial<Record<OverlayWidget, TrackMapZoom>>>({});
   const urls = useMemo(() => Object.fromEntries(WIDGETS.map(({ widget }) => {
-    const url = new URL(buildOverlayUrl(window.location.origin, { widget, unit }));
+    const url = new URL(buildOverlayUrl(window.location.origin, { widget, unit, ...(hasTrackMapZoom(widget) && zooms[widget] === "proximity" ? { zoom: "proximity" as const } : {}) }));
     if (isInputMarkerWidget(widget)) url.searchParams.set("reference", references[widget] ?? DEFAULT_INPUT_MARKER_REFERENCE);
     return [widget, url.toString()];
-  })) as Record<OverlayWidget, string>, [unit, references]);
+  })) as Record<OverlayWidget, string>, [unit, references, zooms]);
   async function copyUrl(widget: OverlayWidget) {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
@@ -43,7 +45,7 @@ export function StreamingPage() {
     <section className="rounded-lg border border-app-border bg-app-surface p-4"><h2 className="mb-2 text-sm font-semibold">{m.streaming_obs_steps_title()}</h2><ol className="list-inside list-decimal space-y-1 text-sm text-app-text-secondary"><li>{m.streaming_obs_step_one()}</li><li>{m.streaming_obs_step_two()}</li><li>{m.streaming_obs_step_three()}</li><li>{m.streaming_obs_step_four()}</li></ol><p className="mt-3 text-xs text-app-text-muted">{m.streaming_game_running_note()}</p><p className="mt-1 text-xs text-app-text-muted">{m.streaming_f1_semantics_note()}</p></section>
     <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">{WIDGETS.map(({ widget, width, height, title, explain }) => {
       const config: OverlayConfig = { widget, unit };
-      return <article key={widget} className="min-w-0 rounded-lg border border-app-border bg-app-surface p-4"><div className="flex items-center gap-2"><Video className="size-4 text-app-accent"/><h2 className="font-semibold">{title()}</h2></div><p className="my-2 min-h-10 text-sm text-app-text-muted">{explain()}</p>{isInputMarkerWidget(widget) && <InputMarkerReferenceSelect className="mb-2" widgetTitle={title()} value={references[widget]} onChange={(reference) => setReferences((current) => ({ ...current, [widget]: reference }))}/>}<OverlayWidgetPreview config={config} reference={references[widget]}/>{OVERLAY_WIDGET_REQUIRED_SEMANTICS[widget] !== undefined && <p className="mt-2 text-xs text-app-text-muted">{overlayWidgetAvailability(widget)}</p>}<p className="mt-2 text-xs text-app-text-muted">{m.streaming_recommended_size({ width, height })} · {m.streaming_fps()}</p><label className="mt-3 block text-xs font-medium">{m.streaming_source_url()}<input readOnly value={urls[widget]} onFocus={(event) => event.currentTarget.select()} className="mt-1 w-full rounded-md border border-app-border bg-app-bg px-2 py-2 font-mono text-xs" aria-label={m.streaming_source_url()}/></label><div className="mt-2 flex flex-wrap gap-2"><Button variant="app-outline" size="app-sm" onClick={() => void copyUrl(widget)}>{m.streaming_copy_url()}</Button><a className="inline-flex min-h-8 items-center rounded-md border border-app-border px-3 text-xs font-medium hover:bg-app-surface-hover" href={urls[widget]} target="_blank" rel="noopener noreferrer">{m.streaming_open_preview()}</a></div>{feedback[widget] && <p className="mt-2 text-xs" role="status">{feedback[widget] === "copied" ? m.streaming_copy_success() : m.streaming_manual_copy()}</p>}</article>;
+      return <article key={widget} className="min-w-0 rounded-lg border border-app-border bg-app-surface p-4"><div className="flex items-center gap-2"><Video className="size-4 text-app-accent"/><h2 className="font-semibold">{title()}</h2></div><p className="my-2 min-h-10 text-sm text-app-text-muted">{explain()}</p>{isInputMarkerWidget(widget) && <InputMarkerReferenceSelect className="mb-2" widgetTitle={title()} value={references[widget]} onChange={(reference) => setReferences((current) => ({ ...current, [widget]: reference }))}/>}{hasTrackMapZoom(widget) && <TrackMapZoomSelect className="mb-2" widgetTitle={title()} value={zooms[widget]} onChange={(zoom) => setZooms((current) => ({ ...current, [widget]: zoom }))}/>}<OverlayWidgetPreview config={config} reference={references[widget]} mapZoom={zooms[widget]}/>{OVERLAY_WIDGET_REQUIRED_SEMANTICS[widget] !== undefined && <p className="mt-2 text-xs text-app-text-muted">{overlayWidgetAvailability(widget)}</p>}<p className="mt-2 text-xs text-app-text-muted">{m.streaming_recommended_size({ width, height })} · {m.streaming_fps()}</p><label className="mt-3 block text-xs font-medium">{m.streaming_source_url()}<input readOnly value={urls[widget]} onFocus={(event) => event.currentTarget.select()} className="mt-1 w-full rounded-md border border-app-border bg-app-bg px-2 py-2 font-mono text-xs" aria-label={m.streaming_source_url()}/></label><div className="mt-2 flex flex-wrap gap-2"><Button variant="app-outline" size="app-sm" onClick={() => void copyUrl(widget)}>{m.streaming_copy_url()}</Button><a className="inline-flex min-h-8 items-center rounded-md border border-app-border px-3 text-xs font-medium hover:bg-app-surface-hover" href={urls[widget]} target="_blank" rel="noopener noreferrer">{m.streaming_open_preview()}</a></div>{feedback[widget] && <p className="mt-2 text-xs" role="status">{feedback[widget] === "copied" ? m.streaming_copy_success() : m.streaming_manual_copy()}</p>}</article>;
     })}</section>
   </main>;
 }

@@ -72,12 +72,14 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     const damage = { "damage.front-left-wing-damage": 20, "damage.front-right-wing-damage": 40, "damage.diffuser-damage": 80 };
     expect(h.consume(0, damage)).toEqual([]);
     expect(h.consume(2.999, damage)).toEqual([]);
-    expect(h.consume(3, damage)).toEqual(["race-engineer.damage-heavy-diffuser"]);
+    expect(h.consume(3, damage)).toEqual(["race-engineer.damage-severe-diffuser"]);
     expect(h.consume(3.01, damage)).toEqual(["race-engineer.damage-heavy-front-right-wing"]);
     expect(h.consume(3.02, damage)).toEqual(["race-engineer.damage-front-left-wing"]);
     expect(h.consume(4, damage)).toEqual([]);
     expect(h.consume(5, { ...damage, "damage.front-left-wing-damage": 30 })).toEqual([]);
     expect(h.consume(8, { ...damage, "damage.front-left-wing-damage": 30 })).toEqual(["race-engineer.damage-heavy-front-left-wing"]);
+    expect(h.consume(9, { ...damage, "damage.front-left-wing-damage": 65 })).toEqual([]);
+    expect(h.consume(12, { ...damage, "damage.front-left-wing-damage": 65 })).toEqual(["race-engineer.damage-severe-front-left-wing"]);
   });
 
   test("isolates stale and invalid channels, restarts debounce, and respects percentage boundaries", () => {
@@ -148,7 +150,7 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(7, level1)).toEqual([]);
     const heavy = { ...level1, "damage.suspension-damage": [0, 45, 0, 0], "damage.brakes-damage": [0, 0, 60, 0] };
     h.consume(8, heavy);
-    expect(h.consume(11, heavy)).toEqual(["race-engineer.damage-heavy-rear-left-brake"]);
+    expect(h.consume(11, heavy)).toEqual(["race-engineer.damage-severe-rear-left-brake"]);
     expect(h.consume(11.01, heavy)).toEqual(["race-engineer.damage-heavy-front-right-suspension"]);
     expect(h.consume(15, heavy)).toEqual([]);
     const engine = { ...heavy, "damage.engine-damage": 12 };

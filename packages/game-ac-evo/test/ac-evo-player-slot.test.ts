@@ -69,6 +69,13 @@ describe("calibratePlayerSlot", () => {
     expect(state.slot).toBe(5);
   });
 
+  test("a single car is the player even while stationary", () => {
+    const state = createPlayerSlotState();
+    setVelocity(0, 0, 0);
+    calibratePlayerSlot(physics, graphics, state, 1);
+    expect(state.slot).toBe(0);
+  });
+
   test("slow or stationary frames do not lock", () => {
     const state = createPlayerSlotState();
     park();

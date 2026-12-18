@@ -109,6 +109,20 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     })).filter((event) => event.family === "LapTimes")).toHaveLength(0);
   });
 
+  test("marks valid laps quicker than the best or the previous lap", () => {
+    const catalog = new RaceEngineerTriggerCatalog();
+    const lapPayload = (sequence: number, lap: number, time: number, valid = true) =>
+      events(catalog, frame(sequence, { "timing.lap-number": lap, "timing.last-lap": time, "timing.current-lap-valid": valid }))
+        .filter((event) => event.family === "LapTimes").map((event) => event.payload);
+    lapPayload(0, 1, 0);
+    expect(lapPayload(1, 2, 90)).toEqual([{ lap: 1, time: 90 }]);
+    expect(lapPayload(2, 3, 89, false)).toEqual([{ lap: 2, time: 89, improvement: "personal-best" }]);
+    expect(lapPayload(3, 4, 85)).toEqual([{ lap: 3, time: 85 }]);
+    expect(lapPayload(4, 5, 95)).toEqual([{ lap: 4, time: 95 }]);
+    expect(lapPayload(5, 6, 92)).toEqual([{ lap: 5, time: 92, improvement: "faster" }]);
+    expect(lapPayload(6, 7, 88)).toEqual([{ lap: 6, time: 88, improvement: "personal-best" }]);
+  });
+
   test("emits one opponent lap-completed event per competitor increment, not fresh-array churn", () => {
     const catalog = new RaceEngineerTriggerCatalog();
     events(catalog, frame(0, { "race.competitor.laps-complete": [1] }));

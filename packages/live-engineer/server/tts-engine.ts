@@ -44,6 +44,7 @@ type Session = {
 };
 
 const PROBE_INTERVAL_MS = 250;
+const SYNTHESIS_CACHE_LIMIT = 128;
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -77,6 +78,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   let failure: { reason: LiveEngineerTtsUnavailableReason; detail?: string } | null = null;
   let starting: Promise<void> | null = null;
   let lastConfigKey: string | null = null;
+  const synthesized = new Map<string, ArrayBuffer>();
 
   async function materializeReferenceVoice(): Promise<string> {
     const directory = join(dataDir, "live-engineer", "tts");
@@ -160,6 +162,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       terminate(session);
       session = null;
       failure = null;
+      synthesized.clear();
     }
     return { configured, voice };
   }
@@ -199,6 +202,12 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     },
     async synthesize(text) {
       const mode = reconcile();
+      const cached = synthesized.get(text);
+      if (cached) {
+        synthesized.delete(text);
+        synthesized.set(text, cached);
+        return { ok: true, wav: cached.slice(0) };
+      }
       begin(mode.configured, mode.voice);
       await starting;
       const active = session;
@@ -224,6 +233,12 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
         }
         const wav = await response.arrayBuffer();
         if (!isWav(new Uint8Array(wav))) return { ok: false, error: "unavailable", reason: "start-failed", detail: "engine returned non-WAV audio" };
+        // Pocket TTS samples with an unseeded RNG and `serve` exposes no seed, so repeat
+        // requests for one line drift in accent; replay the first take instead.
+        if (lastConfigKey === `${mode.configured}\n${mode.voice ?? ""}`) {
+          synthesized.set(text, wav.slice(0));
+          if (synthesized.size > SYNTHESIS_CACHE_LIMIT) synthesized.delete(synthesized.keys().next().value!);
+        }
         return { ok: true, wav };
       } catch (error) {
         return { ok: false, error: "unavailable", reason: failure?.reason ?? "start-failed", detail: error instanceof Error ? error.message : String(error) };

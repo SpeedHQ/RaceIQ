@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from "react";
-import type { OverlayPlacement } from "@raceiq/shared/overlays/layout";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from "react";
+import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, type OverlayPlacement } from "@raceiq/shared/overlays/layout";
 import { useOverlayData } from "@/hooks/useOverlayData";
 import { useOverlayHost } from "@/hooks/useOverlayHost";
+import { client } from "@/lib/rpc";
 import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
 import { ContextMenu } from "@/components/ui/DropdownMenu";
 import { boundsFromRect, centerRect, placementRect, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type ResizeEdges, type SnapGuide } from "@/lib/overlay-canvas";
-import { updatePlacement } from "@/lib/overlay-layout-edit";
+import { bringPlacementForward, removePlacement, setPlacementMenuWindow, updatePlacement } from "@/lib/overlay-layout-edit";
 import { m } from "@/paraglide/messages";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
+import { OverlayMenu } from "./OverlayMenu";
+import { MenuButton } from "./widgets/MenuWidget";
 import { overlayWidgetCopy } from "./OverlayLayoutEditor";
 import { StreamOverlay } from "./StreamOverlay";
 
@@ -56,8 +59,13 @@ interface Gesture {
   start: CanvasRect;
 }
 
-function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monitors, onCommit }: {
+function postMenuOpen(open: boolean) {
+  void client.api.overlays.menu.$post({ json: { open } }).catch(() => undefined);
+}
+
+function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringForward, onOpacity }: {
   placement: OverlayPlacement;
+  windowTitle?: string;
   unit: "metric" | "imperial";
   base: CanvasRect;
   snapTargets: readonly CanvasRect[];
@@ -65,10 +73,15 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
   editing: boolean;
   monitors: readonly CanvasMonitor[];
   onCommit: (bounds: Bounds) => void;
+  onDisable: () => void;
+  onDelete: () => void;
+  onOpenMenu: () => void;
+  onBringForward?: () => void;
+  onOpacity?: (opacity: number) => void;
 }) {
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
   const data = useOverlayData(config);
-  const title = overlayWidgetCopy(placement.widget).title;
+  const title = windowTitle ?? overlayWidgetCopy(placement.widget).title;
   const sample = editing && data.status !== "live";
   const [preview, setPreview] = useState<CanvasRect | null>(null);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
@@ -122,7 +135,7 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
     commit({ ...base, x: base.x + delta[0], y: base.y + delta[1] });
   }
 
-  if (!editing && data.status !== "live") return null;
+  if (!editing && data.status !== "live" && placement.widget !== "menu") return null;
 
   const style: CSSProperties = { left: rect.x / dpr, top: rect.y / dpr, width: rect.width / dpr, height: rect.height / dpr };
   const gestureProps: HTMLAttributes<HTMLElement> = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
@@ -135,7 +148,11 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
           : { top: guide.position / dpr, left: 0, right: 0, height: 1 }} />
     ))}
     <div className={editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"} style={style}>
-      <StreamOverlay config={config} data={data} sample={sample} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} />
+      {windowTitle !== undefined
+        ? <div aria-hidden="true" className="size-full rounded-lg border border-app-border bg-app-surface/40" />
+        : placement.widget === "menu" && !editing
+          ? <MenuButton onOpen={onOpenMenu} />
+          : <StreamOverlay config={config} data={data} sample={sample} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} />}
 
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
@@ -143,7 +160,21 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
           items={[
             { key: "center-x", label: m.overlays_canvas_center_horizontally(), onClick: () => commit(centerRect(base, "x", monitors)) },
             { key: "center-y", label: m.overlays_canvas_center_vertically(), onClick: () => commit(centerRect(base, "y", monitors)) },
+            ...(windowTitle === undefined ? [
+              { key: "bring-forward", label: m.overlays_canvas_bring_forward(), onClick: onBringForward ?? (() => undefined), disabled: !onBringForward },
+              { key: "disable", label: m.overlays_canvas_disable(), onClick: onDisable },
+              { key: "delete", label: m.overlays_canvas_delete(), onClick: onDelete },
+            ] : []),
           ]}
+          footer={windowTitle === undefined && onOpacity ? (
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="flex justify-between"><span>{m.overlays_canvas_transparency()}</span><span>{Math.round((1 - placement.opacity) * 100)}%</span></span>
+              <input type="range" min={1 - OVERLAY_MAX_OPACITY} max={1 - OVERLAY_MIN_OPACITY} step={0.05} value={1 - placement.opacity}
+                className="w-full accent-app-accent"
+                onChange={(event) => onOpacity(Math.min(OVERLAY_MAX_OPACITY, Math.max(OVERLAY_MIN_OPACITY, Math.round((1 - Number(event.target.value)) * 100) / 100)))}
+                onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} />
+            </label>
+          ) : undefined}
           trigger={<div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}
             className="absolute inset-0 cursor-move touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
             onPointerDown={(event) => begin("move", event)} onKeyDown={nudge} {...gestureProps} />} />
@@ -160,12 +191,44 @@ function PlacementBox({ placement, unit, base, snapTargets, dpr, editing, monito
   );
 }
 
+function monitorAt(rect: CanvasRect, monitors: readonly CanvasMonitor[]): CanvasMonitor | undefined {
+  const cx = rect.x + rect.width / 2;
+  const cy = rect.y + rect.height / 2;
+  return monitors.find((monitor) => cx >= monitor.x && cx < monitor.x + monitor.width && cy >= monitor.y && cy < monitor.y + monitor.height)
+    ?? monitors.find((monitor) => monitor.primary) ?? monitors[0];
+}
+
+function menuWindowRect(placement: OverlayPlacement, monitor: CanvasMonitor, monitors: readonly CanvasMonitor[]): CanvasRect {
+  const window = placement.menuWindow ?? {
+    ...DEFAULT_MENU_WINDOW_SIZE,
+    x: Math.round((monitor.width - DEFAULT_MENU_WINDOW_SIZE.width) / 2),
+    y: Math.round((monitor.height - DEFAULT_MENU_WINDOW_SIZE.height) / 2),
+  };
+  return placementRect({ monitor: monitor.id, ...window }, monitors) ?? { ...window, x: monitor.x + window.x, y: monitor.y + window.y };
+}
+
 export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   const host = useOverlayHost({ pollMs: 1000 });
   const draft = useOverlayLayoutDraft();
   const dpr = useDevicePixelRatio();
   const editing = host.status?.editing === true;
   const { hasDraft, discard, layout, edit } = draft;
+  const [menuPlacementId, setMenuPlacementId] = useState<string | null>(null);
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = menuPlacementId !== null;
+
+  const setMenuOpen = useCallback((placementId: string | null) => {
+    setMenuPlacementId(placementId);
+    postMenuOpen(placementId !== null);
+  }, []);
+  const closeMenu = useCallback(() => setMenuOpen(null), [setMenuOpen]);
+
+  useEffect(() => () => {
+    if (menuOpenRef.current) postMenuOpen(false);
+  }, []);
+  useEffect(() => {
+    if (editing) setMenuPlacementId(null);
+  }, [editing]);
 
   useEffect(() => {
     if (!editing && hasDraft) discard();
@@ -206,14 +269,46 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
     return base ? [{ placement, base }] : [];
   });
 
+  const menuPlacement = editing ? undefined : placed.find(({ placement }) => placement.id === menuPlacementId);
+  const menuMonitor = menuPlacement ? monitorAt(menuPlacement.base, monitors) : undefined;
+  const menuRect = menuPlacement && menuMonitor ? menuWindowRect(menuPlacement.placement, menuMonitor, monitors) : undefined;
+
   return (
     <div className={`fixed inset-0 overflow-hidden bg-transparent ${editing ? "" : "pointer-events-none"}`}>
       {editing ? <div aria-hidden="true" className="absolute inset-0 bg-overlay-scrim" /> : null}
       {placed.map(({ placement, base }) => {
         const snapTargets = [...monitors, ...placed.filter((other) => other.placement.id !== placement.id).map((other) => other.base)];
-        return <PlacementBox key={placement.id} placement={placement} unit={layout.unit} base={base} snapTargets={snapTargets} dpr={dpr} editing={editing} monitors={monitors}
-          onCommit={(bounds) => edit((current) => updatePlacement(current, placement.id, bounds))} />;
+        const windowMonitor = editing && placement.widget === "menu" ? monitorAt(base, monitors) : undefined;
+        const windowBase = windowMonitor ? menuWindowRect(placement, windowMonitor, monitors) : undefined;
+        return (
+          <Fragment key={placement.id}>
+            {windowMonitor && windowBase ? (
+              <PlacementBox
+                placement={{ ...placement, id: `${placement.id}:window`, monitor: windowMonitor.id, x: windowBase.x - windowMonitor.x, y: windowBase.y - windowMonitor.y, width: windowBase.width, height: windowBase.height }}
+                unit={layout.unit} base={windowBase} snapTargets={monitors} dpr={dpr} editing monitors={monitors} windowTitle={m.overlays_menu_title()}
+                onCommit={(bounds) => {
+                  const origin = monitors.find((monitor) => monitor.id === bounds.monitor) ?? primary;
+                  if (!origin) return;
+                  edit((current) => setPlacementMenuWindow(current, placement.id, {
+                    x: origin.x + bounds.x - windowMonitor.x,
+                    y: origin.y + bounds.y - windowMonitor.y,
+                    width: bounds.width,
+                    height: bounds.height,
+                  }));
+                }}
+                onDisable={() => undefined} onDelete={() => undefined} onOpenMenu={() => undefined} />
+            ) : null}
+            <PlacementBox placement={placement} unit={layout.unit} base={base} snapTargets={snapTargets} dpr={dpr} editing={editing} monitors={monitors}
+              onCommit={(bounds) => edit((current) => updatePlacement(current, placement.id, bounds))}
+              onDisable={() => edit((current) => updatePlacement(current, placement.id, { enabled: false }))}
+              onDelete={() => edit((current) => removePlacement(current, placement.id))}
+              onOpacity={(opacity) => edit((current) => updatePlacement(current, placement.id, { opacity }))}
+              onOpenMenu={() => setMenuOpen(placement.id)}
+              onBringForward={placement.id === layout.placements.at(-1)?.id ? undefined : () => edit((current) => bringPlacementForward(current, placement.id))} />
+          </Fragment>
+        );
       })}
+      {menuRect ? <OverlayMenu rect={menuRect} dpr={dpr} unit={layout.unit} onClose={closeMenu} /> : null}
       {editing ? <OverlayEditToolbar draft={draft} host={host} style={{ left: toolbar.x, top: toolbar.y }} maxHeight={toolbarMaxHeight} headerProps={headerProps} /> : null}
     </div>
   );

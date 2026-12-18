@@ -124,7 +124,7 @@ function StoryShell({ host, layout, children }: { host: OverlayHostStatus; layou
   );
 }
 
-const TIMING_WIDGETS = ["relative", "delta", "session", "flags"] as const satisfies readonly OverlayWidget[];
+const TIMING_WIDGETS = ["relative", "delta", "segments", "session", "flags"] as const satisfies readonly OverlayWidget[];
 
 const meta: Meta = {
   title: "Streaming/Overlays",

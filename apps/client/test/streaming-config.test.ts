@@ -22,3 +22,15 @@ describe("streaming config", () => {
     expect(buildOverlayUrl("http://x", { widget: "fuel", unit: "metric", opacity: 1 })).toBe("http://x/overlay?widget=fuel&unit=metric");
   });
 });
+
+describe("zoom param", () => {
+  it("parses proximity and ignores anything else", () => {
+    expect(parseOverlayConfig({ widget: "trackmap", zoom: "proximity" }).zoom).toBe("proximity");
+    expect(parseOverlayConfig({ widget: "trackmap", zoom: "bogus" }).zoom).toBeUndefined();
+  });
+
+  it("emits zoom only for proximity", () => {
+    expect(new URL(buildOverlayUrl("http://x", { widget: "trackmap", unit: "metric", zoom: "proximity" })).searchParams.get("zoom")).toBe("proximity");
+    expect(new URL(buildOverlayUrl("http://x", { widget: "trackmap", unit: "metric" })).searchParams.has("zoom")).toBe(false);
+  });
+});

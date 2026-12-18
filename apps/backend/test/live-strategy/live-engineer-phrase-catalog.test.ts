@@ -56,7 +56,9 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
     ["multiclass-traffic", { competitorId: "car-12", class: "GT3", relativeDistance: 0.2 }],
     ["penalty-issued", { penalty: "drive-through" }],
     ["plan-switched", { planId: "plan-b" }],
-    ["fuel-low", { fuelPercent: 12 }], ["fuel-critical", { fuelPercent: 4 }], ["flag-change", { current: "black" }], ["flag-change", { current: "blue" }], ["flag-change", { current: "yellow" }], ["flag-change", { current: "red" }], ["flag-change", { current: "white" }], ["flag-change", { current: "checkered" }], ["flag-change", { current: "penalty" }], ["flag-change", { current: "none" }],
+    ["auto-plan-ready", { planId: "plan-b" }],
+    ["strategy-pending", {}],
+    ["fuel-low", { fuelPercent: 12 }], ["fuel-critical", { fuelPercent: 4 }], ["flag-change", { current: "black" }], ["flag-change", { current: "blue" }], ["flag-change", { current: "yellow" }], ["flag-change", { current: "red" }], ["flag-change", { current: "white" }], ["flag-change", { current: "checkered" }], ["flag-change", { current: "penalty" }], ["flag-change", { current: "none" }], ["flag-change", { current: "black_white" }], ["flag-change", { current: "red_yellow_stripes" }],
     ["flag-change", { current: "orange" }], ["flag-change", { current: "orange_circle" }], ["flag-change", { current: "repair" }],
     ["tyres-cold", { tyreTemperatureC: 62 }], ["tyres-hot", { tyreTemperatureC: 103 }], ["tyres-cooking", { tyreTemperatureC: 118 }],
     ["water-temperature-hot", { waterTemperatureC: 108 }], ["water-temperature-clear", { waterTemperatureC: 94 }],
@@ -69,16 +71,16 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
     expect(rendered.text, eventKey).not.toBe("");
     expect(rendered.segmentIds.length, eventKey).toBeGreaterThan(0);
     const expectedFlag = "current" in payload ? String(payload.current) : "";
-    const expectedSegmentId = eventKey === "flag-change" ? expectedFlag === "none" ? "race-engineer.flags-cleared" : ["orange", "orange_circle", "repair"].includes(expectedFlag) ? "race-engineer.mechanical-flag" : `race-engineer.${expectedFlag}-flag` : eventKey === "damage-reported" ? "race-engineer.damage-heavy-front-left-wing" : eventKey === "lap-completed" ? "lap.lead.your-lap-was" : `race-engineer.${eventKey}`;
+    const expectedSegmentId = eventKey === "flag-change" ? expectedFlag === "none" ? "race-engineer.flags-cleared" : ["orange", "orange_circle", "repair"].includes(expectedFlag) ? "race-engineer.mechanical-flag" : `race-engineer.${expectedFlag.replaceAll("_", "-")}-flag` : eventKey === "damage-reported" ? "race-engineer.damage-heavy-front-left-wing" : eventKey === "lap-completed" ? "lap.lead.your-lap-was" : `race-engineer.${eventKey}`;
     expect(rendered.segmentIds.some((id) => id === expectedSegmentId), eventKey).toBe(true);
     expect(rendered.voiceMode, eventKey).toBe("automatic");
     expectRenderedPhrasesCataloged(eventKey, rendered.segmentIds);
   }
 });
 
-test("component damage captions match every cataloged normal and heavy phrase", () => {
+test("component damage captions match every cataloged stage phrase", () => {
   for (const signal of damageCallouts) {
-    for (const level of signal.heavyText ? [1, 2] : [1]) {
+    for (const level of "part" in signal ? [1, 2, 3] : [1]) {
       const rendered = renderer.renderRaceEngineerEvent({
         eventKey: "damage-reported", family: "DamageReporting", severity: "warning",
         triggerId: "test/damage", sessionId: "test-session", timelineEpoch: 1,

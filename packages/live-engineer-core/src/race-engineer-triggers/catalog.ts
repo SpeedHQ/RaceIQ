@@ -108,7 +108,7 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   descriptor("LapCounter", triggerLapCounter, ["session.session-state"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.total-laps"],
     "fm-2023": ["timing.lap-number"],
-    "ac-evo": ["race.pit-status", "session.session-type"],
+    "ac-evo": ["race.pit-status", "session.session-type", "timing.is-last-lap"],
   }),
   implementedFor("Timings", triggerTimings, { acc: [
     "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",

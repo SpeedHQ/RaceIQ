@@ -365,7 +365,6 @@ export function parseAcEvoBuffers(
   const trackLengthM = staticBuf.readFloatLE(STATIC_EVO.track_length_m.offset);
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
-  const sessionRaw = staticBuf.readInt32LE(STATIC_EVO.session.offset);
   const sessionName = readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
@@ -380,7 +379,7 @@ export function parseAcEvoBuffers(
     acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
     normalizedCarPosition: normalizedCarPos,
 
-    sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
+    sessionType: resolveAcEvoSessionType(staticBuf, graphicsBuf),
     sessionName,
     startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
     isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
@@ -402,6 +401,7 @@ export function parseAcEvoBuffers(
     sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
     sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
     sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
+    isLastLap: graphicsBuf.readUInt8(GRAPHICS_EVO.is_last_lap.offset) !== 0,
     lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
     carPositionX,
     carPositionZ,

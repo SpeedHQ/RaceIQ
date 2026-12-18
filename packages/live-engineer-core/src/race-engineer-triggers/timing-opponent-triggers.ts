@@ -138,26 +138,31 @@ export const triggerDriverSwaps: RaceEngineerTriggerFunction<PreviousValueState>
   return events.length ? events : null;
 };
 
+type LapTimesState = { lap: unknown; valid: unknown; bestTime?: number; lastTime?: number };
+
+const lapCompleted = (state: PreviousValueState, previous: LapTimesState, lap: number, time: number, evidence: TelemetryVariableId[]): RaceEngineerTriggerDraftV1 => {
+  const current = state.previous as LapTimesState;
+  const valid = previous.valid !== false;
+  const improvement = !valid ? undefined
+    : previous.bestTime !== undefined && time < previous.bestTime ? "personal-best"
+    : previous.lastTime !== undefined && time < previous.lastTime ? "faster"
+    : undefined;
+  current.lastTime = valid ? time : undefined;
+  current.bestTime = valid && (previous.bestTime === undefined || time < previous.bestTime) ? time : previous.bestTime;
+  return draft("lap-completed", improvement ? { lap, time, improvement } : { lap, time }, evidence);
+};
+
 export const triggerLapTimes: RaceEngineerTriggerFunction<PreviousValueState> = (input, state) => {
-  if (input.frame.simulator === "fm-2023") {
-    const lap = input.frame.ok("timing.lap-number");
-    const last = input.frame.ok("timing.last-lap");
-    const previous = state.previous as { lap?: unknown } | undefined;
-    if (!state.armed) { state.armed = true; state.previous = { lap }; return null; }
-    state.previous = { lap };
-    if (!finite(lap) || !finite(previous?.lap) || lap <= previous.lap || !finite(last) || last <= 0) return null;
-    return draft("lap-completed", { lap: previous.lap, time: last }, ["timing.lap-number", "timing.last-lap"]);
-  }
   const lap = input.frame.ok("timing.lap-number");
-  const pit = input.frame.ok("race.pit-status");
   const last = input.frame.ok("timing.last-lap");
-  const current = { lap };
-  const previous = state.previous as typeof current | undefined;
+  const previous = state.previous as LapTimesState | undefined;
+  const current: LapTimesState = { lap, valid: input.frame.ok("timing.current-lap-valid"), bestTime: previous?.bestTime, lastTime: previous?.lastTime };
   if (!state.armed) { state.armed = true; state.previous = current; return null; }
   state.previous = current;
-  const pitNow = isPitStatus(pit);
-  if (!previous || !finite(lap) || !finite(previous.lap) || lap <= previous.lap || pitNow || !finite(last) || last <= 0) return null;
-  return draft("lap-completed", { lap: previous.lap, time: last }, ["timing.lap-number", "timing.last-lap", "race.pit-status"]);
+  if (!previous || !finite(lap) || !finite(previous.lap) || lap <= previous.lap || !finite(last) || last <= 0) return null;
+  if (input.frame.simulator === "fm-2023") return lapCompleted(state, previous, previous.lap, last, ["timing.lap-number", "timing.last-lap"]);
+  if (isPitStatus(input.frame.ok("race.pit-status"))) return null;
+  return lapCompleted(state, previous, previous.lap, last, ["timing.lap-number", "timing.last-lap", "race.pit-status"]);
 };
 
 type OppState = { laps: Map<number, number> };

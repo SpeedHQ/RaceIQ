@@ -27,7 +27,7 @@ import {
   restoreAcEvoParserCheckpoint,
 } from "../src/parser";
 import { AcEvoStatusCheckProcessor } from "../src/shared-memory";
-import { ACEVO_STATUS, GRAPHICS_EVO, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { ACEVO_STATUS, GRAPHICS_EVO, SESSION_STATE, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { parseAcEvoLapIndex } from "../src/lap-index";
 import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
@@ -37,6 +37,7 @@ registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
+const TOTAL_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.total_lap;
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
@@ -156,6 +157,7 @@ describe("AC Evo lap detector — session lifecycle", () => {
       t.staticData.writeInt32LE(ordinal, STATIC_EVO.session.offset);
       t.staticData.fill(0, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.offset + STATIC_EVO.session_name.size);
       const graphics = setStatus(t.graphics, ACEVO_STATUS.AC_LIVE);
+      graphics.writeInt32LE(10, TOTAL_LAP_OFFSET);
       const packet = parseAcEvoBuffers(t.physics, graphics, t.staticData, createAcEvoParserCache());
       const db = new CapturingDbAdapter();
       await new LapDetectorAcEvo({ db }).feed(packet!);
@@ -202,9 +204,23 @@ describe("AC Evo lap detector — session lifecycle", () => {
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
     setName("Race");
+    live.writeInt32LE(10, TOTAL_LAP_OFFSET);
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
 
     expect(db.sessions.map(session => session.sessionType)).toEqual(["qualifying", "race"]);
+  });
+
+  test("does not report a race when the static page stays on Race after the server cycles to qualifying", () => {
+    const { physics, graphics, staticData } = readFirstTriplet();
+    const live = setStatus(graphics, ACEVO_STATUS.AC_LIVE);
+    staticData.writeInt32LE(1, STATIC_EVO.session.offset);
+    staticData.fill(0, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.offset + STATIC_EVO.session_name.size);
+    staticData.write("Race", STATIC_EVO.session_name.offset);
+    staticData.writeUInt8(0, STATIC_EVO.is_timed_race.offset);
+    live.writeInt32LE(0, TOTAL_LAP_OFFSET);
+    expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("unknown");
+    staticData.writeUInt8(1, STATIC_EVO.is_timed_race.offset);
+    expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("race");
   });
 });
 

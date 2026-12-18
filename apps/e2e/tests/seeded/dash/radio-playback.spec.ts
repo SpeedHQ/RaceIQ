@@ -140,7 +140,7 @@ test("spotter, race-engineer and opponent-pace lines all play through live TTS a
   const lines = [
     { deliveryId: "delivery-spotter", family: "spotter", segmentIds: ["spotter.car-left"], text: "Car left" },
     { deliveryId: "delivery-engineer", family: "race-engineer", segmentIds: ["engineer.box"], text: "Box this lap" },
-    { deliveryId: "delivery-pace", family: "opponent-pace", segmentIds: ["lap.lead.your-lap-was"], text: "Your lap was one thirty two point four." },
+    { deliveryId: "delivery-pace", family: "opponent-pace", segmentIds: ["lap.lead.your-lap-was"], text: "Lap time, one thirty-two four." },
   ];
   for (const [index, line] of lines.entries()) {
     socket!.send(voiceLine({ ...line, decisionId: `decision-${index}`, sourceSequence: index + 1 }));

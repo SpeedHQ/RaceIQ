@@ -141,6 +141,7 @@ const WS_EX_APPWINDOW = 0x40000;
 const WS_EX_LAYERED = 0x80000;
 const WM_CLOSE = 0x10;
 const WS_EX_TOOLWINDOW = 0x80;
+const WS_EX_NOACTIVATE = 0x08000000;
 const SM_XVIRTUALSCREEN = 76;
 const SM_YVIRTUALSCREEN = 77;
 const SM_CXVIRTUALSCREEN = 78;
@@ -453,8 +454,10 @@ function expectCanvasWindow(win: WinInfo, mode: "locked" | "editing"): void {
   if (mode === "locked") {
     check(has(win.exStyle, WS_EX_LAYERED), `canvas: expected LAYERED while locked, ${ex}`);
     check(has(win.exStyle, WS_EX_TRANSPARENT), `canvas: expected click-through while locked, ${ex}`);
+    check(has(win.exStyle, WS_EX_NOACTIVATE), `canvas: expected NOACTIVATE while locked (H2), ${ex}`);
   } else {
     check(!has(win.exStyle, WS_EX_TRANSPARENT), `canvas: still click-through while editing, ${ex}`);
+    check(!has(win.exStyle, WS_EX_NOACTIVATE), `canvas: NOACTIVATE set while editing, ${ex}`);
   }
 }
 

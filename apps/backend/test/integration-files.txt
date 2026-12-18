@@ -133,3 +133,4 @@ apps/backend/test/racing-line/racing-line-routes.test.ts
 apps/backend/test/runtime/udp-listener-failure.test.ts
 apps/backend/test/live-strategy/race-time-left-pipeline.test.ts
 apps/backend/test/overlays/hide-hotkey.test.ts
+apps/backend/test/fuel-calculator/fuel-calculator-route.test.ts

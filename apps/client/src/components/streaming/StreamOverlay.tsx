@@ -4,33 +4,44 @@ import type { OverlayData } from "@/lib/streaming-data";
 import { m } from "@/paraglide/messages";
 import { PedalInputGraph, SteeringInputGraph } from "./InputGraph";
 import { OverlayPanel } from "./overlay-ui";
+import { PitWindowWidget, RaceWidget } from "./widgets/DashboardCardWidgets";
 import { DamageWidget, ErsWidget, FuelWidget, TiresWidget } from "./widgets/CarWidgets";
 import { DeltaWidget } from "./widgets/DeltaWidget";
+import { SegmentsWidget } from "./widgets/SegmentsWidget";
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
 import { FlagsWidget } from "./widgets/FlagsWidget";
+import { MenuButton } from "./widgets/MenuWidget";
 import { RaceOrderWidget } from "./widgets/RaceWidgets";
 import { RecapWidget, type RecapSample } from "./widgets/RecapWidget";
+import { RadarWidget } from "./widgets/RadarWidget";
 import { RelativeWidget } from "./widgets/RelativeWidget";
 import { SessionWidget } from "./widgets/SessionWidget";
 import { GForceWidget, PaceWidget, TrackMapWidget, WeatherConditionsWidget } from "./widgets/VisualWidgets";
-import { BrakePointsWidget, PitWidget, ThrottlePointsWidget } from "./widgets/PracticeWidgets";
+import { BrakePointsWidget, FuelGaugeWidget, PitWidget, ThrottlePointsWidget, TireGaugesWidget } from "./widgets/PracticeWidgets";
 import { DEFAULT_INPUT_MARKER_REFERENCE, type InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
+import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
 import { OverlaySampleContext } from "@/lib/overlay-widgets/sample";
 import { SAMPLE_OVERLAY_TELEMETRY, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
 
-interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample }
+interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
-type FeedWidgetId = "relative" | "delta" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit";
+type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "race";
 interface FeedWidgetProps { unit: OverlayConfig["unit"]; reference: InputMarkerReference; audibleCountdown: boolean }
 const FEED_WIDGETS: Record<FeedWidgetId, ComponentType<FeedWidgetProps>> = {
   relative: RelativeWidget,
+  radar: RadarWidget,
   delta: DeltaWidget,
+  segments: SegmentsWidget,
   session: SessionWidget,
   flags: FlagsWidget,
   brakepoints: BrakePointsWidget,
   throttlepoints: ThrottlePointsWidget,
   pit: PitWidget,
+  fuelgauge: FuelGaugeWidget,
+  tiregauges: TireGaugesWidget,
+  pitwindow: PitWindowWidget,
+  race: RaceWidget,
 };
 
 function isFeedWidget(widget: OverlayWidget): widget is FeedWidgetId {
@@ -49,9 +60,10 @@ const WIDGETS: Record<Exclude<OverlayWidget, FeedWidgetId>, (props: WidgetProps)
   nearby: ({ data }) => <RaceOrderWidget data={data} nearby />,
   tires: ({ data, unit }) => <TiresWidget data={data} unit={unit} />,
   fuel: ({ data, unit }) => <FuelWidget data={data} unit={unit} />,
+  menu: () => <MenuButton />,
   damage: ({ data }) => <DamageWidget data={data} />,
   ers: ({ data }) => <ErsWidget data={data} />,
-  trackmap: ({ data }) => <TrackMapWidget data={data} />,
+  trackmap: ({ data, mapZoom }) => <TrackMapWidget data={data} zoom={mapZoom} />,
   gforce: ({ data }) => <GForceWidget data={data} />,
   weather: ({ data, unit }) => <WeatherConditionsWidget data={data} unit={unit} />,
   distance: ({ data, unit }) => <DistanceWidget data={data} unit={unit} />,
@@ -62,8 +74,8 @@ function statusText(status: OverlayData["status"]): string {
   return status === "disconnected" ? m.streaming_disconnected() : status === "stale" ? m.streaming_stale() : m.streaming_waiting();
 }
 
-function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean) {
-  const scale = Math.min(viewport.width / size.width, viewport.height / size.height);
+function fitLayout(viewport: { width: number; height: number }, size: { width: number; height: number }, fill: boolean, heightScaled: boolean) {
+  const scale = fill && heightScaled ? viewport.height / size.height : Math.min(viewport.width / size.width, viewport.height / size.height);
   const stretch = fill && scale > 0;
   return { scale, layoutWidth: stretch ? viewport.width / scale : size.width, layoutHeight: stretch ? viewport.height / scale : size.height };
 }
@@ -96,7 +108,7 @@ function useElementViewport<T extends HTMLElement>(initial: { width: number; hei
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
  */
-export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean }) {
+export function StreamOverlay({ config, data: liveData, recapSample, sample = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false, mapZoom = "full" }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean; mapZoom?: TrackMapZoom }) {
   // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
@@ -104,14 +116,15 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const { ref: canvasRef, viewport } = useElementViewport<HTMLDivElement>(size);
   // Scale by the tighter axis so text keeps its proportions, then widen the layout along the other axis
   // so the widget fills the whole browser source or overlay window instead of leaving empty space.
-  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill);
-  const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap";
+  // Segments show fewer cards when narrowed, so their text scales with height alone instead of shrinking.
+  const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, config.widget === "segments");
+  const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap" && config.widget !== "menu";
   return (
     <div ref={canvasRef} className="absolute inset-0 overflow-hidden bg-transparent">
       <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left", opacity: config.opacity }}>
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
-            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample })}
+            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample, mapZoom })}
           </OverlaySampleContext.Provider>
         )}
       </div>

@@ -1216,7 +1216,10 @@ async function processLiveLapInternal(input: LiveLapInput, latest = true): Promi
     box: execution?.boxSuggestion ?? null,
   });
   if (auto.plan && auto.created) {
-    drafts.push({ lap: input.lapNumber, at: input.recordedAt, eventKey: "auto-plan-ready", severity: "info", payload: { planId: auto.plan.id }, dedupeKey: `auto-plan-ready:${auto.plan.id}` });
+    const stopLaps = execution?.planId === auto.plan.id ? upcomingStopLaps(execution) : auto.plan.stints.slice(0, -1).map((stint) => stint.endLap).filter((lap) => lap > input.lapNumber);
+    drafts.push({ lap: input.lapNumber, at: input.recordedAt, eventKey: "auto-plan-ready", severity: "info", payload: { planId: auto.plan.id, nextStopLap: stopLaps[0] ?? null, remainingStops: stopLaps.length }, dedupeKey: `auto-plan-ready:${auto.plan.id}` });
+  } else if (!plan && (auto.stored?.status.state === "waiting" || auto.stored?.status.state === "failed")) {
+    drafts.push({ lap: input.lapNumber, at: input.recordedAt, eventKey: "strategy-pending", severity: "info", payload: {}, dedupeKey: "strategy-pending" });
   }
   const nextStrategyState: StrategyStateJson = {
     current,
@@ -1495,7 +1498,7 @@ export async function adoptRecalculatedPlan(planId: string, request: { sessionId
       at: now,
       eventKey: "plan-adopted",
       severity: "info",
-      payload: { planId: plan.id, executionRevision: nextExecution.executionRevision, remainingStops: futureStops.length },
+      payload: { planId: plan.id, executionRevision: nextExecution.executionRevision, nextStopLap: upcomingStopLaps(nextExecution)[0] ?? null, remainingStops: upcomingStopLaps(nextExecution).length },
       dedupeKey: `plan-adopted:${plan.id}:${nextExecution.executionRevision}`,
     }], tx);
   }));

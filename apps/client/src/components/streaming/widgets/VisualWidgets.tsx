@@ -4,8 +4,9 @@ import type { OverlayConfig } from "@/lib/streaming-config";
 import type { OverlayData } from "@/lib/streaming-data";
 import { useTrackBoundaries, useTrackOutline } from "@/hooks/track-queries";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { buildTrackGeometry, lapFractionMarker, selectTrackOutline, trackMapSource } from "@/lib/overlay-widgets/track-map";
+import { PROXIMITY_RADIUS_M, buildTrackGeometry, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource } from "@/lib/overlay-widgets/track-map";
 import { useOverlaySample } from "@/lib/overlay-widgets/sample";
+import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
 import { m } from "@/paraglide/messages";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { LiveTrackMap } from "../../live-track/LiveTrackMap";
@@ -14,6 +15,7 @@ import { WeatherIcon } from "../../analyse/WeatherWidget";
 import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 
 const LAP_FRACTION_MAP_SIZE = 396;
+const HEADING_LOOKAHEAD_FRACTION = 0.002;
 
 /** Outline from the REST track data with the car placed by lap fraction, for games without a world position. */
 function useLapFractionOutline(view: LiveTelemetryView) {
@@ -29,20 +31,34 @@ function useLapFractionOutline(view: LiveTelemetryView) {
   return { outline, geometry, loading };
 }
 
-function LapFractionTrackMap({ view }: { view: LiveTelemetryView }) {
+function LapFractionTrackMap({ view, zoom }: { view: LiveTelemetryView; zoom: TrackMapZoom }) {
   const { outline, geometry, loading } = useLapFractionOutline(view);
   if (!outline || !geometry) return <OverlayNotice>{loading ? m.streaming_waiting() : m.streaming_unavailable_game()}</OverlayNotice>;
-  const marker = lapFractionMarker(view.timing.lapFraction, outline);
+  const lapFraction = view.timing.lapFraction;
+  const marker = lapFractionMarker(lapFraction, outline);
   const markerAt = marker ? geometry.toCanvas(marker) : null;
+  const proximity = zoom === "proximity" && markerAt !== null;
+  const windowSize = proximity ? PROXIMITY_RADIUS_M * 2 * geometry.scale : LAP_FRACTION_MAP_SIZE;
+  const viewBox = proximity
+    ? `${markerAt.x - windowSize / 2} ${markerAt.y - windowSize / 2} ${windowSize} ${windowSize}`
+    : `0 0 ${LAP_FRACTION_MAP_SIZE} ${LAP_FRACTION_MAP_SIZE}`;
+  const ahead = proximity && lapFraction !== undefined ? lapFractionMarker((lapFraction + HEADING_LOOKAHEAD_FRACTION) % 1, outline) : null;
+  const aheadAt = ahead ? geometry.toCanvas(ahead) : null;
+  const rotationDeg = proximity && aheadAt
+    ? headingUpRotation(Math.atan2(aheadAt.y - markerAt.y, aheadAt.x - markerAt.x)) * 180 / Math.PI
+    : 0;
+  const unit = windowSize / LAP_FRACTION_MAP_SIZE;
   return (
-    <svg viewBox={`0 0 ${LAP_FRACTION_MAP_SIZE} ${LAP_FRACTION_MAP_SIZE}`} className="h-full w-full text-app-text" role="img" aria-label={m.streaming_trackmap_title()}>
-      <path d={geometry.path} fill="none" stroke="currentColor" strokeOpacity={0.75} strokeWidth={5} strokeLinejoin="round" strokeLinecap="round" />
-      {markerAt && <circle cx={markerAt.x} cy={markerAt.y} r={8} fill="var(--app-accent)" stroke="var(--app-bg)" strokeWidth={2} />}
+    <svg viewBox={viewBox} className="h-full w-full text-app-text" role="img" aria-label={m.streaming_trackmap_title()}>
+      <g transform={rotationDeg && markerAt ? `rotate(${rotationDeg} ${markerAt.x} ${markerAt.y})` : undefined}>
+        <path d={geometry.path} fill="none" stroke="currentColor" strokeOpacity={0.75} strokeWidth={5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      </g>
+      {markerAt && <circle cx={markerAt.x} cy={markerAt.y} r={8 * unit} fill="var(--app-accent)" stroke="var(--app-bg)" strokeWidth={2 * unit} />}
     </svg>
   );
 }
 
-export function TrackMapWidget({ data }: { data: OverlayData }) {
+export function TrackMapWidget({ data, zoom = "full" }: { data: OverlayData; zoom?: TrackMapZoom }) {
   const sample = useOverlaySample();
   const liveView = useTelemetryStore((state) => state.telemetryView);
   const liveSchema = useTelemetryStore((state) => state.telemetrySchema);
@@ -54,7 +70,7 @@ export function TrackMapWidget({ data }: { data: OverlayData }) {
     <OverlayPanel title={m.streaming_trackmap_title()} meta={meta} bodyClassName="p-2">
       {!view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
         : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
-          : source === "position" ? <LiveTrackMap view={view} embedded /> : <LapFractionTrackMap view={view} />}
+          : source === "position" ? <LiveTrackMap view={view} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />}
     </OverlayPanel>
   );
 }

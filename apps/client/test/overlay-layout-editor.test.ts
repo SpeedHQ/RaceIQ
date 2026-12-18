@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { MAX_OVERLAY_PLACEMENTS, OVERLAY_WIDGET_SIZES, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import {
   addPlacement,
+  bringPlacementForward,
   canAddPlacement,
   clampPlacementField,
   effectiveLayout,
   isDirty,
   removePlacement,
+  setPlacementMapZoom,
   updatePlacement,
 } from "../src/lib/overlay-layout-edit";
 
@@ -19,6 +21,12 @@ function full(): OverlayLayoutV1 {
 }
 
 describe("overlay layout editing", () => {
+  test("bring forward moves a placement one layer up and stops at the top", () => {
+    const layout = addPlacement(addPlacement(addPlacement(empty, "fuel", "a"), "tires", "b"), "fuel", "c");
+    expect(bringPlacementForward(layout, "a").placements.map((p) => p.id)).toEqual(["b", "a", "c"]);
+    expect(bringPlacementForward(layout, "c")).toBe(layout);
+  });
+
   test("add uses widget default size and the given id", () => {
     const layout = addPlacement(empty, "tires", "abc");
     expect(layout.placements).toHaveLength(1);
@@ -56,5 +64,19 @@ describe("overlay layout editing", () => {
     expect(isDirty(draft, remote)).toBe(true);
     expect(isDirty(null, remote)).toBe(false);
     expect(isDirty(structuredClone(remote), remote)).toBe(false);
+  });
+});
+
+describe("setPlacementMapZoom", () => {
+  const base = { enabled: true, monitor: null, x: 0, y: 0, width: 300, height: 300, opacity: 1 } as const;
+  const layout: OverlayLayoutV1 = {
+    version: 1,
+    unit: "metric",
+    placements: [{ ...base, id: "map", widget: "trackmap" }, { ...base, id: "rel", widget: "relative" }],
+  };
+
+  test("sets zoom on the track map only", () => {
+    expect(setPlacementMapZoom(layout, "map", "proximity").placements[0]?.mapZoom).toBe("proximity");
+    expect(setPlacementMapZoom(layout, "rel", "proximity")).toEqual(layout);
   });
 });

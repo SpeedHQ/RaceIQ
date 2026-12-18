@@ -42,15 +42,15 @@ export function PitWindow({ pit, showCountdown = true }: PitWindowProps) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
       {showCountdown && <div className="flex flex-wrap items-baseline justify-center gap-1.5">
-        {pitIn != null && <span className="text-sm font-medium text-app-text-muted">{m.pitwindow_in()}</span>}
-        <span className={`text-4xl font-mono font-black tabular-nums leading-none ${urgencyColor(pitIn)}`}>{pitIn != null ? pitIn.toFixed(1) : "—"}</span>
-        <span className="text-sm font-medium text-app-text-muted">{m.pitwindow_laps()}</span>
+        {pitIn != null && <span className="text-base font-medium text-app-text-muted">{m.pitwindow_in()}</span>}
+        <span className={`text-5xl font-mono font-black tabular-nums leading-none ${urgencyColor(pitIn)}`}>{pitIn != null ? pitIn.toFixed(1) : "—"}</span>
+        <span className="text-base font-medium text-app-text-muted">{m.pitwindow_laps()}</span>
       </div>}
-      <p className="inline-flex items-center gap-1.5 rounded-full border border-app-border px-2 py-0.5 text-xs font-medium text-app-text-secondary">
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full" style={{ background: limiterColor }} />
+      <p className="inline-flex items-center gap-1.5 rounded-full border border-app-border px-2.5 py-0.5 text-sm font-medium text-app-text-secondary">
+        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: limiterColor }} />
         {limiterText(pit, pitIn != null, m)}
       </p>
-      {showFuelLaps && <p className="text-sm text-app-text-muted">{m.pit_timeline_laps_remaining({ laps: fuelLaps.toFixed(1) })}</p>}
+      {showFuelLaps && <p className="text-base text-app-text-muted">{m.pit_timeline_laps_remaining({ laps: fuelLaps.toFixed(1) })}</p>}
     </div>
   );
 }

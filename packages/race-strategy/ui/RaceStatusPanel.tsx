@@ -45,15 +45,15 @@ export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, pl
       {status.state != null && <span data-testid="race-status-state" role="status" className={`shrink-0 text-sm font-semibold ${adherenceStateClass(status.state)}`}>{adherenceStateText(status.state, m)}</span>}
     </PitEstimateHeader>
     <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-3 text-center">
-      {windowHeadline && windowSummary && <p data-testid="race-status-window" className={`text-2xl font-semibold leading-tight ${windowTone}`}>{windowSummary}</p>}
+      {windowHeadline && windowSummary && <p data-testid="race-status-window" className={`text-3xl font-semibold leading-tight ${windowTone}`}>{windowSummary}</p>}
       {status.showPitWindow && pit?.pitRequired !== false && <PitWindow pit={pit} showCountdown={!windowHeadline} />}
       <RaceFinishSummary pit={pit} fuelUnit={fuelUnit} m={m} />
-      {!windowHeadline && status.phase === "unknown" && windowSummary && <p data-testid="race-status-window" className="text-sm text-app-text-secondary">{windowSummary}</p>}
-      {(stops || refuelText) && <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-sm text-app-text-secondary">
+      {!windowHeadline && status.phase === "unknown" && windowSummary && <p data-testid="race-status-window" className="text-base text-app-text-secondary">{windowSummary}</p>}
+      {(stops || refuelText) && <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-base text-app-text-secondary">
         {stops && <span className="text-app-text-muted">{stops}</span>}
         {refuelText && <span data-testid="race-status-refuel">{refuelText}</span>}
       </div>}
-      {execution && plan && <div data-testid="race-status-execution" className="w-full space-y-1 border-t border-app-border pt-2 text-sm">
+      {execution && plan && <div data-testid="race-status-execution" className="w-full space-y-1 border-t border-app-border pt-2 text-base">
         <div className="flex flex-wrap items-baseline justify-center gap-x-3 gap-y-1 text-app-text-secondary">
           <span data-testid="race-status-stint">{lm.race_plan_live_stint({ ordinal: currentStintIndex + 1, total: plan.stints.length })}</span>
           <span data-testid="race-status-next-stop" data-next-stop-lap={nextStopLap == null ? "" : nextStopLap}>{nextStopLap == null ? lm.race_plan_live_no_more_stops() : lm.race_plan_live_next_stop({ lap: nextStopLap })}</span>
@@ -62,13 +62,13 @@ export function RaceStatusPanel({ pit, status, pitBadge, m, execution = null, pl
         {execution.boxSuggestion && <p data-testid="race-status-box-suggestion" className="font-semibold text-status-warning">{lm.race_plan_live_box_suggestion({ lap: execution.boxSuggestion.lap, gain: execution.boxSuggestion.gainSeconds.toFixed(1) })}</p>}
         {!execution.activeFeasible && <p role="alert" data-testid="race-status-infeasible" className="text-status-danger">{lm.race_plan_live_infeasible()}</p>}
         {execution.stopLimitExceeded && <p role="alert" data-testid="race-status-stop-limit" className="text-status-danger">{limits?.maxPitStops != null ? lm.race_plan_live_stop_limit({ max: limits.maxPitStops }) : lm.race_plan_live_stop_limit_unknown()}</p>}
-        {execution.replacement && <div data-testid="race-status-replacement" className="space-y-1 rounded-lg border border-app-border p-2 text-xs text-app-text-secondary">
+        {execution.replacement && <div data-testid="race-status-replacement" className="space-y-1 rounded-lg border border-app-border p-2 text-sm text-app-text-secondary">
           <p>{lm.race_plan_live_replacement({ lap: execution.replacement.lap, reason: offPlanReasonText(execution.replacement.reason, lm) })}</p>
           {replacementAction}
         </div>}
       </div>}
-      {status.provisional && <p className="text-sm text-status-warning">{m.race_adherence_provisional()}</p>}
-      {reason && <p className="text-sm text-app-text-muted">{reason}</p>}
+      {status.provisional && <p className="text-base text-status-warning">{m.race_adherence_provisional()}</p>}
+      {reason && <p className="text-base text-app-text-muted">{reason}</p>}
     </div>
   </section>;
 }

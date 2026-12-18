@@ -194,6 +194,8 @@ export interface AcEvoExtendedData {
   sessionTimeLeftMs: number;
   sessionTotalLaps: number;
   sessionCurrentLap: number;
+  /** Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race. */
+  isLastLap: boolean;
   lapLengthKm: number;
 
   // Electronics setting levels not already on the acc object

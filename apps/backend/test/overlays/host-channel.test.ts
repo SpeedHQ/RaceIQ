@@ -2,12 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { EMPTY_OVERLAY_LAYOUT, type OverlayHostStatus, type OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { createOverlayHostChannel, type OverlayHostChannelDeps } from "../../src/overlays/host-channel";
 
-function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean } = {}) {
+function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "env" | "featureEnabled">> & { remembered?: boolean; layout?: OverlayLayoutV1 } = {}) {
   const lines: Record<string, unknown>[] = [];
   const broadcasts: OverlayHostStatus[] = [];
   const listeners = new Set<(l: OverlayLayoutV1) => void>();
   let remembered = overrides.remembered ?? false;
   let hideHotkey = "Alt+1";
+  let layout = overrides.layout ?? EMPTY_OVERLAY_LAYOUT;
   let timer: (() => void) | null = null;
   let timerCancelled = false;
   const channel = createOverlayHostChannel({
@@ -20,7 +21,7 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
     applyTimeoutMs: 10_000,
     gameProcesses: () => ["f1_25"],
     layoutStore: {
-      getLayout: () => EMPTY_OVERLAY_LAYOUT,
+      getLayout: () => layout,
       onChanged: (l) => { listeners.add(l); return () => listeners.delete(l); },
       getRemembered: () => remembered,
       setRemembered: (r) => { remembered = r; },
@@ -30,6 +31,7 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   });
   return {
     channel, lines, broadcasts, listeners,
+    setLayout: (l: OverlayLayoutV1) => { layout = l; for (const fn of listeners) fn(l); },
     remembered: () => remembered,
     fireTimer: () => timer?.(),
     timerArmed: () => timer !== null && !timerCancelled,
@@ -61,7 +63,7 @@ describe("overlay host status", () => {
     expect(h.channel.getStatus()).toEqual({ state: "stopped", editing: false, ...HK });
     expect(h.channel.start()).toEqual({ state: "starting", editing: false, ...HK });
     expect(h.remembered()).toBe(true);
-    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, gameProcesses: ["f1_25"], hideHotkey: "Alt+1", layout: EMPTY_OVERLAY_LAYOUT }]);
+    expect(h.lines).toEqual([{ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running: true, editing: false, menuOpen: false, gameProcesses: ["f1_25"], hideHotkey: "Alt+1", layout: EMPTY_OVERLAY_LAYOUT }]);
     expect(h.channel.start().state).toBe("starting");
     expect(h.lines).toHaveLength(1);
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
@@ -192,5 +194,64 @@ describe("overlay host status", () => {
     h.channel.start();
     for (const m of [null, 3, "x", [], {}, { type: 5 }, { type: "overlay-unknown" }]) h.channel.handleMessage(m);
     expect(h.channel.getStatus().state).toBe("starting");
+  });
+});
+
+const MENU_LAYOUT: OverlayLayoutV1 = {
+  version: 1,
+  unit: "metric",
+  placements: [{ id: "m", widget: "menu", enabled: true, monitor: null, x: 0, y: 0, width: 56, height: 56, opacity: 1 }],
+};
+
+describe("overlay menu open flag", () => {
+  const menuOpenOf = (h: ReturnType<typeof harness>) => h.lines.at(-1)?.menuOpen;
+  const running = (layout: OverlayLayoutV1 = MENU_LAYOUT) => {
+    const h = harness({ layout });
+    h.channel.init();
+    h.channel.start();
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [] });
+    return h;
+  };
+
+  test("B2: toggles in the next apply record", () => {
+    const h = running();
+    h.channel.setMenuOpen(true);
+    expect(menuOpenOf(h)).toBe(true);
+    h.channel.setMenuOpen(false);
+    expect(menuOpenOf(h)).toBe(false);
+  });
+
+  test("resets on edit mode, stop, and a layout without menu", () => {
+    const h = running();
+    h.channel.setMenuOpen(true);
+    h.channel.setEditing(true);
+    expect(menuOpenOf(h)).toBe(false);
+    h.channel.setEditing(false);
+    expect(menuOpenOf(h)).toBe(false);
+    h.channel.setMenuOpen(true);
+    h.setLayout(EMPTY_OVERLAY_LAYOUT);
+    expect(menuOpenOf(h)).toBe(false);
+    h.setLayout(MENU_LAYOUT);
+    expect(menuOpenOf(h)).toBe(false);
+    h.channel.setMenuOpen(true);
+    h.channel.stop();
+    expect(menuOpenOf(h)).toBe(false);
+    h.channel.start();
+    expect(menuOpenOf(h)).toBe(false);
+  });
+
+  test("ignored when stopped, editing, or no menu placement", () => {
+    const stopped = harness({ layout: MENU_LAYOUT });
+    stopped.channel.setMenuOpen(true);
+    expect(stopped.lines).toHaveLength(0);
+    const noMenu = running(EMPTY_OVERLAY_LAYOUT);
+    const before = noMenu.lines.length;
+    noMenu.channel.setMenuOpen(true);
+    expect(noMenu.lines).toHaveLength(before);
+    const editing = running();
+    editing.channel.setEditing(true);
+    const n = editing.lines.length;
+    editing.channel.setMenuOpen(true);
+    expect(editing.lines).toHaveLength(n);
   });
 });

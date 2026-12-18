@@ -1,5 +1,10 @@
 import {
   hasAudibleCountdown,
+  hasMenuWindow,
+  hasTrackMapZoom,
+  clampMenuWindowSize,
+  type OverlayMenuWindow,
+  type TrackMapZoom,
   MAX_OVERLAY_PLACEMENTS,
   OVERLAY_MAX_HEIGHT,
   OVERLAY_MAX_OPACITY,
@@ -57,6 +62,15 @@ export function addPlacement(layout: OverlayLayoutV1, widget: OverlayWidget, id:
   return { ...layout, placements: [...layout.placements, createPlacement(widget, id, layout.placements.length)] };
 }
 
+/** Later placements render on top; swaps the placement with the next one. Returns the same layout when already topmost. */
+export function bringPlacementForward(layout: OverlayLayoutV1, id: string): OverlayLayoutV1 {
+  const index = layout.placements.findIndex((placement) => placement.id === id);
+  if (index < 0 || index === layout.placements.length - 1) return layout;
+  const placements = [...layout.placements];
+  [placements[index], placements[index + 1]] = [placements[index + 1], placements[index]];
+  return { ...layout, placements };
+}
+
 export function removePlacement(layout: OverlayLayoutV1, id: string): OverlayLayoutV1 {
   return { ...layout, placements: layout.placements.filter((placement) => placement.id !== id) };
 }
@@ -91,6 +105,21 @@ export function setPlacementAudibleCountdown(layout: OverlayLayoutV1, id: string
   };
 }
 
+export function setPlacementMapZoom(layout: OverlayLayoutV1, id: string, mapZoom: TrackMapZoom): OverlayLayoutV1 {
+  return {
+    ...layout,
+    placements: layout.placements.map((placement) => placement.id === id && hasTrackMapZoom(placement.widget) ? { ...placement, mapZoom } : placement),
+  };
+}
+
+export function setPlacementMenuWindow(layout: OverlayLayoutV1, id: string, menuWindow: OverlayMenuWindow): OverlayLayoutV1 {
+  const next = { x: Math.round(menuWindow.x), y: Math.round(menuWindow.y), ...clampMenuWindowSize(Math.round(menuWindow.width), Math.round(menuWindow.height)) };
+  return {
+    ...layout,
+    placements: layout.placements.map((placement) => placement.id === id && hasMenuWindow(placement.widget) ? { ...placement, menuWindow: next } : placement),
+  };
+}
+
 export function setLayoutUnit(layout: OverlayLayoutV1, unit: OverlayUnit): OverlayLayoutV1 {
   return { ...layout, unit };
 }
@@ -102,7 +131,11 @@ export function layoutsEqual(a: OverlayLayoutV1, b: OverlayLayoutV1): boolean {
   if (a.version !== b.version || a.unit !== b.unit || a.placements.length !== b.placements.length) return false;
   return a.placements.every((p, i) => {
     const q = b.placements[i]!;
-    return COMPARED_PLACEMENT_FIELDS.every((field) => p[field] === q[field]);
+    const sameWindow = p.menuWindow === q.menuWindow
+      || (p.menuWindow !== undefined && q.menuWindow !== undefined
+        && p.menuWindow.x === q.menuWindow.x && p.menuWindow.y === q.menuWindow.y
+        && p.menuWindow.width === q.menuWindow.width && p.menuWindow.height === q.menuWindow.height);
+    return sameWindow && COMPARED_PLACEMENT_FIELDS.every((field) => p[field] === q[field]);
   });
 }
 

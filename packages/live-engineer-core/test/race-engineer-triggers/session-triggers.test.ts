@@ -84,6 +84,7 @@ describe("Race Engineer ACC session triggers", () => {
       payload: { position: 3 },
     });
     expect(eventsFor(catalog.consume(frame(2, { "race.race-position": 3 })), "Position")).toEqual([]);
+    expect(eventsFor(catalog.consume(frame(3, { "race.race-position": 2 })), "Position")[0]).toMatchObject({ payload: { position: 2, previous: 3 } });
   });
 
   test("emits LapCounter pre-lights then green once across Formation to Green", () => {
@@ -158,6 +159,28 @@ describe("Race Engineer native session phases", () => {
     expect(evo.consume({ "race.pit-status": "out" })).toBeNull();
     expect(evo.consume({ "race.pit-status": "in_pit" })).toBeNull();
     expect(evo.consume({ "race.pit-status": "out", "session.session-type": "practice" })).toBeNull();
+  });
+  test("AC Evo announces the final lap once when the native last-lap flag rises in a race", () => {
+    const evo = detector(triggerLapCounter, "ac-evo");
+    const lapRace = { "race.pit-status": "out", "timing.total-laps": 5, "timing.lap-number": 4 };
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": false })).toBeNull();
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": true, "timing.lap-number": 5 })).toMatchObject({
+      eventKey: "final-lap",
+      payload: { lap: 5, totalLaps: 5 },
+    });
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": true, "timing.lap-number": 5 })).toBeNull();
+
+    const timed = detector(triggerLapCounter, "ac-evo");
+    expect(timed.consume({ "race.pit-status": "out", "timing.is-last-lap": false, "timing.total-laps": 0 })).toBeNull();
+    expect(timed.consume({ "race.pit-status": "out", "timing.is-last-lap": true, "timing.total-laps": 0 })).toMatchObject({ eventKey: "final-lap", payload: {} });
+
+    const joined = detector(triggerLapCounter, "ac-evo");
+    expect(joined.consume({ "race.pit-status": "out", "timing.is-last-lap": true })).toBeNull();
+    expect(joined.consume({ "race.pit-status": "out", "timing.is-last-lap": true })).toBeNull();
+
+    const qualifying = detector(triggerLapCounter, "ac-evo");
+    expect(qualifying.consume({ "timing.is-last-lap": false, "session.session-type": "qualifying" })).toBeNull();
+    expect(qualifying.consume({ "timing.is-last-lap": true, "session.session-type": "qualifying" })).toBeNull();
   });
 });
 
@@ -283,7 +306,7 @@ describe("Race Engineer Forza overall position", () => {
     expect(run.consume({ ...noClass, "race.race-position": 3 })).toEqual({
       eventKey: "position-changed",
       severity: "info",
-      payload: { position: 3, scope: "overall" },
+      payload: { position: 3, previous: 4, scope: "overall" },
       evidenceSemanticIds: ["race.race-position"],
     });
     expect(run.consume({ ...noClass, "race.race-position": 3 })).toBeNull();

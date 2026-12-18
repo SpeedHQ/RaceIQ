@@ -268,6 +268,8 @@ fn main() {
             register_overlay_hotkey(app.handle());
             #[cfg(windows)]
             overlay::watch_focus(app.handle());
+            #[cfg(windows)]
+            overlay::watch_cursor(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 match backend::start(&handle) {

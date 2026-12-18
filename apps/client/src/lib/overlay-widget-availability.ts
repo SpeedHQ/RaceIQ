@@ -28,7 +28,9 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
     "timing.gap-behind-ms",
     "timing.competitor.relative-gap",
   ],
+  radar: ["motion.competitor.position-x", "identity.car-left-right"],
   delta: "context",
+  segments: "context",
   sectors: "context",
   fuel: FUEL_WIDGET_SEMANTICS,
   tires: TIRES_WIDGET_SEMANTICS,
@@ -43,6 +45,8 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
   brakepoints: { allOf: BRAKE_MARKER_SEMANTICS },
   throttlepoints: { allOf: THROTTLE_MARKER_SEMANTICS },
   pit: PIT_WIDGET_SEMANTICS,
+  fuelgauge: FUEL_WIDGET_SEMANTICS,
+  tiregauges: TIRES_WIDGET_SEMANTICS,
 };
 
 /** True for widgets without a requirement entry (existing widgets). */

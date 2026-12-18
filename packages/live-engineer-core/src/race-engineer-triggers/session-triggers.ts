@@ -20,6 +20,11 @@ interface StartState {
   greenAnnounced: boolean;
 }
 
+interface EvoLapState {
+  pit: unknown;
+  lastLap: boolean | undefined;
+}
+
 interface RaceTimeState {
   nextMilestone: number;
 }
@@ -47,7 +52,7 @@ const position: RaceEngineerTriggerFunction<SessionTriggerState> = (input, state
     return {
       eventKey: "position-changed",
       severity: "info",
-      payload: { position: current, scope: "overall" },
+      payload: { position: current, previous, scope: "overall" },
       evidenceSemanticIds: ["race.race-position"],
     };
   }
@@ -57,7 +62,7 @@ const position: RaceEngineerTriggerFunction<SessionTriggerState> = (input, state
   return {
     eventKey: "position-changed",
     severity: "info",
-    payload: { position: current },
+    payload: typeof previous === "number" && Number.isInteger(previous) && previous >= 1 ? { position: current, previous } : { position: current },
     evidenceSemanticIds: ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"],
   };
 };
@@ -115,17 +120,32 @@ const lapCounter: RaceEngineerTriggerFunction<SessionTriggerState> = (input, sta
   }
 
   if (frame.simulator === "ac-evo") {
-    const current = frame.hasFresh("race.pit-status") ? frame.ok("race.pit-status") : undefined;
+    const current: EvoLapState = {
+      pit: frame.hasFresh("race.pit-status") ? frame.ok("race.pit-status") : undefined,
+      lastLap: frame.hasFresh("timing.is-last-lap") ? frame.ok("timing.is-last-lap") === true : undefined,
+    };
     if (!state.armed) {
       state.armed = true;
       state.previous = current;
       return null;
     }
-    const previous = state.previous;
+    const previous = state.previous as EvoLapState;
     state.previous = current;
+    if (frame.ok("session.session-type") !== "race") return null;
     // AC Evo has no session phase; a race start teleports the car from its garage box straight onto the grid.
-    if (previous !== "in_pit" || current !== "out" || frame.ok("session.session-type") !== "race") return null;
-    return { eventKey: "pre-lights", severity: "info", payload: { sessionPhase: "formation" }, evidenceSemanticIds: ["race.pit-status", "session.session-type"] };
+    if (previous.pit === "in_pit" && current.pit === "out") {
+      return { eventKey: "pre-lights", severity: "info", payload: { sessionPhase: "formation" }, evidenceSemanticIds: ["race.pit-status", "session.session-type"] };
+    }
+    if (previous.lastLap !== false || current.lastLap !== true) return null;
+    const lap = frame.ok("timing.lap-number");
+    const totalLaps = frame.ok("timing.total-laps");
+    const counted = Number.isInteger(lap) && Number.isInteger(totalLaps) && (totalLaps as number) > 0;
+    return {
+      eventKey: "final-lap",
+      severity: "info",
+      payload: counted ? { lap: lap as number, totalLaps: totalLaps as number } : {},
+      evidenceSemanticIds: counted ? ["timing.is-last-lap", "session.session-type", "timing.lap-number", "timing.total-laps"] : ["timing.is-last-lap", "session.session-type"],
+    };
   }
 
   const current = sessionPhase(frame);

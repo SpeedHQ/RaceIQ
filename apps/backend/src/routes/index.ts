@@ -36,6 +36,7 @@ import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
 import { liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
 import { overlaysLayoutRoutes } from "./overlays-layout-routes";
+import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysPresetsRoutes } from "./overlays-presets-routes";
 import { overlaysHostRoutes } from "./overlays-host-routes";
 
@@ -75,6 +76,7 @@ const app = new Hono()
   .route("/", overlaysLayoutRoutes)
   .route("/", overlaysPresetsRoutes)
   .route("/", overlaysHostRoutes)
+  .route("/", fuelCalculatorRoutes)
   .route("/", lapRoutes)
   .route("/", driverRoutes)
   .route("/", chatsRoutes)

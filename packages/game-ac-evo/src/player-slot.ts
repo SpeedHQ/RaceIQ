@@ -50,6 +50,11 @@ export function calibratePlayerSlot(
     previousCoordinates[slot * 3 + 2] = 0;
   }
 
+  if (activeCars === 1) {
+    state.slot = 0;
+    return;
+  }
+
   const speedKmh = physicsBuf.readFloatLE(PHYSICS.speedKmh.offset);
   const velocityX = physicsBuf.readFloatLE(PHYSICS.velocityX.offset);
   const velocityZ = physicsBuf.readFloatLE(PHYSICS.velocityZ.offset);

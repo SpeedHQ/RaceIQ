@@ -104,6 +104,7 @@ export interface LiveStrategyMessages extends RaceStrategyMessages {
   strategy_event_plan_adopted: () => string;
   strategy_event_plan_switched: () => string;
   strategy_event_auto_plan_ready: () => string;
+  strategy_event_strategy_pending: () => string;
   race_plan_auto_badge: () => string;
   race_plan_auto_waiting_laps: () => string;
   race_plan_auto_waiting_race_length: () => string;
@@ -208,6 +209,7 @@ export function strategyEventText(event: StrategyEvent, m: LiveStrategyMessages)
     case "plan-adopted": return m.strategy_event_plan_adopted();
     case "plan-switched": return m.strategy_event_plan_switched();
     case "auto-plan-ready": return m.strategy_event_auto_plan_ready();
+    case "strategy-pending": return m.strategy_event_strategy_pending();
     case "stop-limit-exceeded": return m.strategy_event_stop_limit_exceeded({ stops: payloadNumber(payload, "stopsMade") ?? 0 });
     case "damage-detected": return m.strategy_event_damage_detected();
     case "damage-measured": return m.strategy_event_damage_measured({ cost: seconds(payload, "costSecondsPerLap") });

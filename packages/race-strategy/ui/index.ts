@@ -11,7 +11,7 @@ export { LiveRaceStrategy, CompactRaceStrategy } from "./LiveRaceStrategy";
 export { StrategyHistory } from "./StrategyHistory";
 export { StrategyStints } from "./StrategyStints";
 export { SessionRaceStrategy } from "./SessionRaceStrategy";
-export { PitEstimate, PitGauges } from "./PitEstimate";
+export { LiveRaceStatus, PitEstimate, PitFuelGauge, PitTireGauges } from "./PitEstimate";
 export { PitEstimateDialog } from "./PitEstimateDialog";
 export { PitWindow } from "./PitWindow";
 export { RaceStatusPanel, type RaceStatusPanelProps } from "./RaceStatusPanel";

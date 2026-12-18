@@ -40,9 +40,8 @@ export function parseAcEvoLapIndex(physics: Buffer, graphics: Buffer, stat: Buff
     isInPitLane || carLocation === ACEVO_CAR_LOCATION.ACEVO_PITLANE ? "pit_lane" :
     carLocation === ACEVO_CAR_LOCATION.ACEVO_UNASSIGNED ? "in_pit" : "out";
   const flagStatus = ACEVO_FLAG_NAMES[graphics.readInt32LE(GRAPHICS_EVO.flag.offset)] ?? "none";
-  const sessionTypeRaw = stat.readInt32LE(STATIC_EVO.session.offset);
   const sessionName = readCString(stat, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
-  const sessionType = resolveAcEvoSessionType(sessionTypeRaw, sessionName);
+  const sessionType = resolveAcEvoSessionType(stat, graphics);
   const isValidLapRaw = graphics.readUInt8(GRAPHICS_EVO.is_valid_lap.offset);
   const isValidLap = isValidLapRaw ? true : isInPitLane || isInPitBox ? null : false;
   return {

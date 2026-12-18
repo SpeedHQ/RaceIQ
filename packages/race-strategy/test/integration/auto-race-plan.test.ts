@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { client } from "@raceiq/db";
 import { listEvents } from "@raceiq/event-pipeline";
@@ -60,7 +61,7 @@ function metric(value: number, unit: string, eligibleLaps: number) {
   return { value, unit, eligibleLaps, source: "history", provisional: false, unavailableReason: null };
 }
 
-async function seedSession(historyLaps = 2, wearRate: number | null = 0.005): Promise<Identity> {
+async function seedSession(historyLaps = 2, wearRate: number | null = 0.005, averageLapSeconds: number | null = 90): Promise<Identity> {
   const suffix = randomUUID();
   const carId = `auto-car-${suffix}`;
   const trackId = `auto-track-${suffix}`;
@@ -79,7 +80,7 @@ async function seedSession(historyLaps = 2, wearRate: number | null = 0.005): Pr
     startedAt: "2025-12-31T23:45:00.000Z", endedAt: NOW, firstLapNumber: 1, lastLapNumber: historyLaps,
     boundary: { reason: "pit-visit", confidence: "observed" }, completedLaps: historyLaps,
     fuel: metric(2, "L/lap", historyLaps), tires: [0, 1, 2, 3].map(() => wearRate === null ? { ...metric(0, "wearFraction/lap", 0), value: null, source: null, unavailableReason: "tyre-wear-off" } : metric(wearRate, "wearFraction/lap", historyLaps)),
-    measuredFuelUsed: 2 * historyLaps, fuelUnit: "L", fuelCoverage: "complete", averageLapSeconds: 90, paceLaps: historyLaps,
+    measuredFuelUsed: 2 * historyLaps, fuelUnit: "L", fuelCoverage: "complete", averageLapSeconds, paceLaps: averageLapSeconds === null ? 0 : historyLaps,
     exclusions: [], algorithmVersion: "race-plan-test", revision: 1,
   };
   await client.execute({
@@ -176,6 +177,19 @@ describe("automatic race plan", () => {
     expect(await status(identity)).toMatchObject({ state: "waiting", reason: "capacity" });
   });
 
+  test("timed race with only invalid laps plans from the shortest completed lap", async () => {
+    const identity = await seedSession(2, 0.005, null);
+    const timedPacket = packet({ timed: true, timeLeftMs: 30 * 60_000 });
+    for (const [lapNumber, lapTime] of [[1, 154], [2, 146], [3, 150]] as const) {
+      await insertLap(identity.sessionId, lapNumber, lapTime, false, null, 0, null, null, null, null, null);
+      await runLap(identity, lap(identity, lapNumber, { lapTime, valid: false, packets: [timedPacket] }));
+    }
+    const current = await status(identity);
+    expect(current.state).toBe("provisional");
+    const [plan] = (await autoPlanRows(identity)).filter((row) => row.origin === "auto");
+    expect(plan?.raceLength).toMatchObject({ mode: "time", averageLapSeconds: 146 });
+  });
+
   test("waits for evidence when there is no history for the car and track", async () => {
     const identity = await seedSession(0);
     await runLap(identity, lap(identity, 1));
@@ -183,6 +197,9 @@ describe("automatic race plan", () => {
     expect(current).toMatchObject({ state: "waiting", reason: "evidence", planId: null });
     expect(current.missing.length).toBeGreaterThan(0);
     expect((await autoPlanRows(identity)).filter((plan) => plan.origin === "auto")).toHaveLength(0);
+    await runLap(identity, lap(identity, 2));
+    const events = (await listEvents({ sessionId: identity.sessionId, source: "race-strategy" })).map(toStrategyEvent);
+    expect(events.filter((event) => event.eventKey === "strategy-pending")).toHaveLength(1);
   });
 
   test("failed when the tank cannot cover a race lap", async () => {

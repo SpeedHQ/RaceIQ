@@ -1,6 +1,8 @@
 import type { InputMarkerReferenceState, LiveInputMarkers } from "@raceiq/shared/racing/live/input-markers";
+import type { LiveSegmentTiming } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { OverlaySampleTelemetry } from "@/lib/overlay-widgets/sample";
 import type { OverlayConfig } from "@/lib/streaming-config";
 import { KPA_PER_PSI, type OverlayData, type OverlayPressure } from "@/lib/streaming-data";
@@ -66,6 +68,21 @@ const SAMPLE_INPUT_MARKERS: LiveInputMarkers = {
   references: { last: SAMPLE_MARKER_REFERENCE, "session-best": SAMPLE_MARKER_REFERENCE, "all-time-best": SAMPLE_MARKER_REFERENCE, "racing-line": SAMPLE_RACING_LINE_REFERENCE },
 };
 
+const SAMPLE_SEGMENTS: LiveSegmentTiming = {
+  status: "live",
+  lapNumber: 4,
+  activeIndex: 3,
+  referenceLapS: 92.184,
+  segments: [
+    { key: "0", name: "Paddock Hill Bend", type: "corner", number: 1, state: "done", timeS: 4.31, referenceS: 4.2, deltaS: 0.11, lastTimeS: 4.31, lastDeltaS: 0.11 },
+    { key: "1", name: "Druids", type: "corner", number: 2, state: "done", timeS: 3.42, referenceS: 3.51, deltaS: -0.09, lastTimeS: 3.42, lastDeltaS: -0.09 },
+    { key: "2", name: "Graham Hill Bend", type: "corner", number: 3, state: "done", timeS: 5.02, referenceS: 5.02, deltaS: 0, lastTimeS: 5.02, lastDeltaS: 0 },
+    { key: "3", name: "Surtees", type: "corner", number: 4, state: "active", timeS: 1.74, referenceS: 3.9, deltaS: -0.04, lastTimeS: 3.88, lastDeltaS: -0.02 },
+    { key: "4", name: "Back straight", type: "straight", state: "upcoming", timeS: null, referenceS: 8.4, deltaS: null, lastTimeS: 8.52, lastDeltaS: 0.12 },
+    { key: "5", name: "", type: "corner", number: 5, state: "upcoming", timeS: null, referenceS: 4.76, deltaS: null, lastTimeS: 4.7, lastDeltaS: -0.06 },
+  ],
+};
+
 // F1 25 publishes competitor gaps, session clock, FIA flags and safety-car state natively.
 export const F1_OVERLAY_FIXTURE = withChannels(
   fakeF1SemanticFixture,
@@ -80,8 +97,23 @@ export const F1_OVERLAY_FIXTURE = withChannels(
     { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
     { id: "race.safety-car-status", unit: null, value: 2 },
   ],
-  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS },
+  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR },
 );
+
+const SAMPLE_RADAR: LiveRadarData = {
+  version: 1,
+  source: "positions",
+  state: "live",
+  rangeM: 20,
+  player: { lengthM: 4.6, widthM: 1.9 },
+  cars: [
+    { id: "1", forwardM: 0.8, rightM: -3.2, headingRad: 0.05, alongside: "near" },
+    { id: "2", forwardM: 11, rightM: 1.5, headingRad: -0.08, alongside: "none" },
+    { id: "3", forwardM: -14, rightM: -0.6, headingRad: 0.02, alongside: "none" },
+  ],
+  left: 1,
+  right: 0,
+};
 
 export const SAMPLE_OVERLAY_TELEMETRY: OverlaySampleTelemetry = { ...F1_OVERLAY_FIXTURE, sessionLaps: fakeSessionLaps };
 

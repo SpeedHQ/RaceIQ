@@ -10,6 +10,7 @@ import {
   OVERLAY_MIN_WIDTH,
   OVERLAY_WIDGETS,
   hasAudibleCountdown,
+  hasTrackMapZoom,
   isInputMarkerWidget,
   type OverlayUnit,
   type OverlayWidget,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
+import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { OverlayPresetControls } from "./OverlayPresetControls";
 import { Switch } from "@/components/ui/switch";
@@ -32,6 +34,7 @@ import {
   removePlacement,
   setLayoutUnit,
   setPlacementAudibleCountdown,
+  setPlacementMapZoom,
   setPlacementReference,
   updatePlacement,
   type EditablePlacementField,
@@ -57,12 +60,19 @@ const WIDGET_COPY: Record<OverlayWidget, { title: () => string; explain: () => s
   distance: { title: m.streaming_distance_title, explain: m.streaming_distance_description },
   recap: { title: m.streaming_recap_title, explain: m.streaming_recap_description },
   relative: { title: m.overlays_streaming_widget_relative_title, explain: m.overlays_streaming_widget_relative_description },
+  radar: { title: m.overlays_streaming_widget_radar_title, explain: m.overlays_streaming_widget_radar_description },
   delta: { title: m.overlays_streaming_widget_delta_title, explain: m.overlays_streaming_widget_delta_description },
   session: { title: m.overlays_streaming_widget_session_title, explain: m.overlays_streaming_widget_session_description },
   flags: { title: m.overlays_streaming_widget_flags_title, explain: m.overlays_streaming_widget_flags_description },
   brakepoints: { title: m.overlays_streaming_widget_brakepoints_title, explain: m.overlays_streaming_widget_brakepoints_description },
   throttlepoints: { title: m.overlays_streaming_widget_throttlepoints_title, explain: m.overlays_streaming_widget_throttlepoints_description },
   pit: { title: m.overlays_streaming_widget_pit_title, explain: m.overlays_streaming_widget_pit_description },
+  fuelgauge: { title: m.overlays_streaming_widget_fuelgauge_title, explain: m.overlays_streaming_widget_fuelgauge_description },
+  tiregauges: { title: m.overlays_streaming_widget_tiregauges_title, explain: m.overlays_streaming_widget_tiregauges_description },
+  segments: { title: m.overlays_streaming_widget_segments_title, explain: m.overlays_streaming_widget_segments_description },
+  pitwindow: { title: m.overlays_streaming_widget_pitwindow_title, explain: m.overlays_streaming_widget_pitwindow_description },
+  race: { title: m.overlays_streaming_widget_race_title, explain: m.overlays_streaming_widget_race_description },
+  menu: { title: m.overlays_streaming_widget_menu_title, explain: m.overlays_streaming_widget_menu_description },
 };
 
 export function overlayWidgetCopy(widget: OverlayWidget): { title: string; explain: string } {
@@ -150,6 +160,8 @@ export function OverlayLayoutEditor() {
             onChange={(reference) => edit((current) => setPlacementReference(current, placement.id, reference))} />}
           {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle widgetTitle={title} checked={placement.audibleCountdown === true}
             onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
+          {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect widgetTitle={title} value={placement.mapZoom}
+            onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
         </CollapsibleContent>
       </Collapsible></li>;
     })}</ul>}

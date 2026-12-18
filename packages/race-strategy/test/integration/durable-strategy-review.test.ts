@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { initStrategyTestAdapters } from "../support/init";
 import { parseForzaPacket } from "@raceiq/game-fm-2023/parser";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { insertSession, deleteSession } from "@raceiq/backend-core/db/session-queries";
+import { insertSession, deleteSession, updateSessionCarTrack } from "@raceiq/backend-core/db/session-queries";
 import { client, db } from "@raceiq/db";
 import { laps } from "@raceiq/db/schema";
 import {
@@ -57,6 +57,22 @@ describe("durable strategy review fixes", () => {
       expect(stints.map((stint) => stint.ordinal).sort()).toEqual([1, 2]);
       expect(new Set(stints.map((stint) => stint.id)).size).toBe(2);
       expect(stints.every((stint) => stint.status === "completed")).toBe(true);
+    } finally { await tracker.finish(); tracker.dispose(); }
+  });
+
+  test("a session that starts before its car and track are known still records its stint", async () => {
+    const id = await insertSession("", "", "fm-2023", undefined, undefined, "mine");
+    sessions.push(id);
+    const live = { ...state(id), carId: "", trackId: "" };
+    const tracker = new DurableStrategyTracker(() => {});
+    try {
+      await tracker.start(live, { ...packet(0.8), carId: "", trackId: "" }, "capture");
+      await updateSessionCarTrack(id, "642", "5");
+      Object.assign(live, { carId: "642", trackId: "5" });
+      tracker.observe(packet(0.8, 0.1, 2_000));
+      await tracker.finish();
+      const stints = await getStrategyStints(id);
+      expect(stints.map((stint) => [stint.carId, stint.trackId, stint.status])).toEqual([["642", "5", "completed"]]);
     } finally { await tracker.finish(); tracker.dispose(); }
   });
 

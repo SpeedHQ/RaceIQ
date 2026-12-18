@@ -149,6 +149,33 @@ test.describe("practice overlay widgets", () => {
     }
   });
 
+  test("pit window widget shows the live dashboard pit window card", async ({ browser, request }) => {
+    const { context, page } = await openWidget(browser, "widget=pitwindow");
+    try {
+      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
+      const live = { timeout: 20_000, useInnerText: true };
+      await expect(page.getByTestId("pit-countdown-panel")).toBeVisible(live);
+      await expect(page.getByTestId("pit-countdown-panel")).toContainText(/Pit Window|Race status/i, live);
+      expect((await replay).ok()).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("race widget shows the live dashboard race card", async ({ browser, request }) => {
+    const { context, page } = await openWidget(browser, "widget=race");
+    try {
+      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
+      const live = { timeout: 20_000, useInnerText: true };
+      await expect(page.locator("#root")).toContainText(/Race[\s\S]*Position\s+P\d+[\s\S]*Lap\s+\d+/i, live);
+      expect((await replay).ok()).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+
   // E5 (PW5): wrong reference value, or a reference on a non-marker widget, is rejected.
   test("E5 invalid reference is rejected with 400 invalid-layout", async ({ request }) => {
     const accepted = await request.put("/api/overlays/layout", { data: { version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "session-best" })] } });

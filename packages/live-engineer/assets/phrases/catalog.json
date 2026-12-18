@@ -405,7 +405,7 @@
     },
     {
       "segmentId": "race-engineer.lap-completed",
-      "spokenText": "Lap completed.",
+      "spokenText": "Lap done.",
       "role": "fixed"
     },
     {
@@ -415,7 +415,7 @@
     },
     {
       "segmentId": "race-engineer.opponent-lap-completed",
-      "spokenText": "Opponent lap completed.",
+      "spokenText": "Opponent completed a lap.",
       "role": "fixed"
     },
     {
@@ -449,6 +449,16 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.auto-plan-ready",
+      "spokenText": "We have a strategy now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.strategy-pending",
+      "spokenText": "We'll monitor the car and come up with a strategy.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.fuel-low",
       "spokenText": "Fuel is low.",
       "role": "fixed"
@@ -466,6 +476,16 @@
     {
       "segmentId": "race-engineer.black-flag",
       "spokenText": "Black flag.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.black-white-flag",
+      "spokenText": "Black and white flag. That's a warning, keep it clean.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.red-yellow-stripes-flag",
+      "spokenText": "Slippery track ahead, red and yellow flag.",
       "role": "fixed"
     },
     {
@@ -540,177 +560,257 @@
     },
     {
       "segmentId": "race-engineer.damage-front-left-wing",
-      "spokenText": "Damage to the left side of the front wing.",
+      "spokenText": "The left side of the front wing has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-left-wing",
-      "spokenText": "Heavy damage to the left side of the front wing.",
+      "spokenText": "The left side of the front wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-wing",
+      "spokenText": "The left side of the front wing is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-right-wing",
-      "spokenText": "Damage to the right side of the front wing.",
+      "spokenText": "The right side of the front wing has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-right-wing",
-      "spokenText": "Heavy damage to the right side of the front wing.",
+      "spokenText": "The right side of the front wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-wing",
+      "spokenText": "The right side of the front wing is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-wing",
-      "spokenText": "Damage to the rear wing.",
+      "spokenText": "The rear wing has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-wing",
-      "spokenText": "Heavy damage to the rear wing.",
+      "spokenText": "The rear wing is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-wing",
+      "spokenText": "The rear wing is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-floor",
-      "spokenText": "Damage to the floor.",
+      "spokenText": "The floor has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-floor",
-      "spokenText": "Heavy damage to the floor.",
+      "spokenText": "The floor is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-floor",
+      "spokenText": "The floor is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-diffuser",
-      "spokenText": "Damage to the diffuser.",
+      "spokenText": "The diffuser has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-diffuser",
-      "spokenText": "Heavy damage to the diffuser.",
+      "spokenText": "The diffuser is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-diffuser",
+      "spokenText": "The diffuser is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-sidepod",
-      "spokenText": "Sidepod damage detected.",
+      "spokenText": "The sidepod has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-sidepod",
-      "spokenText": "Heavy sidepod damage.",
+      "spokenText": "The sidepod is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-sidepod",
+      "spokenText": "The sidepod is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-engine",
-      "spokenText": "Damage to the engine.",
+      "spokenText": "The engine has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-engine",
-      "spokenText": "Heavy damage to the engine.",
+      "spokenText": "The engine is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-engine",
+      "spokenText": "The engine is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-gearbox",
-      "spokenText": "Damage to the gearbox.",
+      "spokenText": "The gearbox has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-gearbox",
-      "spokenText": "Heavy damage to the gearbox.",
+      "spokenText": "The gearbox is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-gearbox",
+      "spokenText": "The gearbox is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-left-tyre",
-      "spokenText": "Damage to the front-left tyre.",
+      "spokenText": "The front-left tyre has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-left-tyre",
-      "spokenText": "Heavy damage to the front-left tyre.",
+      "spokenText": "The front-left tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-tyre",
+      "spokenText": "The front-left tyre is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-left-brake",
-      "spokenText": "Damage to the front-left brake.",
+      "spokenText": "The front-left brake has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-left-brake",
-      "spokenText": "Heavy damage to the front-left brake.",
+      "spokenText": "The front-left brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-brake",
+      "spokenText": "The front-left brake is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-right-tyre",
-      "spokenText": "Damage to the front-right tyre.",
+      "spokenText": "The front-right tyre has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-right-tyre",
-      "spokenText": "Heavy damage to the front-right tyre.",
+      "spokenText": "The front-right tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-tyre",
+      "spokenText": "The front-right tyre is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-right-brake",
-      "spokenText": "Damage to the front-right brake.",
+      "spokenText": "The front-right brake has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-right-brake",
-      "spokenText": "Heavy damage to the front-right brake.",
+      "spokenText": "The front-right brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-brake",
+      "spokenText": "The front-right brake is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-left-tyre",
-      "spokenText": "Damage to the rear-left tyre.",
+      "spokenText": "The rear-left tyre has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-left-tyre",
-      "spokenText": "Heavy damage to the rear-left tyre.",
+      "spokenText": "The rear-left tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-tyre",
+      "spokenText": "The rear-left tyre is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-left-brake",
-      "spokenText": "Damage to the rear-left brake.",
+      "spokenText": "The rear-left brake has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-left-brake",
-      "spokenText": "Heavy damage to the rear-left brake.",
+      "spokenText": "The rear-left brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-brake",
+      "spokenText": "The rear-left brake is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-right-tyre",
-      "spokenText": "Damage to the rear-right tyre.",
+      "spokenText": "The rear-right tyre has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-right-tyre",
-      "spokenText": "Heavy damage to the rear-right tyre.",
+      "spokenText": "The rear-right tyre is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-tyre",
+      "spokenText": "The rear-right tyre is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-right-brake",
-      "spokenText": "Damage to the rear-right brake.",
+      "spokenText": "The rear-right brake has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-right-brake",
-      "spokenText": "Heavy damage to the rear-right brake.",
+      "spokenText": "The rear-right brake is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-brake",
+      "spokenText": "The rear-right brake is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-drs-fault",
-      "spokenText": "DRS fault detected.",
+      "spokenText": "We've got a DRS fault.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-ers-fault",
-      "spokenText": "ERS fault detected.",
+      "spokenText": "We've got an ERS fault.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-engine-blown",
-      "spokenText": "The engine has blown.",
+      "spokenText": "The engine's blown.",
       "role": "fixed"
     },
     {
@@ -720,62 +820,62 @@
     },
     {
       "segmentId": "race-engineer.damage-front-bodywork",
-      "spokenText": "Front bodywork damage.",
+      "spokenText": "You've got some dents on the front, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-bodywork",
-      "spokenText": "Rear bodywork damage.",
+      "spokenText": "You've got some dents on the rear, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-left-bodywork",
-      "spokenText": "Left-side bodywork damage.",
+      "spokenText": "You've got some dents on the left, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-right-bodywork",
-      "spokenText": "Right-side bodywork damage.",
+      "spokenText": "You've got some dents on the right, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-bodywork",
-      "spokenText": "Bodywork damage detected.",
+      "spokenText": "You've got some dents on the car, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-coolant-warning",
-      "spokenText": "Coolant temperature warning.",
+      "spokenText": "Coolant temperature is high, watch it.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-fuel-pressure-warning",
-      "spokenText": "Fuel pressure warning.",
+      "spokenText": "We've got low fuel pressure.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-oil-pressure-warning",
-      "spokenText": "Oil pressure warning.",
+      "spokenText": "We've got low oil pressure.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-engine-stalled",
-      "spokenText": "Engine stalled.",
+      "spokenText": "You've stalled the engine.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-oil-temperature-warning",
-      "spokenText": "Oil temperature warning.",
+      "spokenText": "Oil temperature is high, watch it.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-required-repairs",
-      "spokenText": "Required repairs detected.",
+      "spokenText": "You've got mandatory repairs to serve.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-optional-repairs",
-      "spokenText": "Optional repairs are available.",
+      "spokenText": "Optional repairs are available if we box.",
       "role": "fixed"
     },
     {
@@ -785,7 +885,7 @@
     },
     {
       "segmentId": "race-engineer.damage-front-left-wheel-detached",
-      "spokenText": "Front-left wheel detached.",
+      "spokenText": "Front-left wheel is off the car.",
       "role": "fixed"
     },
     {
@@ -795,7 +895,7 @@
     },
     {
       "segmentId": "race-engineer.damage-front-right-wheel-detached",
-      "spokenText": "Front-right wheel detached.",
+      "spokenText": "Front-right wheel is off the car.",
       "role": "fixed"
     },
     {
@@ -805,7 +905,7 @@
     },
     {
       "segmentId": "race-engineer.damage-rear-left-wheel-detached",
-      "spokenText": "Rear-left wheel detached.",
+      "spokenText": "Rear-left wheel is off the car.",
       "role": "fixed"
     },
     {
@@ -815,57 +915,82 @@
     },
     {
       "segmentId": "race-engineer.damage-rear-right-wheel-detached",
-      "spokenText": "Rear-right wheel detached.",
+      "spokenText": "Rear-right wheel is off the car.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-left-suspension",
-      "spokenText": "Damage to the front-left suspension.",
+      "spokenText": "The front-left suspension has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-left-suspension",
-      "spokenText": "Heavy damage to the front-left suspension.",
+      "spokenText": "The front-left suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-left-suspension",
+      "spokenText": "The front-left suspension is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-front-right-suspension",
-      "spokenText": "Damage to the front-right suspension.",
+      "spokenText": "The front-right suspension has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-front-right-suspension",
-      "spokenText": "Heavy damage to the front-right suspension.",
+      "spokenText": "The front-right suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-front-right-suspension",
+      "spokenText": "The front-right suspension is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-left-suspension",
-      "spokenText": "Damage to the rear-left suspension.",
+      "spokenText": "The rear-left suspension has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-left-suspension",
-      "spokenText": "Heavy damage to the rear-left suspension.",
+      "spokenText": "The rear-left suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-left-suspension",
+      "spokenText": "The rear-left suspension is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-rear-right-suspension",
-      "spokenText": "Damage to the rear-right suspension.",
+      "spokenText": "The rear-right suspension has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-rear-right-suspension",
-      "spokenText": "Heavy damage to the rear-right suspension.",
+      "spokenText": "The rear-right suspension is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-rear-right-suspension",
+      "spokenText": "The rear-right suspension is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-aero",
-      "spokenText": "Aerodynamic damage.",
+      "spokenText": "The aero has taken a small hit, we should be fine to continue.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.damage-heavy-aero",
-      "spokenText": "Heavy aerodynamic damage.",
+      "spokenText": "The aero is looking quite bad.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.damage-severe-aero",
+      "spokenText": "The aero is badly damaged. Box for repairs.",
       "role": "fixed"
     },
     {
@@ -5365,43 +5490,43 @@
     },
     {
       "lineId": "setting-race-pace",
-      "spokenText": "You are setting the current race pace."
+      "spokenText": "You're setting the race pace."
     },
     {
       "lineId": "within-class-pace",
-      "spokenText": "You are point three seconds from class pace."
+      "spokenText": "You're three tenths from class pace."
     },
     {
       "lineId": "within-overall-pace",
-      "spokenText": "You are point three seconds from overall pace."
+      "spokenText": "You're three tenths from overall pace."
     },
     {
       "lineId": "off-class-pace",
-      "spokenText": "You are point three seconds off class pace."
+      "spokenText": "Your lap was three tenths off class pace."
     },
     {
       "lineId": "off-overall-pace",
-      "spokenText": "You are point three seconds off overall pace."
+      "spokenText": "Your lap was three tenths off overall pace."
     },
     {
       "lineId": "outlier-class",
-      "spokenText": "That lap is point three seconds off class pace."
+      "spokenText": "That lap was three tenths off class pace."
     },
     {
       "lineId": "outlier-overall",
-      "spokenText": "That lap is point three seconds off overall pace."
+      "spokenText": "That lap was three tenths off overall pace."
     },
     {
       "lineId": "lap-time",
-      "spokenText": "Your lap was one thirty two point four."
+      "spokenText": "Lap time, one thirty-two four."
     },
     {
       "lineId": "opponent-faster-last-lap",
-      "spokenText": "Opponent was point three seconds faster last lap."
+      "spokenText": "Opponent was three tenths faster last lap."
     },
     {
       "lineId": "driver-faster-last-lap",
-      "spokenText": "You were point three seconds faster last lap."
+      "spokenText": "You were three tenths faster last lap."
     },
     {
       "lineId": "tires-cold",

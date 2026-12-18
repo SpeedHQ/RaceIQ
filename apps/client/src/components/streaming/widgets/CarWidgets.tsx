@@ -95,6 +95,10 @@ type OverlayFuelData = NonNullable<OverlayData["fuel"]>;
 type DisplayFuel = Omit<OverlayFuelData, "unit"> & { unit: OverlayFuelData["unit"] | "gal"; capacity?: number; capacityUnit: "L" | "gal" };
 
 /** Litres convert to US gallons for imperial; percentage readings keep their native unit. */
+export function fuelAmountForDisplay(amount: number, nativeUnit: OverlayFuelData["unit"], unit: OverlayConfig["unit"]): { amount: number; unit: DisplayFuel["unit"] } {
+  return nativeUnit === "L" && unit === "imperial" ? { amount: amount / LITRES_PER_US_GALLON, unit: "gal" } : { amount, unit: nativeUnit };
+}
+
 function fuelForDisplay(fuel: OverlayFuelData, unit: OverlayConfig["unit"]): DisplayFuel {
   const imperial = unit === "imperial";
   const toDisplay = (litres: number | undefined) => litres === undefined || !imperial ? litres : litres / LITRES_PER_US_GALLON;

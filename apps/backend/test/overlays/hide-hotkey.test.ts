@@ -63,3 +63,20 @@ describe("overlay hide hotkey route", () => {
     expect((await putHotkey({})).status).toBe(400);
   });
 });
+
+describe("overlay menu route", () => {
+  const post = (body: unknown) => overlaysHostRoutes.request("http://localhost/api/overlays/menu", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  test("B2: valid body -> 204", async () => {
+    expect((await post({ open: true })).status).toBe(204);
+    expect((await post({ open: false })).status).toBe(204);
+  });
+
+  test("B3: bad body -> 400", async () => {
+    for (const body of [{}, { open: "yes" }, { open: 1 }, []]) expect((await post(body)).status).toBe(400);
+  });
+});
