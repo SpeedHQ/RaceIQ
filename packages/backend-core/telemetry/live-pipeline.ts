@@ -874,7 +874,19 @@ export class LiveTelemetryPipeline {
       detector.observeSourceRecord?.(rawByteOffset, end, rawOrdinal);
       if (detector.shouldCheckpointBeforeWrite(packet)) this.recorder.requestFullCheckpoint?.();
     }
+    const previousTrackId = detector.session?.trackId;
     await detector.feed(packet, rawByteOffset, rawOrdinal);
+    const identifiedSession = detector.session;
+    if (packet.gameId === "gt7" && previousTrackId === "unknown" &&
+        identifiedSession?.trackId && identifiedSession.trackId !== "unknown") {
+      await this.sectorTracker.reset(identifiedSession.trackId, identifiedSession.gameId, identifiedSession.carId);
+      this.pitTracker.reset();
+      this.pitTracker.setTireThresholds(adapter.tireHealthThresholds.yellow);
+      this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
+      if (!this._skipHistorySeeding) {
+        await this.pitTracker.seedFromHistory(identifiedSession.trackId, identifiedSession.carId, identifiedSession.carPI, identifiedSession.gameId, adapter.runtime.pit);
+      }
+    }
 
     if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
       if (this._processingNativeFrame) this._writeProcessingTrigger();

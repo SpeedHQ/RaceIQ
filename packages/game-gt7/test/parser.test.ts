@@ -80,6 +80,18 @@ describe("GT7 packet foundation", () => {
     expect(state.lapPositions).toHaveLength(1);
   });
 
+  it("marks the native Format C timer starting within the same lap, including after checkpoint restore", () => {
+    const state = gt7Parser.createParserState();
+    const untimed = makePacket(raw => raw.writeInt32LE(0, 0x15c));
+    const timed = makePacket(raw => raw.writeInt32LE(17, 0x15c));
+    expect(gt7Parser.tryParse(untimed, state, 1_000)?.gt7?.nativeLapStarted).toBeUndefined();
+    const restored = gt7Parser.restoreParserCheckpoint(null, gt7Parser.captureParserCheckpoint(state)!)!;
+    const start = gt7Parser.tryParse(timed, state, 1_017);
+    expect(start).toMatchObject({ LapNumber: 1, CurrentLap: 0.017, gt7: { nativeLapStarted: true } });
+    expect(gt7Parser.tryParse(timed, restored, 1_017)).toEqual(start);
+    expect(gt7Parser.tryParse(timed, state, 1_034)?.gt7?.nativeLapStarted).toBeUndefined();
+  });
+
   it("projects the quaternion's local nose onto the world heading", () => {
     const state = gt7Parser.createParserState();
     const north = makePacket(raw => {
@@ -128,6 +140,22 @@ describe("GT7 packet foundation", () => {
 describe("GT7 track matching", () => {
   it("uses signature names when a matched layout is missing from the display catalog", () => {
     expect(gt7TrackName("c272b2")).toBe("24 Heures du Mans Racing Circuit");
+  });
+
+  it("attributes a completed lap and retains the result across checkpoint restore", () => {
+    const track = signatures.signatures.find(signature => signature.name === "Deep Forest Raceway");
+    if (!track?.path) throw new Error("Deep Forest reference signature missing");
+    const state = gt7Parser.createParserState();
+    state.lapNumber = 1;
+    state.carId = "2184";
+    state.sessionType = "time-trial";
+    state.lapBounds = [track.minX, track.maxX, track.minZ, track.maxZ];
+    state.lapDistanceM = track.lengthM;
+    state.lapPositions = track.path.map(([x, z]) => [x!, z!]);
+    const nextLap = makePacket(raw => raw.writeUInt16LE(2, 0x74));
+    expect(gt7Parser.tryParse(nextLap, state, 1000)?.trackId).toBe(track.id);
+    const checkpoint = gt7Parser.captureParserCheckpoint(state)!;
+    expect(gt7Parser.restoreParserCheckpoint(null, checkpoint)?.trackId).toBe(track.id);
   });
 
   it("keeps a high-confidence spatial match when integrated lap distance is skewed", () => {

@@ -16,6 +16,10 @@ import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { createSocket } from "node:dgram";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { GT7Transport, readGT7TransportConfig } from "./gt7-transport";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -38,12 +42,14 @@ export class UdpListener {
   private _packetsInWindow = 0;
   private _packetsPerSec = 0;
   private _socket: { stop(): void } | null = null;
+  private readonly gt7Transport = new GT7Transport();
   private _port = 5301;
   private _hostname = "0.0.0.0";
   private _recordingGameId: GameId | null = null;
   private _recorder: WorkerSessionRecorder | null = null;
   private _dumpOnly = false;
   private _lastDetectedGame: ReturnType<typeof getRunningGame> = null;
+  private _lastUdpGameId: GameId | null = null;
   private _lastRaceOn = false;
   private _lastWsPacketCount = 0;
   private _forzaRaceActive = false;
@@ -83,6 +89,7 @@ export class UdpListener {
 
 
   async start(port: number = 5301, hostname: string = "0.0.0.0"): Promise<void> {
+    const gt7Config = featureFlags().gt7 ? readGT7TransportConfig(process.env) : null;
     this._port = port;
     this._hostname = hostname;
     console.log(`[UDP] Starting listener on ${hostname}:${port}...`);
@@ -125,7 +132,7 @@ export class UdpListener {
       const wsCount = wsManager.packetCount;
       const telemetryPps = Math.round(((wsCount - this._lastWsPacketCount) * 1000) / elapsedMs);
       this._lastWsPacketCount = wsCount;
-      const runningGame = getRunningGame();
+      const runningGame = this.detectedGame();
       const session = this._dumpOnly ? null : lapDetector.session;
       const raceOn = runningGame?.id === "fm-2023"
         ? this._forzaRaceActive
@@ -182,8 +189,7 @@ export class UdpListener {
     }, PACKETS_PER_SEC_WINDOW);
 
     // Use dgram for socket buffer tuning — Bun.udpSocket doesn't expose setsockopt
-    const dgram = require("node:dgram");
-    const sock = dgram.createSocket("udp4");
+    const sock = createSocket("udp4");
     sock.on("message", (sourceFrame: Buffer) => { Effect.runFork(this.receivePacket(sourceFrame)); });
     await new Promise<void>((resolve, reject) => {
       sock.bind(port, hostname, () => {
@@ -201,7 +207,18 @@ export class UdpListener {
     });
     this._socket = { stop: () => sock.close() };
 
+    try {
+      if (gt7Config) await this.gt7Transport.start(gt7Config, sock, hostname, frame => { Effect.runFork(this.receivePacket(frame)); });
+    } catch (error) {
+      await this.stop();
+      throw error;
+    }
+
     console.log(`[UDP] Listening on ${hostname}:${port}`);
+  }
+
+  private detectedGame() {
+    return this._lastUdpGameId === "gt7" && this._receiving ? getServerGame("gt7") : getRunningGame();
   }
 
   private async handlePacket(sourceFrame: Buffer): Promise<void> {
@@ -231,6 +248,7 @@ export class UdpListener {
     if (!packet) return;
 
     this._receiving = true;
+    this._lastUdpGameId = packet.gameId;
     if (packet.gameId === "fm-2023") this._forzaRaceActive = true;
     await this.ingest(packet, sourceFrame, frameTimeMs);
     this._lastProcessingError = null;
@@ -261,6 +279,7 @@ export class UdpListener {
       this._socket = null;
       console.log("[UDP] Listener stopped");
     }
+    this.gt7Transport.stop();
     if (this._recorder) {
       // Await the flush on a clean shutdown. The format is append-only, so
       // even a hard kill only risks the last packet being truncated — but
@@ -278,6 +297,7 @@ export class UdpListener {
     this._packetsInWindow = 0;
     this._packetsPerSec = 0;
     this._forzaRaceActive = false;
+    this._lastUdpGameId = null;
     await this.start(port, hostname ?? this._hostname);
   }
 }

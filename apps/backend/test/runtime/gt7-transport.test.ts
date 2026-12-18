@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test";
+import { createSocket, type Socket } from "node:dgram";
+import { readFile } from "node:fs/promises";
+import { featureFlags, setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
+import { resetParserState } from "@raceiq/backend-core/games/packet-dispatch";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { initServerGameAdapters } from "../../src/games/init";
+import { UdpListener } from "../../src/runtime/udp-listener";
+
+function bind(socket: Socket, port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    socket.once("error", reject);
+    socket.bind(port, "127.0.0.1", () => {
+      socket.off("error", reject);
+      resolve(socket.address().port);
+    });
+  });
+}
+
+function close(socket: Socket): Promise<void> {
+  return new Promise(resolve => socket.close(resolve));
+}
+
+async function unusedPort(): Promise<number> {
+  const socket = createSocket("udp4");
+  const port = await bind(socket, 0);
+  await close(socket);
+  return port;
+}
+
+async function withTimeout<T>(promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("GT7 transport timed out")), 3000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+test("flag off leaves the GT7 port unbound and skips direct heartbeat", async () => {
+  const flags = featureFlags();
+  const saved = process.env;
+  const listener = new UdpListener();
+  const probe = createSocket("udp4");
+  const consoleSocket = createSocket("udp4");
+  const heartbeats: Buffer[] = [];
+  consoleSocket.on("message", frame => heartbeats.push(frame));
+  try {
+    await bind(consoleSocket, 33739);
+    const gt7Port = await bind(probe, 0);
+    process.env = { ...saved, GT7_UDP_PORT: String(gt7Port), GT7_TELEMETRY_MODE: "direct", GT7_PS_IP: "127.0.0.1" };
+    setFeatureFlags({ ...flags, gt7: false });
+    // Starting the shared listener succeeds even while the GT7 port is occupied.
+    await listener.start(0, "127.0.0.1");
+    expect(listener.port).not.toBe(gt7Port);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(heartbeats).toHaveLength(0);
+  } finally {
+    await listener.stop();
+    await close(probe);
+    await close(consoleSocket);
+    process.env = saved;
+    setFeatureFlags(flags);
+  }
+});
+
+for (const mode of ["relay", "direct"] as const) {
+  test(`GT7 ${mode} receives the original datagram and handles heartbeats`, async () => {
+    initGameAdapters(true);
+    initServerGameAdapters(true);
+    resetParserState("gt7");
+    const flags = featureFlags();
+    const saved = { ...process.env };
+    const consoleSocket = createSocket("udp4");
+    const sender = createSocket("udp4");
+    const received = Promise.withResolvers<{ gameId: string; source: unknown }>();
+    const listener = new UdpListener(async (packet, source) => {
+      received.resolve({ gameId: packet.gameId, source });
+    });
+    const heartbeats: Buffer[] = [];
+    const heartbeatReceived = Promise.withResolvers<void>();
+    consoleSocket.on("message", frame => { heartbeats.push(frame); heartbeatReceived.resolve(); });
+    try {
+      await bind(consoleSocket, 33739);
+      const gt7Port = await unusedPort();
+      process.env.GT7_UDP_PORT = String(gt7Port);
+      process.env.GT7_TELEMETRY_MODE = mode;
+      process.env.GT7_PS_IP = "127.0.0.1";
+      delete process.env.GT7_PACKET_FORMAT;
+      setFeatureFlags({ ...flags, gt7: true });
+      await listener.start(0, "127.0.0.1");
+      const fixture = await readFile(new URL("../../../../packages/game-gt7/test/fixtures/gt7-format-c-packet.udp", import.meta.url));
+      sender.send(fixture, gt7Port, "127.0.0.1");
+      const result = await withTimeout(received.promise);
+      expect(result.gameId).toBe("gt7");
+      expect(result.source).toEqual(fixture);
+      if (mode === "direct") {
+        await withTimeout(heartbeatReceived.promise);
+        expect(heartbeats[0]?.toString("ascii")).toBe("C");
+      } else {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        expect(heartbeats).toHaveLength(0);
+      }
+    } finally {
+      await listener.stop();
+      setFeatureFlags(flags);
+      sender.close();
+      await close(consoleSocket);
+      for (const key of ["GT7_UDP_PORT", "GT7_TELEMETRY_MODE", "GT7_PS_IP", "GT7_PACKET_FORMAT"]) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    }
+  }, 10000);
+}

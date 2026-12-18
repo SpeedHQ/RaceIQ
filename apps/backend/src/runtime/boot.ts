@@ -73,7 +73,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   const desktop = readDesktopHostOptions();
   const upgradingAccess = !isFirstRun();
   initGameAdapters(featureFlags().gt7);
-  initServerGameAdapters();
+  initServerGameAdapters(featureFlags().gt7);
   setRacingLineBuildRunner(buildRacingLineOnPool);
   // E2E servers never attach to a real game (native sources are off too); polling
   // `tasklist` every second per server saturates CPU when many lanes run in parallel.

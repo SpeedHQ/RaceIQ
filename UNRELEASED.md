@@ -1,5 +1,5 @@
 ### Features
-- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
+- Record and review Gran Turismo 7 live sessions with the experimental GT7 option enabled; timed laps are saved separately from untimed approaches.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
