@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { resolve } from "node:path";
 import { z } from "zod";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { fmOneLapDump } from "@raceiq/e2e-support/support/capture-trim";
 import { ImportResultSchema, SessionListSchema } from "./helpers";
 
 test("developer disconnect control closes only isolated browser clients", async ({ page, request }) => {
@@ -20,16 +20,13 @@ test("developer disconnect control closes only isolated browser clients", async 
   expect(browserErrors.errors, "unexpected browser errors in dev disconnect flow").toEqual([]);
 });
 
-test("developer dump import runs production pipeline and cleans imported state", async ({ page, request }) => {
+test("developer dump import saves a lap through the production pipeline and cleans imported state", async ({ page, request }) => {
   test.setTimeout(60_000);
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/dev", { waitUntil: "domcontentloaded" });
   await page.getByRole("link", { name: "Import Dump" }).click();
-  const fixturePath = resolve(import.meta.dirname, "../../../../../packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz");
-  await page.locator('input[type="file"]').setInputFiles(fixturePath);
-  // Fixture pipeline takes ~12–14 seconds on seeded CI; default Playwright
-  // response wait (10s) expired before server finished processing all frames.
-  const importResponsePromise = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/dev/import-dump", { timeout: 120_000 });
+  await page.locator('input[type="file"]').setInputFiles(fmOneLapDump());
+  const importResponsePromise = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/dev/import-dump", { timeout: 60_000 });
   await page.getByRole("button", { name: "Import to Database", exact: true }).click();
   const importResponse = await importResponsePromise;
   expect(importResponse.ok()).toBe(true);
