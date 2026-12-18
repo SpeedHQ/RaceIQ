@@ -1,6 +1,7 @@
 import { useLiveEngineerStore } from "../store";
 import { useMessages, useSettings } from "../bindings";
 import { renderOpponentPaceText } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 export function LiveEngineerOverlay({ enabled = true }: { enabled?: boolean }) {
   const { displaySettings } = useSettings();
   const m = useMessages();
@@ -11,7 +12,7 @@ export function LiveEngineerOverlay({ enabled = true }: { enabled?: boolean }) {
   if (callout.family !== "opponent-pace") return null;
   const p = callout.render.parameters;
   return <aside role="status" aria-live="polite" className="w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-app-border bg-app-bg/95 p-4 shadow-xl">
-    <p className="text-sm font-semibold">{renderOpponentPaceText(p, "exact-response")}</p>
+    <p className="text-sm font-semibold">{renderOpponentPaceText(p, "exact-response", undefined, resolveCalloutLanguage(displaySettings.liveEngineerCalloutLanguage, displaySettings.language ?? "en"))}</p>
     <p className="mt-2 text-xs text-app-text-secondary">{m.live_engineer_overlay_lap_summary({ lap: p.playerLapNumber, time: (p.playerLapTimeMs / 1000).toFixed(3), benchmark: (p.benchmarkLapTimeMs / 1000).toFixed(3) })}</p>
     {p.benchmarkDriverName && <p className="text-xs text-app-text-secondary">{p.benchmarkDriverName}{p.className ? ` · ${p.className}` : ""}</p>}
     <div className="mt-3 flex gap-2">

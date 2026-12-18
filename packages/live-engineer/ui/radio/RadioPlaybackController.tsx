@@ -1,12 +1,12 @@
 import type { LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { renderGreeting, renderRadioCheck } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { useEffect, useRef } from "react";
 import { useSettings } from "../bindings";
 import { useLiveEngineerHost } from "../host";
 import { LiveTtsAudioPlayer } from "../audio/live-tts-player";
 import { LiveTtsPlaybackSession } from "../audio/live-tts-session";
 import { useLiveEngineerStore } from "../store";
-
-const RADIO_CHECK_TEXT = "Radio check.";
 
 function isRadioFamilyEnabled(
   family: LiveEngineerVoiceLineMessageV3["family"] | undefined,
@@ -22,6 +22,7 @@ export function RadioPlaybackController() {
   const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
   const line = useLiveEngineerStore((state) => state.voiceCurrent);
   const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
+  const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
   const enabled = isRadioFamilyEnabled(line?.family, displaySettings);
   const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
     new LiveTtsAudioPlayer(),
@@ -46,8 +47,14 @@ export function RadioPlaybackController() {
 
   useEffect(() => {
     if (!testLineRequest) return;
-    sessionFor().playTestLine(RADIO_CHECK_TEXT, testLineRequest.volume);
+    const language = resolveCalloutLanguage(displaySettings.liveEngineerCalloutLanguage, displaySettings.language ?? "en");
+    sessionFor().playTestLine(renderRadioCheck({ language }), testLineRequest.volume);
   }, [testLineRequest]);
+
+  useEffect(() => {
+    if (!greetingRequest || !displaySettings.radioRaceEngineerEnabled) return;
+    sessionFor().playTestLine(renderGreeting({ language: greetingRequest.language, seed: String(greetingRequest.id) }), displaySettings.radioVolume);
+  }, [greetingRequest]);
 
   useEffect(() => () => {
     sessionRef.current?.dispose();

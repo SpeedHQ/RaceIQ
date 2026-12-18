@@ -2,6 +2,7 @@ import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/gener
 import type { RaceEngineerTriggerFunction, RaceEngineerTriggerDraftV1, RaceEngineerTriggerInputV1 } from "./contracts";
 import type { PreviousValueState } from "./common";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { LiveGapTrendData, LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
 import { isPitStatus } from "./status";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -31,11 +32,21 @@ const roster = (
 
 type GapDirection = "closing" | "growing";
 type SideState = { car: string | null; announced: GapDirection | null; announcedAt: number };
-type TimingState = { observedAt: number; ahead?: SideState; behind?: SideState };
+type BattleState = { since?: number; dissolvedSince?: number; rearmed: boolean; announcedAt: number };
+type TimingState = { observedAt: number; ahead?: SideState; behind?: SideState; battle: BattleState };
 
 const MIN_CLOSING_S_PER_LAP = 0.3;
+const MIN_CLOSING_S_PER_S = 0.005;
 const MAX_ANNOUNCED_GAP_S = 5;
-const SIDE_COOLDOWN_MS = 30_000;
+const FOLLOW_UP_MS = 45_000;
+const REVERSAL_MS = 15_000;
+const BATTLE_MAX_NEAREST_GAP_S = 3;
+const BATTLE_MAX_SPREAD_S = 1;
+const BATTLE_DISSOLVED_SPREAD_S = 1.5;
+const BATTLE_SUSTAIN_MS = 5_000;
+const BATTLE_REARM_MS = 20_000;
+const BATTLE_COOLDOWN_MS = 90_000;
+const newBattle = (): BattleState => ({ rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
 const IRACING_RACING_STATE = 4;
 const IRACING_FLAG_GREEN = 0x4;
 const IRACING_FLAGS_NOT_GREEN = 0x8 | 0x10 | 0x100 | 0x200 | 0x4000 | 0x8000;
@@ -67,12 +78,30 @@ const timingGate = (input: RaceEngineerTriggerInputV1): boolean => {
   }
 };
 
-export const triggerTimings: RaceEngineerTriggerFunction<PreviousValueState> = (input, state) => {
+const battleAhead = (state: BattleState, cars: LiveGapTrendData["carsAhead"], now: number, evidence: TelemetryVariableId[]): RaceEngineerTriggerDraftV1 | null => {
+  const first = cars[0];
+  const second = cars[1];
+  const spread = first && second ? second.gapS - first.gapS : Number.POSITIVE_INFINITY;
+  if (spread > BATTLE_DISSOLVED_SPREAD_S) {
+    state.dissolvedSince ??= now;
+    if (now - state.dissolvedSince >= BATTLE_REARM_MS) state.rearmed = true;
+  } else state.dissolvedSince = undefined;
+  if (!first || !second || first.gapS > BATTLE_MAX_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) { state.since = undefined; return null; }
+  state.since ??= now;
+  if (!state.rearmed || now - state.since < BATTLE_SUSTAIN_MS || now - state.announcedAt < BATTLE_COOLDOWN_MS) return null;
+  state.rearmed = false;
+  state.announcedAt = now;
+  const third = cars[2];
+  const carCount = third && third.gapS - second.gapS <= BATTLE_MAX_SPREAD_S ? 3 : 2;
+  return { ...draft("battle-ahead", { carCount, gapSeconds: first.gapS }, evidence), subjectId: "battle-ahead" };
+};
+
+const triggerRaceGaps: RaceEngineerTriggerFunction<PreviousValueState> = (input, state) => {
   const gapTrend = input.context.gapTrend;
   const now = input.sessionTimeMs;
   if (!gapTrend || !finite(now) || !timingGate(input)) return disarm(state);
   let previous = state.armed ? state.previous as TimingState : undefined;
-  if (!previous || now < previous.observedAt) previous = { observedAt: now };
+  if (!previous || now < previous.observedAt) previous = { observedAt: now, battle: newBattle() };
   previous.observedAt = now;
   state.armed = true;
   state.previous = previous;
@@ -80,7 +109,7 @@ export const triggerTimings: RaceEngineerTriggerFunction<PreviousValueState> = (
   const events: RaceEngineerTriggerDraftV1[] = [];
   for (const side of ["ahead", "behind"] as const) {
     const neighbour = gapTrend[side];
-    if (!neighbour || neighbour.closingSPerLap === null || neighbour.gapS > MAX_ANNOUNCED_GAP_S) {
+    if (!neighbour || (neighbour.closingSPerS === null && neighbour.closingSPerLap === null) || neighbour.gapS > MAX_ANNOUNCED_GAP_S) {
       delete previous[side];
       continue;
     }
@@ -89,19 +118,144 @@ export const triggerTimings: RaceEngineerTriggerFunction<PreviousValueState> = (
       sample = { car: neighbour.carId, announced: null, announcedAt: Number.NEGATIVE_INFINITY };
       previous[side] = sample;
     }
-    const closing = neighbour.closingSPerLap;
-    const trend: GapDirection | null = closing >= MIN_CLOSING_S_PER_LAP ? "closing" : closing <= -MIN_CLOSING_S_PER_LAP ? "growing" : null;
-    if (!trend) { sample.announced = null; continue; }
-    if (trend === sample.announced || now - sample.announcedAt < SIDE_COOLDOWN_MS) continue;
+    const perSecond = neighbour.closingSPerS;
+    const perLap = neighbour.closingSPerLap;
+    const trend: GapDirection | null = perSecond !== null && perSecond >= MIN_CLOSING_S_PER_S ? "closing"
+      : perSecond !== null && perSecond <= -MIN_CLOSING_S_PER_S ? "growing"
+        : perLap === null ? null : perLap >= MIN_CLOSING_S_PER_LAP ? "closing" : perLap <= -MIN_CLOSING_S_PER_LAP ? "growing" : null;
+    if (!trend) continue;
+    const elapsed = now - sample.announcedAt;
+    let eventKey: string;
+    if (sample.announced === null) eventKey = `gap-${side}-${trend}`;
+    else if (sample.announced === trend) {
+      if (elapsed < FOLLOW_UP_MS) continue;
+      eventKey = `gap-${side}-still-${trend}`;
+    } else {
+      if (elapsed < REVERSAL_MS) continue;
+      eventKey = `gap-${side}-reversed-${trend}`;
+    }
     sample.announced = trend;
     sample.announcedAt = now;
     const car = neighbour.carId === null ? Number.NaN : Number(neighbour.carId);
     events.push({
-      ...draft(`gap-${side}-${trend}`, { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: closing }, evidence),
-      subjectId: neighbour.carId ?? side,
+      ...draft(eventKey, { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond }, evidence),
+      subjectId: `${side}:${neighbour.carId ?? "unknown"}`,
     });
   }
+  const battle = battleAhead(previous.battle, gapTrend.carsAhead, now, evidence);
+  if (battle) events.push(battle);
   return events.length ? events : null;
+};
+
+const trafficContextOpen = ({ frame, context }: RaceEngineerTriggerInputV1): boolean => {
+  if (context.spectating || context.pit) return false;
+  switch (context.simulator) {
+    case "acc":
+      return outOfPits(frame.ok("race.pit-status"));
+    case "ac-evo":
+      return frame.ok("race.flag-status") !== undefined && outOfPits(frame.ok("race.pit-status"));
+    case "f1-2025":
+      return frame.ok("race.safety-car-status") !== undefined && frame.ok("race.pit-status") !== undefined;
+    case "iracing":
+      return frame.ok("race.on-pit-road") === false;
+    default:
+      return false;
+  }
+};
+
+type IncidentKind = "crash" | "pileup";
+type IncidentState = { observedAt: number; announced: Map<string, IncidentKind>; lastKind: Map<string, IncidentKind>; groupSince: Map<string, number>; lastCallAt: number; lastCrashCallAt: number };
+const INCIDENT_MAX_AGE_MS = 10_000;
+const INCIDENT_MIN_SPACING_MS = 8_000;
+const CRASH_SETTLE_MS = 3_000;
+const CRASH_COOLDOWN_MS = 45_000;
+const INCIDENT_NEAR_LAP_FRACTION = 0.15;
+const INCIDENT_EVIDENCE: TelemetryVariableId[] = ["motion.competitor.position-x", "motion.competitor.position-z"];
+
+const triggerIncidents = (input: RaceEngineerTriggerInputV1, state: IncidentState): RaceEngineerTriggerDraftV1 | null => {
+  const { context } = input;
+  const now = input.sessionTimeMs;
+  const incidents = context.gapTrend?.incidents;
+  if (!finite(now) || !incidents || !trafficContextOpen(input)) return null;
+  if (now < state.observedAt) { state.announced.clear(); state.lastKind.clear(); state.groupSince.clear(); state.lastCallAt = Number.NEGATIVE_INFINITY; state.lastCrashCallAt = Number.NEGATIVE_INFINITY; }
+  state.observedAt = now;
+  for (const id of state.announced.keys()) if (!incidents.some(incident => incident.id === id)) state.announced.delete(id);
+  for (const id of state.lastKind.keys()) if (!incidents.some(incident => incident.id === id)) { state.lastKind.delete(id); state.groupSince.delete(id); }
+  for (const incident of incidents) {
+    // An upgrade from a crash is fresh news now; a group first seen as a group is as old as its first stop.
+    if (incident.kind === "pileup" && !state.groupSince.has(incident.id)) state.groupSince.set(incident.id, state.lastKind.get(incident.id) === "crash" ? now : incident.startedAtMs);
+    state.lastKind.set(incident.id, incident.kind);
+  }
+  if (now - state.lastCallAt < INCIDENT_MIN_SPACING_MS) return null;
+  const playerFraction = input.frame.ok("timing.lap-fraction");
+  const lapsAhead = (incident: LiveTrackIncident): number =>
+    incident.lapFraction === null || !finite(playerFraction) ? Number.POSITIVE_INFINITY : (((incident.lapFraction - playerFraction) % 1) + 1) % 1;
+  let next: LiveTrackIncident | undefined;
+  let nextAhead = Number.POSITIVE_INFINITY;
+  for (const incident of incidents) {
+    const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
+    if (age > INCIDENT_MAX_AGE_MS) continue;
+    // A lone crash waits briefly so a clump that forms around it is called once as a group.
+    if (incident.kind === "crash" && (state.announced.has(incident.id) || age < CRASH_SETTLE_MS)) continue;
+    if (incident.kind === "pileup" && state.announced.get(incident.id) === "pileup") continue;
+    const ahead = lapsAhead(incident);
+    if (!next || ahead < nextAhead || (ahead === nextAhead && incident.kind === "pileup" && next.kind === "crash")) { next = incident; nextAhead = ahead; }
+  }
+  if (!next) return null;
+  const near = nextAhead <= INCIDENT_NEAR_LAP_FRACTION;
+  state.announced.set(next.id, next.kind);
+  if (next.kind === "crash" && !near && now - state.lastCrashCallAt < CRASH_COOLDOWN_MS) return null;
+  if (next.kind === "crash") state.lastCrashCallAt = now;
+  state.lastCallAt = now;
+  return {
+    eventKey: `incident-${next.kind}`, severity: "warning", subjectId: `incident:${next.id}`,
+    payload: { carCount: next.carCount, corner: next.cornerLabel, ahead: near },
+    evidenceSemanticIds: INCIDENT_EVIDENCE,
+  };
+};
+
+type HazardKind = "stopped" | "slow";
+type HazardState = { observedAt: number; calls: Map<string, { kind: HazardKind; at: number }> };
+const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
+const HAZARD_STOPPED_RANGE_M = 400;
+const HAZARD_SLOW_RANGE_M = 300;
+const HAZARD_COOLDOWN_MS = 30_000;
+const HAZARD_EVIDENCE: TelemetryVariableId[] = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"];
+
+const triggerTrafficHazards = (input: RaceEngineerTriggerInputV1, state: HazardState): RaceEngineerTriggerDraftV1 | null => {
+  const { context } = input;
+  const now = input.sessionTimeMs;
+  const speed = input.frame.ok("motion.speed");
+  if (!finite(now) || !finite(speed) || speed < HAZARD_MIN_PLAYER_SPEED_MPS || !context.gapTrend || !trafficContextOpen(input)) return null;
+  if (now < state.observedAt) state.calls.clear();
+  state.observedAt = now;
+  const stopped = context.gapTrend.trafficAhead.filter(car => car.kind === "stopped" && car.distanceM <= HAZARD_STOPPED_RANGE_M);
+  const hazards = stopped.length ? stopped : context.gapTrend.trafficAhead.filter(car => car.kind === "slow" && car.distanceM <= HAZARD_SLOW_RANGE_M);
+  const nearest = hazards[0];
+  if (!nearest) return null;
+  const kind: HazardKind = stopped.length ? "stopped" : "slow";
+  const due = hazards.some(car => {
+    const last = state.calls.get(car.carId ?? "unknown");
+    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped");
+  });
+  if (!due) return null;
+  for (const car of hazards) state.calls.set(car.carId ?? "unknown", { kind, at: now });
+  return {
+    eventKey: `hazard-${kind}-ahead`, severity: "warning", subjectId: `hazard:${nearest.carId ?? "unknown"}`,
+    payload: { carCount: hazards.length, distanceM: nearest.distanceM },
+    evidenceSemanticIds: HAZARD_EVIDENCE,
+  };
+};
+
+type TimingsHolder = { gaps: PreviousValueState; hazards: HazardState; incidents: IncidentState };
+export const triggerTimings: RaceEngineerTriggerFunction<PreviousValueState> = (input, state) => {
+  const holder = state.previous as TimingsHolder | undefined ?? { gaps: { previous: undefined, armed: false }, hazards: { observedAt: Number.NEGATIVE_INFINITY, calls: new Map() }, incidents: { observedAt: Number.NEGATIVE_INFINITY, announced: new Map(), lastKind: new Map(), groupSince: new Map(), lastCallAt: Number.NEGATIVE_INFINITY, lastCrashCallAt: Number.NEGATIVE_INFINITY } };
+  state.previous = holder;
+  state.armed = true;
+  const gaps = triggerRaceGaps(input, holder.gaps);
+  const extras = [triggerTrafficHazards(input, holder.hazards), triggerIncidents(input, holder.incidents)].filter(event => event !== null);
+  if (!extras.length) return gaps;
+  return gaps === null ? extras : "eventKey" in gaps ? [gaps, ...extras] : [...gaps, ...extras];
 };
 
 // No watch selection exists in the engineer input/config; never invent watched cars.

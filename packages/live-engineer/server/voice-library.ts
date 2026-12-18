@@ -2,10 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
+import type { LiveEngineerVoiceGender } from "@raceiq/live-engineer-core/audio-package";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES, resolveCalloutLanguage, type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
 
-export const BUILT_IN_VOICE_ID = "aussie-short";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const EXPORT_TIMEOUT_MS = 60_000;
 const AUDIO_EXTENSIONS = new Set(["wav", "flac", "mp3", "ogg", "m4a"]);
@@ -13,12 +14,15 @@ const AUDIO_EXTENSIONS = new Set(["wav", "flac", "mp3", "ogg", "m4a"]);
 export interface LiveEngineerVoice {
   voiceId: string;
   displayName: string;
-  source: "built-in" | "pack" | "custom";
+  source: "pack" | "custom";
+  gender?: LiveEngineerVoiceGender;
 }
 
 export interface PackVoice {
   voiceId: string;
   displayName: string;
+  language: LiveEngineerCalloutLanguage;
+  gender: LiveEngineerVoiceGender;
   path: string;
   isDefault: boolean;
 }
@@ -38,19 +42,28 @@ export type AddVoiceResult =
 export type SelectVoiceResult = { ok: true; selectedVoiceId: string } | { ok: false };
 export type RemoveVoiceResult = { ok: true } | { ok: false; status: 400 | 404 };
 
+interface VoiceLibrarySettings {
+  pocketTtsPath: string;
+  liveEngineerVoiceIds: Partial<Record<LiveEngineerCalloutLanguage, string>>;
+  liveEngineerCalloutLanguage?: LiveEngineerCalloutLanguageSetting;
+  language?: string;
+}
+
 export interface LiveEngineerVoiceLibraryOptions {
   dataDir?: string;
-  packVoices?: () => PackVoice[];
-  loadSettings?: () => { pocketTtsPath: string; liveEngineerVoiceId: string };
-  saveSelectedVoiceId?: (voiceId: string) => void;
+  packVoices?: (language: LiveEngineerCalloutLanguage) => PackVoice[];
+  loadSettings?: () => VoiceLibrarySettings;
+  saveSelectedVoiceId?: (language: LiveEngineerCalloutLanguage, voiceId: string) => void;
+  onVoiceSelected?: () => void;
   resolveOnPath?: (name: string) => string | null;
+  resolveInstalledEngine?: () => string | null;
   buildCommand?: (executable: string, args: string[]) => string[];
   exportTimeoutMs?: number;
 }
 
 export interface LiveEngineerVoiceLibrary {
-  list(): Promise<{ selectedVoiceId: string; voices: LiveEngineerVoice[] }>;
-  selectedVoicePath(): string | null;
+  list(): Promise<{ language: LiveEngineerCalloutLanguage; selectedVoiceId: string; voices: LiveEngineerVoice[] }>;
+  selectedVoicePath(language?: LiveEngineerCalloutLanguage): string | null;
   add(file: unknown, name: unknown): Promise<AddVoiceResult>;
   select(voiceId: string): Promise<SelectVoiceResult>;
   remove(voiceId: string): Promise<RemoveVoiceResult>;
@@ -64,13 +77,22 @@ export function createLiveEngineerVoiceLibrary(options: LiveEngineerVoiceLibrary
   const dataDir = options.dataDir ?? USER_DATA_DIR;
   const packVoices = options.packVoices ?? (() => []);
   const readSettings = options.loadSettings ?? loadSettings;
-  const saveSelected = options.saveSelectedVoiceId ?? ((voiceId: string) => saveSettings({ ...loadSettings(), liveEngineerVoiceId: voiceId }));
+  const saveSelected = options.saveSelectedVoiceId ?? ((language: LiveEngineerCalloutLanguage, voiceId: string) => {
+    const current = loadSettings();
+    saveSettings({ ...current, liveEngineerVoiceIds: { ...current.liveEngineerVoiceIds, [language]: voiceId } });
+  });
   const resolveOnPath = options.resolveOnPath ?? ((name: string) => Bun.which(name));
+  const resolveInstalledEngine = options.resolveInstalledEngine ?? (() => null);
   const buildCommand = options.buildCommand ?? ((executable: string, args: string[]) => [executable, ...args]);
   const exportTimeoutMs = options.exportTimeoutMs ?? EXPORT_TIMEOUT_MS;
   const customDir = join(dataDir, "live-engineer", "voices", "custom");
   const indexPath = join(customDir, "voices.json");
   const customPath = (voiceId: string) => join(customDir, `${voiceId}.safetensors`);
+
+  function activeLanguage(): LiveEngineerCalloutLanguage {
+    const settings = readSettings();
+    return resolveCalloutLanguage(settings.liveEngineerCalloutLanguage ?? "default", settings.language ?? "en");
+  }
 
   function readIndexSync(): CustomVoiceRecord[] {
     try {
@@ -90,21 +112,19 @@ export function createLiveEngineerVoiceLibrary(options: LiveEngineerVoiceLibrary
     return readIndexSync().filter((record) => existsSync(customPath(record.voiceId)));
   }
 
-  function resolveSelection(): { voiceId: string; path: string | null } {
-    const saved = readSettings().liveEngineerVoiceId;
-    const pack = packVoices();
-    if (saved && saved !== BUILT_IN_VOICE_ID) {
-      if (customRecords().some((record) => record.voiceId === saved)) return { voiceId: saved, path: customPath(saved) };
-      const packed = pack.find((voice) => voice.voiceId === saved);
-      if (packed) return { voiceId: packed.voiceId, path: packed.path };
-    }
-    if (saved === BUILT_IN_VOICE_ID) return { voiceId: BUILT_IN_VOICE_ID, path: null };
+  function resolveSelection(language: LiveEngineerCalloutLanguage): { voiceId: string; path: string | null } {
+    const saved = readSettings().liveEngineerVoiceIds[language];
+    const pack = packVoices(language);
+    if (language === "en" && saved && customRecords().some((record) => record.voiceId === saved)) return { voiceId: saved, path: customPath(saved) };
+    const packed = saved ? pack.find((voice) => voice.voiceId === saved) : undefined;
+    if (packed) return { voiceId: packed.voiceId, path: packed.path };
     const fallback = pack.find((voice) => voice.isDefault);
-    return fallback ? { voiceId: fallback.voiceId, path: fallback.path } : { voiceId: BUILT_IN_VOICE_ID, path: null };
+    if (fallback) return { voiceId: fallback.voiceId, path: fallback.path };
+    return { voiceId: "", path: null };
   }
 
   async function runExport(input: string, output: string): Promise<AddVoiceResult | null> {
-    const executable = resolvePocketTtsExecutable(readSettings().pocketTtsPath, resolveOnPath);
+    const executable = resolvePocketTtsExecutable(readSettings().pocketTtsPath, resolveOnPath, resolveInstalledEngine);
     if (!("path" in executable)) return { ok: false, status: 503, error: "unavailable", reason: "executable-missing" };
     let proc: Bun.Subprocess<"ignore", "ignore", "pipe">;
     try {
@@ -125,14 +145,15 @@ export function createLiveEngineerVoiceLibrary(options: LiveEngineerVoiceLibrary
 
   return {
     async list() {
+      const language = activeLanguage();
       const voices: LiveEngineerVoice[] = [
-        { voiceId: BUILT_IN_VOICE_ID, displayName: "Aussie (built-in)", source: "built-in" },
-        ...packVoices().map((voice) => ({ voiceId: voice.voiceId, displayName: voice.displayName, source: "pack" as const })),
-        ...customRecords().map((record) => ({ voiceId: record.voiceId, displayName: record.displayName, source: "custom" as const })),
+        ...packVoices(language)
+          .map((voice) => ({ voiceId: voice.voiceId, displayName: voice.displayName, source: "pack" as const, gender: voice.gender })),
+        ...(language === "en" ? customRecords().map((record) => ({ voiceId: record.voiceId, displayName: record.displayName, source: "custom" as const })) : []),
       ];
-      return { selectedVoiceId: resolveSelection().voiceId, voices };
+      return { language, selectedVoiceId: resolveSelection(language).voiceId, voices };
     },
-    selectedVoicePath: () => resolveSelection().path,
+    selectedVoicePath: (language = activeLanguage()) => resolveSelection(language).path,
     async add(file, rawName) {
       const name = typeof rawName === "string" ? rawName.trim() : "";
       if (name.length < 1 || name.length > 40) return { ok: false, status: 400, error: "invalid-name" };
@@ -154,22 +175,24 @@ export function createLiveEngineerVoiceLibrary(options: LiveEngineerVoiceLibrary
       }
       const record: CustomVoiceRecord = { voiceId, displayName: name, createdAt: new Date().toISOString() };
       await writeIndex([...customRecords(), record]);
-      saveSelected(voiceId);
+      saveSelected("en", voiceId);
+      options.onVoiceSelected?.();
       return { ok: true, voice: { voiceId, displayName: name, source: "custom" } };
     },
     async select(voiceId) {
-      const known = voiceId === BUILT_IN_VOICE_ID
-        || packVoices().some((voice) => voice.voiceId === voiceId)
-        || customRecords().some((record) => record.voiceId === voiceId);
+      const language = activeLanguage();
+      const known = language === "en" && customRecords().some((record) => record.voiceId === voiceId)
+        || packVoices(language).some((voice) => voice.voiceId === voiceId);
       if (!known) return { ok: false };
-      saveSelected(voiceId);
+      saveSelected(language, voiceId);
+      options.onVoiceSelected?.();
       return { ok: true, selectedVoiceId: voiceId };
     },
     async remove(voiceId) {
       const records = customRecords();
       if (!records.some((record) => record.voiceId === voiceId)) {
-        const builtIn = voiceId === BUILT_IN_VOICE_ID || packVoices().some((voice) => voice.voiceId === voiceId);
-        return { ok: false, status: builtIn ? 400 : 404 };
+        const packed = LIVE_ENGINEER_CALLOUT_LANGUAGES.some((language) => packVoices(language).some((voice) => voice.voiceId === voiceId));
+        return { ok: false, status: packed ? 400 : 404 };
       }
       await writeIndex(records.filter((record) => record.voiceId !== voiceId));
       await rm(customPath(voiceId), { force: true });

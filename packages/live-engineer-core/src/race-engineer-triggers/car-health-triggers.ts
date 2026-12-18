@@ -62,8 +62,16 @@ export const triggerDamageReporting: RaceEngineerTriggerFunction<State> = (input
   }
   let selected: DamageSignal | undefined;
   let selectedPriority = -1;
+  const mechanicalDamage = signals.some((signal) => signal.kind !== "bodywork" && (previous[signal.component]!.current ?? 0) > 0);
   for (const signal of signals) {
     const zone = previous[signal.component]!;
+    // Bodywork lines all reassure the driver; saying them while a mechanical part is damaged contradicts the real problem.
+    if (signal.kind === "bodywork" && mechanicalDamage && zone.current !== null && zone.current > zone.reported) {
+      zone.reported = zone.current;
+      zone.pending = undefined;
+      zone.since = undefined;
+      continue;
+    }
     const detached = signal.component.endsWith("-tyre-flat") && previous[signal.component.replace("-tyre-flat", "-wheel-detached")]?.current === 1;
     const engineFailure = signal.component === "engine" && (previous["engine-blown"]?.current === 1 || previous["engine-seized"]?.current === 1);
     if (zone.current === 0) zone.reported = 0;

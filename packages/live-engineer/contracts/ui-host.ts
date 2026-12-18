@@ -1,6 +1,7 @@
+import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
-import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
 import type { LiveEngineerMessages } from "./ui-messages";
 
 export type { LiveEngineerMessages, ZeroArgMessageKey } from "./ui-messages";
@@ -14,9 +15,21 @@ export interface LiveEngineerDisplaySettings {
   radioProximityBeepEnabled: boolean;
   radioProximityBeepVolume: number;
   pocketTtsPath: string;
+  liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
+  language?: string;
 }
 
 export type LiveEngineerSettingsPatch = Partial<LiveEngineerDisplaySettings>;
+
+export interface LiveEngineerSearchSelectProps {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  ariaLabel?: string;
+  disabled?: boolean;
+  className?: string;
+}
 
 export interface LiveEngineerButtonProps {
   type?: "button" | "submit" | "reset";
@@ -38,6 +51,11 @@ export interface LiveEngineerVoicePackApi {
   run(action: "check" | "install"): Promise<LiveEngineerVoicePackStatus>;
 }
 
+export interface LiveEngineerEngineApi {
+  status(): Promise<LiveEngineerEngineStatus>;
+  install(): Promise<LiveEngineerEngineStatus>;
+}
+
 export type LiveEngineerTtsStatus =
   | { state: "ready" | "starting" }
   | { state: "unavailable"; reason: string; detail?: string };
@@ -51,10 +69,12 @@ export interface LiveEngineerTtsApi {
 export interface LiveEngineerVoice {
   voiceId: string;
   displayName: string;
-  source: "built-in" | "pack" | "custom";
+  source: "pack" | "custom";
+  gender?: "female" | "male";
 }
 
 export interface LiveEngineerVoiceList {
+  language: LiveEngineerCalloutLanguage;
   selectedVoiceId: string;
   voices: LiveEngineerVoice[];
 }
@@ -77,14 +97,14 @@ export interface LiveEngineerSaveSettings {
 export interface LiveEngineerHost {
   m: LiveEngineerMessages;
   voicePack: LiveEngineerVoicePackApi;
+  engine: LiveEngineerEngineApi;
   tts: LiveEngineerTtsApi;
   voices: LiveEngineerVoicesApi;
   /** Asks the server to broadcast the radio-check line to every playback surface at this volume (0..1). */
   testRadioVolume(volume: number): Promise<void>;
-  /** Calls `listener` with the radar of every live frame (null when the frame carries none); returns the unsubscribe. */
-  subscribeRadar(listener: (radar: LiveRadarData | null) => void): () => void;
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
+  SearchSelect: ComponentType<LiveEngineerSearchSelectProps>;
   Dialog: ComponentType<LiveEngineerDialogPartProps>;
   DialogTrigger: ComponentType<LiveEngineerDialogTriggerProps>;
   DialogContent: ComponentType<LiveEngineerDialogContentProps>;

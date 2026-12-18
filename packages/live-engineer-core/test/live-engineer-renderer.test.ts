@@ -246,3 +246,48 @@ test("composeRadioMessage joins parts deterministically and preserves identity",
   expect(three.segmentIds).toEqual([...lap.segmentIds, ...pace.segmentIds, ...flag.segmentIds]);
   expect(three.text.startsWith(lap.text.replace(/\.$/, ""))).toBe(true);
 });
+
+test("conversation-context gap keys render pronoun lines, explicit lines when context-free, and battle-ahead", () => {
+  const keys = ["gap-ahead-still-closing", "gap-ahead-still-growing", "gap-behind-still-closing", "gap-behind-still-growing", "gap-ahead-reversed-closing", "gap-ahead-reversed-growing", "gap-behind-reversed-closing", "gap-behind-reversed-growing"];
+  for (const key of keys) {
+    for (const payload of [{ gapSeconds: 0.8 }, {}] as Record<string, number>[]) {
+      const linked = renderRaceEngineerEvent(eventOf(key, payload), { seed: key });
+      const explicit = renderRaceEngineerEvent(eventOf(key, payload), { seed: key, contextFree: true });
+      expect(linked?.segmentIds).toEqual([`race-engineer.${key}`]);
+      expect(explicit?.segmentIds).toEqual([`race-engineer.${key}-explicit`]);
+      expect(linked?.text).toMatch(/\b(him|he|he's|you|you're)\b/i);
+      expect(explicit?.text).toMatch(/car (ahead|behind)/);
+      expect(explicit?.text).not.toMatch(/\b(him|he's)\b/i);
+    }
+  }
+  expect(renderRaceEngineerEvent(eventOf("gap-behind-still-closing", { gapSeconds: 0.8 }), { contextFree: true })?.text).toBe("The car behind is still closing, eight tenths gap.");
+  expect(renderRaceEngineerEvent(eventOf("gap-ahead-closing", { gapSeconds: 0.8 }), { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
+  expect(renderRaceEngineerEvent(eventOf("battle-ahead", { carCount: 2, gapSeconds: 2 }))?.text).toBe("The two cars ahead are racing each other, two seconds up the road. Go and catch them.");
+  expect(renderRaceEngineerEvent(eventOf("battle-ahead", { carCount: 3, gapSeconds: 2 }))?.text).toBe("Three cars ahead are fighting, two seconds up the road. Go and catch them.");
+  expect(renderRaceEngineerEvent(eventOf("battle-ahead", { carCount: 3 }))?.text).toBe("Three cars ahead are fighting. Go and catch them.");
+  expect(renderRaceEngineerEvent(eventOf("battle-ahead", { carCount: 2 }))?.segmentIds).toEqual(["race-engineer.battle-ahead"]);
+});
+
+test("hazard callouts round the distance to 50 m and fall back without one", () => {
+  expect(renderRaceEngineerEvent(eventOf("hazard-stopped-ahead", { carCount: 1, distanceM: 180 }), { seed: "a" })?.text).toMatch(/^Car stopped on track (two hundred metres ahead, )?could be a crash|^Car stopped on track ahead, could be a crash\. Watch out\.$/);
+  expect(renderRaceEngineerEvent(eventOf("hazard-stopped-ahead", { carCount: 1, distanceM: 180 }))?.text).toBe("Car stopped on track two hundred metres ahead, could be a crash. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-stopped-ahead", { carCount: 1 }))?.text).toBe("Car stopped on track ahead, could be a crash. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-stopped-ahead", { carCount: 2, distanceM: 180 }))?.text).toBe("Cars stopped on track ahead, possible crash. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-slow-ahead", { carCount: 1, distanceM: 120 }))?.text).toBe("Slow car ahead, one hundred metres.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-slow-ahead", { carCount: 1, distanceM: 10 }))?.text).toBe("Slow car ahead, fifty metres.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-slow-ahead", { carCount: 1 }))?.text).toBe("Slow car ahead, careful.");
+  expect(renderRaceEngineerEvent(eventOf("hazard-slow-ahead", { carCount: 1 }))?.segmentIds).toEqual(["race-engineer.hazard-slow-ahead"]);
+  expect(renderRaceEngineerEvent(eventOf("hazard-stopped-ahead", { carCount: 1 }))?.segmentIds).toEqual(["race-engineer.hazard-stopped-ahead"]);
+});
+
+test("incident callouts name the corner and car count when known", () => {
+  expect(renderRaceEngineerEvent(eventOf("incident-crash", { carCount: 1, corner: "Turn 3" }))?.text).toBe("Someone's just crashed at Turn 3.");
+  expect(renderRaceEngineerEvent(eventOf("incident-crash", { carCount: 1, corner: null }))?.text).toBe("Someone's just crashed on track.");
+  expect(renderRaceEngineerEvent(eventOf("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true }))?.text).toBe("Someone's just crashed ahead at Turn 3.");
+  expect(renderRaceEngineerEvent(eventOf("incident-pileup", { carCount: 4, corner: "Eau Rouge" }))?.text).toBe("Messy group crash at Eau Rouge, four cars involved. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: true }))?.text).toBe("Messy group crash ahead at Eau Rouge, two cars involved. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("incident-pileup", { carCount: 4, corner: null }))?.text).toBe("Messy group crash on track, four cars involved. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("incident-pileup", { corner: null }))?.text).toBe("Messy group crash on track. Watch out.");
+  expect(renderRaceEngineerEvent(eventOf("incident-crash", { corner: null }))?.segmentIds).toEqual(["race-engineer.incident-crash"]);
+  expect(renderRaceEngineerEvent(eventOf("incident-pileup", { corner: null }))?.segmentIds).toEqual(["race-engineer.incident-pileup"]);
+});

@@ -13,14 +13,13 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function harness(initial: { pocketTtsPath: string }) {
+async function harness(initial: { pocketTtsPath: string; liveEngineerCalloutLanguage?: "en" | "de" }) {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-tts-"));
   const settings = { ...initial };
   const installedVoice: { path: string | null } = { path: null };
   const engine: LiveEngineerTtsEngine = createLiveEngineerTtsEngine({
     loadSettings: () => settings,
     resolveInstalledVoice: () => installedVoice.path,
-    dataDir,
     resolveOnPath: () => null,
     buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log")],
     startupTimeoutMs: 10_000,
@@ -36,7 +35,7 @@ async function harness(initial: { pocketTtsPath: string }) {
   return { settings, installedVoice, dataDir, get, post };
 }
 
-test("live mode starts lazily and returns engine WAV with the reference voice materialised", async () => {
+test("live mode starts lazily and returns engine WAV and omits --default-voice without an installed pack", async () => {
   const h = await harness({ pocketTtsPath: fakeExecutable });
   expect(await (await h.get()).json()).toEqual({ state: "starting" });
   const response = await h.post({ text: "Box this lap." });
@@ -45,7 +44,6 @@ test("live mode starts lazily and returns engine WAV with the reference voice ma
   const bytes = new Uint8Array(await response.arrayBuffer());
   expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("RIFF");
   expect(await (await h.get()).json()).toEqual({ state: "ready" });
-  expect((await readFile(join(h.dataDir, "live-engineer", "tts", "aussie-short.safetensors"))).length).toBeGreaterThan(0);
 });
 
 test("a repeated line replays the first take until the voice changes", async () => {
@@ -103,12 +101,35 @@ test("an executable installed after a missing check is picked up without changin
 test("uses the embedded voice until a pack voice is installed, then restarts with it", async () => {
   const h = await harness({ pocketTtsPath: fakeExecutable });
   const log = join(h.dataDir, "voices.log");
-  const embedded = join(h.dataDir, "live-engineer", "tts", "aussie-short.safetensors");
   const packVoice = join(h.dataDir, "pack-voice.safetensors");
   expect((await h.post({ text: "One." })).status).toBe(200);
   h.installedVoice.path = packVoice;
   expect((await h.post({ text: "Two." })).status).toBe(200);
   h.installedVoice.path = null;
   expect((await h.post({ text: "Three." })).status).toBe(200);
-  expect((await readFile(log, "utf8")).trim().split("\n")).toEqual([embedded, packVoice, embedded]);
+  expect((await readFile(log, "utf8")).trim().split("\n")).toEqual(["stock", packVoice, "stock"]);
+});
+
+test("the callout language reaches serve and a change restarts the session with fresh caches", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable });
+  const log = join(h.dataDir, "voices.log");
+  await h.post({ text: "Box this lap." });
+  h.settings.liveEngineerCalloutLanguage = "de";
+  expect((await h.post({ text: "Box this lap." })).status).toBe(200);
+  const requested = (await readFile(join(h.dataDir, "requests.log"), "utf8")).trim().split("\n").filter((line) => line === "Box this lap.");
+  expect(requested).toEqual(["Box this lap.", "Box this lap."]);
+  expect((await readFile(`${log}.languages`, "utf8")).trim().split("\n")).toEqual(["english", "german"]);
+  expect((await readFile(log, "utf8")).trim().split("\n")).toEqual(["stock", "stock"]);
+});
+
+test("an installed voice sample reaches serve as --default-voice and no sample omits it", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable, liveEngineerCalloutLanguage: "de" });
+  const log = join(h.dataDir, "voices.log");
+  const sample = join(h.dataDir, "de-lena.safetensors");
+  await h.post({ text: "Eins." });
+  h.installedVoice.path = sample;
+  await h.post({ text: "Zwei." });
+  h.installedVoice.path = null;
+  await h.post({ text: "Drei." });
+  expect((await readFile(log, "utf8")).trim().split("\n")).toEqual(["stock", sample, "stock"]);
 });

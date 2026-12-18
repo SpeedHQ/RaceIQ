@@ -39,6 +39,10 @@ export function useSaveSettings() {
 export function useMessages() {
   return useLiveEngineerHost().m;
 }
+export function SearchSelect(props: ComponentProps<LiveEngineerHost["SearchSelect"]>) {
+  const HostSearchSelect = useLiveEngineerHost().SearchSelect;
+  return <HostSearchSelect {...props} />;
+}
 export function Input(props: ComponentProps<LiveEngineerHost["Input"]>) {
   const HostInput = useLiveEngineerHost().Input;
   return <HostInput {...props} />;

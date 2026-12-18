@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "6882e5c4559b9bf8fe3e2cfa98d1ef9cef68cf6a2a039aba86544b4466b33fcf"
+    "contentHash": "22b71d9588b5cfbc0f398e20de33646cb02e6c4cf7b56a4280a75c8d539b59b3"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -60380,32 +60380,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
-          "kind": "derived",
-          "nativeUnit": "m and km",
+          "kind": "direct",
+          "nativeUnit": "fraction",
           "sources": [
-            "TelemetryPacket.DistanceTraveled",
-            "acc.acEvo.lapLengthKm"
+            "acc.acEvo.normalizedCarPosition"
           ],
           "freshness": "continuous",
-          "normalization": "(session distance modulo (lap length km * 1000)) / (lap length km * 1000)",
-          "description": "RaceIQ can derive AC Evo lap fraction from integrated distance and lap length.",
+          "description": "ac-evo parser exposes 1 linked field.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "ac-evo:timing.lap-fraction:derived",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "TelemetryPacket.DistanceTraveled",
-              "acc.acEvo.lapLengthKm"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "dd603fb6093f4396c60b753e40c2258d247930c8943aa2df4cee3b190b0d24f1"
-          }
+          "limitations": []
         },
         "iracing": {
           "kind": "normalized",
@@ -87445,10 +87431,10 @@
       {
         "path": "acc.acEvo.normalizedCarPosition",
         "label": "Normalized Car Position",
-        "unit": "ratio",
+        "unit": "fraction",
         "dataType": "number",
         "count": 1,
-        "description": "Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line.",
+        "description": "AC Evo player lap position normalized to 0-1.",
         "semanticId": "timing.lap-fraction",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,

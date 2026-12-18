@@ -28,7 +28,7 @@ async function fetchVoicePackSha256(metadataUrl: string, fetchImpl: VoicePackFet
 
 export async function downloadBoundedResponse(response: Response, path: string): Promise<void> {
   const declaredLength = Number(response.headers.get("content-length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_VOICE_PACK_ARCHIVE_BYTES) throw new Error("Voice package archive exceeds size limit");
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_VOICE_PACK_ARCHIVE_BYTES) throw new Error("Download archive exceeds size limit");
   const output = await open(path, "w");
   const reader = response.body?.getReader();
   try {
@@ -40,7 +40,7 @@ export async function downloadBoundedResponse(response: Response, path: string):
       totalBytes += value.byteLength;
       if (totalBytes > MAX_VOICE_PACK_ARCHIVE_BYTES) {
         await reader.cancel();
-        throw new Error("Voice package archive exceeds size limit");
+        throw new Error("Download archive exceeds size limit");
       }
       let offset = 0;
       while (offset < value.byteLength) {

@@ -38,3 +38,56 @@ export function proximityBeep(radar: BeepRadar | null): ProximityBeep | null {
     pan: Math.min(1, Math.max(-1, nearest.rightM / BEEP_FULL_PAN_M)),
   };
 }
+
+const RADAR_STALE_MS = 750;
+
+/**
+ * Server-clocked beep cadence. Each radar frame re-targets the next beep at once,
+ * so closing in speeds the cadence up without waiting out a slower interval.
+ */
+export class ProximityBeeper {
+  private target: ProximityBeep | null = null;
+  private lastBeepAt = -Infinity;
+  private updatedAt = -Infinity;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly emit: (pan: number) => void;
+  private readonly now: () => number;
+
+  constructor(emit: (pan: number) => void, now: () => number = () => performance.now()) {
+    this.emit = emit;
+    this.now = now;
+  }
+
+  update(radar: BeepRadar | null): void {
+    this.target = proximityBeep(radar);
+    this.updatedAt = this.now();
+    this.schedule();
+  }
+
+  reset(): void {
+    this.target = null;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (!this.target) return;
+    const wait = this.lastBeepAt + this.target.intervalMs - this.now();
+    if (wait <= 0) this.fire();
+    else this.arm(wait);
+  }
+
+  private fire(): void {
+    if (!this.target || this.now() - this.updatedAt > RADAR_STALE_MS) { this.reset(); return; }
+    this.lastBeepAt = this.now();
+    this.emit(this.target.pan);
+    this.arm(this.target.intervalMs);
+  }
+
+  private arm(ms: number): void {
+    this.timer = setTimeout(() => this.fire(), ms);
+    this.timer.unref?.();
+  }
+}

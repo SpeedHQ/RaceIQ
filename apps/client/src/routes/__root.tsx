@@ -26,7 +26,7 @@ import { useWebSocket } from "../hooks/useWebSocket";
 import { queryClient } from "../lib/queryClient";
 import { queryKeys } from "../hooks/query-keys";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
-import { ProximityBeepController, RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
@@ -73,7 +73,7 @@ function RadioShell() {
   }, []);
   return <>
     <Outlet />
-    {settingsLoaded && liveSpotterEngineer && <><RadioPlaybackController /><ProximityBeepController /></>}
+    {settingsLoaded && liveSpotterEngineer && <RadioPlaybackController />}
   </>;
 }
 
@@ -243,7 +243,7 @@ function AppShell() {
           <Outlet key={uiLocale} />
         </ResponsiveWorkspace>
         <LapReprocessProgress />
-        {liveSpotterEngineer && !desktopHost && <><RadioPlaybackController /><ProximityBeepController /></>}
+        {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
       </div>
     );
   }
@@ -291,7 +291,7 @@ function AppShell() {
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
-      {liveSpotterEngineer && !desktopHost && <><RadioPlaybackController /><ProximityBeepController /></>}
+      {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />
       <RecordingErrorToasts liveCaptureError={liveCaptureError} opponentRecordingError={opponentRecordingError} />

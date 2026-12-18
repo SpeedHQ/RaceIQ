@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { LiveEngineerProvider, type LiveEngineerHost } from "@raceiq/live-engineer/ui";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
+import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
-import { telemetryStore } from "@/stores/telemetry";
 
 const voicePack: LiveEngineerHost["voicePack"] = {
   async status() {
@@ -19,6 +20,19 @@ const voicePack: LiveEngineerHost["voicePack"] = {
     const response = await client.api["live-engineer"]["voice-pack"][action].$post();
     if (!response.ok) throw new Error(`Voice pack ${action} failed (${response.status})`);
     return await response.json() as LiveEngineerVoicePackStatus;
+  },
+};
+
+const engine: LiveEngineerHost["engine"] = {
+  async status() {
+    const response = await client.api["live-engineer"].engine.$get();
+    if (!response.ok) throw new Error(`Pocket TTS engine status failed (${response.status})`);
+    return await response.json() as LiveEngineerEngineStatus;
+  },
+  async install() {
+    const response = await client.api["live-engineer"].engine.install.$post();
+    if (!response.ok) throw new Error(`Pocket TTS engine install failed (${response.status})`);
+    return await response.json() as LiveEngineerEngineStatus;
   },
 };
 
@@ -66,26 +80,14 @@ async function testRadioVolume(volume: number) {
   if (!response.ok) throw new Error(`Radio test failed (${response.status})`);
 }
 
-const subscribeRadar: LiveEngineerHost["subscribeRadar"] = (listener) => {
-  let last = telemetryStore.get().telemetryFrame;
-  const subscription = telemetryStore.subscribe((state) => {
-    const next = state.telemetryFrame;
-    if (next === last) return;
-    const repeated = next && last && next.streamId === last.streamId && next.sequence === last.sequence;
-    last = next;
-    if (!repeated) listener(next?.context.radar ?? null);
-  });
-  return () => subscription.unsubscribe();
-};
-
 const liveEngineerHost: LiveEngineerHost = {
   m,
   voicePack,
+  engine,
   tts,
   voices,
   testRadioVolume,
-  subscribeRadar,
-  Button, Input, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
+  Button, Input, SearchSelect, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
   useSettings, useSaveSettings,
 };
 

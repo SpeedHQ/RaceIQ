@@ -1,3 +1,4 @@
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES, LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS, resolveCalloutLanguage, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostname";
@@ -80,7 +81,8 @@ const AppSettingsSchema = z.object({
   radioProximityBeepEnabled: z.boolean().default(true),
   radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
   pocketTtsPath: z.string().default(""),
-  liveEngineerVoiceId: z.string().default(""),
+  liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
+  liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
   // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
@@ -139,6 +141,16 @@ export function getTireThresholdOverrides(): TireThresholdOverrides {
   return cachedSettings.tireThresholdOverrides;
 }
 
+/** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
+export function getProximityBeepSettings(): { enabled: boolean; volume: number } {
+  return { enabled: cachedSettings.radioProximityBeepEnabled, volume: cachedSettings.radioProximityBeepVolume };
+}
+
+/** In-memory callout language for the live engineer; never performs filesystem I/O. */
+export function getLiveEngineerCalloutLanguage(): LiveEngineerCalloutLanguage {
+  return resolveCalloutLanguage(cachedSettings.liveEngineerCalloutLanguage, cachedSettings.language);
+}
+
 function ensureSettingsDir(): void {
   if (!existsSync(SETTINGS_DIR)) {
     mkdirSync(SETTINGS_DIR, { recursive: true });
@@ -192,6 +204,13 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     }
     if (parsed.autoTuneModel === undefined && parsed.aiModel !== undefined) {
       parsed.autoTuneModel = parsed.aiModel;
+    }
+    if (typeof parsed.liveEngineerVoiceId === "string" && parsed.liveEngineerVoiceId !== "" && parsed.liveEngineerVoiceIds === undefined) {
+      parsed.liveEngineerVoiceIds = { en: parsed.liveEngineerVoiceId };
+    }
+    delete parsed.liveEngineerVoiceId;
+    if (!(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS as readonly unknown[]).includes(parsed.liveEngineerCalloutLanguage)) {
+      delete parsed.liveEngineerCalloutLanguage;
     }
     // Strip legacy color-threshold fields — now owned by game adapters
     delete parsed.tireTempCelsiusThresholds;

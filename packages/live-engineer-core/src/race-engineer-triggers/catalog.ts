@@ -113,13 +113,13 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   }),
   implementedFor("Timings", triggerTimings, {
     acc: [
-      "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
+      "motion.speed", "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
       "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position",
       "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms",
     ],
-    "ac-evo": ["session.session-type", "race.flag-status", "race.pit-status"],
-    iracing: ["session.session-type", "session.session-state", "session.session-flags", "race.on-pit-road"],
-    "f1-2025": ["session.session-type", "race.safety-car-status", "race.flag-status", "race.pit-status"],
+    "ac-evo": ["motion.speed", "session.session-type", "race.flag-status", "race.pit-status"],
+    iracing: ["motion.speed", "session.session-type", "session.session-state", "session.session-flags", "race.on-pit-road"],
+    "f1-2025": ["motion.speed", "session.session-type", "race.safety-car-status", "race.flag-status", "race.pit-status"],
   }),
   descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "race.pit-status"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.last-lap", "race.pit-status"],

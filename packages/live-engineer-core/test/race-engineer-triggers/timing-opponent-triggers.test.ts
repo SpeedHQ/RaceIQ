@@ -10,10 +10,10 @@ import { triggerDriverSwaps, triggerRatings, triggerTimings, triggerWatchedOppon
 import { AccBroadcastState } from "@raceiq/capture-formats/acc/broadcast-state";
 import type { AccBroadcastCar } from "@raceiq/shared/telemetry/acc-broadcast";
 
-const neighbour = (carId: string | null, gapS: number, direction: LiveGapTrendNeighbour["direction"], closingSPerLap: number | null): LiveGapTrendNeighbour =>
-  ({ carId, gapS, direction, closingSPerLap });
+const neighbour = (carId: string | null, gapS: number, direction: LiveGapTrendNeighbour["direction"], closingSPerLap: number | null, closingSPerS: number | null = null): LiveGapTrendNeighbour =>
+  ({ carId, gapS, direction, closingSPerLap, closingSPerS });
 const trend = (sides: Partial<Pick<LiveGapTrendData, "ahead" | "behind">>): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, ...sides });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [], ...sides });
 const runTimings = (
   state: PreviousValueState,
   seconds: number,
@@ -224,19 +224,20 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
 });
 
 describe("source-backed timing and driver changes", () => {
-  test("announces closing and growing from tracker values for the ACC neighbours, then holds the 30 s cooldown", () => {
+  test("announces closing and growing from tracker values for the ACC neighbours, then holds the reversal and follow-up timers", () => {
     const state = createPreviousValueState();
     const consume = (seconds: number, gapTrend: LiveGapTrendData | null) =>
       runTimings(state, seconds, gapTrend, timingValues());
     expect(consume(0, trend({ ahead: neighbour("7", 4.5, "closing", 0.5) }))).toEqual([expect.objectContaining({
       eventKey: "gap-ahead-closing",
-      subjectId: "7",
-      payload: { competitorIndex: 7, gapSeconds: 4.5, closingSPerLap: 0.5 },
+      subjectId: "ahead:7",
+      payload: { competitorIndex: 7, gapSeconds: 4.5, closingSPerLap: 0.5, closingSPerS: null },
     })]);
     expect(consume(10, trend({ ahead: neighbour("7", 4, "closing", 0.6) }))).toEqual([]);
-    expect(consume(20, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
+    expect(consume(14, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
+    expect(consume(20, trend({ ahead: neighbour("7", 4, "opening", -0.4) })).map(event => event.eventKey)).toEqual(["gap-ahead-reversed-growing"]);
     expect(consume(31, trend({ ahead: neighbour("7", 4, "opening", -0.4), behind: neighbour("9", 3, "closing", 1.2) })).map(event => event.eventKey))
-      .toEqual(["gap-ahead-growing", "gap-behind-closing"]);
+      .toEqual(["gap-behind-closing"]);
     expect(consume(40, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
   });
 
@@ -249,14 +250,15 @@ describe("source-backed timing and driver changes", () => {
     expect(runTimings(state, 40, trend({ ahead: neighbour("7", 4, "closing", 0.3) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
-  test("a lapse below threshold re-arms the same trend after the cooldown; a replacement neighbour announces at once", () => {
+  test("a lapse below threshold keeps the car context so the same trend is a follow-up; a replacement neighbour announces afresh", () => {
     const state = createPreviousValueState();
     const closing = (car: string) => trend({ ahead: neighbour(car, 3, "closing", 0.5) });
     expect(runTimings(state, 0, closing("7"), timingValues())).toHaveLength(1);
     expect(runTimings(state, 10, trend({ ahead: neighbour("7", 3, "stable", 0.1) }), timingValues())).toEqual([]);
     expect(runTimings(state, 15, closing("7"), timingValues())).toEqual([]);
-    expect(runTimings(state, 31, closing("7"), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
-    expect(runTimings(state, 32, closing("8"), timingValues()).map(event => event.subjectId)).toEqual(["8"]);
+    expect(runTimings(state, 31, closing("7"), timingValues())).toEqual([]);
+    expect(runTimings(state, 46, closing("7"), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-still-closing"]);
+    expect(runTimings(state, 47, closing("8"), timingValues()).map(event => [event.eventKey, event.subjectId])).toEqual([["gap-ahead-closing", "ahead:8"]]);
   });
 
   test("never announces under caution, in the pits, formation, spectating or outside a race, per game", () => {
@@ -277,7 +279,287 @@ describe("source-backed timing and driver changes", () => {
 
   test("AC Evo has no neighbour identity: subject is the side and competitorIndex is null", () => {
     const events = runTimings(createPreviousValueState(), 0, trend({ behind: neighbour(null, 2, "closing", 0.8) }), timingValues({ "race.flag-status": "none" }), "ac-evo");
-    expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", subjectId: "behind", payload: { competitorIndex: null, gapSeconds: 2, closingSPerLap: 0.8 } })]);
+    expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", subjectId: "behind:unknown", payload: { competitorIndex: null, gapSeconds: 2, closingSPerLap: 0.8, closingSPerS: null } })]);
+  });
+
+  describe("trend from seconds-per-second on lap one", () => {
+    test("classifies by closingSPerS without a reference lap", () => {
+      const state = createPreviousValueState();
+      const events = runTimings(state, 0, trend({ behind: neighbour("5", 2, "closing", null, 0.06) }), timingValues());
+      expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", payload: { competitorIndex: 5, gapSeconds: 2, closingSPerLap: null, closingSPerS: 0.06 } })]);
+      expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "opening", null, -0.005) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-growing"]);
+    });
+
+    test("below 0.005 s/s stays silent without a lap rule, and falls back to the per-lap rule when present", () => {
+      expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "stable", null, 0.004) }), timingValues())).toEqual([]);
+      expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "stable", 0.5, 0.004) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+      expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "stable", 0.1, 0.004) }), timingValues())).toEqual([]);
+    });
+
+    test("closingSPerS wins over a contradicting per-lap value", () => {
+      expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "closing", -0.5, 0.05) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    });
+  });
+
+  describe("conversation context per neighbour", () => {
+    const keys = (state: PreviousValueState, seconds: number, sides: Parameters<typeof trend>[0]) =>
+      runTimings(state, seconds, trend(sides), timingValues()).map(event => event.eventKey);
+    const closingAhead = (car = "7") => ({ ahead: neighbour(car, 3, "closing", 0.5) });
+    const growingAhead = (car = "7") => ({ ahead: neighbour(car, 3, "opening", -0.5) });
+
+    test("same trend holding 45 s after the last call becomes a follow-up, not before", () => {
+      const state = createPreviousValueState();
+      expect(keys(state, 0, closingAhead())).toEqual(["gap-ahead-closing"]);
+      expect(keys(state, 44, closingAhead())).toEqual([]);
+      expect(keys(state, 45, closingAhead())).toEqual(["gap-ahead-still-closing"]);
+      expect(keys(state, 89, closingAhead())).toEqual([]);
+      expect(keys(state, 90, closingAhead())).toEqual(["gap-ahead-still-closing"]);
+    });
+
+    test("follow-ups exist for every side and trend", () => {
+      const cases = [
+        ["ahead", "closing", 0.5], ["ahead", "growing", -0.5], ["behind", "closing", 0.5], ["behind", "growing", -0.5],
+      ] as const;
+      for (const [side, name, closing] of cases) {
+        const state = createPreviousValueState();
+        const sides = { [side]: neighbour("7", 3, name === "closing" ? "closing" : "opening", closing) } as Parameters<typeof trend>[0];
+        expect(keys(state, 0, sides)).toEqual([`gap-${side}-${name}`]);
+        expect(keys(state, 45, sides)).toEqual([`gap-${side}-still-${name}`]);
+      }
+    });
+
+    test("a reversal on the same car fires after 15 s, in both directions and on both sides", () => {
+      const cases = [
+        ["ahead", "closing", "growing"], ["ahead", "growing", "closing"], ["behind", "closing", "growing"], ["behind", "growing", "closing"],
+      ] as const;
+      for (const [side, first, second] of cases) {
+        const state = createPreviousValueState();
+        const build = (name: string) => ({ [side]: neighbour("7", 3, name === "closing" ? "closing" : "opening", name === "closing" ? 0.5 : -0.5) }) as Parameters<typeof trend>[0];
+        expect(keys(state, 0, build(first))).toEqual([`gap-${side}-${first}`]);
+        expect(keys(state, 14, build(second))).toEqual([]);
+        expect(keys(state, 15, build(second))).toEqual([`gap-${side}-reversed-${second}`]);
+        expect(keys(state, 20, build(first))).toEqual([]);
+        expect(keys(state, 30, build(first))).toEqual([`gap-${side}-reversed-${first}`]);
+      }
+    });
+
+    test("a stable lapse keeps context: opposite trend later is a reversal", () => {
+      const state = createPreviousValueState();
+      expect(keys(state, 0, closingAhead())).toEqual(["gap-ahead-closing"]);
+      expect(keys(state, 10, { ahead: neighbour("7", 3, "stable", 0.1) })).toEqual([]);
+      expect(keys(state, 20, growingAhead())).toEqual(["gap-ahead-reversed-growing"]);
+    });
+
+    test("a different car or a neighbour that left resets the context", () => {
+      const state = createPreviousValueState();
+      expect(keys(state, 0, closingAhead("7"))).toEqual(["gap-ahead-closing"]);
+      expect(keys(state, 50, closingAhead("8"))).toEqual(["gap-ahead-closing"]);
+      expect(keys(state, 51, {})).toEqual([]);
+      expect(keys(state, 120, closingAhead("8"))).toEqual(["gap-ahead-closing"]);
+    });
+
+    test("unidentified neighbour keeps context while present", () => {
+      const state = createPreviousValueState();
+      const unknown = { behind: neighbour(null, 2, "closing", 0.8) };
+      expect(keys(state, 0, unknown)).toEqual(["gap-behind-closing"]);
+      expect(runTimings(state, 45, trend(unknown), timingValues()).map(event => event.subjectId)).toEqual(["behind:unknown"]);
+    });
+
+    test("follow-ups still respect the 5 s announcement ceiling", () => {
+      const state = createPreviousValueState();
+      expect(keys(state, 0, closingAhead())).toEqual(["gap-ahead-closing"]);
+      expect(keys(state, 45, { ahead: neighbour("7", 5.5, "closing", 0.5) })).toEqual([]);
+    });
+  });
+
+  describe("battle ahead", () => {
+    const ahead = (...gaps: number[]) => gaps.map((gapS, index) => ({ carId: String(index + 1), gapS }));
+    const battleKeys = (state: PreviousValueState, seconds: number, ...gaps: number[]) =>
+      runTimings(state, seconds, { ...trend({}), carsAhead: ahead(...gaps) }, timingValues()).filter(event => event.eventKey === "battle-ahead");
+
+    test("fires once the pair has been within 1 s of each other for 5 s", () => {
+      const state = createPreviousValueState();
+      expect(battleKeys(state, 0, 2, 2.8)).toEqual([]);
+      expect(battleKeys(state, 4, 2, 2.8)).toEqual([]);
+      expect(battleKeys(state, 5, 2.1, 2.9)).toEqual([expect.objectContaining({ eventKey: "battle-ahead", severity: "info", payload: { carCount: 2, gapSeconds: 2.1 } })]);
+    });
+
+    test("reports three cars when the third is within 1 s of the second", () => {
+      const state = createPreviousValueState();
+      battleKeys(state, 0, 2, 2.5, 3.4);
+      expect(battleKeys(state, 5, 2, 2.5, 3.4)).toEqual([expect.objectContaining({ payload: { carCount: 3, gapSeconds: 2 } })]);
+      const other = createPreviousValueState();
+      battleKeys(other, 0, 2, 2.5, 3.6);
+      expect(battleKeys(other, 5, 2, 2.5, 3.6)).toEqual([expect.objectContaining({ payload: { carCount: 2, gapSeconds: 2 } })]);
+    });
+
+    test("does not fire for a spread above 1 s, a nearest gap above 3 s, or fewer than two cars", () => {
+      const state = createPreviousValueState();
+      for (const [gaps] of [[[2, 3.2]], [[3.2, 3.5]], [[2]], [[]]] as const) {
+        battleKeys(state, 0, ...gaps);
+        expect(battleKeys(state, 30, ...gaps)).toEqual([]);
+      }
+    });
+
+    test("interrupting the pairing restarts the 5 s sustain", () => {
+      const state = createPreviousValueState();
+      battleKeys(state, 0, 2, 2.5);
+      battleKeys(state, 3, 2, 3.5);
+      expect(battleKeys(state, 6, 2, 2.5)).toEqual([]);
+      expect(battleKeys(state, 11, 2, 2.5)).toHaveLength(1);
+    });
+
+    test("stays quiet for the same battle, re-arms only after 20 s dissolved, and honours the 90 s cooldown", () => {
+      const state = createPreviousValueState();
+      battleKeys(state, 0, 2, 2.5);
+      expect(battleKeys(state, 5, 2, 2.5)).toHaveLength(1);
+      for (let t = 6; t <= 200; t += 1) expect(battleKeys(state, t, 2, 2.5)).toEqual([]);
+      battleKeys(state, 201, 2, 4);
+      expect(battleKeys(state, 220, 2, 4)).toEqual([]);
+      battleKeys(state, 221, 2, 4);
+      battleKeys(state, 222, 2, 2.5);
+      expect(battleKeys(state, 226, 2, 2.5)).toEqual([]);
+      expect(battleKeys(state, 227, 2, 2.5)).toHaveLength(1);
+    });
+
+    test("cooldown blocks a re-armed battle inside 90 s", () => {
+      const state = createPreviousValueState();
+      battleKeys(state, 0, 2, 2.5);
+      expect(battleKeys(state, 5, 2, 2.5)).toHaveLength(1);
+      battleKeys(state, 6, 2, 4);
+      battleKeys(state, 27, 2, 4);
+      battleKeys(state, 28, 2, 2.5);
+      expect(battleKeys(state, 40, 2, 2.5)).toEqual([]);
+      expect(battleKeys(state, 94, 2, 2.5)).toEqual([]);
+      expect(battleKeys(state, 95, 2, 2.5)).toHaveLength(1);
+    });
+
+    test("is gated like the other timing events", () => {
+      const state = createPreviousValueState();
+      const cars = { ...trend({}), carsAhead: ahead(2, 2.5) };
+      runTimings(state, 0, cars, timingValues({ "session.session-type": "practice" }));
+      expect(runTimings(state, 10, cars, timingValues({ "session.session-type": "practice" }))).toEqual([]);
+    });
+  });
+
+  describe("traffic hazards ahead", () => {
+    const hazard = (carId: string | null, distanceM: number, kind: "stopped" | "slow") => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 20, kind });
+    const hazards = (state: PreviousValueState, seconds: number, trafficAhead: ReturnType<typeof hazard>[], values: Record<string, unknown> = {}) =>
+      runTimings(state, seconds, { ...trend({}), trafficAhead }, timingValues({ "session.session-type": "practice", ...values }))
+        .filter(event => event.eventKey.startsWith("hazard-"));
+
+    test("a stopped car within 400 m is a warning in any session type, with the nearest car as subject", () => {
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 180, "stopped")])).toEqual([
+        expect.objectContaining({ eventKey: "hazard-stopped-ahead", severity: "warning", subjectId: "hazard:7", payload: { carCount: 1, distanceM: 180 } }),
+      ]);
+    });
+
+    test("several stopped cars report the count; a car beyond 400 m is ignored", () => {
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 180, "stopped"), hazard("8", 220, "stopped")])[0]?.payload).toEqual({ carCount: 2, distanceM: 180 });
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 401, "stopped")])).toEqual([]);
+    });
+
+    test("a slow car within 300 m fires; farther does not; a stopped car takes precedence", () => {
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 250, "slow")]).map(event => event.eventKey)).toEqual(["hazard-slow-ahead"]);
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 350, "slow")])).toEqual([]);
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 100, "slow"), hazard("8", 300, "stopped")]).map(event => event.eventKey)).toEqual(["hazard-stopped-ahead"]);
+    });
+
+    test("per-car 30 s cooldown; a different car is announced at once", () => {
+      const state = createPreviousValueState();
+      expect(hazards(state, 0, [hazard("7", 200, "stopped")])).toHaveLength(1);
+      expect(hazards(state, 29, [hazard("7", 100, "stopped")])).toEqual([]);
+      expect(hazards(state, 30, [hazard("7", 100, "stopped")])).toHaveLength(1);
+      expect(hazards(state, 31, [hazard("9", 100, "stopped")])).toHaveLength(1);
+    });
+
+    test("a slow car that stops escalates immediately; the reverse does not", () => {
+      const state = createPreviousValueState();
+      expect(hazards(state, 0, [hazard("7", 200, "slow")]).map(event => event.eventKey)).toEqual(["hazard-slow-ahead"]);
+      expect(hazards(state, 2, [hazard("7", 150, "stopped")]).map(event => event.eventKey)).toEqual(["hazard-stopped-ahead"]);
+      expect(hazards(state, 4, [hazard("7", 100, "slow")])).toEqual([]);
+    });
+
+    test("stays silent below 20 m/s, with no hazard, in the pits or while spectating", () => {
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 100, "stopped")], { "motion.speed": 19 })).toEqual([]);
+      expect(hazards(createPreviousValueState(), 0, [])).toEqual([]);
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 100, "stopped")], { "race.pit-status": "in_pit" })).toEqual([]);
+      expect(hazards(createPreviousValueState(), 0, [hazard("7", 100, "stopped")], { "session.is-spectating": true })).toEqual([]);
+    });
+
+    test("hazards do not disturb race gap events in the same frame", () => {
+      const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), trafficAhead: [hazard("9", 100, "stopped")] }, timingValues());
+      expect(events.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "hazard-stopped-ahead"]);
+    });
+  });
+
+  describe("track incidents", () => {
+    const incident = (id: string, kind: "crash" | "pileup", startedAtMs: number, carCount = kind === "crash" ? 1 : 4, cornerLabel: string | null = "Turn 3", lapFraction: number | null = null) =>
+      ({ id, kind, carCount, cornerLabel, lapFraction, startedAtMs });
+    const incidents = (state: PreviousValueState, seconds: number, list: ReturnType<typeof incident>[], values: Record<string, unknown> = {}) =>
+      runTimings(state, seconds, { ...trend({}), incidents: list }, timingValues({ "session.session-type": "practice", ...values }))
+        .filter(event => event.eventKey.startsWith("incident-"));
+
+    test("a lone crash waits 3 s, then is announced once with the corner and its own subject", () => {
+      const state = createPreviousValueState();
+      expect(incidents(state, 100, [incident("a", "crash", 98_000)])).toEqual([]);
+      expect(incidents(state, 101, [incident("a", "crash", 98_000)])).toEqual([
+        expect.objectContaining({ eventKey: "incident-crash", severity: "warning", subjectId: "incident:a", payload: { carCount: 1, corner: "Turn 3", ahead: false } }),
+      ]);
+      expect(incidents(state, 120, [incident("a", "crash", 98_000)])).toEqual([]);
+    });
+
+    test("a clump that forms while the crash settles is called once as a group", () => {
+      const state = createPreviousValueState();
+      expect(incidents(state, 100, [incident("a", "crash", 99_000)])).toEqual([]);
+      expect(incidents(state, 101, [incident("a", "pileup", 99_000, 3, null)])).toEqual([
+        expect.objectContaining({ eventKey: "incident-pileup", payload: { carCount: 3, corner: null, ahead: false } }),
+      ]);
+      expect(incidents(state, 110, [incident("a", "pileup", 99_000, 4, null)])).toEqual([]);
+    });
+
+    test("an announced crash that grows into a group is called once more as the group", () => {
+      const state = createPreviousValueState();
+      expect(incidents(state, 103, [incident("a", "crash", 99_000)]).map(event => event.eventKey)).toEqual(["incident-crash"]);
+      expect(incidents(state, 108, [incident("a", "pileup", 99_000)]).map(event => event.eventKey)).toEqual([]);
+      expect(incidents(state, 111, [incident("a", "pileup", 99_000)]).map(event => event.eventKey)).toEqual(["incident-pileup"]);
+    });
+
+    test("incidents older than 10 s are not announced", () => {
+      expect(incidents(createPreviousValueState(), 100, [incident("a", "crash", 89_000)])).toEqual([]);
+      expect(incidents(createPreviousValueState(), 100, [incident("a", "crash", 90_000)])).toHaveLength(1);
+      expect(incidents(createPreviousValueState(), 100, [incident("g", "pileup", 89_000)])).toEqual([]);
+    });
+
+    test("far crashes have a 45 s cooldown and are dropped, not queued; groups are not held back", () => {
+      const state = createPreviousValueState();
+      expect(incidents(state, 100, [incident("a", "crash", 96_000)])).toHaveLength(1);
+      expect(incidents(state, 110, [incident("b", "crash", 106_000)])).toEqual([]);
+      expect(incidents(state, 119, [incident("b", "crash", 106_000)])).toEqual([]);
+      expect(incidents(state, 120, [incident("c", "pileup", 118_000)]).map(event => event.eventKey)).toEqual(["incident-pileup"]);
+      expect(incidents(state, 146, [incident("d", "crash", 142_000)]).map(event => event.subjectId)).toEqual(["incident:d"]);
+    });
+
+    test("the nearest incident ahead goes first and a near crash skips the cooldown", () => {
+      const state = createPreviousValueState();
+      const at = { "timing.lap-fraction": 0.9 };
+      const far = incident("far", "pileup", 100_000, 4, "Turn 3", 0.5);
+      const near = incident("near", "crash", 96_000, 1, "Turn 1", 0.95);
+      expect(incidents(state, 100, [far, near], at)).toEqual([
+        expect.objectContaining({ subjectId: "incident:near", payload: { carCount: 1, corner: "Turn 1", ahead: true } }),
+      ]);
+      expect(incidents(state, 108, [far, near], at).map(event => event.subjectId)).toEqual(["incident:far"]);
+      const wrapped = incident("wrapped", "crash", 112_000, 1, "Turn 2", 0.02);
+      expect(incidents(state, 116, [wrapped], at)).toEqual([
+        expect.objectContaining({ subjectId: "incident:wrapped", payload: { carCount: 1, corner: "Turn 2", ahead: true } }),
+      ]);
+    });
+
+    test("suppressed while spectating, in the pits and without incidents", () => {
+      expect(incidents(createPreviousValueState(), 100, [incident("a", "crash", 96_000)], { "session.is-spectating": true })).toEqual([]);
+      expect(incidents(createPreviousValueState(), 100, [incident("a", "crash", 96_000)], { "race.pit-status": "in_pit" })).toEqual([]);
+      expect(incidents(createPreviousValueState(), 100, [])).toEqual([]);
+    });
   });
 
   test("a timeline rewind drops the cooldown baseline", () => {

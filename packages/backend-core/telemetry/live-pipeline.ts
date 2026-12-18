@@ -43,7 +43,9 @@ import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { getProximityBeepSettings, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { ProximityBeeper } from "@raceiq/live-engineer-core/proximity-beeper";
+import type { ProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 import { DashboardCaptureObservation } from "../session-capture/dashboard-observation";
 import { markDashboardCaptureCheckpoint, publishObservedDashboardCaptureFacts } from "../session-capture/dashboard-processor";
@@ -96,6 +98,10 @@ export class LiveTelemetryPipeline {
   private _voiceEngine: LiveEngineerVoiceEngine;
   private _triggerCatalog = new RaceEngineerTriggerCatalog();
   private _proximityRadar = new ProximityRadar();
+  private _proximityBeeper = new ProximityBeeper((pan) => {
+    const { enabled, volume } = getProximityBeepSettings();
+    if (enabled && volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
+  });
   private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
 
@@ -222,6 +228,7 @@ export class LiveTelemetryPipeline {
     this._voiceEngine = new LiveEngineerVoiceEngine({
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, sentAtUnixMs: Date.now() } : { ...message }),
       isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
+      calloutLanguage: getLiveEngineerCalloutLanguage,
     });
     this._voiceEngine.attachEventPipeline();
     if (db instanceof RealDbAdapter) {
@@ -667,7 +674,9 @@ export class LiveTelemetryPipeline {
     this._voiceEngine.reset();
     this._triggerCatalog.reset();
     this._proximityRadar.reset();
+    this._proximityBeeper.reset();
     this._gapTrend.reset();
+    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
     this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];
@@ -1050,6 +1059,7 @@ export class LiveTelemetryPipeline {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }
     }
+    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null);
     if (radarResult?.events.length) {
       publishTransient("proximity-radar", "spotter-events", { sessionId: String(projection.radarFrame!.sessionId ?? ""), sourceSequence: projection.radarFrame!.sequence, events: radarResult.events });
     }

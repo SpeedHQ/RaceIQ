@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { LiveEngineerMessages, LiveEngineerVoiceErrorCode } from "../contracts/ui-host";
+import { useSettings } from "./bindings";
 import { useLiveEngineerHost } from "./host";
 
 const VOICES_KEY = ["live-engineer-voices"];
@@ -19,9 +21,15 @@ export function voiceErrorMessage(m: LiveEngineerMessages, error: unknown): stri
   return m[key]();
 }
 
+export function useLiveEngineerCalloutLanguage() {
+  const { displaySettings } = useSettings();
+  return resolveCalloutLanguage(displaySettings.liveEngineerCalloutLanguage, displaySettings.language ?? "en");
+}
+
 export function useLiveEngineerVoices() {
   const { voices } = useLiveEngineerHost();
-  return useQuery({ queryKey: VOICES_KEY, queryFn: () => voices.list(), retry: false });
+  const language = useLiveEngineerCalloutLanguage();
+  return useQuery({ queryKey: [...VOICES_KEY, language], queryFn: () => voices.list(), retry: false });
 }
 
 export function useLiveEngineerVoiceActions() {

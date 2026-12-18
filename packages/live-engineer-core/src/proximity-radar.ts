@@ -2,7 +2,7 @@ import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry
 import { RADAR_MAX_CARS, RADAR_RANGE_M, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
 import type { SpotterEventV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
-import { SpotterTracker } from "./spotter-tracker";
+import { SpotterTracker, type SpotterTrackerOptions } from "./spotter-tracker";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
 
 export const RADAR_PLAYER_WIDTH_M = 1.8;
@@ -57,13 +57,17 @@ function headingFromMotion(motion: MotionHeading | undefined, reference: PlanarH
 }
 
 export class ProximityRadar {
-  private readonly spotter = new SpotterTracker();
+  private readonly spotter: SpotterTracker;
   private slots = new Map<string, number>();
   private slotIds: readonly string[] | null = null;
   private streamKey = "";
   private timelineEpoch = 0;
   private playerMotion = newMotionHeading();
   private readonly opponentMotion = new Map<number, MotionHeading>();
+
+  constructor(spotterOptions: SpotterTrackerOptions = {}) {
+    this.spotter = new SpotterTracker(spotterOptions);
+  }
   private readonly knownCars = new Set<number>();
 
   reset(): void {

@@ -4,11 +4,11 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
-import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
+import { LIVE_ENGINEER_AUDIO_PACKAGE, liveEngineerVoicePackageUrl } from "@raceiq/live-engineer-core/audio-package";
 import { createLiveEngineerVoicePackService } from "../../server/voice-pack-service";
 import { createLiveEngineerVoicePackRoutes } from "../../server/voice-pack-routes";
 async function status(root: string) {
-  return createLiveEngineerVoicePackService({ root, broadcast: () => {} }).getStatus();
+  return createLiveEngineerVoicePackService({ language: () => "en", root, broadcast: () => {} }).getStatus();
 }
 
 const directories: string[] = [];
@@ -19,53 +19,54 @@ afterEach(async () => {
 });
 
 function voiceEntry(bytes: Uint8Array, voiceId = "aussie-short") {
-  return { voiceId, displayName: "Aussie", path: `${voiceId}.safetensors`, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
+  return { voiceId, displayName: "Aussie", language: "en" as const, gender: "male" as const, path: `${voiceId}.safetensors`, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
 }
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), "raceiq-pack-status-"));
   directories.push(directory);
   const root = join(directory, "userdata", "voice-packs", "live-engineer", "voices");
-  await mkdir(root, { recursive: true });
+  const pack = join(root, "en");
+  await mkdir(pack, { recursive: true });
   const bytes = new Uint8Array([1]);
-  await writeFile(join(root, "aussie-short.safetensors"), bytes);
-  const manifest = { ...LIVE_ENGINEER_AUDIO_PACKAGE, defaultVoiceId: "aussie-short", voices: [voiceEntry(bytes)] };
-  return { root, manifest };
+  await writeFile(join(pack, "aussie-short.safetensors"), bytes);
+  const manifest = { ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "en", defaultVoiceId: "aussie-short", voices: [voiceEntry(bytes)] };
+  return { root, pack, manifest };
 }
 
 test("missing pack requires download, matching complete pack becomes ready on recheck", async () => {
-  const { root, manifest } = await fixture();
-  expect(await status(root)).toMatchObject({ state: "download-required", requiredVersion: LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion, requiredEngineVersion: LIVE_ENGINEER_AUDIO_PACKAGE.engineVersion, language: "en", installedVersion: null, downloadUrl: LIVE_ENGINEER_AUDIO_PACKAGE.downloadUrl });
-  await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
+  const { root, pack, manifest } = await fixture();
+  expect(await status(root)).toMatchObject({ state: "download-required", requiredVersion: LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion, requiredEngineVersion: LIVE_ENGINEER_AUDIO_PACKAGE.engineVersion, language: "en", installedVersion: null, downloadUrl: liveEngineerVoicePackageUrl("en") });
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
   expect(await status(root)).toMatchObject({ state: "ready", installedVersion: manifest.packageVersion, installedEngineVersion: manifest.engineVersion });
 });
 
 test("compatible newer recording revision remains ready", async () => {
-  const { root, manifest } = await fixture();
-  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "2.1.0" }));
-  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "2.1.0" });
+  const { root, pack, manifest } = await fixture();
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "3.1.0" }));
+  expect(await status(root)).toMatchObject({ state: "ready", installedVersion: "3.1.0" });
 });
 
 for (const patch of [
   { packageVersion: "0.9.0" }, { packageVersion: undefined },
   { engineVersion: 0 }, { engineVersion: 2 }, { language: "fr" },
-  { defaultVoiceId: "missing" }, { voices: [] },
+  { defaultVoiceId: "missing" }, { language: "de" }, { voices: [{ ...voiceEntry(new Uint8Array([1])), language: "de" }] }, { voices: [] },
   { voices: [{ ...voiceEntry(new Uint8Array([1])), path: "../outside.safetensors" }] },
   { voices: [{ ...voiceEntry(new Uint8Array([1])), bytes: 2 }] },
 ]) {
   test(`unsupported pack metadata requires update: ${JSON.stringify(patch)}`, async () => {
-    const { root, manifest } = await fixture();
-    await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, ...patch }));
+    const { root, pack, manifest } = await fixture();
+    await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, ...patch }));
     expect((await status(root)).state).toBe("update-required");
   });
 }
 
 test("corrupt manifest and missing referenced file require update rather than false readiness", async () => {
-  const { root, manifest } = await fixture();
-  await writeFile(join(root, "manifest.json"), "invalid json");
+  const { root, pack, manifest } = await fixture();
+  await writeFile(join(pack, "manifest.json"), "invalid json");
   expect((await status(root)).state).toBe("update-required");
-  await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
-  await rm(join(root, "aussie-short.safetensors"));
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
+  await rm(join(pack, "aussie-short.safetensors"));
   expect((await status(root)).state).toBe("update-required");
 });
 test("automatic schedule gates each remote lookup and uses startup cadence without import timers", async () => {
@@ -78,7 +79,7 @@ test("automatic schedule gates each remote lookup and uses startup cadence witho
   let fetched = 0;
   const fetchedSignal = Promise.withResolvers<void>();
   let terminalSignal = Promise.withResolvers<void>();
-  const service = createLiveEngineerVoicePackService({
+  const service = createLiveEngineerVoicePackService({ language: () => "en",
     root,
     isFeatureEnabled: () => featureEnabled,
     isAutomaticCheckEnabled: () => automaticEnabled,
@@ -130,11 +131,12 @@ test("automatic schedule gates each remote lookup and uses startup cadence witho
 });
 
 test("real HTTP release mirror discovers and atomically installs compatible package", async () => {
-  const { root } = await fixture();
-  const version = "2.1.0";
+  const { root, pack } = await fixture();
+  const version = "3.1.0";
   const entries = {
     "live-engineer/voices/manifest.json": new TextEncoder().encode(JSON.stringify({
       ...LIVE_ENGINEER_AUDIO_PACKAGE,
+      language: "en",
       packageVersion: version,
       defaultVoiceId: "aussie-short",
       voices: [voiceEntry(new Uint8Array([2]))],
@@ -143,26 +145,16 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   };
   const archive = zipSync(entries);
   const digest = createHash("sha256").update(archive).digest("hex");
-  const tag = "voice-pack-en-v2.1.0";
-  const metadata = { ...LIVE_ENGINEER_AUDIO_PACKAGE, packageVersion: version, sha256: digest };
+  const tag = `voice-packs-v${version}`;
+  const metadata = { ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "en", packageVersion: version, sha256: digest };
   const started = Promise.withResolvers<void>();
   const gate = Promise.withResolvers<void>();
   const downloadStarted = started.promise;
   const downloadGate = gate.promise;
   const mirror = Bun.serve({ port: 0, async fetch(request) {
     const target = new URL(request.url).searchParams.get("target") ?? "";
-    if (target.endsWith("per_page=100")) return Response.json([{ tag_name: "app-release" }], { headers: { link: `<${target}&page=2>; rel="next"` } });
-    if (target.endsWith("&page=2")) return Response.json([
-      { tag_name: tag, draft: false, prerelease: false },
-      { tag_name: "voice-pack-en-v3.0.0", draft: false, prerelease: false },
-      { tag_name: "voice-pack-fr-v9.0.0", draft: false, prerelease: false },
-      { tag_name: "voice-pack-en-v5.0.0", draft: true, prerelease: false },
-      { tag_name: "voice-pack-en-v6.0.0", draft: false, prerelease: true },
-    ]);
-    if (target.endsWith(".json")) {
-      if (target.includes("voice-pack-en-v3.0.0")) return new Response("{");
-      return Response.json(metadata);
-    }
+    if (target.endsWith("/releases/latest")) return new Response(null, { status: 302, headers: { location: `https://github.com/SpeedHQ/raceiq-voices/releases/tag/${tag}` } });
+    if (target.endsWith(".json")) return Response.json(metadata);
     if (target.endsWith(".zip")) {
       started.resolve();
       await downloadGate;
@@ -172,7 +164,7 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   } });
   servers.push(mirror);
   const mirrorUrl = `http://127.0.0.1:${mirror.port}/?target=`;
-  const service = createLiveEngineerVoicePackService({
+  const service = createLiveEngineerVoicePackService({ language: () => "en",
     root,
     broadcast: () => {},
     isFeatureEnabled: () => true,
@@ -196,17 +188,17 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   expect(installed.status).toBe(200);
   expect(await installed.json()).toMatchObject({ state: "ready", installedVersion: version, installing: false });
   expect(await status(root)).toMatchObject({ state: "ready", installedVersion: version });
-  await writeFile(join(root, "aussie-short.safetensors"), new Uint8Array([9]));
+  await writeFile(join(pack, "aussie-short.safetensors"), new Uint8Array([9]));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "update-required", installedVersion: version });
   const repair = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(await repair.json()).toMatchObject({ state: "ready", installedVersion: version });
-  expect([...await readFile(join(root, "aussie-short.safetensors"))]).toEqual([2]);
-  const manifest = JSON.parse(await readFile(join(root, "manifest.json"), "utf8"));
-  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0" }));
+  expect([...await readFile(join(pack, "aussie-short.safetensors"))]).toEqual([2]);
+  const manifest = JSON.parse(await readFile(join(pack, "manifest.json"), "utf8"));
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0" }));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "ready", installedVersion: "9.0.0", updateAvailable: false });
   const unchanged = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(await unchanged.json()).toMatchObject({ state: "ready", installedVersion: "9.0.0" });
-  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0", defaultVoiceId: "missing" }));
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...manifest, packageVersion: "9.0.0", defaultVoiceId: "missing" }));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({
     state: "update-required", installedVersion: "9.0.0", latestVersion: version, updateAvailable: true,
   });
@@ -218,7 +210,7 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
 test("fallback install is refused when no sidecar SHA-256 can be fetched", async () => {
   const { root } = await fixture();
   const requested: string[] = [];
-  const service = createLiveEngineerVoicePackService({
+  const service = createLiveEngineerVoicePackService({ language: () => "en",
     root,
     isFeatureEnabled: () => true,
     broadcast: () => {},
@@ -228,16 +220,69 @@ test("fallback install is refused when no sidecar SHA-256 can be fetched", async
     },
   });
   await expect(service.install()).rejects.toThrow();
-  expect(requested).toEqual([LIVE_ENGINEER_AUDIO_PACKAGE.downloadUrl.replace(/\.zip$/, ".json")]);
+  expect(requested).toEqual([liveEngineerVoicePackageUrl("en").replace(/\.zip$/, ".json")]);
   expect((await service.getStatus()).state).toBe("download-required");
 });
 
 test("default voice path resolves only for a verified ready pack", async () => {
-  const { root, manifest } = await fixture();
+  const { root, pack, manifest } = await fixture();
+  const service = createLiveEngineerVoicePackService({ language: () => "en", root, broadcast: () => {} });
+  expect(service.defaultVoicePath("en")).toBeNull();
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
+  expect(service.defaultVoicePath("en")).toBe(join(pack, "aussie-short.safetensors"));
+  await writeFile(join(pack, "aussie-short.safetensors"), new Uint8Array([7]));
+  expect(service.defaultVoicePath("en")).toBeNull();
+});
+
+async function writeGerman(root: string) {
+  const german = join(root, "de");
+  await mkdir(german, { recursive: true });
+  const bytes = new Uint8Array([5, 6, 7]);
+  await writeFile(join(german, "de-lena.safetensors"), bytes);
+  await writeFile(join(german, "de-jonas.safetensors"), bytes);
+  const entry = (voiceId: string, gender: "female" | "male") => ({ voiceId, displayName: voiceId, language: "de" as const, gender, path: `${voiceId}.safetensors`, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length, attribution: "test" });
+  await writeFile(join(german, "manifest.json"), JSON.stringify({ ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "de", defaultVoiceId: "de-jonas", voices: [entry("de-lena", "female"), entry("de-jonas", "male")] }));
+  return german;
+}
+
+test("pack voices are listed per language with gender and default", async () => {
+  const { root, pack, manifest } = await fixture();
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
+  const german = await writeGerman(root);
   const service = createLiveEngineerVoicePackService({ root, broadcast: () => {} });
-  expect(service.defaultVoicePath()).toBeNull();
-  await writeFile(join(root, "manifest.json"), JSON.stringify(manifest));
-  expect(service.defaultVoicePath()).toBe(join(root, "aussie-short.safetensors"));
-  await writeFile(join(root, "aussie-short.safetensors"), new Uint8Array([7]));
-  expect(service.defaultVoicePath()).toBeNull();
+  expect(service.packVoices("de").map(({ voiceId, language, gender, isDefault }) => ({ voiceId, language, gender, isDefault }))).toEqual([
+    { voiceId: "de-lena", language: "de", gender: "female", isDefault: false },
+    { voiceId: "de-jonas", language: "de", gender: "male", isDefault: true },
+  ]);
+  expect(service.packVoices("en").map((voice) => voice.voiceId)).toEqual(["aussie-short"]);
+  expect(service.defaultVoicePath("de")).toBe(join(german, "de-jonas.safetensors"));
+  expect(service.defaultVoicePath("fr")).toBeNull();
+  expect(service.packVoices("fr")).toEqual([]);
+});
+
+test("status follows the resolved callout language and a wrong-language manifest is not ready", async () => {
+  const { root } = await fixture();
+  const german = await writeGerman(root);
+  let language: "en" | "de" = "de";
+  const service = createLiveEngineerVoicePackService({ language: () => language, root, broadcast: () => {} });
+  expect(await service.getStatus()).toMatchObject({ state: "ready", language: "de", downloadUrl: liveEngineerVoicePackageUrl("de") });
+  language = "en";
+  expect(await service.getStatus()).toMatchObject({ state: "download-required", language: "en" });
+  const manifest = await readFile(join(german, "manifest.json"), "utf8");
+  await mkdir(join(root, "fr"));
+  await writeFile(join(root, "fr", "manifest.json"), manifest);
+  const french = createLiveEngineerVoicePackService({ language: () => "fr", root, broadcast: () => {} });
+  expect((await french.getStatus()).state).toBe("update-required");
+});
+
+test("a v2 top-level English install is treated as not installed", async () => {
+  const { root, manifest } = await fixture();
+  const bytes = new Uint8Array([1]);
+  await writeFile(join(root, "aussie-short.safetensors"), bytes);
+  await writeFile(join(root, "manifest.json"), JSON.stringify({ ...manifest, defaultVoiceIds: { en: "aussie-short" } }));
+  await rm(join(root, "en"), { recursive: true });
+  const service = createLiveEngineerVoicePackService({ language: () => "en", root, broadcast: () => {} });
+  expect((await service.getStatus()).state).toBe("download-required");
+  expect(service.packVoices("en")).toEqual([]);
+  expect(service.defaultVoicePath("en")).toBeNull();
 });

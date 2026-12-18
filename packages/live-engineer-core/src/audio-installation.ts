@@ -4,11 +4,11 @@ import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { join, resolve, sep } from "node:path";
 import { unzipSync } from "fflate";
 import { isCompatibleLiveEngineerVoicePackManifest, type LiveEngineerVoicePackManifest } from "./audio-package";
+import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 
 const PACK_NAME = "live-engineer";
 const PACK_DIR = "voices";
-const ARCHIVE_PREFIX = `${PACK_NAME}/${PACK_DIR}/`;
 const LEGACY_CLIP_DIR = "qwen-v3";
 const INSTALL_ROOT = USER_VOICE_PACKS_DIR;
 const MANIFEST = "manifest.json";
@@ -28,9 +28,11 @@ async function hashFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-export async function validatePack(root: string, expectedPackageVersion?: string): Promise<LiveEngineerVoicePackManifest> {
+export const installedVoicePackRoot = (language: LiveEngineerCalloutLanguage, installRoot = INSTALL_ROOT) => join(installRoot, PACK_NAME, PACK_DIR, language);
+
+export async function validatePack(root: string, language: LiveEngineerCalloutLanguage, expectedPackageVersion?: string): Promise<LiveEngineerVoicePackManifest> {
   const manifest: unknown = JSON.parse(await readFile(join(root, MANIFEST), "utf8"));
-  if (!isCompatibleLiveEngineerVoicePackManifest(manifest)) throw new Error("Unsupported live-engineer voice package version or manifest");
+  if (!isCompatibleLiveEngineerVoicePackManifest(manifest, language)) throw new Error("Unsupported live-engineer voice package version or manifest");
   if (expectedPackageVersion !== undefined && manifest.packageVersion !== expectedPackageVersion) throw new Error("Unexpected live-engineer package revision");
   for (const voice of manifest.voices) {
     if (!safePath(voice.path)) throw new Error("Invalid live-engineer manifest entry");
@@ -41,7 +43,7 @@ export async function validatePack(root: string, expectedPackageVersion?: string
   return manifest;
 }
 
-export async function installPack(archive: string, installRoot = INSTALL_ROOT, expectedPackageVersion?: string, expectedArchiveSha256?: string): Promise<void> {
+export async function installPack(archive: string, language: LiveEngineerCalloutLanguage, installRoot = INSTALL_ROOT, expectedPackageVersion?: string, expectedArchiveSha256?: string): Promise<void> {
   if (expectedArchiveSha256 !== undefined && !HEX_SHA256.test(expectedArchiveSha256)) throw new Error("Invalid expected voice-pack SHA-256");
   if ((await stat(archive)).size > MAX_ARCHIVE_BYTES) throw new Error("Voice-pack archive exceeds size limit");
   const archiveBytes = await readFile(archive);
@@ -60,22 +62,28 @@ export async function installPack(archive: string, installRoot = INSTALL_ROOT, e
   try {
     const packRoot = join(stage, "pack");
     await mkdir(packRoot);
+    const archivePrefix = `${PACK_NAME}/${PACK_DIR}/`;
     for (const [name, bytes] of Object.entries(files)) {
-      if (!name.startsWith(ARCHIVE_PREFIX)) throw new Error("Unsafe voice-pack archive path");
-      const normalized = name.slice(ARCHIVE_PREFIX.length);
+      if (!name.startsWith(archivePrefix)) throw new Error("Unsafe voice-pack archive path");
+      const normalized = name.slice(archivePrefix.length);
       if (!normalized || !safePath(normalized)) throw new Error("Unsafe voice-pack archive path");
       const target = resolve(packRoot, normalized);
       if (!inside(resolve(packRoot), target)) throw new Error("Unsafe voice-pack archive path");
       await mkdir(join(target, ".."), { recursive: true });
       await writeFile(target, bytes, { flag: "wx" });
     }
-    await validatePack(packRoot, expectedPackageVersion);
-    const target = join(installRoot, PACK_NAME, PACK_DIR), backup = join(stage, "previous");
-    await mkdir(join(installRoot, PACK_NAME), { recursive: true });
+    await validatePack(packRoot, language, expectedPackageVersion);
+    const target = installedVoicePackRoot(language, installRoot), backup = join(stage, "previous");
+    await mkdir(join(installRoot, PACK_NAME, PACK_DIR), { recursive: true });
     let hadPrevious = false;
     try { await rename(target, backup); hadPrevious = true; } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     try { await rename(packRoot, target); }
-    catch (error) { if (hadPrevious) await rename(backup, target); throw error; }
+    catch (error) {
+      // Another process sharing the machine-wide install root may have placed the same pack first.
+      if (await validatePack(target, language, expectedPackageVersion).then(() => true, () => false)) return;
+      if (hadPrevious) await rename(backup, target);
+      throw error;
+    }
     await rm(join(installRoot, PACK_NAME, LEGACY_CLIP_DIR), { recursive: true, force: true });
   } finally { await rm(stage, { recursive: true, force: true }); }
 }

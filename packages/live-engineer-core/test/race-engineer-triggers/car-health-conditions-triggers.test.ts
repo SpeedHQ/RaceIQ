@@ -95,8 +95,8 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(11, { "damage.tyres-damage": [0, 0, 0], "damage.front-left-wing-damage": NaN })).toEqual([]);
   });
 
-  test.each(["acc", "ac-evo"] as const)("%s bodywork never invents component or calibrated heavy severity", (simulator) => {
-    const h = damageHarness(simulator);
+  test("ACC bodywork never invents component or calibrated heavy severity", () => {
+    const h = damageHarness("acc");
     expect(h.consume(0, { "damage.car-damage-centre": 50 })).toEqual([]);
     expect(h.consume(3, { "damage.car-damage-centre": 50 })).toEqual(["race-engineer.damage-bodywork"]);
     expect(h.consume(4, { "damage.car-damage-centre": 1000 })).toEqual([]);
@@ -105,6 +105,21 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(11, { "damage.car-damage-front": 0 })).toEqual([]);
     expect(h.consume(12, { "damage.car-damage-front": .2 })).toEqual([]);
     expect(h.consume(15, { "damage.car-damage-front": .2 })).toEqual(["race-engineer.damage-front-bodywork"]);
+  });
+
+  test("AC Evo does not reassure about bodywork while suspension is damaged", () => {
+    const h = damageHarness("ac-evo");
+    const tap = { "damage.car-damage-front": 10.2, "damage.car-damage-centre": 10.2 };
+    h.consume(0, tap);
+    expect(h.consume(3, tap)).toEqual(["race-engineer.damage-front-bodywork"]);
+    const crash = { "damage.car-damage-front": 113.2, "damage.car-damage-left": 89.5, "damage.car-damage-centre": 202.7, "damage.suspension-damage": [49.1, 0, 0, 0] };
+    h.consume(10, crash);
+    expect(h.consume(13, crash)).toEqual(["race-engineer.damage-heavy-front-left-suspension"]);
+    expect(h.consume(20, crash)).toEqual([]);
+    const reset = { "damage.car-damage-front": 0, "damage.car-damage-left": 0, "damage.car-damage-centre": 0, "damage.suspension-damage": [0, 0, 0, 0] };
+    h.consume(30, reset);
+    h.consume(31, { ...reset, "damage.car-damage-left": 18.5, "damage.car-damage-centre": 18.5 });
+    expect(h.consume(34, { ...reset, "damage.car-damage-left": 18.5, "damage.car-damage-centre": 18.5 })).toEqual(["race-engineer.damage-left-bodywork"]);
   });
 
   test("reports exact F1 brake corner and gives explicit engine failure precedence", () => {

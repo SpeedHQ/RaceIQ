@@ -1,5 +1,7 @@
 ### Features
 
+- Race Engineer and spotter radio callouts can now be spoken in German, French, Italian, Spanish, Portuguese or Dutch, following the app language by default or a Callout language you pick, and the engineer greets you when the language or voice changes.
+- Live Engineer settings can now install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
@@ -18,6 +20,7 @@
 - The Pit estimate overlay's fuel and tire gauges are now separate Fuel gauge and Tire gauges widgets, so you can place and size each one on its own.
 - In ACC, AC Evo and iRacing, the Race Engineer calls the mechanical (orange disc) flag and tells you to box for repairs, with one reminder the next lap if you stay out.
 - The Track map overlay has a Map zoom option: Full track, or Proximity for a close-up that follows your car and turns with your direction of travel.
+- Track maps label other cars with their car slot when the game reports no race position, such as in AC Evo.
 - New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each, your last lap's time there, and the gain or loss against it, even when the last lap was invalid; it is part of the Practice starter layout.
 - New Proximity radar overlay widget shows the cars around you from above, hides itself when no one is nearby, and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
@@ -25,13 +28,16 @@
 - AC Evo game overlays offer an AC EVO race starter layout in the preset menu.
 - The Relative overlay shows whether you are gaining on the car ahead or the car behind is gaining on you, in seconds per lap, and the Race Engineer calls it in ACC, AC Evo, iRacing and F1 25.
 - In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
+- The Race Engineer now follows up on the car ahead or behind ("he's still gaining", "you're losing him") and names the car again when other calls came in between. It also tells you when the cars ahead are battling, warns of slow or stopped cars ahead, and calls crashes elsewhere on track by corner, nearest first, with one call for a group of cars crashed together and fewer repeat calls for far-away single crashes. The spotter only calls cars racing alongside you, not cars you drive past.
 - New in-game overlay Menu button opens a fuel calculator (fuel needed by laps or race time, with a safety margin, from your recorded laps or live consumption) and the race planner, then returns you to the game when closed.
 
 ### Fixes
 
+- In AC Evo, the Race Engineer no longer tells you minor bodywork damage is fine after a crash that damaged the suspension, and no longer repeats each bodywork call as general car damage.
 - Live dashboard and overlay race panels show the game's own sector times in F1 25, ACC, AMS2, and Le Mans Ultimate.
 - Spoken lap times now say "point" before the tenth, so 1:20.2 no longer sounds like 1:22.
 - The proximity beeper stops and live panels clear when you leave a session or the game server disconnects, instead of repeating the last moment.
+- The proximity beeper now speeds up the moment a car closes in, instead of lagging behind at the slower rate.
 - The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
 - Game overlays now stay visible when a race loads, instead of needing to be stopped and started again.
 - ACC and AC Evo live dashboards no longer show an opponent standings panel.

@@ -1,71 +1,62 @@
-import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
-import { zipSync } from "fflate";
-import { withVerifiedVoicePackArchive } from "@raceiq/live-engineer/server";
-import { ROOT_DIR } from "./root";
-import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
-import { installPack, validatePack } from "@raceiq/live-engineer-core/audio-installation";
+import { basename, resolve } from "node:path";
+import { createLiveEngineerEngineService, withVerifiedVoicePackArchive } from "@raceiq/live-engineer/server";
+import { liveEngineerVoicePackageUrl } from "@raceiq/live-engineer-core/audio-package";
+import { installedVoicePackRoot, installPack, validatePack } from "@raceiq/live-engineer-core/audio-installation";
+import { isLiveEngineerCalloutLanguage, LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { USER_VOICE_PACKS_DIR as INSTALL_ROOT } from "@raceiq/shared/platform/runtime/data-paths";
 
-export const VOICE_SOURCE = resolve(ROOT_DIR, "packages/live-engineer/assets/voices");
-const PACK_NAME = "live-engineer";
-const USAGE = "Usage: bun packages/tooling-build/src/voice-pack.ts <build [zip-path]|install <zip-path|URL>|export <audio.flac> <voiceId> [displayName]>";
+const USAGE = "Usage: bun packages/tooling-build/src/voice-pack.ts install <lang|zip-path|URL> | engine | ensure";
+const ARCHIVE_NAME = /^live-engineer-voices-([a-z]{2})-\d+\.\d+\.\d+\.zip$/;
 
-export async function buildPack(source: string, target: string): Promise<void> {
-  const manifest = await validatePack(source, LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion);
-  const data: Record<string, Uint8Array> = {
-    [`${PACK_NAME}/voices/manifest.json`]: new Uint8Array(await readFile(join(source, "manifest.json"))),
-  };
-  for (const voice of manifest.voices) data[`${PACK_NAME}/voices/${voice.path}`] = new Uint8Array(await readFile(join(source, voice.path)));
-  const bytes = zipSync(data, { level: 6 });
-  await mkdir(resolve(target, ".."), { recursive: true });
-  await writeFile(target, bytes);
-  const metadata = { engineVersion: manifest.engineVersion, packageVersion: manifest.packageVersion, language: manifest.language, sha256: createHash("sha256").update(bytes).digest("hex") };
-  const metadataPath = /\.zip$/i.test(target) ? target.replace(/\.zip$/i, ".json") : `${target}.json`;
-  await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+function languageOfArchive(source: string): LiveEngineerCalloutLanguage {
+  const language = ARCHIVE_NAME.exec(basename(source.split("?")[0]!))?.[1];
+  if (!isLiveEngineerCalloutLanguage(language)) throw new Error("Cannot infer the language from the archive name; expected live-engineer-voices-<lang>-<version>.zip");
+  return language;
 }
 
-export type ExportRunner = (command: string[]) => Promise<void>;
+export async function installVoicePack(source: string): Promise<LiveEngineerCalloutLanguage> {
+  const requested = isLiveEngineerCalloutLanguage(source) ? source : null;
+  const language = requested ?? languageOfArchive(source);
+  const url = requested ? liveEngineerVoicePackageUrl(requested) : source;
+  if (requested || /^https?:\/\//.test(source)) {
+    await withVerifiedVoicePackArchive(url, fetch, undefined, (archive, sha256) => installPack(archive, language, INSTALL_ROOT, undefined, sha256));
+  } else await installPack(resolve(source), language);
+  return language;
+}
 
-const runCommand: ExportRunner = async (command) => {
-  const executable = process.env.POCKET_TTS_PATH || Bun.which("pocket-tts") || "pocket-tts";
-  const proc = Bun.spawn([executable, ...command.slice(1)], { stdin: "ignore", stdout: "inherit", stderr: "inherit" });
-  if (await proc.exited !== 0) throw new Error(`pocket-tts ${command[1]} failed`);
-};
+async function installEngine() {
+  const service = createLiveEngineerEngineService({ loadSettings: () => ({ pocketTtsPath: "" }) });
+  const status = await service.install();
+  if (status.state === "unsupported") throw new Error(`No Pocket TTS engine build for ${process.platform}/${process.arch}`);
+  const path = service.installedExecutable();
+  if (!path) throw new Error(status.error ?? "Pocket TTS engine install failed");
+  console.log(`Installed Pocket TTS ${status.version} at ${path}`);
+}
 
-export async function exportVoice(source: string, audio: string, voiceId: string, displayName = voiceId, run: ExportRunner = runCommand): Promise<void> {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(voiceId)) throw new Error("voiceId must be lowercase letters, digits and dashes");
-  const out = join(source, `${voiceId}.safetensors`);
-  await run(["pocket-tts", "export-voice", resolve(audio), out]);
-  const bytes = new Uint8Array(await readFile(out));
-  if (!(await stat(out)).isFile() || bytes.length === 0) throw new Error("pocket-tts produced no voice file");
-  const manifestPath = join(source, "manifest.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { defaultVoiceId: string; voices: { voiceId: string; displayName: string; path: string; sha256: string; bytes: number }[] };
-  const entry = { voiceId, displayName, path: `${voiceId}.safetensors`, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
-  const index = manifest.voices.findIndex((voice) => voice.voiceId === voiceId);
-  if (index >= 0) manifest.voices[index] = { ...entry, displayName: displayName === voiceId ? manifest.voices[index]!.displayName : displayName };
-  else manifest.voices.push(entry);
-  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+/** Opt-in via RACEIQ_VOICE_DOWNLOAD: installs the engine and every language pack missing from the shared cache; never fails `bun install`. */
+async function ensureInstalled() {
+  if (!process.env.RACEIQ_VOICE_DOWNLOAD) return;
+  const tasks: Array<Promise<void>> = [];
+  const engine = createLiveEngineerEngineService({ loadSettings: () => ({ pocketTtsPath: "" }) });
+  if (!engine.installedExecutable() && engine.getStatus().state !== "unsupported") tasks.push(installEngine());
+  for (const language of LIVE_ENGINEER_CALLOUT_LANGUAGES) {
+    tasks.push(validatePack(installedVoicePackRoot(language, INSTALL_ROOT), language).then(
+      () => undefined,
+      async () => { await installVoicePack(language); console.log(`Installed ${language} live-engineer voice pack in ${INSTALL_ROOT}`); },
+    ));
+  }
+  for (const result of await Promise.allSettled(tasks)) {
+    if (result.status === "rejected") console.warn(`Live-engineer voice download skipped: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+  }
 }
 
 async function main() {
-  const [action, argument, voiceId, displayName] = process.argv.slice(2);
-  if (action === "build") {
-    const target = resolve(argument ?? resolve(ROOT_DIR, `live-engineer-voices-${LIVE_ENGINEER_AUDIO_PACKAGE.language}-${LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion}.zip`));
-    await buildPack(VOICE_SOURCE, target);
-    console.log(`Built ${target}`);
-  } else if (action === "install") {
-    if (!argument) throw new Error("Usage: bun packages/tooling-build/src/voice-pack.ts install <zip-path|URL>");
-    if (/^https?:\/\//.test(argument)) {
-      await withVerifiedVoicePackArchive(argument, fetch, undefined, (archive, sha256) => installPack(archive, INSTALL_ROOT, undefined, sha256));
-    } else await installPack(resolve(argument));
-    console.log(`Installed ${PACK_NAME} pack in ${INSTALL_ROOT}`);
-  } else if (action === "export") {
-    if (!argument || !voiceId) throw new Error(USAGE);
-    await exportVoice(VOICE_SOURCE, argument, voiceId, displayName);
-    console.log(`Exported ${voiceId} into ${VOICE_SOURCE}`);
-  } else throw new Error(USAGE);
+  const [action, source] = process.argv.slice(2);
+  if (action === "engine") return installEngine();
+  if (action === "ensure") return ensureInstalled();
+  if (action !== "install" || !source) throw new Error(USAGE);
+  const language = await installVoicePack(source);
+  console.log(`Installed ${language} live-engineer voice pack in ${INSTALL_ROOT}`);
 }
 
 if (import.meta.main) await main();

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { LiveRadarCar } from "@raceiq/shared/telemetry/live/radar";
-import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, proximityBeep } from "../../ui/radio/proximity-beep";
+import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, ProximityBeeper, proximityBeep } from "../src/proximity-beeper";
 
 const car = (forwardM: number, rightM: number, alongside: LiveRadarCar["alongside"] = "none"): LiveRadarCar => ({ id: "1", forwardM, rightM, headingRad: null, alongside });
 const positions = (cars: LiveRadarCar[]) => ({ source: "positions", state: "live", cars, left: 0, right: 0 }) as const;
@@ -37,4 +37,39 @@ test("native-side pans by occupied side; waiting and null are silent", () => {
   expect(proximityBeep({ source: "native-side", state: "live", cars: [], left: 0, right: 0 })).toBeNull();
   expect(proximityBeep({ ...positions([car(0, 1, "close")]), state: "waiting" })).toBeNull();
   expect(proximityBeep(null)).toBeNull();
+});
+
+test("beeper beeps at once when a car closes in instead of waiting out the slow interval", () => {
+  let now = 0;
+  const pans: number[] = [];
+  const beeper = new ProximityBeeper((pan) => pans.push(pan), () => now);
+  try {
+    beeper.update(positions([car(-BEEP_FAR_M, 0)]));
+    expect(pans).toEqual([0]);
+    now = BEEP_FASTEST_MS + 1;
+    beeper.update(positions([car(-BEEP_FAR_M + 1, 0)]));
+    expect(pans).toHaveLength(1);
+    beeper.update(positions([car(0, 1, "close")]));
+    expect(pans).toEqual([0, 0.5]);
+    beeper.update(null);
+    now += BEEP_SLOWEST_MS;
+    beeper.update(null);
+    expect(pans).toHaveLength(2);
+  } finally {
+    beeper.reset();
+  }
+});
+
+test("beeper stops when radar frames stop arriving", async () => {
+  let now = 0;
+  const pans: number[] = [];
+  const beeper = new ProximityBeeper((pan) => pans.push(pan), () => now);
+  try {
+    beeper.update(positions([car(0, 1, "close")]));
+    now = 10_000;
+    await Bun.sleep(BEEP_FASTEST_MS * 2);
+    expect(pans).toHaveLength(1);
+  } finally {
+    beeper.reset();
+  }
 });

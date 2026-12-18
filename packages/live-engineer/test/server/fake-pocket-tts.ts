@@ -12,7 +12,8 @@ if (args[0] === "export-voice") {
   process.exit(0);
 }
 const port = Number(args[args.indexOf("--port") + 1]);
-const voice = args[args.indexOf("--default-voice") + 1];
+const voice = args.includes("--default-voice") ? args[args.indexOf("--default-voice") + 1] : "stock";
+const language = args.includes("--language") ? args[args.indexOf("--language") + 1] : "english";
 
 const wav = new Uint8Array(46);
 const view = new DataView(wav.buffer);
@@ -31,7 +32,10 @@ view.setUint32(40, 2, true);
 
 const voiceLog = args.includes("--voice-log") ? args[args.indexOf("--voice-log") + 1] : undefined;
 const requestLog = args.includes("--request-log") ? args[args.indexOf("--request-log") + 1] : undefined;
-if (voiceLog) appendFileSync(voiceLog, `${voice}\n`);
+if (voiceLog) {
+  appendFileSync(voiceLog, `${voice}\n`);
+  appendFileSync(`${voiceLog}.languages`, `${language}\n`);
+}
 
 Bun.serve({
   hostname: "127.0.0.1",

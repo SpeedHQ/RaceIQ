@@ -1,3 +1,4 @@
+import { isLiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { publishPipelineEvent } from "../stores/pipeline-events";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
@@ -11,7 +12,8 @@ import { telemetryStore } from "../stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "../stores/dev-telemetry";
-import { useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
+import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { queryKeys } from "./query-keys";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
@@ -235,13 +237,17 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
             }
             flushPendingFrame();
           }
+          if (isProximityBeepMessageV1(data)) {
+            playProximityBeep(data.pan, data.volume);
+            return;
+          }
           const liveStore = useLiveEngineerStore.getState();
           if (isLiveEngineerCalloutMessageV3(data)) liveStore.receiveCallout(data);
           else if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
           else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
             liveStore.requestTestLine(data.volume);
-          } else if (data.type === "status") {
+          } else if (data.type === "live-engineer-radio-greeting" && isLiveEngineerCalloutLanguage(data.language)) liveStore.requestGreeting(data.language); else if (data.type === "status") {
             const { type: __ignored, ...status } = data;
             telemetryStore.actions.setServerStatus(status as unknown as ServerStatus);
           } else if (data.type === "telemetry-idle") {

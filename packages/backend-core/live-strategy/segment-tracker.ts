@@ -157,6 +157,10 @@ export class SegmentTracker {
     this.resetWithSegments(await trackSegmentsResolver(gameId, trackIdentity));
   }
 
+  get trackSegments(): readonly NamedSegment[] {
+    return this.segments;
+  }
+
   /** Reset with an explicit segment list (bypasses the track data lookup in tests). */
   resetWithSegments(segments: NamedSegment[]): void {
     this.segments = segments;

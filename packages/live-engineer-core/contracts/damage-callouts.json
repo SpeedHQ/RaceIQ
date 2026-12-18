@@ -327,8 +327,7 @@
   {
     "component": "bodywork",
     "simulators": [
-      "acc",
-      "ac-evo"
+      "acc"
     ],
     "semanticId": "damage.car-damage-centre",
     "kind": "bodywork",

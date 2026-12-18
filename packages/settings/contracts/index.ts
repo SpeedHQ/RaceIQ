@@ -1,3 +1,4 @@
+import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { Button as BaseButton } from "@base-ui/react/button";
@@ -52,8 +53,10 @@ export interface DisplaySettings {
   radioProximityBeepVolume: number;
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
   pocketTtsPath: string;
-  /** Selected radio voice; empty picks the voice pack default, then the built-in voice. */
-  liveEngineerVoiceId: string;
+  /** Selected radio voice per callout language; a missing entry picks the voice pack default for that language. */
+  liveEngineerVoiceIds: Partial<Record<LiveEngineerCalloutLanguage, string>>;
+  /** Language of spoken and written engineer callouts; independent of the app UI language. */
+  liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;

@@ -374,6 +374,111 @@
       "role": "fixed"
     },
     {
+      "segmentId": "race-engineer.gap-behind-still-closing",
+      "spokenText": "He's still gaining on you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-closing-explicit",
+      "spokenText": "The car behind is still closing.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-closing",
+      "spokenText": "Still reeling him in.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-closing-explicit",
+      "spokenText": "Still closing on the car ahead.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-growing",
+      "spokenText": "Still pulling away from him.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-still-growing-explicit",
+      "spokenText": "Still pulling away from the car behind.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-growing",
+      "spokenText": "He's still getting away.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-still-growing-explicit",
+      "spokenText": "The car ahead is still getting away.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-growing",
+      "spokenText": "You're losing him now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-growing-explicit",
+      "spokenText": "The car ahead is pulling away again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-closing",
+      "spokenText": "You're catching him again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-ahead-reversed-closing-explicit",
+      "spokenText": "You're catching the car ahead again.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-growing",
+      "spokenText": "You're pulling away from him now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-growing-explicit",
+      "spokenText": "You're pulling away from the car behind now.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-closing",
+      "spokenText": "He's coming back at you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.gap-behind-reversed-closing-explicit",
+      "spokenText": "The car behind is coming back at you.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.battle-ahead",
+      "spokenText": "The two cars ahead are racing each other. Go and catch them.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.hazard-stopped-ahead",
+      "spokenText": "Car stopped on track ahead, could be a crash. Watch out.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.hazard-slow-ahead",
+      "spokenText": "Slow car ahead, careful.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.incident-crash",
+      "spokenText": "Someone's just crashed on track.",
+      "role": "fixed"
+    },
+    {
+      "segmentId": "race-engineer.incident-pileup",
+      "spokenText": "Messy group crash on track. Watch out.",
+      "role": "fixed"
+    },
+    {
       "segmentId": "race-engineer.driver-changed",
       "spokenText": "An opponent has changed drivers.",
       "role": "fixed"

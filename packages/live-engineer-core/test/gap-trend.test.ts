@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { GapTrendTracker } from "../src/gap-trend";
 
@@ -106,6 +107,7 @@ describe("GapTrendTracker per source variant", () => {
       expect(result?.ahead).toMatchObject({ carId: aheadId, direction: "closing" });
       expect(result?.ahead?.gapS).toBeCloseTo(3 - 0.01 * 25, 6);
       expect(result?.ahead?.closingSPerLap).toBeCloseTo(0.01 * 90, 6);
+      expect(result?.ahead?.closingSPerS).toBeCloseTo(0.01, 6);
       expect(result?.behind).toMatchObject({ carId: behindId, gapS: 4, direction: "stable" });
       expect(result?.behind?.closingSPerLap).toBeCloseTo(0, 9);
     });
@@ -125,6 +127,7 @@ describe("GapTrendTracker per source variant", () => {
     test(`${variant}: without a completed lap the direction is reported and closingSPerLap is null`, () => {
       const result = steady(new GapTrendTracker(), variant, 0, 12, (seconds) => ({ ...closingAhead(seconds), lastLapS: null }));
       expect(result?.ahead).toMatchObject({ direction: "closing", closingSPerLap: null });
+      expect(result?.ahead?.closingSPerS).toBeCloseTo(0.01, 6);
     });
   }
 
@@ -138,7 +141,7 @@ describe("GapTrendTracker per source variant", () => {
 
   test("a source with no valid gap reports waiting", () => {
     const result = feedAt(new GapTrendTracker(), "acc", { aheadS: null, behindS: null }, 0);
-    expect(result).toEqual({ version: 1, state: "waiting", ahead: null, behind: null });
+    expect(result).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [] });
   });
 
   test("a game without any gap channel yields no gapTrend", () => {
@@ -218,7 +221,7 @@ describe("GapTrendTracker resets", () => {
   test("R3: a gap jump over 2 s clears that side (the only identity-swap path for AC Evo)", () => {
     const tracker = warmed("ac-evo");
     const result = feedAt(tracker, "ac-evo", { aheadS: 3 - 0.01 * 12.5 + 2.5, behindS: 4 - 0.01 * 12.5 }, 12.5);
-    expect(result?.ahead).toMatchObject({ direction: null, closingSPerLap: null });
+    expect(result?.ahead).toMatchObject({ direction: null, closingSPerLap: null, closingSPerS: null });
     expect(result?.behind?.direction).toBe("closing");
   });
 
@@ -254,5 +257,219 @@ describe("GapTrendTracker resets", () => {
     const tracker = warmed("acc");
     tracker.reset();
     expect(feedAt(tracker, "acc", both(12.5), 12.5)?.ahead?.direction).toBeNull();
+  });
+});
+
+describe("GapTrendTracker AC Evo derived gaps", () => {
+  const PLAYER_MPS = 50;
+  const ROWS = { player: 0, closing: 1, ahead: 2, farAhead: 3, behind: 4, unused: 5, parked: 6, stopper: 7, slow: 8 } as const;
+
+  const alongFor = (row: number, seconds: number): number => {
+    switch (row) {
+      case ROWS.player: return PLAYER_MPS * seconds;
+      case ROWS.closing: return 400 + 45 * seconds;
+      case ROWS.ahead: return 500 + PLAYER_MPS * seconds;
+      case ROWS.farAhead: return 700 + PLAYER_MPS * seconds;
+      case ROWS.behind: return -150 + PLAYER_MPS * seconds;
+      case ROWS.stopper: return 800 + PLAYER_MPS * Math.min(seconds, 10);
+      case ROWS.slow: return 1000 + 10 * seconds;
+      default: return 1250;
+    }
+  };
+
+  const frameAt = (seconds: number): LiveResolvedSemanticFrame => {
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let row = 0; row <= ROWS.slow; row += 1) {
+      xs.push(row === ROWS.unused ? 0 : alongFor(row, seconds));
+      zs.push(row === ROWS.unused ? 5000 : 0);
+    }
+    const entries: [string, unknown][] = [
+      ["race.pit-status", "out"],
+      ["race.on-pit-road", false],
+      ["timing.last-lap", 90],
+      ["timing.gap-ahead-ms", 0],
+      ["timing.gap-behind-ms", 0],
+      ["identity.player-car-index", 0],
+      ["motion.competitor.position-x", xs],
+      ["motion.competitor.position-z", zs],
+    ];
+    return {
+      simulator: "ac-evo",
+      sessionId: 1,
+      streamId: "evo-stream",
+      sequence: Math.round(seconds * 10),
+      observedAt: { domain: "wall-clock", milliseconds: seconds * 1000 },
+      ids: entries.map(([id]) => id),
+      values: entries.map(([id, value]) => resolved(id, value)),
+    };
+  };
+
+  const drive = (tracker: GapTrendTracker, fromS: number, toS: number): LiveGapTrendData | null => {
+    let last: LiveGapTrendData | null = null;
+    for (let seconds = fromS; seconds <= toS + 1e-9; seconds += 0.25) last = tracker.feed(frameAt(seconds), seconds * 1000);
+    return last;
+  };
+
+  test("reports nothing before any car has driven where the player is", () => {
+    const early = drive(new GapTrendTracker(), 0, 1);
+    expect(early).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [] });
+  });
+
+  test("derives ordered gaps ahead and a gap behind within the first lap, ignoring zero native gaps and parked slots", () => {
+    const result = drive(new GapTrendTracker(), 0, 20);
+    expect(result?.state).toBe("live");
+    expect(result?.ahead?.carId).toBe("1");
+    expect(result?.carsAhead.map((car) => car.carId)).toEqual(["1", "2", "3"]);
+    const gaps = result!.carsAhead.map((car) => car.gapS);
+    expect(gaps[0]).toBeCloseTo(6.7, 0);
+    expect(gaps[1]).toBeCloseTo(10, 0);
+    expect(gaps[2]).toBeCloseTo(14, 0);
+    expect(result?.behind?.carId).toBe("4");
+    expect(result?.behind?.gapS).toBeCloseTo(3, 0);
+  });
+
+  test("flags a stopped car that was seen moving and a much slower car, nearest first, never a car parked from the start", () => {
+    const result = drive(new GapTrendTracker(), 0, 20);
+    expect(result?.trafficAhead.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["8", "slow"], ["7", "stopped"]]);
+    expect(result?.trafficAhead[0]?.distanceM).toBeCloseTo(200, -1);
+    expect(result?.trafficAhead[0]?.speedMps).toBeCloseTo(10, 0);
+    expect(result?.trafficAhead[1]?.distanceM).toBeCloseTo(300, -1);
+    expect(result?.trafficAhead[1]?.speedMps).toBeLessThan(3);
+  });
+
+  test("reads a closing trend on the car that is being caught", () => {
+    const result = drive(new GapTrendTracker(), 0, 70);
+    expect(result?.ahead?.carId).toBe("1");
+    expect(result?.ahead?.gapS).toBeCloseTo(1.1, 0);
+    expect(result?.ahead?.direction).toBe("closing");
+    expect(result?.ahead?.closingSPerLap).toBeGreaterThan(5);
+  });
+
+  test("a new stream drops the learned timing grid", () => {
+    const tracker = new GapTrendTracker();
+    drive(tracker, 0, 20);
+    const other = { ...frameAt(20.25), streamId: "evo-stream-2" };
+    expect(tracker.feed(other, 20_250)).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [] });
+  });
+});
+
+describe("GapTrendTracker AC Evo incidents", () => {
+  const MPS = 50;
+  const stopAt: Record<number, [number, number]> = { 3: [100, 400], 4: [-100, 420], 5: [-110, 440] };
+
+  const xFor = (row: number, seconds: number): number => {
+    if (row === 0 || row === 1 || row === 2) return MPS * seconds;
+    if (row === 6) return 420;
+    if (row === 7) return 0;
+    const [start, stop] = stopAt[row]!;
+    return Math.min(start + MPS * seconds, stop);
+  };
+
+  const frameAt = (seconds: number): LiveResolvedSemanticFrame => {
+    const xs = Array.from({ length: 8 }, (_, row) => xFor(row, seconds));
+    const zs = Array.from({ length: 8 }, (_, row) => (row === 7 ? 5000 : row * 1.5));
+    const entries: [string, unknown][] = [
+      ["race.pit-status", "out"],
+      ["race.on-pit-road", false],
+      ["identity.player-car-index", 0],
+      ["motion.competitor.position-x", xs],
+      ["motion.competitor.position-z", zs],
+      ["timing.lap-fraction", (MPS * seconds) / 10_000],
+    ];
+    return {
+      simulator: "ac-evo",
+      sessionId: 1,
+      streamId: "incident-stream",
+      sequence: Math.round(seconds * 10),
+      observedAt: { domain: "wall-clock", milliseconds: seconds * 1000 },
+      ids: entries.map(([id]) => id),
+      values: entries.map(([id, value]) => resolved(id, value)),
+    };
+  };
+
+  const run = (tracker: GapTrendTracker, fromS: number, toS: number): LiveGapTrendData | null => {
+    let last: LiveGapTrendData | null = null;
+    for (let seconds = fromS; seconds <= toS + 1e-9; seconds += 0.25) last = tracker.feed(frameAt(seconds), seconds * 1000);
+    return last;
+  };
+
+  const corner = (name: string, number: number): NamedSegment =>
+    ({ type: "corner", name, number, startFrac: 0.03, endFrac: 0.05 });
+
+  test("a car dropping from racing speed to a stop on the driven surface is one crash, parked slots ignored", () => {
+    const tracker = new GapTrendTracker();
+    tracker.setTrackSegments([corner("Eau Rouge", 2)]);
+    const result = run(tracker, 0, 10);
+    expect(result?.incidents).toHaveLength(1);
+    expect(result?.incidents[0]).toMatchObject({ kind: "crash", carCount: 1, cornerLabel: "Eau Rouge" });
+  });
+
+  test("further stops nearby upgrade the same incident to a pileup and it expires after 60 s", () => {
+    const tracker = new GapTrendTracker();
+    tracker.setTrackSegments([corner("", 10)]);
+    const crash = run(tracker, 0, 10)?.incidents[0];
+    const pileup = run(tracker, 10.25, 16)?.incidents[0];
+    expect(pileup).toMatchObject({ kind: "pileup", carCount: 3, cornerLabel: "turn 10" });
+    expect(pileup?.id).toBe(crash?.id);
+    expect(run(tracker, 16.25, 75)?.incidents).toEqual([]);
+  });
+
+  test("the label is null without segments and for generated names without a number", () => {
+    const unlabelled = new GapTrendTracker();
+    expect(run(unlabelled, 0, 10)?.incidents[0]?.cornerLabel).toBeNull();
+    const generated = new GapTrendTracker();
+    generated.setTrackSegments([{ type: "corner", name: "Turn 4", startFrac: 0.03, endFrac: 0.05 }]);
+    expect(run(generated, 0, 10)?.incidents[0]?.cornerLabel).toBeNull();
+    const numbered = new GapTrendTracker();
+    numbered.setTrackSegments([{ type: "corner", name: "Turn 4", number: 4, startFrac: 0.03, endFrac: 0.05 }]);
+    expect(run(numbered, 0, 10)?.incidents[0]?.cornerLabel).toBe("turn 4");
+  });
+});
+
+describe("GapTrendTracker AC Evo pit and teleport handling", () => {
+  const MPS = 50;
+  type Mode = "pit" | "teleport" | "track";
+  const frameAt = (mode: Mode, seconds: number): LiveResolvedSemanticFrame => {
+    const racer = (offset: number): number => offset + MPS * seconds;
+    let target = 0;
+    if (mode === "track") target = Math.min(200 + MPS * seconds, 400);
+    else if (mode === "pit") target = seconds < 6 ? 200 + MPS * seconds : 2000 + Math.min(22 * (seconds - 6), 30) + (seconds > 8 ? 0 : 0);
+    else target = seconds < 6 ? 200 + MPS * seconds : 2000;
+    const pitZ = mode === "track" ? 0 : seconds < 6 ? 0 : 400;
+    const entries: [string, unknown][] = [
+      ["race.pit-status", "out"],
+      ["identity.player-car-index", 0],
+      ["motion.competitor.position-x", [racer(0), racer(30), target]],
+      ["motion.competitor.position-z", [0, 2, pitZ]],
+      ["timing.lap-fraction", 0.04],
+    ];
+    return {
+      simulator: "ac-evo", sessionId: 1, streamId: "pit-" + mode, sequence: Math.round(seconds * 10),
+      observedAt: { domain: "wall-clock", milliseconds: seconds * 1000 },
+      ids: entries.map(([id]) => id), values: entries.map(([id, value]) => resolved(id, value)),
+    };
+  };
+  const run = (mode: Mode, toS: number): LiveGapTrendData | null => {
+    const tracker = new GapTrendTracker();
+    let last: LiveGapTrendData | null = null;
+    for (let seconds = 0; seconds <= toS + 1e-9; seconds += 0.25) last = tracker.feed(frameAt(mode, seconds), seconds * 1000);
+    return last;
+  };
+
+  test("a real on-track stop is still a crash", () => {
+    expect(run("track", 12)?.incidents[0]).toMatchObject({ kind: "crash", carCount: 1 });
+  });
+
+  test("slowing into the pit lane and stopping at the box is neither an incident nor a stopped hazard", () => {
+    const result = run("pit", 16);
+    expect(result?.incidents).toEqual([]);
+    expect(result?.trafficAhead).toEqual([]);
+  });
+
+  test("a position jump to the pits never counts as a stop", () => {
+    const result = run("teleport", 12);
+    expect(result?.incidents).toEqual([]);
+    expect(result?.trafficAhead).toEqual([]);
   });
 });

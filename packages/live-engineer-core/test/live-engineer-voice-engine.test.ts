@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
@@ -206,7 +206,7 @@ test("chains lap time and pace without repeating the lap lead", () => {
 test("ACC broadcast semantics emit pace and spotter callouts", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  const radar = new ProximityRadar();
+  const radar = new ProximityRadar({ alongsideHoldMs: 0 });
   const make = (sequence: number, lap: number) => {
     const values: Record<string, unknown> = {
       "identity.player-car-index": 0, "identity.player-car-class-id": "gt3", "identity.player-track-surface": 3,
@@ -258,7 +258,7 @@ test("FM remains silent while registered engineer games can dispatch", () => {
 test("iRacing native Spotter emits a V3 callout", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  consumeWithRadar(engine, new ProximityRadar(), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
+  consumeWithRadar(engine, new ProximityRadar({ alongsideHoldMs: 0 }), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
   const lines = messagesOfType(emitted, "live-engineer-voice-line");
   expect(lines.map(line => line.segmentIds)).toEqual([["spotter.car-left", "spotter.car-right"]]);
   expect(emitted.some((message) => familyOf(message) === "spotter")).toBe(true);
@@ -527,7 +527,7 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
   for (const failure of ["source", "freshness", "empty", "duplicate", "oversized", "misaligned", "missing-player", "non-finite", "disconnected", "removed"] as const) {
     const events: unknown[] = [];
     const engine = new LiveEngineerVoiceEngine({ emit: () => {}, onSpotterEvent: (event) => events.push(event) });
-    const radar = new ProximityRadar();
+    const radar = new ProximityRadar({ alongsideHoldMs: 0 });
     consumeWithRadar(engine, radar, frame(0, 1, poses([0, 1], true, 1)));
     consumeWithRadar(engine, radar, frame(1, 1, poses([0, 1])));
     expect(events).toEqual([expect.objectContaining({ state: "car-right" })]);
@@ -548,7 +548,7 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
 test("race-engineer and spotter voice lines carry text", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  consumeWithRadar(engine, new ProximityRadar(), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
+  consumeWithRadar(engine, new ProximityRadar({ alongsideHoldMs: 0 }), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
   const spotterLines = messagesOfType(emitted, "live-engineer-voice-line");
   expect(spotterLines).toHaveLength(1);
   expect(spotterLines[0]?.text).toEqual(expect.any(String));
@@ -648,8 +648,61 @@ test("flags cleared after a race-start green and green after flags cleared stay 
 test("spotter voice line stays separate from race-engineer burst", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  consumeEvents(engine, 7, [triggerEvent("fuel-low", "Fuel", "warning", 7, 0)], "iracing", { "identity.car-left-right": ok("identity.car-left-right", 4) }, new ProximityRadar());
+  consumeEvents(engine, 7, [triggerEvent("fuel-low", "Fuel", "warning", 7, 0)], "iracing", { "identity.car-left-right": ok("identity.car-left-right", 4) }, new ProximityRadar({ alongsideHoldMs: 0 }));
   const lines = messagesOfType(emitted, "live-engineer-voice-line");
   expect(lines.map((line) => line.family).sort()).toEqual(["race-engineer", "spotter"]);
   expect(lines.find((line) => line.family === "spotter")?.segmentIds).toEqual(["spotter.car-left", "spotter.car-right"]);
+});
+
+describe("gap conversation context follows what was actually spoken", () => {
+  const gapEvent = (eventKey: string, subjectId: string, sequence: number) =>
+    ({ ...triggerEvent(eventKey, "Timings", "info", sequence, 0, { competitorIndex: 7, gapSeconds: 0.8, closingSPerLap: 0.5 }), subjectId });
+  const harness = () => {
+    const emitted: unknown[] = [];
+    const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+    const texts = () => messagesOfType(emitted, "live-engineer-voice-line").map((line) => String(line.text));
+    const spotter = (sequence: number) => engine.consumeSpotterEvents([{ state: "car-left", side: "left", overlapCount: 1, sourceSequence: sequence, sessionTimeMs: sequence * 1000, opponentIds: ["opp"] }], frame(sequence, 3, {}, "acc"));
+    return { engine, texts, spotter };
+  };
+
+  test("a continuation right after the same car's call keeps the pronoun wording", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts()).toHaveLength(2);
+    expect(texts()[1]).toMatch(/^He's still (gaining on|closing on) you/);
+  });
+
+  test("a spotter call in between makes the continuation name the car", () => {
+    const { engine, texts, spotter } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    spotter(30);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+    expect(texts().at(-1)).not.toMatch(/\bhe's\b/i);
+  });
+
+  test("a call about the other side in between makes the continuation name the car", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 30, [gapEvent("gap-ahead-closing", "ahead:9", 30)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
+
+  test("a hazard call in between makes the continuation name the car", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 30, [{ ...triggerEvent("hazard-stopped-ahead", "Timings", "warning", 30, 0, { carCount: 1, distanceM: 200 }), subjectId: "hazard:3" }]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts()[1]).toMatch(/^Car stopped on track/);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
+
+  test("a different car on the same side does not inherit the pronoun", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-reversed-closing", "behind:8", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
 });

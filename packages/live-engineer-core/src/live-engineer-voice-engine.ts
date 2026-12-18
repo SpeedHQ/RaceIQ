@@ -1,3 +1,4 @@
+import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { subscribe, type PipelineEvent } from "@raceiq/event-pipeline";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { RaceEngineerTriggerBatchV1, RaceEngineerTriggerEventV1 } from "./race-engineer-triggers/contracts";
@@ -27,6 +28,7 @@ export interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
+  calloutLanguage?: () => LiveEngineerCalloutLanguage;
   onCandidate?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
   onDecision?: (candidate: LiveEngineerRuntimeCandidate, reason: string, frame: LiveResolvedSemanticFrame) => void;
   onSelected?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
@@ -106,6 +108,11 @@ export class LiveEngineerVoiceEngine {
   private pendingPositionGain: { baseline: number; event: RaceEngineerTriggerEventV1; changedAtMs: number } | null = null;
   private spotterQuietAtMs = 0;
   private lastFlagSegment: string | undefined;
+  private lastSpokenSubject: string | null = null;
+  private get language(): LiveEngineerCalloutLanguage {
+    return this.options.calloutLanguage?.() ?? "en";
+  }
+
   constructor(options: LiveEngineerVoiceEngineOptions) {
     this.options = options;
     this.emitMessage = (message) => options.emit(message.type === "live-engineer-voice-line" ? { ...message, issuedSessionTimeMs: this.runtimeClockMs } : message);
@@ -250,7 +257,7 @@ export class LiveEngineerVoiceEngine {
       const event = this.triggerEvents.get(candidate.candidateId);
       this.triggerEvents.delete(candidate.candidateId);
       const decisionId = event ? `${event.triggerId}/race-engineer-v3` : "";
-      const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic", seed: decisionId }) : null;
+      const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic", seed: decisionId, contextFree: event.subjectId === undefined || event.subjectId !== this.lastSpokenSubject, language: this.language }) : null;
       const flagSegment = rendered?.segmentIds.find((id) => id.endsWith("-flag") || id === FLAGS_CLEARED_SEGMENT);
       // Green and clear mean the same thing to the driver, whether the session start or the flag status said it first.
       const redundantFlag = flagSegment !== undefined && Object.hasOwn(REDUNDANT_FLAG_FOLLOW_UPS, `${this.lastFlagSegment}>${flagSegment}`);
@@ -261,6 +268,7 @@ export class LiveEngineerVoiceEngine {
       }
       const callout: RaceEngineerCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId, candidateId: event.triggerId, family: "race-engineer", sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: candidate.priority, createdSessionTimeMs: candidate.createdSessionTimeMs, expiresSessionTimeMs: candidate.expiresSessionTimeMs, render: { renderingVersion: "race-engineer-v1", text: rendered.text, textKey: event.eventKey, parameters } };
       this.takePendingLapVoice(batch);
+      if (rendered.segmentIds.length) this.lastSpokenSubject = event.subjectId ?? `${event.family}:${event.eventKey}`;
       this.emitMessage(callout);
       if (event.eventKey === "lap-completed" && this.armed) {
         this.pendingLapVoice = { callout, rendered, lapNumber: Number(event.payload.lap ?? event.payload.lapNumber) };
@@ -361,7 +369,7 @@ export class LiveEngineerVoiceEngine {
     }
     const callout = this.decisions.get(message.decisionId);
     if (!callout || !this.latest || callout.sessionId !== String(this.latest.sessionId ?? "") || callout.timelineEpoch !== this.timelineEpoch || callout.expiresSessionTimeMs <= observedMs(this.latest.observedAt)) return;
-    const render = renderOpponentPace(callout.render.parameters, { voiceMode: "exact-response", seed: callout.decisionId });
+    const render = renderOpponentPace(callout.render.parameters, { voiceMode: "exact-response", seed: callout.decisionId, language: this.language });
     if (!render.segmentIds.length || !this.currentContextEligible()) return;
     return { ...createLiveEngineerVoiceLine(callout, render.segmentIds, render.text, { mode: "exact-response", requestId: message.requestId }), issuedSessionTimeMs: this.runtimeClockMs };
   }
@@ -386,6 +394,7 @@ export class LiveEngineerVoiceEngine {
     this.pendingLapVoice = null;
     this.pendingPositionGain = null;
     this.spotterQuietAtMs = 0;
+    this.lastSpokenSubject = null;
   }
   private addOpponentFacts(pace: LiveEngineerPaceInput, frame: LiveResolvedSemanticFrame): void {
     const {
@@ -429,11 +438,12 @@ export class LiveEngineerVoiceEngine {
     for (const event of events) {
       this.options.onSpotterEvent?.(event, frame);
       const candidateId = `${frame.sessionId ?? "none"}/${this.timelineEpoch}/${event.sourceSequence}/${event.state}/${event.opponentIds.join(",")}`;
-      const rendered = renderSpotter(event.state);
+      const rendered = renderSpotter(event.state, { language: this.language });
       const callout: SpotterCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${candidateId}/spotter-v1`, candidateId, family: "spotter", sessionId: String(frame.sessionId ?? ""), timelineEpoch: this.timelineEpoch, sourceSequence: event.sourceSequence, priority: "high", createdSessionTimeMs: event.sessionTimeMs, expiresSessionTimeMs: event.sessionTimeMs + 2_000, render: { renderingVersion: "spotter-v1", textKey: rendered.textKey as SpotterCalloutMessageV3["render"]["textKey"], parameters: { state: event.state, overlapCount: event.opponentIds.length } } };
       this.emitMessage(callout);
       batch.callouts.push(callout);
       batch.renders.push(rendered);
+      this.lastSpokenSubject = `spotter:${event.state}`;
     }
     this.emitBatch(batch);
   }
@@ -448,7 +458,7 @@ export class LiveEngineerVoiceEngine {
   private emitBatch(batch: VoiceBatch): void {
     const first = batch.callouts[0];
     if (!first) return;
-    const composed = composeRadioMessage(batch.renders, first.decisionId, first.family === "spotter" ? "plain" : "spoken");
+    const composed = composeRadioMessage(batch.renders, first.decisionId, first.family === "spotter" ? "plain" : "spoken", { language: this.language });
     if (!composed.segmentIds.length || !composed.text.length) return;
     const expiresSessionTimeMs = Math.min(...batch.callouts.map((callout) => callout.expiresSessionTimeMs));
     const lineCallout = expiresSessionTimeMs === first.expiresSessionTimeMs ? first : { ...first, expiresSessionTimeMs } as LiveEngineerCalloutMessageV3;
@@ -464,7 +474,7 @@ export class LiveEngineerVoiceEngine {
       ? this.pendingLapVoice
       : null;
     const decisionId = `${candidate.candidateId}/opponent-pace-v1`;
-    const rendered = renderOpponentPace(parameters, { continuation: chainedLap !== null, seed: decisionId });
+    const rendered = renderOpponentPace(parameters, { continuation: chainedLap !== null, seed: decisionId, language: this.language });
     const callout: OpponentPaceCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${candidate.candidateId}/opponent-pace-v1`, candidateId: candidate.candidateId, family: "opponent-pace", sessionId: candidate.sessionId, timelineEpoch: candidate.timelineEpoch, sourceSequence: candidate.sourceSequence, priority: candidate.priority, createdSessionTimeMs: observedMs(frame.observedAt), expiresSessionTimeMs: observedMs(frame.observedAt) + 12_000, render: { renderingVersion: "opponent-pace-v1", textKey: rendered.textKey as OpponentPaceCalloutMessageV3["render"]["textKey"], parameters } };
     this.decisions.set(callout.decisionId, callout);
     while (this.decisions.size > 64) this.decisions.delete(this.decisions.keys().next().value!);
@@ -472,6 +482,7 @@ export class LiveEngineerVoiceEngine {
     this.emitMessage(callout);
     batch.callouts.push(callout);
     batch.renders.push(rendered);
+    this.lastSpokenSubject = "opponent-pace";
   }
 
   private flushPendingLapVoice(): void {

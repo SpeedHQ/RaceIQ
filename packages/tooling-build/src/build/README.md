@@ -16,17 +16,13 @@ Build and package RaceIQ artifacts from repository root.
 
 ## Live-engineer voice pack
 
-The voice pack ships Pocket TTS voice-clone samples (`.safetensors`), not audio clips. Source lives in `packages/live-engineer/assets/voices/` (`manifest.json` plus one `<voiceId>.safetensors` per voice) and is not copied into the application build. `packages/live-engineer-core/audio-package.json` pins engine compatibility, locale and minimum pack revision.
+Voice packs are per callout language (en, de, fr, it, es, pt, nl) and live in the separate `SpeedHQ/raceiq-voices` repository, which builds and publishes `live-engineer-voices-<lang>-<version>.zip` plus a `.json` sidecar (`{ engineVersion, packageVersion, language, sha256 }`) as assets of one release tagged `voice-packs-v<version>` (all languages share the version). The app downloads the pack for the current callout language into `<USER_VOICE_PACKS_DIR>/live-engineer/voices/<lang>/` (`USER_VOICE_PACKS_DIR` is `voice-packs` under `LIVE_ENGINEER_SHARED_DIR`: `%LOCALAPPDATA%\RaceIQ\live-engineer` for the installed app, `<os tmpdir>/raceiq-dev-cache/live-engineer` in development, shared by every worktree and `DATA_DIR`; the Pocket TTS engine installs beside it under `pocket-tts/<version>`); nothing voice-related ships in the base app. `packages/live-engineer-core/audio-package.json` pins the engine version and the minimum pack revision shared by all languages; the release location is `LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE` in `packages/live-engineer-core/src/audio-package.ts`.
 
 | Command | Purpose |
 |---|---|
-| `bun run voice:export <audio.flac> <voiceId> [displayName]` | Run `pocket-tts export-voice` (set `POCKET_TTS_PATH` to override the executable), write `<voiceId>.safetensors` and refresh its `sha256`/`bytes` in the manifest. Reference recordings live in `scripts/live-engineer/voices/`. |
-| `bun run voice:pack:build [zip-path]` | Validate every sample against the manifest, then write `live-engineer-voices-<language>-<packageVersion>.zip` (layout `live-engineer/voices/manifest.json` + samples) and a `.json` sidecar with the archive SHA-256. |
-| `bun run voice:pack:install <zip-path\|URL>` | Validate and install into `<USER_VOICE_PACKS_DIR>/live-engineer/voices`, replacing the previous install and removing any legacy `qwen-v3` clip pack. |
+| `bun run voice:pack:install <lang>` | Developer flow: download that language's required pack from the `raceiq-voices` release, verify it and install it into `<USER_VOICE_PACKS_DIR>/live-engineer/voices/<lang>/`. Also accepts a local `live-engineer-voices-<lang>-<version>.zip` path or URL. |
 
-The Node-only `@raceiq/live-engineer-core/audio-installation` installer accepts compatible package revisions at or above the pinned minimum, while callers can require an exact selected revision and optional ZIP SHA-256. It validates engine/package compatibility, language, default voice and each sample's size and SHA-256 before the staged directory replaces the previous install.
-
-Change a voice sample: re-run `voice:export`, bump `packageVersion` in the manifest and in `audio-package.json`, then publish with the `Release voice pack` workflow. Change the engine's pack-format/runtime contract: bump `engineVersion` in both places.
+The Node-only `@raceiq/live-engineer-core/audio-installation` installer accepts compatible package revisions at or above the pinned minimum, while callers can require an exact selected revision and optional ZIP SHA-256. It validates engine/package compatibility, that the manifest language matches the requested pack, the default voice and each sample's size and SHA-256 before the staged directory replaces that language's previous install. Other languages are untouched.
 
 Inputs: repository `client`, `shared`, `server`, `packages/game-*/assets`, root `assets`, and installed dependencies. Outputs: `dist`, root `assets/raceiq.ico` and `assets/raceiq.icns`, generated client asset module, or patched executable as applicable.
 

@@ -388,12 +388,6 @@ function addCrossSourceProjections(
       "clamp current-lap distance / track length to 0-1",
       "RaceIQ can derive F1 lap fraction from native lap distance and track length.",
     );
-    lapFraction.games["ac-evo"] = derivedLink(
-      "m and km",
-      ["TelemetryPacket.DistanceTraveled", "acc.acEvo.lapLengthKm"],
-      "(session distance modulo (lap length km * 1000)) / (lap length km * 1000)",
-      "RaceIQ can derive AC Evo lap fraction from integrated distance and lap length.",
-    );
   }
 
   const compound = variables.get("tires.tire-compound");

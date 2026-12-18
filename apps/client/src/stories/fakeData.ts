@@ -530,8 +530,11 @@ export function makeSemanticFixture(raw: TelemetryPacket) {
 export const fakeGapTrend: LiveGapTrendData = {
   version: 1,
   state: "live",
-  ahead: { carId: "1", gapS: 1.204, direction: "closing", closingSPerLap: 0.3 },
-  behind: { carId: "3", gapS: 1.517, direction: "opening", closingSPerLap: -0.2 },
+  ahead: { carId: "1", gapS: 1.204, direction: "closing", closingSPerLap: 0.3, closingSPerS: 0.003 },
+  behind: { carId: "3", gapS: 1.517, direction: "opening", closingSPerLap: -0.2, closingSPerS: -0.002 },
+  carsAhead: [{ carId: "1", gapS: 1.204 }],
+  trafficAhead: [],
+  incidents: [],
 };
 
 export const fakeF1SemanticFixture = makeSemanticFixture(fakeF1Packet);

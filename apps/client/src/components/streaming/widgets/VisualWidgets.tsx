@@ -66,14 +66,29 @@ export function TrackMapWidget({ data, zoom = "full" }: { data: OverlayData; zoo
   const schema = sample?.schema ?? liveSchema;
   const source = schema ? trackMapSource(schema) : undefined;
   const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
+  const content = !view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
+    : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
+      : source === "position" ? <LiveTrackMap view={view} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />;
+  if (zoom === "proximity") {
+    return (
+      <section aria-label={m.streaming_trackmap_title()} className="flex size-full items-center justify-center text-app-text" style={{ containerType: "size" }}>
+        <div className="overflow-hidden rounded-full" style={PROXIMITY_DISC_STYLE}>{content}</div>
+      </section>
+    );
+  }
   return (
     <OverlayPanel title={m.streaming_trackmap_title()} meta={meta} bodyClassName="p-2">
-      {!view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
-        : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
-          : source === "position" ? <LiveTrackMap view={view} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />}
+      {content}
     </OverlayPanel>
   );
 }
+
+const PROXIMITY_DISC_STYLE = {
+  width: "min(100cqw, 100cqh)",
+  height: "min(100cqw, 100cqh)",
+  background: "radial-gradient(circle closest-side, color-mix(in srgb, var(--app-bg) 75%, transparent), color-mix(in srgb, var(--app-bg) 40%, transparent) 75%, transparent)",
+  maskImage: "radial-gradient(circle closest-side, black 70%, transparent)",
+} as const;
 
 export function PaceWidget() {
   const sample = useOverlaySample();

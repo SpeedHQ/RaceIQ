@@ -39,6 +39,8 @@ afterAll(() => stopMaintenanceTasks());
 
 const TOTAL_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.total_lap;
 const CURRENT_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.current_lap;
+const TIME_LEFT_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.time_left_ms;
+const PHASE_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.phase_name;
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
@@ -220,7 +222,23 @@ describe("AC Evo lap detector — session lifecycle", () => {
     staticData.writeUInt8(0, STATIC_EVO.is_timed_race.offset);
     live.writeInt32LE(0, TOTAL_LAP_OFFSET);
     live.writeInt32LE(0, CURRENT_LAP_OFFSET);
-    expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("unknown");
+    staticData.writeUInt8(1, STATIC_EVO.is_online.offset);
+    live.writeInt32LE(300_000, TIME_LEFT_OFFSET);
+    const setPhase = (phase: string) => {
+      live.fill(0, PHASE_OFFSET, PHASE_OFFSET + 33);
+      live.write(phase, PHASE_OFFSET);
+    };
+    const sessionType = () => parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType;
+    setPhase("Waiting_For_Players");
+    expect(sessionType()).toBe("unknown");
+    setPhase("Session");
+    expect(sessionType()).toBe("race");
+    live.writeInt32LE(0, TIME_LEFT_OFFSET);
+    expect(sessionType()).toBe("unknown");
+    staticData.writeUInt8(0, STATIC_EVO.is_online.offset);
+    live.writeInt32LE(300_000, TIME_LEFT_OFFSET);
+    expect(sessionType()).toBe("unknown");
+    setPhase("Waiting_For_Players");
     live.writeInt32LE(13, CURRENT_LAP_OFFSET);
     expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("race");
     live.writeInt32LE(0, CURRENT_LAP_OFFSET);

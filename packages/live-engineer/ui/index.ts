@@ -1,6 +1,6 @@
 export { LiveEngineerProvider } from "./host";
 export { RadioDock } from "./radio/RadioDock";
-export { ProximityBeepController } from "./radio/ProximityBeepController";
+export { playProximityBeep } from "./radio/proximity-beep-player";
 export { RadioPlaybackController } from "./radio/RadioPlaybackController";
 export { LiveEngineerSection } from "./settings/LiveEngineerSection";
 export { LiveEngineerPackageStep } from "./settings/LiveEngineerPackageStep";

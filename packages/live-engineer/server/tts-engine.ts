@@ -1,11 +1,8 @@
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { POCKET_TTS_LANGUAGE, type LiveEngineerCalloutLanguage, resolveCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import { createServer } from "node:net";
-import { join } from "node:path";
 import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
-import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
-import referenceVoiceAsset from "../assets/voices/aussie-short.safetensors" with { type: "file" };
 
 export type LiveEngineerTtsUnavailableReason = "executable-missing" | "start-failed" | "crashed";
 
@@ -19,11 +16,10 @@ export type LiveEngineerTtsSynthesis =
   | { ok: false; error: "unavailable"; reason: LiveEngineerTtsUnavailableReason; detail?: string };
 
 export interface LiveEngineerTtsEngineOptions {
-  loadSettings?: () => { pocketTtsPath: string };
-  resolveInstalledVoice?: () => string | null;
-  dataDir?: string;
-  referenceVoiceSource?: string;
+  loadSettings?: () => { pocketTtsPath: string; liveEngineerCalloutLanguage?: LiveEngineerCalloutLanguageSetting; language?: string };
+  resolveInstalledVoice?: (language: LiveEngineerCalloutLanguage) => string | null;
   resolveOnPath?: (name: string) => string | null;
+  resolveInstalledEngine?: () => string | null;
   startupTimeoutMs?: number;
   requestTimeoutMs?: number;
   buildCommand?: (executable: string, args: string[]) => string[];
@@ -69,9 +65,8 @@ function isWav(bytes: Uint8Array): boolean {
 export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOptions = {}): LiveEngineerTtsEngine {
   const readSettings = options.loadSettings ?? loadSettings;
   const resolveInstalledVoice = options.resolveInstalledVoice ?? (() => null);
-  const dataDir = options.dataDir ?? USER_DATA_DIR;
-  const referenceSource = options.referenceVoiceSource ?? referenceVoiceAsset;
   const resolveOnPath = options.resolveOnPath ?? ((name: string) => Bun.which(name));
+  const resolveInstalledEngine = options.resolveInstalledEngine ?? (() => null);
   const startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
   const buildCommand = options.buildCommand ?? ((executable: string, args: string[]) => [executable, ...args]);
   const requestTimeoutMs = options.requestTimeoutMs ?? 15_000;
@@ -83,18 +78,6 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   const pinnedPhrases = new Set(options.pinnedPhrases ?? SPOTTER_PHRASES);
   const synthesized = new Map<string, ArrayBuffer>();
   const pinned = new Map<string, ArrayBuffer>();
-
-  async function materializeReferenceVoice(): Promise<string> {
-    const directory = join(dataDir, "live-engineer", "tts");
-    const source = Bun.file(referenceSource);
-    const target = join(directory, "aussie-short.safetensors");
-    const existing = await stat(target).catch(() => null);
-    if (existing?.size !== source.size) {
-      await mkdir(directory, { recursive: true });
-      await writeFile(target, new Uint8Array(await source.arrayBuffer()));
-    }
-    return target;
-  }
 
   async function probe(port: number, signal: AbortSignal): Promise<boolean> {
     try {
@@ -112,10 +95,10 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     try { target.proc.kill(); } catch { }
   }
 
-  async function launch(executable: string, installedVoice: string | null): Promise<void> {
-    const voice = installedVoice ?? await materializeReferenceVoice();
+  async function launch(executable: string, voice: string | null, language: LiveEngineerCalloutLanguage): Promise<void> {
     const port = await freePort();
-    const proc = Bun.spawn(buildCommand(executable, ["serve", "--host", "127.0.0.1", "--port", String(port), "--default-voice", voice]), {
+    const args = ["serve", "--host", "127.0.0.1", "--port", String(port), "--language", POCKET_TTS_LANGUAGE[language], ...(voice ? ["--default-voice", voice] : [])];
+    const proc = Bun.spawn(buildCommand(executable, args), {
       stdin: "ignore",
       stdout: "ignore",
       stderr: "pipe",
@@ -166,10 +149,16 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     }
   }
 
-  function reconcile(): { configured: string; voice: string | null } {
-    const configured = readSettings().pocketTtsPath;
-    const voice = resolveInstalledVoice();
-    const key = `${configured}\n${voice ?? ""}`;
+  function configKey(mode: { configured: string; voice: string | null; language: LiveEngineerCalloutLanguage }): string {
+    return `${mode.configured}\n${resolveInstalledEngine() ?? ""}\n${mode.voice ?? ""}\n${mode.language}`;
+  }
+
+  function reconcile(): { configured: string; voice: string | null; language: LiveEngineerCalloutLanguage } {
+    const settings = readSettings();
+    const configured = settings.pocketTtsPath;
+    const language = resolveCalloutLanguage(settings.liveEngineerCalloutLanguage ?? "default", settings.language ?? "en");
+    const voice = resolveInstalledVoice(language);
+    const key = configKey({ configured, voice, language });
     if (key !== lastConfigKey) {
       lastConfigKey = key;
       terminate(session);
@@ -178,7 +167,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       synthesized.clear();
       pinned.clear();
     }
-    return { configured, voice };
+    return { configured, voice, language };
   }
 
   function currentStatus(): LiveEngineerTtsStatus {
@@ -188,15 +177,15 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     return { state: "starting" };
   }
 
-  function begin(configured: string, voice: string | null): void {
+  function begin(configured: string, voice: string | null, language: LiveEngineerCalloutLanguage): void {
     if (session || starting) return;
-    const resolved = resolvePocketTtsExecutable(configured, resolveOnPath);
+    const resolved = resolvePocketTtsExecutable(configured, resolveOnPath, resolveInstalledEngine);
     if (!("path" in resolved)) {
       failure = { reason: "executable-missing", detail: resolved.detail };
       return;
     }
     failure = null;
-    starting = launch(resolved.path, voice)
+    starting = launch(resolved.path, voice, language)
       .catch((error: unknown) => {
         session = null;
         failure = { reason: "start-failed", detail: error instanceof Error ? error.message : String(error) };
@@ -211,7 +200,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
     },
     warm() {
       const mode = reconcile();
-      if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured, mode.voice);
+      if (!session && !starting && (!failure || failure.reason === "executable-missing")) begin(mode.configured, mode.voice, mode.language);
       return currentStatus();
     },
     async synthesize(text) {
@@ -224,7 +213,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
         synthesized.set(text, cached);
         return { ok: true, wav: cached.slice(0) };
       }
-      begin(mode.configured, mode.voice);
+      begin(mode.configured, mode.voice, mode.language);
       await starting;
       const active = session;
       const unavailable = (): LiveEngineerTtsSynthesis => ({
@@ -251,7 +240,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
         if (!isWav(new Uint8Array(wav))) return { ok: false, error: "unavailable", reason: "start-failed", detail: "engine returned non-WAV audio" };
         // Pocket TTS samples with an unseeded RNG and `serve` exposes no seed, so repeat
         // requests for one line drift in accent; replay the first take instead.
-        if (lastConfigKey === `${mode.configured}\n${mode.voice ?? ""}`) {
+        if (lastConfigKey === configKey(mode)) {
           if (pinnedPhrases.has(text)) pinned.set(text, wav.slice(0));
           else {
             synthesized.set(text, wav.slice(0));

@@ -2,14 +2,16 @@ import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import { useLiveEngineerHost } from "./host";
+import { useLiveEngineerCalloutLanguage } from "./voices";
 
 const liveEngineerVoicePackQueryKey = ["live-engineer-voice-pack"] as const;
 const liveEngineerVoicePackInstallKey = ["live-engineer-voice-pack-install"] as const;
 
 export function useLiveEngineerVoicePackStatus(enabled = true) {
   const { voicePack } = useLiveEngineerHost();
+  const language = useLiveEngineerCalloutLanguage();
   return useQuery<LiveEngineerVoicePackStatus>({
-    queryKey: liveEngineerVoicePackQueryKey,
+    queryKey: [...liveEngineerVoicePackQueryKey, language],
     queryFn: () => voicePack.status(),
     enabled,
     staleTime: 0,
@@ -21,10 +23,11 @@ export function useLiveEngineerVoicePackStatus(enabled = true) {
 export function useLiveEngineerVoicePackMutation(action: "check" | "install") {
   const { voicePack } = useLiveEngineerHost();
   const queryClient = useQueryClient();
+  const language = useLiveEngineerCalloutLanguage();
   return useMutation({
     mutationKey: action === "install" ? liveEngineerVoicePackInstallKey : ["live-engineer-voice-pack-check"],
     mutationFn: () => voicePack.run(action),
-    onSuccess: (status) => queryClient.setQueryData(liveEngineerVoicePackQueryKey, status),
+    onSuccess: (status) => queryClient.setQueryData([...liveEngineerVoicePackQueryKey, language], status),
     onSettled: () => queryClient.invalidateQueries({ queryKey: liveEngineerVoicePackQueryKey }),
   });
 }

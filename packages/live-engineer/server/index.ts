@@ -4,6 +4,8 @@ export { createLiveEngineerRadioRoutes, type LiveEngineerRadioRouteOptions } fro
 export { createLiveEngineerVoicePackRoutes } from "./voice-pack-routes";
 export { createLiveEngineerVoicePackService, type LiveEngineerVoicePackService, type LiveEngineerVoicePackServiceOptions } from "./voice-pack-service";
 export { withVerifiedVoicePackArchive, downloadBoundedResponse, type VoicePackFetch } from "./voice-pack-download";
+export { createLiveEngineerEngineRoutes } from "./engine-routes";
+export { createLiveEngineerEngineService, type LiveEngineerEngineService, type LiveEngineerEngineServiceOptions } from "./engine-service";
 export { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine, type LiveEngineerTtsEngineOptions, type LiveEngineerTtsStatus, type LiveEngineerTtsSynthesis, type LiveEngineerTtsUnavailableReason } from "./tts-engine";
 export { createLiveEngineerTtsRoutes } from "./tts-routes";
 export { createLiveEngineerVoiceLibrary, type LiveEngineerVoice, type LiveEngineerVoiceLibrary, type PackVoice } from "./voice-library";

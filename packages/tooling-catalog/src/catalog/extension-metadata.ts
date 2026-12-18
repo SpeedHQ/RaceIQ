@@ -644,6 +644,10 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "fraction",
     description: "LMU player lap distance normalized to 0-1.",
   },
+  "acc.acEvo.normalizedCarPosition": {
+    unit: "fraction",
+    description: "AC Evo player lap position normalized to 0-1.",
+  },
   "lmu.currentSectorIndex": {
     unit: "count",
     description: "LMU current zero-based sector index.",

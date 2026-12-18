@@ -20,7 +20,7 @@ export interface TrackBoundaryData {
 }
 const ISSUE_COLORS: Record<TuneIssue["severity"], string> = { info: "var(--status-info)", warn: "var(--status-warning)", critical: "var(--status-danger)" };
 
-function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fill: string, text: string): void {
+function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
   ctx.beginPath();
   ctx.arc(x, y, 8, 0, Math.PI * 2);
   ctx.fillStyle = fill;
@@ -28,12 +28,13 @@ function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, race
   ctx.strokeStyle = "var(--track-position-outline)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
-  if (racePosition === undefined || !Number.isFinite(racePosition) || racePosition <= 0) return;
+  const label = racePosition !== undefined && Number.isFinite(racePosition) && racePosition > 0 ? String(racePosition) : fallbackLabel;
+  if (label === undefined) return;
   ctx.fillStyle = text;
   ctx.font = "bold 9px var(--font-sans)";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(String(racePosition), x, y + 0.5);
+  ctx.fillText(label, x, y + 0.5);
   ctx.textBaseline = "alphabetic";
 }
 
@@ -316,13 +317,13 @@ export function drawLiveTrack({
       for (const competitor of sample.competitors) {
         if (competitor.carIndex === sample.playerCarIndex) continue;
         const [ox, oy] = toCanvas(competitor.position.x, competitor.position.z);
-        drawCarMarker(ctx, ox, oy, competitor.racePosition, "var(--track-competitor)", "var(--track-competitor-text)");
+        drawCarMarker(ctx, ox, oy, competitor.racePosition, String(competitor.carIndex), "var(--track-competitor)", "var(--track-competitor-text)");
       }
     }
 
     if (point) {
       const [cx, cy] = toCanvas(point.x, point.z);
-      drawCarMarker(ctx, cx, cy, sample.racePosition, "var(--track-position)", "var(--track-position-text)");
+      drawCarMarker(ctx, cx, cy, sample.racePosition, undefined, "var(--track-position)", "var(--track-position-text)");
     } else if (!isLiveTrace) {
       ctx.fillStyle = "var(--app-text-dim)";
       ctx.font = "var(--text-app-caption) var(--font-sans)";

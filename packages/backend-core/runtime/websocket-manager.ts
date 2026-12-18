@@ -315,16 +315,25 @@ export class WebSocketManager {
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
     if (payload.type === "live-engineer-voice-line") {
-      for (const client of this.clients) {
-        if (client.data.radioSink !== true) continue;
-        try { client.send(json); return; } catch { this.dropClient(client); }
-      }
-      console.warn(`[WS] No radio client connected; dropped voice line ${String(payload.deliveryId ?? "")}`);
+      if (!this.sendToRadioSink(json)) console.warn(`[WS] No radio client connected; dropped voice line ${String(payload.deliveryId ?? "")}`);
+      return;
+    }
+    if (payload.type === "proximity-beep") {
+      this.sendToRadioSink(json);
       return;
     }
     for (const client of this.clients) {
       try { client.send(json); } catch { this.dropClient(client); }
     }
+  }
+
+  /** Radio audio plays on exactly one sink so it is never heard twice. */
+  private sendToRadioSink(json: string): boolean {
+    for (const client of this.clients) {
+      if (client.data.radioSink !== true) continue;
+      try { client.send(json); return true; } catch { this.dropClient(client); }
+    }
+    return false;
   }
 
   broadcastDevState(payload: Record<string, unknown>): void {

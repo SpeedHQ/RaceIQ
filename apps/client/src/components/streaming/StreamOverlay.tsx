@@ -144,7 +144,7 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
   const { scale, layoutWidth, layoutHeight } = fitLayout(viewport, size, fill, SCALE_AXIS[config.widget] ?? "fit");
   const showStatus = !sample && !isFeedWidget(config.widget) && data.status !== "live" && config.widget !== "recap" && config.widget !== "menu";
   return (
-    <div ref={canvasRef} className={config.widget === "menu" ? "absolute inset-0 overflow-hidden bg-transparent" : config.widget === "radar" ? "absolute inset-0 overflow-hidden bg-transparent text-app-text" : OVERLAY_CONTAINER} style={{ opacity: config.opacity }}>
+    <div ref={canvasRef} className={config.widget === "menu" ? "absolute inset-0 overflow-hidden bg-transparent" : config.widget === "radar" || (config.widget === "trackmap" && mapZoom === "proximity") ? "absolute inset-0 overflow-hidden bg-transparent text-app-text" : OVERLAY_CONTAINER} style={{ opacity: config.opacity }}>
       <div className="absolute left-0 top-0" style={{ width: layoutWidth, height: layoutHeight, transform: `scale(${scale})`, transformOrigin: "top left" }}>
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlaySampleContext.Provider value={sample ? SAMPLE_OVERLAY_TELEMETRY : null}>
