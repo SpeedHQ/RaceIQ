@@ -296,7 +296,8 @@ async function* iterateStandaloneManifest(
       while (!companionPending) {
         companionIterator ??= iterateSessionCaptureRecordsFromSource(
           companionSource,
-          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0 },
+          // Companion records are the other half of a primary frame already counted, not extra source frames.
+          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0, countScannedFrames: false },
         );
         const next = await companionIterator.next();
         if (next.done) {
@@ -409,6 +410,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     fromOffset?: number;
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
+    countScannedFrames?: boolean;
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
@@ -590,7 +592,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
           prefixOffset = undefined;
           continue;
         }
-        countSourceFrameScanned();
+        if (options.countScannedFrames !== false) countSourceFrameScanned();
         const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: frameOffset, endOffset: offset, frame };
         if (prefixOffset !== undefined) record.prefixOffset = prefixOffset;
         if (prefix.frameTimeMs !== undefined) record.frameTimeMs = prefix.frameTimeMs;
