@@ -1,4 +1,5 @@
 ### Features
+- Get observational F1 practice feedback and opt-in audio cues for repeated corner losses against a reference lap.
 - Choose a local practice reference lap on the F1 live dashboard and import or export shared lap archives.
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 

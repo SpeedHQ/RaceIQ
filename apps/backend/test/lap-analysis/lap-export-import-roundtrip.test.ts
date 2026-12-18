@@ -57,6 +57,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
+import { lapRoutes } from "../../src/routes/laps/index";
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
@@ -349,6 +350,15 @@ describe("lap export → import round-trip (real capture)", () => {
     const catalog = selectPracticeReferences(candidates, "f1-2025", source!.trackId, source!.carId);
     expect(catalog.candidates.some((lap) => lap.sessionId === importedSession!.id && lap.ownership === "others")).toBe(true);
     expect(catalog.personalBest?.ownership).toBe("mine");
+    const owned = catalog.candidates.filter((lap) => lap.sessionId === sid && lap.ownership === "mine");
+    expect(owned.length).toBeGreaterThanOrEqual(3);
+    const response = await lapRoutes.request(`/api/practice/corner-plan?trackId=${encodeURIComponent(source!.trackId)}&carId=${encodeURIComponent(source!.carId)}&sessionId=${sid}&referenceId=${owned[0]!.id}&lapIds=${owned[1]!.id},${owned[2]!.id}`, { headers: { "X-Game-Id": "f1-2025" } });
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.plan?.referenceLapId).toBe(owned[0]!.id);
+    const sharedResponse = await lapRoutes.request(`/api/practice/corner-plan?trackId=${encodeURIComponent(source!.trackId)}&carId=${encodeURIComponent(source!.carId)}&sessionId=${sid}&referenceId=${imported.laps[0]!.lapId}&lapIds=${owned[1]!.id},${owned[2]!.id}`, { headers: { "X-Game-Id": "f1-2025" } });
+    expect(sharedResponse.status).toBe(200);
+    expect((await sharedResponse.json()).plan?.referenceLapId).toBe(imported.laps[0]!.lapId);
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {

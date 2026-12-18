@@ -70,7 +70,7 @@ async function main() {
     );
   }
 
-  compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts",
+  compileArgs.push("apps/backend/src/bootstrap.ts", "packages/experiments/lap-issues-worker.ts", "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/practice-coach/corner-plan-worker.ts",
     "packages/capture-splitting/src/worker.ts", "packages/capture-formats/src/session/source-writer-worker.ts",
     "packages/lap-replay/server/scene-worker.ts", "packages/lap-replay/server/scene-engine/decode-worker.ts",
     "apps/backend/src/session-capture/live-worker-entry.ts", "packages/backend-core/session-capture/lmu-opponent-index-worker.ts", "packages/game-lmu/src/duckdb-worker.ts", "--outfile", join(distDir, "raceiq"));

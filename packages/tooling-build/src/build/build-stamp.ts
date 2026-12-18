@@ -12,7 +12,7 @@ const STAMP_FILE = ".build-stamp";
 const COMPILE_ENTRIES = [
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",
-  "apps/backend/src/runtime/startup-worker-entry.ts",
+  "apps/backend/src/runtime/startup-worker-entry.ts", "apps/backend/src/practice-coach/corner-plan-worker.ts",
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "packages/lap-replay/server/scene-worker.ts",
