@@ -99,6 +99,7 @@ export async function publishSessionResult(
     classification: derived.classification,
     outcomeStatus: derived.outcomeStatus,
     finishingPosition: derived.finishingPosition,
+    gridPosition: derived.gridPosition,
     qualifyingPosition: derived.qualifyingPosition,
     isPodium: derived.isPodium,
     isFastestLap: derived.isFastestLap,
@@ -151,6 +152,7 @@ function isStoredResultCurrent(existing: StoredSessionResult | null, derived: De
     existing.classification === derived.classification &&
     existing.outcomeStatus === derived.outcomeStatus &&
     existing.finishingPosition === derived.finishingPosition &&
+    existing.gridPosition === derived.gridPosition &&
     existing.qualifyingPosition === derived.qualifyingPosition &&
     existing.isPodium === derived.isPodium &&
     existing.isFastestLap === derived.isFastestLap &&

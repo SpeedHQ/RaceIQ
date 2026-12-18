@@ -219,7 +219,9 @@ describe("dashboard embedded migrations", () => {
       const lapProjection = lapColumns.rows.map((row) => `"${String(row.name).replaceAll('"', '""')}"`).join(",");
       const sourceBefore = await client.execute(`SELECT ${sessionProjection} FROM sessions WHERE id=705`);
       const lapsBefore = await client.execute(`SELECT ${lapProjection} FROM laps WHERE session_id=705`);
-      const resultsBefore = await client.execute("SELECT * FROM session_results WHERE session_id=705");
+      const resultColumns = await client.execute("PRAGMA table_info(session_results)");
+      const resultProjection = resultColumns.rows.map((row) => `"${String(row.name).replaceAll('"', '""')}"`).join(",");
+      const resultsBefore = await client.execute(`SELECT ${resultProjection} FROM session_results WHERE session_id=705`);
       const pitEventsBefore = await client.execute("SELECT * FROM pit_events WHERE result_id=1705");
       const stateBefore = (await client.execute(
         "SELECT session_id,source_revision,published_revision,processor_version,last_error_code,retry_count,next_retry_at,last_success_at FROM dashboard_summary_state WHERE session_id=705",
@@ -241,7 +243,7 @@ describe("dashboard embedded migrations", () => {
       }
       expect((await client.execute(`SELECT ${sessionProjection} FROM sessions WHERE id=705`)).rows).toEqual(sourceBefore.rows);
       expect((await client.execute(`SELECT ${lapProjection} FROM laps WHERE session_id=705`)).rows).toEqual(lapsBefore.rows);
-      expect((await client.execute("SELECT * FROM session_results WHERE session_id=705")).rows).toEqual(resultsBefore.rows);
+      expect((await client.execute(`SELECT ${resultProjection} FROM session_results WHERE session_id=705`)).rows).toEqual(resultsBefore.rows);
       expect((await client.execute("SELECT * FROM pit_events WHERE result_id=1705")).rows).toEqual(pitEventsBefore.rows);
       const state = (await client.execute("SELECT * FROM dashboard_summary_state WHERE session_id=705")).rows[0];
       expect(state).toMatchObject({

@@ -87,7 +87,7 @@ const provenance: RaceResultProvenance = {
 };
 const evidence: RaceResultEvidence = {
   fieldStatus: {
-    sessionType: "direct", classification: "direct", finishingPosition: "direct", qualifyingPosition: "direct",
+    sessionType: "direct", classification: "direct", finishingPosition: "direct", gridPosition: "unavailable", qualifyingPosition: "direct",
     isPodium: "derived", isFastestLap: "derived", pitEvents: "derived", tyreStrategy: "simplified", fuelStrategy: "unavailable",
   },
   conflicts: [],
@@ -96,7 +96,7 @@ const evidence: RaceResultEvidence = {
 async function insertResult(sessionId: number, processorVersion: string) {
   const input: SessionResultInput = {
     sessionId, processorVersion, sessionType: "race", classification: "finished", outcomeStatus: "confirmed",
-    finishingPosition: 1, qualifyingPosition: null, isPodium: true, isFastestLap: null, pitCount: 0,
+    finishingPosition: 1, gridPosition: null, qualifyingPosition: null, isPodium: true, isFastestLap: null, pitCount: 0,
     tyreStrategy: null, fuelStrategy: null, provenance, evidence, reasons: [],
   };
   await upsertSessionResult(input);

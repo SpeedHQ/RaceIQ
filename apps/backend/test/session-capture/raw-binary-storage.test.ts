@@ -346,7 +346,7 @@ describe("countStaleSessions", () => {
     const currentVersion = await insertSession(currentPath, detectorId);
     await upsertSessionResult({
       sessionId: currentVersion, processorVersion: RACE_RESULT_PROCESSOR_ID, sessionType: "race", classification: "finished",
-      outcomeStatus: "confirmed", finishingPosition: 1, qualifyingPosition: null, isPodium: true, isFastestLap: null, pitCount: 0,
+      outcomeStatus: "confirmed", finishingPosition: 1, gridPosition: null, qualifyingPosition: null, isPodium: true, isFastestLap: null, pitCount: 0,
       tyreStrategy: null, fuelStrategy: null, provenance, evidence, reasons: [],
     });
     const currentDetectorWithoutResult = await insertSession(currentPath, detectorId);

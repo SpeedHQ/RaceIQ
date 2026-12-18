@@ -5,8 +5,9 @@ import { derivePitLedger, type PitServiceSignals } from "./pit-ledger";
 import type { PitEvent, RaceSourceObservation, ResultClassification } from "./types";
 import { createRaceResultProvenance } from "./provenance";
 import { resolveRaceResultAuthorityFromSourceStatus } from "./authority";
+import { normalizeSessionType } from "./derive";
 
-const SOURCE_EXTRACTOR = { id: "race-result-source", version: "5" } as const;
+const SOURCE_EXTRACTOR = { id: "race-result-source", version: "6" } as const;
 
 function classifyF1Result(status: number | undefined): ResultClassification | null {
   switch (status) {
@@ -48,6 +49,7 @@ export class RaceSourceAccumulator {
   private liveGridPosition: number | null = null;
   private finalGridPosition: number | null = null;
   private finalClassification: ResultClassification | null = null;
+  private finalSessionUID: string | null = null;
   private liveClassification: ResultClassification | null = null;
   private finalClassifications = new Set<ResultClassification>();
   private liveClassifications = new Set<ResultClassification>();
@@ -69,6 +71,9 @@ export class RaceSourceAccumulator {
   }
 
   add(packet: TelemetryPacket): void {
+    // F1 can append packets from a new native session to the same recording.
+    // Once we have a final result, another session must not change that result.
+    if (this.gameId === "f1-2025" && this.finalSessionUID && packet.sessionUID && packet.sessionUID !== this.finalSessionUID) return;
     const index = this.packetCount++;
     const inPit = pitStatus(this.gameId, packet);
     if (inPit !== null) {
@@ -125,6 +130,7 @@ export class RaceSourceAccumulator {
           observedAt: Number.isFinite(observedAt) ? observedAt : index, sequence: index,
         });
         if (source === "final-classification") {
+          this.finalSessionUID ??= packet.sessionUID || null;
           this.finalClassifications.add(observedClassification);
           this.finalClassification = observedClassification;
           this.finalPosition = position;
@@ -158,10 +164,15 @@ export class RaceSourceAccumulator {
 
   finish(): RaceSourceObservation {
     const f1 = this.gameId === "f1-2025";
-    const classification = f1 ? this.finalClassification ?? this.liveClassification : null;
+    // F1 uses the same finished status in Race and Qualifying. Session type
+    // determines which result the final classification packet represents.
+    const qualifying = f1 && this.sessionTypes.size === 1 && normalizeSessionType(this.sessionType) === "qualifying";
+    const finalClassification = qualifying && this.finalClassification === "finished" ? "qualifying" : this.finalClassification;
+    const classification = f1 ? finalClassification ?? this.liveClassification : null;
     const classificationSource = this.finalClassification ? "final-classification" : this.liveClassification ? "lap-data" : null;
     const finishingPosition = this.finalPosition ?? this.livePosition;
-    const qualifyingPosition = this.finalGridPosition ?? this.liveGridPosition;
+    const gridPosition = this.finalGridPosition ?? this.liveGridPosition;
+    const qualifyingPosition = finalClassification === "qualifying" ? this.finalPosition : null;
     const tyreStrategy = this.tyreStrategy;
     const fuelStrategy = this.fuelPerLap == null ? null : { fuelPerLap: this.fuelPerLap };
     const pitSignals = this.pitSignals;
@@ -169,7 +180,8 @@ export class RaceSourceAccumulator {
       sessionType: status(this.sessionType != null, "direct"),
       classification: status(classification != null, classificationSource === "final-classification" ? "direct" : "simplified"),
       finishingPosition: status(finishingPosition != null, this.finalPosition != null ? "direct" : "simplified"),
-      qualifyingPosition: status(qualifyingPosition != null, this.finalGridPosition != null ? "direct" : "simplified"),
+      gridPosition: status(gridPosition != null, this.finalGridPosition != null ? "direct" : "simplified"),
+      qualifyingPosition: status(qualifyingPosition != null, "direct"),
       isPodium: "unavailable",
       isFastestLap: status(this.isFastestLap != null, "derived"),
       pitEvents: status(pitSignals != null, "derived"),
@@ -202,7 +214,8 @@ export class RaceSourceAccumulator {
         sessionType: fieldStatus.sessionType === "direct" ? (f1 ? "f1.sessionType" : this.gameId === "lmu" ? "lmu.sessionType" : this.gameId === "acc" ? "acc.sessionType" : "acc.acEvo.sessionType") : null,
         classification: classification == null ? null : `f1.resultStatus:${classificationSource ?? "unknown"}`,
         finishingPosition: finishingPosition == null ? null : `TelemetryPacket.RacePosition:${this.finalPosition != null ? "final-classification" : f1 ? "lap-data" : "continuous"}`,
-        qualifyingPosition: qualifyingPosition == null ? null : `f1.gridPosition:${this.finalGridPosition != null ? "final-classification" : "lap-data"}`,
+        gridPosition: gridPosition == null ? null : `f1.gridPosition:${this.finalGridPosition != null ? "final-classification" : "lap-data"}`,
+        qualifyingPosition: qualifyingPosition == null ? null : "TelemetryPacket.RacePosition:final-classification",
         isFastestLap: this.isFastestLap == null ? null : "player-vs-f1.grid.bestLapTime",
         pitEvents: pitSignals ? `${this.gameId}-pit-transition` : null,
         positionChanges: positionChanges ? "TelemetryPacket.RacePosition at lap boundaries" : null,
@@ -216,14 +229,15 @@ export class RaceSourceAccumulator {
       id: `classification:${claim.source}:${claim.sequence}`,
       claimId: "race-result.classification",
       entityId: `${this.gameId}:player`,
-      validFrom: 0, validTo: Number.MAX_SAFE_INTEGER, value: claim.classification,
+      validFrom: 0, validTo: Number.MAX_SAFE_INTEGER,
+      value: qualifying && claim.source === "final-classification" && claim.classification === "finished" ? "qualifying" : claim.classification,
       authority: resolveRaceResultAuthorityFromSourceStatus(claim.source === "final-classification" ? "direct" : "simplified"),
       kind: "deterministic", confidence: claim.source === "final-classification" ? 1 : 0.7,
       observedAt: claim.observedAt, valid: true, applicable: true, validated: true, provenance,
     }));
     return {
       gameId: this.gameId, sessionType: this.sessionType, classification,
-      finishingPosition, qualifyingPosition, isFastestLap: this.isFastestLap,
+      finishingPosition, gridPosition, qualifyingPosition, isFastestLap: this.isFastestLap,
       fastestLapSource: f1 ? "f1-grid" : null, claims,
       pitEvents: pitSignals ? derivePitLedger(pitSignals).map((event, index) => ({ ...event, sequence: pitSignals[index].sequence ?? event.sequence })) : undefined,
       penalties: this.penalties, positionChanges, tyreStrategy, fuelStrategy, provenance,
