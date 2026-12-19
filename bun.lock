@@ -76,7 +76,6 @@
         "ai": "7.1.5",
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
-        "fflate": "^0.8.4",
         "hono": "5.0.3",
         "jose": "6.3.1",
         "libsql": "^0.5.29",
@@ -243,7 +242,6 @@
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
         "ai": "7.1.5",
-        "fflate": "^0.8.4",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -298,7 +296,6 @@
         "@raceiq/telemetry-core": "workspace:*",
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
-        "fflate": "^0.8.4",
         "hono": "5.0.3",
         "libsql": "^0.5.29",
         "pino": "^10.4.0",
@@ -663,7 +660,6 @@
         "@types/react-dom": "^19.3.0",
         "client": "workspace:*",
         "drizzle-orm": "^0.45.4",
-        "fflate": "^0.8.4",
         "libsql": "^0.5.29",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
@@ -749,7 +745,6 @@
       "devDependencies": {
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
-        "fflate": "^0.8.4",
       },
     },
     "packages/live-engineer-core": {
@@ -758,7 +753,6 @@
       "dependencies": {
         "@raceiq/shared": "workspace:*",
         "@raceiq/telemetry-core": "workspace:*",
-        "fflate": "^0.8.4",
       },
       "devDependencies": {
         "@raceiq/capture-formats": "workspace:*",
@@ -1005,7 +999,6 @@
         "@raceiq/live-engineer": "workspace:*",
         "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "fflate": "^0.8.4",
         "libsql": "^0.5.29",
         "meshoptimizer": "1.3.0",
         "sharp": "^0.35.6",
