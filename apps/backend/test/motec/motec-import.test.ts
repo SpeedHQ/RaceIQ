@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { unzipSync, zipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
@@ -562,7 +562,7 @@ describe("importMotec end to end", () => {
     expect(exported.manifest.entries).toHaveLength(1);
     expect(exported.manifest.entries[0]!.file).toEndWith(".motec.zip");
     expect(exported.manifest.entries[0]!.laps).toHaveLength(sourceRows.length);
-    const outer = unzipSync(exported.bytes);
+    const outer = await readZip(exported.bytes);
     expect([...outer[exported.manifest.entries[0]!.file]!]).toEqual([...sourceArchive]);
 
     const roundTrip = await importLapsZip(exported.bytes);

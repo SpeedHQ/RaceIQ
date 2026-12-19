@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gunzipSync } from "node:zlib";
 import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
@@ -240,7 +240,7 @@ test("reprocess and export/import retain ACCB lap offsets, frame counts and sour
     const originalLap = await db.select().from(laps).where(eq(laps.sessionId, sessionId)).get();
     expect(originalLap).toMatchObject({ rawByteOffset: 12, rawFrameCount: 12 });
     const exported = await buildLapsZip([originalLap!.id]);
-    const files = unzipSync(exported.bytes);
+    const files = await readZip(exported.bytes);
     const exportedCapture = gunzipSync(files[exported.manifest.entries[0]!.file]!);
     const imported = await importSessionBin(exportedCapture, "acc", { notifyDriverProfile: false });
     const importedIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];
@@ -325,7 +325,7 @@ test("second independently recorded ACC session retains raw Broadcast baseline a
       const recordedLap = await db.select().from(laps).where(eq(laps.sessionId, extendedSessionId)).get();
       expect(recordedLap?.rawFrameCount).toBe(11);
       const exported = await buildLapsZip([recordedLap!.id]);
-      const exportedFiles = unzipSync(exported.bytes);
+      const exportedFiles = await readZip(exported.bytes);
       const exportedCapture = gunzipSync(exportedFiles[exported.manifest.entries[0]!.file]!);
       const imported = await importSessionBin(exportedCapture, "acc", { notifyDriverProfile: false });
       const importedIds = [...new Set(imported.laps.map((lap) => lap.sessionId))];

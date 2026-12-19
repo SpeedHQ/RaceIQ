@@ -4,7 +4,7 @@ import { arch, platform, release, type as osType, cpus, networkInterfaces, total
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { zipSync, strToU8 } from "fflate";
+import { createZip } from "@raceiq/backend-core/archive/bounded-unzip";
 
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -401,9 +401,9 @@ export const diagnosticsRoutes = new Hono()
       generatedAt: new Date().toISOString(),
     };
 
-    const zip = zipSync({
-      "diagnostics.json": strToU8(JSON.stringify(diagnostics, null, 2)),
-      "logs.txt": strToU8(logs),
+    const zip = await createZip({
+      "diagnostics.json": JSON.stringify(diagnostics, null, 2),
+      "logs.txt": logs,
       ...sidecarLogs(),
     });
 

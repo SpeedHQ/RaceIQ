@@ -138,7 +138,6 @@
     "@raceiq/telemetry-core": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.1",
-    "fflate": "^0.8.4",
     "hono": "5.0.3",
     "libsql": "^0.5.29",
     "pino": "^10.4.0",

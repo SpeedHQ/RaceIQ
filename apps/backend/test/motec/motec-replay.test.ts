@@ -32,7 +32,7 @@ beforeAll(async () => {
   });
   await writeFile(
     rawFile,
-    encodeMotecSourceArchive(buildLd(spec), Buffer.from(buildLdx(beacons))),
+    await encodeMotecSourceArchive(buildLd(spec), Buffer.from(buildLdx(beacons))),
   );
   source = {
     rawFile,

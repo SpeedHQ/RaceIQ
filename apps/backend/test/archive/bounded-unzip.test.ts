@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { zipSync } from "fflate";
 import { gzipSync } from "node:zlib";
 import {
   assertArchiveUploadSize,
+  createZip,
   unzipBounded,
   type ZipExtractionLimits,
 } from "@raceiq/backend-core/archive/bounded-unzip";
@@ -22,10 +22,10 @@ describe("bounded ZIP extraction", () => {
     );
   });
 
-  test("rejects a compressed entry whose declared output is too large", () => {
-    const zip = zipSync({ "large.ld": new Uint8Array(33) });
+  test("rejects a compressed entry whose declared output is too large", async () => {
+    const zip = await createZip({ "large.ld": new Uint8Array(33) });
 
-    expect(() => unzipBounded(zip, limits)).toThrow(
+    await expect(unzipBounded(zip, limits)).rejects.toThrow(
       "exceeds the uncompressed size limit",
     );
   });
@@ -36,30 +36,30 @@ describe("bounded ZIP extraction", () => {
     expect(() => decompressIfGzipSync(gzip, 32)).toThrow();
   });
 
-  test("rejects aggregate output and entry-count bombs", () => {
-    const aggregate = zipSync({
+  test("rejects aggregate output and entry-count bombs", async () => {
+    const aggregate = await createZip({
       "one.ld": new Uint8Array(25),
       "two.ldx": new Uint8Array(25),
     });
-    expect(() => unzipBounded(aggregate, limits)).toThrow(
+    await expect(unzipBounded(aggregate, limits)).rejects.toThrow(
       "total uncompressed size limit",
     );
 
-    const tooMany = zipSync({
+    const tooMany = await createZip({
       one: new Uint8Array(1),
       two: new Uint8Array(1),
       three: new Uint8Array(1),
     });
-    expect(() => unzipBounded(tooMany, limits)).toThrow("2-entry limit");
+    await expect(unzipBounded(tooMany, limits)).rejects.toThrow("2-entry limit");
   });
 
-  test("extracts archives inside every bound", () => {
-    const zip = zipSync({
+  test("extracts archives inside every bound", async () => {
+    const zip = await createZip({
       "session.ld": new Uint8Array([1, 2, 3]),
       "session.ldx": new Uint8Array([4, 5]),
     });
 
-    expect(Object.keys(unzipBounded(zip, limits))).toEqual([
+    expect(Object.keys(await unzipBounded(zip, limits))).toEqual([
       "session.ld",
       "session.ldx",
     ]);
