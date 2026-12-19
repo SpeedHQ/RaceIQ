@@ -22,8 +22,7 @@ import { LMU_GAME_VERSION_OFFSET, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU
 import { eq, inArray } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import { importSessionFrames } from "@raceiq/backend-core/session-capture/import-pipeline";
-import { reconcileLmuOpponentIndexes, getLmuOpponentIndexStatus } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
-import { inventoryLmuOpponentIndex } from "@raceiq/backend-core/lap-analysis/lmu-opponent-index";
+import { stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -45,6 +44,9 @@ afterEach(async () => {
 
 describe("LMU opponent removal lifecycle", () => {
   test("rewrites sparse legacy v2/v3 gzip input with lap identity and physical offsets intact", async () => {
+    // LMU integration files share a process. Drain index work started by earlier
+    // suites; this test exercises the rewrite, not contention for maintenance.
+    await stopLmuOpponentIndexRuntime();
     const sourceFrames = [...iterateSessionCaptureRecords(gunzipSync(readFileSync("packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz")), 0, { strict: true })].filter((record) => record.kind === "frame").slice(0, 2).map((record) => record.frame);
     const frames = [0, 0, 1, 1].map((sourceIndex, index) => {
       const original = decodeLMUSourceFrame(sourceFrames[sourceIndex]!)!;

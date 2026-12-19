@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposables, importDisposableLaps, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { sessionsFor, sessionRows } from "@raceiq/e2e-support/support/session-fixtures";
 
 test("sessions filter, analysis, notes, export, deletion confirmation, true-empty tabs and pagination preserve seeded data", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
@@ -80,37 +80,38 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
     await expect(page.getByRole("button", { name: "Mine", exact: true })).toHaveAttribute("aria-pressed", "true");
   }
 
-  // Pagination advances and filtering resets to the first page.
+  // Pagination is client-side over the sessions list, so 26 listed sessions are
+  // enough; importing 26 captures would only rerun lap detection.
   const label = `pagination-${crypto.randomUUID()}`;
-  const disposable: DisposableImport[] = [];
-  const sessionIdsBefore = (await sessionsFor(request, "fm-2023")).map((session) => session.id).sort((a, b) => a - b);
-  try {
-    // Reuse one complete captured lap, not newly imported copies or startup fragments.
-    const source = (await lapsFor(request, "fm-2023"))
-      .filter((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
-      .sort((a, b) => a.rawFrameCount! - b.rawFrameCount! || a.id - b.id)[0];
-    if (!source) throw new Error("Pagination requires a valid seeded capture");
-    disposable.push(...await importDisposableLaps(request, "fm-2023", label, 26, source.id, undefined, { waitForSplits: false }));
-    await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
-    const search = page.getByPlaceholder("Search track, car, notes…");
-    await search.fill(label);
-    await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
-    await expect(sessionRows(page)).toHaveCount(25);
-    const next = page.getByRole("button", { name: "Next", exact: true });
-    await next.focus();
-    await next.press("Enter");
-    await expect(page.getByText("Showing 26–26 of 26", { exact: true })).toBeVisible();
-    await expect(sessionRows(page)).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Prev", exact: true })).toBeEnabled();
-    await search.fill(`${label}-no-match`);
-    await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
-    await search.fill(label);
-    await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
-    expect(browserErrors.errors).toEqual([]);
-  } finally {
-    await cleanDisposables(request, disposable);
-    const sessionIdsAfter = (await sessionsFor(request, "fm-2023")).map((session) => session.id).sort((a, b) => a - b);
-    expect(sessionIdsAfter, "pagination cleanup must leave no extra empty sessions").toEqual(sessionIdsBefore);
-  }
+  const template = seededBefore[0];
+  if (!template) throw new Error("Pagination requires a seeded session");
+  const listed = Array.from({ length: 26 }, (_, index) => ({ ...template, id: 1_000_000_000 + index, notes: label }));
+  const stubbedSessionRequests: string[] = [];
+  page.on("request", (request) => {
+    if (listed.some(({ id }) => request.url().includes(`/${id}`))) stubbedSessionRequests.push(request.url());
+  });
+  await page.route(
+    (url) => url.pathname === "/api/sessions",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: [...(await response.json()), ...listed] });
+    },
+  );
+  await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
+  await search.fill(label);
+  await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
+  await expect(sessionRows(page)).toHaveCount(25);
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await next.focus();
+  await next.press("Enter");
+  await expect(page.getByText("Showing 26–26 of 26", { exact: true })).toBeVisible();
+  await expect(sessionRows(page)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Prev", exact: true })).toBeEnabled();
+  await search.fill(`${label}-no-match`);
+  await expect(page.getByText("No sessions recorded yet", { exact: true }).last()).toBeVisible();
+  await search.fill(label);
+  await expect(page.getByText("Showing 1–25 of 26", { exact: true })).toBeVisible();
+  expect(browserErrors.errors).toEqual([]);
+  expect(stubbedSessionRequests, "stubbed sessions exist only in the list response").toEqual([]);
 });
