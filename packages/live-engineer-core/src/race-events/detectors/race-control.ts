@@ -110,7 +110,7 @@ function stepFlagChange(input: FlagStepInput, state: FlagState, emit: FlagEmit, 
 }
 
 export const flagChangeFromFlagStatus = defineHandler({
-  event: "flag-change", method: "flag status settle",
+  event: "flag-change", method: "flag status changes",
   requires: ["race.flag-status"], readiness: ["race.pit-status"], optional: ["session.session-flags"],
   emits: ["flag-change"],
   createState: createFlagState,
@@ -118,7 +118,7 @@ export const flagChangeFromFlagStatus = defineHandler({
 });
 
 export const flagChangeFromFlagStatusInSession = defineHandler({
-  event: "flag-change", method: "flag status settle in session",
+  event: "flag-change", method: "flag status changes in session",
   requires: ["race.flag-status"], readiness: ["race.pit-status", "session.session-state"], optional: ["session.session-flags"],
   emits: ["flag-change"],
   createState: createFlagState,
@@ -126,7 +126,7 @@ export const flagChangeFromFlagStatusInSession = defineHandler({
 });
 
 export const flagChangeFromSessionFlags = defineHandler({
-  event: "flag-change", method: "session flags settle",
+  event: "flag-change", method: "session flags change",
   requires: ["session.session-flags"], readiness: [], optional: ["race.flag-status"],
   emits: ["flag-change"],
   createState: createFlagState,
@@ -134,7 +134,7 @@ export const flagChangeFromSessionFlags = defineHandler({
 });
 
 export const flagChangeFromLmuState = defineHandler({
-  event: "flag-change", method: "lmu flag state settle",
+  event: "flag-change", method: "lmu flag state changes",
   requires: ["race.primary-flag", "race.yellow-flag-state"], readiness: [], optional: ["race.sector-flags"],
   emits: ["flag-change"],
   createState: createFlagState,

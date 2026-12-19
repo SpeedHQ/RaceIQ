@@ -11,7 +11,8 @@ export type RaceEventValueV1 = RaceEventScalarV1 | readonly RaceEventScalarV1[];
 export interface RaceEventDraftV1 { eventKey: string; subjectId?: string; payload: Readonly<Record<string, RaceEventValueV1>>; evidenceSemanticIds: readonly TelemetryVariableId[]; }
 export interface RaceEventV1 extends RaceEventDraftV1 { eventId: string; family: RaceEngineerEventFamily; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; source: RaceEngineerSourceRef; }
 export interface RaceEventContextV1 { simulator: GameId; sessionActive: boolean; formation: boolean; caution: boolean; pit: boolean; spectating: boolean; distanceToPitEntryM?: number; gapTrend?: LiveGapTrendData | null; radar?: LiveRadarData | null; spotter?: SpotterObservationV1 | null; }
-export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; context: RaceEventContextV1; events: readonly RaceEventV1[]; semanticFrame: LiveResolvedSemanticFrame; }
+export interface RaceEventLifecycleV1 { rearmed: readonly RaceEngineerEventFamily[]; stale: readonly RaceEngineerEventFamily[]; }
+export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; context: RaceEventContextV1; events: readonly RaceEventV1[]; semanticFrame: LiveResolvedSemanticFrame; lifecycle?: RaceEventLifecycleV1; }
 export type RaceEventResultV1 = RaceEventDraftV1 | readonly RaceEventDraftV1[] | null;
 export interface RaceEventInputV1 { frame: RaceEventFrame; context: RaceEventContextV1; sessionTimeMs: number; }
 export type RaceEventDetectFunction<S> = (input: RaceEventInputV1, state: S) => RaceEventResultV1;

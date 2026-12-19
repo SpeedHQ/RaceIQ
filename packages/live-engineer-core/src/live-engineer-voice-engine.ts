@@ -29,9 +29,11 @@ export interface LiveEngineerVoiceEngineOptions {
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
   spotterTiming?: Partial<SpotterTiming>;
+  policyFactory?: typeof policyFor;
   calloutLanguage?: () => LiveEngineerCalloutLanguage;
   onCandidate?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
   onDecision?: (candidate: LiveEngineerRuntimeCandidate, reason: string, frame: LiveResolvedSemanticFrame) => void;
+  onNoRule?: (event: RaceEventV1, frame: LiveResolvedSemanticFrame) => void;
   onSelected?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
   onSpotterEvent?: (event: unknown, frame: LiveResolvedSemanticFrame) => void;
   onQueueChange?: (snapshot: LiveEngineerQueueSnapshotV1) => void;
@@ -183,6 +185,7 @@ export class LiveEngineerVoiceEngine {
   private submitBatch(batch: RaceEventBatchV1, frame: LiveResolvedSemanticFrame): void {
     this.latestBatch = batch;
     const decision = this.policy!.evaluate(batch, (radiusM) => this.carsCloseAhead(frame, radiusM));
+    for (const event of decision.noRule) this.options.onNoRule?.(event, frame);
     for (const { event, rule, priority } of decision.submissions) this.submitCandidate(event, rule, priority, frame);
     this.pendingSpotter = decision.spotter;
     this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
@@ -286,7 +289,7 @@ export class LiveEngineerVoiceEngine {
     this.timelineEpoch = targetEpoch;
     this.tracker.reset(this.timelineEpoch);
     this.runtime.reset(String(frame.sessionId ?? ""), this.timelineEpoch);
-    this.policy = policyFor(frame.simulator, this.options.spotterTiming);
+    this.policy = (this.options.policyFactory ?? policyFor)(frame.simulator, this.options.spotterTiming);
   }
 
   private recordDiagnostics(batch: RaceEventBatchV1): void {

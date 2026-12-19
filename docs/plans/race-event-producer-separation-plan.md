@@ -132,7 +132,7 @@ Findings ([classification](race-event-producer-separation-classification.md)):
 - Classification table: [race-event-producer-separation-classification.md](race-event-producer-separation-classification.md).
 
 ### Phase 1 — contract and policy table
-- Add `src/race-events/contracts.ts` (contract above) and `src/race-engineer/policy/` with one policy file per game, initially generated 1:1 from today's `supported`/`spoken`/severity/cooldown data so behaviour is identical.
+- Add `src/race-events/contracts.ts` (contract above) and `src/race-engineer/policy/`. Built shape: one `rules.ts` holding a `CalloutRule` per `RaceEventKey` (`speak`, `priority`, `cooldown`, `expiresMs`, optional `settleMs`/`staleMs`/`quietMs`/`packRadiusM`/`urgentFlags`/`wheelDetachedRank`/`spotter`, optional stateful `filter`) plus per-game overrides in `GAME_PRIORITY_OVERRIDES`; `RaceEnginePolicy` (`engine.ts`) routes each batch through the rules and filters (`flags.ts`, `damage.ts`, `position-gain.ts`, `spotter.ts`). Batches carry `lifecycle` (`rearmed`/`stale` families) so filters reset and pause with the producer; events with no rule are reported through `onNoRule` (replay `decision: no-rule`). Behaviour is identical to the pre-split data.
 - Add fallow boundary rule: `race-events/**` must not import `race-engineer/**`, `callout-locales/**`, or the voice engine.
 
 ### Phase 2 — producer

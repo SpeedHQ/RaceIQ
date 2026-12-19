@@ -1,4 +1,5 @@
 import type { RaceEventBatchV1, RaceEventV1 } from "../../race-events/contracts";
+import { settledEventId } from "./event-id";
 import type { CalloutFilter, FilterEmission } from "./types";
 
 const MECHANICAL_FLAGS: ReadonlySet<string> = new Set(["orange", "orange_circle", "repair"]);
@@ -25,8 +26,7 @@ const observe = (state: FlagState, events: readonly RaceEventV1[], nowMs: number
   }
 };
 
-const eventIdOf = (batch: RaceEventBatchV1): string =>
-  `${batch.streamId}/${batch.timelineEpoch}/${batch.sourceSequence}/FlagsMonitor/flag-change/${batch.events.length}`;
+const eventIdOf = (batch: RaceEventBatchV1): string => settledEventId(batch, "FlagsMonitor", "flag-change");
 
 const settle = (state: FlagState, pending: PendingFlag, batch: RaceEventBatchV1, nowMs: number): FilterEmission => {
   const previous = state.baseline!;

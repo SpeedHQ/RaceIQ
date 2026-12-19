@@ -205,6 +205,7 @@ const capabilityMap = (gameId: GameId, observed?: ReadonlyMap<string, boolean>, 
     return [item.family, { state: "active", reasonCode: observed ? undefined : "semantic-not-projected" }];
   })) as Record<RaceEngineerEventFamily, RaceEngineerCapability>;
 type RaceEngineerCapabilities = Record<RaceEngineerEventFamily, RaceEngineerCapability>;
+export const POLICY_SETTLED_FAMILIES: ReadonlySet<RaceEngineerEventFamily> = new Set(["FlagsMonitor", "DamageReporting"]);
 export class RaceEventDetector {
   private readonly options: RaceEventDetectorOptions;
   private readonly states = new Map<RaceEngineerEventFamily, PreviousValueState>(
@@ -240,16 +241,23 @@ export class RaceEventDetector {
     }
   }
 
-  private draftsFor(item: RaceEventDetectorDescriptor<PreviousValueState>, active: boolean, input: Parameters<RaceEventDetectFunction<PreviousValueState>>[0]): readonly RaceEventDraftV1[] {
+  private draftsFor(
+    item: RaceEventDetectorDescriptor<PreviousValueState>,
+    active: boolean,
+    input: Parameters<RaceEventDetectFunction<PreviousValueState>>[0],
+    lifecycle: { rearmed: RaceEngineerEventFamily[]; stale: RaceEngineerEventFamily[] },
+  ): readonly RaceEventDraftV1[] {
     const wasReady = this.ready.get(item.family) === true;
     if (!active) {
       if (wasReady) this.states.set(item.family, item.createState());
       this.ready.set(item.family, false);
+      lifecycle.stale.push(item.family);
       return [];
     }
     if (!wasReady) {
       this.states.set(item.family, item.createState());
       this.ready.set(item.family, true);
+      lifecycle.rearmed.push(item.family);
     }
     const drafts = normalize(item.detect(input, this.states.get(item.family)!));
     return !wasReady && item.family !== "DamageReporting" ? [] : drafts;
@@ -270,12 +278,15 @@ export class RaceEventDetector {
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");
     const events: RaceEventV1[] = [];
+    const lifecycle: { rearmed: RaceEngineerEventFamily[]; stale: RaceEngineerEventFamily[] } = { rearmed: [], stale: [] };
+    let numbered = 0;
     for (const item of RACE_EVENT_DETECTORS) {
-      for (const draft of this.draftsFor(item, caps[item.family].state === "active", { frame, context, sessionTimeMs: now })) {
+      const raw = POLICY_SETTLED_FAMILIES.has(item.family);
+      for (const draft of this.draftsFor(item, caps[item.family].state === "active", { frame, context, sessionTimeMs: now }, lifecycle)) {
         events.push({
           ...draft,
           family: item.family,
-          eventId: `${source.streamId}/${this.timelineEpoch}/${source.sequence}/${item.family}/${draft.eventKey}/${events.length}`,
+          eventId: `${source.streamId}/${this.timelineEpoch}/${source.sequence}/${item.family}/${draft.eventKey}/${raw ? events.length : numbered++}`,
           sessionId,
           timelineEpoch: this.timelineEpoch,
           sourceSequence: source.sequence,
@@ -293,6 +304,7 @@ export class RaceEventDetector {
       context,
       events,
       semanticFrame: source,
+      lifecycle,
     };
   }
 

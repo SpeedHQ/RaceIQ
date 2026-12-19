@@ -56,12 +56,15 @@ export class RaceEnginePolicy {
       .flatMap((emission) => "event" in emission ? [{ event: emission.event, rule, priority: emission.priority ?? resolvePriority(rule, emission.event) }] : []);
   }
 
-  private routeEvents(batch: RaceEventBatchV1, entries: Entry[]): Map<RaceEventKey, RaceEventV1[]> {
+  private routeEvents(batch: RaceEventBatchV1, entries: Entry[], noRule: RaceEventV1[]): Map<RaceEventKey, RaceEventV1[]> {
     const routed = new Map<RaceEventKey, RaceEventV1[]>();
     for (const event of batch.events) {
       const key = event.eventKey as RaceEventKey;
       const rule = this.rules[key];
-      if (!rule) continue;
+      if (!rule) {
+        noRule.push(event);
+        continue;
+      }
       if (rule.filter) pushTo(routed, key, event);
       else if (rule.speak) entries.push({ order: familyOrder(event.family), submission: { event, rule, priority: resolvePriority(rule, event) } });
     }
@@ -78,6 +81,8 @@ export class RaceEnginePolicy {
   ): void {
     const rule = this.rules[key];
     const filter = rule.filter!;
+    if (batch.lifecycle?.stale.includes(filter.family)) return;
+    if (batch.lifecycle?.rearmed.includes(filter.family)) this.states.delete(key);
     if (!this.states.has(key)) this.states.set(key, filter.createState());
     const emissions = filter.step({ rule, events, batch, nowMs: batch.sessionTimeMs, shared: this.shared, carsCloseAhead }, this.states.get(key));
     if (!rule.speak) return;
@@ -93,11 +98,12 @@ export class RaceEnginePolicy {
 
   evaluate(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number): PolicyDecision {
     const entries: Entry[] = [];
-    const routed = this.routeEvents(batch, entries);
+    const noRule: RaceEventV1[] = [];
+    const routed = this.routeEvents(batch, entries, noRule);
     const spotter: PolicySpotterCallout[] = [];
     for (const key of this.filterKeys) this.stepFilter(key, routed.get(key) ?? [], batch, carsCloseAhead, entries, spotter);
     entries.sort((a, b) => a.order - b.order);
-    return { submissions: entries.map((entry) => entry.submission), spotter };
+    return { submissions: entries.map((entry) => entry.submission), spotter, noRule };
   }
 }
 

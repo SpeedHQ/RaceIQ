@@ -23,6 +23,7 @@ export interface LiveEngineerSessionReplayInput {
   sourceProfile: LiveEngineerReplaySourceProfileV1;
   scenario?: LiveEngineerReplayScenario;
   compactTimeline?: boolean;
+  policyFactory?: ConstructorParameters<typeof LiveEngineerVoiceEngine>[0]["policyFactory"];
 }
 
 const REPLAY_VALUE_IDS = new Set([
@@ -124,9 +125,11 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   };
   const engine = new LiveEngineerVoiceEngine({
     allowUnsupportedGame: true,
+    policyFactory: input.policyFactory,
     emit: (message) => messages.push({ message, frame: latestFrame! }),
     onCandidate: (candidate, frame) => addAnnotation("candidate", candidate.actionKey, frame, candidateDetails(candidate)),
     onDecision: (candidate, reason, frame) => addAnnotation("decision", reason, frame, { ...candidateDetails(candidate), decisionId: decisionIdFor(candidate), reason }),
+    onNoRule: (event, frame) => addAnnotation("decision", "no-rule", frame, { family: event.family, candidateId: event.eventId, reason: "no-rule" }),
     onSelected: (candidate, frame) => addAnnotation("selected", candidate.actionKey, frame, { ...candidateDetails(candidate), decisionId: decisionIdFor(candidate) }),
     onSpotterEvent: (event, frame) => addAnnotation("spotter", "spotter-event", frame, { family: "live-spotter", payload: event }),
   });

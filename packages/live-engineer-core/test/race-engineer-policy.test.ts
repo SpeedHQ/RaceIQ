@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { RaceEnginePolicy } from "@raceiq/live-engineer-core/race-engineer/policy";
 import type { RaceEventBatchV1, RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
-import { raceEventSource } from "@raceiq/live-engineer-core/race-events/contracts";
+import { raceEventSource, type SpotterObservationV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
 type Family = "DamageReporting" | "FlagsMonitor";
-interface Step { time: number; events?: RaceEventV1[]; pit?: boolean; formation?: boolean; lap?: number }
+interface Step { time: number; events?: RaceEventV1[]; pit?: boolean; formation?: boolean; lap?: number; stale?: Family[]; rearmed?: Family[]; spotter?: SpotterObservationV1 }
 
 const raceEvent = (family: Family, eventKey: RaceEventV1["eventKey"], time: number, payload: Record<string, unknown>): RaceEventV1 =>
   ({ eventKey, family, eventId: `s/1/${time}/${family}/${eventKey}/0`, sessionId: "s", timelineEpoch: 1, sourceSequence: time, sessionTimeMs: time, source: raceEventSource(family), payload, evidenceSemanticIds: [] }) as RaceEventV1;
@@ -13,7 +13,8 @@ const flag = (time: number, previous: string, current: string | null) => raceEve
 
 const batchOf = (game: string, step: Step): RaceEventBatchV1 => ({
   streamId: "s", sessionId: "s", timelineEpoch: 1, sourceSequence: step.time, sessionTimeMs: step.time,
-  context: { simulator: game, sessionActive: true, formation: step.formation ?? false, caution: false, pit: step.pit ?? false, spectating: false },
+  context: { simulator: game, sessionActive: true, formation: step.formation ?? false, caution: false, pit: step.pit ?? false, spectating: false, ...(step.spotter ? { spotter: step.spotter } : {}) },
+  lifecycle: { rearmed: step.rearmed ?? [], stale: step.stale ?? [] },
   semanticFrame: { values: step.lap === undefined ? [] : [{ semanticId: "timing.lap-number", state: "ok", value: step.lap }] } as never,
   events: step.events ?? [],
 }) as RaceEventBatchV1;
@@ -92,6 +93,52 @@ describe("flag policy", () => {
       { time: 0, events: [flag(0, "none", "repair")], lap: 3 }, { time: 500, lap: 3 }, { time: 1000, lap: 4, pit: true },
     ]);
     expect(out[2]).toEqual([]);
+  });
+});
+
+describe("producer dropouts", () => {
+  test("a flag that settled before the gap is spoken again when the family re-arms on the same flag", () => {
+    const out = run("acc", [
+      { time: 0, events: [flag(0, "green", "yellow")] }, { time: 600 },
+      { time: 1000, stale: ["FlagsMonitor"] }, { time: 2000, rearmed: ["FlagsMonitor"] },
+      { time: 3000, events: [flag(3000, "green", "yellow")] }, { time: 3600 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 1, 0, 0, 0, 1]);
+  });
+
+  test("nothing settles while the family is stale, and a re-armed zone must settle again", () => {
+    const out = run("f1-2025", [
+      { time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 3000 },
+      { time: 4000, stale: ["DamageReporting"] }, { time: 8000, stale: ["DamageReporting"] },
+      { time: 9000, rearmed: ["DamageReporting"], events: [damage(9000, "rear-wing", 1, 10)] }, { time: 11999 }, { time: 12000 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 1, 0, 0, 0, 0, 1]);
+  });
+
+  test("damage that is pending when the family goes stale is not spoken during the gap", () => {
+    const out = run("f1-2025", [
+      { time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 3500, stale: ["DamageReporting"] },
+    ]);
+    expect(out.flat()).toEqual([]);
+  });
+});
+
+describe("policy decisions", () => {
+  test("an event with no rule is reported instead of silently dropped", () => {
+    const policy = new RaceEnginePolicy("acc");
+    const unknown = raceEvent("FlagsMonitor", "not-a-real-event" as never, 0, {});
+    const decision = policy.evaluate(batchOf("acc", { time: 0, events: [unknown] }), () => 0);
+    expect(decision.noRule).toEqual([unknown]);
+    expect(decision.submissions).toEqual([]);
+  });
+
+  test("a spotter callout and a race event in the same frame are both delivered", () => {
+    const policy = new RaceEnginePolicy("acc");
+    const sides: SpotterObservationV1 = { kind: "sides", left: ["car-1"], right: [], reset: false };
+    policy.evaluate(batchOf("acc", { time: 0, spotter: sides }), () => 0);
+    const decision = policy.evaluate(batchOf("acc", { time: 1000, events: [flag(1000, "green", "red")], spotter: sides }), () => 0);
+    expect(decision.submissions.map(({ event }) => event.eventKey)).toEqual(["flag-change"]);
+    expect(decision.spotter).toHaveLength(1);
   });
 });
 

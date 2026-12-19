@@ -511,7 +511,7 @@
       "games": {
         "fm-2023": {
           "status": "no-data",
-          "method": "flag status settle in session",
+          "method": "flag status changes in session",
           "missing": [
             "race.flag-status",
             "race.pit-status",
@@ -521,7 +521,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "frame",
-          "method": "flag status settle",
+          "method": "flag status changes",
           "requires": [
             "race.flag-status"
           ],
@@ -540,7 +540,7 @@
         "acc": {
           "status": "supported",
           "source": "frame",
-          "method": "flag status settle",
+          "method": "flag status changes",
           "requires": [
             "race.flag-status"
           ],
@@ -559,7 +559,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "flag status settle",
+          "method": "flag status changes",
           "requires": [
             "race.flag-status"
           ],
@@ -578,7 +578,7 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "session flags settle",
+          "method": "session flags change",
           "requires": [
             "session.session-flags"
           ],
@@ -595,7 +595,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "lmu flag state settle",
+          "method": "lmu flag state changes",
           "requires": [
             "race.primary-flag",
             "race.yellow-flag-state"

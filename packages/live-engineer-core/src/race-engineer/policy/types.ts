@@ -65,4 +65,5 @@ export interface PolicySpotterCallout {
 export interface PolicyDecision {
   readonly submissions: readonly PolicySubmission[];
   readonly spotter: readonly PolicySpotterCallout[];
+  readonly noRule: readonly RaceEventV1[];
 }

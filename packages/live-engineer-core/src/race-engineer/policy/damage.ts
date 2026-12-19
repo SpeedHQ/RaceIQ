@@ -1,7 +1,7 @@
 import damageCallouts from "../../../contracts/damage-callouts.json";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { raceEventSource, type RaceEventBatchV1, type RaceEventV1 } from "../../race-events/contracts";
-import { RACE_EVENT_DETECTORS } from "../../race-events/detector";
+import { settledEventId } from "./event-id";
 import type { CalloutFilter, FilterEmission } from "./types";
 
 type DamageSignal = (typeof damageCallouts)[number];
@@ -74,17 +74,12 @@ const selectDamage = (signals: readonly DamageSignal[], zones: DamageZones, now:
   return pick;
 };
 
-const FAMILY_ORDER = new Map<string, number>(RACE_EVENT_DETECTORS.map((descriptor, index) => [descriptor.family, index]));
-const DAMAGE_ORDER = FAMILY_ORDER.get("DamageReporting")!;
-const precedingEventCount = (batch: RaceEventBatchV1): number =>
-  batch.events.filter((event) => (FAMILY_ORDER.get(event.family) ?? Infinity) < DAMAGE_ORDER).length;
-
 const spokenEvent = (batch: RaceEventBatchV1, signal: DamageSignal, zone: DamageZone): RaceEventV1 => ({
   eventKey: "damage-reported",
   payload: { component: signal.component, level: zone.reported, value: zone.value },
   evidenceSemanticIds: [signal.semanticId as RaceEventV1["evidenceSemanticIds"][number]],
   family: "DamageReporting",
-  eventId: `${batch.streamId}/${batch.timelineEpoch}/${batch.sourceSequence}/DamageReporting/damage-reported/${precedingEventCount(batch)}`,
+  eventId: settledEventId(batch, "DamageReporting", "damage-reported"),
   sessionId: batch.sessionId,
   timelineEpoch: batch.timelineEpoch,
   sourceSequence: batch.sourceSequence,
