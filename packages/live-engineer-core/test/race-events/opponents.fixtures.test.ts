@@ -471,7 +471,7 @@ const timingCallAt = (state: PreviousValueState, ms: number, game: GameId, gapTr
 const hazardState = createPreviousValueState;
 const incidentState = createPreviousValueState;
 
-const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind });
+const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind, side: null, blocking: null, coverage: null, clearSide: null });
 const HAZARD_EVIDENCE: Draft["evidenceSemanticIds"] = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"];
 
 type TrafficClosers = { name: string; values?: Values; context?: Partial<RaceEventContextV1> };
@@ -591,9 +591,9 @@ describe("hazard-ahead callout", () => {
 });
 
 const crash = (id: string, startedAtMs: number, over: Partial<LiveTrackIncident> = {}): LiveTrackIncident =>
-  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, ...over });
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
 const pileup = (id: string, startedAtMs: number, over: Partial<LiveTrackIncident> = {}): LiveTrackIncident =>
-  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, ...over });
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"];
 const incidentDraft = (key: "incident-crash" | "incident-pileup", id: string, carCount: number, corner: string, afterCorner: boolean, ahead: boolean): Draft =>
   ({ eventKey: key, subjectId: `incident:${id}`, payload: { carCount, corner, afterCorner, ahead }, evidenceSemanticIds: INCIDENT_EVIDENCE as Draft["evidenceSemanticIds"] });
@@ -1054,4 +1054,16 @@ describe("gap trend variants for every gap game", () => {
       });
     }
   }
+});
+
+describe("located hazard payload", () => {
+  const located = (distanceM: number): LiveTrafficHazard => ({ ...hazard("12", distanceM, "stopped"), side: "left", blocking: true, coverage: 0.3, clearSide: "right" });
+
+  test("a stopped car within 250 m carries its side, blocking, coverage and clear side (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [located(250)])?.payload).toEqual({ carCount: 1, distanceM: 250, side: "left", blocking: true, coverage: 0.3, clearSide: "right" });
+  });
+
+  test("beyond 250 m the call keeps its original payload (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [located(251)])?.payload).toEqual({ carCount: 1, distanceM: 251 });
+  });
 });

@@ -1,5 +1,5 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import type { LiveGapTrendData, LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
+import { riskyDriverReason, type LiveGapTrendData, type LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
 import { isPitStatus } from "../status";
 import type { SpotterObservationV1 } from "../contracts";
 import { defineHandler, radarEvent, type Emit, type HandlerContext, type Payload, type Variant } from "../types";
@@ -333,7 +333,10 @@ const announceIncident = ({ incident, ahead }: IncidentCandidate, state: Inciden
   state.lastCallAt = now;
   emit(
     INCIDENT_VARIANTS[incident.kind],
-    { carCount: incident.carCount, corner: incident.cornerLabel, afterCorner: incident.afterCorner, ahead: near },
+    {
+      carCount: incident.carCount, corner: incident.cornerLabel, afterCorner: incident.afterCorner, ahead: near,
+      ...(incident.onTrack === null ? {} : { onTrack: incident.onTrack, clearSide: incident.clearSide }),
+    },
     INCIDENT_EVIDENCE,
     `incident:${incident.id}`,
   );
@@ -372,6 +375,7 @@ const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
 const HAZARD_STOPPED_RANGE_M = 400;
 const HAZARD_SLOW_RANGE_M = 300;
 const HAZARD_COOLDOWN_MS = 30_000;
+const HAZARD_LOCATED_RANGE_M = 250;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
 
 type HazardEmit = Emit<"hazard", Variant<"hazard">>;
@@ -423,7 +427,12 @@ function runHazards(
   if (slowCallSuppressed(state, kind, now)) return;
   emit(
     kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
-    { carCount: cars.length, distanceM: nearest.distanceM },
+    {
+      carCount: cars.length, distanceM: nearest.distanceM,
+      ...(kind === "stopped" && nearest.side !== null && nearest.distanceM <= HAZARD_LOCATED_RANGE_M
+        ? { side: nearest.side, blocking: nearest.blocking, coverage: nearest.coverage, clearSide: nearest.clearSide }
+        : {}),
+    },
     HAZARD_EVIDENCE,
     `hazard:${nearest.carId ?? "unknown"}`,
   );
@@ -702,13 +711,17 @@ export const gapTrendHandler = <const Req extends TelemetryVariableId, const Rea
 export const battleAheadHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
   ids: GateIds<Req, Ready>,
   timing: TimingGate<Req>,
-) => defineHandler({
-  event: "battle-ahead", method: "sustained close group of cars ahead",
-  requires: ids.requires, readiness: ids.readiness, optional: [],
+) => defineHandler<"battle-ahead", Req | "motion.speed", Exclude<Ready, "motion.speed">, never, "battle-ahead", BattleAheadState>({
+  event: "battle-ahead", method: "sustained close group of cars ahead while moving",
+  requires: [...ids.requires, "motion.speed"],
+  readiness: ids.readiness.filter((id): id is Exclude<Ready, "motion.speed"> => id !== "motion.speed"),
+  optional: [],
   emits: ["battle-ahead"],
   createState: createBattleAheadState,
   run({ frame, context, sessionTimeMs }, state, emit) {
-    runBattleAhead(timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
+    const speed = frame.ok("motion.speed");
+    const moving = finite(speed) && speed >= HAZARD_MIN_PLAYER_SPEED_MPS;
+    runBattleAhead(moving && timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
   },
 });
 
@@ -777,7 +790,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"risky-driver-near", Req | "motion.speed", Ready, never, Variant<"risky-driver-near">, RiskyDriverState>({
-  event: "risky-driver-near", method: "car with two or more incidents within three seconds ahead or behind",
+  event: "risky-driver-near", method: "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["risky-driver-ahead", "risky-driver-behind"],
   createState: (): RiskyDriverState => ({ cars: new Map(), observedAt: Number.NEGATIVE_INFINITY }),
@@ -799,7 +812,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
       car.inside = true;
       if (sessionTimeMs - car.lastAt < RISKY_DRIVER_REPEAT_MS) continue;
       car.lastAt = sessionTimeMs;
-      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber }, ["motion.speed"]);
+      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber, reason: riskyDriverReason(risky) }, ["motion.speed"]);
     }
     for (const [carId, car] of state.cars) if (!near.has(carId)) car.inside = false;
   },

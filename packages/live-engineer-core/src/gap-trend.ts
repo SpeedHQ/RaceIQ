@@ -13,6 +13,8 @@ import {
   type LiveTrafficHazard,
 } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+import { TrackCorridorIndex } from "./track-corridor";
 import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
 import { isPitStatus } from "./race-events/status";
 
@@ -143,14 +145,18 @@ export class GapTrendTracker {
   private incidents: readonly LiveTrackIncident[] = NO_INCIDENTS;
   private riskyCars: readonly LiveRiskyCar[] = NO_RISKY;
   private mappedFrom: readonly unknown[] | null = null;
-  private trackSegments: readonly NamedSegment[] | null = null;
+  private trackCorners: readonly LabelledCorner[] | null = null;
 
   setStationaryCallouts(enabled: boolean): void {
     this.acEvoGaps.setStationaryCallouts(enabled);
   }
 
+  setTrackCorridor(corridor: { leftEdge: readonly Point[]; rightEdge: readonly Point[] } | null): void {
+    this.acEvoGaps.setTrackCorridor(corridor && TrackCorridorIndex.build(corridor.leftEdge, corridor.rightEdge));
+  }
+
   setTrackSegments(segments: readonly NamedSegment[] | null): void {
-    this.trackSegments = segments;
+    this.trackCorners = segments && labelCorners(segments);
     this.mappedFrom = null;
   }
 
@@ -307,6 +313,7 @@ export class GapTrendTracker {
       return {
         carId,
         incidentCount: this.acEvoGaps.incidentCountOf(carId),
+        trackCutCount: this.acEvoGaps.trackCutCountOf(carId),
         driverName: labelOf(names?.[row]),
         carNumber: labelOf(numbers?.[row]),
       };
@@ -323,9 +330,13 @@ export class GapTrendTracker {
       id: incident.id,
       kind: incident.kind,
       carCount: incident.carCount,
-      ...cornerLocationAt(this.trackSegments, incident.fraction),
+      ...cornerLocationAt(this.trackCorners, incident.fraction),
       lapFraction: incident.fraction,
       startedAtMs: incident.startedAtMs,
+      onTrack: incident.onTrack,
+      side: incident.side,
+      coverage: incident.coverage,
+      clearSide: incident.clearSide,
       }));
     }
     this.trafficAhead = reading.traffic.length > 0 ? reading.traffic : NO_TRAFFIC;
@@ -404,31 +415,42 @@ export class GapTrendTracker {
   }
 }
 
-const GENERATED_CORNER_NAME = /^(turn|t)\s*\d+$/i;
+const GENERATED_CORNER_NAME = /^(?:turn|t)\s*(\d+)$/i;
 
-function cornerLabel(segment: NamedSegment): string | null {
-  const name = segment.name.trim();
-  if (name !== "" && !GENERATED_CORNER_NAME.test(name)) return name;
-  return segment.number === undefined ? null : `turn ${segment.number}`;
+interface LabelledCorner {
+  startFrac: number;
+  endFrac: number;
+  label: string;
 }
 
-function cornerLocationAt(segments: readonly NamedSegment[] | null, fraction: number | null): { cornerLabel: string | null; afterCorner: boolean } {
-  const none = { cornerLabel: null, afterCorner: false };
-  if (!segments || fraction === null) return none;
-  let previous: NamedSegment | undefined;
+function cornerLabel(segment: NamedSegment, lapOrderNumber: number): string {
+  const name = segment.name.trim();
+  const generated = GENERATED_CORNER_NAME.exec(name);
+  if (name !== "" && !generated) return name;
+  return `turn ${segment.number ?? generated?.[1] ?? lapOrderNumber}`;
+}
+
+function labelCorners(segments: readonly NamedSegment[]): LabelledCorner[] {
+  return segments
+    .filter((segment) => segment.type === "corner")
+    .sort((a, b) => a.startFrac - b.startFrac)
+    .map((segment, index) => ({ startFrac: segment.startFrac, endFrac: segment.endFrac, label: cornerLabel(segment, index + 1) }));
+}
+
+function cornerLocationAt(corners: readonly LabelledCorner[] | null, fraction: number | null): { cornerLabel: string | null; afterCorner: boolean } {
+  if (!corners || fraction === null) return { cornerLabel: null, afterCorner: false };
+  let previous: LabelledCorner | undefined;
   let previousDistance = Number.POSITIVE_INFINITY;
-  for (const segment of segments) {
-    if (segment.type !== "corner") continue;
-    const inside = segment.startFrac <= segment.endFrac
-      ? fraction >= segment.startFrac && fraction < segment.endFrac
-      : fraction >= segment.startFrac || fraction < segment.endFrac;
-    if (inside) return { cornerLabel: cornerLabel(segment), afterCorner: false };
-    const distance = (((fraction - segment.endFrac) % 1) + 1) % 1;
-    if (distance < previousDistance) { previous = segment; previousDistance = distance; }
+  for (const corner of corners) {
+    const inside = corner.startFrac <= corner.endFrac
+      ? fraction >= corner.startFrac && fraction < corner.endFrac
+      : fraction >= corner.startFrac || fraction < corner.endFrac;
+    if (inside) return { cornerLabel: corner.label, afterCorner: false };
+    const distance = (((fraction - corner.endFrac) % 1) + 1) % 1;
+    if (distance < previousDistance) { previous = corner; previousDistance = distance; }
   }
   // Only the corner the straight leads out of; naming an earlier one would put the crash in the wrong place.
-  const label = previous ? cornerLabel(previous) : null;
-  return label ? { cornerLabel: label, afterCorner: true } : none;
+  return previous ? { cornerLabel: previous.label, afterCorner: true } : { cornerLabel: null, afterCorner: false };
 }
 
 function insertCarAhead(cars: LiveGapTrendCarAhead[], carId: string, gapS: number): void {

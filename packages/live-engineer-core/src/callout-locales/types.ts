@@ -1,6 +1,8 @@
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 
 export type Variants = readonly string[];
+export type TrackSide = "left" | "centre" | "right";
 export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
@@ -104,9 +106,22 @@ export interface CalloutLocale {
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
-  riskyDriver: { named(name: string, ahead: boolean): Variants; numbered(number: string, ahead: boolean): Variants };
-  hazards: { stoppedMany: Variants; stopped(distance?: string): Variants; slow(distance?: string): Variants };
+  riskyDriver: { named(name: string, ahead: boolean, reason: RiskyDriverReason): Variants; numbered(number: string, ahead: boolean, reason: RiskyDriverReason): Variants };
+  hazards: {
+    stoppedMany: Variants;
+    stopped(distance?: string): Variants;
+    slow(distance?: string): Variants;
+    located: {
+      stoppedSide(side: TrackSide, blocking: boolean, distance?: string): Variants;
+      stoppedAcross(clear: TrackSide, distance?: string): Variants;
+      stoppedBlocked(distance?: string): Variants;
+      manySide(side: TrackSide): Variants;
+      manyGap(clear: TrackSide): Variants;
+      manyBlocked: Variants;
+    };
+  };
   incident: {
+    track: { blocked: string; gap(clear: TrackSide): string; offTrack: string };
     crash(ahead: boolean, corner: string, after: boolean): Variants;
     pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants;
     crashUnlocated: Variants;

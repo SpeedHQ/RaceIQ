@@ -14,6 +14,7 @@ import type { ILapDetector, LapDetectorCallbacks, SessionState } from "@raceiq/g
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LapIndexPacket } from "@raceiq/shared/telemetry/lap-index";
+import { resolveTrackBoundaryReference } from "../lap-analysis/insights";
 import { SectorTracker } from "../live-strategy/sector-tracker";
 import { SegmentTracker } from "../live-strategy/segment-tracker";
 import { raceStrategyRuntime, type DurableStrategyPort } from "./race-strategy-ports";
@@ -684,6 +685,8 @@ export class LiveTelemetryPipeline {
     this._proximityBeeper.reset();
     this._gapTrend.reset();
     this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
+    const boundary = session.gameId === "ac-evo" ? resolveTrackBoundaryReference(session.gameId, trackIdentity) : null;
+    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
     this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];

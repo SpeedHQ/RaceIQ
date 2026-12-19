@@ -1,7 +1,7 @@
 import type { LiveEngineerDeliveryStatusV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { LiveTtsAudioPort } from "./live-tts-player";
 
-type VoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs?: number };
+type VoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs?: number; chained?: boolean };
 type FailureReason = "expired" | "tts-unavailable" | "audio-blocked" | "decode-failed";
 
 export interface LiveTtsCallbacks {
@@ -17,6 +17,7 @@ export class LiveTtsPlaybackSession {
   private activeDeliveryId: string | null = null;
   private abort: AbortController | null = null;
   private testLinePlaying = false;
+  private releaseHeld = false;
   private readonly audio: LiveTtsAudioPort;
   private readonly callbacks: LiveTtsCallbacks;
   private readonly synthesize: LiveTtsSynthesize;
@@ -32,6 +33,7 @@ export class LiveTtsPlaybackSession {
   start(line: VoiceLine, enabled: boolean, volume: number, radioStatic: boolean): void {
     this.cancel();
     const generation = ++this.generation;
+    this.releaseHeld = false;
     const deliveryId = line.deliveryId;
     const text = line.text;
     this.activeDeliveryId = deliveryId;
@@ -68,7 +70,8 @@ export class LiveTtsPlaybackSession {
       if (expired()) return fail("expired");
       status({ status: "started" });
       try {
-        await this.audio.play(buffer, radioStatic && line.family !== "spotter");
+        const radio = radioStatic && line.family !== "spotter";
+        await this.audio.play(buffer, { keyup: radio && !line.chained, release: radio && !this.releaseHeld });
       } catch (error) {
         if (!current()) return;
         const code = error && typeof error === "object" && "code" in error ? error.code : null;
@@ -91,6 +94,13 @@ export class LiveTtsPlaybackSession {
     this.testLinePlaying = false;
   }
 
+  /** A line is queued behind the active one, so skip its closing radio click. */
+  holdChannelOpen(): void {
+    if (this.activeDeliveryId === null) return;
+    this.releaseHeld = true;
+    this.audio.cancelRelease();
+  }
+
   /** Speaks `text` at `volume` so the driver hears a volume change; a live callout keeps priority. */
   playTestLine(text: string, volume: number): void {
     this.audio.setVolume(volume);
@@ -104,7 +114,7 @@ export class LiveTtsPlaybackSession {
     void (async () => {
       try {
         const buffer = await this.audio.decode(await this.synthesize(text, abort.signal));
-        if (generation === this.generation) await this.audio.play(buffer, true);
+        if (generation === this.generation) await this.audio.play(buffer, { keyup: true, release: true });
       } catch {
         return;
       } finally {

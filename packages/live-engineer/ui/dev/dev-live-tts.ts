@@ -61,7 +61,8 @@ export function useDevLiveTtsPlayer(radioStatic: boolean) {
       await player.unlock();
       const buffer = await player.decode(await tts.synthesize(text, abort.signal));
       if (!current()) return null;
-      await player.play(buffer, radioStatic && displaySettings.radioStaticEnabled);
+      const radio = radioStatic && displaySettings.radioStaticEnabled;
+      await player.play(buffer, { keyup: radio, release: radio });
       return null;
     } catch (error) {
       return current() ? (error instanceof Error ? error.message : String(error)) : null;

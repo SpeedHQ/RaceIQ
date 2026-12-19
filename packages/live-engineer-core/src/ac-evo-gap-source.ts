@@ -1,4 +1,5 @@
-import type { LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
+import { RISKY_INCIDENT_COUNT, RISKY_TRACK_CUT_COUNT, type LiveTrackIncident, type LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { StoppedCar, TrackCorridorIndex } from "./track-corridor";
 
 const CELL_M = 8;
 const CELL_OFFSET = 1 << 20;
@@ -35,11 +36,20 @@ const PILEUP_CARS = 2;
 const PILEUP_RADIUS_M = 150;
 const PILEUP_WINDOW_MS = 30_000;
 const INCIDENT_MAX_MS = 60_000;
-const RISKY_INCIDENT_COUNT = 2;
+// Car centre this far past the edge puts all four wheels off for a ~2 m wide car.
+const CUT_MARGIN_M = 2;
+const CUT_MIN_MPS = CRASH_FAST_MPS;
+const CUT_MAX_MS = 4000;
+const CUT_INSIDE = 0;
+const CUT_ACTIVE = 1;
+const CUT_SPOILED = 2;
 const RACING_SURFACE_MPS = 30;
 const STOP_SURFACE_CELLS = 3;
 const PATH_SURFACE_CELLS = 2;
-const FRACTION_SEARCH_CELLS = 2;
+// Crashed cars stop in run-off up to CRASH_RUNOFF_M from the line the player's fractions were learned on.
+const FRACTION_SEARCH_CELLS = Math.ceil(CRASH_RUNOFF_M / CELL_M);
+const CLUSTER_RADIUS_M = 30;
+const HEADING_MIN_RUN_M = 3;
 
 export interface AcEvoGapInputs {
   playerRow: number;
@@ -71,6 +81,10 @@ export interface AcEvoIncident {
   carCount: number;
   fraction: number | null;
   startedAtMs: number;
+  onTrack: LiveTrackIncident["onTrack"];
+  side: LiveTrackIncident["side"];
+  coverage: number | null;
+  clearSide: LiveTrackIncident["clearSide"];
 }
 
 interface IncidentState {
@@ -86,6 +100,7 @@ const NO_RISKY: readonly string[] = [];
 const EMPTY: AcEvoGapReading = { ahead: [], behind: null, traffic: [], incidents: [], riskyCarIds: NO_RISKY, carsCloseAhead: 0 };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const wrapFraction = (fraction: number): number => ((fraction % 1) + 1) % 1;
 
 const cellKey = (ix: number, iz: number): number => (ix + CELL_OFFSET) * CELL_STRIDE + (iz + CELL_OFFSET);
 
@@ -120,6 +135,9 @@ export class AcEvoGapDeriver {
   private incidentSignature = "";
   private incidentSnapshot: readonly AcEvoIncident[] = [];
   private readonly incidentCounts = new Map<string, number>();
+  private readonly trackCutCounts = new Map<string, number>();
+  private readonly cutState = new Uint8Array(MAX_CARS);
+  private readonly cutStartMs = new Float64Array(MAX_CARS);
   private riskySnapshot: readonly string[] = NO_RISKY;
   private headingX = 0;
   private headingZ = 0;
@@ -127,6 +145,15 @@ export class AcEvoGapDeriver {
   private headingFromZ = Number.NaN;
   private lastComputeMs = Number.NEGATIVE_INFINITY;
   private last: AcEvoGapReading = EMPTY;
+  private corridor: TrackCorridorIndex | null = null;
+  private mirrored: boolean | null = null;
+  private corridorLapOffset: number | null = null;
+
+  setTrackCorridor(corridor: TrackCorridorIndex | null): void {
+    this.corridor = corridor;
+    this.corridorLapOffset = null;
+    this.cutState.fill(CUT_INSIDE);
+  }
 
   setStationaryCallouts(enabled: boolean): void {
     this.stationaryCallouts = enabled;
@@ -137,8 +164,11 @@ export class AcEvoGapDeriver {
     this.cellTopSpeed.clear();
     this.pitCells.clear();
     this.fractions.clear();
+    this.corridorLapOffset = null;
     this.incidents = [];
     this.incidentCounts.clear();
+    this.trackCutCounts.clear();
+    this.cutState.fill(CUT_INSIDE);
     this.riskySnapshot = NO_RISKY;
     this.lastFastMs.fill(Number.NEGATIVE_INFINITY);
     this.stopped.fill(0);
@@ -223,6 +253,18 @@ export class AcEvoGapDeriver {
   private stampFraction(x: unknown, z: unknown, fraction: number | null, skipped: boolean): void {
     if (skipped || !finite(x) || !finite(z) || fraction === null || !(fraction >= 0 && fraction <= 1)) return;
     this.fractions.set(cellKey(Math.floor(x / CELL_M), Math.floor(z / CELL_M)), fraction);
+    const along = this.corridor?.fractionAt(x, z, CRASH_RUNOFF_M);
+    if (along != null) this.corridorLapOffset = wrapFraction(fraction - along);
+  }
+
+  private incidentFraction(rows: readonly number[], xs: readonly unknown[], zs: readonly unknown[]): number | null {
+    for (const row of rows) {
+      const x = xs[row];
+      const z = zs[row];
+      const fraction = finite(x) && finite(z) ? this.fractionNear(x, z) : null;
+      if (fraction !== null) return fraction;
+    }
+    return null;
   }
 
   private fractionNear(x: number, z: number): number | null {
@@ -237,7 +279,10 @@ export class AcEvoGapDeriver {
         }
       }
     }
-    return null;
+    // Cars ahead on a stretch the player has not driven yet are placed by the track data, aligned to the player's laps.
+    if (this.corridorLapOffset === null) return null;
+    const along = this.corridor?.fractionAt(x, z, CRASH_RUNOFF_M);
+    return along == null ? null : wrapFraction(along + this.corridorLapOffset);
   }
 
   private rasterize(row: number, x0: number, z0: number, x1: number, z1: number, fromMs: number, toMs: number, distance: number, speedMps: number): void {
@@ -299,6 +344,10 @@ export class AcEvoGapDeriver {
     let behindRow = -1;
     let behindGap = Number.POSITIVE_INFINITY;
     const traffic: LiveTrafficHazard[] = [];
+    const stoppedCars: { hazard: LiveTrafficHazard; car: StoppedCar }[] = [];
+    this.mirrored = this.corridor && (this.headingX !== 0 || this.headingZ !== 0)
+      ? this.corridor.mirroredFor(playerX, playerZ, this.headingX, this.headingZ)
+      : null;
     let carsCloseAhead = 0;
     const playerSpeed = this.speed[playerRow]!;
     const hasHeading = this.headingX !== 0 || this.headingZ !== 0;
@@ -307,6 +356,7 @@ export class AcEvoGapDeriver {
       const x = xs[row];
       const z = zs[row];
       if (!finite(x) || !finite(z)) continue;
+      this.trackCut(row, x, z, timeMs, input);
       const ix = Math.floor(x / CELL_M);
       const iz = Math.floor(z / CELL_M);
       if (this.onTrack[row] === 0 && this.onFieldPath(row, ix, iz)) this.onTrack[row] = 1;
@@ -323,8 +373,14 @@ export class AcEvoGapDeriver {
         behindGap = behind;
         behindRow = row;
       }
-      if (hasHeading && racing) this.classifyTraffic(traffic, row, x - playerX, z - playerZ, playerSpeed, input);
+      if (hasHeading && racing) {
+        const before = traffic.length;
+        this.classifyTraffic(traffic, row, x - playerX, z - playerZ, playerSpeed, input);
+        const hazard = traffic[before];
+        if (traffic.length > before && hazard!.kind === "stopped") stoppedCars.push({ hazard: hazard!, car: this.stoppedCar(row, x, z) });
+      }
     }
+    this.measureStoppedCars(stoppedCars);
     this.trackIncidents(input, count);
     traffic.sort((a, b) => a.distanceM - b.distanceM);
     if (traffic.length > MAX_TRAFFIC) traffic.length = MAX_TRAFFIC;
@@ -332,23 +388,25 @@ export class AcEvoGapDeriver {
       ahead: aheadRows.map((row, index) => ({ carId: carIdOf(input, row), gapS: aheadGaps[index]! })),
       behind: behindRow < 0 ? null : { carId: carIdOf(input, behindRow), gapS: Math.max(behindGap / 1000, MIN_GAP_S) },
       traffic,
-      incidents: this.snapshotIncidents(),
+      incidents: this.snapshotIncidents(xs, zs),
       riskyCarIds: this.riskySnapshot,
       carsCloseAhead,
     };
   }
 
-  private snapshotIncidents(): readonly AcEvoIncident[] {
-    const signature = this.incidents.map((incident) => `${incident.id}/${incident.kind}/${incident.rows.length}/${incident.fraction}`).join(",");
-    if (signature === this.incidentSignature) return this.incidentSnapshot;
-    this.incidentSignature = signature;
-    this.incidentSnapshot = this.incidents.map((incident) => ({
+  private snapshotIncidents(xs: readonly unknown[], zs: readonly unknown[]): readonly AcEvoIncident[] {
+    const next = this.incidents.map((incident) => ({
       id: incident.id,
       kind: incident.kind,
       carCount: incident.rows.length,
       fraction: incident.fraction,
       startedAtMs: incident.startedAtMs,
+      ...this.measureIncident(incident, xs, zs),
     }));
+    const signature = next.map((i) => `${i.id}/${i.kind}/${i.carCount}/${i.fraction}/${i.onTrack}/${i.side}/${i.coverage?.toFixed(2)}/${i.clearSide}`).join(",");
+    if (signature === this.incidentSignature) return this.incidentSnapshot;
+    this.incidentSignature = signature;
+    this.incidentSnapshot = next;
     return this.incidentSnapshot;
   }
 
@@ -359,7 +417,7 @@ export class AcEvoGapDeriver {
     }
     for (const incident of this.incidents) {
       incident.rows = incident.rows.filter((row) => this.stopped[row] === 1);
-      if (incident.fraction === null && incident.rows.length > 0) incident.fraction = this.fractionNear(xs[incident.rows[0]!] as number, zs[incident.rows[0]!] as number);
+      if (incident.fraction === null) incident.fraction = this.incidentFraction(incident.rows, xs, zs);
     }
     this.incidents = this.incidents.filter((incident) => incident.rows.length > 0 && timeMs - incident.startedAtMs <= INCIDENT_MAX_MS);
     for (let row = 0; row < count; row += 1) {
@@ -380,12 +438,47 @@ export class AcEvoGapDeriver {
     return this.incidentCounts.get(carId) ?? 0;
   }
 
+  trackCutCountOf(carId: string): number {
+    return this.trackCutCounts.get(carId) ?? 0;
+  }
+
+  private markRisky(carId: string): void {
+    if (!this.riskySnapshot.includes(carId)) this.riskySnapshot = [...this.riskySnapshot, carId];
+  }
+
   private countInvolvement(incident: IncidentState, carId: string): void {
     if (incident.involved.has(carId)) return;
     incident.involved.add(carId);
     const count = (this.incidentCounts.get(carId) ?? 0) + 1;
     this.incidentCounts.set(carId, count);
-    if (count === RISKY_INCIDENT_COUNT) this.riskySnapshot = [...this.riskySnapshot, carId];
+    if (count === RISKY_INCIDENT_COUNT) this.markRisky(carId);
+  }
+
+  // A cut is an excursion fully past a track edge that keeps racing speed and rejoins; a stop out there is an incident instead.
+  private trackCut(row: number, x: number, z: number, timeMs: number, input: AcEvoGapInputs): void {
+    const fix = this.corridor?.locate(x, z);
+    if (fix === undefined) return;
+    const beyondM = fix === null ? Number.POSITIVE_INFINITY : Math.max(-fix.t, fix.t - 1) * fix.widthM;
+    const state = this.cutState[row];
+    if (beyondM <= 0) {
+      if (state === CUT_ACTIVE) this.countTrackCut(carIdOf(input, row));
+      this.cutState[row] = CUT_INSIDE;
+      return;
+    }
+    const racing = this.speed[row]! >= CUT_MIN_MPS && this.stopped[row] === 0 && fix !== null;
+    if (state === CUT_INSIDE) {
+      if (beyondM < CUT_MARGIN_M) return;
+      this.cutState[row] = racing ? CUT_ACTIVE : CUT_SPOILED;
+      this.cutStartMs[row] = timeMs;
+    } else if (state === CUT_ACTIVE && (!racing || timeMs - this.cutStartMs[row]! > CUT_MAX_MS)) {
+      this.cutState[row] = CUT_SPOILED;
+    }
+  }
+
+  private countTrackCut(carId: string): void {
+    const count = (this.trackCutCounts.get(carId) ?? 0) + 1;
+    this.trackCutCounts.set(carId, count);
+    if (count === RISKY_TRACK_CUT_COUNT) this.markRisky(carId);
   }
 
   private joinIncident(row: number, x: number, z: number, timeMs: number, xs: readonly unknown[], zs: readonly unknown[], carId: string): void {
@@ -402,7 +495,7 @@ export class AcEvoGapDeriver {
       return;
     }
     this.incidentCounter += 1;
-    const created: IncidentState = { id: `incident-${this.incidentCounter}`, kind: "crash", rows: [row], involved: new Set(), fraction: this.fractionNear(x, z), startedAtMs: timeMs };
+    const created: IncidentState = { id: `incident-${this.incidentCounter}`, kind: "crash", rows: [row], involved: new Set(), fraction: this.incidentFraction([row], xs, zs), startedAtMs: timeMs };
     this.countInvolvement(created, carId);
     this.incidents.push(created);
   }
@@ -436,7 +529,45 @@ export class AcEvoGapDeriver {
     let kind: LiveTrafficHazard["kind"] | null = null;
     if (speed < STOPPED_MPS && this.seenMoving[row] === 1) kind = "stopped";
     else if (playerSpeed > SLOW_PLAYER_MIN_MPS && playerSpeed - speed >= SLOW_DELTA_MPS && speed < SLOW_RATIO * playerSpeed) kind = "slow";
-    if (kind) traffic.push({ carId: carIdOf(input, row), distanceM: distance, speedMps: speed, kind });
+    if (kind) traffic.push({ carId: carIdOf(input, row), distanceM: distance, speedMps: speed, kind, side: null, blocking: null, coverage: null, clearSide: null });
+  }
+
+  private stoppedCar(row: number, x: number, z: number): StoppedCar {
+    const dx = x - this.lastFastX[row]!;
+    const dz = z - this.lastFastZ[row]!;
+    const run = Math.hypot(dx, dz);
+    if (!Number.isFinite(this.lastFastMs[row]!) || run < HEADING_MIN_RUN_M) return { x, z, headX: 0, headZ: 0 };
+    return { x, z, headX: dx / run, headZ: dz / run };
+  }
+
+  private measureStoppedCars(stopped: readonly { hazard: LiveTrafficHazard; car: StoppedCar }[]): void {
+    const corridor = this.corridor;
+    if (!corridor || this.mirrored === null) return;
+    for (const { hazard, car } of stopped) {
+      const cluster = [car];
+      for (const other of stopped) {
+        if (other.car !== car && Math.hypot(other.car.x - car.x, other.car.z - car.z) <= CLUSTER_RADIUS_M) cluster.push(other.car);
+      }
+      const reading = corridor.measure(this.mirrored, cluster);
+      if (!reading) continue;
+      hazard.side = reading.side;
+      hazard.blocking = reading.blocking;
+      hazard.coverage = reading.coverage;
+      hazard.clearSide = reading.clearSide;
+    }
+  }
+
+  private measureIncident(incident: IncidentState, xs: readonly unknown[], zs: readonly unknown[]): Pick<AcEvoIncident, "onTrack" | "side" | "coverage" | "clearSide"> {
+    const cars: StoppedCar[] = [];
+    for (const row of incident.rows) {
+      const x = xs[row];
+      const z = zs[row];
+      if (finite(x) && finite(z)) cars.push(this.stoppedCar(row, x, z));
+    }
+    const reading = this.corridor && this.mirrored !== null && cars.length > 0 ? this.corridor.measure(this.mirrored, cars) : null;
+    return reading
+      ? { onTrack: reading.anyBlocking, side: reading.side, coverage: reading.coverage, clearSide: reading.clearSide }
+      : { onTrack: null, side: null, coverage: null, clearSide: null };
   }
 
   private latestPass(x: number, z: number, row: number, timeMs: number): number {

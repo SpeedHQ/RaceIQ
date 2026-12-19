@@ -1,5 +1,7 @@
 import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
-import type { CalloutLocale } from "./types";
+import type { CalloutLocale, TrackSide } from "./types";
+
+const sideWhere = (side: TrackSide): string => side === "left" ? "à esquerda" : side === "right" ? "à direita" : "no meio";
 
 const ONES = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezasseis", "dezassete", "dezoito", "dezanove"] as const;
 const TENS = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"] as const;
@@ -192,19 +194,43 @@ export const pt: CalloutLocale = {
     return present(gap ? `${lead}, a ${gap} de ti. Vai buscá-los.` : undefined, `${lead}. Vai buscá-los.`);
   },
   riskyDriver: {
-    named: (name, ahead) => [`Cuidado, ${name} ${ahead ? "à frente" : "atrás"} já se envolveu em alguns incidentes.`],
-    numbered: (number, ahead) => [`Cuidado, o carro ${number} ${ahead ? "à frente" : "atrás"} já se envolveu em alguns incidentes.`],
+    named: (name, ahead, reason) => {
+      const where = ahead ? "à frente" : "atrás";
+      return [reason === "incidents" ? `Cuidado, ${name} ${where} já se envolveu em alguns incidentes.` : reason === "track-cuts" ? `Cuidado, ${name} ${where} está sempre a cortar a pista.` : `Cuidado, ${name} ${where} esteve envolvido em alguns incidentes e está sempre a cortar a pista.`];
+    },
+    numbered: (number, ahead, reason) => {
+      const where = ahead ? "à frente" : "atrás";
+      return [reason === "incidents" ? `Cuidado, o carro ${number} ${where} já se envolveu em alguns incidentes.` : reason === "track-cuts" ? `Cuidado, o carro ${number} ${where} está sempre a cortar a pista.` : `Cuidado, o carro ${number} ${where} esteve envolvido em alguns incidentes e está sempre a cortar a pista.`];
+    },
   },
   hazards: {
+    located: {
+      stoppedSide: (side, blocking, distance) => {
+        if (side === "centre") return [distance ? `Carro parado no meio da pista, a ${distance} metros. Escolhe um lado.` : "Carro parado no meio da pista, à frente. Escolhe um lado."];
+        if (!blocking) return [distance ? `Carro parado fora da pista ${sideWhere(side)}, a ${distance} metros. Cuidado.` : `Carro parado fora da pista ${sideWhere(side)}, à frente. Cuidado.`];
+        if (side === "left") return [distance ? `Carro parado à esquerda, a ${distance} metros. Vai pela direita.` : "Carro parado à esquerda, à frente. Vai pela direita."];
+        return [distance ? `Carro parado à direita, a ${distance} metros. Vai pela esquerda.` : "Carro parado à direita, à frente. Vai pela esquerda."];
+      },
+      stoppedAcross: (clear, distance) => [distance ? `Carro atravessado na pista, a ${distance} metros. Espaço ${sideWhere(clear)}.` : `Carro atravessado na pista, à frente. Espaço ${sideWhere(clear)}.`],
+      stoppedBlocked: (distance) => [distance ? `Pista bloqueada a ${distance} metros. Trava já.` : "Pista bloqueada à frente. Trava já."],
+      manySide: (side) => [`Carros parados à frente, o mais próximo ${sideWhere(side)}. Atenção.`],
+      manyGap: (clear) => [`Carros parados à frente, espaço ${sideWhere(clear)}. Atenção.`],
+      manyBlocked: ["Carros parados à frente, pista bloqueada. Trava já."],
+    },
     stoppedMany: ["Carros parados na pista à frente, possível acidente. Cuidado."],
     stopped: (distance) => present(distance ? `Carro parado na pista a ${distance} metros, pode ser um acidente. Cuidado.` : undefined, "Carro parado na pista à frente, pode ser um acidente. Cuidado."),
     slow: (distance) => present(distance ? `Carro lento à frente, ${distance} metros.` : undefined, "Carro lento à frente, cuidado."),
   },
   incident: {
+    track: {
+      blocked: "Pista bloqueada.",
+      gap: (clear) => `Espaço ${sideWhere(clear)}.`,
+      offTrack: "Carros fora da pista.",
+    },
     crash: (ahead, corner, after) => [`Incidente ${ahead ? "à frente " : ""}${after ? "após" : "em"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Incidente múltiplo ${ahead ? "à frente " : ""}${after ? "após" : "em"} ${corner}${involved ? `, ${involved} carros envolvidos` : ""}${ahead ? ". Cuidado." : "."}`],
+    pileup: (ahead, corner, after, involved) => [`${involved ? `Incidente com ${involved} carros` : "Incidente múltiplo"} ${ahead ? "à frente " : ""}${after ? "após" : "em"} ${corner}${ahead ? ". Cuidado." : "."}`],
     crashUnlocated: ["Incidente na pista. Cuidado."],
-    pileupUnlocated: (involved) => [involved ? `Incidente múltiplo na pista, ${involved} carros envolvidos. Cuidado.` : "Incidente múltiplo na pista. Cuidado."],
+    pileupUnlocated: (involved) => [`${involved ? `Incidente com ${involved} carros` : "Incidente múltiplo"} na pista. Cuidado.`],
   },
   flags: {
     black: ["Bandeira preta. Bandeira preta."],
@@ -212,8 +238,8 @@ export const pt: CalloutLocale = {
     green: ["Bandeira verde.", "Estamos em verde."],
     yellow: ["Bandeira amarela.", "Bandeira amarela, cuidado."],
     red: ["Bandeira vermelha."],
-    white: ["Bandeira branca, carro lento à frente.", "Carro lento à frente, bandeira branca."],
-    checkered: ["Bandeira axadrezada.", "Aí está a bandeira axadrezada."],
+    white: ["Bandeira branca.", "Bandeira branca, cuidado.", "Bandeira branca, carro lento à frente.", "Carro lento à frente, bandeira branca."],
+    checkered: ["Bandeira axadrezada."],
     penalty: ["Bandeira de penalização exibida.", "Bandeira de penalização."],
     black_white: ["Bandeira preta e branca. É um aviso, conduz limpo.", "Bandeira preta e branca, foste avisado. Atenção aos limites da pista.", "Bandeira de aviso, preta e branca. Limpa a tua condução."],
     red_yellow_stripes: ["Pista escorregadia à frente, bandeira vermelha e amarela.", "Bandeira vermelha e amarela, a superfície está escorregadia. Cuidado.", "Atenção, superfície escorregadia à frente."],

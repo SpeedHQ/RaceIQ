@@ -417,6 +417,16 @@ describe("source-backed timing and driver changes", () => {
       }
     });
 
+    test("stays silent while the player car is stationary on the grid, then needs 5 s moving", () => {
+      const state = createPreviousValueState();
+      const run = (seconds: number, speed: number) =>
+        runTimings(state, seconds, { ...trend({}), carsAhead: ahead(2, 2.5) }, timingValues({ "motion.speed": speed })).filter(event => event.eventKey === "battle-ahead");
+      for (let t = 0; t <= 30; t += 1) expect(run(t, 0)).toEqual([]);
+      expect(run(31, 50)).toEqual([]);
+      expect(run(35, 50)).toEqual([]);
+      expect(run(36, 50)).toHaveLength(1);
+    });
+
     test("interrupting the pairing restarts the 5 s sustain", () => {
       const state = createPreviousValueState();
       battleKeys(state, 0, 2, 2.5);
@@ -459,7 +469,7 @@ describe("source-backed timing and driver changes", () => {
   });
 
   describe("traffic hazards ahead", () => {
-    const hazard = (carId: string | null, distanceM: number, kind: "stopped" | "slow") => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 20, kind });
+    const hazard = (carId: string | null, distanceM: number, kind: "stopped" | "slow") => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 20, kind, side: null, blocking: null, coverage: null, clearSide: null });
     const hazards = (state: PreviousValueState, seconds: number, trafficAhead: ReturnType<typeof hazard>[], values: Record<string, unknown> = {}) =>
       runTimings(state, seconds, { ...trend({}), trafficAhead }, timingValues({ "session.session-type": "practice", ...values }))
         .filter(event => event.eventKey.startsWith("hazard-"));
@@ -520,7 +530,7 @@ describe("source-backed timing and driver changes", () => {
 
   describe("track incidents", () => {
     const incident = (id: string, kind: "crash" | "pileup", startedAtMs: number, carCount = kind === "crash" ? 1 : 4, cornerLabel: string | null = "Turn 3", lapFraction: number | null = null) =>
-      ({ id, kind, carCount, cornerLabel, afterCorner: false, lapFraction, startedAtMs });
+      ({ id, kind, carCount, cornerLabel, afterCorner: false, lapFraction, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
     const incidents = (state: PreviousValueState, seconds: number, list: ReturnType<typeof incident>[], values: Record<string, unknown> = {}) =>
       runTimings(state, seconds, { ...trend({}), incidents: list }, timingValues({ "session.session-type": "practice", ...values }))
         .filter(event => event.eventKey.startsWith("incident-"));

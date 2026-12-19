@@ -1,11 +1,17 @@
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
+import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import { capitalize, fillPart, gapLine, present, uncapitalize } from "./shared";
 import { DAMAGE_LINE_COMPONENTS, DAMAGE_PARTS, type CalloutLocale, type DamageLineComponent, type DamagePart, type PreviewLineId } from "./types";
 
 export const EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"] as const;
 export const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"] as const;
 const DIGITS = EN_ONES.slice(0, 10);
+const EN_RISKY_REASONS: Record<RiskyDriverReason, string> = {
+  incidents: "has been in a few incidents",
+  "track-cuts": "keeps cutting the track",
+  both: "has been in a few incidents and keeps cutting the track",
+};
 
 function integerWords(value: number): string {
   if (!Number.isInteger(value) || value < 0 || value > 999) return "";
@@ -207,19 +213,37 @@ export const en: CalloutLocale = {
     return present(gap ? `${lead}, ${gap} up the road. Go and catch them.` : undefined, `${lead}. Go and catch them.`);
   },
   riskyDriver: {
-    named: (name, ahead) => [`Careful, ${name} ${ahead ? "ahead" : "behind"} has been in a few incidents.`],
-    numbered: (number, ahead) => [`Careful, car ${number} ${ahead ? "ahead" : "behind"} has been in a few incidents.`],
+    named: (name, ahead, reason) => [`Careful, ${name} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
+    numbered: (number, ahead, reason) => [`Careful, car ${number} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
   },
   hazards: {
     stoppedMany: ["Cars stopped on track ahead, possible crash. Watch out."],
     stopped: (distance) => metres(distance, `Car stopped on track ${distance} metres ahead, could be a crash. Watch out.`, "Car stopped on track ahead, could be a crash. Watch out."),
     slow: (distance) => metres(distance, `Slow car ahead, ${distance} metres.`, "Slow car ahead, careful."),
+    located: {
+      stoppedSide: (side, blocking, distance) => {
+        const ahead = distance ? `, ${distance} metres ahead` : " ahead";
+        if (side === "centre") return [`Car stopped in the middle of the track${ahead}. Pick a side.`];
+        if (!blocking) return [`Car stopped off track on the ${side}${ahead}. Careful.`];
+        return [`Car stopped on the ${side}${ahead}. Go ${side === "left" ? "right" : "left"}.`];
+      },
+      stoppedAcross: (clear, distance) => [`Car stopped across the track${distance ? `, ${distance} metres ahead` : " ahead"}. Gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}.`],
+      stoppedBlocked: (distance) => metres(distance, `Track blocked ${distance} metres ahead. Slow down now.`, "Track blocked ahead. Slow down now."),
+      manySide: (side) => [`Cars stopped ahead, the nearest ${side === "centre" ? "in the middle" : `on the ${side}`}. Watch out.`],
+      manyGap: (clear) => [`Cars stopped ahead, gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}. Watch out.`],
+      manyBlocked: ["Cars stopped ahead, track blocked. Slow down now."],
+    },
   },
   incident: {
+    track: {
+      blocked: "Track is blocked.",
+      gap: (clear) => `Gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}.`,
+      offTrack: "Cars are off the track.",
+    },
     crashUnlocated: ["Incident on track. Watch out."],
-    pileupUnlocated: (involved) => [involved ? `Multi-car incident on track, ${involved} cars involved. Watch out.` : "Multi-car incident on track. Watch out."],
+    pileupUnlocated: (involved) => [`${involved ? `${capitalize(involved)}-car incident` : "Multi-car incident"} on track. Watch out.`],
     crash: (ahead, corner, after) => [`Incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Multi-car incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${involved ? `, ${involved} cars involved` : ""}${ahead ? ". Watch out." : "."}`],
+    pileup: (ahead, corner, after, involved) => [`${involved ? `${capitalize(involved)}-car incident` : "Multi-car incident"} ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${ahead ? ". Watch out." : "."}`],
   },
   flags: {
     black: ["Black flag. Black flag."],
@@ -227,8 +251,8 @@ export const en: CalloutLocale = {
     green: ["Green flag.", "We're green."],
     yellow: ["Yellow flag.", "Yellow flag, take care."],
     red: ["Red flag."],
-    white: ["White flag, slow car ahead.", "Slow car ahead, white flag."],
-    checkered: ["Checkered flag.", "That's the checkered flag."],
+    white: ["White flag.", "White flag, take care.", "White flag, slow car ahead.", "Slow car ahead, white flag."],
+    checkered: ["Checkered flag."],
     penalty: ["Penalty flag shown.", "Penalty flag."],
     black_white: ["Black and white flag. That's a warning, keep it clean.", "Black and white flag, you've been warned. Watch the track limits.", "Warning flag, black and white. Clean it up."],
     red_yellow_stripes: ["Slippery track ahead, red and yellow flag.", "Red and yellow flag, surface is slippery. Take care.", "Watch it, slippery surface ahead."],

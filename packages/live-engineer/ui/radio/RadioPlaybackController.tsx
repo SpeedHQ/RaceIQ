@@ -21,6 +21,7 @@ export function RadioPlaybackController() {
   const { tts } = useLiveEngineerHost();
   const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
   const line = useLiveEngineerStore((state) => state.voiceCurrent);
+  const queuedNext = useLiveEngineerStore((state) => state.voiceNext !== null);
   const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
   const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
   const enabled = isRadioFamilyEnabled(line?.family, displaySettings);
@@ -44,6 +45,10 @@ export function RadioPlaybackController() {
     session.start(line, enabled, displaySettings.radioVolume, displaySettings.radioStaticEnabled);
     return () => session.cancel();
   }, [line, enabled]);
+
+  useEffect(() => {
+    if (queuedNext) sessionRef.current?.holdChannelOpen();
+  }, [queuedNext, line]);
 
   useEffect(() => {
     if (!testLineRequest) return;

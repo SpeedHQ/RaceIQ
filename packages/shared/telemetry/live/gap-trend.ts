@@ -34,6 +34,14 @@ export interface LiveTrafficHazard {
   speedMps: number;
   /** "stopped": below 3 m/s on track. "slow": dramatically slower than the player. */
   kind: "stopped" | "slow";
+  /** Side of the track the car sits on, in the player's direction of travel; null without a track corridor. */
+  side: "left" | "centre" | "right" | null;
+  /** True when the car sits inside the track edges; null without a track corridor. */
+  blocking: boolean | null;
+  /** Fraction (0..1) of the local track width taken by this car and the stopped cars within 30 m of it; null without a corridor. */
+  coverage: number | null;
+  /** Where the widest free gap is in the player's frame; "none" when it is under 3 m; null without a corridor. */
+  clearSide: "left" | "centre" | "right" | "none" | null;
 }
 
 export interface LiveTrackIncident {
@@ -50,14 +58,33 @@ export interface LiveTrackIncident {
   lapFraction: number | null;
   /** Session time the incident was first detected, ms. */
   startedAtMs: number;
+  /** True when any involved car sits inside the track edges; null without a track corridor. */
+  onTrack: boolean | null;
+  side: "left" | "centre" | "right" | null;
+  coverage: number | null;
+  clearSide: "left" | "centre" | "right" | "none" | null;
 }
+
+export const RISKY_INCIDENT_COUNT = 2;
+export const RISKY_TRACK_CUT_COUNT = 3;
 
 export interface LiveRiskyCar {
   carId: string;
-  /** Distinct incidents this car was involved in this session, >= 2. */
+  /** Distinct incidents this car was involved in this session. */
   incidentCount: number;
+  /** Times this car ran wide of the track edges at speed and rejoined this session. */
+  trackCutCount: number;
   driverName: string | null;
   carNumber: string | null;
+}
+
+export const RISKY_DRIVER_REASONS = ["incidents", "track-cuts", "both"] as const;
+export type RiskyDriverReason = (typeof RISKY_DRIVER_REASONS)[number];
+
+export function riskyDriverReason(car: Pick<LiveRiskyCar, "incidentCount" | "trackCutCount">): RiskyDriverReason {
+  const cuts = car.trackCutCount >= RISKY_TRACK_CUT_COUNT;
+  if (car.incidentCount >= RISKY_INCIDENT_COUNT) return cuts ? "both" : "incidents";
+  return "track-cuts";
 }
 
 export interface LiveGapTrendData {
@@ -73,6 +100,6 @@ export interface LiveGapTrendData {
   carsCloseAhead: number;
   /** Active incidents anywhere on track; empty when the source cannot detect them. */
   incidents: readonly LiveTrackIncident[];
-  /** Cars involved in two or more incidents this session; empty when the source cannot detect incidents. */
+  /** Cars in two or more incidents or with three or more track cuts this session; empty when the source cannot detect either. */
   riskyCars: readonly LiveRiskyCar[];
 }

@@ -183,7 +183,7 @@ export function ErsWidget({ data }: { data: OverlayData }) {
   );
 }
 
-const PILL = "rounded border px-2.5 py-1 text-app-label font-bold uppercase";
+const PILL = "rounded-md border-2 px-4 py-2 text-2xl font-bold uppercase leading-none";
 
 function InterventionPill({ label, active }: { label: string; active: boolean | undefined }) {
   if (active === undefined) return null;

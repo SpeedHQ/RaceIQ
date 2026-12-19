@@ -4,7 +4,7 @@ import { isRaceEngineerFlagSegment, type LiveEngineerDeliveryStatusV3, type Live
 type Outbound = LiveEngineerDeliveryStatusV3;
 const MAX_OUTBOUND = 64;
 const appended = (outbound: Outbound[], message: Outbound): Outbound[] => [...outbound, message].slice(-MAX_OUTBOUND);
-type ScheduledVoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs: number };
+type ScheduledVoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs: number; chained?: boolean };
 const failed = (deliveryId: string, reason: "superseded" | "expired"): Outbound => ({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, status: "failed", reason });
 interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceNext: ScheduledVoiceLine | null; playback: "idle" | "playing" | "failed"; outbound: Outbound[]; testLineRequest: { id: number; volume: number } | null; requestTestLine: (volume: number) => void; greetingRequest: { id: number; language: LiveEngineerCalloutLanguage } | null; requestGreeting: (language: LiveEngineerCalloutLanguage) => void; receiveVoiceLine: (line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number) => void; finishVoiceLine: (deliveryId: string) => void; enqueueControl: (message: Outbound) => void; takeOutbound: () => Outbound | undefined; requeueOutbound: (message: Outbound) => void; resetVoice: () => void; setPlayback: (playback: LiveEngineerState["playback"]) => void; }
 export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ voiceCurrent: null, voiceNext: null, playback: "idle", outbound: [], testLineRequest: null, greetingRequest: null,
@@ -24,7 +24,7 @@ export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ v
  finishVoiceLine: (deliveryId) => set((state) => {
   if (state.voiceCurrent?.deliveryId !== deliveryId) return state;
   const next = state.voiceNext;
-  if (next && performance.now() < next.playbackDeadlineMs) return { ...state, voiceCurrent: next, voiceNext: null, playback: "idle" };
+  if (next && performance.now() < next.playbackDeadlineMs) return { ...state, voiceCurrent: { ...next, chained: true }, voiceNext: null, playback: "idle" };
   return { ...state, voiceCurrent: null, voiceNext: null, playback: "idle", outbound: next ? appended(state.outbound, failed(next.deliveryId, "expired")) : state.outbound };
  }),
  enqueueControl: (message) => set((state) => ({ outbound: appended(state.outbound, message) })), takeOutbound: () => { const next = get().outbound[0]; if (next) set((s) => ({ outbound: s.outbound.slice(1) })); return next; }, requeueOutbound: (message) => set((s) => ({ outbound: [message, ...s.outbound].slice(0, MAX_OUTBOUND) })), resetVoice: () => set({ voiceCurrent: null, voiceNext: null, playback: "idle", outbound: [] }), setPlayback: (playback) => set({ playback }) }));

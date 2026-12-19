@@ -12,7 +12,7 @@ function harness(options: { synthesize?: LiveTtsSynthesize; decode?: () => Promi
   const audio: LiveTtsAudioPort = {
     decode: options.decode ?? (async () => ({ duration: 0.1 }) as AudioBuffer),
     play: options.play ?? (async () => { calls.plays += 1; }),
-    stop: () => { calls.stops += 1; }, setVolume: (value) => { calls.volumes.push(value); }, dispose: () => {},
+    cancelRelease: () => {}, stop: () => { calls.stops += 1; }, setVolume: (value) => { calls.volumes.push(value); }, dispose: () => {},
   };
   const session = new LiveTtsPlaybackSession(
     audio,
@@ -126,8 +126,14 @@ test("live player decodes and plays through the radio chain with keyup and relea
   } as unknown as AudioContext;
   const player = new LiveTtsAudioPlayer(context);
   const buffer = await player.decode(new ArrayBuffer(8));
-  await player.play(buffer, true);
+  await player.play(buffer, { keyup: true, release: true });
   expect(sources).toHaveLength(3);
+  sources.length = 0;
+  await player.play(buffer, { keyup: false, release: true });
+  expect(sources).toHaveLength(2);
+  sources.length = 0;
+  await player.play(buffer, { keyup: false, release: false });
+  expect(sources).toHaveLength(1);
   (context as unknown as { decodeAudioData: () => Promise<never> }).decodeAudioData = async () => { throw new Error("bad"); };
   expect(await player.decode(new ArrayBuffer(8)).catch((error: { code?: string }) => error.code)).toBe("decode-failed");
 });

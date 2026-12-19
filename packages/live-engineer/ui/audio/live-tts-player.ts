@@ -17,9 +17,12 @@ export class LiveTtsAudioError extends Error {
   constructor(code: LiveTtsAudioErrorCode, message: string) { super(message); this.code = code; }
 }
 
+export interface RadioStatics { keyup: boolean; release: boolean }
+
 export interface LiveTtsAudioPort {
   decode(wav: ArrayBuffer): Promise<AudioBuffer>;
-  play(buffer: AudioBuffer, radioStatic: boolean): Promise<void>;
+  play(buffer: AudioBuffer, statics: RadioStatics): Promise<void>;
+  cancelRelease(): void;
   stop(): void;
   setVolume(value: number): void;
   dispose(): void;
@@ -55,6 +58,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
   private readonly active = new Set<AudioBufferSourceNode>();
   private completion: (() => void) | null = null;
   private staticBuffer: AudioBuffer | null = null;
+  private release: AudioBufferSourceNode | null = null;
   private generation = 0;
 
   constructor(audioContext?: AudioContext) {
@@ -89,7 +93,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     try { return await this.context.decodeAudioData(wav); } catch { throw new LiveTtsAudioError("decode-failed", "Synthesized audio could not be decoded"); }
   }
 
-  async play(buffer: AudioBuffer, radioStatic: boolean): Promise<void> {
+  async play(buffer: AudioBuffer, statics: RadioStatics): Promise<void> {
     this.stopSources();
     const generation = ++this.generation;
     if (this.context.state === "suspended") {
@@ -99,7 +103,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     if (this.context.state !== "running") throw new LiveTtsAudioError("audio-blocked", "Audio context is not running");
     const leadMs = Math.max(AUDIO_START_LEAD_MS, ((this.context.baseLatency ?? 0) + (this.context.outputLatency ?? 0)) * 2000);
     const keyupStart = this.context.currentTime + leadMs / 1000;
-    const voiceStart = radioStatic ? keyupStart + RADIO_KEYUP_MS / 1000 : keyupStart;
+    const voiceStart = statics.keyup ? keyupStart + RADIO_KEYUP_MS / 1000 : keyupStart;
     const voiceEnd = voiceStart + buffer.duration;
     return new Promise<void>((resolve) => {
       this.completion = resolve;
@@ -108,11 +112,23 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
       voice.connect(this.gainNode);
       voice.start(voiceStart);
       this.track(voice, generation);
-      if (radioStatic) {
-        this.scheduleStatic(keyupStart, RADIO_KEYUP_MS / 1000, KEYUP_PEAK, generation);
-        this.scheduleStatic(voiceEnd, RADIO_RELEASE_MS / 1000, RELEASE_PEAK, generation);
-      }
+      if (statics.keyup) this.scheduleStatic(keyupStart, RADIO_KEYUP_MS / 1000, KEYUP_PEAK, generation);
+      if (statics.release) this.release = this.scheduleStatic(voiceEnd, RADIO_RELEASE_MS / 1000, RELEASE_PEAK, generation);
     });
+  }
+
+  /** Keeps the channel open for a line queued straight after this one. */
+  cancelRelease(): void {
+    const release = this.release;
+    if (!release) return;
+    this.release = null;
+    release.onended = null;
+    try { release.stop(); } catch {}
+    this.active.delete(release);
+    if (!this.active.size) {
+      this.completion?.();
+      this.completion = null;
+    }
   }
 
   private track(source: AudioBufferSourceNode, generation: number): void {
@@ -126,7 +142,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     };
   }
 
-  private scheduleStatic(startTime: number, durationS: number, peak: number, generation: number): void {
+  private scheduleStatic(startTime: number, durationS: number, peak: number, generation: number): AudioBufferSourceNode {
     this.staticBuffer ??= createStaticBuffer(this.context);
     const source = this.context.createBufferSource();
     source.buffer = this.staticBuffer;
@@ -138,9 +154,11 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     envelope.connect(this.gainNode);
     source.start(startTime, 0, durationS);
     this.track(source, generation);
+    return source;
   }
 
   private stopSources(): void {
+    this.release = null;
     for (const source of this.active) { try { source.stop(); } catch {} }
     this.active.clear();
     this.completion?.();

@@ -395,6 +395,14 @@ interface LapSnapshot {
   midLapTime?: number;
   bestMidLapTime?: number;
   lapsSincePaceUpdate?: number;
+  lastSeen?: number;
+  pending?: PendingLap;
+}
+
+interface PendingLap {
+  previous: LapSnapshot;
+  lap: number;
+  staleTime: number | undefined;
 }
 
 type LapOutcome =
@@ -404,6 +412,7 @@ type LapOutcome =
 const PACE_UPDATE_INTERVAL_LAPS = 3;
 const GOOD_PACE_TOLERANCE = 1.01;
 const MID_LAP_FRACTION = 0.5;
+const LATE_LAST_LAP_WINDOW_S = 10;
 
 const lapImprovement = (previous: LapSnapshot, time: number): "personal-best" | "faster" | undefined => {
   if (previous.valid === false) return undefined;
@@ -446,7 +455,7 @@ const midLapPace = (mode: PitMode, frame: Reader, previous: LapSnapshot | undefi
 const lapsSincePace = (count: number | undefined, newLap: boolean): number | undefined =>
   count === undefined ? undefined : count + (newLap ? 1 : 0);
 
-const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unknown, newLap: boolean): LapSnapshot => {
+const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unknown, last: unknown, newLap: boolean): LapSnapshot => {
   const fraction = frame.ok("timing.lap-fraction");
   const base: Partial<LapSnapshot> = previous ?? {};
   return {
@@ -458,6 +467,8 @@ const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unk
     midLapTime: newLap ? undefined : base.midLapTime,
     bestMidLapTime: base.bestMidLapTime,
     lapsSincePaceUpdate: lapsSincePace(base.lapsSincePaceUpdate, newLap),
+    lastSeen: finite(last) ? last : undefined,
+    pending: newLap ? undefined : base.pending,
   };
 };
 
@@ -470,25 +481,36 @@ const COMPLETED_LAP_EVIDENCE: Record<PitMode, readonly TelemetryVariableId[]> = 
 const pitBlocksCompletion = (mode: PitMode, frame: Reader): boolean =>
   mode === "pit-road" ? frame.ok("race.on-pit-road") === true : mode === "pit-status" && isPitStatus(frame.ok("race.pit-status"));
 
-const finishedLap = (previous: LapSnapshot | undefined, lap: unknown, last: unknown): { previous: LapSnapshot; lap: number; time: number } | null =>
-  previous && finite(lap) && finite(previous.lap) && finite(last) && last > 0 ? { previous, lap: previous.lap, time: last } : null;
+// Some games (LMU) publish the finished lap's time a few frames after the lap number ticks, so the
+// lap stays pending until last-lap moves off the value it showed before the line.
+const resolvePendingLap = (mode: PitMode, frame: Reader, current: LapSnapshot, last: unknown): LapOutcome | null => {
+  const pending = current.pending;
+  if (!pending) return null;
+  if (finite(last) && last > 0 && last !== pending.staleTime) {
+    current.pending = undefined;
+    return completedLap(pending.previous, current, pending.lap, last, [...COMPLETED_LAP_EVIDENCE[mode]]);
+  }
+  const elapsed = frame.ok("timing.current-lap");
+  if (finite(elapsed) && elapsed > LATE_LAST_LAP_WINDOW_S) current.pending = undefined;
+  return null;
+};
 
 const lapTimesStep = (mode: PitMode, frame: Reader, state: EdgeState<LapSnapshot | undefined>): LapOutcome | null => {
   const lap = frame.ok("timing.lap-number");
   const last = frame.ok("timing.last-lap");
   const previous = state.previous;
   const newLap = finite(lap) && finite(previous?.lap) && lap > previous.lap;
-  const current = nextSnapshot(frame, previous, lap, newLap);
+  const current = nextSnapshot(frame, previous, lap, last, newLap);
   if (!state.armed) {
     state.armed = true;
     state.previous = current;
     return null;
   }
   state.previous = current;
-  if (!newLap) return midLapPace(mode, frame, previous, current);
-  const finished = finishedLap(previous, lap, last);
-  if (!finished || pitBlocksCompletion(mode, frame)) return null;
-  return completedLap(finished.previous, current, finished.lap, finished.time, [...COMPLETED_LAP_EVIDENCE[mode]]);
+  if (newLap && !pitBlocksCompletion(mode, frame)) current.pending = { previous: previous!, lap: previous!.lap as number, staleTime: previous!.lastSeen };
+  const completed = resolvePendingLap(mode, frame, current, last);
+  if (completed || newLap) return completed;
+  return midLapPace(mode, frame, previous, current);
 };
 
 const emitLapTime = (outcome: LapOutcome | null, emit: Emit<"lap-time", "lap-completed">): void => {

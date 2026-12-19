@@ -171,8 +171,10 @@ export function drawLiveTrack({
     return i > 0 && i <= worldDists.length && worldDists[i - 1] > jumpThreshold;
   }
 
+  const hasEdges = !!(boundaries?.leftEdge && boundaries.leftEdge.length > 2 && boundaries.rightEdge && boundaries.rightEdge.length > 2);
+
   // Draw track boundary surface (filled polygon behind center-line)
-  if (boundaries?.leftEdge && boundaries.leftEdge.length > 2 && boundaries.rightEdge && boundaries.rightEdge.length > 2) {
+  if (hasEdges && boundaries?.leftEdge && boundaries.rightEdge) {
     ctx.beginPath();
     // Left edge forward
     const [lx0, ly0] = toCanvas(boundaries.leftEdge[0].x, boundaries.leftEdge[0].z);
@@ -212,7 +214,8 @@ export function drawLiveTrack({
 
   const [sx, sy] = toCanvas(displayOutline[0].x, displayOutline[0].z);
 
-  {
+  // Zoomed view shows the track surface between its edges; a centre-line stroke there only adds clutter.
+  if (!(zoom === "proximity" && hasEdges)) {
     ctx.beginPath();
     ctx.strokeStyle = isLiveTrace ? "color-mix(in srgb, var(--app-accent) 25%, var(--app-surface))" : "var(--track-outline)";
     ctx.lineWidth = isLiveTrace ? 3 : 4;

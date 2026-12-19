@@ -366,9 +366,10 @@ describe("GapTrendTracker AC Evo incidents", () => {
     return Math.min(start + MPS * seconds, stop);
   };
 
-  const frameAt = (seconds: number): LiveResolvedSemanticFrame => {
+  const frameAt = (seconds: number, runOffM = 0): LiveResolvedSemanticFrame => {
     const xs = Array.from({ length: 8 }, (_, row) => xFor(row, seconds));
-    const zs = Array.from({ length: 8 }, (_, row) => (row === 7 ? 5000 : row * 1.5));
+    const zs = Array.from({ length: 8 }, (_, row) =>
+      row === 7 ? 5000 : row * 1.5 + (row === 3 ? runOffM * Math.min(Math.max((xs[3]! - 300) / 100, 0), 1) : 0));
     const entries: [string, unknown][] = [
       ["race.pit-status", "out"],
       ["race.on-pit-road", false],
@@ -388,9 +389,9 @@ describe("GapTrendTracker AC Evo incidents", () => {
     };
   };
 
-  const run = (tracker: GapTrendTracker, fromS: number, toS: number): LiveGapTrendData | null => {
+  const run = (tracker: GapTrendTracker, fromS: number, toS: number, runOffM = 0): LiveGapTrendData | null => {
     let last: LiveGapTrendData | null = null;
-    for (let seconds = fromS; seconds <= toS + 1e-9; seconds += 0.25) last = tracker.feed(frameAt(seconds), seconds * 1000);
+    for (let seconds = fromS; seconds <= toS + 1e-9; seconds += 0.25) last = tracker.feed(frameAt(seconds, runOffM), seconds * 1000);
     return last;
   };
 
@@ -405,6 +406,12 @@ describe("GapTrendTracker AC Evo incidents", () => {
     expect(result?.incidents[0]).toMatchObject({ kind: "crash", carCount: 1, cornerLabel: "Eau Rouge" });
   });
 
+  test("a car stopped deep in the run-off is still placed at its corner", () => {
+    const tracker = new GapTrendTracker();
+    tracker.setTrackSegments([corner("Eau Rouge", 2)]);
+    expect(run(tracker, 0, 10, 50)?.incidents[0]).toMatchObject({ kind: "crash", cornerLabel: "Eau Rouge" });
+  });
+
   test("further stops nearby upgrade the same incident to a pileup and it expires after 60 s", () => {
     const tracker = new GapTrendTracker();
     tracker.setTrackSegments([corner("", 10)]);
@@ -415,12 +422,15 @@ describe("GapTrendTracker AC Evo incidents", () => {
     expect(run(tracker, 16.25, 75)?.incidents).toEqual([]);
   });
 
-  test("the label is null without segments and for generated names without a number", () => {
+  test("the label is null without segments and unnamed corners still give their turn number", () => {
     const unlabelled = new GapTrendTracker();
     expect(run(unlabelled, 0, 10)?.incidents[0]?.cornerLabel).toBeNull();
     const generated = new GapTrendTracker();
-    generated.setTrackSegments([{ type: "corner", name: "Turn 4", startFrac: 0.03, endFrac: 0.05 }]);
-    expect(run(generated, 0, 10)?.incidents[0]?.cornerLabel).toBeNull();
+    generated.setTrackSegments([{ type: "corner", name: "T4", startFrac: 0.03, endFrac: 0.05 }]);
+    expect(run(generated, 0, 10)?.incidents[0]?.cornerLabel).toBe("turn 4");
+    const nameless = new GapTrendTracker();
+    nameless.setTrackSegments([{ type: "corner", name: "", startFrac: 0.03, endFrac: 0.05 }]);
+    expect(run(nameless, 0, 10)?.incidents[0]?.cornerLabel).toBe("turn 1");
     const numbered = new GapTrendTracker();
     numbered.setTrackSegments([{ type: "corner", name: "Turn 4", number: 4, startFrac: 0.03, endFrac: 0.05 }]);
     expect(run(numbered, 0, 10)?.incidents[0]?.cornerLabel).toBe("turn 4");
@@ -438,7 +448,7 @@ describe("GapTrendTracker AC Evo incidents", () => {
       { type: "corner", name: "La Source", number: 1, startFrac: 0.9, endFrac: 0.95 },
       { type: "corner", name: "", startFrac: 0.01, endFrac: 0.02 },
     ]);
-    expect(run(unnamedPrevious, 0, 10)?.incidents[0]).toMatchObject({ cornerLabel: null, afterCorner: false });
+    expect(run(unnamedPrevious, 0, 10)?.incidents[0]).toMatchObject({ cornerLabel: "turn 1", afterCorner: true });
   });
 });
 
@@ -570,7 +580,7 @@ describe("GapTrendTracker AC Evo risky cars", () => {
     expect(first?.incidents).toHaveLength(1);
     expect(first?.riskyCars).toEqual([]);
     const second = run(tracker, 10.25, 30);
-    expect(second?.riskyCars).toEqual([{ carId: "2", incidentCount: 2, driverName: "Ann", carNumber: "7" }]);
+    expect(second?.riskyCars).toEqual([{ carId: "2", incidentCount: 2, trackCutCount: 0, driverName: "Ann", carNumber: "7" }]);
     expect(tracker.feed(frameAt(1), 1000)?.riskyCars).toEqual([]);
   });
 });

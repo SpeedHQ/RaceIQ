@@ -585,6 +585,9 @@ const paceDraft = (lapNumber: number, deltaMs: number) => draft("pace-update", {
 matrix("LapTimes lap completed", triggerLapTimes, [
   { name: "lap 1 to 2 with last lap 90.5s announces lap 1 time 90.5", steps: [lt(1), lt(2, { "timing.last-lap": 90.5 })], expect: lapDone(1, 90.5) },
   { name: "lap 1 to 2 with last lap 0 (no time yet)", steps: [lt(1), lt(2, { "timing.last-lap": 0 })], expect: nobody },
+  { name: "last lap published a few frames after the line announces lap 1 time", steps: [lt(1, { "timing.last-lap": 0 }), lt(2, { "timing.last-lap": 0 }), lt(2, { "timing.last-lap": 90.5, "timing.current-lap": 0.2 })], expect: lapDone(1, 90.5) },
+  { name: "previous lap time still shown at the line waits for the new time", steps: [lt(1, { "timing.last-lap": 88 }), lt(2, { "timing.last-lap": 88 }), lt(2, { "timing.last-lap": 90.5, "timing.current-lap": 0.2 })], expect: lapDone(1, 90.5) },
+  { name: "last lap published after the late window is dropped", steps: [lt(1, { "timing.last-lap": 0 }), lt(2, { "timing.last-lap": 0, "timing.current-lap": 11 }), lt(2, { "timing.last-lap": 90.5, "timing.current-lap": 11.1 })], expect: nobody },
   { name: "lap 1 to 2 with last lap -5", steps: [lt(1), lt(2, { "timing.last-lap": -5 })], expect: nobody },
   { name: "lap 1 to 2 with last lap missing", steps: [lt(1), lt(2)], expect: nobody },
   { name: "lap 1 to 2 with last lap NaN", steps: [lt(1), lt(2, { "timing.last-lap": Number.NaN })], expect: nobody },

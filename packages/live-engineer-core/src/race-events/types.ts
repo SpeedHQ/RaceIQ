@@ -1,6 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryAvailableId, TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import type { RaceEngineerEventFamily } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { RaceEventContextV1, RaceEventDraftV1, RaceEventValueV1 } from "./contracts";
 import type { SOURCE_IDS } from "./sources";
@@ -56,7 +57,7 @@ export const CALLOUTS = {
   "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": {} } },
   "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
   "heavy-traffic-ahead": { description: "Warns when three or more cars are close ahead on track.", family: "Timings", source: "gap-trend", variants: { "heavy-traffic-ahead": {} } },
-  "risky-driver-near": { description: "Warns when a driver who has been in several incidents is close ahead or behind.", family: "Timings", source: "gap-trend", variants: { "risky-driver-ahead": {}, "risky-driver-behind": {} } },
+  "risky-driver-near": { description: "Warns when a driver who has been in several incidents or keeps cutting the track is close ahead or behind.", family: "Timings", source: "gap-trend", variants: { "risky-driver-ahead": {}, "risky-driver-behind": {} } },
   "driver-changed": { description: "Confirms a driver swap in endurance races.", family: "DriverSwaps", source: "frame", variants: { "driver-changed": {} } },
   "proximity-spotter": {
     description: "Spotter facts: spotter-position records each change in the count of cars beside you; spotter-overlap records which cars are beside you for the Race Engineer spotter policy.",
@@ -126,15 +127,15 @@ export type EventPayloads = DefinePayloads<{
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number } };
   "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
-  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar } };
+  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
   "proximity-spotter": {
     "spotter-position": { previous: Scalar; current: Scalar };
     "spotter-overlap": { kind: "sides" | "suppressed" | "none"; left: readonly string[]; right: readonly string[]; reset: boolean };
   };
 }>;
-type IncidentPayload = { carCount: number; corner: Scalar; afterCorner: Scalar; ahead: Scalar };
-type HazardPayload = { carCount: number; distanceM: number };
+type IncidentPayload = { carCount: number; corner: Scalar; afterCorner: Scalar; ahead: Scalar; onTrack?: Scalar; clearSide?: Scalar };
+type HazardPayload = { carCount: number; distanceM: number; side?: Scalar; blocking?: Scalar; coverage?: Scalar; clearSide?: Scalar };
 
 export type Payload<E extends CalloutEventId, V extends Variant<E>> = EventPayloads[E][V & keyof EventPayloads[E]];
 

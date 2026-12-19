@@ -36,7 +36,8 @@
     "./opponent-pace-tracker": "./src/opponent-pace-tracker.ts",
     "./proximity-beeper": "./src/proximity-beeper.ts",
     "./proximity-radar": "./src/proximity-radar.ts",
-    "./gap-trend": "./src/gap-trend.ts"
+    "./gap-trend": "./src/gap-trend.ts",
+    "./track-corridor": "./src/track-corridor.ts"
   },
   "scripts": {
     "lint": "oxlint .",

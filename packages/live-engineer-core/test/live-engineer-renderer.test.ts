@@ -309,7 +309,8 @@ test("incident callouts without a known corner are spoken as unlocated", () => {
   expect(crash?.text).toBe("Incident on track. Watch out.");
   const pileup = render("incident-pileup", { carCount: 4, corner: null, ahead: true });
   expect(pileup?.phraseId).toBe(phrase("incident-pileup.not-ahead.unlocated.involved"));
-  expect(pileup?.text).toBe("Multi-car incident on track, four cars involved. Watch out.");
+  expect(pileup?.text).toBe("Four-car incident on track. Watch out.");
+  expect(render("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: true })?.text).toBe("Two-car incident ahead at Eau Rouge. Watch out.");
   expect(render("incident-pileup", { carCount: 1, corner: null })?.text).toBe("Multi-car incident on track. Watch out.");
 });
 
@@ -320,4 +321,26 @@ test("incident pileup only warns the driver when the pileup is ahead", () => {
   expect(behind?.phraseId).toBe(phrase("incident-pileup.not-ahead.at-corner.involved"));
   expect(ahead?.text).toContain("Watch out");
   expect(behind?.text).not.toContain("Watch out");
+});
+
+test("a located stopped car names its side, the way around it, and a blocked track", () => {
+  const spoken = (payload: Record<string, string | number | boolean | null>) => render("hazard-stopped-ahead", { carCount: 1, distanceM: 180, ...payload })?.text;
+  expect(spoken({ side: "left", blocking: true, coverage: 0.2, clearSide: "right" })).toBe("Car stopped on the left, two hundred metres ahead. Go right.");
+  expect(spoken({ side: "right", blocking: true, coverage: 0.2, clearSide: "left" })).toBe("Car stopped on the right, two hundred metres ahead. Go left.");
+  expect(spoken({ side: "centre", blocking: true, coverage: 0.3, clearSide: "left" })).toBe("Car stopped in the middle of the track, two hundred metres ahead. Pick a side.");
+  expect(spoken({ side: "right", blocking: false, coverage: 0, clearSide: "left" })).toBe("Car stopped off track on the right, two hundred metres ahead. Careful.");
+  expect(spoken({ side: "left", blocking: true, coverage: 0.7, clearSide: "right" })).toBe("Car stopped across the track, two hundred metres ahead. Gap on the right.");
+  expect(spoken({ side: "centre", blocking: true, coverage: 0.7, clearSide: "centre" })).toBe("Car stopped across the track, two hundred metres ahead. Gap in the middle.");
+  expect(spoken({ side: "left", blocking: true, coverage: 1, clearSide: "none" })).toBe("Track blocked two hundred metres ahead. Slow down now.");
+  expect(spoken({ carCount: 3, side: "left", blocking: true, coverage: 0.4, clearSide: "right" })).toBe("Cars stopped ahead, gap on the right. Watch out.");
+  expect(spoken({ carCount: 3, side: "left", blocking: true, coverage: 1, clearSide: "none" })).toBe("Cars stopped ahead, track blocked. Slow down now.");
+  expect(spoken({ carCount: 1, distanceM: 180 })).toBe("Car stopped on track two hundred metres ahead, could be a crash. Watch out.");
+});
+
+test("a pileup on the track says whether it blocks the way", () => {
+  const base = { carCount: 3, corner: "turn 10", afterCorner: false, ahead: true };
+  expect(render("incident-pileup", { ...base, onTrack: true, clearSide: "none" })?.text).toEndWith("Track is blocked.");
+  expect(render("incident-pileup", { ...base, onTrack: true, clearSide: "left" })?.text).toEndWith("Gap on the left.");
+  expect(render("incident-pileup", { ...base, onTrack: false, clearSide: "left" })?.text).toEndWith("Cars are off the track.");
+  expect(render("incident-pileup", base)?.text).not.toContain("track.");
 });

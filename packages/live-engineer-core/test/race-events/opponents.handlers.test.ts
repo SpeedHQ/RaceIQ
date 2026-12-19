@@ -66,11 +66,11 @@ const neighbour = (carId: string | null, gapS: number, closingSPerLap: number | 
 const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
   ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...parts });
 const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard =>
-  ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind });
+  ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind, side: null, blocking: null, coverage: null, clearSide: null });
 const crash = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs });
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 const pileup = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs });
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 
 const gapStep = (game: GameId, ms: number, gapTrend: LiveGapTrendData | null, values: Values = {}, over: StepContext = {}): HandlerStep =>
   ({ values: raceValues(game, values), sessionTimeMs: ms, context: context(gapTrend, over) });
@@ -330,11 +330,11 @@ const heavyTrafficScenarios = (game: GameId): Scenario[] => {
   return scenarios;
 };
 
-const riskyCar = (carId: string, incidentCount: number): LiveRiskyCar => ({ carId, incidentCount, driverName: "Ann", carNumber: "7" });
+const riskyCar = (carId: string, incidentCount: number, trackCutCount = 0): LiveRiskyCar => ({ carId, incidentCount, trackCutCount, driverName: "Ann", carNumber: "7" });
 const riskyDriverScenarios = (game: GameId): Scenario[] => {
   const near = (ms: number, side: Side, gapS: number, incidentCount = 2, values: Values = {}, over: StepContext = {}) =>
     gapStep(game, ms, trend({ [side]: neighbour("6", gapS, null, null), riskyCars: incidentCount >= 2 ? [riskyCar("6", incidentCount)] : [] }), values, over);
-  const fired = (variant: string) => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7" }, evidenceSemanticIds: ["motion.speed"] });
+  const fired = (variant: string, reason = "incidents") => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7", reason }, evidenceSemanticIds: ["motion.speed"] });
   const scenarios: Scenario[] = [{
     name: "emits once on approach of a risky car ahead and holds while it stays within 3 s",
     steps: [near(1_000, "ahead", 2.5), near(2_000, "ahead", 1)],
@@ -342,6 +342,14 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
   }, {
     name: "uses the behind variant for a risky car behind",
     steps: [near(1_000, "behind", 3)], emits: [["risky-driver-behind"]], drafts: [[fired("risky-driver-behind")]],
+  }, {
+    name: "names track cutting as the reason for a car flagged by cuts",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 0, 3)] }))],
+    emits: [["risky-driver-ahead"]], drafts: [[fired("risky-driver-ahead", "track-cuts")]],
+  }, {
+    name: "names both reasons for a car with incidents and cuts",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 2, 4)] }))],
+    emits: [["risky-driver-ahead"]], drafts: [[fired("risky-driver-ahead", "both")]],
   }, {
     name: "silent for a car with one incident", steps: [near(1_000, "ahead", 1, 1)], emits: [[]],
   }, {

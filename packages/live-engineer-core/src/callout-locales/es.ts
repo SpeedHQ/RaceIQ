@@ -1,5 +1,7 @@
 import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
-import type { CalloutLocale } from "./types";
+import type { CalloutLocale, TrackSide } from "./types";
+
+const sideWhere = (side: TrackSide): string => side === "left" ? "a la izquierda" : side === "right" ? "a la derecha" : "en el medio";
 
 const ONES = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"] as const;
 const TENS = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"] as const;
@@ -193,19 +195,43 @@ export const es: CalloutLocale = {
     return present(gap ? `${lead}, a ${gap} de ti. Ve a por ellos.` : undefined, `${lead}. Ve a por ellos.`);
   },
   riskyDriver: {
-    named: (name, ahead) => [`Cuidado, ${name} ${ahead ? "más adelante" : "detrás de ti"} ha tenido varios incidentes.`],
-    numbered: (number, ahead) => [`Cuidado, el coche ${number} ${ahead ? "más adelante" : "detrás de ti"} ha tenido varios incidentes.`],
+    named: (name, ahead, reason) => {
+      const where = ahead ? "más adelante" : "detrás de ti";
+      return [reason === "incidents" ? `Cuidado, ${name} ${where} ha tenido varios incidentes.` : reason === "track-cuts" ? `Cuidado, ${name} ${where} se salta la pista constantemente.` : `Cuidado, ${name} ${where} ha estado en varios incidentes y se salta la pista constantemente.`];
+    },
+    numbered: (number, ahead, reason) => {
+      const where = ahead ? "más adelante" : "detrás de ti";
+      return [reason === "incidents" ? `Cuidado, el coche ${number} ${where} ha tenido varios incidentes.` : reason === "track-cuts" ? `Cuidado, el coche ${number} ${where} se salta la pista constantemente.` : `Cuidado, el coche ${number} ${where} ha estado en varios incidentes y se salta la pista constantemente.`];
+    },
   },
   hazards: {
+    located: {
+      stoppedSide: (side, blocking, distance) => {
+        if (side === "centre") return [distance ? `Coche parado en mitad de la pista, a ${distance} metros. Elige un lado.` : "Coche parado en mitad de la pista, delante. Elige un lado."];
+        if (!blocking) return [distance ? `Coche parado fuera de pista ${sideWhere(side)}, a ${distance} metros. Cuidado.` : `Coche parado fuera de pista ${sideWhere(side)}, delante. Cuidado.`];
+        if (side === "left") return [distance ? `Coche parado a la izquierda, a ${distance} metros. Ve por la derecha.` : "Coche parado a la izquierda, delante. Ve por la derecha."];
+        return [distance ? `Coche parado a la derecha, a ${distance} metros. Ve por la izquierda.` : "Coche parado a la derecha, delante. Ve por la izquierda."];
+      },
+      stoppedAcross: (clear, distance) => [distance ? `Coche cruzado en la pista, a ${distance} metros. Hueco ${sideWhere(clear)}.` : `Coche cruzado en la pista, delante. Hueco ${sideWhere(clear)}.`],
+      stoppedBlocked: (distance) => [distance ? `Pista bloqueada a ${distance} metros. Frena ya.` : "Pista bloqueada delante. Frena ya."],
+      manySide: (side) => [`Coches parados delante, el más cercano ${sideWhere(side)}. Atención.`],
+      manyGap: (clear) => [`Coches parados delante, hueco ${sideWhere(clear)}. Atención.`],
+      manyBlocked: ["Coches parados delante, pista bloqueada. Frena ya."],
+    },
     stoppedMany: ["Coches parados en la pista por delante, posible accidente. Cuidado."],
     stopped: (distance) => present(distance ? `Coche parado en la pista a ${distance} metros, podría ser un accidente. Cuidado.` : undefined, "Coche parado en la pista por delante, podría ser un accidente. Cuidado."),
     slow: (distance) => present(distance ? `Coche lento por delante, ${distance} metros.` : undefined, "Coche lento por delante, precaución."),
   },
   incident: {
+    track: {
+      blocked: "Pista bloqueada.",
+      gap: (clear) => `Hueco ${sideWhere(clear)}.`,
+      offTrack: "Coches fuera de pista.",
+    },
     crash: (ahead, corner, after) => [`Incidente ${ahead ? "más adelante " : ""}${after ? "tras" : "en"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Incidente múltiple ${ahead ? "más adelante " : ""}${after ? "tras" : "en"} ${corner}${involved ? `, ${involved} coches implicados` : ""}${ahead ? ". Cuidado." : "."}`],
+    pileup: (ahead, corner, after, involved) => [`${involved ? `Incidente de ${involved} coches` : "Incidente múltiple"} ${ahead ? "más adelante " : ""}${after ? "tras" : "en"} ${corner}${ahead ? ". Cuidado." : "."}`],
     crashUnlocated: ["Incidente en pista. Cuidado."],
-    pileupUnlocated: (involved) => [involved ? `Incidente múltiple en pista, ${involved} coches implicados. Cuidado.` : "Incidente múltiple en pista. Cuidado."],
+    pileupUnlocated: (involved) => [`${involved ? `Incidente de ${involved} coches` : "Incidente múltiple"} en pista. Cuidado.`],
   },
   flags: {
     black: ["Bandera negra. Bandera negra."],
@@ -213,8 +239,8 @@ export const es: CalloutLocale = {
     green: ["Bandera verde.", "Estamos en verde."],
     yellow: ["Bandera amarilla.", "Bandera amarilla, precaución."],
     red: ["Bandera roja."],
-    white: ["Bandera blanca, coche lento por delante.", "Coche lento por delante, bandera blanca."],
-    checkered: ["Bandera a cuadros.", "Esa es la bandera a cuadros."],
+    white: ["Bandera blanca.", "Bandera blanca, precaución.", "Bandera blanca, coche lento por delante.", "Coche lento por delante, bandera blanca."],
+    checkered: ["Bandera a cuadros."],
     penalty: ["Bandera de penalización mostrada.", "Bandera de penalización."],
     black_white: ["Bandera blanca y negra. Es una advertencia, conduce limpio.", "Bandera blanca y negra, estás advertido. Cuidado con los límites de pista.", "Bandera de advertencia, blanca y negra. Limpia tu conducción."],
     red_yellow_stripes: ["Pista resbaladiza por delante, bandera roja y amarilla.", "Bandera roja y amarilla, la superficie está resbaladiza. Cuidado.", "Atención, superficie resbaladiza por delante."],
