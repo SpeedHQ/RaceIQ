@@ -63,18 +63,14 @@ const MIN_CLOSING_S_PER_S = 0.005;
 const MAX_ANNOUNCED_GAP_S = 5;
 const FOLLOW_UP_MS = 45_000;
 const REVERSAL_MS = 15_000;
+const FORGET_NEIGHBOUR_MS = 60_000;
 
-interface SideState { car: string | null; announced: GapDirection | null; announcedAt: number }
-interface GapTrendState { armed: boolean; observedAt: number; ahead?: SideState; behind?: SideState }
-const createGapTrendState = (): GapTrendState => ({ armed: false, observedAt: Number.NEGATIVE_INFINITY });
+interface SideState { announced: GapDirection | null; announcedAt: number; seenAt: number }
+interface GapTrendState { observedAt: number; samples: Map<string, SideState> }
+const createGapTrendState = (): GapTrendState => ({ observedAt: Number.NEGATIVE_INFINITY, samples: new Map() });
 
 type GapTrendEmit = Emit<"gap-trend", Variant<"gap-trend">>;
 type Neighbour = NonNullable<LiveGapTrendData[GapSide]>;
-
-const clearSides = (state: GapTrendState): void => {
-  delete state.ahead;
-  delete state.behind;
-};
 
 const trendFromRates = (perSecond: number | null, perLap: number | null): GapDirection | null => {
   if (perSecond !== null && perSecond >= MIN_CLOSING_S_PER_S) return "closing";
@@ -90,14 +86,18 @@ const nextStage = (sample: SideState, trend: GapDirection, elapsed: number): Gap
   return elapsed < REVERSAL_MS ? null : "reversed";
 };
 
-const isAnnounceable = (neighbour: Neighbour | undefined | null): neighbour is Neighbour =>
-  !!neighbour && (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) && !(neighbour.gapS > MAX_ANNOUNCED_GAP_S);
+const isAnnounceable = (neighbour: Neighbour): boolean =>
+  (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) && !(neighbour.gapS > MAX_ANNOUNCED_GAP_S);
 
-const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null): SideState => {
-  const existing = state[side];
-  if (existing && existing.car === carId) return existing;
-  const sample: SideState = { car: carId, announced: null, announcedAt: Number.NEGATIVE_INFINITY };
-  state[side] = sample;
+const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null, now: number): SideState => {
+  const key = `${side}:${carId ?? "unknown"}`;
+  const existing = state.samples.get(key);
+  if (existing && now - existing.seenAt < FORGET_NEIGHBOUR_MS) {
+    existing.seenAt = now;
+    return existing;
+  }
+  const sample: SideState = { announced: null, announcedAt: Number.NEGATIVE_INFINITY, seenAt: now };
+  state.samples.set(key, sample);
   return sample;
 };
 
@@ -109,7 +109,7 @@ const announceSide = (
   state: GapTrendState,
   emit: GapTrendEmit,
 ): void => {
-  const sample = trackedSample(state, side, neighbour.carId);
+  const sample = trackedSample(state, side, neighbour.carId, now);
   const perSecond = neighbour.closingSPerS;
   const perLap = neighbour.closingSPerLap;
   const trend = trendFromRates(perSecond, perLap);
@@ -136,18 +136,15 @@ function runGapTrend(
   emit: GapTrendEmit,
 ): void {
   const gapTrend = context.gapTrend;
-  if (!gapTrend || !finite(now) || !open) {
-    state.armed = false;
-    clearSides(state);
-    return;
-  }
-  if (!state.armed || now < state.observedAt) clearSides(state);
+  if (!finite(now)) return;
+  if (now < state.observedAt) state.samples.clear();
   state.observedAt = now;
-  state.armed = true;
+  if (!gapTrend || !open) return;
   for (const side of GAP_SIDES) {
     const neighbour = gapTrend[side];
+    if (!neighbour) continue;
     if (isAnnounceable(neighbour)) announceSide(side, neighbour, now, evidence, state, emit);
-    else delete state[side];
+    else trackedSample(state, side, neighbour.carId, now);
   }
 }
 
@@ -302,7 +299,7 @@ const lapsAhead = (incident: LiveTrackIncident, playerFraction: unknown): number
 
 const callable = (state: IncidentState, incident: LiveTrackIncident, now: number): boolean => {
   const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
-  if (age > INCIDENT_MAX_AGE_MS || !incident.cornerLabel) return false;
+  if (age > INCIDENT_MAX_AGE_MS) return false;
   if (incident.kind === "crash") return !state.announced.has(incident.id) && !(age < CRASH_SETTLE_MS);
   return state.announced.get(incident.id) !== "pileup";
 };

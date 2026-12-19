@@ -50,6 +50,8 @@ export interface DisplaySettings {
   radioVolume: number;
   radioProximityBeepEnabled: boolean;
   radioProximityBeepVolume: number;
+  /** Keep race engineer callouts running while the player car is stationary. */
+  radioStationaryCalloutsEnabled: boolean;
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
   pocketTtsPath: string;
   /** Selected radio voice per callout language; a missing entry picks the voice pack default for that language. */

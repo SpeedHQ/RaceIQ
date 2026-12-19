@@ -78,6 +78,7 @@ const AppSettingsSchema = z.object({
   radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
   radioProximityBeepEnabled: z.boolean().default(true),
+  radioStationaryCalloutsEnabled: z.boolean().default(true),
   radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
   pocketTtsPath: z.string().default(""),
   liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
@@ -143,6 +144,11 @@ export function getTireThresholdOverrides(): TireThresholdOverrides {
 /** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
 export function getProximityBeepSettings(): { enabled: boolean; volume: number } {
   return { enabled: cachedSettings.radioProximityBeepEnabled, volume: cachedSettings.radioProximityBeepVolume };
+}
+
+/** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
+export function getStationaryCalloutsEnabled(): boolean {
+  return cachedSettings.radioStationaryCalloutsEnabled;
 }
 
 /** In-memory callout language for the live engineer; never performs filesystem I/O. */

@@ -189,21 +189,22 @@ describe("gap trend callouts: closing and growing", () => {
     expect(swapped[0]!.subjectId).toBe("ahead:8");
   });
 
-  test("acc gap-ahead: re-arms as a first call after the car leaves the 5 s window or the trend vanishes", () => {
+  test("acc gap-ahead: stays quiet when the car leaves the 5 s window or the trend vanishes, and re-arms after 60 s away", () => {
     const state = createPreviousValueState();
     expect(timingAt(state, 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toHaveLength(1);
     expect(timingAt(state, 2_000, { game: "acc", gapTrend: aheadOnly("acc", 6, 0.5, 0.01) })).toEqual([]);
-    expect(timingAt(state, 3_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    expect(timingAt(state, 3_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
     expect(timingAt(state, 4_000, { game: "acc", gapTrend: trend() })).toEqual([]);
-    expect(timingAt(state, 5_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    expect(timingAt(state, 5_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
+    expect(timingAt(state, 65_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
-  test("acc gap-ahead: a closed gate forgets all announcements; a clock that runs backwards does too", () => {
+  test("acc gap-ahead: a closed gate keeps announcements; a clock that runs backwards forgets them", () => {
     const state = createPreviousValueState();
     const open = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey);
     expect(open(10_000)).toEqual(["gap-ahead-closing"]);
     expect(timingAt(state, 11_000, { game: "acc", values: { "session.session-state": 3 }, gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
-    expect(open(12_000)).toEqual(["gap-ahead-closing"]);
+    expect(open(12_000)).toEqual([]);
     expect(open(5_000)).toEqual(["gap-ahead-closing"]);
   });
 
@@ -629,11 +630,6 @@ describe("incident callouts", () => {
     expect(incidentAt(incidentState(), 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
     expect(incidentAt(incidentState(), 11_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
     expect(incidentAt(incidentState(), 11_001, "acc", [crash("c1", 1_000)])).toBeNull();
-  });
-
-  test("incident without a corner label cannot be spoken, so it is silent (acc)", () => {
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("c1", 1_000, { cornerLabel: null })])).toBeNull();
-    expect(incidentAt(incidentState(), 1_000, "acc", [pileup("p1", 1_000, { cornerLabel: null })])).toBeNull();
   });
 
   test("incident ahead flag: within 0.15 of a lap ahead is ahead:true, 0.16 is false, behind the player wraps around (acc)", () => {

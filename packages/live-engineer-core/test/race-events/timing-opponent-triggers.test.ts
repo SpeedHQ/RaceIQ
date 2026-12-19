@@ -370,6 +370,17 @@ describe("source-backed timing and driver changes", () => {
       expect(runTimings(state, 45, trend(unknown), timingValues()).map(event => event.subjectId)).toEqual(["behind:unknown"]);
     });
 
+    test("a neighbour that briefly drops out or crosses the 5 s ceiling is not announced again", () => {
+      const state = createPreviousValueState();
+      const growing = (gapS: number) => ({ ahead: neighbour(null, gapS, "opening", -0.5) });
+      expect(keys(state, 0, growing(3))).toEqual(["gap-ahead-growing"]);
+      expect(keys(state, 5, {})).toEqual([]);
+      expect(keys(state, 10, growing(3.5))).toEqual([]);
+      expect(keys(state, 20, growing(5.5))).toEqual([]);
+      expect(keys(state, 30, growing(4.5))).toEqual([]);
+      expect(keys(state, 45, growing(4.8))).toEqual(["gap-ahead-still-growing"]);
+    });
+
     test("follow-ups still respect the 5 s announcement ceiling", () => {
       const state = createPreviousValueState();
       expect(keys(state, 0, closingAhead())).toEqual(["gap-ahead-closing"]);
@@ -532,10 +543,14 @@ describe("source-backed timing and driver changes", () => {
       expect(incidents(state, 110, [incident("a", "pileup", 99_000, 4)])).toEqual([]);
     });
 
-    test("incidents without a known corner are not called", () => {
+    test("incidents without a known corner are still called, with a null corner", () => {
       const state = createPreviousValueState();
-      expect(incidents(state, 101, [incident("a", "crash", 98_000, 1, null)])).toEqual([]);
-      expect(incidents(state, 101, [incident("b", "pileup", 99_000, 3, null)])).toEqual([]);
+      expect(incidents(state, 101, [incident("a", "crash", 98_000, 1, null)])).toEqual([
+        expect.objectContaining({ eventKey: "incident-crash", payload: { carCount: 1, corner: null, afterCorner: false, ahead: false } }),
+      ]);
+      expect(incidents(createPreviousValueState(), 101, [incident("b", "pileup", 99_000, 3, null)])).toEqual([
+        expect.objectContaining({ eventKey: "incident-pileup", payload: { carCount: 3, corner: null, afterCorner: false, ahead: false } }),
+      ]);
     });
 
     test("an announced crash that grows into a group is called once more as the group", () => {

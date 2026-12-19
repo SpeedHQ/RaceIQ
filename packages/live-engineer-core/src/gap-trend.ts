@@ -145,6 +145,10 @@ export class GapTrendTracker {
   private mappedFrom: readonly unknown[] | null = null;
   private trackSegments: readonly NamedSegment[] | null = null;
 
+  setStationaryCallouts(enabled: boolean): void {
+    this.acEvoGaps.setStationaryCallouts(enabled);
+  }
+
   setTrackSegments(segments: readonly NamedSegment[] | null): void {
     this.trackSegments = segments;
     this.mappedFrom = null;

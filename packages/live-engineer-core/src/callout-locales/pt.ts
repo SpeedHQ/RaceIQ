@@ -203,6 +203,8 @@ export const pt: CalloutLocale = {
   incident: {
     crash: (ahead, corner, after) => [`Incidente ${ahead ? "à frente " : ""}${after ? "após" : "em"} ${corner}.`],
     pileup: (ahead, corner, after, involved) => [`Incidente múltiplo ${ahead ? "à frente " : ""}${after ? "após" : "em"} ${corner}${involved ? `, ${involved} carros envolvidos` : ""}${ahead ? ". Cuidado." : "."}`],
+    crashUnlocated: ["Incidente na pista. Cuidado."],
+    pileupUnlocated: (involved) => [involved ? `Incidente múltiplo na pista, ${involved} carros envolvidos. Cuidado.` : "Incidente múltiplo na pista. Cuidado."],
   },
   flags: {
     black: ["Bandeira preta. Bandeira preta."],

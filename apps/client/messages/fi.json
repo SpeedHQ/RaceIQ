@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "Varoita vierellä olevasta autosta.",
   "settings_radio_proximity_beep": "Läheisyyspiippaus",
   "settings_radio_proximity_beep_desc": "Piippaus nopeutuu sitä mukaa, kun viereinen auto tulee lähemmäs.",
+  "settings_radio_stationary_callouts": "Radiotiedotukset pysähtyneenä",
+  "settings_radio_stationary_callouts_desc": "Pidä kilpainsinöörin radiotiedotukset käynnissä, kun autosi on paikallaan.",
   "settings_radio_proximity_beep_volume": "Läheisyyspiippauksen äänenvoimakkuus",
   "settings_radio_race_engineer": "Kisainsinööri",
   "settings_radio_race_engineer_desc": "Ilmoita vastustajien kierrosvauhti kierrosten päätyttyä.",

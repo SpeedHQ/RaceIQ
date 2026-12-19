@@ -106,7 +106,12 @@ export interface CalloutLocale {
   battleAhead(threeCars: boolean, gap?: string): Variants;
   riskyDriver: { named(name: string, ahead: boolean): Variants; numbered(number: string, ahead: boolean): Variants };
   hazards: { stoppedMany: Variants; stopped(distance?: string): Variants; slow(distance?: string): Variants };
-  incident: { crash(ahead: boolean, corner: string, after: boolean): Variants; pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants };
+  incident: {
+    crash(ahead: boolean, corner: string, after: boolean): Variants;
+    pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants;
+    crashUnlocated: Variants;
+    pileupUnlocated(involved: string): Variants;
+  };
   flags: Readonly<Record<FlagKey, Variants>>;
   flagFollowUp(line: string): string;
   damage: {

@@ -216,6 +216,8 @@ export const en: CalloutLocale = {
     slow: (distance) => metres(distance, `Slow car ahead, ${distance} metres.`, "Slow car ahead, careful."),
   },
   incident: {
+    crashUnlocated: ["Incident on track. Watch out."],
+    pileupUnlocated: (involved) => [involved ? `Multi-car incident on track, ${involved} cars involved. Watch out.` : "Multi-car incident on track. Watch out."],
     crash: (ahead, corner, after) => [`Incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}.`],
     pileup: (ahead, corner, after, involved) => [`Multi-car incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${involved ? `, ${involved} cars involved` : ""}${ahead ? ". Watch out." : "."}`],
   },

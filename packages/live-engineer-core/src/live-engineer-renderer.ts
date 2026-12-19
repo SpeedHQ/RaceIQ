@@ -10,7 +10,7 @@ import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type CalloutLocale, 
 export type LiveEngineerTextKey = `live_engineer_${string}` | "";
 
 type Ahead = "ahead" | "not-ahead";
-type IncidentPlace = "at-corner" | "after-corner";
+type IncidentPlace = "at-corner" | "after-corner" | "unlocated";
 type WithOrGeneric<Detail extends string> = Detail | "generic";
 type RaceTimePhraseId = "race-time-1-minute" | `race-time-${2 | 5 | 10 | 15}-minutes`;
 export type LiveEngineerEventPhraseId =
@@ -289,7 +289,8 @@ function incidentCrashVariants(payload: EventPayload, locale: CalloutLocale): Ev
   const ahead = payload.ahead === true;
   const corner = incidentCorner(payload);
   const after = payload.afterCorner === true;
-  return corner ? speech(`incident-crash.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}`, locale.incident.crash(ahead, corner, after)) : undefined;
+  if (!corner) return speech("incident-crash.not-ahead.unlocated", locale.incident.crashUnlocated);
+  return speech(`incident-crash.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}`, locale.incident.crash(ahead, corner, after));
 }
 function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
   const count = finiteNumber(payload.carCount);
@@ -297,7 +298,9 @@ function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): E
   const ahead = payload.ahead === true;
   const corner = incidentCorner(payload);
   const after = payload.afterCorner === true;
-  return corner ? speech(`incident-pileup.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}.${involved ? "involved" : "unspecified"}`, locale.incident.pileup(ahead, corner, after, involved)) : undefined;
+  const tail = involved ? "involved" : "unspecified";
+  if (!corner) return speech(`incident-pileup.not-ahead.unlocated.${tail}`, locale.incident.pileupUnlocated(involved));
+  return speech(`incident-pileup.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}.${tail}`, locale.incident.pileup(ahead, corner, after, involved));
 }
 const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale) => {
   const side = ahead ? "ahead" : "behind";

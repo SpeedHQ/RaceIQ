@@ -28,6 +28,7 @@ const SLOW_DELTA_MPS = 15;
 const SLOW_RATIO = 0.6;
 const CRASH_FAST_MPS = 15;
 const CRASH_STOP_MPS = 3;
+const CRASH_RUNOFF_M = 80;
 const CRASH_WINDOW_MS = 4000;
 const RESUME_MPS = 10;
 const PILEUP_CARS = 2;
@@ -113,6 +114,7 @@ export class AcEvoGapDeriver {
   private readonly stopMs = new Float64Array(MAX_CARS);
   private readonly stopped = new Uint8Array(MAX_CARS);
   private readonly fractions = new Map<number, number>();
+  private stationaryCallouts = true;
   private incidents: IncidentState[] = [];
   private incidentCounter = 0;
   private incidentSignature = "";
@@ -125,6 +127,10 @@ export class AcEvoGapDeriver {
   private headingFromZ = Number.NaN;
   private lastComputeMs = Number.NEGATIVE_INFINITY;
   private last: AcEvoGapReading = EMPTY;
+
+  setStationaryCallouts(enabled: boolean): void {
+    this.stationaryCallouts = enabled;
+  }
 
   reset(): void {
     this.cells.clear();
@@ -191,7 +197,7 @@ export class AcEvoGapDeriver {
       const instant = distance / (dtMs / 1000);
       this.speed[row] = this.speed[row]! + (instant - this.speed[row]!) * SPEED_SMOOTHING;
       if (this.speed[row]! >= SEEN_MOVING_MPS) this.seenMoving[row] = 1;
-      if (this.speed[row]! >= CRASH_FAST_MPS) {
+      if (this.speed[row]! >= CRASH_FAST_MPS && this.onRacingSurface(x, z, PATH_SURFACE_CELLS)) {
         this.lastFastMs[row] = timeMs;
         this.lastFastX[row] = x;
         this.lastFastZ[row] = z;
@@ -287,7 +293,7 @@ export class AcEvoGapDeriver {
     const { playerRow, xs, zs, timeMs } = input;
     const playerX = xs[playerRow] as number;
     const playerZ = zs[playerRow] as number;
-    if (!finite(playerX) || !finite(playerZ) || this.moved[playerRow] === 0) return EMPTY;
+    if (!finite(playerX) || !finite(playerZ) || (!this.stationaryCallouts && this.moved[playerRow] === 0)) return EMPTY;
     const aheadRows: number[] = [];
     const aheadGaps: number[] = [];
     let behindRow = -1;
@@ -361,7 +367,9 @@ export class AcEvoGapDeriver {
       if (this.speed[row]! >= CRASH_STOP_MPS || timeMs - this.lastFastMs[row]! > CRASH_WINDOW_MS) continue;
       const x = xs[row];
       const z = zs[row];
-      if (!finite(x) || !finite(z) || !this.onRacingSurface(x, z, STOP_SURFACE_CELLS) || !this.onRacingSurface(this.lastFastX[row]!, this.lastFastZ[row]!, PATH_SURFACE_CELLS)) continue;
+      if (!finite(x) || !finite(z)) continue;
+      const nearLastFast = Math.hypot(x - this.lastFastX[row]!, z - this.lastFastZ[row]!) <= CRASH_RUNOFF_M;
+      if (!nearLastFast && !this.onRacingSurface(x, z, STOP_SURFACE_CELLS)) continue;
       this.stopped[row] = 1;
       this.stopMs[row] = timeMs;
       this.joinIncident(row, x, z, timeMs, xs, zs, carIdOf(input, row));

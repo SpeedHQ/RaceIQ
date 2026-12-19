@@ -204,6 +204,8 @@ export const es: CalloutLocale = {
   incident: {
     crash: (ahead, corner, after) => [`Incidente ${ahead ? "más adelante " : ""}${after ? "tras" : "en"} ${corner}.`],
     pileup: (ahead, corner, after, involved) => [`Incidente múltiple ${ahead ? "más adelante " : ""}${after ? "tras" : "en"} ${corner}${involved ? `, ${involved} coches implicados` : ""}${ahead ? ". Cuidado." : "."}`],
+    crashUnlocated: ["Incidente en pista. Cuidado."],
+    pileupUnlocated: (involved) => [involved ? `Incidente múltiple en pista, ${involved} coches implicados. Cuidado.` : "Incidente múltiple en pista. Cuidado."],
   },
   flags: {
     black: ["Bandera negra. Bandera negra."],

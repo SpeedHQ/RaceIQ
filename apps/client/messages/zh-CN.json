@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "有车辆并排时发出警告。",
   "settings_radio_proximity_beep": "接近蜂鸣",
   "settings_radio_proximity_beep_desc": "旁边车辆越近，蜂鸣越快。",
+  "settings_radio_stationary_callouts": "停车时播报",
+  "settings_radio_stationary_callouts_desc": "车辆静止时仍保持赛车工程师播报。",
   "settings_radio_proximity_beep_volume": "接近蜂鸣音量",
   "settings_radio_race_engineer": "比赛工程师",
   "settings_radio_race_engineer_desc": "完成单圈后播报对手的圈速表现。",

@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "옆에 차량이 있을 때 경고합니다.",
   "settings_radio_proximity_beep": "근접 비프음",
   "settings_radio_proximity_beep_desc": "옆 차가 가까워질수록 비프음이 빨라집니다.",
+  "settings_radio_stationary_callouts": "정지 중 콜아웃",
+  "settings_radio_stationary_callouts_desc": "차량이 정지해 있는 동안에도 레이스 엔지니어 콜아웃을 계속 유지합니다.",
   "settings_radio_proximity_beep_volume": "근접 비프음 볼륨",
   "settings_radio_race_engineer": "레이스 엔지니어",
   "settings_radio_race_engineer_desc": "랩을 완료한 후 상대의 랩 페이스를 알립니다.",

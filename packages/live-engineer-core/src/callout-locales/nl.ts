@@ -207,6 +207,8 @@ export const nl: CalloutLocale = {
   incident: {
     crash: (ahead, corner, after) => [`Incident ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}.`],
     pileup: (ahead, corner, after, involved) => [`Incident met meerdere auto's ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}${involved ? `, ${involved} auto's betrokken` : ""}${ahead ? ". Oppassen." : "."}`],
+    crashUnlocated: ["Incident op de baan. Oppassen."],
+    pileupUnlocated: (involved) => [involved ? `Incident met meerdere auto's op de baan, ${involved} auto's betrokken. Oppassen.` : "Incident met meerdere auto's op de baan. Oppassen."],
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],

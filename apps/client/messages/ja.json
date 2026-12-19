@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "隣に車がいるときに警告します。",
   "settings_radio_proximity_beep": "接近ビープ",
   "settings_radio_proximity_beep_desc": "並走する車が近づくほど、ビープが速くなります。",
+  "settings_radio_stationary_callouts": "停止中のコールアウト",
+  "settings_radio_stationary_callouts_desc": "車が停止している間もレースエンジニアのコールアウトを継続します。",
   "settings_radio_proximity_beep_volume": "接近ビープの音量",
   "settings_radio_race_engineer": "レースエンジニア",
   "settings_radio_race_engineer_desc": "ラップ完了後に対戦相手のペースを通知します。",

@@ -43,7 +43,7 @@ import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { getProximityBeepSettings, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { getProximityBeepSettings, getStationaryCalloutsEnabled, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
 import { ProximityBeeper } from "@raceiq/live-engineer-core/proximity-beeper";
 import type { ProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
@@ -1057,6 +1057,7 @@ export class LiveTelemetryPipeline {
       receivedAtMs: Date.now(),
     });
     const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled());
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
     if ((radarResult?.radar || gapTrend) && projection.frame) {
       projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) } };

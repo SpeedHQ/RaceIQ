@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "बगल में कार होने पर चेतावनी दें।",
   "settings_radio_proximity_beep": "निकटता बीप",
   "settings_radio_proximity_beep_desc": "जैसे-जैसे बगल की कार करीब आती है, बीप तेज़ी से बजती है।",
+  "settings_radio_stationary_callouts": "रुके रहने पर कॉलआउट",
+  "settings_radio_stationary_callouts_desc": "गाड़ी रुकी होने पर भी रेस इंजीनियर कॉलआउट चलते रहें।",
   "settings_radio_proximity_beep_volume": "निकटता बीप वॉल्यूम",
   "settings_radio_race_engineer": "रेस इंजीनियर",
   "settings_radio_race_engineer_desc": "लैप पूरा होने के बाद प्रतिद्वंद्वियों की रफ़्तार की जानकारी दें।",

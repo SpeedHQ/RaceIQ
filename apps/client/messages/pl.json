@@ -3401,6 +3401,8 @@
   "settings_radio_spotter_desc": "Ostrzegaj, gdy obok jedzie samochód.",
   "settings_radio_proximity_beep": "Piknięcie zbliżeniowe",
   "settings_radio_proximity_beep_desc": "Pika szybciej w miarę zbliżania się samochodu obok.",
+  "settings_radio_stationary_callouts": "Komunikaty na postoju",
+  "settings_radio_stationary_callouts_desc": "Utrzymuj komunikaty inżyniera wyścigowego, gdy samochód stoi.",
   "settings_radio_proximity_beep_volume": "Głośność piknięcia zbliżeniowego",
   "settings_radio_race_engineer": "Inżynier wyścigowy",
   "settings_radio_race_engineer_desc": "Informuj o tempie rywali po ukończonych okrążeniach.",

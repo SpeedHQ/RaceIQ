@@ -303,9 +303,14 @@ test("incident callouts on a straight name the corner before it", () => {
   expect(phraseOf("incident-pileup", { carCount: 3, corner: "Eau Rouge", afterCorner: true, ahead: true })).toBe(phrase("incident-pileup.ahead.after-corner.involved"));
 });
 
-test("incident callouts without a known corner stay silent", () => {
-  expect(render("incident-crash", { carCount: 1, corner: null })).toBeNull();
-  expect(render("incident-pileup", { carCount: 4, corner: null, ahead: true })).toBeNull();
+test("incident callouts without a known corner are spoken as unlocated", () => {
+  const crash = render("incident-crash", { carCount: 1, corner: null });
+  expect(crash?.phraseId).toBe(phrase("incident-crash.not-ahead.unlocated"));
+  expect(crash?.text).toBe("Incident on track. Watch out.");
+  const pileup = render("incident-pileup", { carCount: 4, corner: null, ahead: true });
+  expect(pileup?.phraseId).toBe(phrase("incident-pileup.not-ahead.unlocated.involved"));
+  expect(pileup?.text).toBe("Multi-car incident on track, four cars involved. Watch out.");
+  expect(render("incident-pileup", { carCount: 1, corner: null })?.text).toBe("Multi-car incident on track. Watch out.");
 });
 
 test("incident pileup only warns the driver when the pileup is ahead", () => {
