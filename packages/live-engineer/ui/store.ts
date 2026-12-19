@@ -1,6 +1,6 @@
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { create } from "zustand";
-import { isRaceEngineerFlagSegment, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { LAP_TIME_LEAD_SEGMENT, isRaceEngineerFlagSegment, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 type Outbound = LiveEngineerDeliveryStatusV3;
 const MAX_OUTBOUND = 64;
 const appended = (outbound: Outbound[], message: Outbound): Outbound[] => [...outbound, message].slice(-MAX_OUTBOUND);
@@ -17,8 +17,8 @@ export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ v
   const current = state.voiceCurrent;
   if (!current) return { ...state, voiceCurrent: scheduled };
   if (line.family === "spotter") return { ...state, voiceCurrent: scheduled, outbound: appended(state.outbound, { type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: current.deliveryId, status: "preempted", reason: "superseded" }) };
-  // A flag change while another line plays is still news to the driver; hold only the latest one so it follows straight after.
-  if (line.family === "race-engineer" && line.segmentIds.some(isRaceEngineerFlagSegment)) return { ...state, voiceNext: scheduled, outbound: state.voiceNext ? appended(state.outbound, failed(state.voiceNext.deliveryId, "superseded")) : state.outbound };
+  // A flag change or lap time while another line plays is still news to the driver; hold only the latest one so it follows straight after.
+  if (line.family === "race-engineer" && line.segmentIds.some((id) => id === LAP_TIME_LEAD_SEGMENT || isRaceEngineerFlagSegment(id))) return { ...state, voiceNext: scheduled, outbound: state.voiceNext ? appended(state.outbound, failed(state.voiceNext.deliveryId, "superseded")) : state.outbound };
   return { ...state, outbound: appended(state.outbound, failed(line.deliveryId, "superseded")) };
  }),
  finishVoiceLine: (deliveryId) => set((state) => {

@@ -16,6 +16,34 @@ export interface LiveGapTrendNeighbour {
   closingSPerLap: number | null;
   /** Seconds per second the gap is shrinking; negative = gap growing. Null only when direction is null. Available on lap one. */
   closingSPerS: number | null;
+  /** Lap times of this same car; null when the source has no per-car lap timing. */
+  pace: LiveLapPace | null;
+}
+
+/** "native": reported by the game. "derived": timed by RaceIQ from car positions (AC Evo). */
+export type LapTimeSource = "native" | "derived";
+
+export interface LiveLapPace {
+  /** Last completed lap, seconds. Null until one completed timed lap is known. */
+  lastLapS: number | null;
+  /** Best completed valid lap this session, seconds. Null until known. */
+  bestLapS: number | null;
+  /** This car's lastLapS minus the player's lastLapS; negative = this car was faster. Null when either side is null. */
+  lastLapDeltaS: number | null;
+  /** This car's bestLapS minus the player's bestLapS; negative = this car is faster. Null when either side is null. */
+  bestLapDeltaS: number | null;
+  source: LapTimeSource;
+}
+
+export interface LiveFastestLap {
+  /** Competitor id in the neighbour carId space; null when the game reports no identity. */
+  carId: string | null;
+  name: string | null;
+  lapS: number;
+  isPlayer: boolean;
+  /** "class": limited to the player's class in a multi-class session. "overall": single class or class unknown. */
+  scope: "class" | "overall";
+  source: LapTimeSource;
 }
 
 export interface LiveGapTrendCarAhead {
@@ -65,11 +93,30 @@ export interface LiveTrackIncident {
   clearSide: "left" | "centre" | "right" | "none" | null;
 }
 
-export const RISKY_INCIDENT_COUNT = 2;
-export const RISKY_TRACK_CUT_COUNT = 3;
+export const LIVE_RISK_LEVELS = ["clean", "low", "medium", "high"] as const;
+export type LiveRiskLevel = (typeof LIVE_RISK_LEVELS)[number];
+export type LiveFlaggedRiskLevel = Exclude<LiveRiskLevel, "clean">;
+
+const RISK_INCIDENT_WEIGHT = 2;
+const RISK_LOW_SCORE = 1;
+const RISK_MEDIUM_SCORE = 3;
+const RISK_HIGH_SCORE = 5;
+const RISK_HIGH_INCIDENTS = 3;
+
+export function riskLevelFor(car: Pick<LiveRiskyCar, "incidentCount" | "trackCutCount">): LiveRiskLevel {
+  const score = car.incidentCount * RISK_INCIDENT_WEIGHT + car.trackCutCount;
+  if (score >= RISK_HIGH_SCORE || car.incidentCount >= RISK_HIGH_INCIDENTS) return "high";
+  if (score >= RISK_MEDIUM_SCORE) return "medium";
+  return score >= RISK_LOW_SCORE ? "low" : "clean";
+}
+
+/** Levels the Race Engineer speaks about; low is shown but never called out. */
+export const isCalloutRiskLevel = (level: LiveRiskLevel): level is "medium" | "high" => level === "medium" || level === "high";
 
 export interface LiveRiskyCar {
   carId: string;
+  /** Graded from incidentCount and trackCutCount by riskLevelFor; never "clean". */
+  level: LiveFlaggedRiskLevel;
   /** Distinct incidents this car was involved in this session. */
   incidentCount: number;
   /** Times this car ran wide of the track edges at speed and rejoined this session. */
@@ -82,8 +129,7 @@ export const RISKY_DRIVER_REASONS = ["incidents", "track-cuts", "both"] as const
 export type RiskyDriverReason = (typeof RISKY_DRIVER_REASONS)[number];
 
 export function riskyDriverReason(car: Pick<LiveRiskyCar, "incidentCount" | "trackCutCount">): RiskyDriverReason {
-  const cuts = car.trackCutCount >= RISKY_TRACK_CUT_COUNT;
-  if (car.incidentCount >= RISKY_INCIDENT_COUNT) return cuts ? "both" : "incidents";
+  if (car.incidentCount > 0) return car.trackCutCount > 0 ? "both" : "incidents";
   return "track-cuts";
 }
 
@@ -100,6 +146,11 @@ export interface LiveGapTrendData {
   carsCloseAhead: number;
   /** Active incidents anywhere on track; empty when the source cannot detect them. */
   incidents: readonly LiveTrackIncident[];
-  /** Cars in two or more incidents or with three or more track cuts this session; empty when the source cannot detect either. */
+  /** True when the source grades driver risk; a tracked car absent from riskyCars is "clean". False → risk unknown for every car. */
+  riskTracked: boolean;
+  /** Every car with at least one incident or track cut this session (level low or above); empty when untracked. */
   riskyCars: readonly LiveRiskyCar[];
+  /** Player's own laps; delta fields are null. Null when the source has no lap timing. */
+  playerPace: LiveLapPace | null;
+  fastestLap: LiveFastestLap | null;
 }

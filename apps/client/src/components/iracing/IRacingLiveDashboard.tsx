@@ -10,6 +10,7 @@ import { useUnits } from "../../hooks/useUnits";
 import { useTelemetryStore } from "../../stores/telemetry";
 import { selectFreshIRacingLiveView } from "./live-state";
 
+import { LapPacePanel } from "../LapPacePanel";
 import { SectorTimes } from "../SectorTimes";
 import { getGame } from "@raceiq/shared/games/registry";
 import { getFuelAmount } from "@raceiq/shared/games/telemetry";
@@ -92,6 +93,7 @@ export function IRacingLiveDashboard() {
         <div className="h-2 overflow-hidden rounded bg-app-border"><div className="h-full bg-app-accent" style={{ width: `${Math.max(0, Math.min(100, view.timing.lapFraction * 100))}%` }} /></div>
       </section>}
       {sectors && <section className="rounded-xl border border-app-border bg-app-surface p-4"><h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-app-text-muted">{m.label_race()}</h2><SectorTimes sectors={sectors} /></section>}
+      <LapPacePanel />
 
       {fuel && <section className="grid grid-cols-2 gap-3"><Metric label={m.iracing_live_fuel_remaining()} value={fuel.amount.toFixed(1)} unit={fuel.unit} /></section>}
       {(view.motion.acceleration || view.motion.attitude) && <section className="rounded-xl border border-app-border bg-app-surface p-4">

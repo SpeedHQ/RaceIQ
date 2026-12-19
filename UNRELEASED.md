@@ -11,6 +11,8 @@
 - Race Engineer settings let you install or remove each callout language's voices with their download size and progress shown, and one update brings every installed language to the latest voice version.
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
+- Race engineer gap callouts for the cars ahead and behind now say how much time per lap you are gaining or losing.
+- During live sessions, see the last and best lap of the cars ahead and behind next to yours and the fastest lap in your class in F1 25, ACC, iRacing and Le Mans Ultimate, and in AC Evo from laps RaceIQ times itself; the Race Engineer tells you when a neighbour lapped at least three tenths faster or slower than you.
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
 - Press Alt+1 in game to hide the game overlay when it covers a menu, again to edit its layout, and again to show it; change the hotkey on the Game overlay page.
 - The Brake points overlay can use your personal racing line as its reference, and after each corner shows your time through it, time gained or lost, and how your brake point and braking distance compare.
@@ -27,7 +29,7 @@
 - New Pit window and Race overlay widgets show the live dashboard's pit window and race cards on stream, and both are part of the Race starter layout.
 - The Pit estimate overlay's fuel and tire gauges are now separate Fuel gauge and Tire gauges widgets, so you can place and size each one on its own.
 - The Race Engineer warns you when heavy traffic builds up on track ahead, ignoring cars in the pit lane.
-- In AC Evo races, the Race Engineer warns you when a driver who has been in several incidents or keeps cutting the track is close ahead or behind.
+- In AC Evo races, every driver gets a risk level (clean, low, medium, high) from their incidents and track cuts, shown in colour on the Relative and Radar overlays; the Race Engineer warns you about medium- and high-risk drivers close ahead or behind, including in its gap calls.
 - In AC Evo, the Race Engineer tells you which side of the track a stopped car or pile-up ahead is on, how much of the track it blocks, and where the gap is.
 - In ACC, AC Evo and iRacing, the Race Engineer calls the mechanical (orange disc) flag and tells you to box for repairs, with one reminder the next lap if you stay out.
 - The Track map overlay has a Map zoom option: Full track, or Proximity for a close-up that follows your car and turns with your direction of travel.
@@ -59,6 +61,7 @@
 - In AC Evo, the Race Engineer no longer tells you minor bodywork damage is fine after a crash that damaged the suspension, and no longer repeats each bodywork call as general car damage.
 - Live dashboard and overlay race panels show the game's own sector times in F1 25, ACC, AMS2, and Le Mans Ultimate.
 - Spoken lap times now say "point" before the tenth, so 1:20.2 no longer sounds like 1:22.
+- The Race Engineer now reads your lap time after any call already playing instead of dropping it, says just "Clear flag" when flags clear, and in AC Evo warns of a stopped car around the next bend as soon as it is in range.
 - The proximity beeper stops and live panels clear when you leave a session or the game server disconnects, instead of repeating the last moment.
 - The proximity beeper now speeds up the moment a car closes in, instead of lagging behind at the slower rate.
 - The proximity beeper now measures the gap between car bodies and shrinks its range as you slow down, so stopped traffic only beeps when a car is right next to you; while editing overlays, the proximity radar outlines where the beeping starts and where it is fastest.

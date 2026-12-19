@@ -99,6 +99,39 @@ const driverSide = (z: number, direction: 1 | -1 = 1): "left" | "right" =>
   toVehicleOffset(0, z, { x: direction, z: 0 }).rightM > 0 ? "right" : "left";
 const nearestHazard = (reading: AcEvoGapReading) => reading.traffic[0]!;
 
+describe("stopped car beyond a bend", () => {
+  const CORNER_X = 400;
+  const leg1 = Array.from({ length: 61 }, (_, index) => -200 + index * 10);
+  const leg2 = Array.from({ length: 60 }, (_, index) => 10 + index * 10);
+  const bendCorridor = (): TrackCorridorIndex => TrackCorridorIndex.build(
+    [...leg1.map((x) => ({ x: Math.min(x, CORNER_X - HALF_WIDTH_M), z: HALF_WIDTH_M })), ...leg2.map((z) => ({ x: CORNER_X - HALF_WIDTH_M, z }))],
+    [...leg1.map((x) => ({ x: Math.min(x, CORNER_X + HALF_WIDTH_M), z: -HALF_WIDTH_M })), ...leg2.map((z) => ({ x: CORNER_X + HALF_WIDTH_M, z }))],
+  )!;
+  const stopZ = 150;
+  const carAroundBend = (): Point[] => {
+    let travelled = -BRAKING_LENGTH_M;
+    const path: Point[] = [[CORNER_X, stopZ + travelled]];
+    for (const step of BRAKING_STEPS_M) {
+      travelled += step;
+      path.push([CORNER_X, stopZ + travelled]);
+    }
+    return path;
+  };
+
+  const fastCarThroughBend = (): Point[] => Array.from({ length: 120 }, (_, step) => [CORNER_X, 4 * step] as Point);
+
+  test("is reported by distance along the track before the player turns towards it", () => {
+    const hazard = nearestHazard(observe(playerPath(1), [carAroundBend(), fastCarThroughBend()], bendCorridor()));
+    expect(hazard.kind).toBe("stopped");
+    expect(hazard.distanceM).toBeGreaterThan(240);
+    expect(hazard.distanceM).toBeLessThan(290);
+  });
+
+  test("is not reported from heading alone without the track corridor", () => {
+    expect(observe(playerPath(1), [carAroundBend(), fastCarThroughBend()], null).traffic).toEqual([]);
+  });
+});
+
 describe("stopped car against the track corridor", () => {
   test("a car on the driver's left reports left and blocking", () => {
     const z = -4;
@@ -168,13 +201,13 @@ describe("stopped car against the track corridor", () => {
 
 describe("track cuts against the track corridor", () => {
   const EXCURSIONS = [50, 150, 250];
-  const run = (offZ: number, excursionFrames: number, stopAfter = false) => {
+  const run = (offZ: number, excursionFrames: number, stopAfter = false, excursions: readonly number[] = EXCURSIONS) => {
     const deriver = new AcEvoGapDeriver();
     deriver.setTrackCorridor(straightCorridor());
     let reading = deriver.update(frame(0, 0, 0));
     let carX = 100;
     for (let index = 1; index <= 300; index += 1) {
-      const start = EXCURSIONS.find((at) => index >= at && index < at + excursionFrames);
+      const start = excursions.find((at) => index >= at && index < at + excursionFrames);
       const out = start !== undefined;
       if (!(stopAfter && index >= EXCURSIONS[0]! + excursionFrames)) carX += 4;
       reading = deriver.update({ playerRow: 0, carIndexes: null, xs: [4 * index - 150, carX], zs: [0, out || (stopAfter && index >= EXCURSIONS[0]!) ? offZ : 0], skip: () => false, timeMs: index * 100, playerLapFraction: null });
@@ -184,6 +217,10 @@ describe("track cuts against the track corridor", () => {
 
   test("three fast excursions fully past the edge make a car risky", () => {
     expect(run(HALF_WIDTH_M + 3, 8)).toEqual({ cuts: 3, risky: ["1"] });
+  });
+
+  test("a single cut already lists the car so low risk can be shown", () => {
+    expect(run(HALF_WIDTH_M + 3, 8, false, [50])).toEqual({ cuts: 1, risky: ["1"] });
   });
 
   test("wheels over the line without the whole car past the edge are not cuts", () => {

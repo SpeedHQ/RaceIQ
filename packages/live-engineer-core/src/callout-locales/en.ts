@@ -7,6 +7,11 @@ import { DAMAGE_LINE_COMPONENTS, DAMAGE_PARTS, type CalloutLocale, type DamageLi
 export const EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"] as const;
 export const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"] as const;
 const DIGITS = EN_ONES.slice(0, 10);
+const EN_RISKY_HIGH_REASONS: Record<RiskyDriverReason, string> = {
+  incidents: "has been in a lot of incidents",
+  "track-cuts": "keeps cutting the track",
+  both: "has been in a lot of incidents and keeps cutting the track",
+};
 const EN_RISKY_REASONS: Record<RiskyDriverReason, string> = {
   incidents: "has been in a few incidents",
   "track-cuts": "keeps cutting the track",
@@ -108,7 +113,7 @@ export const en: CalloutLocale = {
     "penalty-issued": ["Penalty issued.", "You've picked up a penalty.", "We have a penalty."],
     "strategy-pending": ["We'll monitor the car and come up with a strategy.", "Just drive fast, I'll let you know when we have a strategy.", "Focus on driving, I'll let you know if the strategy changes."],
     "flag-change": ["Flag changed.", "Flag change."],
-    "pit-this-lap": [PREVIEW_LINES["pit-this-lap"], "Box this lap."],
+    "pit-this-lap": [PREVIEW_LINES["pit-this-lap"]],
     "pit-pit-pit": [PREVIEW_LINES["pit-pit-pit"]],
     "tyres-cold": ["Tires are cold.", "Tires are still cold, be careful.", "Tires are cold, build some heat."],
     "tyres-hot": ["Tires are hot.", "Tires are running hot.", "Watch it, tires are hot."],
@@ -186,6 +191,10 @@ export const en: CalloutLocale = {
     generic: ["Checkered flag, that's the race.", "That's the flag, race over.", "Race over, bring it home.", "Checkered flag, good effort out there."],
     withPosition: (position) => [`Checkered flag. You finish ${position}.`, `That's the flag, ${position}.`, `Race over, you're ${position}. Good effort.`, `${position} at the line. We'll go again next time.`, `Checkered flag, ${position}. Bring it home.`],
   },
+  gapRate: {
+    gaining: (delta) => `You're gaining ${delta} a lap.`,
+    losing: (delta) => `You're losing ${delta} a lap.`,
+  },
   gaps: {
     "gap-ahead-closing": gapLine("You're closing on the car ahead, {gap} gap.", "You're closing the gap to the car ahead.", "Closing on the car ahead."),
     "gap-ahead-growing": gapLine("The car ahead is pulling away, {gap} gap.", "The car ahead is pulling away.", "Car ahead is getting away."),
@@ -212,9 +221,27 @@ export const en: CalloutLocale = {
     const lead = threeCars ? "Three cars ahead are fighting" : "The two cars ahead are racing each other";
     return present(gap ? `${lead}, ${gap} up the road. Go and catch them.` : undefined, `${lead}. Go and catch them.`);
   },
+  lapPaceNeighbour: (side, faster, delta, estimated) =>
+    [`The car ${side === "ahead" ? "ahead" : "behind"} ${estimated ? "looked about" : "was"} ${delta} ${faster ? "faster" : "slower"} that lap.`],
+  gapRisk: {
+    medium: {
+      incidents: "Careful, he's been in a few incidents.",
+      "track-cuts": "Careful, he keeps cutting the track.",
+      both: "Careful, he's been in a few incidents and keeps cutting the track.",
+    },
+    high: {
+      incidents: "Give him plenty of room, he's been in a lot of incidents.",
+      "track-cuts": "Give him plenty of room, he keeps cutting the track.",
+      both: "Give him plenty of room, he's been in a lot of incidents and keeps cutting the track.",
+    },
+  },
   riskyDriver: {
-    named: (name, ahead, reason) => [`Careful, ${name} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
-    numbered: (number, ahead, reason) => [`Careful, car ${number} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
+    named: (name, ahead, reason, level) => level === "high"
+      ? [`Watch out, ${name} ${ahead ? "ahead" : "behind"} ${EN_RISKY_HIGH_REASONS[reason]}. Give him room.`]
+      : [`Careful, ${name} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
+    numbered: (number, ahead, reason, level) => level === "high"
+      ? [`Watch out, car ${number} ${ahead ? "ahead" : "behind"} ${EN_RISKY_HIGH_REASONS[reason]}. Give him room.`]
+      : [`Careful, car ${number} ${ahead ? "ahead" : "behind"} ${EN_RISKY_REASONS[reason]}.`],
   },
   hazards: {
     stoppedMany: ["Cars stopped on track ahead, possible crash. Watch out."],
@@ -257,7 +284,7 @@ export const en: CalloutLocale = {
     black_white: ["Black and white flag. That's a warning, keep it clean.", "Black and white flag, you've been warned. Watch the track limits.", "Warning flag, black and white. Clean it up."],
     red_yellow_stripes: ["Slippery track ahead, red and yellow flag.", "Red and yellow flag, surface is slippery. Take care.", "Watch it, slippery surface ahead."],
     mechanical: ["Mechanical flag. Box this lap for repairs."],
-    none: ["Flags cleared.", "Flags are clear.", "No more flags."],
+    none: ["Clear flag."],
   },
   flagFollowUp: (line) => `Now ${uncapitalize(line)}`,
   damage: {
@@ -295,7 +322,7 @@ export const en: CalloutLocale = {
         "Serious damage to the {part}. We have to repair it.",
         "The {part} is gone. Bring it in for repairs.",
         "Critical damage on the {part}. Box when safe.",
-        "The {part} is destroyed. Pit this lap.",
+        "The {part} is destroyed. Box this lap.",
         "Severe damage to the {part}. We need to fix it now.",
         "The {part} won't last like that. Box for repairs.",
       ]),

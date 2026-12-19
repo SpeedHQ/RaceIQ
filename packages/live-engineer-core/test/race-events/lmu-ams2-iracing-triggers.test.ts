@@ -130,8 +130,8 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
 
   test("lmu timings gate needs off pit road and no full course yellow", () => {
     const base = { ...race, "motion.speed": 50, "race.on-pit-road": false, "timing.gap.car-ahead": 1.2, "timing.gap.car-behind": 2.4, "race.yellow-flag-state": 0 };
-    const neighbour = (gapS: number): LiveGapTrendNeighbour => ({ carId: null, gapS, direction: "closing", closingSPerS: 0.05, closingSPerLap: 4 });
-    const trend: LiveGapTrendData = { version: 1, state: "live", ahead: neighbour(1.2), behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] };
+    const neighbour = (gapS: number): LiveGapTrendNeighbour => ({ carId: null, gapS, direction: "closing", closingSPerS: 0.05, closingSPerLap: 4, pace: null });
+    const trend: LiveGapTrendData = { version: 1, state: "live", ahead: neighbour(1.2), behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], riskTracked: false, playerPace: null, fastestLap: null };
     expect(harness("lmu", base).catalog.capabilities("lmu").Timings.state).not.toBe("unavailable");
     const timings = (events: readonly RaceEventV1[]) => events.filter((event) => event.family === "Timings").map((event) => event.eventKey);
     const second = (overrides: Record<string, unknown>) => {

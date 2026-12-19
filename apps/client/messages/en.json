@@ -4041,6 +4041,10 @@
   "overlays_timing_relative_title": "Relative",
   "overlays_timing_relative_ahead": "Ahead",
   "overlays_timing_relative_behind": "Behind",
+  "overlays_relative_risk_clean": "Risk: clean",
+  "overlays_relative_risk_low": "Risk: low",
+  "overlays_relative_risk_medium": "Risk: medium",
+  "overlays_relative_risk_high": "Risk: high",
   "overlays_relative_trend_gaining": "Gaining",
   "overlays_relative_trend_losing": "Losing",
   "overlays_relative_trend_stable": "Gap steady",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1h",
   "overlays_fuelcalc_minus_minute": "−1m",
   "overlays_fuelcalc_plus_minute": "+1m",
-  "overlays_fuelcalc_plus_hour": "+1h"
+  "overlays_fuelcalc_plus_hour": "+1h",
+  "lap_pace_title": "Lap pace",
+  "lap_pace_ahead": "Ahead",
+  "lap_pace_you": "You",
+  "lap_pace_behind": "Behind",
+  "lap_pace_delta_last": "Δ last",
+  "lap_pace_delta_best": "Δ best",
+  "lap_pace_fastest_class": "Fastest lap · class",
+  "lap_pace_fastest_overall": "Fastest lap · overall",
+  "lap_pace_unknown_driver": "Unknown driver",
+  "lap_pace_timed_by_raceiq": "Timed by RaceIQ"
 }

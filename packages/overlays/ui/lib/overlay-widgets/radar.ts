@@ -1,5 +1,7 @@
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
+import { carRiskLevel } from "./risk";
 
 export type RadarTone = "player" | "neutral" | "caution" | "critical";
 
@@ -11,6 +13,8 @@ export interface RadarDrawableCar {
   y: number;
   rotationDeg: number;
   tone: RadarTone;
+  /** Driver risk by competitor id; null when the source does not grade risk. */
+  risk: LiveRiskLevel | null;
 }
 
 export type RadarProjection =
@@ -66,6 +70,7 @@ export function projectRadar(frame: LiveTelemetryFrameMessageV1 | null): RadarPr
       y: -car.forwardM,
       rotationDeg: car.headingRad === null ? 0 : (car.headingRad * 180) / Math.PI,
       tone: ALONGSIDE_TONE[car.alongside],
+      risk: carRiskLevel(frame.context.gapTrend, car.id),
     })),
     left: radar.left,
     right: radar.right,

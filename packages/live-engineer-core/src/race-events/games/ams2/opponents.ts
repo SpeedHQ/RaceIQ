@@ -6,6 +6,7 @@ const gapSource = notBuilt("no-game-branch", "no gap-trend source feeds this gam
 export const ams2Opponents: AreaCallouts<"ams2", "opponents"> = {
   "gap-trend": gapSource,
   "battle-ahead": gapSource,
+  "lap-pace-neighbour": gapSource,
   incident: gapSource,
   hazard: gapSource,
   "heavy-traffic-ahead": gapSource,

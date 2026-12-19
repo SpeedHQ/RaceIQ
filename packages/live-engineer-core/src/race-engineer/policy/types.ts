@@ -5,7 +5,7 @@ import type { RaceEventBatchV1, RaceEventV1 } from "../../race-events/contracts"
 export type CalloutPriority = "high" | "normal" | "low";
 type PriorityRule = CalloutPriority | ((event: RaceEventV1) => CalloutPriority);
 
-export interface PolicyShared { spotterQuietUntilMs: number }
+export interface PolicyShared { spotterQuietUntilMs: number; readonly riskWarnedAtMs: Map<string, number> }
 
 interface FilterInput {
   readonly rule: CalloutRule;

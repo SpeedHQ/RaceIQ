@@ -17,6 +17,15 @@ test("a flag line arriving mid-playback plays right after, keeping only the late
   expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull();
 });
 
+test("a lap time arriving while a gap call plays is spoken right after it", () => {
+  const store = resetStore();
+  store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "gap", decisionId: "gap", ...voiceBase }, 500);
+  store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "lap", decisionId: "lap", ...voiceBase, segmentIds: ["lap.lead.your-lap-was", "lap.body.1-32", "lap.tenth.4"] }, 500);
+  expect(store.takeOutbound()).toBeUndefined();
+  store.finishVoiceLine("gap");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("lap");
+});
+
 test("rejects expired voice lines with terminal expired status", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", deliveryId: "expired", decisionId: "expired-decision", family: "opponent-pace", ...voiceBase, createdSessionTimeMs: 100, expiresSessionTimeMs: 200 } as never, 300); expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull(); expect(store.takeOutbound()).toMatchObject({ deliveryId: "expired", status: "failed", reason: "expired" }); });
 test("browser retains no second automatic race-engineer voice line", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "opponent-pace", deliveryId: "one", decisionId: "one", ...voiceBase }, 500); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "opponent-pace", deliveryId: "two", decisionId: "two", ...voiceBase }, 500); expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("one"); store.finishVoiceLine("one"); expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull(); expect(store.takeOutbound()).toMatchObject({ deliveryId: "two", reason: "superseded" }); });
 test("Spotter preempts race-engineer voice and reports superseded terminal status", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "opponent-pace", deliveryId: "race", decisionId: "race", ...voiceBase, segmentIds: ["line.one"] }, 500); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "spotter", deliveryId: "spot", decisionId: "spot", ...voiceBase, segmentIds: ["line.one"] }, 500); expect(useLiveEngineerStore.getState().voiceCurrent?.family).toBe("spotter"); expect(store.takeOutbound()).toMatchObject({ deliveryId: "race", status: "preempted", reason: "superseded" }); });

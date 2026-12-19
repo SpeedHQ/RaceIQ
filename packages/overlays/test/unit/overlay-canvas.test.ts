@@ -171,20 +171,20 @@ describe("resizeRect", () => {
 });
 
 describe("rectJoins", () => {
-  const none = { top: false, right: false, bottom: false, left: false, topLeft: false, topRight: false, bottomRight: false, bottomLeft: false };
+  const none = { top: false, right: false, bottom: false, left: false };
 
-  test("equal-height side-by-side rects share one border and square the touching corners", () => {
+  test("equal-height side-by-side rects share one border", () => {
     const left = { x: 0, y: 0, width: 100, height: 50 };
     const right = { x: 100, y: 0, width: 80, height: 50 };
-    expect(rectJoins(right, [left])).toEqual({ ...none, left: true, topLeft: true, bottomLeft: true });
-    expect(rectJoins(left, [right])).toEqual({ ...none, topRight: true, bottomRight: true });
+    expect(rectJoins(right, [left])).toEqual({ ...none, left: true });
+    expect(rectJoins(left, [right])).toEqual(none);
   });
 
-  test("a partly covered side keeps its border and only squares corners the neighbour reaches", () => {
+  test("a partly covered side keeps its border", () => {
     const wide = { x: 0, y: 0, width: 200, height: 40 };
     const below = { x: 150, y: 40, width: 100, height: 40 };
-    expect(rectJoins(below, [wide])).toEqual({ ...none, topLeft: true });
-    expect(rectJoins(wide, [below])).toEqual({ ...none, bottomRight: true });
+    expect(rectJoins(below, [wide])).toEqual(none);
+    expect(rectJoins(wide, [below])).toEqual(none);
   });
 
   test("rects that only meet at a corner or sit apart are not joined", () => {

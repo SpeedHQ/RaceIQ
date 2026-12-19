@@ -110,10 +110,10 @@ function StatusPanel({ status }: { status: OverlayData["status"] }) {
 }
 
 /**
- * The one frame every widget sits in; widgets draw content only. Corners a flush neighbour reaches are
- * squared and a border the neighbour already draws is dropped, driven by `data-join-*` on the `group/overlay` placement box.
+ * The one frame every widget sits in; widgets draw content only. A border a flush neighbour already draws
+ * is dropped, driven by `data-join-*` on the `group/overlay` placement box.
  */
-const OVERLAY_CONTAINER = "absolute inset-0 overflow-hidden rounded-lg border border-app-border bg-app-bg/95 text-app-text backdrop-blur-sm group-data-join-top/overlay:border-t-0 group-data-join-right/overlay:border-r-0 group-data-join-bottom/overlay:border-b-0 group-data-join-left/overlay:border-l-0 group-data-join-tl/overlay:rounded-tl-none group-data-join-tr/overlay:rounded-tr-none group-data-join-br/overlay:rounded-br-none group-data-join-bl/overlay:rounded-bl-none";
+const OVERLAY_CONTAINER = "absolute inset-0 overflow-hidden border border-app-border bg-app-bg/95 text-app-text backdrop-blur-sm group-data-join-top/overlay:border-t-0 group-data-join-right/overlay:border-r-0 group-data-join-bottom/overlay:border-b-0 group-data-join-left/overlay:border-l-0";
 
 function useElementViewport<T extends HTMLElement>(initial: { width: number; height: number }) {
   const ref = useRef<T>(null);

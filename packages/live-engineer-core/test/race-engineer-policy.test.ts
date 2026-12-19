@@ -152,3 +152,23 @@ describe("policy independence from the producer", () => {
     expect(events).toEqual([flag(0, "green", "red")]);
   });
 });
+
+describe("risky driver context", () => {
+  const timing = (eventKey: RaceEventV1["eventKey"], time: number, payload: Record<string, unknown>) => ({ ...raceEvent("DamageReporting", eventKey, time, payload), family: "Timings" }) as RaceEventV1;
+  const gap = (time: number, riskReason: string | null) => timing("gap-behind-closing", time, { competitorIndex: 7, gapSeconds: 2, closingSPerLap: 0.8, closingSPerS: null, riskReason, riskLevel: riskReason ? "medium" : null });
+  const risky = (time: number) => timing("risky-driver-behind", time, { carId: "7", driverName: null, carNumber: null, reason: "incidents", level: "medium" });
+  const spoken = (steps: Step[]) => {
+    const policy = new RaceEnginePolicy("ac-evo");
+    return steps.map((step) => policy.evaluate(batchOf("ac-evo", step), () => 0).submissions.map(({ event }) => [event.eventKey, event.payload.riskReason ?? null]));
+  };
+
+  test("a gap call carrying the risk replaces the standalone risky-driver warning", () => {
+    expect(spoken([{ time: 0, events: [gap(0, "incidents"), risky(0)] }, { time: 5_000, events: [risky(5_000)] }]))
+      .toEqual([[["gap-behind-closing", "incidents"]], []]);
+  });
+
+  test("a gap call after the standalone warning drops the repeated risk context until the repeat window ends", () => {
+    expect(spoken([{ time: 0, events: [risky(0)] }, { time: 30_000, events: [gap(30_000, "incidents")] }, { time: 120_000, events: [gap(120_000, "incidents")] }]))
+      .toEqual([[["risky-driver-behind", null]], [["gap-behind-closing", null]], [["gap-behind-closing", "incidents"]]]);
+  });
+});

@@ -2,6 +2,7 @@ import type { InputMarkerReferenceState, LiveInputMarkers } from "@raceiq/shared
 import type { LiveSegmentTiming } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import type { LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { OverlaySampleTelemetry } from "../lib/overlay-widgets/sample";
 import type { OverlayConfig } from "../lib/streaming-config";
@@ -100,6 +101,12 @@ const SAMPLE_RADAR: LiveRadarData = {
   right: 0,
 };
 
+const SAMPLE_RISKY_CARS: readonly LiveRiskyCar[] = [
+  { carId: "1", level: "high", incidentCount: 3, trackCutCount: 0, driverName: "B. Racer", carNumber: "7" },
+  { carId: "2", level: "medium", incidentCount: 1, trackCutCount: 1, driverName: "C. Player", carNumber: "12" },
+  { carId: "3", level: "low", incidentCount: 0, trackCutCount: 1, driverName: "D. Pace", carNumber: "21" },
+];
+
 let f1OverlayFixture: LiveFixture | undefined;
 
 /** Built on first use: the dashboard fixtures it extends come from the host. */
@@ -119,7 +126,7 @@ export function getF1OverlayFixture(): LiveFixture {
     { id: "diagnostics.vehicle-fia-flags", unit: null, value: 3 },
     { id: "race.safety-car-status", unit: null, value: 2 },
   ],
-  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: fakeGapTrend },
+  { sectors: fakeSectors, pit: fakePit, inputMarkers: SAMPLE_INPUT_MARKERS, segments: SAMPLE_SEGMENTS, radar: SAMPLE_RADAR, gapTrend: { ...fakeGapTrend, riskTracked: true, riskyCars: SAMPLE_RISKY_CARS } },
 );
   return f1OverlayFixture;
 }

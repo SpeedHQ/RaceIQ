@@ -198,11 +198,9 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
     <div className={`group/overlay ${editing ? `absolute ${groupControls?.selected ? "z-10 outline outline-2 outline-app-accent ring-4 ring-app-accent/40" : "outline-dashed outline-1 outline-app-accent"}` : "pointer-events-none absolute"}`} style={style}
       data-selected={groupControls?.selected || undefined}
       data-join-top={joins?.top || undefined} data-join-right={joins?.right || undefined}
-      data-join-bottom={joins?.bottom || undefined} data-join-left={joins?.left || undefined}
-      data-join-tl={joins?.topLeft || undefined} data-join-tr={joins?.topRight || undefined}
-      data-join-br={joins?.bottomRight || undefined} data-join-bl={joins?.bottomLeft || undefined}>
+      data-join-bottom={joins?.bottom || undefined} data-join-left={joins?.left || undefined}>
       {windowTitle !== undefined
-        ? <div aria-hidden="true" className="size-full rounded-lg border border-app-border bg-app-surface/40" />
+        ? <div aria-hidden="true" className="size-full border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
           ? <MenuButton onOpen={onOpenMenu} />
           : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} />}

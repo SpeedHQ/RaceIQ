@@ -141,7 +141,7 @@ describe("GapTrendTracker per source variant", () => {
 
   test("a source with no valid gap reports waiting", () => {
     const result = feedAt(new GapTrendTracker(), "acc", { aheadS: null, behindS: null }, 0);
-    expect(result).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
+    expect(result).toMatchObject({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
   });
 
   test("a game without any gap channel yields no gapTrend", () => {
@@ -313,7 +313,7 @@ describe("GapTrendTracker AC Evo derived gaps", () => {
 
   test("reports nothing before any car has driven where the player is", () => {
     const early = drive(new GapTrendTracker(), 0, 1);
-    expect(early).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
+    expect(early).toMatchObject({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
   });
 
   test("derives ordered gaps ahead and a gap behind within the first lap, ignoring zero native gaps and parked slots", () => {
@@ -350,7 +350,7 @@ describe("GapTrendTracker AC Evo derived gaps", () => {
     const tracker = new GapTrendTracker();
     drive(tracker, 0, 20);
     const other = { ...frameAt(20.25), streamId: "evo-stream-2" };
-    expect(tracker.feed(other, 20_250)).toEqual({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
+    expect(tracker.feed(other, 20_250)).toMatchObject({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
   });
 });
 
@@ -574,13 +574,14 @@ describe("GapTrendTracker AC Evo risky cars", () => {
     return last;
   };
 
-  test("a car becomes risky only once it is in a second distinct incident, and a new session clears the count", () => {
+  test("a car is listed from its first incident, graded by its count, and a new session clears the list", () => {
     const tracker = new GapTrendTracker();
     const first = run(tracker, 0, 10);
     expect(first?.incidents).toHaveLength(1);
-    expect(first?.riskyCars).toEqual([]);
+    expect(first?.riskTracked).toBe(true);
+    expect(first?.riskyCars).toEqual([{ carId: "2", level: "low", incidentCount: 1, trackCutCount: 0, driverName: "Ann", carNumber: "7" }]);
     const second = run(tracker, 10.25, 30);
-    expect(second?.riskyCars).toEqual([{ carId: "2", incidentCount: 2, trackCutCount: 0, driverName: "Ann", carNumber: "7" }]);
+    expect(second?.riskyCars).toEqual([{ carId: "2", level: "medium", incidentCount: 2, trackCutCount: 0, driverName: "Ann", carNumber: "7" }]);
     expect(tracker.feed(frameAt(1), 1000)?.riskyCars).toEqual([]);
   });
 });

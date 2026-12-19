@@ -86,7 +86,7 @@ test("ACC synthetic fuel shortage spans multiple laps through pit entry", async 
     .filter((annotation) => annotation.stage === "callout" || (annotation.stage === "voice-line" && annotation.audioLineId))
     .sort((left, right) => left.frameIndex - right.frameIndex)
     .map((annotation) => annotation.renderedText ?? annotation.audioLineId)
-    .map((text) => text === undefined ? undefined : /^Fuel (is )?low/.test(text) || /^Fuel is getting low/.test(text) ? "fuel-low" : /^Fuel (is )?critical/.test(text) ? "fuel-critical" : /^(Pit|Box) this lap/.test(text) ? "pit-this-lap" : /^Pit pit pit/.test(text) ? "pit-pit-pit" : undefined)
+    .map((text) => text === undefined ? undefined : /^Fuel (is )?low/.test(text) || /^Fuel is getting low/.test(text) ? "fuel-low" : /^Fuel (is )?critical/.test(text) ? "fuel-critical" : /^(Pit|Box) this lap/.test(text) ? "pit-this-lap" : /^Box box box/.test(text) ? "pit-pit-pit" : undefined)
     .filter((key) => key !== undefined);
   expect(spoken).toEqual(["fuel-low", "fuel-critical", "pit-this-lap", "pit-pit-pit"]);
 });

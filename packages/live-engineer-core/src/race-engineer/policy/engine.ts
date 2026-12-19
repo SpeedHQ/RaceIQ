@@ -24,7 +24,7 @@ export class RaceEnginePolicy {
   readonly rules: Readonly<Record<RaceEventKey, CalloutRule>>;
   private readonly filterKeys: readonly RaceEventKey[];
   private readonly states = new Map<RaceEventKey, unknown>();
-  private shared: PolicyShared = { spotterQuietUntilMs: 0 };
+  private shared: PolicyShared = { spotterQuietUntilMs: 0, riskWarnedAtMs: new Map() };
 
   constructor(game: GameId, spotterTiming: Partial<SpotterTiming> = {}) {
     const rules = defaultRules();
@@ -43,7 +43,7 @@ export class RaceEnginePolicy {
 
   reset(): void {
     this.states.clear();
-    this.shared = { spotterQuietUntilMs: 0 };
+    this.shared = { spotterQuietUntilMs: 0, riskWarnedAtMs: new Map() };
   }
 
   settledPositionGain(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number): readonly PolicySubmission[] {

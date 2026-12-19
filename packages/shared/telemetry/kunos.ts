@@ -156,6 +156,7 @@ export interface KunosExtendedData {
   broadcastSpeed?: readonly number[];
   broadcastYaw?: readonly number[];
   broadcastLastLapTime?: readonly number[];
+  broadcastBestLapTime?: readonly number[];
   broadcastLastLapValid?: readonly boolean[];
   broadcastConnected?: readonly boolean[];
 }

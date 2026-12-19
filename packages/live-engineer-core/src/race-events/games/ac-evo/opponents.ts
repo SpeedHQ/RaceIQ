@@ -1,7 +1,7 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { outOfPits } from "../../status";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
+  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
 
@@ -27,6 +27,7 @@ const TRAFFIC_IDS = {
 export const acEvoOpponents: AreaCallouts<"ac-evo", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
+  "lap-pace-neighbour": supported(lapPaceNeighbourHandler(TIMING_IDS, timing)),
   incident: supported(incidentHandler({
     requires: ["race.flag-status", "race.pit-status"],
     readiness: ["motion.speed", "session.session-type"],

@@ -81,9 +81,9 @@ const anonymousNeighbourGames: readonly GameId[] = ["ac-evo", "lmu"];
 const carIdFor = (game: GameId): string | null => anonymousNeighbourGames.includes(game) ? null : "6";
 
 const neighbour = (carId: string | null, gapS: number, closingSPerLap: number | null, closingSPerS: number | null): LiveGapTrendNeighbour =>
-  ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS });
+  ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS, pace: null });
 const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...parts });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], riskTracked: false, playerPace: null, fastestLap: null, ...parts });
 
 type TimingStep = { game: GameId; values?: Values; context?: Partial<RaceEventContextV1>; gapTrend: LiveGapTrendData | null };
 const timingAt = (state: PreviousValueState, ms: number, step: TimingStep): readonly Draft[] => {
@@ -98,7 +98,7 @@ const timingAt = (state: PreviousValueState, ms: number, step: TimingStep): read
 const gapDraft = (game: GameId, key: string, subject: string, payload: { index: number | null; gap: number; perLap: number | null; perS: number | null }): Draft => ({
   eventKey: key,
     subjectId: subject,
-  payload: { competitorIndex: payload.index, gapSeconds: payload.gap, closingSPerLap: payload.perLap, closingSPerS: payload.perS },
+  payload: { competitorIndex: payload.index, gapSeconds: payload.gap, closingSPerLap: payload.perLap, closingSPerS: payload.perS, riskReason: null, riskLevel: null },
   evidenceSemanticIds: GAP_EVIDENCE[game] as Draft["evidenceSemanticIds"],
 });
 const aheadOnly = (game: GameId, gap: number, perLap: number | null, perS: number | null, carId: string | null = carIdFor(game)) =>

@@ -147,7 +147,7 @@ function drsClassName(ers: DrsState): string {
 function ErsModeBadge({ mode }: { mode: OverlayErsData["mode"] }) {
   const style = mode ? ERS_MODE_STYLE[mode] : undefined;
   return (
-    <span className="rounded border px-2.5 py-1 text-app-label font-bold uppercase" style={{ color: style?.color ?? "var(--app-text-dim)", borderColor: style?.color ?? "var(--app-border)" }}>
+    <span className="border px-2.5 py-1 text-app-label font-bold uppercase" style={{ color: style?.color ?? "var(--app-text-dim)", borderColor: style?.color ?? "var(--app-border)" }}>
       {style?.label() ?? DASH}
     </span>
   );
@@ -169,7 +169,7 @@ export function ErsWidget({ data }: { data: OverlayData }) {
         <ErsBattery ers={ers} chargeColor={chargeColor} />
         <div className="flex shrink-0 items-center gap-2">
           <ErsModeBadge mode={ers.mode} />
-          <span className={cn("rounded border px-2.5 py-1 text-app-label font-bold uppercase", drsClassName(ers))}>
+          <span className={cn("border px-2.5 py-1 text-app-label font-bold uppercase", drsClassName(ers))}>
             {m.streaming_drs()} {drsLabel(ers)}
           </span>
         </div>
@@ -183,7 +183,7 @@ export function ErsWidget({ data }: { data: OverlayData }) {
   );
 }
 
-const PILL = "rounded-md border-2 px-4 py-2 text-2xl font-bold uppercase leading-none";
+const PILL = "border-2 px-4 py-2 text-2xl font-bold uppercase leading-none";
 
 function InterventionPill({ label, active }: { label: string; active: boolean | undefined }) {
   if (active === undefined) return null;

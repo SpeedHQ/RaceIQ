@@ -5,6 +5,7 @@ import { m } from "@/paraglide/messages";
 import { formatClock } from "@raceiq/overlays/timing-common";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { LapPacePanel } from "./LapPacePanel";
 import { SectorTimes } from "./SectorTimes";
 export function RaceInfo({
   view,
@@ -63,6 +64,7 @@ export function RaceInfo({
             <div className="mt-3" />
             {showSectors && <SectorTimes sectors={sectors} />}
           </div>
+          <LapPacePanel />
         </div>
 
         {/* Track Map sidebar — only in pit crew mode */}

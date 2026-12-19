@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "सापेक्ष",
   "overlays_timing_relative_ahead": "आगे",
   "overlays_timing_relative_behind": "पीछे",
+  "overlays_relative_risk_clean": "जोखिम: साफ़",
+  "overlays_relative_risk_low": "जोखिम: कम",
+  "overlays_relative_risk_medium": "जोखिम: मध्यम",
+  "overlays_relative_risk_high": "जोखिम: उच्च",
   "overlays_relative_trend_gaining": "लाभ",
   "overlays_relative_trend_losing": "हानि",
   "overlays_relative_trend_stable": "अंतर स्थिर",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 घं",
   "overlays_fuelcalc_minus_minute": "−1 मि",
   "overlays_fuelcalc_plus_minute": "+1 मि",
-  "overlays_fuelcalc_plus_hour": "+1 घं"
+  "overlays_fuelcalc_plus_hour": "+1 घं",
+  "lap_pace_title": "लैप गति",
+  "lap_pace_ahead": "आगे",
+  "lap_pace_you": "आप",
+  "lap_pace_behind": "पीछे",
+  "lap_pace_delta_last": "Δ पिछला",
+  "lap_pace_delta_best": "Δ सर्वश्रेष्ठ",
+  "lap_pace_fastest_class": "सबसे तेज़ लैप · क्लास",
+  "lap_pace_fastest_overall": "सबसे तेज़ लैप · समग्र",
+  "lap_pace_unknown_driver": "अज्ञात ड्राइवर",
+  "lap_pace_timed_by_raceiq": "RaceIQ द्वारा मापा गया"
 }

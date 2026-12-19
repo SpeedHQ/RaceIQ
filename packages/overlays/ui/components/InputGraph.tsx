@@ -106,7 +106,7 @@ export function PedalInputGraph({ data }: { data: OverlayData }) {
                 aria-valuemax={100}
                 aria-valuenow={value}
                 aria-valuetext={value === undefined ? DASH : undefined}
-                className="relative min-h-0 w-7 flex-1 overflow-hidden rounded-sm bg-app-progress-track"
+                className="relative min-h-0 w-7 flex-1 overflow-hidden bg-app-progress-track"
               >
                 {value !== undefined && <div className="absolute inset-x-0 bottom-0 transition-[height] duration-75 ease-linear" style={{ height: `${value}%`, backgroundColor: color }} />}
               </div>
@@ -147,7 +147,7 @@ export function SteeringInputGraph({ data }: { data: OverlayData }) {
             aria-valuemax={100}
             aria-valuenow={value}
             aria-valuetext={formatSteer(value)}
-            className="relative h-3 w-full overflow-hidden rounded-sm bg-app-progress-track"
+            className="relative h-3 w-full overflow-hidden bg-app-progress-track"
           >
             <div className="absolute inset-y-0 left-1/2 w-px bg-app-border" />
             {value !== undefined && <div className="absolute inset-y-0 transition-[left,width] duration-75 ease-linear" style={{ left: `${50 + Math.min(0, value) / 2}%`, width: `${Math.abs(value) / 2}%`, backgroundColor: color }} />}

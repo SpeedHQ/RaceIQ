@@ -90,8 +90,8 @@ test("skips green and clear when one follows the other but announces them after 
 test("preserves fixed developer preview lines", () => {
   expect(renderPreviewLine("tires-cold")).toEqual({ lineId: "tires-cold", text: "Tires are cold. Be careful." });
   expect(renderPreviewLine("tires-optimal")).toEqual({ lineId: "tires-optimal", text: "Tires are optimal." });
-  expect(renderPreviewLine("pit-this-lap")).toEqual({ lineId: "pit-this-lap", text: "Pit this lap." });
-  expect(renderPreviewLine("pit-pit-pit")).toEqual({ lineId: "pit-pit-pit", text: "Pit pit pit." });
+  expect(renderPreviewLine("pit-this-lap")).toEqual({ lineId: "pit-this-lap", text: "Box this lap." });
+  expect(renderPreviewLine("pit-pit-pit")).toEqual({ lineId: "pit-pit-pit", text: "Box box box." });
 });
 
 test("variant choice is deterministic per seed and varies across seeds", () => {
@@ -247,6 +247,21 @@ test("composeRadioMessage joins parts deterministically and preserves identity",
   expect(three.text.startsWith(lap.text.replace(/\.$/, ""))).toBe(true);
 });
 
+test("gap callouts append the neighbour's risk context", () => {
+  const risky = render("gap-behind-closing", { gapSeconds: 0.8, riskReason: "track-cuts" });
+  expect(risky?.phraseId).toBe(phrase("gap-behind-closing.with-gap.risky-medium"));
+  expect(risky?.text).toEndWith("Careful, he keeps cutting the track.");
+  expect(phraseOf("gap-ahead-closing", { riskReason: "incidents" })).toBe(phrase("gap-ahead-closing.generic.risky-medium"));
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, riskReason: null })?.text).not.toContain("Careful");
+  const high = render("gap-behind-closing", { gapSeconds: 0.8, riskReason: "incidents", riskLevel: "high" });
+  expect(high?.phraseId).toBe(phrase("gap-behind-closing.with-gap.risky-high"));
+  expect(high?.text).toEndWith("Give him plenty of room, he's been in a lot of incidents.");
+  const standalone = render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "high" });
+  expect(standalone?.phraseId).toBe(phrase("risky-driver-behind.named.high"));
+  expect(standalone?.text).toBe("Watch out, Ann behind has been in a lot of incidents. Give him room.");
+  expect(render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "medium" })?.text).toBe("Careful, Ann behind has been in a few incidents.");
+});
+
 test("conversation-context gap keys render pronoun lines, explicit lines when context-free, and battle-ahead", () => {
   const keys = ["gap-ahead-still-closing", "gap-ahead-still-growing", "gap-behind-still-closing", "gap-behind-still-growing", "gap-ahead-reversed-closing", "gap-ahead-reversed-growing", "gap-behind-reversed-closing", "gap-behind-reversed-growing"] as const satisfies readonly GapEventKey[];
   for (const key of keys) {
@@ -263,6 +278,11 @@ test("conversation-context gap keys render pronoun lines, explicit lines when co
   expect(render("gap-behind-still-closing", { gapSeconds: 0.8 }, { contextFree: true })?.text).toBe("The car behind is still closing, eight tenths gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
   expect(phraseOf("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })).toBe(phrase("gap-ahead-closing.with-gap"));
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap. You're gaining four tenths a lap.");
+  expect(render("gap-ahead-growing", { gapSeconds: 0.8, closingSPerLap: -1.2 }, { contextFree: true })?.text).toBe("The car ahead is pulling away, eight tenths gap. You're losing one point two seconds a lap.");
+  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).toMatch(/ You're losing half a second a lap\.$/);
+  expect(render("gap-behind-still-growing", { gapSeconds: 2, closingSPerLap: -0.3 }, { contextFree: true })?.text).toBe("Still pulling away from the car behind, two seconds gap. You're gaining three tenths a lap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: null }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
   expect(phraseOf("battle-ahead", { carCount: 2, gapSeconds: 2 })).toBe(phrase("battle-ahead.two-cars.with-gap"));
   expect(phraseOf("battle-ahead", { carCount: 3, gapSeconds: 2 })).toBe(phrase("battle-ahead.three-cars.with-gap"));
   expect(phraseOf("battle-ahead", { carCount: 3 })).toBe(phrase("battle-ahead.three-cars.no-gap"));

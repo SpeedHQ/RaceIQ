@@ -143,7 +143,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
       family: "Fuel" as const,
       priority: action === "pit-pit-pit" ? "critical" : "warning",
       payload: { scenario: input.scenario, sequenceStep: action },
-      renderedText: action === "pit-pit-pit" ? "Pit pit pit." : "Pit this lap.",
+      renderedText: action === "pit-pit-pit" ? "Box box box." : "Box this lap.",
       audioLineId: action,
     };
     addAnnotation("trigger", action, frame, details);

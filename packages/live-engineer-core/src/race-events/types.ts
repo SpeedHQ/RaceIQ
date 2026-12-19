@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryAvailableId, TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import type { RaceEngineerEventFamily } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
-import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LapTimeSource, RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { RaceEventContextV1, RaceEventDraftV1, RaceEventValueV1 } from "./contracts";
 import type { SOURCE_IDS } from "./sources";
@@ -52,6 +52,7 @@ export const CALLOUTS = {
   "damage-reported": { description: "Reports new car damage.", family: "DamageReporting", source: "frame", variants: { "damage-reported": {} } },
   "gap-trend": { description: "Tells you if the car ahead or behind is closing or pulling away.", family: "Timings", source: "gap-trend", variants: gapVariants },
   "battle-ahead": { description: "Tells you when the cars ahead of you are fighting each other.", family: "Timings", source: "gap-trend", variants: { "battle-ahead": {} } },
+  "lap-pace-neighbour": { description: "Tells you when the car ahead or behind lapped clearly faster or slower than you.", family: "Timings", source: "gap-trend", variants: { "lap-pace-neighbour": {} } },
   incident: { description: "Calls crashes and pileups elsewhere on track.", family: "Timings", source: "gap-trend", variants: { "incident-crash": {}, "incident-pileup": {} } },
   hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": {}, "hazard-slow-ahead": {} } },
   "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": {} } },
@@ -77,7 +78,7 @@ export const CALLOUT_AREAS = {
   "race-control": ["flag-change", "penalty-issued", "drs"],
   conditions: ["rain-changed"],
   opponents: [
-    "gap-trend", "battle-ahead", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
+    "gap-trend", "battle-ahead", "lap-pace-neighbour", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
     "proximity-spotter",
   ],
 } as const satisfies Record<string, readonly CalloutEventId[]>;
@@ -86,7 +87,7 @@ export type FamilyEventOrder = Partial<Record<RaceEngineerEventFamily, readonly 
 export type AreaCallouts<G extends GameId, A extends CalloutArea> = Pick<GameCallouts<G>, (typeof CALLOUT_AREAS)[A][number]>;
 
 type Scalar = RaceEventValueV1;
-type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null };
+type Gap = { competitorIndex: number | null; gapSeconds: number; closingSPerLap: number | null; closingSPerS: number | null; riskReason: RiskyDriverReason | null; riskLevel: "medium" | "high" | null };
 type Finish = { basis: Scalar; estimatedRaceLapsRemaining: number; fuelLapsRemaining: number; reserveLaps: number };
 type FuelRemaining = { remainingLaps: number; remainingVolume?: number; fuelPerLap?: number };
 type Tyre = { lap: number; temperature: number; sector?: number };
@@ -122,12 +123,13 @@ export type EventPayloads = DefinePayloads<{
   "damage-reported": { "damage-reported": { component: string; level: Scalar; value: Scalar; critical: boolean } };
   "gap-trend": { [V in Variant<"gap-trend">]: Gap };
   "battle-ahead": { "battle-ahead": { carCount: number; gapSeconds: number } };
+  "lap-pace-neighbour": { "lap-pace-neighbour": { side: "ahead" | "behind"; deltaS: number; source: LapTimeSource } };
   incident: { "incident-crash": IncidentPayload; "incident-pileup": IncidentPayload };
   hazard: { "hazard-stopped-ahead": HazardPayload; "hazard-slow-ahead": HazardPayload };
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number } };
   "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
-  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason } };
+  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high" } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
   "proximity-spotter": {
     "spotter-position": { previous: Scalar; current: Scalar };

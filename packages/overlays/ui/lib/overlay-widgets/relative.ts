@@ -1,5 +1,6 @@
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveGapTrendData, LiveGapTrendNeighbour, LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
+import { carRiskLevel } from "./risk";
 import { hasSemantic, isFiniteNumber, isPositiveInteger, readSemantic, readSeconds } from "./timing-common";
 
 export type RelativeTrend = LiveGapTrendNeighbour & { side: "ahead" | "behind" };
@@ -24,6 +25,8 @@ export interface RelativeRow {
   isPlayer: boolean;
   /** Native gap trend from `context.gapTrend`, set only on the nearest ahead / behind row whose identity matches. */
   trend?: RelativeTrend;
+  /** Driver risk from `context.gapTrend`; null when the source does not grade risk or the row has no car identity. */
+  risk: LiveRiskLevel | null;
 }
 export type RelativeProjection =
   | { state: "unsupported" }
@@ -54,6 +57,7 @@ function iracingRow(index: number, gap: unknown, position: unknown, name: unknow
     name: nameOf(name),
     gapS: isFiniteNumber(gap) ? gap : undefined,
     isPlayer,
+    risk: null,
   };
 }
 
@@ -113,7 +117,7 @@ function f1NeighbourRows({ positions, names, gaps, racePosition, playerIndex }: 
   playerIndex: number;
 }): RelativeRow[] {
   const rowFor = (index: number, role: RelativeRow["role"], gapS: number | undefined): RelativeRow => ({
-    key: `car-${index}`, role, position: positions[index] as number, name: nameOf(names[index]), gapS, isPlayer: role === "player",
+    key: `car-${index}`, role, position: positions[index] as number, name: nameOf(names[index]), gapS, isPlayer: role === "player", risk: null,
   });
   const aheadIndex = racePosition > 1 ? uniqueIndex(positions, racePosition - 1) : undefined;
   const behindIndex = uniqueIndex(positions, racePosition + 1);
@@ -142,12 +146,12 @@ function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTele
   if (hasSemantic(schema, "timing.gap-ahead-ms")) {
     const gap = readSeconds(schema, frame, "timing.gap-ahead-ms");
     anyGap ||= gap !== undefined;
-    rows.push({ key: "ahead", role: "ahead", gapS: gap === undefined ? undefined : -gap, isPlayer: false });
+    rows.push({ key: "ahead", role: "ahead", gapS: gap === undefined ? undefined : -gap, isPlayer: false, risk: null });
   }
   if (hasSemantic(schema, "timing.gap-behind-ms")) {
     const gap = readSeconds(schema, frame, "timing.gap-behind-ms");
     anyGap ||= gap !== undefined;
-    rows.push({ key: "behind", role: "behind", gapS: gap, isPlayer: false });
+    rows.push({ key: "behind", role: "behind", gapS: gap, isPlayer: false, risk: null });
   }
   return anyGap ? { state: "live", rows } : { state: "waiting" };
 }
@@ -158,7 +162,7 @@ function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTele
  */
 export function projectRelative(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
   const projection = projectVariant(schema, frame);
-  return projection.state === "live" ? { state: "live", rows: attachTrends(projection.rows, frame.context.gapTrend) } : projection;
+  return projection.state === "live" ? { state: "live", rows: attachRisk(attachTrends(projection.rows, frame.context.gapTrend), frame.context.gapTrend) } : projection;
 }
 
 function projectVariant(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
@@ -187,4 +191,15 @@ function attachTrends(rows: readonly RelativeRow[], gapTrend: LiveGapTrendData |
     if (trend && row && matchesRow(row, side, trend)) matched.set(row, { ...trend, side });
   }
   return matched.size ? rows.map((row) => matched.has(row) ? { ...row, trend: matched.get(row) } : row) : rows;
+}
+
+function rowCarId(row: RelativeRow, gapTrend: LiveGapTrendData): string | null {
+  if (row.isPlayer) return null;
+  if (row.key.startsWith("car-")) return row.key.slice("car-".length);
+  return (row.key === "ahead" || row.key === "behind" ? gapTrend[row.key]?.carId : null) ?? null;
+}
+
+function attachRisk(rows: readonly RelativeRow[], gapTrend: LiveGapTrendData | null | undefined): readonly RelativeRow[] {
+  if (!gapTrend) return rows;
+  return rows.map((row) => ({ ...row, risk: carRiskLevel(gapTrend, rowCarId(row, gapTrend)) }));
 }

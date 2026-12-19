@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRadar } from "../../../ui/lib/overlay-widgets/radar";
 import { makeFrame, makeSchema } from "./helpers";
 
@@ -40,5 +41,30 @@ describe("radar projection", () => {
   it("passes side counts through and keeps native-side without cars", () => {
     const result = project(radar({ source: "native-side", left: 2, right: 1 }));
     expect(result).toMatchObject({ state: "live", source: "native-side", left: 2, right: 1, cars: [] });
+  });
+
+  describe("driver risk", () => {
+    const cars: LiveRadarData["cars"] = [
+      { id: "1", forwardM: 1, rightM: 1, headingRad: null, alongside: "none" },
+      { id: "2", forwardM: 2, rightM: 1, headingRad: null, alongside: "none" },
+      { id: "3", forwardM: 3, rightM: 1, headingRad: null, alongside: "none" },
+    ];
+    const trend = (riskTracked: boolean, riskyCars: LiveGapTrendData["riskyCars"]) => ({ riskTracked, riskyCars }) as LiveGapTrendData;
+    const flagged = (carId: string, level: "low" | "medium" | "high") => ({ carId, level, incidentCount: 1, trackCutCount: 0, driverName: null, carNumber: null });
+    const risks = (gapTrend: LiveGapTrendData | undefined) => {
+      const result = projectRadar(makeFrame(schema, [], { radar: radar({ cars }), ...(gapTrend ? { gapTrend } : {}) }));
+      if (result.state !== "live") throw new Error("expected live");
+      return result.cars.map((car) => car.risk);
+    };
+
+    it("maps each flagged level by competitor id and clean for tracked unflagged cars", () => {
+      expect(risks(trend(true, [flagged("1", "high"), flagged("2", "low")]))).toEqual(["high", "low", "clean"]);
+      expect(risks(trend(true, [flagged("3", "medium")]))).toEqual(["clean", "clean", "medium"]);
+    });
+
+    it("is null for every car when risk is untracked or gapTrend is absent", () => {
+      expect(risks(trend(false, []))).toEqual([null, null, null]);
+      expect(risks(undefined)).toEqual([null, null, null]);
+    });
   });
 });

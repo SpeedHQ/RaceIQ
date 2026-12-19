@@ -1,5 +1,12 @@
 import { capitalize, fillPart, gapLine, present, spokenLapTime } from "./shared";
+import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { CalloutLocale, TrackSide } from "./types";
+
+const DE_RISKY_HIGH_REASONS: Record<RiskyDriverReason, string> = {
+  incidents: "hatte schon viele Zwischenfälle",
+  "track-cuts": "schneidet ständig die Strecke",
+  both: "hatte schon viele Zwischenfälle und schneidet ständig die Strecke",
+};
 
 const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in der Mitte";
 
@@ -176,6 +183,10 @@ export const de: CalloutLocale = {
     generic: ["Zielflagge, das war das Rennen.", "Das ist die Flagge, Rennen vorbei.", "Rennen vorbei, bring es nach Hause.", "Zielflagge, gute Leistung da draußen."],
     withPosition: (position) => [`Zielflagge. Du kommst als ${position} ins Ziel.`, `Das ist die Flagge, ${position}.`, `Rennen vorbei, du bist ${position}. Gute Leistung.`, `${position} im Ziel. Beim nächsten Mal wieder.`, `Zielflagge, ${position}. Bring es nach Hause.`],
   },
+  gapRate: {
+    gaining: (delta) => `Du machst ${delta} pro Runde gut.`,
+    losing: (delta) => `Du verlierst ${delta} pro Runde.`,
+  },
   gaps: {
     "gap-ahead-closing": gapLine("Du kommst an das Auto vor dir heran, {gap} Abstand.", "Du holst auf das Auto vor dir auf.", "Du kommst näher ans Auto vor dir."),
     "gap-ahead-growing": gapLine("Das Auto vor dir fährt weg, {gap} Abstand.", "Das Auto vor dir fährt weg.", "Das Auto vor dir setzt sich ab."),
@@ -202,13 +213,29 @@ export const de: CalloutLocale = {
     const lead = threeCars ? "Die drei Autos vor dir kämpfen miteinander" : "Die zwei Autos vor dir duellieren sich";
     return present(gap ? `${lead}, ${gap} vor dir. Hol sie dir.` : undefined, `${lead}. Hol sie dir.`);
   },
+  lapPaceNeighbour: (side, faster, delta, estimated) =>
+    [`Das Auto ${side === "ahead" ? "vor" : "hinter"} dir war in dieser Runde ${estimated ? "etwa " : ""}${delta} ${faster ? "schneller" : "langsamer"}.`],
+  gapRisk: {
+    medium: {
+      incidents: "Vorsicht, er hatte schon ein paar Vorfälle.",
+      "track-cuts": "Vorsicht, er schneidet ständig die Strecke.",
+      both: "Vorsicht, er hatte schon ein paar Vorfälle und schneidet ständig die Strecke.",
+    },
+    high: {
+      incidents: "Gib ihm viel Platz, er hatte schon viele Zwischenfälle.",
+      "track-cuts": "Gib ihm viel Platz, er schneidet ständig die Strecke.",
+      both: "Gib ihm viel Platz, er hatte schon viele Zwischenfälle und schneidet ständig die Strecke.",
+    },
+  },
   riskyDriver: {
-    named: (name, ahead, reason) => {
+    named: (name, ahead, reason, level) => {
       const where = ahead ? "voraus" : "hinter dir";
+      if (level === "high") return [`Pass auf, ${name} ${where} ${DE_RISKY_HIGH_REASONS[reason]}. Gib ihm Platz.`];
       return [reason === "incidents" ? `Vorsicht, ${name} ${where} hatte schon ein paar Vorfälle.` : reason === "track-cuts" ? `Vorsicht, ${name} ${where} schneidet ständig die Strecke.` : `Vorsicht, ${name} ${where} war in einigen Zwischenfällen verwickelt und schneidet ständig die Strecke.`];
     },
-    numbered: (number, ahead, reason) => {
+    numbered: (number, ahead, reason, level) => {
       const where = ahead ? "voraus" : "hinter dir";
+      if (level === "high") return [`Pass auf, Auto ${number} ${where} ${DE_RISKY_HIGH_REASONS[reason]}. Gib ihm Platz.`];
       return [reason === "incidents" ? `Vorsicht, Auto ${number} ${where} hatte schon ein paar Vorfälle.` : reason === "track-cuts" ? `Vorsicht, Auto ${number} ${where} schneidet ständig die Strecke.` : `Vorsicht, Auto ${number} ${where} war in einigen Zwischenfällen verwickelt und schneidet ständig die Strecke.`];
     },
   },

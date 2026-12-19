@@ -655,7 +655,7 @@
     },
     {
       "segmentId": "race-engineer.flags-cleared",
-      "spokenText": "Flags cleared.",
+      "spokenText": "Clear flag.",
       "role": "fixed"
     },
     {
@@ -5668,11 +5668,11 @@
     },
     {
       "lineId": "pit-this-lap",
-      "spokenText": "Pit this lap."
+      "spokenText": "Box this lap."
     },
     {
       "lineId": "pit-pit-pit",
-      "spokenText": "Pit pit pit."
+      "spokenText": "Box box box."
     },
     {
       "lineId": "radio-check",
@@ -5772,12 +5772,12 @@
     },
     {
       "oracleId": "oracle.pit-this-lap",
-      "text": "Pit this lap.",
+      "text": "Box this lap.",
       "recipeSegmentIds": []
     },
     {
       "oracleId": "oracle.pit-pit-pit",
-      "text": "Pit pit pit.",
+      "text": "Box box box.",
       "recipeSegmentIds": []
     },
     {

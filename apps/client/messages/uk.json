@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Відносно",
   "overlays_timing_relative_ahead": "Попереду",
   "overlays_timing_relative_behind": "Позаду",
+  "overlays_relative_risk_clean": "Ризик: чистий",
+  "overlays_relative_risk_low": "Ризик: низький",
+  "overlays_relative_risk_medium": "Ризик: середній",
+  "overlays_relative_risk_high": "Ризик: високий",
   "overlays_relative_trend_gaining": "Виграєте",
   "overlays_relative_trend_losing": "Втрачаєте",
   "overlays_relative_trend_stable": "Розрив стабільний",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 год",
   "overlays_fuelcalc_minus_minute": "−1 хв",
   "overlays_fuelcalc_plus_minute": "+1 хв",
-  "overlays_fuelcalc_plus_hour": "+1 год"
+  "overlays_fuelcalc_plus_hour": "+1 год",
+  "lap_pace_title": "Темп кола",
+  "lap_pace_ahead": "Попереду",
+  "lap_pace_you": "Ви",
+  "lap_pace_behind": "Позаду",
+  "lap_pace_delta_last": "Δ останнє",
+  "lap_pace_delta_best": "Δ найкраще",
+  "lap_pace_fastest_class": "Найшвидше коло · клас",
+  "lap_pace_fastest_overall": "Найшвидше коло · загальне",
+  "lap_pace_unknown_driver": "Невідомий пілот",
+  "lap_pace_timed_by_raceiq": "Виміряно RaceIQ"
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import { riskLevelFor } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveGapTrendData, LiveGapTrendNeighbour, LiveRiskyCar, LiveTrackIncident, LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveRadarData, RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
@@ -62,9 +63,9 @@ const context = (gapTrend?: LiveGapTrendData | null, over: StepContext = {}): St
   ({ sessionActive: true, formation: false, caution: false, pit: false, spectating: false, ...(gapTrend === undefined ? {} : { gapTrend }), ...over });
 
 const neighbour = (carId: string | null, gapS: number, closingSPerLap: number | null, closingSPerS: number | null): LiveGapTrendNeighbour =>
-  ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS });
+  ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS, pace: null });
 const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...parts });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], riskTracked: false, playerPace: null, fastestLap: null, ...parts });
 const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard =>
   ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind, side: null, blocking: null, coverage: null, clearSide: null });
 const crash = (id: string, startedAtMs: number): LiveTrackIncident =>
@@ -86,7 +87,7 @@ const gapDraft = (game: GameId, side: Side, dir: Dir, variant: string, gap = 2):
   const id = sideId(game, side);
   return {
     variant, subjectId: `${side}:${id ?? "unknown"}`, evidenceSemanticIds: GAP_EVIDENCE[game]!,
-    payload: { competitorIndex: id === null ? null : Number(id), gapSeconds: gap, closingSPerLap: rate(dir).perLap, closingSPerS: rate(dir).perS },
+    payload: { competitorIndex: id === null ? null : Number(id), gapSeconds: gap, closingSPerLap: rate(dir).perLap, closingSPerS: rate(dir).perS, riskReason: null, riskLevel: null },
   };
 };
 
@@ -330,11 +331,11 @@ const heavyTrafficScenarios = (game: GameId): Scenario[] => {
   return scenarios;
 };
 
-const riskyCar = (carId: string, incidentCount: number, trackCutCount = 0): LiveRiskyCar => ({ carId, incidentCount, trackCutCount, driverName: "Ann", carNumber: "7" });
+const riskyCar = (carId: string, incidentCount: number, trackCutCount = 0): LiveRiskyCar => ({ carId, level: riskLevelFor({ incidentCount, trackCutCount }) as LiveRiskyCar["level"], incidentCount, trackCutCount, driverName: "Ann", carNumber: "7" });
 const riskyDriverScenarios = (game: GameId): Scenario[] => {
   const near = (ms: number, side: Side, gapS: number, incidentCount = 2, values: Values = {}, over: StepContext = {}) =>
-    gapStep(game, ms, trend({ [side]: neighbour("6", gapS, null, null), riskyCars: incidentCount >= 2 ? [riskyCar("6", incidentCount)] : [] }), values, over);
-  const fired = (variant: string, reason = "incidents") => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7", reason }, evidenceSemanticIds: ["motion.speed"] });
+    gapStep(game, ms, trend({ [side]: neighbour("6", gapS, null, null), riskyCars: incidentCount >= 1 ? [riskyCar("6", incidentCount)] : [] }), values, over);
+  const fired = (variant: string, reason = "incidents", level = "medium") => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7", reason, level }, evidenceSemanticIds: ["motion.speed"] });
   const scenarios: Scenario[] = [{
     name: "emits once on approach of a risky car ahead and holds while it stays within 3 s",
     steps: [near(1_000, "ahead", 2.5), near(2_000, "ahead", 1)],
@@ -349,7 +350,13 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
   }, {
     name: "names both reasons for a car with incidents and cuts",
     steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 2, 4)] }))],
-    emits: [["risky-driver-ahead"]], drafts: [[fired("risky-driver-ahead", "both")]],
+    emits: [["risky-driver-ahead"]], drafts: [[fired("risky-driver-ahead", "both", "high")]],
+  }, {
+    name: "grades a car with three incidents as high risk",
+    steps: [near(1_000, "ahead", 2, 3)], emits: [["risky-driver-ahead"]], drafts: [[fired("risky-driver-ahead", "incidents", "high")]],
+  }, {
+    name: "silent for a car with only low risk (two cuts)",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 0, 2)] }))], emits: [[]],
   }, {
     name: "silent for a car with one incident", steps: [near(1_000, "ahead", 1, 1)], emits: [[]],
   }, {
@@ -422,7 +429,32 @@ const spotterScenarios = (game: GameId): Scenario[] => {
   }];
 };
 
+const lapPaceScenarios = (game: GameId): Scenario[] => {
+  const paced = (lastLapS: number | null, ahead: number | null, behind: number | null) => trend({
+    playerPace: lastLapS === null ? null : { lastLapS, bestLapS: null, lastLapDeltaS: null, bestLapDeltaS: null, source: "native" },
+    ahead: { ...neighbour("6", 2, null, null), pace: ahead === null ? null : { lastLapS: 90 + ahead, bestLapS: null, lastLapDeltaS: ahead, bestLapDeltaS: null, source: "native" } },
+    behind: { ...neighbour("7", 3, null, null), pace: behind === null ? null : { lastLapS: 90 + behind, bestLapS: null, lastLapDeltaS: behind, bestLapDeltaS: null, source: "native" } },
+  });
+  const draft = (side: Side, deltaS: number): EmittedDraft => ({
+    variant: "lap-pace-neighbour", subjectId: side, evidenceSemanticIds: GAP_EVIDENCE[game]!, payload: { side, deltaS, source: "native" },
+  });
+  return [{
+    name: "fires for the car ahead at once and for the car behind when its own last lap changes",
+    steps: [
+      gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
+      gapStep(game, 101_000, paced(91, -0.4, 0.6)), gapStep(game, 102_000, paced(91, -0.4, 0.7)),
+    ],
+    emits: [[], ["lap-pace-neighbour"], ["lap-pace-neighbour"], []],
+    drafts: [[], [draft("ahead", -0.4)], [draft("behind", 0.6)], []],
+  }, {
+    name: "silent below 0.3 s, for unknown deltas, on the first observation and without a gap trend",
+    steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.29, null)), gapStep(game, 200_000, null)],
+    emits: [[], [], []],
+  }];
+};
+
 const SCENARIO_BUILDERS: Partial<Record<CalloutEventId, (game: GameId) => Scenario[]>> = {
+  "lap-pace-neighbour": lapPaceScenarios,
   "gap-trend": gapTrendScenarios, "battle-ahead": battleScenarios, incident: incidentScenarios, hazard: hazardScenarios,
   "opponent-lap-completed": opponentLapScenarios, "multiclass-traffic": multiclassScenarios, "heavy-traffic-ahead": heavyTrafficScenarios, "risky-driver-near": riskyDriverScenarios, "driver-changed": driverScenarios,
   "proximity-spotter": spotterScenarios,
@@ -528,6 +560,7 @@ describe("opponents area: cells", () => {
       "gt7:opponent-lap-completed", "gt7:proximity-spotter", "gt7:risky-driver-near",
       "iracing:driver-changed",
       "lmu:driver-changed", "lmu:multiclass-traffic",
+      "ams2:lap-pace-neighbour", "fm-2023:lap-pace-neighbour", "gt7:lap-pace-neighbour",
     ].sort());
   });
 

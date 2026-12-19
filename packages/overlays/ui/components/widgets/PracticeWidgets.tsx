@@ -139,7 +139,7 @@ function InputMarkerWidget({ kind, unit, reference, audibleCountdown = false }: 
         <section className={`${TIMING_PANEL} flex w-full flex-col justify-between gap-1.5 px-3 py-2`} aria-label={title}>
           <div className="flex items-center justify-between gap-2">
             <h2 className="truncate text-sm font-semibold uppercase tracking-wide text-app-text-secondary">{title}</h2>
-            <span className="shrink-0 rounded border border-app-border px-1.5 text-xs font-medium text-app-text-muted">{inputMarkerReferenceLabel(reference)}</span>
+            <span className="shrink-0 border border-app-border px-1.5 text-xs font-medium text-app-text-muted">{inputMarkerReferenceLabel(reference)}</span>
           </div>
           <MarkerBody projection={projection} unit={unit} />
         </section>

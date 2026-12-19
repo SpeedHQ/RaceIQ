@@ -157,7 +157,7 @@ export function OverlayLayoutPreview({ placements, monitors, unit, selectedId, o
               onPointerDown={(event) => begin(event, placement, "move", monitor, scale)} onPointerMove={track}
               onPointerUp={(event) => finish(event, false)} onPointerCancel={(event) => finish(event, true)}
               onKeyDown={(event) => onKeyDown(event, placement, monitor, scale)}
-              className={`absolute box-border cursor-move touch-none select-none overflow-hidden rounded-sm border bg-app-surface text-[11px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent ${selected ? "z-10 border-app-accent ring-2 ring-app-accent/40" : "border-app-border hover:border-app-accent/60"} ${placement.enabled ? "" : "border-dashed opacity-40"}`}
+              className={`absolute box-border cursor-move touch-none select-none overflow-hidden border bg-app-surface text-[11px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent ${selected ? "z-10 border-app-accent ring-2 ring-app-accent/40" : "border-app-border hover:border-app-accent/60"} ${placement.enabled ? "" : "border-dashed opacity-40"}`}
               style={{ left: rect.x * scale, top: rect.y * scale, width: Math.max(1, rect.width * scale), height: Math.max(1, rect.height * scale) }}>
               <PreviewWidget placement={placement} unit={unit} rect={rect} scale={scale} />
               <span className="absolute left-0.5 top-0.5 max-w-[calc(100%-4px)] truncate rounded-sm bg-app-surface/90 px-1 text-[10px]">{title}</span>

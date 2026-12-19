@@ -1,6 +1,7 @@
 const DEFAULT_RADIO_FILTER = { lowCutHz: 250, highCutHz: 3000 } as const;
 const DEFAULT_RADIO_COMPRESSOR = { thresholdDb: -24, ratio: 6 } as const;
 const AUDIO_START_LEAD_MS = 250;
+const CHAINED_START_LEAD_MS = 120;
 const RADIO_KEYUP_MS = 90;
 const RADIO_RELEASE_MS = 40;
 
@@ -17,7 +18,7 @@ export class LiveTtsAudioError extends Error {
   constructor(code: LiveTtsAudioErrorCode, message: string) { super(message); this.code = code; }
 }
 
-export interface RadioStatics { keyup: boolean; release: boolean }
+export interface RadioStatics { keyup: boolean; release: boolean; chained?: boolean }
 
 export interface LiveTtsAudioPort {
   decode(wav: ArrayBuffer): Promise<AudioBuffer>;
@@ -101,7 +102,7 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     }
     if (generation !== this.generation) throw new LiveTtsAudioError("superseded", "Playback superseded");
     if (this.context.state !== "running") throw new LiveTtsAudioError("audio-blocked", "Audio context is not running");
-    const leadMs = Math.max(AUDIO_START_LEAD_MS, ((this.context.baseLatency ?? 0) + (this.context.outputLatency ?? 0)) * 2000);
+    const leadMs = Math.max(statics.chained ? CHAINED_START_LEAD_MS : AUDIO_START_LEAD_MS, ((this.context.baseLatency ?? 0) + (this.context.outputLatency ?? 0)) * 2000);
     const keyupStart = this.context.currentTime + leadMs / 1000;
     const voiceStart = statics.keyup ? keyupStart + RADIO_KEYUP_MS / 1000 : keyupStart;
     const voiceEnd = voiceStart + buffer.duration;

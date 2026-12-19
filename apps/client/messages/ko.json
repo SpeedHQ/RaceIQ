@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "릴레이티브",
   "overlays_timing_relative_ahead": "앞",
   "overlays_timing_relative_behind": "뒤",
+  "overlays_relative_risk_clean": "위험도: 없음",
+  "overlays_relative_risk_low": "위험도: 낮음",
+  "overlays_relative_risk_medium": "위험도: 중간",
+  "overlays_relative_risk_high": "위험도: 높음",
   "overlays_relative_trend_gaining": "이득",
   "overlays_relative_trend_losing": "손실",
   "overlays_relative_trend_stable": "격차 유지",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1시간",
   "overlays_fuelcalc_minus_minute": "−1분",
   "overlays_fuelcalc_plus_minute": "+1분",
-  "overlays_fuelcalc_plus_hour": "+1시간"
+  "overlays_fuelcalc_plus_hour": "+1시간",
+  "lap_pace_title": "랩 페이스",
+  "lap_pace_ahead": "앞",
+  "lap_pace_you": "나",
+  "lap_pace_behind": "뒤",
+  "lap_pace_delta_last": "Δ 마지막",
+  "lap_pace_delta_best": "Δ 베스트",
+  "lap_pace_fastest_class": "최고 랩 · 클래스",
+  "lap_pace_fastest_overall": "최고 랩 · 전체",
+  "lap_pace_unknown_driver": "알 수 없는 드라이버",
+  "lap_pace_timed_by_raceiq": "RaceIQ 측정"
 }

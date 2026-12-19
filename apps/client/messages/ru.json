@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Относительно",
   "overlays_timing_relative_ahead": "Впереди",
   "overlays_timing_relative_behind": "Позади",
+  "overlays_relative_risk_clean": "Риск: чистый",
+  "overlays_relative_risk_low": "Риск: низкий",
+  "overlays_relative_risk_medium": "Риск: средний",
+  "overlays_relative_risk_high": "Риск: высокий",
   "overlays_relative_trend_gaining": "Выигрываете",
   "overlays_relative_trend_losing": "Проигрываете",
   "overlays_relative_trend_stable": "Разрыв стабилен",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 ч",
   "overlays_fuelcalc_minus_minute": "−1 мин",
   "overlays_fuelcalc_plus_minute": "+1 мин",
-  "overlays_fuelcalc_plus_hour": "+1 ч"
+  "overlays_fuelcalc_plus_hour": "+1 ч",
+  "lap_pace_title": "Темп круга",
+  "lap_pace_ahead": "Впереди",
+  "lap_pace_you": "Вы",
+  "lap_pace_behind": "Позади",
+  "lap_pace_delta_last": "Δ последний",
+  "lap_pace_delta_best": "Δ лучший",
+  "lap_pace_fastest_class": "Быстрейший круг · класс",
+  "lap_pace_fastest_overall": "Быстрейший круг · общий",
+  "lap_pace_unknown_driver": "Неизвестный пилот",
+  "lap_pace_timed_by_raceiq": "Измерено RaceIQ"
 }

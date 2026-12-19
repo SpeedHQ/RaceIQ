@@ -1,4 +1,4 @@
-import { RISKY_INCIDENT_COUNT, RISKY_TRACK_CUT_COUNT, type LiveTrackIncident, type LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
+import { type LiveTrackIncident, type LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { StoppedCar, TrackCorridorIndex } from "./track-corridor";
 
 const CELL_M = 8;
@@ -85,6 +85,12 @@ export interface AcEvoIncident {
   side: LiveTrackIncident["side"];
   coverage: number | null;
   clearSide: LiveTrackIncident["clearSide"];
+}
+
+interface PlayerAlongTrack {
+  fraction: number;
+  direction: 1 | -1;
+  lengthM: number;
 }
 
 interface IncidentState {
@@ -351,6 +357,7 @@ export class AcEvoGapDeriver {
     let carsCloseAhead = 0;
     const playerSpeed = this.speed[playerRow]!;
     const hasHeading = this.headingX !== 0 || this.headingZ !== 0;
+    const playerAlong = hasHeading ? this.playerAlongTrack(playerX, playerZ) : null;
     for (let row = 0; row < count; row += 1) {
       if (row === playerRow || this.moved[row] === 0 || input.skip(row)) continue;
       const x = xs[row];
@@ -375,7 +382,7 @@ export class AcEvoGapDeriver {
       }
       if (hasHeading && racing) {
         const before = traffic.length;
-        this.classifyTraffic(traffic, row, x - playerX, z - playerZ, playerSpeed, input);
+        this.classifyTraffic(traffic, row, x, z, x - playerX, z - playerZ, playerAlong, playerSpeed, input);
         const hazard = traffic[before];
         if (traffic.length > before && hazard!.kind === "stopped") stoppedCars.push({ hazard: hazard!, car: this.stoppedCar(row, x, z) });
       }
@@ -451,7 +458,7 @@ export class AcEvoGapDeriver {
     incident.involved.add(carId);
     const count = (this.incidentCounts.get(carId) ?? 0) + 1;
     this.incidentCounts.set(carId, count);
-    if (count === RISKY_INCIDENT_COUNT) this.markRisky(carId);
+    this.markRisky(carId);
   }
 
   // A cut is an excursion fully past a track edge that keeps racing speed and rejoins; a stop out there is an incident instead.
@@ -478,7 +485,7 @@ export class AcEvoGapDeriver {
   private countTrackCut(carId: string): void {
     const count = (this.trackCutCounts.get(carId) ?? 0) + 1;
     this.trackCutCounts.set(carId, count);
-    if (count === RISKY_TRACK_CUT_COUNT) this.markRisky(carId);
+    this.markRisky(carId);
   }
 
   private joinIncident(row: number, x: number, z: number, timeMs: number, xs: readonly unknown[], zs: readonly unknown[], carId: string): void {
@@ -512,19 +519,41 @@ export class AcEvoGapDeriver {
     return false;
   }
 
+  private playerAlongTrack(x: number, z: number): PlayerAlongTrack | null {
+    const corridor = this.corridor;
+    if (!corridor) return null;
+    const fraction = corridor.fractionAt(x, z, CRASH_RUNOFF_M);
+    const direction = fraction === null ? null : corridor.travelDirection(x, z, this.headingX, this.headingZ);
+    return fraction === null || direction === null ? null : { fraction, direction, lengthM: corridor.lengthM };
+  }
+
+  // Measured along the track so a car beyond a bend counts as soon as it is in range, not once the player points at it.
+  private distanceAhead(x: number, z: number, dx: number, dz: number, playerAlong: PlayerAlongTrack | null): number | null {
+    const carFraction = playerAlong ? this.corridor!.fractionAt(x, z, CRASH_RUNOFF_M) : null;
+    if (playerAlong && carFraction !== null) {
+      const distance = wrapFraction(playerAlong.direction * (carFraction - playerAlong.fraction)) * playerAlong.lengthM;
+      return distance > 0 && distance <= TRAFFIC_RANGE_M ? distance : null;
+    }
+    const forward = dx * this.headingX + dz * this.headingZ;
+    if (forward <= 0) return null;
+    const lateral = Math.abs(dx * this.headingZ - dz * this.headingX);
+    const distance = Math.hypot(dx, dz);
+    return distance > TRAFFIC_RANGE_M || lateral > TRAFFIC_LATERAL_M ? null : distance;
+  }
+
   private classifyTraffic(
     traffic: LiveTrafficHazard[],
     row: number,
+    x: number,
+    z: number,
     dx: number,
     dz: number,
+    playerAlong: PlayerAlongTrack | null,
     playerSpeed: number,
     input: AcEvoGapInputs,
   ): void {
-    const forward = dx * this.headingX + dz * this.headingZ;
-    if (forward <= 0) return;
-    const lateral = Math.abs(dx * this.headingZ - dz * this.headingX);
-    const distance = Math.hypot(dx, dz);
-    if (distance > TRAFFIC_RANGE_M || lateral > TRAFFIC_LATERAL_M) return;
+    const distance = this.distanceAhead(x, z, dx, dz, playerAlong);
+    if (distance === null) return;
     const speed = this.speed[row]!;
     let kind: LiveTrafficHazard["kind"] | null = null;
     if (speed < STOPPED_MPS && this.seenMoving[row] === 1) kind = "stopped";

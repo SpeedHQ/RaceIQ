@@ -6,6 +6,7 @@ import { notBuilt, noData, type AreaCallouts } from "../../types";
 export const fm2023Opponents: AreaCallouts<"fm-2023", "opponents"> = {
   "gap-trend": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
   "battle-ahead": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
+  "lap-pace-neighbour": notBuilt("no-game-branch", "no gap-trend source feeds this game"),
   incident: notBuilt("no-game-branch", "no gap-trend source feeds this game"),
   hazard: notBuilt("no-game-branch", "no gap-trend source feeds this game"),
   "heavy-traffic-ahead": notBuilt("no-game-branch", "no gap-trend source feeds this game"),

@@ -66,6 +66,7 @@ export interface IRacingExtendedData {
   competitorTrackLocationName?: readonly IRacingCompetitor["trackLocationName"][];
   competitorLapsComplete?: readonly number[];
   competitorLastLapTime?: readonly number[];
+  competitorBestLapTime?: readonly number[];
   carIdxLap?: readonly number[];
   carIdxBestLapTime?: readonly number[];
 }

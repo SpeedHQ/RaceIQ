@@ -5,9 +5,16 @@ import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { useOverlayEditing, useOverlaySample } from "../../lib/overlay-widgets/sample";
 import { BEEP_NEAR_M } from "@raceiq/shared/telemetry/live/radar";
 import { TimingWidgetFrame } from "./TimingWidgetFrame";
+import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import { m } from "../../host";
 
 const HIDE_DELAY_MS = 2_000;
+
+const RISK_RING: Partial<Record<LiveRiskLevel, string>> = {
+  low: "var(--risk-low)",
+  medium: "var(--risk-medium)",
+  high: "var(--risk-high)",
+};
 
 const TONE_FILL: Record<RadarTone, string> = {
   player: "var(--app-accent)",
@@ -16,7 +23,7 @@ const TONE_FILL: Record<RadarTone, string> = {
   critical: "var(--severity-critical)",
 };
 
-function CarSprite({ car, lengthM, widthM }: { car: Pick<RadarDrawableCar, "x" | "y" | "rotationDeg" | "tone">; lengthM: number; widthM: number }) {
+function CarSprite({ car, lengthM, widthM }: { car: Pick<RadarDrawableCar, "x" | "y" | "rotationDeg" | "tone"> & { risk?: LiveRiskLevel | null }; lengthM: number; widthM: number }) {
   const halfL = lengthM / 2;
   const halfW = widthM / 2;
   const wheelW = widthM * 0.22;
@@ -45,6 +52,7 @@ function CarSprite({ car, lengthM, widthM }: { car: Pick<RadarDrawableCar, "x" |
     `L ${-halfW * 0.55} ${lengthM * 0.2}`,
     "Z",
   ].join(" ");
+  const ringColor = car.risk ? RISK_RING[car.risk] : undefined;
   return (
     <g transform={`translate(${car.x} ${car.y}) rotate(${car.rotationDeg})`}>
       {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => (
@@ -52,6 +60,7 @@ function CarSprite({ car, lengthM, widthM }: { car: Pick<RadarDrawableCar, "x" |
       ))}
       <path d={body} fill={TONE_FILL[car.tone]} stroke="var(--radar-car-outline)" strokeWidth={0.12} strokeLinejoin="round" />
       <path d={cockpit} fill="var(--radar-car-cockpit)" />
+      {ringColor && <ellipse data-testid="radar-risk-ring" data-risk={car.risk} rx={halfW + widthM * 0.25} ry={halfL + lengthM * 0.12} fill="none" stroke={ringColor} strokeWidth={0.25} />}
     </g>
   );
 }

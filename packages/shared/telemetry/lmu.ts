@@ -116,6 +116,10 @@ export interface LMUExtendedData {
   competitorCarIndex?: readonly number[];
   competitorPosition?: readonly number[];
   competitorLapsComplete?: readonly number[];
+  competitorDriverName?: readonly string[];
+  competitorCarClassId?: readonly string[];
+  competitorLastLapTime?: readonly number[];
+  competitorBestLapTime?: readonly number[];
   competitorPositionX?: readonly number[];
   competitorPositionZ?: readonly number[];
   scheduledStops?: number;

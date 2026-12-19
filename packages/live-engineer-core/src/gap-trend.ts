@@ -8,7 +8,10 @@ import {
   type LiveGapTrendCarAhead,
   type LiveGapTrendData,
   type LiveGapTrendNeighbour,
+  type LiveFastestLap,
+  type LiveLapPace,
   type LiveRiskyCar,
+  riskLevelFor,
   type LiveTrackIncident,
   type LiveTrafficHazard,
 } from "@raceiq/shared/telemetry/live/gap-trend";
@@ -16,6 +19,8 @@ import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 import { TrackCorridorIndex } from "./track-corridor";
 import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
+import { AcEvoLapTimer } from "./ac-evo-lap-timer";
+import { validBestLap, fastestLapOf, lapSeconds, paceOf, type LapPaceRow } from "./lap-pace";
 import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
@@ -62,7 +67,7 @@ class SideWindow {
     }
     if (blocked) {
       this.clear();
-      return { carId, gapS: gap, direction: null, closingSPerLap: null, closingSPerS: null };
+      return { carId, gapS: gap, direction: null, closingSPerLap: null, closingSPerS: null, pace: null };
     }
     if (this.count > 0 && (carId !== this.carId || Math.abs(gap - this.lastGap) > GAP_TREND_JUMP_S || timeMs < this.lastTime())) this.clear();
     this.carId = carId;
@@ -71,7 +76,7 @@ class SideWindow {
     const direction = this.direction();
     const closing = direction === null || this.slope === null || referenceLapS === null ? null : -this.slope * referenceLapS;
     const closingPerS = direction === null || this.slope === null ? null : -this.slope;
-    return { carId, gapS: gap, direction, closingSPerLap: closing, closingSPerS: closingPerS };
+    return { carId, gapS: gap, direction, closingSPerLap: closing, closingSPerS: closingPerS, pace: null };
   }
 
   private lastTime(): number {
@@ -128,6 +133,14 @@ export class GapTrendTracker {
   private readonly ahead = new SideWindow();
   private readonly behind = new SideWindow();
   private readonly acEvoGaps = new AcEvoGapDeriver();
+  private readonly acEvoLaps = new AcEvoLapTimer();
+  private readonly validBestLaps = new Map<string, number>();
+  private readonly acEvoKeys: string[] = [];
+  private readonly paceRows = new Map<string, LapPaceRow>();
+  private readonly paceRowPool = new Map<string, LapPaceRow>();
+  private acEvoPlayerKey: string | null = null;
+  private aheadPaceId: string | null = null;
+  private behindPaceId: string | null = null;
   private readonly slots = new Map<string, number>();
   private slotIds: readonly string[] | null = null;
   private source: Source = "none";
@@ -165,6 +178,12 @@ export class GapTrendTracker {
     this.incidents = NO_INCIDENTS;
     this.riskyCars = NO_RISKY;
     this.acEvoGaps.reset();
+    this.acEvoLaps.reset();
+    this.validBestLaps.clear();
+    this.acEvoKeys.length = 0;
+    this.paceRows.clear();
+    this.paceRowPool.clear();
+    this.acEvoPlayerKey = null;
     this.ahead.clear();
     this.behind.clear();
     this.lastTimeMs = Number.NEGATIVE_INFINITY;
@@ -194,13 +213,121 @@ export class GapTrendTracker {
     const referenceLapS = finite(lastLap) && lastLap > 0 ? lastLap : null;
     const ahead = this.ahead.update(this.aheadId, this.aheadGap, sessionTimeMs, playerPit || this.aheadBlocked, referenceLapS);
     const behind = this.behind.update(this.behindId, this.behindGap, sessionTimeMs, playerPit || this.behindBlocked, referenceLapS);
-    return { version: 1, state: ahead || behind ? "live" : "waiting", ahead, behind, carsAhead: ahead ? this.carsAhead : NO_CARS, trafficAhead: this.trafficAhead, carsCloseAhead: this.carsCloseAhead, incidents: this.incidents, riskyCars: this.riskyCars };
+    const book = this.paceBook(frame);
+    const paceOfSide = (id: string | null): LiveLapPace | null => id === null || !book ? null : paceOf(book.rows.get(id), book.player);
+    return {
+      version: 1,
+      state: ahead || behind ? "live" : "waiting",
+      ahead: ahead && { ...ahead, pace: paceOfSide(this.aheadId ?? this.aheadPaceId) },
+      behind: behind && { ...behind, pace: paceOfSide(this.behindId ?? this.behindPaceId) },
+      carsAhead: ahead ? this.carsAhead : NO_CARS,
+      trafficAhead: this.trafficAhead,
+      carsCloseAhead: this.carsCloseAhead,
+      incidents: this.incidents,
+      riskyCars: this.riskyCars,
+      riskTracked: this.source === "ac-evo-derived",
+      playerPace: book ? paceOf(book.player ?? undefined, book.player, true) : null,
+      fastestLap: book ? book.fastestLap : null,
+    };
+  }
+
+  private paceBook(frame: LiveResolvedSemanticFrame): { rows: Map<string, LapPaceRow>; player: LapPaceRow | null; fastestLap: LiveFastestLap | null } | null {
+    const rows = this.source === "ac-evo-derived" ? this.derivedPaceRows(frame) : this.nativePaceRows(frame);
+    const playerValue = this.fresh(frame, "identity.player-car-index");
+    const playerKey = this.source === "ac-evo-derived" ? this.acEvoPlayerKey : finite(playerValue) ? carIdOf(playerValue) : null;
+    const nativeLast = lapSeconds(this.fresh(frame, "timing.last-lap"));
+    const nativeBest = lapSeconds(this.fresh(frame, "timing.best-lap"));
+    const row = playerKey === null ? undefined : rows.get(playerKey);
+    let othersTimed = false;
+    for (const other of rows.values()) {
+      if (other.carId !== playerKey && (other.lastLapS !== null || other.bestLapS !== null)) {
+        othersTimed = true;
+        break;
+      }
+    }
+    if (!row && nativeLast === null && nativeBest === null) return othersTimed ? { rows, player: null, fastestLap: fastestLapOf(rows.values(), null, null) } : null;
+    const player = this.pooledRow(playerKey ?? "player");
+    const playerClassFromRow = row?.classId ?? null;
+    const playerNameFromRow = row?.name ?? null;
+    const rowLast = row?.lastLapS ?? null;
+    const rowBest = row?.bestLapS ?? null;
+    const rowSource = row?.source;
+    player.lastLapS = nativeLast ?? rowLast;
+    player.bestLapS = nativeBest ?? rowBest;
+    player.classId = playerClassFromRow;
+    player.name = playerNameFromRow;
+    player.source = nativeLast !== null || nativeBest !== null || this.source !== "ac-evo-derived" ? "native" : (rowSource ?? "derived");
+    rows.set(player.carId, player);
+    const playerClass = this.fresh(frame, "identity.player-car-class-id");
+    const playerClassId = typeof playerClass === "string" && playerClass.trim() !== "" ? playerClass : player.classId;
+    if (!othersTimed && nativeLast === null && nativeBest === null) return null;
+    return { rows, player, fastestLap: othersTimed ? fastestLapOf(rows.values(), player, playerClassId) : null };
+  }
+
+  private pooledRow(carId: string): LapPaceRow {
+    let row = this.paceRowPool.get(carId);
+    if (!row) {
+      row = { carId, lastLapS: null, bestLapS: null, classId: null, name: null, source: "native" };
+      this.paceRowPool.set(carId, row);
+    }
+    return row;
+  }
+
+  private nativePaceRows(frame: LiveResolvedSemanticFrame): Map<string, LapPaceRow> {
+    const rows = this.paceRows;
+    rows.clear();
+    const keys = this.array(frame, "race.competitor.car-index");
+    const lasts = this.array(frame, "timing.competitor.last-lap-time");
+    const bests = this.array(frame, "timing.competitor.best-lap-time");
+    const count = keys?.length ?? lasts?.length ?? bests?.length ?? 0;
+    const aligned = (list: readonly unknown[] | undefined): readonly unknown[] | undefined => list?.length === count ? list : undefined;
+    const lastList = aligned(lasts);
+    const bestList = aligned(bests);
+    const validList = aligned(this.array(frame, "timing.competitor.last-lap-valid"));
+    const classList = aligned(this.array(frame, "race.competitor.car-class-id"));
+    const nameList = aligned(this.array(frame, "race.competitor.driver-name"));
+    for (let i = 0; i < count; i += 1) {
+      const key = keys ? keys[i] : i;
+      if (!finite(key)) continue;
+      const carId = carIdOf(key);
+      const last = lapSeconds(lastList?.[i]);
+      const best = validBestLap(lapSeconds(bestList?.[i]), last, validList?.[i], this.validBestLaps.get(carId) ?? null);
+      if (best !== null) this.validBestLaps.set(carId, best);
+      const row = this.pooledRow(carId);
+      row.lastLapS = last;
+      row.bestLapS = best;
+      row.classId = labelOf(classList?.[i]);
+      row.name = labelOf(nameList?.[i]);
+      row.source = "native";
+      rows.set(carId, row);
+    }
+    return rows;
+  }
+
+  private derivedPaceRows(frame: LiveResolvedSemanticFrame): Map<string, LapPaceRow> {
+    const rows = this.paceRows;
+    rows.clear();
+    const names = this.array(frame, "race.competitor.driver-name");
+    for (let index = 0; index < this.acEvoKeys.length; index += 1) {
+      const carId = this.acEvoKeys[index]!;
+      const lap = this.acEvoLaps.lapOf(carId);
+      const row = this.pooledRow(carId);
+      row.lastLapS = lap?.lastLapS ?? null;
+      row.bestLapS = lap?.bestLapS ?? null;
+      row.classId = null;
+      row.name = labelOf(names?.[index]);
+      row.source = "derived";
+      rows.set(carId, row);
+    }
+    return rows;
   }
 
   private clearReading(): void {
     this.aheadId = null;
     this.aheadGap = Number.NaN;
     this.aheadBlocked = false;
+    this.aheadPaceId = null;
+    this.behindPaceId = null;
     this.behindId = null;
     this.behindGap = Number.NaN;
     this.behindBlocked = false;
@@ -293,6 +420,12 @@ export class GapTrendTracker {
     const playerPit = isPitStatus(this.fresh(frame, "race.pit-status")) || isPitStatus(this.fresh(frame, "race.on-pit-road"));
     const lapFraction = this.fresh(frame, "timing.lap-fraction");
     const skip = (row: number): boolean => row === playerRow ? playerPit : connected?.[row] === false || paceCars?.[row] === true || isPitStatus(pits?.[row]);
+    if (this.source === "ac-evo-derived") {
+      this.acEvoKeys.length = rowCount;
+      for (let row = 0; row < rowCount; row += 1) this.acEvoKeys[row] = carIdOf(finite(indexes?.[row]) ? indexes?.[row] as number : row);
+      this.acEvoPlayerKey = this.acEvoKeys[playerRow] ?? null;
+      this.acEvoLaps.update({ keys: this.acEvoKeys, playerRow, xs, zs, timeMs: sessionTimeMs, playerLapFraction: finite(lapFraction) ? lapFraction : null, skip });
+    }
     return this.acEvoGaps.update({
       playerRow,
       carIndexes: indexes ?? null,
@@ -308,15 +441,13 @@ export class GapTrendTracker {
     const indexes = this.array(frame, "race.competitor.car-index");
     const names = this.array(frame, "race.competitor.driver-name");
     const numbers = this.array(frame, "race.competitor.car-number");
-    return carIds.map((carId) => {
+    return carIds.flatMap((carId) => {
       const row = indexes ? indexes.indexOf(Number(carId)) : Number(carId);
-      return {
-        carId,
-        incidentCount: this.acEvoGaps.incidentCountOf(carId),
-        trackCutCount: this.acEvoGaps.trackCutCountOf(carId),
-        driverName: labelOf(names?.[row]),
-        carNumber: labelOf(numbers?.[row]),
-      };
+      const incidentCount = this.acEvoGaps.incidentCountOf(carId);
+      const trackCutCount = this.acEvoGaps.trackCutCountOf(carId);
+      const level = riskLevelFor({ incidentCount, trackCutCount });
+      if (level === "clean") return [];
+      return [{ carId, level, incidentCount, trackCutCount, driverName: labelOf(names?.[row]), carNumber: labelOf(numbers?.[row]) }];
     });
   }
 
@@ -361,6 +492,16 @@ export class GapTrendTracker {
       this.carsAhead = [{ carId: null, gapS: ahead }];
     }
     if (finite(behind) && behind > 0) this.behindGap = behind;
+    const cars = this.array(frame, "race.competitor.car-index");
+    const positions = this.array(frame, "race.competitor.position");
+    const player = this.fresh(frame, "identity.player-car-index");
+    if (!cars || !positions || !finite(player) || cars.length !== positions.length) return;
+    const position = positions[cars.indexOf(player)];
+    if (!finite(position)) return;
+    const aheadRow = uniqueRow(positions, position - 1);
+    const behindRow = uniqueRow(positions, position + 1);
+    if (aheadRow >= 0 && finite(cars[aheadRow])) this.aheadPaceId = carIdOf(cars[aheadRow] as number);
+    if (behindRow >= 0 && finite(cars[behindRow])) this.behindPaceId = carIdOf(cars[behindRow] as number);
   }
 
   private readNeighbourMs(frame: LiveResolvedSemanticFrame): void {

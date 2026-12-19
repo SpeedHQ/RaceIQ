@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Relatif",
   "overlays_timing_relative_ahead": "Devant",
   "overlays_timing_relative_behind": "Derrière",
+  "overlays_relative_risk_clean": "Risque : propre",
+  "overlays_relative_risk_low": "Risque : faible",
+  "overlays_relative_risk_medium": "Risque : moyen",
+  "overlays_relative_risk_high": "Risque : élevé",
   "overlays_relative_trend_gaining": "Gagne",
   "overlays_relative_trend_losing": "Perd",
   "overlays_relative_trend_stable": "Écart stable",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 h",
   "overlays_fuelcalc_minus_minute": "−1 min",
   "overlays_fuelcalc_plus_minute": "+1 min",
-  "overlays_fuelcalc_plus_hour": "+1 h"
+  "overlays_fuelcalc_plus_hour": "+1 h",
+  "lap_pace_title": "Rythme au tour",
+  "lap_pace_ahead": "Devant",
+  "lap_pace_you": "Vous",
+  "lap_pace_behind": "Derrière",
+  "lap_pace_delta_last": "Δ dernier",
+  "lap_pace_delta_best": "Δ meilleur",
+  "lap_pace_fastest_class": "Meilleur tour · classe",
+  "lap_pace_fastest_overall": "Meilleur tour · général",
+  "lap_pace_unknown_driver": "Pilote inconnu",
+  "lap_pace_timed_by_raceiq": "Chronométré par RaceIQ"
 }

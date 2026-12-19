@@ -105,6 +105,12 @@
   --severity-critical: #ef4444;
   --operating-cold: #3b82f6;
 
+  /* Driver risk grade: clean to high. */
+  --risk-clean: #22c55e;
+  --risk-low: #eab308;
+  --risk-medium: #f97316;
+  --risk-high: #ef4444;
+
   /* Proximity radar car sprites. */
   --radar-car-wheel: #111827;
   --radar-car-outline: #0000008c;

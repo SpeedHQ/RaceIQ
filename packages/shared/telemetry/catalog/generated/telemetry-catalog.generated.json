@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "3225b860f8eeb1a9a2bfe2ece2ec774edbd525baba8ba9f875d1130185e668e4"
+    "contentHash": "c13b0661da4b0513c63f12d44eac751d3e81dfca98f2f5bc3e9d1195c9be60d3"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -33160,9 +33160,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "id",
+          "sources": [
+            "lmu.competitorCarClassId"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring vehicle class of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.car-class-id:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorCarClassId"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "9f06984de3a5479e86b6af52e25c9200da62f84dba31af8c19f02fc8fca1770b"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -36345,9 +36366,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "text",
+          "sources": [
+            "lmu.competitorDriverName"
+          ],
+          "freshness": "static",
+          "normalization": "native scoring driver name of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.driver-name:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorDriverName"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "5fbf430341cdff19e1e79e564a4a28c959d258c79b87e65b5f28e3efaf021f4c"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -60424,36 +60466,83 @@
           "limitations": []
         },
         "acc": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "s",
+          "sources": [
+            "acc.broadcastBestLapTime"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
         },
         "iracing": {
-          "kind": "direct",
+          "kind": "normalized",
           "nativeUnit": "s",
           "sources": [
+            "iracing.competitorBestLapTime",
             "iracing.carIdxBestLapTime",
             "iRacing.CarIdxBestLapTime",
             "iRacing.SessionInfo.SessionInfo.Sessions[].ResultsPositions[].FastestTime",
             "iRacing.SessionInfo.QualifyResultsInfo.Results[].FastestTime"
           ],
           "freshness": "continuous",
+          "normalization": "pass through joined competitor best lap times, native no-lap sentinel as 0",
           "description": "iracing parser exposes 1 linked field.",
           "provenance": {
             "origin": "yaml",
             "artifact": "packages/game-iracing-metadata/src/session-info/catalog.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "iracing:timing.competitor.best-lap-time:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "iracing.competitorBestLapTime",
+              "iracing.carIdxBestLapTime",
+              "iRacing.CarIdxBestLapTime",
+              "iRacing.SessionInfo.SessionInfo.Sessions[].ResultsPositions[].FastestTime",
+              "iRacing.SessionInfo.QualifyResultsInfo.Results[].FastestTime"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "e4a9f677c16d35a506e867f0e26ac58c87ef1ea23831c160a61e2f8fb82b6a2b"
+          }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "s",
+          "sources": [
+            "lmu.competitorBestLapTime"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring best lap time of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:timing.competitor.best-lap-time:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorBestLapTime"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0915a12f6176c2b296722f53af4c92f003bc7a51ae2405a7d7cd1e8073725a4e"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -61233,7 +61322,7 @@
             "iRacing.SessionInfo.SessionInfo.Sessions[].ResultsPositions[].LastTime"
           ],
           "freshness": "continuous",
-          "normalization": "pass through joined competitor last lap times",
+          "normalization": "pass through joined competitor last lap times, native no-lap sentinel as 0",
           "description": "iracing parser exposes 1 linked field.",
           "provenance": {
             "origin": "yaml",
@@ -61251,13 +61340,34 @@
               "iRacing.SessionInfo.SessionInfo.Sessions[].ResultsPositions[].LastTime"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f57148b1e9335fbfa3170696e28fda262d2b638c0daaa011691c6830270298b6"
+            "codeHash": "9a339f7f7d15b67e03f804332f14e0ff9443deda872ac07fdba9f17b43a32ea0"
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "s",
+          "sources": [
+            "lmu.competitorLastLapTime"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring last lap time of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:timing.competitor.last-lap-time:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorLastLapTime"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "23f018347300a0bba57b0ca2d6bcc6f708ca0368a7a9642ee3dd3e6c8987d7ee"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -89857,6 +89967,17 @@
         "retention": "exact"
       },
       {
+        "path": "acc.broadcastBestLapTime",
+        "label": "Broadcast Best Lap Time",
+        "unit": "s",
+        "dataType": "readonly number[]",
+        "description": "Broadcast Best Lap Time source value reported by acc in s.",
+        "semanticId": "timing.competitor.best-lap-time",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.broadcastCarClassId",
         "label": "Broadcast Car Class Id",
         "unit": "text",
@@ -93435,6 +93556,17 @@
         "count": 1,
         "description": "Brake pad wear in millimetres, FL/FR/RL/RR.",
         "semanticId": "damage.brake-pad-wear",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.broadcastBestLapTime",
+        "label": "Broadcast Best Lap Time",
+        "unit": "s",
+        "dataType": "readonly number[]",
+        "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state.",
+        "semanticId": "timing.competitor.best-lap-time",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -105565,6 +105697,17 @@
         "retention": "exact"
       },
       {
+        "path": "iracing.competitorBestLapTime",
+        "label": "Competitor Best Lap Time",
+        "unit": "s",
+        "dataType": "readonly number[]",
+        "description": "iRacing best lap seconds aligned to joined competitor identities; 0 when the car has no best lap.",
+        "semanticId": "timing.competitor.best-lap-time",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "iracing.competitorCarClassIdString",
         "label": "Competitor Car Class Id String",
         "unit": "id",
@@ -105635,7 +105778,7 @@
         "label": "Competitor Last Lap Time",
         "unit": "s",
         "dataType": "readonly number[]",
-        "description": "iRacing last lap seconds aligned to joined competitor identities.",
+        "description": "iRacing last lap seconds aligned to joined competitor identities; 0 when the car has no completed lap.",
         "semanticId": "timing.competitor.last-lap-time",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -108112,6 +108255,28 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorBestLapTime",
+        "label": "Competitor Best Lap Time",
+        "unit": "s",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring best lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.",
+        "semanticId": "timing.competitor.best-lap-time",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorCarClassId",
+        "label": "Competitor Car Class Id",
+        "unit": "id",
+        "dataType": "readonly string[]",
+        "description": "LMU scoring vehicle class per competitor, aligned with competitorCarIndex; empty when unknown.",
+        "semanticId": "race.competitor.car-class-id",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.competitorCarIndex",
         "label": "Competitor Car Index",
         "unit": "index",
@@ -108123,12 +108288,34 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorDriverName",
+        "label": "Competitor Driver Name",
+        "unit": "text",
+        "dataType": "readonly string[]",
+        "description": "LMU scoring driver name per competitor, aligned with competitorCarIndex; empty when unknown.",
+        "semanticId": "race.competitor.driver-name",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.competitorLapsComplete",
         "label": "Competitor Laps Complete",
         "unit": "count",
         "dataType": "readonly number[]",
         "description": "LMU scoring mTotalLaps (completed laps) per competitor, aligned with competitorCarIndex.",
         "semanticId": "race.competitor.laps-complete",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorLastLapTime",
+        "label": "Competitor Last Lap Time",
+        "unit": "s",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring last lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.",
+        "semanticId": "timing.competitor.last-lap-time",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -111712,40 +111899,40 @@
         "recorded": 340
       },
       "acc": {
-        "total": 240,
+        "total": 241,
         "packet": 125,
-        "extension": 82,
+        "extension": 83,
         "sdk": 0,
         "yaml": 0,
         "setup": 33,
-        "recorded": 207
+        "recorded": 208
       },
       "ac-evo": {
-        "total": 300,
+        "total": 301,
+        "packet": 127,
+        "extension": 142,
+        "sdk": 0,
+        "yaml": 0,
+        "setup": 32,
+        "recorded": 269
+      },
+      "iracing": {
+        "total": 981,
+        "packet": 116,
+        "extension": 42,
+        "sdk": 328,
+        "yaml": 495,
+        "setup": 0,
+        "recorded": 731
+      },
+      "lmu": {
+        "total": 268,
         "packet": 127,
         "extension": 141,
         "sdk": 0,
         "yaml": 0,
-        "setup": 32,
+        "setup": 0,
         "recorded": 268
-      },
-      "iracing": {
-        "total": 980,
-        "packet": 116,
-        "extension": 41,
-        "sdk": 328,
-        "yaml": 495,
-        "setup": 0,
-        "recorded": 730
-      },
-      "lmu": {
-        "total": 264,
-        "packet": 127,
-        "extension": 137,
-        "sdk": 0,
-        "yaml": 0,
-        "setup": 0,
-        "recorded": 264
       },
       "ams2": {
         "total": 118,

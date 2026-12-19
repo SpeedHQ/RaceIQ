@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "相对位置",
   "overlays_timing_relative_ahead": "前方",
   "overlays_timing_relative_behind": "后方",
+  "overlays_relative_risk_clean": "风险：干净",
+  "overlays_relative_risk_low": "风险：低",
+  "overlays_relative_risk_medium": "风险：中",
+  "overlays_relative_risk_high": "风险：高",
   "overlays_relative_trend_gaining": "追近",
   "overlays_relative_trend_losing": "被拉开",
   "overlays_relative_trend_stable": "差距稳定",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1小时",
   "overlays_fuelcalc_minus_minute": "−1分",
   "overlays_fuelcalc_plus_minute": "+1分",
-  "overlays_fuelcalc_plus_hour": "+1小时"
+  "overlays_fuelcalc_plus_hour": "+1小时",
+  "lap_pace_title": "单圈节奏",
+  "lap_pace_ahead": "前方",
+  "lap_pace_you": "你",
+  "lap_pace_behind": "后方",
+  "lap_pace_delta_last": "Δ 上一圈",
+  "lap_pace_delta_best": "Δ 最佳",
+  "lap_pace_fastest_class": "最快圈 · 组别",
+  "lap_pace_fastest_overall": "最快圈 · 全场",
+  "lap_pace_unknown_driver": "未知车手",
+  "lap_pace_timed_by_raceiq": "由 RaceIQ 计时"
 }

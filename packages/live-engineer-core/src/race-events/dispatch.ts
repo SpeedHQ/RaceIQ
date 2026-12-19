@@ -9,7 +9,7 @@ type FrameHandler = Extract<AnyHandler, { kind: "frame" }>;
 type RadarEventHandler = Extract<AnyHandler, { kind: "radar" }>;
 
 const FAMILY_ORDER: FamilyEventOrder = {
-  Timings: ["gap-trend", "battle-ahead", "hazard", "incident"],
+  Timings: ["gap-trend", "battle-ahead", "lap-pace-neighbour", "hazard", "incident"],
   LapCounter: ["race-start", "final-lap", "lap-count"],
 };
 

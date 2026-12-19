@@ -1,5 +1,5 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { riskyDriverReason, type LiveGapTrendData, type LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
+import { isCalloutRiskLevel, riskyDriverReason, type LiveGapTrendData, type LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
 import { isPitStatus } from "../status";
 import type { SpotterObservationV1 } from "../contracts";
 import { defineHandler, radarEvent, type Emit, type HandlerContext, type Payload, type Variant } from "../types";
@@ -104,6 +104,7 @@ const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null
 const announceSide = (
   side: GapSide,
   neighbour: Neighbour,
+  riskyCars: LiveGapTrendData["riskyCars"],
   now: number,
   evidence: readonly TelemetryVariableId[],
   state: GapTrendState,
@@ -119,9 +120,11 @@ const announceSide = (
   sample.announced = trend;
   sample.announcedAt = now;
   const car = neighbour.carId === null ? Number.NaN : Number(neighbour.carId);
+  const found = neighbour.carId === null ? undefined : riskyCars.find((candidate) => candidate.carId === neighbour.carId);
+  const risky = found && isCalloutRiskLevel(found.level) ? { ...found, level: found.level } : undefined;
   emit(
     GAP_VARIANTS[side][stage][trend],
-    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond },
+    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null },
     evidence,
     `${side}:${neighbour.carId ?? "unknown"}`,
   );
@@ -143,7 +146,7 @@ function runGapTrend(
   for (const side of GAP_SIDES) {
     const neighbour = gapTrend[side];
     if (!neighbour) continue;
-    if (isAnnounceable(neighbour)) announceSide(side, neighbour, now, evidence, state, emit);
+    if (isAnnounceable(neighbour)) announceSide(side, neighbour, gapTrend.riskyCars, now, evidence, state, emit);
     else trackedSample(state, side, neighbour.carId, now);
   }
 }
@@ -695,6 +698,70 @@ interface TimingGate<Req extends TelemetryVariableId> {
 
 type TrafficGate<Req extends TelemetryVariableId> = (frame: OkFrame<Req>, context: GateContext) => boolean;
 
+const LAP_PACE_MIN_DELTA_S = 0.3;
+
+interface PendingBehind { carId: string | null; baselineLastLapS: number | null }
+interface LapPaceNeighbourState { observedAt: number; lastLapS: number | null; pendingBehind: PendingBehind | null }
+const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({ observedAt: Number.NEGATIVE_INFINITY, lastLapS: null, pendingBehind: null });
+type LapPaceNeighbourEmit = Emit<"lap-pace-neighbour", "lap-pace-neighbour">;
+
+const emitLapPace = (side: GapSide, neighbour: Neighbour | null, evidence: readonly TelemetryVariableId[], emit: LapPaceNeighbourEmit): void => {
+  const pace = neighbour?.pace;
+  const deltaS = pace?.lastLapDeltaS;
+  if (!pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
+  emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
+};
+
+function runLapPaceNeighbour(
+  open: boolean,
+  now: number,
+  context: HandlerContext<"lap-pace-neighbour">,
+  evidence: readonly TelemetryVariableId[],
+  state: LapPaceNeighbourState,
+  emit: LapPaceNeighbourEmit,
+): void {
+  if (!finite(now)) return;
+  if (now < state.observedAt) {
+    state.lastLapS = null;
+    state.pendingBehind = null;
+  }
+  state.observedAt = now;
+  const gapTrend = context.gapTrend;
+  const lastLapS = gapTrend?.playerPace?.lastLapS ?? null;
+  if (!gapTrend || !open || lastLapS === null) {
+    state.pendingBehind = null;
+    return;
+  }
+  const behind = gapTrend.behind;
+  const pending = state.pendingBehind;
+  if (pending) {
+    const fresh = behind?.pace?.lastLapS ?? null;
+    if (!behind || behind.carId !== pending.carId) state.pendingBehind = null;
+    else if (fresh !== null && fresh !== pending.baselineLastLapS) {
+      state.pendingBehind = null;
+      emitLapPace("behind", behind, evidence, emit);
+    }
+  }
+  const previous = state.lastLapS;
+  state.lastLapS = lastLapS;
+  if (previous === null || previous === lastLapS) return;
+  emitLapPace("ahead", gapTrend.ahead, evidence, emit);
+  state.pendingBehind = behind ? { carId: behind.carId, baselineLastLapS: behind.pace?.lastLapS ?? null } : null;
+}
+
+export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  timing: TimingGate<Req>,
+) => defineHandler({
+  event: "lap-pace-neighbour", method: "lap time of the car ahead or behind against your last lap",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: ["lap-pace-neighbour"],
+  createState: createLapPaceNeighbourState,
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    runLapPaceNeighbour(timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
+  },
+});
+
 export const gapTrendHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
   ids: GateIds<Req, Ready>,
   timing: TimingGate<Req>,
@@ -790,7 +857,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"risky-driver-near", Req | "motion.speed", Ready, never, Variant<"risky-driver-near">, RiskyDriverState>({
-  event: "risky-driver-near", method: "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+  event: "risky-driver-near", method: "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["risky-driver-ahead", "risky-driver-behind"],
   createState: (): RiskyDriverState => ({ cars: new Map(), observedAt: Number.NEGATIVE_INFINITY }),
@@ -804,7 +871,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
       const neighbour = gapTrend[side];
       if (!neighbour || neighbour.carId === null || neighbour.gapS > RISKY_DRIVER_GAP_S) continue;
       const risky = gapTrend.riskyCars.find((car) => car.carId === neighbour.carId);
-      if (!risky) continue;
+      if (!risky || !isCalloutRiskLevel(risky.level)) continue;
       near.add(risky.carId);
       const car = state.cars.get(risky.carId) ?? { inside: false, lastAt: Number.NEGATIVE_INFINITY };
       state.cars.set(risky.carId, car);
@@ -812,7 +879,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
       car.inside = true;
       if (sessionTimeMs - car.lastAt < RISKY_DRIVER_REPEAT_MS) continue;
       car.lastAt = sessionTimeMs;
-      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber, reason: riskyDriverReason(risky) }, ["motion.speed"]);
+      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber, reason: riskyDriverReason(risky), level: risky.level }, ["motion.speed"]);
     }
     for (const [carId, car] of state.cars) if (!near.has(carId)) car.inside = false;
   },

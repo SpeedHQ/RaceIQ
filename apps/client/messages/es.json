@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Relativo",
   "overlays_timing_relative_ahead": "Delante",
   "overlays_timing_relative_behind": "Detrás",
+  "overlays_relative_risk_clean": "Riesgo: limpio",
+  "overlays_relative_risk_low": "Riesgo: bajo",
+  "overlays_relative_risk_medium": "Riesgo: medio",
+  "overlays_relative_risk_high": "Riesgo: alto",
   "overlays_relative_trend_gaining": "Ganando",
   "overlays_relative_trend_losing": "Perdiendo",
   "overlays_relative_trend_stable": "Diferencia estable",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 h",
   "overlays_fuelcalc_minus_minute": "−1 min",
   "overlays_fuelcalc_plus_minute": "+1 min",
-  "overlays_fuelcalc_plus_hour": "+1 h"
+  "overlays_fuelcalc_plus_hour": "+1 h",
+  "lap_pace_title": "Ritmo de vuelta",
+  "lap_pace_ahead": "Delante",
+  "lap_pace_you": "Tú",
+  "lap_pace_behind": "Detrás",
+  "lap_pace_delta_last": "Δ última",
+  "lap_pace_delta_best": "Δ mejor",
+  "lap_pace_fastest_class": "Vuelta rápida · clase",
+  "lap_pace_fastest_overall": "Vuelta rápida · general",
+  "lap_pace_unknown_driver": "Piloto desconocido",
+  "lap_pace_timed_by_raceiq": "Medido por RaceIQ"
 }

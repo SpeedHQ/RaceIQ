@@ -1,5 +1,5 @@
 import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
-import type { OpponentPaceRenderParametersV1, OpponentPaceTextKeyV1, LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { LAP_TIME_LEAD_SEGMENT, type OpponentPaceRenderParametersV1, type OpponentPaceTextKeyV1, type LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import type { RaceEventV1 } from "./race-events/contracts";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
@@ -17,7 +17,7 @@ type RaceTimePhraseId = "race-time-1-minute" | `race-time-${2 | 5 | 10 | 15}-min
 export type LiveEngineerEventPhraseId =
   | FixedEventKey
   | `${PlanEventKey}.${WithOrGeneric<"with-summary">}`
-  | `${GapEventKey}.${WithOrGeneric<"with-gap">}`
+  | `${GapEventKey}.${WithOrGeneric<"with-gap">}${"" | ".risky-medium" | ".risky-high"}`
   | `position-changed.${"unknown" | "current" | "gained-one" | "gained-many" | "lost"}`
   | `final-lap.${WithOrGeneric<"counted">}`
   | `fuel-${"low" | "critical"}.${WithOrGeneric<"with-laps">}`
@@ -26,12 +26,13 @@ export type LiveEngineerEventPhraseId =
   | `race-finished.${WithOrGeneric<"with-position">}`
   | RaceTimePhraseId
   | `battle-ahead.${"two-cars" | "three-cars"}.${"with-gap" | "no-gap"}`
+  | `lap-pace-neighbour.${"ahead" | "behind"}.${"faster" | "slower"}.${"timed" | "estimated"}`
   | `hazard-stopped-ahead.${"many" | "with-distance" | "no-distance"}`
   | `hazard-stopped-ahead.located.${"many-blocked" | "many-gap" | "many-side" | "blocked" | "across" | `${"centre" | "left" | "right"}.${"blocking" | "off-track"}`}.${"with-distance" | "no-distance"}`
   | `hazard-slow-ahead.${"with-distance" | "no-distance"}`
   | `incident-crash.${Ahead}.${IncidentPlace}`
   | `incident-pileup.${Ahead}.${IncidentPlace}.${"involved" | "unspecified"}${"" | ".track-blocked" | ".track-gap" | ".off-track"}`
-  | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}`
+  | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
   | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked"}`;
@@ -148,7 +149,7 @@ export function renderLapTime(ms: number, seedOption?: SeedOption, options: Live
   const seconds = Math.floor(remainder / 1000);
   const tenth = Math.floor((remainder % 1000) / 100);
   const spoken = locale.lapTime.spoken(totalMinutes, seconds, tenth);
-  const segmentIds: string[] = ["lap.lead.your-lap-was"];
+  const segmentIds: string[] = [LAP_TIME_LEAD_SEGMENT];
   if (totalMinutes <= 9) segmentIds.push(`lap.body.${totalMinutes}-${String(seconds).padStart(2, "0")}`);
   else {
     if (totalMinutes < 100) segmentIds.push(`lap.minutes.${totalMinutes}`);
@@ -269,15 +270,38 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
   return speech(phraseId, locale.raceTime(minutes));
 }
 const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)$/;
+const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
+  const perLap = finiteNumber(payload.closingSPerLap);
+  const rate = perLap !== undefined && perLap !== 0 ? deltaSpeech(Math.abs(perLap) * 1000, locale) : null;
+  if (!rate) return undefined;
+  const driverGaining = key.startsWith("gap-ahead-") === /-closing(?:-explicit)?$/.test(key);
+  return driverGaining ? locale.gapRate.gaining(rate) : locale.gapRate.losing(rate);
+};
 const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const line = locale.gaps[key];
   const gap = gapSpeech(payload, locale);
-  return gap ? speech(`${key}.with-gap`, [line.withGap(gap), ...line.generic]) : speech(`${key}.generic`, line.generic);
+  const rate = gapRateSpeech(key, payload, locale);
+  const withRate = (text: string) => rate ? `${text} ${rate}` : text;
+  const variants = (gap ? [line.withGap(gap), ...line.generic] : line.generic).map(withRate);
+  const detail = gap ? "with-gap" : "generic";
+  const reason = RISKY_DRIVER_REASONS.find((value) => value === payload.riskReason);
+  if (!reason) return speech(`${key}.${detail}`, variants);
+  const level = payload.riskLevel === "high" ? "high" : "medium";
+  return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level][reason]}`));
 };
 function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   const three = finiteNumber(payload.carCount) === 3;
   const gap = gapSpeech(payload, locale);
   return speech(`battle-ahead.${three ? "three-cars" : "two-cars"}.${gap ? "with-gap" : "no-gap"}`, locale.battleAhead(three, gap));
+}
+function lapPaceNeighbourVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const side = payload.side === "ahead" || payload.side === "behind" ? payload.side : undefined;
+  const deltaS = finiteNumber(payload.deltaS);
+  if (!side || deltaS === undefined || deltaS === 0) return undefined;
+  const delta = deltaSpeech(Math.abs(deltaS) * 1000, locale) ?? deltaFallback(deltaS * 1000, locale);
+  const faster = deltaS < 0;
+  const estimated = payload.source === "derived";
+  return speech(`lap-pace-neighbour.${side}.${faster ? "faster" : "slower"}.${estimated ? "estimated" : "timed"}`, locale.lapPaceNeighbour(side, faster, delta, estimated));
 }
 const hazardDistance = (payload: EventPayload, locale: CalloutLocale): string | undefined => {
   const metres = finiteNumber(payload.distanceM);
@@ -319,9 +343,10 @@ const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale)
   const side = ahead ? "ahead" : "behind";
   const name = typeof payload.driverName === "string" ? payload.driverName.trim() : "";
   const reason = RISKY_DRIVER_REASONS.find((value) => value === payload.reason) ?? "incidents";
-  if (name) return speech(`risky-driver-${side}.named`, locale.riskyDriver.named(name, ahead, reason));
+  const level = payload.level === "high" ? "high" : "medium";
+  if (name) return speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, reason, level));
   const number = typeof payload.carNumber === "string" || typeof payload.carNumber === "number" ? String(payload.carNumber).trim() : "";
-  return speech(`risky-driver-${side}.numbered`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, reason));
+  return speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, reason, level));
 };
 const TRACK_SIDES: readonly TrackSide[] = ["left", "centre", "right"];
 const trackSide = (value: unknown): TrackSide | undefined => TRACK_SIDES.find((side) => side === value);
@@ -392,6 +417,7 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "fuel-critical": fuelVariants("critical"),
   "race-finished": raceFinishedVariants,
   "battle-ahead": battleAheadVariants,
+  "lap-pace-neighbour": lapPaceNeighbourVariants,
   "hazard-stopped-ahead": hazardStoppedVariants,
   "hazard-slow-ahead": hazardSlowVariants,
   "incident-crash": incidentCrashVariants,
@@ -465,7 +491,7 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
   if (!eventSpeech?.variants.length) return null;
   const flagCallout = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
   const picked = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
-  const text = flagCallout && options.flagFollowUp && event.payload.reminder !== true ? locale.flagFollowUp(picked) : picked;
+  const text = flagCallout && flagCallout.flag !== "none" && options.flagFollowUp && event.payload.reminder !== true ? locale.flagFollowUp(picked) : picked;
   const phraseId: LiveEngineerEventPhraseId = flagCallout ? `flag-change.${flagCallout.flag}` : eventSpeech.phraseId;
   const voiceMode = options.voiceMode ?? "automatic";
   if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, phraseId, text, segmentIds: [], voiceMode };

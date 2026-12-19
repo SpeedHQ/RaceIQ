@@ -17,7 +17,7 @@ function ShiftLights({ fraction }: { fraction: number | undefined }) {
         const threshold = SHIFT_LIGHT_START + (SHIFT_LIGHT_FLASH - SHIFT_LIGHT_START) * (index / (SHIFT_LIGHTS - 1));
         const lit = fraction !== undefined && fraction >= threshold;
         const color = flashing ? "var(--app-accent)" : SHIFT_LIGHT_COLORS[Math.floor(index / 5)];
-        return <span key={index} className="rounded-sm bg-app-surface-alt transition-colors duration-75" style={lit ? { backgroundColor: color } : undefined} />;
+        return <span key={index} className="bg-app-surface-alt transition-colors duration-75" style={lit ? { backgroundColor: color } : undefined} />;
       })}
     </div>
   );
@@ -40,7 +40,7 @@ export function DrivingWidget({ data }: { data: OverlayData }) {
     <OverlayPanel bodyClassName="flex flex-col gap-3 p-3">
       <ShiftLights fraction={data.rpmFraction} />
       <div className="flex min-h-0 flex-1 items-stretch gap-4">
-        <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 rounded border border-app-border bg-app-bg">
+        <div className="flex w-28 shrink-0 flex-col items-center justify-center gap-1 border border-app-border bg-app-bg">
           <OverlayLabel>{m.streaming_gear()}</OverlayLabel>
           <div className="font-mono text-6xl font-bold leading-none" style={data.rpmFraction !== undefined && data.rpmFraction >= SHIFT_LIGHT_FLASH ? { color: "var(--app-accent)" } : undefined}>{data.gear ?? DASH}</div>
         </div>
@@ -133,7 +133,7 @@ function SectorCell({ sectors, index }: { sectors: NonNullable<OverlayData["sect
   const best = sectors.bestTimes[index];
   const color = time === undefined ? undefined : sectorColor(time, best, sectors.lastTimes[index]);
   return (
-    <div className={cn("flex min-w-0 flex-col overflow-hidden rounded border bg-app-bg", active ? "border-app-accent" : "border-app-border")}>
+    <div className={cn("flex min-w-0 flex-col overflow-hidden border bg-app-bg", active ? "border-app-accent" : "border-app-border")}>
       <span aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: active ? "var(--app-accent)" : color ?? "var(--app-surface-alt)" }} />
       <div className="flex flex-1 flex-col justify-center gap-1 px-3">
         <OverlayLabel className={cn(active && "text-app-accent")}>{m.streaming_sector({ index: index + 1 })}</OverlayLabel>

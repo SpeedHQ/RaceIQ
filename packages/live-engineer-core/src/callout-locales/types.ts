@@ -1,6 +1,8 @@
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 
+export type RiskyLevel = "medium" | "high";
+
 export type Variants = readonly string[];
 export type TrackSide = "left" | "centre" | "right";
 export type CalloutScope = "class" | "overall";
@@ -105,8 +107,11 @@ export interface CalloutLocale {
   };
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
   gaps: Readonly<Record<GapEventKey, GapLine>>;
+  gapRate: { gaining(delta: string): string; losing(delta: string): string };
   battleAhead(threeCars: boolean, gap?: string): Variants;
-  riskyDriver: { named(name: string, ahead: boolean, reason: RiskyDriverReason): Variants; numbered(number: string, ahead: boolean, reason: RiskyDriverReason): Variants };
+  lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
+  gapRisk: Readonly<Record<RiskyLevel, Readonly<Record<RiskyDriverReason, string>>>>;
+  riskyDriver: { named(name: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants };
   hazards: {
     stoppedMany: Variants;
     stopped(distance?: string): Variants;

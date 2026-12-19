@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Suhteellinen",
   "overlays_timing_relative_ahead": "Edessä",
   "overlays_timing_relative_behind": "Takana",
+  "overlays_relative_risk_clean": "Riski: puhdas",
+  "overlays_relative_risk_low": "Riski: matala",
+  "overlays_relative_risk_medium": "Riski: keskitaso",
+  "overlays_relative_risk_high": "Riski: korkea",
   "overlays_relative_trend_gaining": "Kirii",
   "overlays_relative_trend_losing": "Häviää",
   "overlays_relative_trend_stable": "Ero ennallaan",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 t",
   "overlays_fuelcalc_minus_minute": "−1 min",
   "overlays_fuelcalc_plus_minute": "+1 min",
-  "overlays_fuelcalc_plus_hour": "+1 t"
+  "overlays_fuelcalc_plus_hour": "+1 t",
+  "lap_pace_title": "Kierrosvauhti",
+  "lap_pace_ahead": "Edellä",
+  "lap_pace_you": "Sinä",
+  "lap_pace_behind": "Takana",
+  "lap_pace_delta_last": "Δ viimeinen",
+  "lap_pace_delta_best": "Δ paras",
+  "lap_pace_fastest_class": "Nopein kierros · luokka",
+  "lap_pace_fastest_overall": "Nopein kierros · yleinen",
+  "lap_pace_unknown_driver": "Tuntematon kuljettaja",
+  "lap_pace_timed_by_raceiq": "RaceIQ:n ajanotto"
 }

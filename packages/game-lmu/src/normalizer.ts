@@ -264,13 +264,17 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   absLevel: "ABSLevel",
 };
 
-function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ"> {
+function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ" | "competitorDriverName" | "competitorCarClassId" | "competitorLastLapTime" | "competitorBestLapTime"> {
   if (!context?.competitors?.length) return {};
   const carIndex: number[] = [];
   const position: number[] = [];
   const laps: number[] = [];
   const x: number[] = [];
   const z: number[] = [];
+  const driverName: string[] = [];
+  const classId: string[] = [];
+  const lastLap: number[] = [];
+  const bestLap: number[] = [];
   for (const competitor of context.competitors) {
     const channel = (id: string) => {
       const resolved = competitor.channels[id];
@@ -286,12 +290,21 @@ function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExt
     laps.push(totalLaps);
     x.push(posX);
     z.push(0 - posZ);
+    const text = (id: string): string => {
+      const resolved = competitor.channels[id];
+      return resolved?.state === "ok" && typeof resolved.value === "string" ? resolved.value : "";
+    };
+    driverName.push(text("identity.competitor.driver-name"));
+    classId.push(text("identity.competitor.vehicle-class"));
+    lastLap.push(channel("race.competitor.last-lap-time") ?? 0);
+    bestLap.push(channel("race.competitor.best-lap-time") ?? 0);
   }
   if (carIndex.length === 0) return {};
   const player = context.playerVehicleId;
   return {
     ...(player !== null && carIndex.includes(player) ? { playerCarIndex: player } : {}),
     competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z,
+    competitorDriverName: driverName, competitorCarClassId: classId, competitorLastLapTime: lastLap, competitorBestLapTime: bestLap,
   };
 }
 

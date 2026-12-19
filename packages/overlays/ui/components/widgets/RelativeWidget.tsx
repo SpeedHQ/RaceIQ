@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRelative, type RelativeProjection, type RelativeRow, trendOutcome, type RelativeTrend } from "../../lib/overlay-widgets/relative";
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
@@ -26,6 +27,28 @@ function trendView(trend: RelativeTrend): TrendView | undefined {
 
 const TREND_TONE = { gaining: "text-status-success", losing: "text-status-warning", stable: "text-app-text-muted" } as const;
 
+const RISK_DOT: Record<LiveRiskLevel, string> = {
+  clean: "bg-[var(--risk-clean)]",
+  low: "bg-[var(--risk-low)]",
+  medium: "bg-[var(--risk-medium)]",
+  high: "bg-[var(--risk-high)]",
+};
+
+function riskLabel(risk: LiveRiskLevel): string {
+  switch (risk) {
+    case "clean": return m.overlays_relative_risk_clean();
+    case "low": return m.overlays_relative_risk_low();
+    case "medium": return m.overlays_relative_risk_medium();
+    case "high": return m.overlays_relative_risk_high();
+  }
+}
+
+function RiskMarker({ risk }: { risk: LiveRiskLevel | null }) {
+  if (!risk) return null;
+  const label = riskLabel(risk);
+  return <span role="img" aria-label={label} title={label} data-risk={risk} className={`inline-block size-2 shrink-0 rounded-full ${RISK_DOT[risk]}`} />;
+}
+
 function TrendMarker({ trend }: { trend: RelativeTrend | undefined }) {
   const view = trend && trendView(trend);
   if (!view) return <span />;
@@ -49,7 +72,7 @@ export function RelativeWidget({ unit }: { unit: "metric" | "imperial" }) {
           {projection.rows.map((row) => (
             <div key={row.key} className={`grid h-8 min-w-0 ${columns} items-center gap-2 border-t border-app-border/60 px-2 text-xs ${row.isPlayer ? "bg-app-accent/15 text-app-accent" : "text-app-text-secondary"}`}>
               <span className="tabular-nums">{row.position ?? "—"}</span>
-              <span className="truncate">{rowLabel(row)}</span>
+              <span className="flex min-w-0 items-center gap-1.5"><span className="truncate">{rowLabel(row)}</span><RiskMarker risk={row.risk} /></span>
               <span className="text-right tabular-nums">{relativeGapText(row.isPlayer, row.gapS)}</span>
               {hasTrend && <TrendMarker trend={row.trend} />}
             </div>

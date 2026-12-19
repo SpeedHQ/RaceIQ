@@ -76,7 +76,7 @@ export function FlagsWidget({ unit }: { unit: "metric" | "imperial" }) {
               ? <span className="text-lg font-semibold text-app-text-muted">{m.overlays_car_flag_none()}</span>
               : (
                 <>
-                  <div className={`h-14 w-24 shrink-0 rounded ${FLAG_SWATCH[primary].className}`} style={FLAG_SWATCH[primary].style} aria-hidden="true" />
+                  <div className={`h-14 w-24 shrink-0 ${FLAG_SWATCH[primary].className}`} style={FLAG_SWATCH[primary].style} aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-2xl font-bold">{FLAG_LABEL[primary]()}</div>
                     {others.length > 0 && <div className="truncate text-xs text-app-text-muted">{others.map((flag) => FLAG_LABEL[flag]()).join(" · ")}</div>}

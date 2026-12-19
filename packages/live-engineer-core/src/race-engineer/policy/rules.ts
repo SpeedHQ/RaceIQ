@@ -3,6 +3,7 @@ import type { RaceEventKey } from "../../race-events/types";
 import { damageFilter } from "./damage";
 import { flagFilter } from "./flags";
 import { positionGainFilter } from "./position-gain";
+import { riskContextFilter } from "./risk-context";
 import { spotterFilter } from "./spotter";
 import type { CalloutPriority, CalloutRule } from "./types";
 
@@ -25,12 +26,14 @@ const PRIORITIES = {
   "gap-ahead-still-closing": "low", "gap-ahead-still-growing": "low", "gap-behind-still-closing": "low", "gap-behind-still-growing": "low",
   "gap-ahead-reversed-closing": "low", "gap-ahead-reversed-growing": "low", "gap-behind-reversed-closing": "low", "gap-behind-reversed-growing": "low",
   "battle-ahead": "low",
+  "lap-pace-neighbour": "low",
   "incident-crash": "normal", "incident-pileup": "normal", "hazard-stopped-ahead": "normal", "hazard-slow-ahead": "normal",
   "opponent-lap-completed": "low", "multiclass-traffic": "low", "heavy-traffic-ahead": "low", "risky-driver-ahead": "low", "risky-driver-behind": "low", "driver-changed": "low",
   "spotter-position": "low", "spotter-overlap": "high",
 } as const satisfies Record<RaceEventKey, CalloutPriority>;
 
 export const RACE_EVENT_KEYS = Object.keys(PRIORITIES) as RaceEventKey[];
+const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-") || key.startsWith("risky-driver-"));
 
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
@@ -44,6 +47,7 @@ export const defaultRules = (): Record<RaceEventKey, CalloutRule> => {
   for (const eventKey of RACE_EVENT_KEYS) rules[eventKey] = baseRule(eventKey);
   rules["damage-reported"] = { ...rules["damage-reported"], settleMs: 3_000, wheelDetachedRank: 2, filter: damageFilter };
   rules["flag-change"] = { ...rules["flag-change"], settleMs: 500, urgentFlags: ["red", "black"], filter: flagFilter };
+  for (const eventKey of RISK_CONTEXT_KEYS) rules[eventKey] = { ...rules[eventKey], filter: riskContextFilter };
   rules["position-changed"] = { ...rules["position-changed"], settleMs: 3_000, staleMs: 10_000, packRadiusM: 40, filter: positionGainFilter };
   rules["spotter-overlap"] = {
     ...rules["spotter-overlap"], cooldown: "none", expiresMs: SPOTTER_EXPIRES_MS, quietMs: 3_000,

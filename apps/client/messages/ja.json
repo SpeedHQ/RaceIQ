@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "リレーティブ",
   "overlays_timing_relative_ahead": "前方",
   "overlays_timing_relative_behind": "後方",
+  "overlays_relative_risk_clean": "リスク：クリーン",
+  "overlays_relative_risk_low": "リスク：低",
+  "overlays_relative_risk_medium": "リスク：中",
+  "overlays_relative_risk_high": "リスク：高",
   "overlays_relative_trend_gaining": "詰めている",
   "overlays_relative_trend_losing": "離されている",
   "overlays_relative_trend_stable": "差は一定",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1時間",
   "overlays_fuelcalc_minus_minute": "−1分",
   "overlays_fuelcalc_plus_minute": "+1分",
-  "overlays_fuelcalc_plus_hour": "+1時間"
+  "overlays_fuelcalc_plus_hour": "+1時間",
+  "lap_pace_title": "ラップペース",
+  "lap_pace_ahead": "前方",
+  "lap_pace_you": "あなた",
+  "lap_pace_behind": "後方",
+  "lap_pace_delta_last": "Δ 前周",
+  "lap_pace_delta_best": "Δ ベスト",
+  "lap_pace_fastest_class": "最速ラップ · クラス",
+  "lap_pace_fastest_overall": "最速ラップ · 総合",
+  "lap_pace_unknown_driver": "不明なドライバー",
+  "lap_pace_timed_by_raceiq": "RaceIQ 計測"
 }

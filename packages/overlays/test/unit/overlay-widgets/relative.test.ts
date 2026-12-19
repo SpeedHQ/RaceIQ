@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveGapTrendData, LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
 import { projectRelative, trendOutcome } from "../../../ui/lib/overlay-widgets/relative";
 import { makeFrame, makeSchema } from "./helpers";
 
@@ -37,8 +37,8 @@ describe("relative projection", () => {
     const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
     const result = projectRelative(schema, makeFrame(schema, [1500, 2250]));
     expect(result).toEqual({ state: "live", rows: [
-      { key: "ahead", role: "ahead", gapS: -1.5, isPlayer: false },
-      { key: "behind", role: "behind", gapS: 2.25, isPlayer: false },
+      { key: "ahead", role: "ahead", gapS: -1.5, isPlayer: false, risk: null },
+      { key: "behind", role: "behind", gapS: 2.25, isPlayer: false, risk: null },
     ] });
     const seconds = makeSchema([{ id: "timing.gap-ahead-ms", unit: "s" }, { id: "timing.gap-behind-ms", unit: "s" }], "ac-evo");
     expect(projectRelative(seconds, makeFrame(seconds, [1.5, undefined]))).toMatchObject({ state: "live", rows: [{ gapS: -1.5 }, { gapS: undefined }] });
@@ -86,7 +86,7 @@ describe("relative projection", () => {
     const f1Schema = makeSchema(["race.race-position", "race.competitor.position", "race.competitor.driver-name", "timing.competitor.gap-to-ahead"], "f1-2025");
     const f1Values = [3, [3, 1, 2, 4], ["Me", "Lead", "Second", "Fourth"], [0.8, 0, 1.25, 2.5]];
     const trendOf = (carId: string | null, direction: "closing" | "opening" | "stable" | null, closingSPerLap: number | null = 0.3) => ({ carId, gapS: 1, direction, closingSPerLap, closingSPerS: null });
-    const gapTrend = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]): LiveGapTrendData => ({ version: 1, state: "live", ahead, behind, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
+    const gapTrend = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]): LiveGapTrendData => ({ version: 1, state: "live", ahead, behind, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskTracked: false, riskyCars: [] });
     const rowsFor = (context: Parameters<typeof makeFrame>[2]) => {
       const result = projectRelative(f1Schema, makeFrame(f1Schema, f1Values, context));
       if (result.state !== "live") throw new Error("expected live");
@@ -138,6 +138,45 @@ describe("relative projection", () => {
       ]);
       const far = projectRelative(schema, makeFrame(schema, values, { gapTrend: gapTrend(trendOf("0", "closing"), null) }));
       expect(far.state === "live" && far.rows.every((row) => row.trend === undefined)).toBe(true);
+    });
+  });
+
+  describe("driver risk", () => {
+    const acEvo = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
+    const neighbour = (carId: string | null) => ({ carId, gapS: 1, direction: null, closingSPerLap: null, closingSPerS: null });
+    const risky = (carId: string, level: LiveRiskyCar["level"]): LiveRiskyCar => ({ carId, level, incidentCount: 1, trackCutCount: 0, driverName: null, carNumber: null });
+    const trend = (riskTracked: boolean, riskyCars: readonly LiveRiskyCar[], aheadId: string | null = "1", behindId: string | null = "2"): LiveGapTrendData => ({
+      version: 1, state: "live", ahead: neighbour(aheadId), behind: neighbour(behindId), carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskTracked, riskyCars,
+    } as LiveGapTrendData);
+    const risks = (gapTrend: LiveGapTrendData | undefined) => {
+      const result = projectRelative(acEvo, makeFrame(acEvo, [1500, 2250], gapTrend ? { gapTrend } : {}));
+      if (result.state !== "live") throw new Error("expected live");
+      return result.rows.map((row) => row.risk);
+    };
+
+    it("RISK-5: a tracked car with no flags is clean", () => {
+      expect(risks(trend(true, []))).toEqual(["clean", "clean"]);
+    });
+
+    it("RISK-1: each flagged level lands on its matching row", () => {
+      expect(risks(trend(true, [risky("1", "low"), risky("2", "high")]))).toEqual(["low", "high"]);
+      expect(risks(trend(true, [risky("1", "medium")]))).toEqual(["medium", "clean"]);
+    });
+
+    it("RISK-4: untracked risk or missing gapTrend is null, never clean", () => {
+      expect(risks(trend(false, []))).toEqual([null, null]);
+      expect(risks(undefined)).toEqual([null, null]);
+    });
+
+    it("rows without a car identity have no risk", () => {
+      expect(risks(trend(true, [risky("1", "high")], null, "2"))).toEqual([null, "clean"]);
+    });
+
+    it("iRacing: rows match riskyCars by car index and the player has no risk", () => {
+      const schema = makeSchema(["timing.competitor.relative-gap", "race.competitor.position", "race.race-position"], "iracing");
+      const result = projectRelative(schema, makeFrame(schema, [[-2, -0.5, 0, 0.7], [1, 2, 3, 4], 3], { gapTrend: trend(true, [risky("1", "medium"), risky("2", "high")], null, null) }));
+      if (result.state !== "live") throw new Error("expected live");
+      expect(result.rows.map((row) => [row.key, row.risk])).toEqual([["car-0", "clean"], ["car-1", "medium"], ["car-2", null], ["car-3", "clean"]]);
     });
   });
 });

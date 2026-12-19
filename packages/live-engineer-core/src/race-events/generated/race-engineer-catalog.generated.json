@@ -1744,6 +1744,145 @@
       }
     },
     {
+      "id": "lap-pace-neighbour",
+      "description": "Tells you when the car ahead or behind lapped clearly faster or slower than you.",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "lap time of the car ahead or behind against your last lap",
+          "requires": [
+            "race.competitor.position",
+            "race.flag-status",
+            "race.pit-status",
+            "race.safety-car-status",
+            "session.session-type",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "lap-pace-neighbour": {
+              "status": "supported"
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "lap time of the car ahead or behind against your last lap",
+          "requires": [
+            "race.pit-status",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "lap-pace-neighbour": {
+              "status": "supported"
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "lap time of the car ahead or behind against your last lap",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "race.flag-status",
+            "race.pit-status",
+            "session.session-type"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "lap-pace-neighbour": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "lap time of the car ahead or behind against your last lap",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "lap-pace-neighbour": {
+              "status": "supported"
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "lap time of the car ahead or behind against your last lap",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "motion.speed",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "lap-pace-neighbour": {
+              "status": "supported"
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
       "id": "lap-time",
       "description": "Reads your lap time as you cross the line.",
       "family": "LapTimes",
@@ -2562,20 +2701,27 @@
           "source": "radar",
           "method": "competitor positions around the player's car",
           "requires": [
+            "identity.player-car-class-id",
             "identity.player-car-index",
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
             "motion.speed",
+            "race.competitor.car-class-id",
             "race.competitor.car-index",
+            "race.competitor.driver-name",
             "race.competitor.pit-status",
             "race.competitor.position",
             "race.flag-status",
             "race.pit-status",
             "race.race-position",
             "race.safety-car-status",
+            "timing.best-lap",
+            "timing.competitor.best-lap-time",
             "timing.competitor.gap-to-ahead",
+            "timing.competitor.last-lap-time",
+            "timing.competitor.last-lap-valid",
             "timing.last-lap"
           ],
           "readiness": [],
@@ -2594,19 +2740,26 @@
           "source": "radar",
           "method": "competitor positions around the player's car",
           "requires": [
+            "identity.player-car-class-id",
             "identity.player-car-index",
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
             "motion.speed",
+            "race.competitor.car-class-id",
             "race.competitor.car-index",
             "race.competitor.connected",
+            "race.competitor.driver-name",
             "race.competitor.pit-status",
             "race.competitor.position",
             "race.flag-status",
             "race.pit-status",
             "session.session-state",
+            "timing.best-lap",
+            "timing.competitor.best-lap-time",
+            "timing.competitor.last-lap-time",
+            "timing.competitor.last-lap-valid",
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms",
             "timing.last-lap"
@@ -2633,6 +2786,7 @@
             "motion.speed",
             "race.flag-status",
             "race.pit-status",
+            "timing.best-lap",
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms",
             "timing.lap-fraction",
@@ -2655,12 +2809,20 @@
           "method": "native left/right reading",
           "requires": [
             "identity.car-left-right",
+            "identity.player-car-class-id",
+            "identity.player-car-index",
             "motion.speed",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.driver-name",
             "race.competitor.is-pace-car",
             "race.competitor.pit-status",
             "race.on-pit-road",
             "session.session-flags",
             "session.session-state",
+            "timing.best-lap",
+            "timing.competitor.best-lap-time",
+            "timing.competitor.last-lap-time",
             "timing.competitor.relative-gap",
             "timing.last-lap"
           ],
@@ -2685,8 +2847,14 @@
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.speed",
+            "race.competitor.car-class-id",
             "race.competitor.car-index",
+            "race.competitor.driver-name",
+            "race.competitor.position",
             "race.on-pit-road",
+            "timing.best-lap",
+            "timing.competitor.best-lap-time",
+            "timing.competitor.last-lap-time",
             "timing.gap.car-ahead",
             "timing.gap.car-behind",
             "timing.last-lap"
@@ -3228,7 +3396,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "trigger",
-          "method": "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.competitor.position",
@@ -3253,7 +3421,7 @@
         "acc": {
           "status": "supported",
           "source": "trigger",
-          "method": "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.pit-status",
@@ -3285,7 +3453,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "trigger",
-          "method": "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
@@ -3310,7 +3478,7 @@
         "iracing": {
           "status": "supported",
           "source": "trigger",
-          "method": "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -3334,7 +3502,7 @@
         "lmu": {
           "status": "supported",
           "source": "trigger",
-          "method": "car with two or more incidents or three or more track cuts within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.on-pit-road",

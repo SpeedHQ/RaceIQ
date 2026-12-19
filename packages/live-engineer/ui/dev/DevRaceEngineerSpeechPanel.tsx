@@ -38,8 +38,8 @@ const scenarioStates = [
   { id: "three-wide-right", label: "Three wide · right", detail: "2+ cars right", priority: "high", color: "text-app-signal-red" },
   { id: "fuel-low", label: "Fuel low", detail: "Less than two laps", priority: "high", color: "text-app-signal-amber" },
   { id: "fuel-critical", label: "Fuel critical", detail: "Less than one lap", priority: "critical", color: "text-app-signal-red" },
-  { id: "pit-this-lap", label: "Pit this lap", detail: "Strategy instruction", priority: "high", color: "text-app-signal-amber" },
-  { id: "pit-pit-pit", label: "Pit pit pit", detail: "Immediate pit instruction", priority: "critical", color: "text-app-signal-red" },
+  { id: "pit-this-lap", label: "Box this lap", detail: "Strategy instruction", priority: "high", color: "text-app-signal-amber" },
+  { id: "pit-pit-pit", label: "Box box box", detail: "Immediate pit instruction", priority: "critical", color: "text-app-signal-red" },
 ] as const;
 type ScenarioState = (typeof scenarioStates)[number]["id"];
 export const scenarioVoiceText = (activeStates: readonly ScenarioState[]): { state: ScenarioState; text: string; lineId?: string } | null => {
@@ -52,8 +52,8 @@ export const scenarioVoiceText = (activeStates: readonly ScenarioState[]): { sta
       {
         "fuel-low": "Fuel is low.",
         "fuel-critical": "Fuel is critical.",
-        "pit-this-lap": "Pit this lap.",
-        "pit-pit-pit": "Pit pit pit.",
+        "pit-this-lap": "Box this lap.",
+        "pit-pit-pit": "Box box box.",
         "lap-invalidated": "Lap invalidated.",
         "damage-detected": "Damage detected.",
         "opponent-ahead": "Opponent ahead.",

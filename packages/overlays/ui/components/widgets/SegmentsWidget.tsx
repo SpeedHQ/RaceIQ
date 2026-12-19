@@ -33,7 +33,7 @@ function SegmentCardView({ card, slot, offset, widthPercent }: { card: SegmentCa
       style={{ left: `${100 - widthPercent}%`, width: `${widthPercent}%`, transform: `translateX(${offset * 100}%)` }}
       data-slot={slot}
     >
-      <div className={`flex h-full flex-col justify-between rounded-md border px-2 py-1 ${active ? "border-app-accent bg-app-surface-alt" : "border-app-border/60"}`}>
+      <div className={`flex h-full flex-col justify-between border px-2 py-1 ${active ? "border-app-accent bg-app-surface-alt" : "border-app-border/60"}`}>
         <div className={`truncate text-app-caption uppercase tracking-wide ${active ? "font-semibold text-app-text" : "text-app-text-muted"}`}>{cardLabel(card)}</div>
         <div className={`text-sm font-semibold tabular-nums ${card.state === "upcoming" && !showsLastPass ? "text-app-text-muted" : "text-app-text"}`}>
           {timeS === undefined ? "–" : formatSegmentTime(timeS)}

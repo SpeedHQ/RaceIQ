@@ -16,9 +16,9 @@ const triggerTimings = familyTrigger("Timings");
 const triggerWatchedOpponents = noEvents;
 
 const neighbour = (carId: string | null, gapS: number, direction: LiveGapTrendNeighbour["direction"], closingSPerLap: number | null, closingSPerS: number | null = null): LiveGapTrendNeighbour =>
-  ({ carId, gapS, direction, closingSPerLap, closingSPerS });
+  ({ carId, gapS, direction, closingSPerLap, closingSPerS, pace: null });
 const trend = (sides: Partial<Pick<LiveGapTrendData, "ahead" | "behind">>): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...sides });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], riskTracked: false, playerPace: null, fastestLap: null, ...sides });
 const runTimings = (
   state: PreviousValueState,
   seconds: number,
@@ -236,7 +236,7 @@ describe("source-backed timing and driver changes", () => {
     expect(consume(0, trend({ ahead: neighbour("7", 4.5, "closing", 0.5) }))).toEqual([expect.objectContaining({
       eventKey: "gap-ahead-closing",
       subjectId: "ahead:7",
-      payload: { competitorIndex: 7, gapSeconds: 4.5, closingSPerLap: 0.5, closingSPerS: null },
+      payload: { competitorIndex: 7, gapSeconds: 4.5, closingSPerLap: 0.5, closingSPerS: null, riskReason: null, riskLevel: null },
     })]);
     expect(consume(10, trend({ ahead: neighbour("7", 4, "closing", 0.6) }))).toEqual([]);
     expect(consume(14, trend({ ahead: neighbour("7", 4, "opening", -0.4) }))).toEqual([]);
@@ -284,14 +284,26 @@ describe("source-backed timing and driver changes", () => {
 
   test("AC Evo has no neighbour identity: subject is the side and competitorIndex is null", () => {
     const events = runTimings(createPreviousValueState(), 0, trend({ behind: neighbour(null, 2, "closing", 0.8) }), timingValues({ "race.flag-status": "none" }), "ac-evo");
-    expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", subjectId: "behind:unknown", payload: { competitorIndex: null, gapSeconds: 2, closingSPerLap: 0.8, closingSPerS: null } })]);
+    expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", subjectId: "behind:unknown", payload: { competitorIndex: null, gapSeconds: 2, closingSPerLap: 0.8, closingSPerS: null, riskReason: null, riskLevel: null } })]);
+  });
+
+  test("gap callout carries the risk reason of a risky neighbour", () => {
+    const riskyCars = [{ carId: "7", level: "high" as const, incidentCount: 2, trackCutCount: 3, driverName: null, carNumber: null }];
+    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5), behind: neighbour("9", 2, "closing", 0.8) }), riskyCars }, timingValues());
+    expect(events.map((event) => [event.eventKey, event.payload.riskReason, event.payload.riskLevel])).toEqual([["gap-ahead-closing", "both", "high"], ["gap-behind-closing", null, null]]);
+  });
+
+  test("gap callout ignores a low-risk neighbour", () => {
+    const riskyCars = [{ carId: "7", level: "low" as const, incidentCount: 1, trackCutCount: 0, driverName: null, carNumber: null }];
+    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), riskyCars }, timingValues());
+    expect(events.map((event) => [event.payload.riskReason, event.payload.riskLevel])).toEqual([[null, null]]);
   });
 
   describe("trend from seconds-per-second on lap one", () => {
     test("classifies by closingSPerS without a reference lap", () => {
       const state = createPreviousValueState();
       const events = runTimings(state, 0, trend({ behind: neighbour("5", 2, "closing", null, 0.06) }), timingValues());
-      expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", payload: { competitorIndex: 5, gapSeconds: 2, closingSPerLap: null, closingSPerS: 0.06 } })]);
+      expect(events).toEqual([expect.objectContaining({ eventKey: "gap-behind-closing", payload: { competitorIndex: 5, gapSeconds: 2, closingSPerLap: null, closingSPerS: 0.06, riskReason: null, riskLevel: null } })]);
       expect(runTimings(createPreviousValueState(), 0, trend({ ahead: neighbour("5", 2, "opening", null, -0.005) }), timingValues()).map(event => event.eventKey)).toEqual(["gap-ahead-growing"]);
     });
 
@@ -736,5 +748,50 @@ describe("source-backed timing and driver changes", () => {
         "race.competitor.driver-id": ["0:0", "7:1", "9:0"],
       }), "f1-2025")).toEqual([]);
     }
+  });
+
+  describe("lap pace of the neighbours", () => {
+    const pace = (lastLapDeltaS: number | null, source: "native" | "derived" = "native") =>
+      ({ lastLapS: 90 + (lastLapDeltaS ?? 0), bestLapS: null, lastLapDeltaS, bestLapDeltaS: null, source });
+    const playerPace = (lastLapS: number) => ({ lastLapS, bestLapS: null, lastLapDeltaS: null, bestLapDeltaS: null, source: "native" as const });
+    const lapKeys = (state: PreviousValueState, seconds: number, lastLapS: number, ahead: number | null, behind: number | null, source: "native" | "derived" = "native") =>
+      runTimings(state, seconds, {
+        ...trend({ ahead: { ...neighbour("7", 3, "stable", null), pace: ahead === null ? null : pace(ahead, source) }, behind: { ...neighbour("8", 4, "stable", null), pace: behind === null ? null : pace(behind, source) } }),
+        playerPace: playerPace(lastLapS),
+      }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
+
+    test("calls the car ahead at once and the car behind once it has set its own lap", () => {
+      const state = createPreviousValueState();
+      expect(lapKeys(state, 0, 90, -0.4, 0.5)).toEqual([]);
+      expect(lapKeys(state, 100, 91, -0.4, 0.5).map(event => event.payload)).toEqual([{ side: "ahead", deltaS: -0.4, source: "native" }]);
+      expect(lapKeys(state, 101, 91, -0.4, 0.5)).toEqual([]);
+      expect(lapKeys(state, 103, 91, -0.4, 0.6).map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.6, source: "native" }]);
+      expect(lapKeys(state, 104, 91, -0.4, 0.7)).toEqual([]);
+      expect(lapKeys(state, 190, 92, -0.4, 0.7)).toHaveLength(1);
+    });
+
+    test("a pending call for the car behind is dropped when that car changes", () => {
+      const state = createPreviousValueState();
+      lapKeys(state, 0, 90, null, 0.5);
+      lapKeys(state, 100, 91, null, 0.5);
+      const swapped = runTimings(state, 101, {
+        ...trend({ behind: { ...neighbour("9", 4, "stable", null), pace: pace(0.8) } }),
+        playerPace: playerPace(91),
+      }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
+      expect(swapped).toEqual([]);
+    });
+
+    test("stays silent below the 0.3 s threshold and for unknown deltas", () => {
+      const state = createPreviousValueState();
+      lapKeys(state, 0, 90, null, null);
+      expect(lapKeys(state, 100, 91, -0.29, null)).toEqual([]);
+      expect(lapKeys(state, 200, 92, 0.1, -0.1)).toEqual([]);
+    });
+
+    test("carries the derived label so the wording does not claim official timing", () => {
+      const state = createPreviousValueState();
+      lapKeys(state, 0, 90, -0.5, null, "derived");
+      expect(lapKeys(state, 100, 91, -0.5, null, "derived").map(event => event.payload)).toEqual([{ side: "ahead", deltaS: -0.5, source: "derived" }]);
+    });
   });
 });

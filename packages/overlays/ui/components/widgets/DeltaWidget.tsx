@@ -23,7 +23,7 @@ export function DeltaWidget({ unit }: { unit: "metric" | "imperial" }) {
             <div className="text-app-caption uppercase tracking-wide text-app-text-muted">{m.overlays_timing_delta_best_lap()}</div>
             <div className="text-sm font-semibold tabular-nums">{formatLapTime(projection.bestLapS)}</div>
           </div>
-          <div className="relative h-6 min-w-0 flex-1 overflow-hidden rounded bg-app-surface-alt">
+          <div className="relative h-6 min-w-0 flex-1 overflow-hidden bg-app-surface-alt">
             <div className="absolute inset-y-0 left-1/2 w-px bg-app-border" />
             <div
               className={`absolute inset-y-0 ${TONE_BAR[projection.tone]}`}

@@ -3915,6 +3915,10 @@
   "overlays_timing_relative_title": "Relatief",
   "overlays_timing_relative_ahead": "Voor",
   "overlays_timing_relative_behind": "Achter",
+  "overlays_relative_risk_clean": "Risico: schoon",
+  "overlays_relative_risk_low": "Risico: laag",
+  "overlays_relative_risk_medium": "Risico: gemiddeld",
+  "overlays_relative_risk_high": "Risico: hoog",
   "overlays_relative_trend_gaining": "Wint tijd",
   "overlays_relative_trend_losing": "Verliest tijd",
   "overlays_relative_trend_stable": "Afstand stabiel",
@@ -4317,5 +4321,15 @@
   "overlays_fuelcalc_minus_hour": "−1 u",
   "overlays_fuelcalc_minus_minute": "−1 min",
   "overlays_fuelcalc_plus_minute": "+1 min",
-  "overlays_fuelcalc_plus_hour": "+1 u"
+  "overlays_fuelcalc_plus_hour": "+1 u",
+  "lap_pace_title": "Rondetempo",
+  "lap_pace_ahead": "Voor",
+  "lap_pace_you": "Jij",
+  "lap_pace_behind": "Achter",
+  "lap_pace_delta_last": "Δ vorige",
+  "lap_pace_delta_best": "Δ beste",
+  "lap_pace_fastest_class": "Snelste ronde · klasse",
+  "lap_pace_fastest_overall": "Snelste ronde · algemeen",
+  "lap_pace_unknown_driver": "Onbekende coureur",
+  "lap_pace_timed_by_raceiq": "Gemeten door RaceIQ"
 }

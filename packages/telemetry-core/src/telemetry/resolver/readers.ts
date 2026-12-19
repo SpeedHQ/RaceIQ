@@ -55,6 +55,7 @@ const CANONICAL_PASS_THROUGH: Readonly<Record<string, true>> = {
   "race.competitor.track-location": true,
   "race.competitor.connected": true,
   "timing.competitor.last-lap-time": true,
+  "timing.competitor.best-lap-time": true,
 };
 
 const DAMAGE_FRACTION_IDS: ReadonlySet<string> = new Set(["damage.aero-damage", "damage.engine-damage", "damage.suspension-damage", "damage.brakes-damage"]);

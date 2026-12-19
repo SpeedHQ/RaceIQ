@@ -81,6 +81,10 @@ class Edge {
     }
   }
 
+  get lengthM(): number {
+    return this.cumulative[this.segments]!;
+  }
+
   private end(segment: number): number {
     return (segment + 1) % this.xs.length;
   }
@@ -201,6 +205,16 @@ export class TrackCorridorIndex {
     if (!l || !r || Math.min(l.distance, r.distance) > maxDistM) return null;
     const wrap = Math.abs(l.along - r.along) > 0.5 ? 1 : 0;
     return (((l.along + r.along + wrap) / 2) % 1 + 1) % 1;
+  }
+
+  get lengthM(): number {
+    return (this.left.lengthM + this.right.lengthM) / 2;
+  }
+
+  /** +1 when travelling towards increasing lap fraction, -1 against it; null when off the corridor. */
+  travelDirection(x: number, z: number, headX: number, headZ: number): 1 | -1 | null {
+    const fix = this.locate(x, z, headX, headZ);
+    return fix ? (fix.tangentX * headX + fix.tangentZ * headZ < 0 ? -1 : 1) : null;
   }
 
   /**
