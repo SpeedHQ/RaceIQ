@@ -470,12 +470,12 @@
     },
     {
       "segmentId": "race-engineer.incident-crash",
-      "spokenText": "Someone's just crashed on track.",
+      "spokenText": "Someone's crashed at Turn 1.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.incident-pileup",
-      "spokenText": "Messy group crash on track. Watch out.",
+      "spokenText": "Messy group crash ahead at Turn 1. Watch out.",
       "role": "fixed"
     },
     {

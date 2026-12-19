@@ -2,7 +2,7 @@ import { LapTimes } from "@/components/telemetry/LapTimes";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { LiveTrackMap } from "@/components/live-track/LiveTrackMap";
 import { m } from "@/paraglide/messages";
-import { formatClock } from "@/lib/overlay-widgets/timing-common";
+import { formatClock } from "@raceiq/overlays/timing-common";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { SectorTimes } from "./SectorTimes";

@@ -1,6 +1,8 @@
 packages/live-engineer-core/test/live-engineer-replay.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/car-health-conditions-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/catalog.test.ts
+packages/live-engineer-core/test/race-engineer-triggers/lmu-ams2-iracing-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/race-control-strategy-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/session-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts
+packages/live-engineer-core/test/race-engineer-triggers/finish-start-triggers.test.ts

@@ -47,19 +47,6 @@ test("unrelated missing semantics do not suppress opponent pace", () => {
   engine.consume(frame(1, 2, { "damage.engine-damage": missing("damage.engine-damage"), "race.safety-car-status": missing("race.safety-car-status") }));
   expect(emitted.some((message) => (message as { type?: string }).type === "live-engineer-callout")).toBe(true);
 });
-test("returns exact pace response for latest automatic decision", () => {
-  const emitted: unknown[] = [];
-  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  engine.consume(frame(0, 1));
-  engine.consume(frame(1, 2));
-  const callout = emitted.find((message) => (message as { type?: string }).type === "live-engineer-callout") as { decisionId: string } | undefined;
-  expect(callout).toBeDefined();
-  const response = engine.handle({ type: "live-engineer-voice-request", protocolVersion: 3, action: "exact-pace", requestId: "req-1", decisionId: callout!.decisionId });
-  expect(response?.type).toBe("live-engineer-voice-line");
-  expect(response?.mode).toBe("exact-response");
-  expect(response?.requestId).toBe("req-1");
-});
-
 test("does not benchmark player car against itself", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
@@ -477,7 +464,7 @@ test("ACC pace rejects missing location, non-fresh required values, and invalid 
   }
 });
 
-test("ACC source loss drops prior pace facts and exact responses without a clearance", () => {
+test("ACC source loss drops prior pace facts without a clearance", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   engine.consume(frame(0, 1));
@@ -488,7 +475,6 @@ test("ACC source loss drops prior pace facts and exact responses without a clear
     ...frame(2, 2),
     opponentSource: { source: "acc-broadcast", state: "stale", reasonCode: "source-timeout" },
   });
-  expect(engine.handle({ type: "live-engineer-voice-request", protocolVersion: 3, action: "exact-pace", requestId: "lost", decisionId: String(callout.decisionId) })).toBeUndefined();
   const candidates: unknown[] = [];
   const recovered = new LiveEngineerVoiceEngine({ emit: () => {}, onCandidate: (candidate) => candidates.push(candidate.renderParameters) });
   recovered.consume(frame(0, 1));

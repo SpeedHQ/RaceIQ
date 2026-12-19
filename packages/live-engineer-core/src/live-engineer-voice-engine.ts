@@ -7,8 +7,8 @@ import {
   createLiveEngineerVoiceLine as createVoiceLine,
   type LiveEngineerCalloutMessageV3,
   type LiveEngineerDeliveryStatusV3,
+  type LiveEngineerQueueSnapshotV1,
   type LiveEngineerVoiceLineMessageV3,
-  type LiveEngineerVoiceRequestV3,
   type OpponentPaceCalloutMessageV3,
   type SpotterCalloutMessageV3,
   type RaceEngineerCalloutMessageV3,
@@ -33,6 +33,7 @@ export interface LiveEngineerVoiceEngineOptions {
   onDecision?: (candidate: LiveEngineerRuntimeCandidate, reason: string, frame: LiveResolvedSemanticFrame) => void;
   onSelected?: (candidate: LiveEngineerRuntimeCandidate, frame: LiveResolvedSemanticFrame) => void;
   onSpotterEvent?: (event: unknown, frame: LiveResolvedSemanticFrame) => void;
+  onQueueChange?: (snapshot: LiveEngineerQueueSnapshotV1) => void;
 }
 
 
@@ -83,11 +84,27 @@ export class LiveEngineerVoiceEngine {
   private readonly runtime = new LiveEngineerRuntime({
     maxQueue: 3,
     now: () => this.runtimeClockMs,
+    onChange: () => this.publishQueueSnapshot(),
     revalidate: (candidate) => candidate.actionKey !== "opponent-pace-status" ||
       (this.paceAvailable && candidate.sourceSequence > this.lastPaceLossSequence && this.currentContextEligible()),
   });
   private runtimeClockMs = 0;
-  private readonly decisions = new Map<string, OpponentPaceCalloutMessageV3>();
+  private publishQueueSnapshot(): void {
+    if (!this.options.onQueueChange) return;
+    this.options.onQueueChange({
+      sessionTimeMs: this.runtimeClockMs,
+      pending: this.runtime.pending.map((c) => ({
+        candidateId: c.candidateId,
+        actionKey: c.actionKey,
+        cooldownGroup: c.cooldownGroup,
+        priority: c.priority,
+        sourceSequence: c.sourceSequence,
+        createdSessionTimeMs: c.createdSessionTimeMs,
+        expiresSessionTimeMs: c.expiresSessionTimeMs,
+      })),
+      recentDecisions: this.runtime.diagnostics.slice(-20).map((d) => ({ candidateId: d.candidateId, reason: d.reason, decidedSessionTimeMs: d.decidedSessionTimeMs })),
+    });
+  }
   private readonly diagnostics = new Map<string, LiveEngineerDeliveryStatusV3["status"]>();
   private readonly triggerEvents = new Map<string, RaceEngineerTriggerEventV1>();
   private latest: LiveResolvedSemanticFrame | null = null;
@@ -310,7 +327,6 @@ export class LiveEngineerVoiceEngine {
       if (sourceLost || this.paceLossFrames >= PACE_LOSS_RESET_FRAMES) {
         this.tracker.reset(this.timelineEpoch);
         this.previousCompetitorLaps.clear();
-        this.decisions.clear();
       }
     } else {
       this.paceLossFrames = 0;
@@ -358,25 +374,17 @@ export class LiveEngineerVoiceEngine {
     this.emitSelected(this.runtime.selectReady(observedMs(frame.observedAt), MAX_MERGED_CALLOUTS), frame);
   }
 
-  handle(message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3): LiveEngineerVoiceLineMessageV3 | void {
-    if (message.type === "live-engineer-delivery-status") {
-      const previous = this.diagnostics.get(message.deliveryId);
-      if (previous && ["completed", "failed", "muted", "preempted", "unsupported"].includes(previous)) return;
-      this.diagnostics.delete(message.deliveryId);
-      this.diagnostics.set(message.deliveryId, message.status);
-      while (this.diagnostics.size > 64) this.diagnostics.delete(this.diagnostics.keys().next().value!);
-      return;
-    }
-    const callout = this.decisions.get(message.decisionId);
-    if (!callout || !this.latest || callout.sessionId !== String(this.latest.sessionId ?? "") || callout.timelineEpoch !== this.timelineEpoch || callout.expiresSessionTimeMs <= observedMs(this.latest.observedAt)) return;
-    const render = renderOpponentPace(callout.render.parameters, { voiceMode: "exact-response", seed: callout.decisionId, language: this.language });
-    if (!render.segmentIds.length || !this.currentContextEligible()) return;
-    return { ...createLiveEngineerVoiceLine(callout, render.segmentIds, render.text, { mode: "exact-response", requestId: message.requestId }), issuedSessionTimeMs: this.runtimeClockMs };
+  handle(message: LiveEngineerDeliveryStatusV3): void {
+    const previous = this.diagnostics.get(message.deliveryId);
+    if (previous && ["completed", "failed", "muted", "preempted", "unsupported"].includes(previous)) return;
+    this.diagnostics.delete(message.deliveryId);
+    this.diagnostics.set(message.deliveryId, message.status);
+    while (this.diagnostics.size > 64) this.diagnostics.delete(this.diagnostics.keys().next().value!);
   }
+
 
   reset(): void {
     this.tracker.reset(this.timelineEpoch);
-    this.decisions.clear();
     this.diagnostics.clear();
     this.triggerEvents.clear();
     this.triggerDiagnostics.length = 0;
@@ -476,8 +484,6 @@ export class LiveEngineerVoiceEngine {
     const decisionId = `${candidate.candidateId}/opponent-pace-v1`;
     const rendered = renderOpponentPace(parameters, { continuation: chainedLap !== null, seed: decisionId, language: this.language });
     const callout: OpponentPaceCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId: `${candidate.candidateId}/opponent-pace-v1`, candidateId: candidate.candidateId, family: "opponent-pace", sessionId: candidate.sessionId, timelineEpoch: candidate.timelineEpoch, sourceSequence: candidate.sourceSequence, priority: candidate.priority, createdSessionTimeMs: observedMs(frame.observedAt), expiresSessionTimeMs: observedMs(frame.observedAt) + 12_000, render: { renderingVersion: "opponent-pace-v1", textKey: rendered.textKey as OpponentPaceCalloutMessageV3["render"]["textKey"], parameters } };
-    this.decisions.set(callout.decisionId, callout);
-    while (this.decisions.size > 64) this.decisions.delete(this.decisions.keys().next().value!);
     this.takePendingLapVoice(batch);
     this.emitMessage(callout);
     batch.callouts.push(callout);

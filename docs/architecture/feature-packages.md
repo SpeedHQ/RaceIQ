@@ -2,11 +2,11 @@
 
 ## Status and purpose
 
-Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, `@raceiq/session-analyse`, `@raceiq/assistant-ui`, and `@raceiq/settings`, and `@raceiq/setups` use this layout; unrelated features are not automatically migrated.
+Agreed convention for new and extracted product features. `@raceiq/tracks-catalogue`, `@raceiq/cars-catalogue`, `@raceiq/lap-replay`, `@raceiq/sessions-page`, `@raceiq/session-analyse`, `@raceiq/assistant-ui`, `@raceiq/settings`, `@raceiq/setups`, and `@raceiq/overlays` use this layout; unrelated features are not automatically migrated.
 
 A feature owns its UI, server behavior, feature-local contracts and tests in **one workspace**. The application composes features; it does not own their implementations. This boundary supports feature-level Turbo impact selection without splitting every feature into separate UI/server/test packages.
 
-Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, Session Analyse, Settings, and Setups (tunes, setup files and experiments; host adapter `apps/client/src/features/setups-host.tsx`, routes take app-owned file-guard, corner and comparison services as factory parameters) (Settings modal, onboarding wizard and the settings routes; its host adapter is `apps/client/src/features/settings-host.tsx`, and the routes take app-owned UDP, ChatGPT-account and access services as factory parameters). Dashboard extraction and broader selective-CI rollout remain deferred.
+Decision: [Feature-owned E2E boundaries](../adr/0015-e2e-aware-package-extraction.md). Implemented extractions include catalogues, lap replay, Sessions page, Session Analyse, Settings, and Setups (tunes, setup files and experiments; host adapter `apps/client/src/features/setups-host.tsx`, routes take app-owned file-guard, corner and comparison services as factory parameters) (Settings modal, onboarding wizard and the settings routes; its host adapter is `apps/client/src/features/settings-host.tsx`, and the routes take app-owned UDP, ChatGPT-account and access services as factory parameters). Overlays (layout, preset and desktop host-channel routes, the overlay widgets, layout editor and starter presets; the host adapter `apps/client/src/features/overlays-host.tsx` installs the app services the UI renders with, the `/overlay` and `/overlays/*` routes and the host-channel boot hook stay in the app) are extracted as `@raceiq/overlays`. Dashboard extraction and broader selective-CI rollout remain deferred.
 
 ## Layout
 

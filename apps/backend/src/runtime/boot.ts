@@ -30,7 +30,7 @@ import { clearHttpPort, startHttpServer } from "./http-server";
 import { startNativeSourceSupervisor, type NativeSourceSupervisor } from "./native-sources";
 import { iracingCaptureManager } from "./iracing-capture";
 import { installShutdown } from "./shutdown";
-import { handleOverlayHostMessage, startOverlayHostChannel } from "../overlays/host-channel";
+import { handleOverlayHostMessage, startOverlayHostChannel } from "@raceiq/overlays/server";
 import { applyDesktopWindowHostMessage } from "@raceiq/runtime-config/platform/desktop-window";
 import { startStartupWorker, type StartupWorkerHandle } from "./startup-worker";
 import { startMaintenanceJobs, startSyncAndSplitJobs } from "./startup-jobs";
@@ -113,6 +113,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   await interruptActiveStrategyStints();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
   subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
+  subscribePipelineEvents({}, (event) => wsManager.broadcastDevEvent(event));
   await recoverRecordingDirectoryMove();
   const auth = await DashboardAuth.create(client, DB_PATH, process.env, false, readClient);
   await auth.initialize(upgradingAccess);

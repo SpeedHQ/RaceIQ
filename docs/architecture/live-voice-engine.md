@@ -118,20 +118,6 @@ Source-specific spotter paths:
 
 Spotter lines are high priority and expire after 2 seconds. They bypass the opponent-pace runtime queue, are emitted directly, and therefore can preempt an in-progress lower-priority pace line in the browser.
 
-### 3. Exact pace response
-
-Exact response is not an independent detector. A client sends `live-engineer-voice-request` with action `exact-pace` and a previously emitted pace `decisionId`.
-
-The server returns a higher-precision rendering only when:
-
-- the decision is still retained in the 64-entry decision cache;
-- session and timeline epoch still match;
-- the callout has not expired;
-- current context is not pit or caution;
-- renderer returns spoken text and catalog segment IDs.
-
-Automatic pace uses one decimal place for deltas. Exact response uses three decimal places. Exact response is available wherever opponent pace is available.
-
 ## Per-game availability
 
 See [Opponent Callout Capabilities and Phasing](decisions/opponent-callout-capabilities-and-phasing.md) for the accepted capability matrix, telemetry prerequisites, replay limits, and delivery phases.

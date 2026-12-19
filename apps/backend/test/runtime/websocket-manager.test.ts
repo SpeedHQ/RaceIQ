@@ -151,6 +151,32 @@ describe("WebSocketManager controls", () => {
     }
   });
 
+  test("sends dev pipeline events only to dev-events subscribers, filtered and bigint-safe", () => {
+    const manager = new WebSocketManager();
+    const ordinary = socket();
+    const debug = socket();
+    manager.addClient(ordinary);
+    manager.addClient(debug);
+    const event = (over: Record<string, unknown>) => ({ id: "1", source: "race-engineer" as const, type: "t", durable: false, sessionId: 1, lap: 2, createdAt: "now", payload: {}, ...over });
+    manager.broadcastDevEvent(event({}));
+    expect(debug.sent).toEqual([]);
+    manager.handleMessage(debug, JSON.stringify({ type: "subscribe", channel: "dev-events" }));
+    expect(JSON.parse(debug.sent.pop()!)).toEqual({ type: "subscription", channel: "dev-events", subscribed: true });
+    manager.broadcastDevEvent(event({ payload: { events: [] } }));
+    expect(debug.sent).toEqual([]);
+    manager.broadcastDevEvent(event({ id: "2", payload: { events: [1], semanticFrame: { a: 1 }, big: 5n } }));
+    manager.broadcastDevEvent(event({ id: "3", durable: true, payload: { events: [] } }));
+    expect(debug.sent.map((value) => JSON.parse(value))).toEqual([
+      { type: "dev-pipeline-event", event: event({ id: "2", payload: { events: [1], big: 5 } }) },
+      { type: "dev-pipeline-event", event: event({ id: "3", durable: true, payload: { events: [] } }) },
+    ]);
+    expect(ordinary.sent).toEqual([]);
+    manager.handleMessage(debug, JSON.stringify({ type: "unsubscribe", channel: "dev-events" }));
+    debug.sent.length = 0;
+    manager.broadcastDevEvent(event({}));
+    expect(debug.sent).toEqual([]);
+  });
+
   test("drops failed dev subscribers without leaving snapshot demand", () => {
     const manager = new WebSocketManager();
     const ws = socket((value) => { if (JSON.parse(value).type === "dev-state") throw new Error("socket closed"); });

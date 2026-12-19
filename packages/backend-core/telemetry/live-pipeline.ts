@@ -35,7 +35,7 @@ import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-enginee
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
-import type { LiveEngineerVoiceRequestV3, LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
@@ -231,6 +231,7 @@ export class LiveTelemetryPipeline {
       emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, sentAtUnixMs: Date.now() } : { ...message }),
       isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
       calloutLanguage: getLiveEngineerCalloutLanguage,
+      onQueueChange: (snapshot) => publishTransient("race-engineer", "queue-snapshot", snapshot),
     });
     this._voiceEngine.attachEventPipeline();
     if (db instanceof RealDbAdapter) {
@@ -699,15 +700,13 @@ export class LiveTelemetryPipeline {
     return this._engineerEnabledCached;
   }
 
-  handleLiveEngineerMessage(message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3) {
-    if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return undefined;
+  handleLiveEngineerMessage(message: LiveEngineerDeliveryStatusV3): void {
+    if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return;
     try {
-      const line = this._voiceEngine.handle(message);
-      if (line) return { ...line, sentAtUnixMs: Date.now() };
+      this._voiceEngine.handle(message);
     } catch (error) {
       logger.error({ err: error }, "Live engineer voice engine failed to handle message");
     }
-    return undefined;
   }
 
   private _buildCallbacks(): LapDetectorCallbacks {

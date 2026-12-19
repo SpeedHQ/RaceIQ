@@ -1,9 +1,13 @@
+### Breaking
+
+- Opponent pace callouts are now voice only: the on-screen pace card, its Speak exact pace button, and the Text callouts setting in the Radio panel are removed.
+
 ### Features
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - Race Engineer and spotter radio callouts can now be spoken in German, French, Italian, Spanish, Portuguese or Dutch, following the app language by default or a Callout language you pick, and the engineer greets you when the language or voice changes.
 - Race Engineer settings install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
-- English Race Engineer callouts include the radio voices Fantine, Anna, Vera, Paul and George.
+- English Race Engineer callouts include the radio voices Fantine, Anna, Vera, Paul and George, which speak at a brisker radio pace.
 - Race Engineer settings let you install or remove each callout language's voices with their download size and progress shown, and one update brings every installed language to the latest voice version.
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
@@ -31,10 +35,13 @@
 - New Electronics overlay widget shows your TC, TC cut and ABS settings, lights up when TC or ABS intervene, and shows DRS and hybrid battery charge in AC Evo, ACC, LMU and F1 25.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
 - Search the overlay editor's widget catalog and your placed widgets by name or description.
-- AC Evo game overlays offer an AC EVO race starter layout in the preset menu.
+- AC Evo game overlays offer an AC EVO race starter layout in the preset menu, scaled to fit any 16:9 monitor.
 - The Relative overlay shows whether you are gaining on the car ahead or the car behind is gaining on you, in seconds per lap, and the Race Engineer calls it in ACC, AC Evo, iRacing and F1 25.
 - In AC Evo races, the Race Engineer now calls your finishing position when you take the checkered flag, with a special call for a win or podium.
-- The Race Engineer now follows up on the car ahead or behind ("he's still gaining", "you're losing him") and names the car again when other calls came in between. It also tells you when the cars ahead are battling, warns of slow or stopped cars ahead, and calls crashes elsewhere on track by corner, nearest first, with one call for a group of cars crashed together and fewer repeat calls for far-away single crashes. The spotter only calls cars racing alongside you, not cars you drive past.
+- The Race Engineer now gives lap times, position changes, low-fuel warnings and tyre temperature calls in Le Mans Ultimate and Automobilista 2, plus flags, rain and gaps to the cars ahead and behind in Le Mans Ultimate. iRacing gains lap time, pace and water temperature calls. Fuel warnings in iRacing, Le Mans Ultimate and Automobilista 2 use fuel per lap measured from your clean laps.
+- The Race Engineer now announces your finishing position in F1 25, Assetto Corsa Competizione, iRacing, Le Mans Ultimate and Automobilista 2, and calls the race start and final lap in more games.
+- Forza Motorsport now gets low-fuel, critical-fuel and pit-this-lap calls based on the fuel you use per lap.
+- The Race Engineer now follows up on the car ahead or behind ("he's still gaining", "you're losing him") and names the car again when other calls came in between. It also tells you when the cars ahead are battling, warns of slow or stopped cars ahead, and calls crashes elsewhere on track by corner, nearest first, with one call for a group of cars crashed together, a warning only when the crash is just ahead, and fewer repeat calls for far-away single crashes. The spotter only calls cars racing alongside you, not cars you drive past.
 - New in-game overlay Menu button opens a fuel calculator (fuel needed by laps or race time, with a safety margin, from your recorded laps or live consumption) and the race planner, then returns you to the game when closed.
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
@@ -77,8 +84,9 @@
 - Recording test fixtures can be prepared from a fresh checkout before the session output directory exists.
 - `bun run dev` runs the crash-handling bootstrap, so fatal dev-server errors land in `data/crash.log` beside the dev database and `raceiq.log`.
 - Split race-strategy server, planner, and dashboard code into smaller units so the Fallow complexity and dead-code audit passes.
-- Race strategy and Race Engineer events flow through a shared `@raceiq/event-pipeline` package, and race-strategy end-to-end tests run in parallel.
+- Race strategy and Race Engineer events flow through a shared `@raceiq/event-pipeline` package, and race-strategy end-to-end tests run in parallel. A dev Speech → Event Queue page subscribes live to that pipeline and shows the Race Engineer's pending callout queue and recent decisions.
 - Live Spotter and Race Engineer radio (voice packs, optional radio static around engineer calls, per-component damage including AC Evo suspension and AMS2, flag colour, pace and opponent callouts, Engineer Replay, playback on every page and from a hidden desktop window that keeps talking when RaceIQ is minimised to the tray, and a "Radio check" when the volume changes) and F1 25 experiments are on in development and CI builds and off in release binaries, which hide their UI, routes and voice-pack checks. Every radio line is now synthesized live by Pocket TTS from its phrase text (premade Qwen clips and clip playback removed), and the voice pack ships voice-clone samples that Pocket TTS speaks with; drivers can also add their own voice from a short audio sample in Live Engineer settings. Radio lines now use natural, varied wording with live data (positions, laps, natural lap-time and gap readouts), and callouts raised together are spoken as one message instead of being dropped. Damage calls now sound like an engineer and escalate in three stages (light knocks you can drive on, heavy damage, and severe damage that needs a stop), with ten phrasings per stage. The spotter calls "Car left", "Three wide", "Still there" and "Clear" from pre-synthesized lines so calls are not dropped, and an optional proximity beep with its own volume speeds up as a car alongside gets closer. The radio's server routes, UI, phrase catalog and voice samples live in the `@raceiq/live-engineer` feature package, and the callout engine and wire contracts in `@raceiq/live-engineer-core`.
 - Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
+- Game and stream overlays (layouts, presets, widgets, desktop host channel and their tests and E2E specs) moved into the `@raceiq/overlays` feature package.
 - Faster CI: every workflow restores one Bun package cache saved once per platform, browser E2E shards skip full-history checkout and upload smaller artifacts; API-only and pure-logic E2E checks moved to Bun unit/integration tests, and recording suites parse each recording once.
 - The Windows desktop app copies backend crash output into `raceiq.log`, so native crashes such as shutdown exit code 3 leave a readable cause; the log also records memory use at startup and on main-thread stalls.

@@ -35,10 +35,8 @@ import { cacheRoutes } from "./cache-routes";
 import { devRoutes } from "./dev/index";
 import { dashboardRoutes } from "./dashboard-routes";
 import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
-import { overlaysLayoutRoutes } from "./overlays-layout-routes";
 import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
-import { overlaysPresetsRoutes } from "./overlays-presets-routes";
-import { overlaysHostRoutes } from "./overlays-host-routes";
+import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
 import { eventRoutes } from "@raceiq/event-pipeline/routes";
 import { racePlanRoutes } from "@raceiq/race-strategy-core/server";

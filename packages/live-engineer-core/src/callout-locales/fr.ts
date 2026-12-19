@@ -201,8 +201,8 @@ export const fr: CalloutLocale = {
     slow: (distance) => present(distance ? `Voiture lente devant, ${distance} mètres.` : undefined, "Voiture lente devant, prudence."),
   },
   incident: {
-    crash: (ahead, corner) => [`Quelqu'un vient d'avoir un accident ${ahead ? (corner ? `devant, à ${corner}` : "devant") : corner ? `à ${corner}` : "sur la piste"}.`],
-    pileup: (ahead, corner, involved) => [`Gros carambolage ${ahead ? (corner ? `devant, à ${corner}` : "devant") : corner ? `à ${corner}` : "sur la piste"}${involved ? `, ${involved} voitures impliquées` : ""}. Attention.`],
+    crash: (ahead, corner, after) => [`Quelqu'un a eu un accident ${ahead ? "devant, " : ""}${after ? "après" : "à"} ${corner}.`],
+    pileup: (ahead, corner, after, involved) => [`Gros carambolage ${ahead ? "devant, " : ""}${after ? "après" : "à"} ${corner}${involved ? `, ${involved} voitures impliquées` : ""}${ahead ? ". Attention." : "."}`],
   },
   flags: {
     black: ["Drapeau noir. Drapeau noir."],

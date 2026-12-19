@@ -7,7 +7,7 @@ import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
-import { formatClock } from "@/lib/overlay-widgets/timing-common";
+import { formatClock } from "@raceiq/overlays/timing-common";
 interface ComboDashProps {
   view?: LiveTelemetryView | null;
   sectors: LiveSectorData | null;

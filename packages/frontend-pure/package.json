@@ -12,7 +12,8 @@
     "./pi-class": "./src/pi-class.ts",
     "./utc-date": "./src/utc-date.ts",
     "./route-search": "./src/route-search.ts",
-    "./class-names": "./src/class-names.ts"
+    "./class-names": "./src/class-names.ts",
+    "./car-damage": "./src/car-damage.ts"
   },
   "devDependencies": { "@raceiq/telemetry-core": "workspace:*" },
   "scripts": {

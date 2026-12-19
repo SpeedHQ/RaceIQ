@@ -2,6 +2,7 @@ import { POCKET_TTS_LANGUAGE, type LiveEngineerCalloutLanguage, resolveCalloutLa
 import { createServer } from "node:net";
 import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { loadSettings } from "@raceiq/runtime-config/settings";
+import { stretchWavTempo } from "./wav-time-stretch";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
 
 export type LiveEngineerTtsUnavailableReason = "executable-missing" | "start-failed" | "crashed";
@@ -60,6 +61,15 @@ function isWav(bytes: Uint8Array): boolean {
   return bytes.length > 12
     && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF"
     && String.fromCharCode(...bytes.subarray(8, 12)) === "WAVE";
+}
+
+const AUSSIE_VOICE_ID = "aussie-short";
+const NON_AUSSIE_EN_TEMPO = 1.15;
+
+function shouldSpeedUp(mode: { voice: string | null; language: LiveEngineerCalloutLanguage }): boolean {
+  if (mode.language !== "en") return false;
+  const file = mode.voice?.split(/[\\/]/).pop() ?? "";
+  return file.replace(/\.[^.]*$/, "") !== AUSSIE_VOICE_ID;
 }
 
 export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOptions = {}): LiveEngineerTtsEngine {
@@ -236,8 +246,9 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
           await response.body?.cancel();
           return { ok: false, error: "unavailable", reason: "start-failed", detail: `synthesis returned ${response.status}` };
         }
-        const wav = await response.arrayBuffer();
-        if (!isWav(new Uint8Array(wav))) return { ok: false, error: "unavailable", reason: "start-failed", detail: "engine returned non-WAV audio" };
+        const raw = await response.arrayBuffer();
+        if (!isWav(new Uint8Array(raw))) return { ok: false, error: "unavailable", reason: "start-failed", detail: "engine returned non-WAV audio" };
+        const wav = shouldSpeedUp(mode) ? stretchWavTempo(raw, NON_AUSSIE_EN_TEMPO) : raw;
         // Pocket TTS samples with an unseeded RNG and `serve` exposes no seed, so repeat
         // requests for one line drift in accent; replay the first take instead.
         if (lastConfigKey === configKey(mode)) {

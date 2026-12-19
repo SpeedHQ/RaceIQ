@@ -105,7 +105,7 @@ export interface CalloutLocale {
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
   hazards: { stoppedMany: Variants; stopped(distance?: string): Variants; slow(distance?: string): Variants };
-  incident: { crash(ahead: boolean, corner?: string): Variants; pileup(ahead: boolean, corner: string | undefined, involved: string): Variants };
+  incident: { crash(ahead: boolean, corner: string, after: boolean): Variants; pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants };
   flags: Readonly<Record<FlagKey, Variants>>;
   damage: {
     parts: Readonly<Record<DamagePart, string>>;

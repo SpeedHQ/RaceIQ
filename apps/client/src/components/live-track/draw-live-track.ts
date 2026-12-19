@@ -5,8 +5,8 @@ import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-samp
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
 import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
-import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@/lib/overlay-widgets/track-map";
-import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
+import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
+import type { TrackMapZoom } from "@raceiq/overlays/contracts";
 export interface Point {
   x: number;
   z: number;

@@ -5,14 +5,14 @@ import type { RaceEngineerTriggerBatchV1, RaceEngineerTriggerFunction } from "@r
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
 import {
-  createPreviousValueState,
-  triggerFrozenOrderMonitor,
   triggerLapCounter,
   triggerPosition,
   triggerRaceTime,
   triggerSessionEndMessages,
   type SessionTriggerState,
-} from "@raceiq/live-engineer-core/race-engineer-triggers/session-triggers";
+} from "@raceiq/live-engineer-core/race-engineer-triggers/player/session-triggers";
+import { createPreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
+import { triggerFrozenOrderMonitor } from "@raceiq/live-engineer-core/race-engineer-triggers/opponents/unsourced-triggers";
 
 const value = (semanticId: string, current: unknown): ResolvedValue<unknown> => ({
   semanticId,

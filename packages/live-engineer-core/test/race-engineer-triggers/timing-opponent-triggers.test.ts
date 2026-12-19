@@ -6,7 +6,9 @@ import type { LiveGapTrendData, LiveGapTrendNeighbour } from "@raceiq/shared/tel
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
 import type { RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
-import { triggerDriverSwaps, triggerRatings, triggerTimings, triggerWatchedOpponents } from "@raceiq/live-engineer-core/race-engineer-triggers/timing-opponent-triggers";
+import { triggerDriverSwaps } from "@raceiq/live-engineer-core/race-engineer-triggers/opponents/opponent-laps-triggers";
+import { triggerRatings, triggerWatchedOpponents } from "@raceiq/live-engineer-core/race-engineer-triggers/opponents/unsourced-triggers";
+import { triggerTimings } from "@raceiq/live-engineer-core/race-engineer-triggers/opponents/timings-triggers";
 import { AccBroadcastState } from "@raceiq/capture-formats/acc/broadcast-state";
 import type { AccBroadcastCar } from "@raceiq/shared/telemetry/acc-broadcast";
 
@@ -480,6 +482,15 @@ describe("source-backed timing and driver changes", () => {
       expect(hazards(state, 4, [hazard("7", 100, "slow")])).toEqual([]);
     });
 
+    test("different slow cars in quick succession get one call; a stopped car still gets through", () => {
+      const state = createPreviousValueState();
+      expect(hazards(state, 0, [hazard("7", 200, "slow")]).map(event => event.eventKey)).toEqual(["hazard-slow-ahead"]);
+      expect(hazards(state, 4, [hazard("8", 200, "slow")])).toEqual([]);
+      expect(hazards(state, 8, [hazard("9", 200, "slow")])).toEqual([]);
+      expect(hazards(state, 9, [hazard("10", 200, "stopped")]).map(event => event.eventKey)).toEqual(["hazard-stopped-ahead"]);
+      expect(hazards(state, 31, [hazard("11", 200, "slow")]).map(event => event.eventKey)).toEqual(["hazard-slow-ahead"]);
+    });
+
     test("stays silent below 20 m/s, with no hazard, in the pits or while spectating", () => {
       expect(hazards(createPreviousValueState(), 0, [hazard("7", 100, "stopped")], { "motion.speed": 19 })).toEqual([]);
       expect(hazards(createPreviousValueState(), 0, [])).toEqual([]);
@@ -495,7 +506,7 @@ describe("source-backed timing and driver changes", () => {
 
   describe("track incidents", () => {
     const incident = (id: string, kind: "crash" | "pileup", startedAtMs: number, carCount = kind === "crash" ? 1 : 4, cornerLabel: string | null = "Turn 3", lapFraction: number | null = null) =>
-      ({ id, kind, carCount, cornerLabel, lapFraction, startedAtMs });
+      ({ id, kind, carCount, cornerLabel, afterCorner: false, lapFraction, startedAtMs });
     const incidents = (state: PreviousValueState, seconds: number, list: ReturnType<typeof incident>[], values: Record<string, unknown> = {}) =>
       runTimings(state, seconds, { ...trend({}), incidents: list }, timingValues({ "session.session-type": "practice", ...values }))
         .filter(event => event.eventKey.startsWith("incident-"));
@@ -504,7 +515,7 @@ describe("source-backed timing and driver changes", () => {
       const state = createPreviousValueState();
       expect(incidents(state, 100, [incident("a", "crash", 98_000)])).toEqual([]);
       expect(incidents(state, 101, [incident("a", "crash", 98_000)])).toEqual([
-        expect.objectContaining({ eventKey: "incident-crash", severity: "warning", subjectId: "incident:a", payload: { carCount: 1, corner: "Turn 3", ahead: false } }),
+        expect.objectContaining({ eventKey: "incident-crash", severity: "warning", subjectId: "incident:a", payload: { carCount: 1, corner: "Turn 3", afterCorner: false, ahead: false } }),
       ]);
       expect(incidents(state, 120, [incident("a", "crash", 98_000)])).toEqual([]);
     });
@@ -512,10 +523,16 @@ describe("source-backed timing and driver changes", () => {
     test("a clump that forms while the crash settles is called once as a group", () => {
       const state = createPreviousValueState();
       expect(incidents(state, 100, [incident("a", "crash", 99_000)])).toEqual([]);
-      expect(incidents(state, 101, [incident("a", "pileup", 99_000, 3, null)])).toEqual([
-        expect.objectContaining({ eventKey: "incident-pileup", payload: { carCount: 3, corner: null, ahead: false } }),
+      expect(incidents(state, 101, [incident("a", "pileup", 99_000, 3)])).toEqual([
+        expect.objectContaining({ eventKey: "incident-pileup", payload: { carCount: 3, corner: "Turn 3", afterCorner: false, ahead: false } }),
       ]);
-      expect(incidents(state, 110, [incident("a", "pileup", 99_000, 4, null)])).toEqual([]);
+      expect(incidents(state, 110, [incident("a", "pileup", 99_000, 4)])).toEqual([]);
+    });
+
+    test("incidents without a known corner are not called", () => {
+      const state = createPreviousValueState();
+      expect(incidents(state, 101, [incident("a", "crash", 98_000, 1, null)])).toEqual([]);
+      expect(incidents(state, 101, [incident("b", "pileup", 99_000, 3, null)])).toEqual([]);
     });
 
     test("an announced crash that grows into a group is called once more as the group", () => {
@@ -546,12 +563,12 @@ describe("source-backed timing and driver changes", () => {
       const far = incident("far", "pileup", 100_000, 4, "Turn 3", 0.5);
       const near = incident("near", "crash", 96_000, 1, "Turn 1", 0.95);
       expect(incidents(state, 100, [far, near], at)).toEqual([
-        expect.objectContaining({ subjectId: "incident:near", payload: { carCount: 1, corner: "Turn 1", ahead: true } }),
+        expect.objectContaining({ subjectId: "incident:near", payload: { carCount: 1, corner: "Turn 1", afterCorner: false, ahead: true } }),
       ]);
       expect(incidents(state, 108, [far, near], at).map(event => event.subjectId)).toEqual(["incident:far"]);
       const wrapped = incident("wrapped", "crash", 112_000, 1, "Turn 2", 0.02);
       expect(incidents(state, 116, [wrapped], at)).toEqual([
-        expect.objectContaining({ subjectId: "incident:wrapped", payload: { carCount: 1, corner: "Turn 2", ahead: true } }),
+        expect.objectContaining({ subjectId: "incident:wrapped", payload: { carCount: 1, corner: "Turn 2", afterCorner: false, ahead: true } }),
       ]);
     });
 

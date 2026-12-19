@@ -1,4 +1,4 @@
-import { isUndamaged, type CarDamage } from "@/lib/car-damage";
+import { isUndamaged, type CarDamage } from "@raceiq/frontend-pure/car-damage";
 import { CarDamageDiagram } from "./CarDamageDiagram";
 
 export interface CarDamageLabels {

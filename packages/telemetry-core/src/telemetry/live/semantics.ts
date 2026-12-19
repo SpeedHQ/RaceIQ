@@ -96,12 +96,14 @@ const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   "ac-evo": ["timing.last-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.position", "race.competitor.pit-status"],
   "f1-2025": ["timing.last-lap", "race.race-position", "race.competitor.position", "timing.competitor.gap-to-ahead"],
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status"],
+  lmu: ["timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind"],
 };
 const withGapTrendIds = (gameId: GameId, ids: readonly string[]): readonly string[] => [...new Set([...ids, ...(GAP_TREND_SEMANTIC_IDS[gameId] ?? [])])];
 const LIVE_RADAR_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: withGapTrendIds("acc", RADAR_POSITION_SEMANTIC_IDS),
   "f1-2025": withGapTrendIds("f1-2025", RADAR_POSITION_SEMANTIC_IDS),
   "ac-evo": withGapTrendIds("ac-evo", RADAR_POSITION_SEMANTIC_IDS),
+  lmu: withGapTrendIds("lmu", ["race.on-pit-road"]),
   iracing: withGapTrendIds("iracing", ["identity.car-left-right", "session.session-state", "motion.speed", "race.pit-status", "race.on-pit-road", ...RADAR_CAUTION_SEMANTIC_IDS]),
 };
 

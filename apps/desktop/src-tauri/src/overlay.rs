@@ -26,7 +26,7 @@ const FOCUS_POLL: Duration = Duration::from_millis(250);
 const CURSOR_POLL: Duration = Duration::from_millis(30);
 
 /// Widgets that take clicks while the overlay is locked. Mirrors `INTERACTIVE_OVERLAY_WIDGETS` in
-/// packages/shared/overlays/layout.ts.
+/// packages/overlays/contracts/layout.ts.
 const INTERACTIVE_WIDGETS: &[&str] = &["menu"];
 
 #[derive(Default)]

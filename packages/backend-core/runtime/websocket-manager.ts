@@ -21,17 +21,16 @@ import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/lap
 
 import {
   isDevTelemetryControlMessageV1,
+  type DevPipelineEventMessageV1,
   type DevTelemetryControlMessageV1,
   type DevTelemetryPacketMessageV1,
   type DevTelemetrySubscriptionMessageV1,
 } from "@raceiq/shared/telemetry/live/contracts";
 import {
-  isLiveEngineerVoiceRequestV3,
   isLiveEngineerDeliveryStatusV3,
-  type LiveEngineerVoiceRequestV3,
   type LiveEngineerDeliveryStatusV3,
-  type LiveEngineerVoiceLineMessageV3,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { PipelineEvent } from "@raceiq/event-pipeline";
 import { encodeLmuContext, encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
@@ -88,6 +87,7 @@ function pushFourWheelSample(
 export class WebSocketManager {
   private clients = new Set<ServerWebSocket<WSData>>();
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
+  private devEventSubscribers = new Set<ServerWebSocket<WSData>>();
   private nextDevStateAt = 0;
   private _packetCount = 0;
   private broadcastPeriodMs = 1000 / 60;
@@ -157,8 +157,8 @@ export class WebSocketManager {
   setSessionLapsProvider(fn: () => readonly LapMeta[]): void {
     this._getSessionLaps = fn;
   }
-  private _liveEngineerMessageHandler: ((message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => LiveEngineerVoiceLineMessageV3 | void) | null = null;
-  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => LiveEngineerVoiceLineMessageV3 | void) | null): void {
+  private _liveEngineerMessageHandler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null = null;
+  setLiveEngineerMessageHandler(handler: ((message: LiveEngineerDeliveryStatusV3, ws: ServerWebSocket<WSData>) => void) | null): void {
     this._liveEngineerMessageHandler = handler;
   }
 
@@ -259,6 +259,7 @@ export class WebSocketManager {
   private dropClient(ws: ServerWebSocket<WSData>): void {
     if (!this.clients.delete(ws)) return;
     this.devStateSubscribers.delete(ws);
+    this.devEventSubscribers.delete(ws);
     if (this.clients.size === 0) this.stopBroadcastTimer(); // no clients — stop pushing
     console.log(`[WS] Client disconnected. Active: ${this.clients.size}`);
   }
@@ -336,6 +337,21 @@ export class WebSocketManager {
     return false;
   }
 
+  broadcastDevEvent(event: PipelineEvent): void {
+    if (this.devEventSubscribers.size === 0) return;
+    let payload = event.payload;
+    if (payload && typeof payload === "object") {
+      const record = payload as Record<string, unknown>;
+      if (!event.durable && Array.isArray(record.events) && record.events.length === 0) return;
+      if ("semanticFrame" in record) { const { semanticFrame: _semanticFrame, ...rest } = record; payload = rest; }
+    }
+    const json = JSON.stringify(
+      { type: "dev-pipeline-event", event: { ...event, payload } } satisfies DevPipelineEventMessageV1,
+      (_key, value) => (typeof value === "bigint" ? Number(value) : value),
+    );
+    for (const client of this.devEventSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
+  }
+
   broadcastDevState(payload: Record<string, unknown>): void {
     if (!this.wantsDevState) return;
     this.nextDevStateAt = performance.now() + 250;
@@ -397,9 +413,8 @@ export class WebSocketManager {
   handleMessage(ws: ServerWebSocket<WSData>, message: string | Buffer): void {
     let parsed: unknown;
     try { parsed = JSON.parse(typeof message === "string" ? message : message.toString()); } catch { parsed = null; }
-    if (isLiveEngineerVoiceRequestV3(parsed) || isLiveEngineerDeliveryStatusV3(parsed)) {
-      const result = this._liveEngineerMessageHandler?.(parsed, ws);
-      if (result) ws.send(JSON.stringify(result));
+    if (isLiveEngineerDeliveryStatusV3(parsed)) {
+      this._liveEngineerMessageHandler?.(parsed, ws);
       return;
     }
     if (!isDevTelemetryControlMessageV1(parsed)) {
@@ -411,6 +426,13 @@ export class WebSocketManager {
       if (subscribed) this.devStateSubscribers.add(ws);
       else this.devStateSubscribers.delete(ws);
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-state", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
+      return;
+    }
+    if (control.channel === "dev-events") {
+      const subscribed = control.type === "subscribe" && this.clients.has(ws);
+      if (subscribed) this.devEventSubscribers.add(ws);
+      else this.devEventSubscribers.delete(ws);
+      ws.send(JSON.stringify({ type: "subscription", channel: "dev-events", subscribed } satisfies DevTelemetrySubscriptionMessageV1));
       return;
     }
     // Raw is a user-facing page in compiled builds; stream only to subscribers.

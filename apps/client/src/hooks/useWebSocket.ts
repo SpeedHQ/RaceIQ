@@ -5,13 +5,14 @@ import { useEffect, useRef } from "react";
 import { queryClient } from "../lib/queryClient";
 import { client } from "../lib/rpc";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
-import { isLiveEngineerCalloutMessageV3, isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { VersionInfo } from "@raceiq/settings/contracts";
 import type { ServerStatus } from "../stores/telemetry";
 import { telemetryStore } from "../stores/telemetry";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import { devTelemetryStore } from "../stores/dev-telemetry";
+import { devEventsStore } from "../stores/dev-events";
 import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { queryKeys } from "./query-keys";
@@ -216,6 +217,9 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         if (devTelemetryStore.get().subscriptionWanted) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-telemetry" }));
         }
+        if (devEventsStore.get().subscriptionWanted) {
+          ws.send(JSON.stringify({ type: "subscribe", channel: "dev-events" }));
+        }
         const telemetry = telemetryStore.get();
         if (telemetry.devStateConsumers > 0 && !telemetry.devStatePaused) {
           ws.send(JSON.stringify({ type: "subscribe", channel: "dev-state" }));
@@ -242,8 +246,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
             return;
           }
           const liveStore = useLiveEngineerStore.getState();
-          if (isLiveEngineerCalloutMessageV3(data)) liveStore.receiveCallout(data);
-          else if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
+          if (isLiveEngineerVoiceLineMessageV3(data)) liveStore.receiveVoiceLine(data);
           else if (data.type === "live-engineer-radio-test" && typeof data.volume === "number" && data.volume >= 0 && data.volume <= 1) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
             liveStore.requestTestLine(data.volume);
@@ -382,6 +385,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
         devTelemetryStore.actions.clear();
+        devEventsStore.actions.reset();
         useLiveEngineerStore.getState().resetVoice();
         // If update was in progress, transition to reconnecting stage
         // Covers both "installing" and "downloading" (race: server may exit before WS "installing" message arrives)
@@ -405,6 +409,15 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       const ws = wsRef.current;
       if (ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-telemetry" }));
+      }
+    });
+    let previousEventsWanted = devEventsStore.get().subscriptionWanted;
+    const unsubscribeDevEvents = devEventsStore.subscribe((state) => {
+      if (state.subscriptionWanted === previousEventsWanted) return;
+      previousEventsWanted = state.subscriptionWanted;
+      const ws = wsRef.current;
+      if (ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: state.subscriptionWanted ? "subscribe" : "unsubscribe", channel: "dev-events" }));
       }
     });
     const unsubscribeLiveEngineer = useLiveEngineerStore.subscribe((state, previous) => {
@@ -437,11 +450,13 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       dropPendingFrame();
       unsubscribeDev.unsubscribe();
       unsubscribeLiveEngineer();
+      unsubscribeDevEvents.unsubscribe();
       unsubscribeDevState.unsubscribe();
       clearInterval(interval);
       clearTimeout(reconnectTimeoutRef.current);
       abortVersionRequest();
       devTelemetryStore.actions.clear();
+      devEventsStore.actions.reset();
       if (wsRef.current) {
         wsRef.current.onclose = null;
         wsRef.current.close();

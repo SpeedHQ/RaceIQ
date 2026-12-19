@@ -73,6 +73,7 @@ import { Route as AccSetupsIndexRouteImport } from './routes/acc/setups/index'
 import { Route as AccSetupsImportRouteImport } from './routes/acc/setups/import'
 import { Route as AccSetupsNewRouteImport } from './routes/acc/setups/new'
 import { Route as DevSpeechEngineerReplayRouteImport } from './routes/dev/speech/engineer-replay'
+import { Route as DevSpeechEventQueueRouteImport } from './routes/dev/speech/event-queue'
 import { Route as DevSpeechRaceEngineerRouteImport } from './routes/dev/speech/race-engineer'
 import { Route as DevSpeechSpotterRouteImport } from './routes/dev/speech/spotter'
 import { Route as F125SetupsIndexRouteImport } from './routes/f125/setups/index'
@@ -416,6 +417,11 @@ const DevSpeechEngineerReplayRoute = DevSpeechEngineerReplayRouteImport.update({
   path: '/engineer-replay',
   getParentRoute: () => DevSpeechRoute,
 } as any)
+const DevSpeechEventQueueRoute = DevSpeechEventQueueRouteImport.update({
+  id: '/event-queue',
+  path: '/event-queue',
+  getParentRoute: () => DevSpeechRoute,
+} as any)
 const DevSpeechRaceEngineerRoute = DevSpeechRaceEngineerRouteImport.update({
   id: '/race-engineer',
   path: '/race-engineer',
@@ -596,6 +602,7 @@ export interface FileRoutesByFullPath {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
@@ -668,6 +675,7 @@ export interface FileRoutesByTo {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
@@ -756,6 +764,7 @@ export interface FileRoutesById {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars_/$carId': typeof Fm23CarsCarIdRoute
@@ -845,6 +854,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars/$carId'
@@ -917,6 +927,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars/$carId'
@@ -1004,6 +1015,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars_/$carId'
@@ -1506,6 +1518,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevSpeechEngineerReplayRouteImport
       parentRoute: typeof DevSpeechRoute
     }
+    '/dev/speech/event-queue': {
+      id: '/dev/speech/event-queue'
+      path: '/event-queue'
+      fullPath: '/dev/speech/event-queue'
+      preLoaderRoute: typeof DevSpeechEventQueueRouteImport
+      parentRoute: typeof DevSpeechRoute
+    }
     '/dev/speech/race-engineer': {
       id: '/dev/speech/race-engineer'
       path: '/race-engineer'
@@ -1837,12 +1856,14 @@ const Ams2RouteWithChildren = Ams2Route._addFileChildren(Ams2RouteChildren)
 
 interface DevSpeechRouteChildren {
   DevSpeechEngineerReplayRoute: typeof DevSpeechEngineerReplayRoute
+  DevSpeechEventQueueRoute: typeof DevSpeechEventQueueRoute
   DevSpeechRaceEngineerRoute: typeof DevSpeechRaceEngineerRoute
   DevSpeechSpotterRoute: typeof DevSpeechSpotterRoute
 }
 
 const DevSpeechRouteChildren: DevSpeechRouteChildren = {
   DevSpeechEngineerReplayRoute: DevSpeechEngineerReplayRoute,
+  DevSpeechEventQueueRoute: DevSpeechEventQueueRoute,
   DevSpeechRaceEngineerRoute: DevSpeechRaceEngineerRoute,
   DevSpeechSpotterRoute: DevSpeechSpotterRoute,
 }

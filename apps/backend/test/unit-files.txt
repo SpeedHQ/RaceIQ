@@ -100,7 +100,6 @@ apps/backend/test/live-strategy/input-markers.test.ts
 apps/backend/test/live-strategy/sector-tracker.test.ts
 apps/backend/test/motec/import-staging.test.ts
 apps/backend/test/motec/motec-viz.test.ts
-apps/backend/test/overlays/host-channel.test.ts
 apps/backend/test/race-results/race-results-authority.test.ts
 apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts

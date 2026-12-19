@@ -28,7 +28,7 @@ const CAR_IDS: readonly string[] = Array.from({ length: MAX_CARS }, (_, index) =
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const carIdOf = (index: number): string => CAR_IDS[index] ?? String(index);
 
-type Source = "none" | "relative-gap" | "neighbour-ms" | "gap-to-ahead" | "ac-evo-derived";
+type Source = "none" | "relative-gap" | "neighbour-ms" | "gap-to-ahead" | "ac-evo-derived" | "lmu-native";
 
 class SideWindow {
   private readonly times = new Float64Array(CAPACITY);
@@ -167,6 +167,7 @@ export class GapTrendTracker {
     if (this.source === "relative-gap") this.readRelativeGap(frame);
     else if (this.source === "ac-evo-derived") this.readAcEvoDerived(frame, sessionTimeMs);
     else if (this.source === "neighbour-ms") this.readNeighbourMs(frame);
+    else if (this.source === "lmu-native") this.readLmuNative(frame);
     else this.readGapToAhead(frame);
     const lastLap = this.fresh(frame, "timing.last-lap");
     const referenceLapS = finite(lastLap) && lastLap > 0 ? lastLap : null;
@@ -189,17 +190,24 @@ export class GapTrendTracker {
   private syncSlots(ids: readonly string[], simulator: string): void {
     const cached = this.slotIds;
     if (cached === ids) return;
-    let same = cached !== null && cached.length === ids.length;
-    for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
+    if (cached !== null && cached.length === ids.length && ids.every((id, index) => cached[index] === id)) {
+      this.slotIds = ids;
+      return;
+    }
     this.slotIds = ids;
-    if (same) return;
     this.slots.clear();
     for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
-    if (simulator === "ac-evo" && this.hasAcEvoPositionInputs()) this.source = "ac-evo-derived";
-    else if (this.slots.has("timing.competitor.relative-gap")) this.source = "relative-gap";
-    else if (this.slots.has("timing.gap-ahead-ms") || this.slots.has("timing.gap-behind-ms")) this.source = "neighbour-ms";
-    else if (this.slots.has("race.competitor.position") && this.slots.has("timing.competitor.gap-to-ahead")) this.source = "gap-to-ahead";
-    else this.source = "none";
+    this.source = this.detectSource(simulator);
+  }
+
+  private detectSource(simulator: string): Source {
+    const has = (id: string): boolean => this.slots.has(id);
+    if (simulator === "lmu" && (has("timing.gap.car-ahead") || has("timing.gap.car-behind"))) return "lmu-native";
+    if (simulator === "ac-evo" && this.hasAcEvoPositionInputs()) return "ac-evo-derived";
+    if (has("timing.competitor.relative-gap")) return "relative-gap";
+    if (has("timing.gap-ahead-ms") || has("timing.gap-behind-ms")) return "neighbour-ms";
+    if (has("race.competitor.position") && has("timing.competitor.gap-to-ahead")) return "gap-to-ahead";
+    return "none";
   }
 
   private fresh(frame: LiveResolvedSemanticFrame, id: string): unknown {
@@ -278,7 +286,7 @@ export class GapTrendTracker {
       id: incident.id,
       kind: incident.kind,
       carCount: incident.carCount,
-      cornerLabel: incident.fraction === null ? null : cornerLabelAt(this.trackSegments, incident.fraction),
+      ...cornerLocationAt(this.trackSegments, incident.fraction),
       lapFraction: incident.fraction,
       startedAtMs: incident.startedAtMs,
       }));
@@ -294,6 +302,16 @@ export class GapTrendTracker {
       this.behindId = reading.behind.carId;
       this.behindGap = reading.behind.gapS;
     }
+  }
+
+  private readLmuNative(frame: LiveResolvedSemanticFrame): void {
+    const ahead = this.fresh(frame, "timing.gap.car-ahead");
+    const behind = this.fresh(frame, "timing.gap.car-behind");
+    if (finite(ahead) && ahead > 0) {
+      this.aheadGap = ahead;
+      this.carsAhead = [{ carId: null, gapS: ahead }];
+    }
+    if (finite(behind) && behind > 0) this.behindGap = behind;
   }
 
   private readNeighbourMs(frame: LiveResolvedSemanticFrame): void {
@@ -350,19 +368,29 @@ export class GapTrendTracker {
 
 const GENERATED_CORNER_NAME = /^(turn|t)\s*\d+$/i;
 
-function cornerLabelAt(segments: readonly NamedSegment[] | null, fraction: number): string | null {
-  if (!segments) return null;
+function cornerLabel(segment: NamedSegment): string | null {
+  const name = segment.name.trim();
+  if (name !== "" && !GENERATED_CORNER_NAME.test(name)) return name;
+  return segment.number === undefined ? null : `turn ${segment.number}`;
+}
+
+function cornerLocationAt(segments: readonly NamedSegment[] | null, fraction: number | null): { cornerLabel: string | null; afterCorner: boolean } {
+  const none = { cornerLabel: null, afterCorner: false };
+  if (!segments || fraction === null) return none;
+  let previous: NamedSegment | undefined;
+  let previousDistance = Number.POSITIVE_INFINITY;
   for (const segment of segments) {
     if (segment.type !== "corner") continue;
     const inside = segment.startFrac <= segment.endFrac
       ? fraction >= segment.startFrac && fraction < segment.endFrac
       : fraction >= segment.startFrac || fraction < segment.endFrac;
-    if (!inside) continue;
-    const name = segment.name.trim();
-    if (name !== "" && !GENERATED_CORNER_NAME.test(name)) return name;
-    return segment.number === undefined ? null : `turn ${segment.number}`;
+    if (inside) return { cornerLabel: cornerLabel(segment), afterCorner: false };
+    const distance = (((fraction - segment.endFrac) % 1) + 1) % 1;
+    if (distance < previousDistance) { previous = segment; previousDistance = distance; }
   }
-  return null;
+  // Only the corner the straight leads out of; naming an earlier one would put the crash in the wrong place.
+  const label = previous ? cornerLabel(previous) : null;
+  return label ? { cornerLabel: label, afterCorner: true } : none;
 }
 
 function insertCarAhead(cars: LiveGapTrendCarAhead[], carId: string, gapS: number): void {

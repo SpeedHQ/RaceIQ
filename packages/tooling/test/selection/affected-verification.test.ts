@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };

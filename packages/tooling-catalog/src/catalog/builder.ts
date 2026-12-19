@@ -384,10 +384,11 @@ export async function buildTelemetryCatalog(): Promise<{
       ...definition,
       games: unavailableGames("No equivalent opponent scoring snapshot source is currently identified for this game."),
     };
+    const arraySources = variable.games.lmu.kind === "unavailable" ? [] : [...variable.games.lmu.sources as string[]];
     variable.games.lmu = {
       kind: derived ? "derived" : "direct",
       nativeUnit: unit,
-      sources: [source],
+      sources: [...arraySources, source],
       freshness: "continuous",
       ...(derived
         ? {
@@ -713,6 +714,12 @@ export async function buildTelemetryCatalog(): Promise<{
     if (!variable) continue;
     variable.games.ams2 = normalizedLink("fraction", [path], "fraction * 100", description);
     addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit: "fraction", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
+  }
+  const finishStatus = variables.get("race.finish-status");
+  if (finishStatus) {
+    const description = "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.";
+    finishStatus.games.ams2 = normalizedLink("enum", ["ams2.finishStatus"], "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0", description);
+    addSource(inventories, "ams2", {path: "ams2.finishStatus", label: "ams2.finishStatus", semanticId: "race.finish-status", unit: "enum", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 
   for (const group of groups.values()) {

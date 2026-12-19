@@ -3,7 +3,6 @@ import {
   isLiveEngineerCalloutMessageV3,
   isLiveEngineerDeliveryStatusV3,
   isLiveEngineerVoiceLineMessageV3,
-  isLiveEngineerVoiceRequestV3,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { raceEngineerSource } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { WebSocketManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -79,9 +78,7 @@ test("text broadcasts all clients while automatic voice routes to one stable cli
   expect(sent[1]).toHaveLength(1);
 });
 
-test("accepts exact pace requests and delivery statuses only in protocol v3", () => {
-  expect(isLiveEngineerVoiceRequestV3({ type: "live-engineer-voice-request", protocolVersion: 3, action: "exact-pace", requestId: "r", decisionId: "d" })).toBe(true);
-  expect(isLiveEngineerVoiceRequestV3({ type: "live-engineer-voice-request", protocolVersion: 2, action: "exact-pace", requestId: "r", decisionId: "d" })).toBe(false);
+test("accepts delivery statuses only in protocol v3", () => {
   expect(isLiveEngineerDeliveryStatusV3({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: "d", status: "completed" })).toBe(true);
   expect(isLiveEngineerDeliveryStatusV3({ type: "live-engineer-delivery-status", protocolVersion: 2, deliveryId: "d", status: "completed" })).toBe(false);
 });

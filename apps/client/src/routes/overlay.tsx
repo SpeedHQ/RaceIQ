@@ -1,11 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { OverlayCanvas } from "@/components/streaming/OverlayCanvas";
-import { StreamOverlay } from "@/components/streaming/StreamOverlay";
-import { useOverlayData } from "@/hooks/useOverlayData";
+import { OverlayCanvas, StreamOverlay, parseCanvasMonitors, parseInputMarkerReference, parseOverlayConfig, useOverlayData, type CanvasMonitor, type OverlayConfig } from "@raceiq/overlays/ui";
 import type { InputMarkerReference } from "@raceiq/shared/racing/live/input-markers";
-import { parseCanvasMonitors, type CanvasMonitor } from "@/lib/overlay-canvas";
-import { parseInputMarkerReference } from "@/lib/overlay-widgets/input-markers";
-import { parseOverlayConfig, type OverlayConfig } from "@/lib/streaming-config";
 
 /**
  * `/overlay?widget=…` is one widget for an OBS browser source. `/overlay?monitors=…` is the

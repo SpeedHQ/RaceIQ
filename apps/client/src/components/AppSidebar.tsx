@@ -33,7 +33,7 @@ import { type ReactElement, type ReactNode, useEffect, useMemo, useRef, useState
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { m } from "@/paraglide/messages";
-import { useOverlayHost } from "@/hooks/useOverlayHost";
+import { useOverlayHost } from "@raceiq/overlays/ui";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { type GameRouteFeature, supportsGameFeature } from "../lib/game-routes";
 import { isGameContextPath, replaceGameRoutePrefix } from "../lib/sidebar-navigation";
@@ -153,6 +153,7 @@ const DEV_SPEECH_LINKS = [
   { segment: "spotter", label: "Spotter" },
   { segment: "race-engineer", label: "Race Engineer" },
   { segment: "engineer-replay", label: "Engineer Replay" },
+  { segment: "event-queue", label: "Event Queue" },
 ] as const;
 
 const GAME_LOGO_SRC: Readonly<Partial<Record<string, string>>> = {

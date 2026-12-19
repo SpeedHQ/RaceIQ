@@ -27,6 +27,20 @@ export interface LiveEngineerCandidateV1 {
     source: RaceEngineerSourceRef;
   };
 }
+/** Published on the event pipeline as source "race-engineer", type "queue-snapshot" whenever the live runtime queue or its decisions change. */
+export interface LiveEngineerQueueSnapshotV1 {
+  sessionTimeMs: number;
+  pending: ReadonlyArray<{
+    candidateId: string;
+    actionKey: string;
+    cooldownGroup: string;
+    priority: "high" | "normal" | "low";
+    sourceSequence: number;
+    createdSessionTimeMs: number;
+    expiresSessionTimeMs: number;
+  }>;
+  recentDecisions: ReadonlyArray<{ candidateId: string; reason: LiveEngineerDecisionReasonV1; decidedSessionTimeMs: number }>;
+}
 export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV3 {
   family: "race-engineer";
   render: { renderingVersion: "race-engineer-v1"; text: string; textKey: string; parameters: {
@@ -38,7 +52,6 @@ export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV
 }
 export type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
 export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
-export interface LiveEngineerVoiceRequestV3 { type: "live-engineer-voice-request"; protocolVersion: 3; action: "exact-pace"; requestId: string; decisionId: string; }
 export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired" | "tts-unavailable"; }
 const record = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === "object" ? v as Record<string, unknown> : undefined;
 const nonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -76,6 +89,5 @@ export function isLiveEngineerCalloutMessageV3(v: unknown): v is LiveEngineerCal
     raceEngineerSource(p.source);
 }
 export function isLiveEngineerVoiceLineMessageV3(v: unknown): v is LiveEngineerVoiceLineMessageV3 { const x = record(v); return !!x && x.type === "live-engineer-voice-line" && x.protocolVersion === 3 && typeof x.deliveryId === "string" && typeof x.decisionId === "string" && typeof x.sessionId === "string" && nonNegative(x.timelineEpoch) && nonNegative(x.createdSessionTimeMs) && nonNegative(x.expiresSessionTimeMs) && (x.issuedSessionTimeMs === undefined || nonNegative(x.issuedSessionTimeMs)) && (x.sentAtUnixMs === undefined || nonNegative(x.sentAtUnixMs)) && x.expiresSessionTimeMs > x.createdSessionTimeMs && ["opponent-pace", "spotter", "race-engineer"].includes(x.family as string) && ["automatic", "exact-response"].includes(x.mode as string) && ["high", "normal", "low"].includes(x.priority as string) && nonNegative(x.sourceSequence) && Array.isArray(x.segmentIds) && x.segmentIds.length > 0 && x.segmentIds.every((id) => typeof id === "string" && id.length > 0) && typeof x.text === "string" && x.text.length > 0; }
-export function isLiveEngineerVoiceRequestV3(v: unknown): v is LiveEngineerVoiceRequestV3 { const x = record(v); return !!x && x.type === "live-engineer-voice-request" && x.protocolVersion === 3 && x.action === "exact-pace" && typeof x.requestId === "string" && typeof x.decisionId === "string"; }
 export function isLiveEngineerDeliveryStatusV3(v: unknown): v is LiveEngineerDeliveryStatusV3 { const x = record(v); return !!x && x.type === "live-engineer-delivery-status" && x.protocolVersion === 3 && typeof x.deliveryId === "string" && ["started", "completed", "failed", "muted", "preempted", "unsupported"].includes(x.status as string); }
 export function createLiveEngineerVoiceLine(callout: LiveEngineerCalloutMessageV3, segmentIds: readonly string[], text: string, options: LiveEngineerVoiceLineOptions): LiveEngineerVoiceLineMessageV3 { if (!segmentIds.length || segmentIds.some((id) => !id.length)) throw new Error("Unknown or empty voice segments"); if (!text.length) throw new Error("Empty voice line text"); return { type: "live-engineer-voice-line", protocolVersion: 3, deliveryId: options.mode === "automatic" ? `${callout.decisionId}/automatic` : `${callout.decisionId}/exact/${options.requestId}`, decisionId: callout.decisionId, ...(options.mode === "exact-response" ? { requestId: options.requestId } : {}), family: callout.family, mode: options.mode, priority: callout.priority, sourceSequence: callout.sourceSequence, sessionId: callout.sessionId, timelineEpoch: callout.timelineEpoch, createdSessionTimeMs: callout.createdSessionTimeMs, expiresSessionTimeMs: callout.expiresSessionTimeMs, segmentIds: [...segmentIds], text }; }

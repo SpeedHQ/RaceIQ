@@ -290,6 +290,11 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "lmu.yellowFlagState": "race.yellow-flag-state",
   "lmu.sectorFlags": "race.sector-flags",
   "lmu.gamePhase": "session.game-phase",
+  "lmu.competitorCarIndex": "race.competitor.car-index",
+  "lmu.competitorPosition": "race.competitor.position",
+  "lmu.competitorLapsComplete": "race.competitor.laps-complete",
+  "lmu.competitorPositionX": "motion.competitor.position-x",
+  "lmu.competitorPositionZ": "motion.competitor.position-z",
 };
 
 const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> = {
@@ -723,6 +728,11 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "lmu.finishStatus": { unit: "enum", description: "Native finish status: none, finished, DNF or disqualified." },
   "lmu.control": { unit: "enum", description: "Native player vehicle control source." },
   "lmu.yellowFlagState": { unit: "enum", description: "Native full-course yellow state; -1 means invalid." },
+  "lmu.competitorCarIndex": { unit: "index", description: "LMU scoring vehicle mID per competitor; stable per-car slot id aligned with the other LMU competitor arrays.", kind: "normalized", normalization: "scoring mID of each vehicle whose id, place, laps and position are all valid" },
+  "lmu.competitorPosition": { unit: "count", description: "LMU scoring place per competitor, aligned with competitorCarIndex.", kind: "normalized", normalization: "native place of each vehicle, aligned by scoring mID" },
+  "lmu.competitorLapsComplete": { unit: "count", description: "LMU scoring mTotalLaps (completed laps) per competitor, aligned with competitorCarIndex.", kind: "normalized", normalization: "native total laps of each vehicle, aligned by scoring mID" },
+  "lmu.competitorPositionX": { unit: "m", description: "LMU competitor world X in the canonical frame shared with player motion.position-x, aligned with competitorCarIndex.", kind: "normalized", normalization: "native scoring position.x aligned by scoring mID" },
+  "lmu.competitorPositionZ": { unit: "m", description: "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.", kind: "normalized", normalization: "negated native scoring position.z (LMU world frame is a half turn from canonical), aligned by scoring mID" },
   "lmu.sectorFlags": { unit: "code", description: "Native local sector flag reports; source sector order is unverified." },
   "lmu.gamePhase": { unit: "enum", description: "Native session phase; code 9 is paused." },
 };

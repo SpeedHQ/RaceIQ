@@ -9,7 +9,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "@raceiq/shared/overlays/hotkey";
+import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
@@ -118,10 +118,10 @@ const AppSettingsSchema = z.object({
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
   // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (apps/backend/src/overlays/layout-store.ts), so an unknown value never fails the file.
+  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
-  // (apps/backend/src/overlays/preset-store.ts).
+  // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
   // Whether overlay windows were running when the app last closed.
   overlayHostRunning: z.boolean().default(false),

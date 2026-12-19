@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "5dd5228a244649e4fe55f7eefaccfd51513bdfa7e535b98615845120ecb49c47"
+    "contentHash": "7d101a063fa63b3d06c85d515916360b53f5163ce7c1b4c001423af2aa45efe7"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -18881,9 +18881,36 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.FuelCapacity",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives f1-2025 fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "f1-2025:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.FuelCapacity",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "1927eccf88ff938492d81e3d3ef9ea4d3d44ea68565029860e3aa3b0814029f0"
+          }
         },
         "acc": {
           "kind": "direct",
@@ -18915,19 +18942,94 @@
           "limitations": []
         },
         "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives iracing fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "iracing:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "06bf84e89d4188cce708332ec8bf84ae21ad573c69104c62ef1e3daca1765dc2"
+          }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives lmu fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "lmu:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4a302f6af1a87e5714e83434b3414b95d8e3ba6303c3da4b0fc62cb2b4550d87"
+          }
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives ams2 fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "ams2:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "7b613163b766f8368af3066bf8e7067e86e77eca16e24306f142d50d86d9e3ed"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -19396,9 +19498,34 @@
       "shape": "scalar",
       "games": {
         "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "count",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "fuel percentage / mean fuel-percentage drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives Forza laps of fuel left from its fuel fraction at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-fm-2023/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "fm-2023:fuel.laps-remaining:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4e6f20a3b670b1f6678b92a21addb8fc5fe00cdd514c203a8d82a1fd6a1caf11"
+          }
         },
         "f1-2025": {
           "kind": "direct",
@@ -28388,9 +28515,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "m",
+          "sources": [
+            "lmu.competitorPositionX"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring position.x aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:motion.competitor.position-x:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorPositionX"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "728096901bca1707d4153422fff5d6d13f941040f3be2e3117c8c4c9b258992e"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -28627,9 +28775,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "m",
+          "sources": [
+            "lmu.competitorPositionZ"
+          ],
+          "freshness": "continuous",
+          "normalization": "negated native scoring position.z (LMU world frame is a half turn from canonical), aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:motion.competitor.position-z:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorPositionZ"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "2f648adf860beadd231a6551a0cccfd70f5c2fc92e2fb6da2f979e600e2ff8a6"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -33628,9 +33797,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "index",
+          "sources": [
+            "lmu.competitorCarIndex"
+          ],
+          "freshness": "continuous",
+          "normalization": "scoring mID of each vehicle whose id, place, laps and position are all valid",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorCarIndex"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4bba554c706ff45448021dbda1e01a9f40f5b282ff0b3d770fb2dc70b781366f"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -37405,9 +37595,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "lmu.competitorLapsComplete"
+          ],
+          "freshness": "continuous",
+          "normalization": "native total laps of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.laps-complete:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorLapsComplete"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "5bab246426ce0c8cfc35971c0466546d98706913846fe9014f67b95891cbce6d"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -39061,6 +39272,7 @@
           "kind": "direct",
           "nativeUnit": "count",
           "sources": [
+            "lmu.competitorPosition",
             "LMU.ScoringSnapshot.race.competitor.position"
           ],
           "freshness": "continuous",
@@ -41492,9 +41704,30 @@
           "limitations": []
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "enum",
+          "sources": [
+            "ams2.finishStatus"
+          ],
+          "freshness": "continuous",
+          "normalization": "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0",
+          "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:race.finish-status:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.finishStatus"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "f203e7a9d544e662fec3a79b6d111692776809d48652708a786042a133dd6da1"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -107858,6 +108091,61 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorCarIndex",
+        "label": "Competitor Car Index",
+        "unit": "index",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring vehicle mID per competitor; stable per-car slot id aligned with the other LMU competitor arrays.",
+        "semanticId": "race.competitor.car-index",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorLapsComplete",
+        "label": "Competitor Laps Complete",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring mTotalLaps (completed laps) per competitor, aligned with competitorCarIndex.",
+        "semanticId": "race.competitor.laps-complete",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPosition",
+        "label": "Competitor Position",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring place per competitor, aligned with competitorCarIndex.",
+        "semanticId": "race.competitor.position",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPositionX",
+        "label": "Competitor Position X",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "LMU competitor world X in the canonical frame shared with player motion.position-x, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.position-x",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPositionZ",
+        "label": "Competitor Position Z",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.position-z",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.control",
         "label": "Control",
         "unit": "enum",
@@ -110134,6 +110422,17 @@
         "retention": "exact"
       },
       {
+        "path": "ams2.finishStatus",
+        "label": "ams2.finishStatus",
+        "semanticId": "race.finish-status",
+        "unit": "enum",
+        "dataType": "number",
+        "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "ams2.inPits",
         "label": "ams2.inPits",
         "semanticId": "race.on-pit-road",
@@ -111407,22 +111706,22 @@
         "recorded": 730
       },
       "lmu": {
-        "total": 258,
+        "total": 263,
         "packet": 127,
-        "extension": 131,
+        "extension": 136,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 258
+        "recorded": 263
       },
       "ams2": {
-        "total": 117,
+        "total": 118,
         "packet": 109,
-        "extension": 8,
+        "extension": 9,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 117
+        "recorded": 118
       },
       "gt7": {
         "total": 97,

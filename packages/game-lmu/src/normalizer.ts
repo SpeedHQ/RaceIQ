@@ -264,6 +264,33 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   absLevel: "ABSLevel",
 };
 
+function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ"> {
+  if (!context?.competitors?.length) return {};
+  const carIndex: number[] = [];
+  const position: number[] = [];
+  const laps: number[] = [];
+  const x: number[] = [];
+  const z: number[] = [];
+  for (const competitor of context.competitors) {
+    const channel = (id: string) => {
+      const resolved = competitor.channels[id];
+      return resolved?.state === "ok" && typeof resolved.value === "number" && Number.isFinite(resolved.value) ? resolved.value : null;
+    };
+    const place = channel("race.competitor.position");
+    const totalLaps = channel("race.competitor.total-laps");
+    const posX = channel("motion.competitor.position.x");
+    const posZ = channel("motion.competitor.position.z");
+    if (place === null || totalLaps === null || posX === null || posZ === null) continue;
+    carIndex.push(competitor.vehicleId);
+    position.push(place);
+    laps.push(totalLaps);
+    x.push(posX);
+    z.push(0 - posZ);
+  }
+  if (carIndex.length === 0) return {};
+  return { competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z };
+}
+
 export function normalizeLMUSourceFrame(
   frame: LMUSourceFrame,
 ): TelemetryPacket | null {
@@ -532,6 +559,7 @@ export function normalizeLMUSourceFrame(
     ...(extensionAvailable("sectorFlags") ? {
       sectorFlags: [scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags), scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags + 1), scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags + 2)],
     } : {}),
+    ...lmuCompetitorArrays(frame.lmuContext),
     ...(extensionAvailable("gamePhase") ? {
       gamePhase: scoringInfo.readUInt8(LMU_SCORING_INFO.gamePhase),
     } : {}),

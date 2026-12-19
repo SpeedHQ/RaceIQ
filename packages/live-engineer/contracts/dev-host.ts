@@ -1,7 +1,8 @@
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
-import type { OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { DevPipelineEventWireV1, OpponentSourceStatusV1 } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveEngineerQueueSnapshotV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { LiveEngineerReplayFrameV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 
 export type DevButtonVariant = "plain" | "outline" | "app-primary" | "app-outline" | "selected-toggle";
@@ -65,6 +66,17 @@ export interface DevAccOpponentStandingsProps {
   opponentSource: OpponentSourceStatusV1 | null | undefined;
 }
 
+export interface DevEventStream {
+  subscribed: boolean;
+  wanted: boolean;
+  paused: boolean;
+  events: readonly DevPipelineEventWireV1[];
+  queue: LiveEngineerQueueSnapshotV1 | null;
+  setWanted: (wanted: boolean) => void;
+  togglePause: () => void;
+  clear: () => void;
+}
+
 export interface LiveEngineerDevHost {
   Button: ComponentType<ComponentProps<"button"> & { variant?: DevButtonVariant; size?: DevButtonSize }>;
   Badge: ComponentType<ComponentProps<"span"> & { variant?: DevBadgeVariant; size?: DevBadgeSize }>;
@@ -85,5 +97,6 @@ export interface LiveEngineerDevHost {
   AccOpponentStandings: ComponentType<DevAccOpponentStandingsProps>;
   normalizeAccCompetitors: (frame: LiveEngineerReplayFrameV1) => readonly DevCompetitor[];
   useUnits: () => DevUnits;
+  useDevEventStream: () => DevEventStream;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }

@@ -14,6 +14,7 @@
     "./recording-directory": "./recording-directory.ts",
     "./feature-flags": "./feature-flags.ts",
     "./feature-flags-react": "./feature-flags-react.ts",
+    "./overlay-hide-hotkey": "./overlay-hide-hotkey.ts",
     "./settings": "./settings.ts"
   },
   "dependencies": {

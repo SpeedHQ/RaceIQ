@@ -5,8 +5,8 @@ import { client } from "@/lib/rpc";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView } from "./live-track-sample";
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
 import type { PitLine } from "@/lib/canvas/draw-track";
-import type { TrackMapZoom } from "@raceiq/shared/overlays/layout";
-import { createHeadingState, type HeadingState } from "@/lib/overlay-widgets/track-map";
+import type { TrackMapZoom } from "@raceiq/overlays/contracts";
+import { createHeadingState, type HeadingState } from "@raceiq/overlays/track-map";
 
 interface Props {
   view: LiveTelemetryView | null;

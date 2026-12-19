@@ -3,8 +3,8 @@ import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engi
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
 import type { RaceEngineerTriggerDraftV1, RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
-import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/race-control-triggers";
-import { triggerFuel, triggerPushNow, triggerStrategy } from "@raceiq/live-engineer-core/race-engineer-triggers/strategy-triggers";
+import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/player/race-control-triggers";
+import { triggerFuel, triggerPushNow, triggerStrategy } from "@raceiq/live-engineer-core/race-engineer-triggers/player/strategy-triggers";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 

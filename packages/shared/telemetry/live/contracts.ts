@@ -18,9 +18,22 @@ export interface LiveTelemetrySchemaMessageV1 { type: "telemetry-schema"; protoc
 /** The Time Attack or Sprint route of the free-roam run in progress. */
 export interface LiveRunRoute { mapName: string; routeName: string; }
 export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; }; lmu?: LmuLiveContextWire; }
-export type DevTelemetryControlMessageV1 = { type: "subscribe"; channel: "dev-telemetry" | "dev-state" } | { type: "unsubscribe"; channel: "dev-telemetry" | "dev-state" };
-export interface DevTelemetrySubscriptionMessageV1 { type: "subscription"; channel: "dev-telemetry" | "dev-state"; subscribed: boolean; error?: "not-available" | "invalid-message"; }
+export type DevChannelV1 = "dev-telemetry" | "dev-state" | "dev-events";
+export type DevTelemetryControlMessageV1 = { type: "subscribe"; channel: DevChannelV1 } | { type: "unsubscribe"; channel: DevChannelV1 };
+export interface DevTelemetrySubscriptionMessageV1 { type: "subscription"; channel: DevChannelV1; subscribed: boolean; error?: "not-available" | "invalid-message"; }
 export interface DevTelemetryPacketMessageV1 { type: "dev-telemetry"; protocolVersion: 1; packet: LmuPacketWire; }
+export interface DevPipelineEventWireV1 {
+  id: string;
+  source: string;
+  type: string;
+  durable: boolean;
+  sessionId: number | null;
+  lap: number | null;
+  createdAt: string;
+  payload: unknown;
+}
+export interface DevPipelineEventMessageV1 { type: "dev-pipeline-event"; event: DevPipelineEventWireV1; }
+const DEV_CHANNELS: readonly unknown[] = ["dev-telemetry", "dev-state", "dev-events"] satisfies DevChannelV1[];
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -78,11 +91,11 @@ export function isLiveTelemetryFrameMessageV1(value: unknown, schema?: LiveTelem
 }
 export function isDevTelemetryControlMessageV1(value: unknown): value is DevTelemetryControlMessageV1 {
   const v = record(value);
-  return !!v && (v.channel === "dev-telemetry" || v.channel === "dev-state") && (v.type === "subscribe" || v.type === "unsubscribe");
+  return !!v && DEV_CHANNELS.includes(v.channel) && (v.type === "subscribe" || v.type === "unsubscribe");
 }
 export function isDevTelemetrySubscriptionMessageV1(value: unknown): value is DevTelemetrySubscriptionMessageV1 {
   const v = record(value);
-  return !!v && v.type === "subscription" && (v.channel === "dev-telemetry" || v.channel === "dev-state") && typeof v.subscribed === "boolean" &&
+  return !!v && v.type === "subscription" && DEV_CHANNELS.includes(v.channel) && typeof v.subscribed === "boolean" &&
     (v.error === undefined || v.error === "not-available" || v.error === "invalid-message");
 }
 export function isDevTelemetryPacketMessageV1(value: unknown): value is DevTelemetryPacketMessageV1 {

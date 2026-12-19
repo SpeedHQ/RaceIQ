@@ -425,6 +425,21 @@ describe("GapTrendTracker AC Evo incidents", () => {
     numbered.setTrackSegments([{ type: "corner", name: "Turn 4", number: 4, startFrac: 0.03, endFrac: 0.05 }]);
     expect(run(numbered, 0, 10)?.incidents[0]?.cornerLabel).toBe("turn 4");
   });
+
+  test("a crash on a straight is placed after the corner it leads out of", () => {
+    const straight = new GapTrendTracker();
+    straight.setTrackSegments([
+      { type: "corner", name: "La Source", number: 1, startFrac: 0.9, endFrac: 0.95 },
+      { type: "corner", name: "Eau Rouge", number: 2, startFrac: 0.01, endFrac: 0.02 },
+    ]);
+    expect(run(straight, 0, 10)?.incidents[0]).toMatchObject({ cornerLabel: "Eau Rouge", afterCorner: true });
+    const unnamedPrevious = new GapTrendTracker();
+    unnamedPrevious.setTrackSegments([
+      { type: "corner", name: "La Source", number: 1, startFrac: 0.9, endFrac: 0.95 },
+      { type: "corner", name: "", startFrac: 0.01, endFrac: 0.02 },
+    ]);
+    expect(run(unnamedPrevious, 0, 10)?.incidents[0]).toMatchObject({ cornerLabel: null, afterCorner: false });
+  });
 });
 
 describe("GapTrendTracker AC Evo pit and teleport handling", () => {

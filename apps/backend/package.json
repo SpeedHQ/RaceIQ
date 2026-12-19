@@ -73,6 +73,7 @@
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
+    "@raceiq/overlays": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/event-pipeline": "workspace:*",

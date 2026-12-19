@@ -44,6 +44,8 @@ export interface LiveTrackIncident {
   carCount: number;
   /** Turn label for speech, e.g. "turn 10" or "Eau Rouge"; null when the location cannot be named. */
   cornerLabel: string | null;
+  /** True when the incident is on the straight after `cornerLabel` rather than in the corner itself. */
+  afterCorner: boolean;
   /** Lap fraction (0..1) of the incident location; null when the location cannot be placed on the lap. */
   lapFraction: number | null;
   /** Session time the incident was first detected, ms. */

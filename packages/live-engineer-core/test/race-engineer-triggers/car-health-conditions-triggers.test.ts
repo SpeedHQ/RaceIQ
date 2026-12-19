@@ -153,10 +153,10 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(3.01, damage)).toEqual(["race-engineer.damage-front-right-tyre-flat"]);
     expect(h.consume(7, damage)).toEqual([]);
     const active = Object.entries(h.catalog.capabilities("lmu")).filter(([, capability]) => capability.state !== "unavailable").map(([family]) => family);
-    expect(active).toEqual(["DamageReporting"]);
+    expect(active).toEqual(["LapCounter", "DamageReporting"]);
   });
 
-  test("AMS2 reports aero, engine, per-wheel suspension and brake damage once per level and enables only damage", () => {
+  test("AMS2 reports aero, engine, per-wheel suspension and brake damage once per level and enables damage with the lap counter", () => {
     const h = damageHarness("ams2");
     const level1 = { "damage.aero-damage": 20, "damage.engine-damage": 0, "damage.suspension-damage": [0, 10, 0, 0], "damage.brakes-damage": [0, 0, 0, 0] };
     h.consume(0, level1);
@@ -172,7 +172,7 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     h.consume(16, engine);
     expect(h.consume(19, engine)).toEqual(["race-engineer.damage-engine"]);
     const active = Object.entries(h.catalog.capabilities("ams2")).filter(([, capability]) => capability.state !== "unavailable").map(([family]) => family);
-    expect(active).toEqual(["DamageReporting"]);
+    expect(active).toEqual(["LapCounter", "DamageReporting"]);
   });
 
   test("AC Evo reports per-wheel suspension damage by severity without repeating", () => {

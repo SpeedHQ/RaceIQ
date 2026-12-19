@@ -200,8 +200,8 @@ export const nl: CalloutLocale = {
     slow: (distance) => present(distance ? `Langzame auto voor je, ${distance} meter.` : undefined, "Langzame auto voor je, voorzichtig."),
   },
   incident: {
-    crash: (ahead, corner) => [`Iemand is net gecrasht ${ahead ? (corner ? `voor je bij ${corner}` : "voor je") : corner ? `bij ${corner}` : "op de baan"}.`],
-    pileup: (ahead, corner, involved) => [`Zware kettingbotsing ${ahead ? (corner ? `voor je bij ${corner}` : "voor je") : corner ? `bij ${corner}` : "op de baan"}${involved ? `, ${involved} auto's betrokken` : ""}. Pas op.`],
+    crash: (ahead, corner, after) => [`Iemand is gecrasht ${ahead ? "voor je " : ""}${after ? "na" : "bij"} ${corner}.`],
+    pileup: (ahead, corner, after, involved) => [`Zware kettingbotsing ${ahead ? "voor je " : ""}${after ? "na" : "bij"} ${corner}${involved ? `, ${involved} auto's betrokken` : ""}${ahead ? ". Pas op." : "."}`],
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],

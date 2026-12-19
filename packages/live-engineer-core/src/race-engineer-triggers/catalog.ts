@@ -17,14 +17,17 @@ import type {
   RaceEngineerTriggerResultV1,
 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
-import { triggerTyreMonitor, triggerEngineMonitor, triggerDamageReporting } from "./car-health-triggers";
-import { triggerConditionsMonitor } from "./conditions-triggers";
-import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "./race-control-triggers";
+import { triggerTyreMonitor, triggerEngineMonitor, triggerDamageReporting } from "./player/car-health-triggers";
+import { triggerConditionsMonitor } from "./player/conditions-triggers";
+import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "./player/race-control-triggers";
 import { RaceEngineerTriggerFrame, buildSemanticSlots } from "./frame";
-import { triggerFrozenOrderMonitor, triggerLapCounter, triggerPosition, triggerRaceTime, triggerSessionEndMessages } from "./session-triggers";
-import { triggerSpotter } from "./spotter-trigger";
-import { triggerBattery, triggerFuel, triggerPitStops, triggerPushNow, triggerStrategy } from "./strategy-triggers";
-import { triggerDriverSwaps, triggerLapTimes, triggerMulticlassWarnings, triggerOpponents, triggerRatings, triggerTimings, triggerWatchedOpponents } from "./timing-opponent-triggers";
+import { triggerLapCounter, triggerPosition, triggerRaceTime, triggerSessionEndMessages } from "./player/session-triggers";
+import { triggerLapTimes } from "./player/lap-times-triggers";
+import { triggerSpotter } from "./opponents/spotter-triggers";
+import { triggerBattery, triggerFuel, triggerPitStops, triggerPushNow, triggerStrategy } from "./player/strategy-triggers";
+import { triggerTimings } from "./opponents/timings-triggers";
+import { triggerDriverSwaps, triggerMulticlassWarnings, triggerOpponents } from "./opponents/opponent-laps-triggers";
+import { triggerFrozenOrderMonitor, triggerRatings, triggerWatchedOpponents } from "./opponents/unsourced-triggers";
 
 export type RaceEngineerRequiredSemanticId = (typeof RACE_ENGINEER_SEMANTIC_GROUPS)[keyof typeof RACE_ENGINEER_SEMANTIC_GROUPS][number];
 export type CapabilityState = "active" | "partial" | "unavailable";
@@ -71,7 +74,7 @@ const descriptor = (
   requiredSemanticIds,
   requiredGroups: RACE_ENGINEER_EVENT_GROUPS[family],
   implementationStatus,
-  requiredSemanticIdsByGame: { lmu: [], ams2: [], ...requiredSemanticIdsByGame },
+  requiredSemanticIdsByGame,
   ...(accParity ? { accParity } : {}),
   ...(accReasonCode ? { accReasonCode } : {}),
   createState: createPreviousValueState,
@@ -80,12 +83,13 @@ const descriptor = (
 const unavailable = (family: RaceEngineerEventFamily, trigger: RaceEngineerTriggerFunction<PreviousValueState>) =>
   descriptor(family, trigger, [], "unavailable", "no-source-backed-semantic-branch", "detector-not-implemented");
 
+const NO_LMU_AMS2 = { lmu: [], ams2: [] } as const;
 const implementedFor = (
   family: RaceEngineerEventFamily,
   trigger: RaceEngineerTriggerFunction<PreviousValueState>,
   games: Partial<Record<GameId, readonly string[]>>,
 ) => descriptor(family, trigger, [], "partial", undefined, "implemented", {
-  "fm-2023": null, "f1-2025": null, acc: null, "ac-evo": null, iracing: null, ...games,
+  "fm-2023": null, "f1-2025": null, acc: null, "ac-evo": null, iracing: null, ...NO_LMU_AMS2, ...games,
 });
 const ACC_FINISH_REQUIREMENTS = [
   "session.session-type", "race.is-race-on", "race.pit-status", "race.flag-status",
@@ -105,10 +109,14 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   descriptor("Position", triggerPosition, ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"], "partial", undefined, "implemented", {
     "f1-2025": ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"],
     "fm-2023": ["race.race-position"],
+    lmu: ["race.race-position", "race.competitor.position", "race.competitor.class-position"],
+    ams2: ["race.race-position"],
   }),
   descriptor("LapCounter", triggerLapCounter, ["session.session-state"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.total-laps"],
     "fm-2023": ["timing.lap-number"],
+    lmu: ["timing.lap-number"],
+    ams2: ["timing.lap-number"],
     "ac-evo": ["race.pit-status", "session.session-type", "timing.is-last-lap"],
   }),
   implementedFor("Timings", triggerTimings, {
@@ -119,20 +127,26 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
     ],
     "ac-evo": ["motion.speed", "session.session-type", "race.flag-status", "race.pit-status"],
     iracing: ["motion.speed", "session.session-type", "session.session-state", "session.session-flags", "race.on-pit-road"],
+    lmu: ["motion.speed", "session.session-type", "race.on-pit-road", "timing.gap.car-ahead", "timing.gap.car-behind"],
     "f1-2025": ["motion.speed", "session.session-type", "race.safety-car-status", "race.flag-status", "race.pit-status"],
   }),
   descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "race.pit-status"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.last-lap", "race.pit-status"],
     "fm-2023": ["timing.lap-number", "timing.last-lap"],
+    iracing: ["timing.lap-number", "timing.last-lap"],
+    lmu: ["timing.lap-number", "timing.last-lap"],
+    ams2: ["timing.lap-number", "timing.last-lap"],
   }),
   descriptor("Opponents", triggerOpponents, ["race.competitor.car-index", "race.competitor.laps-complete"], "partial", undefined, "implemented", {
     "f1-2025": ["race.competitor.car-index", "race.competitor.laps-complete"],
+    lmu: ["race.competitor.car-index", "race.competitor.laps-complete"],
+    ams2: [],
   }),
   descriptor("Penalties", triggerPenalties, ["race.penalties"], "partial", undefined, "implemented", {
-    "f1-2025": ["race.penalties"], acc: ["race.penalty-code"],
+    "f1-2025": ["race.penalties"], acc: ["race.penalty-code"], ...NO_LMU_AMS2,
   }),
-  descriptor("PitStops", triggerPitStops, ["race.pit-status"], "partial", undefined, "implemented", { "f1-2025": ["race.pit-status"] }),
-  descriptor("Fuel", triggerFuel, ["fuel.remaining-volume", "fuel.fuel-per-lap"], "partial", undefined, "implemented", { "f1-2025": ["fuel.laps-remaining"] }),
+  descriptor("PitStops", triggerPitStops, ["race.pit-status"], "partial", undefined, "implemented", { "f1-2025": ["race.pit-status"], ...NO_LMU_AMS2 }),
+  descriptor("Fuel", triggerFuel, ["fuel.remaining-volume", "fuel.fuel-per-lap"], "partial", undefined, "implemented", { "f1-2025": ["fuel.laps-remaining"], "fm-2023": ["fuel.laps-remaining"], lmu: null, ams2: null }),
   unavailable("Battery", triggerBattery),
   unavailable("WatchedOpponents", triggerWatchedOpponents),
   implementedFor("Strategy", triggerStrategy, { acc: ACC_FINISH_REQUIREMENTS, "ac-evo": EVO_FINISH_REQUIREMENTS }),
@@ -143,8 +157,10 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
   descriptor("TyreMonitor", triggerTyreMonitor, ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core", "race.pit-status"], "partial", undefined, "implemented", {
     "f1-2025": ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core", "race.pit-status"],
     "fm-2023": ["timing.lap-number", "tire.temperature.surface.representative"],
+    lmu: ["timing.lap-number", "tire.temperature.surface.representative"],
+    ams2: ["timing.lap-number", "tire.temperature.surface.representative"],
   }),
-  descriptor("EngineMonitor", triggerEngineMonitor, ["engine.coolant-temperature", "race.pit-status"], "partial", undefined, "implemented", { "f1-2025": null }),
+  descriptor("EngineMonitor", triggerEngineMonitor, ["engine.coolant-temperature", "race.pit-status"], "partial", undefined, "implemented", { "f1-2025": null, iracing: ["engine.coolant-temperature"], ...NO_LMU_AMS2 }),
   descriptor("DamageReporting", triggerDamageReporting, [], "partial", undefined, "implemented", damageRequirements),
   implementedFor("PushNow", triggerPushNow, { acc: ACC_FINISH_REQUIREMENTS, "ac-evo": EVO_FINISH_REQUIREMENTS }),
   descriptor("FlagsMonitor", triggerFlagsMonitor, ["race.flag-status", "race.pit-status", "session.session-state"], "partial", undefined, "implemented", {
@@ -152,9 +168,11 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
     acc: ["race.flag-status", "race.pit-status"],
     "ac-evo": ["race.flag-status", "race.pit-status"],
     iracing: ["session.session-flags"],
+    lmu: ["race.primary-flag", "race.yellow-flag-state"],
+    ams2: [],
   }),
   descriptor("ConditionsMonitor", triggerConditionsMonitor, ["weather.rain-intensity"], "active", undefined, "implemented", {
-    "f1-2025": ["weather.weather-type"], acc: ["weather.rain-intensity-code"],
+    "f1-2025": ["weather.weather-type"], acc: ["weather.rain-intensity-code"], lmu: ["weather.rain-intensity"], ams2: [],
   }),
   implementedFor("OvertakingAidsMonitor", triggerOvertakingAidsMonitor, {
     "ac-evo": ["aero.drs-active", "race.is-race-on", "session.session-type", "race.pit-status", "race.flag-status"],
@@ -165,15 +183,19 @@ export const RACE_ENGINEER_TRIGGER_CATALOG = [
     "identity.player-car-class-id", "motion.position-x", "motion.position-z",
     "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
     "motion.competitor.position-x", "motion.competitor.position-z",
-  ], "partial", undefined, "implemented", { "f1-2025": null }),
+  ], "partial", undefined, "implemented", { "f1-2025": null, ...NO_LMU_AMS2 }),
   implementedFor("DriverSwaps", triggerDriverSwaps, {
     acc: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],
   }),
   implementedFor("SessionEndMessages", triggerSessionEndMessages, {
     acc: ["session.session-state"],
     "ac-evo": ["race.flag-status", "timing.lap-number", "session.session-type", "race.race-position"],
+    iracing: ["session.session-flags", "timing.lap-number", "session.session-type", "race.race-position"],
+    "f1-2025": ["race.result-status", "session.session-type", "race.race-position"],
+    lmu: ["race.finish-status", "session.session-type", "race.race-position"],
+    ams2: ["race.finish-status", "session.session-type", "race.race-position"],
   }),
-  descriptor("Spotter", triggerSpotter, ["identity.car-left-right"], "active", undefined, "implemented", { "f1-2025": null }),
+  descriptor("Spotter", triggerSpotter, ["identity.car-left-right"], "active", undefined, "implemented", { "f1-2025": null, ...NO_LMU_AMS2 }),
 ] as const satisfies readonly RaceEngineerTriggerDescriptor<PreviousValueState>[];
 
 if (new Set(RACE_ENGINEER_TRIGGER_CATALOG.map(({ family }) => family)).size !== 25 ||

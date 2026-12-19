@@ -19,8 +19,6 @@ export type ZeroArgMessageKey =
   | "live_engineer_package_removing"
   | "live_engineer_package_card_title_unversioned"
   | "live_engineer_package_title"
-  | "live_engineer_overlay_dismiss"
-  | "live_engineer_overlay_speak_exact_pace"
   | "live_engineer_voice_title"
   | "live_engineer_tts_path"
   | "live_engineer_voice_add"
@@ -80,7 +78,6 @@ export type ZeroArgMessageKey =
 
 export type LiveEngineerMessages = Record<ZeroArgMessageKey, () => string> & {
   live_engineer_package_contract: (inputs: { engine: NonNullable<unknown>; language: NonNullable<unknown> }) => string;
-  live_engineer_overlay_lap_summary: (inputs: { lap: NonNullable<unknown>; time: NonNullable<unknown>; benchmark: NonNullable<unknown> }) => string;
   live_engineer_engine_error: (inputs: { error: NonNullable<unknown> }) => string;
   live_engineer_tts_status_unavailable: (inputs: { reason: NonNullable<unknown> }) => string;
   live_engineer_callout_language_default: (inputs: { language: NonNullable<unknown> }) => string;

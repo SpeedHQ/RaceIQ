@@ -51,7 +51,7 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap-valid", "timing.last-lap",
     "timing.predicted-lap-time", "timing.sector.current-index", "timing.track-length", "timing.total-laps", "race.race-position",
     "timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on", "timing.is-last-lap",
-    "race.player-class-position",
+    "race.player-class-position", "race.race-start-at", "session.game-phase", "race.result-status", "race.finish-status",
   ),
   OPPONENT: ids(
     "identity.player-car-class-id", "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.driver-name", "race.competitor.car-class-id",
@@ -60,13 +60,13 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "timing.competitor.current-lap-number", "timing.competitor.current-lap-time", "timing.competitor.last-lap-time",
     "timing.competitor.last-lap-valid", "timing.competitor.best-lap-time", "timing.competitor.lap-fraction",
     "timing.competitor.gap-to-ahead", "timing.competitor.gap-to-leader", "timing.sector.competitor-last.s1",
-    "timing.gap-ahead-ms", "timing.gap-behind-ms",
+    "timing.gap-ahead-ms", "timing.gap-behind-ms", "timing.gap.car-ahead", "timing.gap.car-behind",
     "timing.sector.competitor-last.s2", "timing.sector.competitor-last.s3",
   ),
   FLAGS_PENALTIES: ids(
     "race.flag-status", "race.safety-car-status", "session.session-flags", "race.incident-flags", "race.session-summary.caution-flags",
     "race.penalties", "race.player-incident-count", "race.driver-incident-count", "race.team-incident-count",
-    "race.penalty-code",
+    "race.penalty-code", "race.primary-flag", "race.yellow-flag-state", "race.sector-flags",
   ),
   SPATIAL_SPOTTER: ids(
     "identity.player-car-index", "identity.player-track-surface", "identity.car-left-right", "motion.position-x", "motion.position-y",
@@ -91,7 +91,7 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "tires.tire-compound", "tires.tire-compound-code", "tires.tire-compound-name", "tires.tire-wear", "tires.tyre-age", "tires.tire-pressure",
     "tire.temperature.core", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right",
     "tire.temperature.surface.inner", "tire.temperature.surface.middle",
-    "tire.temperature.surface.outer", "brakes.brake-temp", "damage.brake-pad-wear", "damage.brake-disc-life", "tires.tire-sets-available",
+    "tire.temperature.surface.outer", "tire.temperature.surface.representative", "brakes.brake-temp", "damage.brake-pad-wear", "damage.brake-disc-life", "tires.tire-sets-available",
     "tires.tire-sets-used", "tires.competitor.age", "tires.competitor.compound",
   ),
   DAMAGE_ENGINE: ids(
