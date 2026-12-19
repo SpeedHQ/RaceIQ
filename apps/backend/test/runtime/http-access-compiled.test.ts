@@ -28,7 +28,7 @@ test("packaged access policy stays in production without runtime NODE_ENV", () =
       }));
     `,
     );
-    execFileSync(process.execPath, ["build", "--compile", "--define", 'process.env.NODE_ENV="production"', entry, "--outfile", binary], {
+    execFileSync(process.execPath, ["compile", "--define", 'process.env.NODE_ENV="production"', entry, "--outfile", binary], {
       cwd: directory,
       stdio: "pipe",
       timeout: 45_000,

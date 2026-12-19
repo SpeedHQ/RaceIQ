@@ -19,7 +19,7 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { rmSync, readFileSync, truncateSync } from "node:fs";
 import { LAPS_ZIP_LIMITS } from "@raceiq/backend-core/archive/bounded-unzip";
 import { and, eq, inArray } from "drizzle-orm";
-import { unzipSync, zipSync } from "fflate";
+import { createZip, readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { db } from "@raceiq/db";
 import { sessions, laps, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -193,7 +193,7 @@ describe("lap export → import round-trip (real capture)", () => {
     const { rows } = await seedSession({ capture: IRACING_CAPTURE, gameId: "iracing", minimumLaps: 1 });
     const exported = rows.at(-1)!;
     const { bytes: zip, manifest } = await buildLapsZip([exported.id]);
-    const member = Buffer.from(gunzipSync(Buffer.from(unzipSync(zip)[manifest.entries[0]!.file]!)));
+    const member = Buffer.from(gunzipSync(Buffer.from((await readZip(zip))[manifest.entries[0]!.file]!)));
     // Rebuild the /export-bin per-lap bundle shape: no boundary, previous-lap frames as leading context.
     const game = getServerGame("iracing");
     const parserState = game.createParserState?.() ?? null;
@@ -239,11 +239,11 @@ describe("lap export → import round-trip (real capture)", () => {
       expect(lapIds.length).toBeGreaterThan(1);
       await expect(buildLapsZip(lapIds.slice(1))).rejects.toThrow("Select all laps");
       const exported = await buildLapsZip(lapIds);
-      const members = unzipSync(exported.bytes);
+      const members = await readZip(exported.bytes);
       const ibtName = Object.keys(members).find((name) => name.toLowerCase().endsWith(".ibt"));
       expect(ibtName).toBeDefined();
       expect(Buffer.from(members[ibtName!]!)).toEqual(sourceBytes);
-      expect(detectLapsZip(exported.bytes)).toMatchObject({ captureCount: 1, gameIds: ["iracing"] });
+      expect(await detectLapsZip(exported.bytes)).toMatchObject({ captureCount: 1, gameIds: ["iracing"] });
 
 
       const roundTrip = await importLapsZip(exported.bytes);
@@ -257,10 +257,10 @@ describe("lap export → import round-trip (real capture)", () => {
       }
       const { rows: binRows } = await seedSession({ minimumLaps: 1 });
       const mixed = await buildLapsZip([...lapIds, binRows[0]!.id]);
-      const mixedMembers = unzipSync(mixed.bytes);
+      const mixedMembers = await readZip(mixed.bytes);
       mixedMembers["notes.txt"] = new TextEncoder().encode("not telemetry");
-      const mixedBytes = zipSync(mixedMembers);
-      expect(detectLapsZip(mixedBytes).captureCount).toBe(2);
+      const mixedBytes = await createZip(mixedMembers);
+      expect((await detectLapsZip(mixedBytes)).captureCount).toBe(2);
       const mixedImport = await importLapsZip(mixedBytes);
       createdSessions.push(...new Set(mixedImport.laps.map((lap) => lap.sessionId)));
       for (const sessionId of new Set(mixedImport.laps.map((lap) => lap.sessionId))) {
@@ -272,7 +272,7 @@ describe("lap export → import round-trip (real capture)", () => {
       const restoredSessions = await db.select({ gameId: sessions.gameId }).from(sessions)
         .where(inArray(sessions.id, mixedImport.laps.map((lap) => lap.sessionId))).all();
       expect(restoredSessions.map((session) => session.gameId)).toEqual(expect.arrayContaining(["iracing", "fm-2023"]));
-      await expect(importLapsZip(zipSync({
+      await expect(importLapsZip(await createZip({
         ...mixedMembers, "orphan.opponents.bin.gz": new Uint8Array([1]),
       }))).rejects.toThrow("Archive contains an unassociated opponent companion");
       truncateSync(session!.rawFile!, LAPS_ZIP_LIMITS.maxEntryBytes + 1);
@@ -409,7 +409,7 @@ describe("lap export → import round-trip (real capture)", () => {
         .toEqual(sourcePackets.map(({ TimestampMS: _timestamp, ...packet }) => packet));
       if (gameId === "fm-2023") {
         const reexported = await buildLapsZip([importedRow!.id]);
-        const reexportFiles = unzipSync(reexported.bytes);
+        const reexportFiles = await readZip(reexported.bytes);
         const captureBytes = reexportFiles[reexported.manifest.entries[0]!.file]!;
         const reexportFrames = [...iterateSessionCaptureRecords(gunzipSync(Buffer.from(captureBytes)))]
           .filter((record) => record.kind === "frame");
@@ -495,9 +495,9 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(manifest.entries.find((entry) => entry.file.endsWith(".bin.gz"))!.laps).toHaveLength(1);
     expect(manifest.entries.find((entry) => entry.file.endsWith(".motec.zip"))!.laps).toHaveLength(motecRows.length);
     const member = manifest.entries.find((entry) => entry.file.endsWith(".motec.zip"))!.file;
-    const exportedSource = unzipSync(bytes)[member]!;
+    const exportedSource = (await readZip(bytes))[member]!;
     expect(Buffer.from(exportedSource)).toEqual(readFileSync(motecSession!.rawFile!));
-    const sourceFiles = Object.values(unzipSync(exportedSource));
+    const sourceFiles = Object.values(await readZip(exportedSource));
     expect(sourceFiles.map((file) => Buffer.from(file))).toEqual(expect.arrayContaining([ldBytes, ldxBytes]));
 
     const result = await importLapsZip(bytes);
@@ -509,7 +509,7 @@ describe("lap export → import round-trip (real capture)", () => {
       eq(sessions.gameId, "ac-evo"), inArray(sessions.id, result.laps.map((lap) => lap.sessionId)),
     )).get();
     tmpFiles.push(importedSession!.rawFile!);
-    expect(Object.values(unzipSync(readFileSync(importedSession!.rawFile!))).map((file) => Buffer.from(file)))
+    expect(Object.values(await readZip(readFileSync(importedSession!.rawFile!))).map((file) => Buffer.from(file)))
       .toEqual(expect.arrayContaining([ldBytes, ldxBytes]));
   }, 120_000);
 
@@ -518,11 +518,11 @@ describe("lap export → import round-trip (real capture)", () => {
     const ldBytes = buildLd(spec);
     const ldxBytes = Buffer.from(buildLdx(beacons));
     const member = "ac-evo-session42.motec.zip";
-    const sourceBytes = zipSync({ "source.ld": ldBytes, "source.ldx": ldxBytes });
+    const sourceBytes = await createZip({ "source.ld": ldBytes, "source.ldx": ldxBytes });
     const manifestBytes = Buffer.from(JSON.stringify({
       version: 4, entries: [{ file: member, gameId: "ac-evo", laps: [] }],
     }));
-    const bytes = zipSync({ [member]: sourceBytes, "manifest.json": manifestBytes });
+    const bytes = await createZip({ [member]: sourceBytes, "manifest.json": manifestBytes });
     const rejected = await importLapsZip(bytes);
     expect(rejected.imported).toBe(0);
     expect(rejected.errors).toEqual([`${member}: MoTeC car and track must resolve in current game catalogs`]);
@@ -533,9 +533,9 @@ describe("lap export → import round-trip (real capture)", () => {
     const saved = await db.select().from(sessions).where(eq(sessions.id, result.laps[0]!.sessionId)).get();
     tmpFiles.push(saved!.rawFile!);
     expect({ carId: saved!.carId, trackId: saved!.trackId }).toEqual(identity);
-    expect(Object.values(unzipSync(readFileSync(saved!.rawFile!))).map((file) => Buffer.from(file)))
+    expect(Object.values(await readZip(readFileSync(saved!.rawFile!))).map((file) => Buffer.from(file)))
       .toEqual(expect.arrayContaining([ldBytes, ldxBytes]));
-    const untouched = unzipSync(bytes);
+    const untouched = await readZip(bytes);
     expect(Buffer.from(untouched[member]!)).toEqual(Buffer.from(sourceBytes));
     expect(Buffer.from(untouched["manifest.json"]!)).toEqual(manifestBytes);
   });
@@ -593,7 +593,7 @@ describe("lap export → import round-trip (real capture)", () => {
     const { bytes: zip, manifest } = await buildLapsZip(selected.map((lap) => lap.id));
     expect(manifest.entries[0]?.laps.map((lap) => lap.lapNumber)).toEqual(selectedNumbers);
 
-    const archived = unzipSync(zip);
+    const archived = await readZip(zip);
     const exportedCapture = Buffer.from(gunzipSync(archived[manifest.entries[0]!.file]!));
     const records = [...iterateSessionCaptureRecords(exportedCapture)];
     const boundaryIndexes = records.flatMap((record, index) =>
@@ -690,7 +690,7 @@ describe("lap export → import round-trip (real capture)", () => {
   test("imports legacy v2 manifest for a single segment", async () => {
     const { rows } = await seedSession();
     const { bytes: zip } = await buildLapsZip([rows[0]!.id]);
-    const entries = unzipSync(zip);
+    const entries = await readZip(zip);
     const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"])) as LapsZipManifest;
     const memberName = manifest.entries[0]!.file;
     const capture = Buffer.from(gunzipSync(entries[memberName]!));
@@ -705,7 +705,7 @@ describe("lap export → import round-trip (real capture)", () => {
       ]),
     );
     manifest.version = 2;
-    const legacyZip = zipSync({ ...entries, "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)) });
+    const legacyZip = await createZip({ ...entries, "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)) });
     const result = await importLapsZip(legacyZip);
     expect(result.errors).toEqual([]);
     expect(result.laps.some((l) => Math.abs(l.lapTime - rows[0]!.lapTime) < 0.001)).toBe(true);
@@ -722,10 +722,10 @@ describe("lap export → import round-trip (real capture)", () => {
         lap.sectorTimes !== null && lap.sectorTimes.length >= 2 && lap.sectorTimes.every((time) => time > 0));
       if (!exported) throw new Error("fixture has no lap with complete sector times");
       const { bytes: zip } = await buildLapsZip([exported.id]);
-      const entries = unzipSync(zip);
+      const entries = await readZip(zip);
       const manifest = JSON.parse(new TextDecoder().decode(entries["manifest.json"])) as LapsZipManifest;
       for (const lap of manifest.entries[0]!.laps) lap.sectorTimes = tampered(lap.lapTime);
-      const tamperedZip = zipSync({ ...entries, "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)) });
+      const tamperedZip = await createZip({ ...entries, "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)) });
       const result = await importLapsZip(tamperedZip);
       expect(result.errors).toEqual([]);
       for (const lap of result.laps) createdSessions.push(lap.sessionId);
@@ -740,9 +740,9 @@ describe("lap export → import round-trip (real capture)", () => {
     const { rows } = await seedSession({ minimumLaps: 1 });
     const exported = rows[0]!;
     const { bytes } = await buildLapsZip([exported.id]);
-    const result = await importLapsZip(zipSync({
+    const result = await importLapsZip(await createZip({
       "fm-2023-corrupt.bin.gz": new Uint8Array([0x1f, 0x8b, 0x08]),
-      ...unzipSync(bytes),
+      ...await readZip(bytes),
     }));
     result.laps.forEach((lap) => createdSessions.push(lap.sessionId));
 
