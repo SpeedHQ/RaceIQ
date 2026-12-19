@@ -1,0 +1,276 @@
+import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
+import { RADAR_MAX_CARS, RADAR_RANGE_M, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
+import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
+import type { SpotterEventV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
+import { SpotterTracker, type SpotterTrackerOptions } from "./spotter-tracker";
+import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
+
+export const RADAR_PLAYER_WIDTH_M = 1.8;
+export const RADAR_PLAYER_LENGTH_M = 4.8;
+const MIN_HEADING_STEP_M = 0.5;
+const TELEPORT_M = 100;
+const BEHIND_EXTRA_LENGTH_M = 0.4;
+const MAX_SPEED_DELTA_MPS = 20;
+const CLOSE_LATERAL_M = 1;
+const MAX_COMPETITORS = 64;
+const POSITION_GAMES: Record<string, true> = { acc: true, "f1-2025": true, "ac-evo": true };
+
+export interface ProximityRadarResult {
+  radar: LiveRadarData | null;
+  events: SpotterEventV1[];
+}
+
+export const semanticFrameTimeMs = (frame: LiveResolvedSemanticFrame): number => {
+  const timestamp = frame.observedAt;
+  return "milliseconds" in timestamp ? timestamp.milliseconds : Number(timestamp.nanoseconds / 1_000_000n);
+};
+
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const player = { lengthM: RADAR_PLAYER_LENGTH_M, widthM: RADAR_PLAYER_WIDTH_M };
+
+const waiting = (source: LiveRadarData["source"]): LiveRadarData => ({ version: 1, source, state: "waiting", rangeM: RADAR_RANGE_M, player, cars: [], left: 0, right: 0 });
+
+type PlanarHeading = { x: number; z: number };
+interface MotionHeading { anchor: PlanarHeading | null; heading: PlanarHeading | null }
+
+const newMotionHeading = (): MotionHeading => ({ anchor: null, heading: null });
+
+function advanceMotionHeading(track: MotionHeading, x: number, z: number): void {
+  const anchor = track.anchor;
+  if (!anchor) {
+    track.anchor = { x, z };
+    return;
+  }
+  const dx = x - anchor.x;
+  const dz = z - anchor.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < MIN_HEADING_STEP_M) return;
+  track.anchor = { x, z };
+  track.heading = distance > TELEPORT_M ? null : { x: dx / distance, z: dz / distance };
+}
+
+/** Clockwise angle of a car's travel from `reference` (towards the reference driver's right), in (-π, π]. */
+function headingFromMotion(motion: MotionHeading | undefined, reference: PlanarHeading): number | null {
+  if (!motion?.heading) return null;
+  const { forwardM, rightM } = toVehicleOffset(motion.heading.x, motion.heading.z, reference);
+  return Math.atan2(rightM, forwardM);
+}
+
+export class ProximityRadar {
+  private readonly spotter: SpotterTracker;
+  private slots = new Map<string, number>();
+  private slotIds: readonly string[] | null = null;
+  private streamKey = "";
+  private timelineEpoch = 0;
+  private playerMotion = newMotionHeading();
+  private readonly opponentMotion = new Map<number, MotionHeading>();
+
+  constructor(spotterOptions: SpotterTrackerOptions = {}) {
+    this.spotter = new SpotterTracker(spotterOptions);
+  }
+  private readonly knownCars = new Set<number>();
+
+  reset(): void {
+    this.spotter.reset();
+    this.playerMotion = newMotionHeading();
+    this.opponentMotion.clear();
+    this.knownCars.clear();
+  }
+
+  feed(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): ProximityRadarResult {
+    const key = `${frame.simulator}/${frame.sessionId ?? "none"}/${frame.streamId}`;
+    if (key !== this.streamKey) {
+      this.reset();
+      this.streamKey = key;
+      this.timelineEpoch += 1;
+    }
+    this.syncSlots(frame.ids);
+    if (frame.simulator === "iracing") return this.feedNative(frame, sessionTimeMs);
+    if (POSITION_GAMES[frame.simulator]) return this.feedPositions(frame, sessionTimeMs);
+    return { radar: null, events: [] };
+  }
+
+  private syncSlots(ids: readonly string[]): void {
+    const cached = this.slotIds;
+    if (cached === ids) return;
+    let same = cached !== null && cached.length === ids.length;
+    for (let index = 0; same && index < ids.length; index += 1) same = cached![index] === ids[index];
+    this.slotIds = ids;
+    if (same) return;
+    this.slots.clear();
+    for (let index = 0; index < ids.length; index += 1) this.slots.set(ids[index]!, index);
+  }
+
+  private fresh(frame: LiveResolvedSemanticFrame, id: string): unknown {
+    const index = this.slots.get(id);
+    const value = index === undefined ? undefined : frame.values[index];
+    return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
+  }
+
+  private array(frame: LiveResolvedSemanticFrame, id: string): readonly unknown[] | undefined {
+    const value = this.fresh(frame, id);
+    return Array.isArray(value) ? value : undefined;
+  }
+
+  private cautionContext(frame: LiveResolvedSemanticFrame): boolean {
+    return CAUTION_SEMANTIC_IDS.some((id) => isCautionStatus(id, this.fresh(frame, id)));
+  }
+
+  private pitContext(frame: LiveResolvedSemanticFrame): boolean {
+    return isPitStatus(this.fresh(frame, "race.on-pit-road")) || isPitStatus(this.fresh(frame, "race.pit-status"));
+  }
+
+  private feedNative(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): ProximityRadarResult {
+    const carLeftRight = this.fresh(frame, "identity.car-left-right");
+    if (!finite(carLeftRight)) {
+      this.spotter.reset();
+      return { radar: waiting("native-side"), events: [] };
+    }
+    const phase = this.fresh(frame, "session.session-state");
+    const speed = this.fresh(frame, "motion.speed");
+    const events = this.spotter.updateNative({
+      sessionId: String(frame.sessionId ?? ""),
+      timelineEpoch: this.timelineEpoch,
+      sourceSequence: frame.sequence,
+      sessionTimeMs,
+      carLeftRight,
+      playerSpeedMps: finite(speed) ? speed : undefined,
+      formationLap: phase === 2 || phase === 3 || phase === 4,
+      pitContext: this.pitContext(frame),
+      cautionContext: this.cautionContext(frame),
+    });
+    const counts: Record<number, readonly [RadarSideCount, RadarSideCount]> = { 1: [0, 0], 2: [1, 0], 3: [0, 1], 4: [1, 1], 5: [2, 0], 6: [0, 2] };
+    const pair = counts[carLeftRight];
+    const radar: LiveRadarData = pair
+      ? { version: 1, source: "native-side", state: "live", rangeM: RADAR_RANGE_M, player, cars: [], left: pair[0], right: pair[1] }
+      : waiting("native-side");
+    return { radar, events };
+  }
+
+  private feedPositions(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): ProximityRadarResult {
+    const invalid = (): ProximityRadarResult => {
+      this.spotter.reset();
+      this.knownCars.clear();
+      return { radar: waiting("positions"), events: [] };
+    };
+    if (frame.opponentSource && frame.opponentSource.state !== "available") {
+      this.playerMotion = newMotionHeading();
+      this.opponentMotion.clear();
+      return invalid();
+    }
+    const playerIndex = this.fresh(frame, "identity.player-car-index");
+    const positionsX = this.array(frame, "motion.competitor.position-x");
+    const positionsZ = this.array(frame, "motion.competitor.position-z");
+    if (!finite(playerIndex) || !positionsX || !positionsZ) return invalid();
+    const count = positionsX.length;
+    const indexes = this.array(frame, "race.competitor.car-index") ?? Array.from({ length: count }, (_, i) => i);
+    const connected = this.array(frame, "race.competitor.connected");
+    const speeds = this.array(frame, "motion.competitor.speed");
+    const yaws = this.array(frame, "motion.competitor.yaw");
+    const paceCars = this.array(frame, "race.competitor.is-pace-car");
+    const pits = this.array(frame, "race.competitor.pit-status");
+    const optional = [connected, speeds, yaws, paceCars, pits];
+    const playerRow = indexes.indexOf(playerIndex);
+    if (count === 0 || count > MAX_COMPETITORS || indexes.length !== count || positionsZ.length !== count ||
+      optional.some((values) => values !== undefined && values.length !== count) ||
+      !indexes.every((index) => finite(index) && Number.isInteger(index) && index >= 0) || new Set(indexes).size !== count ||
+      playerRow < 0 || (connected && connected[playerRow] !== true)) return invalid();
+    const playerX = positionsX[playerRow];
+    const playerZ = positionsZ[playerRow];
+    if (!finite(playerX) || !finite(playerZ)) return invalid();
+
+    for (let i = 0; i < count; i += 1) {
+      if (!connected || connected[i] === true) this.knownCars.delete(indexes[i] as number);
+    }
+    if (this.knownCars.size) this.spotter.reset();
+    this.knownCars.clear();
+    for (let i = 0; i < count; i += 1) {
+      if (i !== playerRow && (!connected || connected[i] === true)) this.knownCars.add(indexes[i] as number);
+    }
+
+    advanceMotionHeading(this.playerMotion, playerX, playerZ);
+    const heading = this.playerMotion.heading;
+    if (!yaws) {
+      for (let i = 0; i < count; i += 1) {
+        const x = positionsX[i];
+        const z = positionsZ[i];
+        if (i === playerRow || !finite(x) || !finite(z)) continue;
+        const carIndex = indexes[i] as number;
+        let motion = this.opponentMotion.get(carIndex);
+        if (!motion) this.opponentMotion.set(carIndex, motion = newMotionHeading());
+        advanceMotionHeading(motion, x, z);
+      }
+    }
+    const playerSpeedValue = this.fresh(frame, "motion.speed");
+    const playerRowSpeed = speeds?.[playerRow];
+    const playerSpeed = finite(playerSpeedValue) ? playerSpeedValue : finite(playerRowSpeed) ? playerRowSpeed : undefined;
+    const playerYaw = yaws?.[playerRow];
+
+    const cars: (LiveRadarCar & { distance: number })[] = [];
+    const trackerOpponents: { id: string; x: number; z: number; speedMps?: number }[] = [];
+    let leftAlongside = 0;
+    let rightAlongside = 0;
+    if (heading) {
+      for (let i = 0; i < count; i += 1) {
+        if (i === playerRow || (connected && connected[i] !== true) || paceCars?.[i] === true) continue;
+        const x = positionsX[i];
+        const z = positionsZ[i];
+        if (!finite(x) || !finite(z)) continue;
+        const speed = speeds?.[i];
+        if (speeds && !finite(speed)) continue;
+        if (finite(speed) && playerSpeed !== undefined && Math.abs(speed - playerSpeed) > MAX_SPEED_DELTA_MPS) continue;
+        const dx = x - playerX;
+        const dz = z - playerZ;
+        const { forwardM, rightM } = toVehicleOffset(dx, dz, heading);
+        const alongside = rightM !== 0 && Math.abs(rightM) <= RADAR_PLAYER_WIDTH_M * 3 &&
+          (forwardM >= 0 ? forwardM < RADAR_PLAYER_LENGTH_M : -forwardM < RADAR_PLAYER_LENGTH_M + BEHIND_EXTRA_LENGTH_M);
+        if (alongside) {
+          if (rightM < 0) leftAlongside += 1;
+          else rightAlongside += 1;
+        }
+        if (!isPitStatus(pits?.[i])) trackerOpponents.push({ id: String(indexes[i]), x: -rightM, z: -forwardM, ...(finite(speed) ? { speedMps: speed } : {}) });
+        if (Math.abs(forwardM) > RADAR_RANGE_M || Math.abs(rightM) > RADAR_RANGE_M) continue;
+        const yaw = yaws?.[i];
+        cars.push({
+          id: String(indexes[i]),
+          forwardM,
+          rightM,
+          headingRad: finite(yaw) && finite(playerYaw)
+            ? yawRightOf(canonicalYaw(frame.simulator, yaw), canonicalYaw(frame.simulator, playerYaw))
+            : headingFromMotion(this.opponentMotion.get(indexes[i] as number), heading),
+          alongside: !alongside ? "none" : Math.abs(rightM) < CLOSE_LATERAL_M ? "close" : "near",
+          distance: Math.hypot(forwardM, rightM),
+        });
+      }
+    }
+    cars.sort((a, b) => a.distance - b.distance);
+
+    const events = heading
+      ? this.runSpotter(frame, sessionTimeMs, playerSpeed, trackerOpponents)
+      : [];
+    const radar: LiveRadarData = heading
+      ? {
+        version: 1, source: "positions", state: "live", rangeM: RADAR_RANGE_M, player,
+        cars: cars.slice(0, RADAR_MAX_CARS).map(({ distance: _distance, ...car }) => car),
+        left: Math.min(2, leftAlongside) as RadarSideCount, right: Math.min(2, rightAlongside) as RadarSideCount,
+      }
+      : waiting("positions");
+    return { radar, events };
+  }
+
+  private runSpotter(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, playerSpeed: number | undefined, opponents: { id: string; x: number; z: number; speedMps?: number }[]): SpotterEventV1[] {
+    const phase = this.fresh(frame, "session.session-state");
+    const formationLap = frame.simulator === "acc" ? phase !== 5 : phase === 2 || phase === 3 || phase === 4;
+    return this.spotter.update({
+      sessionId: String(frame.sessionId ?? ""),
+      timelineEpoch: this.timelineEpoch,
+      sourceSequence: frame.sequence,
+      sessionTimeMs,
+      player: { x: 0, z: 0, rotationRad: 0, speedMps: playerSpeed ?? Number.NaN, widthM: RADAR_PLAYER_WIDTH_M, lengthM: RADAR_PLAYER_LENGTH_M },
+      opponents,
+      pitContext: this.pitContext(frame),
+      formationLap,
+      cautionContext: this.cautionContext(frame),
+    });
+  }
+}

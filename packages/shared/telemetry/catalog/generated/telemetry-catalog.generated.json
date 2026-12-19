@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "920a51f2077cbed33c0c3e5a4355b4e8831c444e83cafa2fd0a2c21f61483621"
+    "contentHash": "7d101a063fa63b3d06c85d515916360b53f5163ce7c1b4c001423af2aa45efe7"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -97,6 +97,7 @@
       "label": "Damage and wear",
       "description": "Vehicle component damage, faults, and remaining-life values.",
       "children": [
+        "damage.aero-damage",
         "damage.brake-disc-life",
         "damage.brake-pad-wear",
         "damage.brakes-damage",
@@ -105,6 +106,7 @@
         "damage.car-damage-left",
         "damage.car-damage-rear",
         "damage.car-damage-right",
+        "damage.dent-severity",
         "damage.diffuser-damage",
         "damage.drs-fault",
         "damage.engine-ce-wear",
@@ -120,6 +122,7 @@
         "damage.front-right-wing-damage",
         "damage.rear-wing-damage",
         "damage.sidepod-damage",
+        "damage.suspension-damage",
         "damage.tyres-damage"
       ]
     },
@@ -1120,6 +1123,7 @@
         "timing.grid-lap-valid-bit-flags",
         "timing.grid-position",
         "timing.ideal-lap-time",
+        "timing.is-last-lap",
         "timing.lap-delta-to-best-lap",
         "timing.lap-delta-to-best-lap-rate",
         "timing.lap-delta-to-best-lap-valid",
@@ -1377,6 +1381,8 @@
         "weather.is-static-weather",
         "weather.rain-intensity",
         "weather.rain-intensity-code",
+        "weather.rain-intensity-in10min",
+        "weather.rain-intensity-in30min",
         "weather.rain-percent",
         "weather.relative-humidity",
         "weather.skies",
@@ -1389,6 +1395,17 @@
         "weather.track-temp-crew",
         "weather.weather",
         "weather.weather-declared-wet",
+        "weather.weather-forecast-practice",
+        "weather.weather-forecast-qualify",
+        "weather.weather-forecast-race",
+        "weather.weather-forecast-samples-air-temperature",
+        "weather.weather-forecast-samples-air-temperature-change",
+        "weather.weather-forecast-samples-rain-percentage",
+        "weather.weather-forecast-samples-session-type",
+        "weather.weather-forecast-samples-time-offset-minutes",
+        "weather.weather-forecast-samples-track-temperature",
+        "weather.weather-forecast-samples-track-temperature-change",
+        "weather.weather-forecast-samples-weather",
         "weather.weather-type",
         "weather.wind",
         "weather.wind-dir",
@@ -2898,6 +2915,89 @@
       "limitations": []
     },
     {
+      "id": "damage.aero-damage",
+      "label": "Aero Damage",
+      "description": "Aerodynamic body damage.",
+      "parentId": "damage",
+      "canonicalUnit": "%",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        },
+        "ams2": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.aeroDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native aero damage fraction.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.aero-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.aeroDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0c13671fa4a32641dfdae0e86bf543b6eeeaf896c587a24932472d8f031ec803"
+          }
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "No source mapping is currently exposed by RaceIQ."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
       "id": "damage.brake-disc-life",
       "label": "Brake Disc Life",
       "description": "Brake Disc Life source value reported by ac-evo in %.",
@@ -3110,9 +3210,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.brakeDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native brake damage fractions, FL/FR/RL/RR.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.brakes-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.brakeDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "1d37511e248e41862d2662f98210a19909fb97ab8f277a46ca2f23c3012a810a"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -3521,6 +3642,77 @@
       "limitations": []
     },
     {
+      "id": "damage.dent-severity",
+      "label": "Body dent severity",
+      "description": "Native body dent severity per body location: 0=none, 1=some, 2=a lot.",
+      "parentId": "damage",
+      "canonicalUnit": "1",
+      "shape": "array",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "1",
+          "sources": [
+            "lmu.dentSeverity"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:1"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "source-order"
+      ],
+      "limitations": []
+    },
+    {
       "id": "damage.diffuser-damage",
       "label": "Diffuser Damage",
       "description": "Diffuser Damage source value reported by f1-2025 in %.",
@@ -3777,9 +3969,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.engineDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native engine damage fraction.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.engine-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.engineDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "40e8a736b4deed03dc586c8370129d0da9f3c5874e343b2c38df717bb0d34c47"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -4571,6 +4784,117 @@
       "cardinality": {
         "kind": "scalar"
       },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
+      "id": "damage.suspension-damage",
+      "label": "Suspension Damage",
+      "description": "Suspension damage per wheel, FL/FR/RL/RR.",
+      "parentId": "damage",
+      "canonicalUnit": "%",
+      "shape": "per-wheel",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-populated",
+          "description": "Kunos documents physics suspensionDamage as not used in ACC."
+        },
+        "ac-evo": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "acc.suspensionDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ac-evo:damage.suspension-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "acc.suspensionDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "0dd37657fa3f72dc7c8bc1624437c3c4076b0b42c41a48dfe4a3763a364cdf20"
+          }
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "normalized",
+          "nativeUnit": "fraction",
+          "sources": [
+            "ams2.suspensionDamage"
+          ],
+          "freshness": "continuous",
+          "normalization": "fraction * 100",
+          "description": "AMS2 native suspension damage fractions, FL/FR/RL/RR.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:damage.suspension-damage:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.suspensionDamage"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "383ce0a0336a2fbcbfb3bca1cdfd6a2c06017981c498bed541fcca03456abd70"
+          }
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "fixed",
+        "count": 4
+      },
+      "ordering": [
+        "FL",
+        "FR",
+        "RL",
+        "RR"
+      ],
       "range": {
         "min": 0,
         "max": 100
@@ -8117,11 +8441,12 @@
           "kind": "normalized",
           "nativeUnit": "ratio",
           "sources": [
-            "LMU.Telemetry.readDoubleLE"
+            "LMU.Telemetry.readDoubleLE",
+            "LMU.PlayerScoring.readDoubleLE"
           ],
           "freshness": "continuous",
           "normalization": "{ steering: extensionAvailable(\"steering\") ? telemetry.readDoubleLE(LMU_TELEMETRY.steering) : NaN, steeringUnit: \"ratio\", steeringPositive: \"right\", throttle: extensionAvailable(\"throttle\") ? telemetry.readDoubleLE(LMU_TELEMETRY.throttle) : NaN, throttleUnit: \"fraction\", brake: extensionAvailable(\"brake\") ? telemetry.readDoubleLE(LMU_TELEMETRY.brake) : NaN, brakeUnit: \"fraction\", }",
-          "description": "lmu maps 1 native source channel into this value.",
+          "description": "lmu maps 2 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-lmu/src/normalizer.ts"
@@ -8133,10 +8458,11 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
-              "LMU.Telemetry.readDoubleLE"
+              "LMU.Telemetry.readDoubleLE",
+              "LMU.PlayerScoring.readDoubleLE"
             ],
             "missingDataPolicy": "drop-missing",
-            "codeHash": "c233e82d4abd60c56442cf6bffdca362b6748f65bfa91e14d5c5e1e389bfeb8c"
+            "codeHash": "cad62388a4630805af3221de59ec657438f382b559421a23b4a03ca390a080ab"
           }
         },
         "ams2": {
@@ -17136,8 +17462,8 @@
             "LMU.ScoringSnapshot.fuel.competitor.ambiguous-fuel-fraction"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: fuelFraction.",
           "normalization": "unsigned 8-bit native value / 255",
+          "description": "Derived from native LMU scoring data: fuelFraction.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -18555,9 +18881,36 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.FuelCapacity",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives f1-2025 fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "f1-2025:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.FuelCapacity",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "1927eccf88ff938492d81e3d3ef9ea4d3d44ea68565029860e3aa3b0814029f0"
+          }
         },
         "acc": {
           "kind": "direct",
@@ -18589,19 +18942,94 @@
           "limitations": []
         },
         "iracing": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives iracing fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-iracing/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "iracing:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "06bf84e89d4188cce708332ec8bf84ae21ad573c69104c62ef1e3daca1765dc2"
+          }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives lmu fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "lmu:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4a302f6af1a87e5714e83434b3414b95d8e3ba6303c3da4b0fc62cb2b4550d87"
+          }
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "L",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives ams2 fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "ams2:fuel.fuel-per-lap:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "7b613163b766f8368af3066bf8e7067e86e77eca16e24306f142d50d86d9e3ed"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -19070,9 +19498,34 @@
       "shape": "scalar",
       "games": {
         "fm-2023": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "count",
+          "sources": [
+            "TelemetryPacket.Fuel",
+            "TelemetryPacket.LapNumber",
+            "TelemetryPacket.CurrentLap"
+          ],
+          "freshness": "continuous",
+          "normalization": "fuel percentage / mean fuel-percentage drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+          "description": "RaceIQ derives Forza laps of fuel left from its fuel fraction at each lap crossing; unavailable until one clean lap completes.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-fm-2023/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "fm-2023:fuel.laps-remaining:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "TelemetryPacket.Fuel",
+              "TelemetryPacket.LapNumber",
+              "TelemetryPacket.CurrentLap"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4e6f20a3b670b1f6678b92a21addb8fc5fe00cdd514c203a8d82a1fd6a1caf11"
+          }
         },
         "f1-2025": {
           "kind": "direct",
@@ -21473,9 +21926,30 @@
           }
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.playerSlot"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "normalization": "convert count to index",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ac-evo:identity.player-car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "acc.acEvo.playerSlot"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4d7cb94b5b2db2ed806ca84d174b5b324c8b1e4ee5243c7d154ee129fe754faa"
+          }
         },
         "iracing": {
           "kind": "normalized",
@@ -24340,13 +24814,13 @@
           "limitations": []
         },
         "f1-2025": {
-          "kind": "derived",
+          "kind": "normalized",
           "nativeUnit": "index",
           "sources": [
             "F1.CarTelemetry.gear"
           ],
           "freshness": "continuous",
-          "normalization": "ct.gear + 1",
+          "normalization": "ct.gear < 0 ? 0 : ct.gear === 0 ? 11 : ct.gear",
           "description": "f1-2025 maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -24354,15 +24828,15 @@
           },
           "limitations": [],
           "execution": {
-            "kind": "derivation",
-            "id": "f1-2025:inputs.gear:derived",
+            "kind": "conversion",
+            "id": "f1-2025:inputs.gear:normalized",
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
               "F1.CarTelemetry.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "9696c3b7320cc53820ae9c0a06ba70f1e70629b45e556ec1784bad106aa5f298"
+            "codeHash": "aeef79209fd85cff471a3ae0053611491b598d0490b83e67b1c32698b92bd51e"
           }
         },
         "acc": {
@@ -24372,7 +24846,7 @@
             "ACC.Physics.gear"
           ],
           "freshness": "continuous",
-          "normalization": "gear => accGear <= 1 ? 0 : accGear - 1",
+          "normalization": "gear => accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1",
           "description": "acc maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -24388,7 +24862,7 @@
               "ACC.Physics.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "13fc7409218cff2f1f1d872b1f8dce73204c3e852620547521ef856ba41a769e"
+            "codeHash": "b2258fd6bb42c5bce4ab434a6e55eb09d582d656fc613a173f2085f28b9142c6"
           }
         },
         "ac-evo": {
@@ -24398,7 +24872,7 @@
             "AC-Evo.Physics.gear"
           ],
           "freshness": "continuous",
-          "normalization": "gear => accGear <= 1 ? 0 : accGear - 1",
+          "normalization": "gear => accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -24414,7 +24888,7 @@
               "AC-Evo.Physics.gear"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "a87c221d3a2e29a55ce7e57a221a598b9876a10eb2f203e59eaf929836314df4"
+            "codeHash": "5a733bd685a479b880210f94782083fe464da09b35388c50787b02c313739219"
           }
         },
         "iracing": {
@@ -28022,9 +28496,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "acc.acEvo.carPositionX"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -28032,9 +28515,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "m",
+          "sources": [
+            "lmu.competitorPositionX"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring position.x aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:motion.competitor.position-x:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorPositionX"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "728096901bca1707d4153422fff5d6d13f941040f3be2e3117c8c4c9b258992e"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -28252,9 +28756,18 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "direct",
+          "nativeUnit": "m",
+          "sources": [
+            "acc.acEvo.carPositionZ"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "unavailable",
@@ -28262,9 +28775,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "m",
+          "sources": [
+            "lmu.competitorPositionZ"
+          ],
+          "freshness": "continuous",
+          "normalization": "negated native scoring position.z (LMU world frame is a half turn from canonical), aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:motion.competitor.position-z:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorPositionZ"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "2f648adf860beadd231a6551a0cccfd70f5c2fc92e2fb6da2f979e600e2ff8a6"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -28572,8 +29106,8 @@
             "LMU.ScoringSnapshot.motion.competitor.speed"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: localVelocity.",
           "normalization": "magnitude of local velocity vector",
+          "description": "Derived from native LMU scoring data: localVelocity.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -33263,9 +33797,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "index",
+          "sources": [
+            "lmu.competitorCarIndex"
+          ],
+          "freshness": "continuous",
+          "normalization": "scoring mID of each vehicle whose id, place, laps and position are all valid",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorCarIndex"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "4bba554c706ff45448021dbda1e01a9f40f5b282ff0b3d770fb2dc70b781366f"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -34053,8 +34608,8 @@
             "LMU.ScoringSnapshot.race.competitor.class-position"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: place,vehicleClass.",
           "normalization": "1 + count of positive same-class positions lower than native position",
+          "description": "Derived from native LMU scoring data: place,vehicleClass.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -34846,8 +35401,8 @@
             "LMU.ScoringSnapshot.race.competitor.current-lap-number"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: totalLaps.",
           "normalization": "completedLaps + 1",
+          "description": "Derived from native LMU scoring data: totalLaps.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -36719,8 +37274,8 @@
             "LMU.ScoringSnapshot.race.competitor.lap-fraction"
           ],
           "freshness": "continuous",
-          "description": "Derived from native LMU scoring data: lapDistance,LMU.ScoringInfo.lapDistance.",
           "normalization": "lapDistance / trackLength when both are finite and lapDistance is within track length",
+          "description": "Derived from native LMU scoring data: lapDistance,LMU.ScoringInfo.lapDistance.",
           "provenance": {
             "origin": "derivation",
             "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
@@ -37040,9 +37595,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "lmu.competitorLapsComplete"
+          ],
+          "freshness": "continuous",
+          "normalization": "native total laps of each vehicle, aligned by scoring mID",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:race.competitor.laps-complete:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorLapsComplete"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "5bab246426ce0c8cfc35971c0466546d98706913846fe9014f67b95891cbce6d"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -38696,6 +39272,7 @@
           "kind": "direct",
           "nativeUnit": "count",
           "sources": [
+            "lmu.competitorPosition",
             "LMU.ScoringSnapshot.race.competitor.position"
           ],
           "freshness": "continuous",
@@ -41127,9 +41704,30 @@
           "limitations": []
         },
         "ams2": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "enum",
+          "sources": [
+            "ams2.finishStatus"
+          ],
+          "freshness": "continuous",
+          "normalization": "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0",
+          "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ams2/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ams2:race.finish-status:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "ams2.finishStatus"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "f203e7a9d544e662fec3a79b6d111692776809d48652708a786042a133dd6da1"
+          }
         },
         "gt7": {
           "kind": "unavailable",
@@ -44472,18 +45070,30 @@
           "limitations": []
         },
         "ac-evo": {
-          "kind": "direct",
+          "kind": "derived",
           "nativeUnit": "count",
           "sources": [
             "AC-Evo.Graphics.current_pos"
           ],
           "freshness": "continuous",
+          "normalization": "position => graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": []
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "ac-evo:race.race-position:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "AC-Evo.Graphics.current_pos"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "07dd2a38bc581db2687bc2dc2afd1929b8c9f4e8587270b1d5178fc9d62f2868"
+          }
         },
         "iracing": {
           "kind": "normalized",
@@ -62064,12 +62674,13 @@
           "nativeUnit": "m",
           "sources": [
             "LMU.Telemetry.readDoubleLE",
+            "LMU.PlayerScoring.readDoubleLE",
             "LMU.PlayerScoring.readInt16LE",
             "lmu.lapDistanceM"
           ],
           "freshness": "continuous",
           "normalization": "extensionAvailable(\"lapDistanceM\") ? completedLaps * trackLengthM + Math.max(0, lapDistanceM) : NaN",
-          "description": "lmu maps 2 native source channels into this value.",
+          "description": "lmu maps 3 native source channels into this value.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-lmu/src/normalizer.ts"
@@ -62082,11 +62693,12 @@
             "deterministic": true,
             "declaredInputs": [
               "LMU.Telemetry.readDoubleLE",
+              "LMU.PlayerScoring.readDoubleLE",
               "LMU.PlayerScoring.readInt16LE",
               "lmu.lapDistanceM"
             ],
             "missingDataPolicy": "drop-missing",
-            "codeHash": "1f0862888ac3ad7cfad758d86b4f0147e83cb5852f7d5d90378c99cd8a441156"
+            "codeHash": "bd570695785cb3a5958efebd5c123ac94a14c739fb8c43cc145bc802085206cc"
           }
         },
         "ams2": {
@@ -63289,6 +63901,73 @@
       "limitations": []
     },
     {
+      "id": "timing.is-last-lap",
+      "label": "Is Last Lap",
+      "description": "Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race.",
+      "parentId": "timing",
+      "canonicalUnit": "boolean",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "boolean",
+          "sources": [
+            "acc.acEvo.isLastLap"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "boolean",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "timing.lap-delta-to-best-lap",
       "label": "Lap Delta To Best Lap",
       "description": "Delta time for best lap",
@@ -64139,32 +64818,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
-          "kind": "derived",
-          "nativeUnit": "m and km",
+          "kind": "direct",
+          "nativeUnit": "fraction",
           "sources": [
-            "TelemetryPacket.DistanceTraveled",
-            "acc.acEvo.lapLengthKm"
+            "acc.acEvo.normalizedCarPosition"
           ],
           "freshness": "continuous",
-          "normalization": "(session distance modulo (lap length km * 1000)) / (lap length km * 1000)",
-          "description": "RaceIQ can derive AC Evo lap fraction from integrated distance and lap length.",
+          "description": "ac-evo parser exposes 1 linked field.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ac-evo/src/parser.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "derivation",
-            "id": "ac-evo:timing.lap-fraction:derived",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "TelemetryPacket.DistanceTraveled",
-              "acc.acEvo.lapLengthKm"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "dd603fb6093f4396c60b753e40c2258d247930c8943aa2df4cee3b190b0d24f1"
-          }
+          "limitations": []
         },
         "iracing": {
           "kind": "normalized",
@@ -64195,9 +64860,18 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "direct",
+          "nativeUnit": "fraction",
+          "sources": [
+            "lmu.lapDistancePct"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
         },
         "ams2": {
           "kind": "unavailable",
@@ -79189,6 +79863,158 @@
       "limitations": []
     },
     {
+      "id": "weather.rain-intensity-in10min",
+      "label": "Rain Intensity In10min",
+      "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn10min"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn10min"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.rain-intensity-in30min",
+      "label": "Rain Intensity In30min",
+      "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn30min"
+          ],
+          "freshness": "continuous",
+          "description": "acc parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-acc/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "ac-evo": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.rainIntensityIn30min"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
       "id": "weather.rain-percent",
       "label": "Rain Percent",
       "description": "Current precipitation percentage.",
@@ -80291,6 +81117,947 @@
       ],
       "cardinality": {
         "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-practice",
+      "label": "Weather Forecast practice",
+      "description": "Weather Forecast practice source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.practice"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-qualify",
+      "label": "Weather Forecast qualify",
+      "description": "Weather Forecast qualify source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.qualify"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-race",
+      "label": "Weather Forecast race",
+      "description": "Weather Forecast race source value reported by lmu in unitless.",
+      "parentId": "weather",
+      "canonicalUnit": "unitless",
+      "shape": "scalar",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "direct",
+          "nativeUnit": "unitless",
+          "sources": [
+            "lmu.weatherForecast.race"
+          ],
+          "freshness": "continuous",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": []
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "number",
+      "dimensions": [
+        "unit:unitless"
+      ],
+      "cardinality": {
+        "kind": "scalar"
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-air-temperature",
+      "label": "Weather Forecast Samples air Temperature",
+      "description": "Weather Forecast Samples air Temperature source value reported by f1-2025 in °C.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].airTemperature"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-air-temperature-change",
+      "label": "Weather Forecast Samples air Temperature Change",
+      "description": "0 = up, 1 = down, 2 = no change.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].airTemperatureChange"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-rain-percentage",
+      "label": "Weather Forecast Samples rain Percentage",
+      "description": "Weather Forecast Samples rain Percentage source value reported by f1-2025 in %.",
+      "parentId": "weather",
+      "canonicalUnit": "%",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "%",
+          "sources": [
+            "f1.weatherForecastSamples[].rainPercentage"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
+      },
+      "range": {
+        "min": 0,
+        "max": 100
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-session-type",
+      "label": "Weather Forecast Samples session Type",
+      "description": "Weather Forecast Samples session Type source value reported by f1-2025 in count.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weatherForecastSamples[].sessionType"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-time-offset-minutes",
+      "label": "Weather Forecast Samples time Offset Minutes",
+      "description": "Weather Forecast Samples time Offset Minutes source value reported by f1-2025 in s.",
+      "parentId": "weather",
+      "canonicalUnit": "s",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "s",
+          "sources": [
+            "f1.weatherForecastSamples[].timeOffsetMinutes"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "time"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "time"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-track-temperature",
+      "label": "Weather Forecast Samples track Temperature",
+      "description": "Weather Forecast Samples track Temperature source value reported by f1-2025 in °C.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].trackTemperature"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-track-temperature-change",
+      "label": "Weather Forecast Samples track Temperature Change",
+      "description": "0 = up, 1 = down, 2 = no change.",
+      "parentId": "weather",
+      "canonicalUnit": "°C",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "°C",
+          "sources": [
+            "f1.weatherForecastSamples[].trackTemperatureChange"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "temperature"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "temperature"
+            ]
+          }
+        ]
+      },
+      "limitations": []
+    },
+    {
+      "id": "weather.weather-forecast-samples-weather",
+      "label": "Weather Forecast Samples weather",
+      "description": "0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm.",
+      "parentId": "weather",
+      "canonicalUnit": "count",
+      "shape": "structured",
+      "games": {
+        "fm-2023": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "f1-2025": {
+          "kind": "direct",
+          "nativeUnit": "count",
+          "sources": [
+            "f1.weatherForecastSamples[].weather"
+          ],
+          "freshness": "continuous",
+          "description": "f1-2025 parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-f1-2025/src/f1-state.ts"
+          },
+          "limitations": []
+        },
+        "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ac-evo": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "iracing": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "lmu": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "ams2": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        },
+        "gt7": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "This parser does not expose an equivalent source value."
+        }
+      },
+      "valueType": "structured",
+      "dimensions": [
+        "dimensionless"
+      ],
+      "cardinality": {
+        "kind": "variable",
+        "min": 0
+      },
+      "ordering": [
+        "weather-forecast-sample-index:source-order"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "weather-forecast-sample-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0
+            },
+            "ordering": "source-order"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
       },
       "limitations": []
     },
@@ -85967,6 +87734,102 @@
         "retention": "exact"
       },
       {
+        "path": "f1.weatherForecastSamples[].airTemperature",
+        "label": "Air Temperature",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples air Temperature source value reported by f1-2025 in °C.",
+        "semanticId": "weather.weather-forecast-samples-air-temperature",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].airTemperatureChange",
+        "label": "Air Temperature Change",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = up, 1 = down, 2 = no change.",
+        "semanticId": "weather.weather-forecast-samples-air-temperature-change",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].rainPercentage",
+        "label": "Rain Percentage",
+        "unit": "%",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples rain Percentage source value reported by f1-2025 in %.",
+        "semanticId": "weather.weather-forecast-samples-rain-percentage",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].sessionType",
+        "label": "Session Type",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples session Type source value reported by f1-2025 in count.",
+        "semanticId": "weather.weather-forecast-samples-session-type",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].timeOffsetMinutes",
+        "label": "Time Offset Minutes",
+        "unit": "s",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples time Offset Minutes source value reported by f1-2025 in s.",
+        "semanticId": "weather.weather-forecast-samples-time-offset-minutes",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].trackTemperature",
+        "label": "Track Temperature",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "Weather Forecast Samples track Temperature source value reported by f1-2025 in °C.",
+        "semanticId": "weather.weather-forecast-samples-track-temperature",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].trackTemperatureChange",
+        "label": "Track Temperature Change",
+        "unit": "°C",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = up, 1 = down, 2 = no change.",
+        "semanticId": "weather.weather-forecast-samples-track-temperature-change",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "f1.weatherForecastSamples[].weather",
+        "label": "Weather",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "0 = clear, 1 = light cloud, 2 = overcast, 3 = light rain, 4 = heavy rain, 5 = storm.",
+        "semanticId": "weather.weather-forecast-samples-weather",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "f1.weatherType",
         "label": "Weather Type",
         "unit": "enum",
@@ -88508,6 +90371,30 @@
         "retention": "exact"
       },
       {
+        "path": "acc.rainIntensityIn10min",
+        "label": "Rain Intensity In10min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in10min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn30min",
+        "label": "Rain Intensity In30min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in30min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.rideHeight",
         "label": "Ride Height",
         "unit": "m",
@@ -88575,6 +90462,18 @@
         "count": 1,
         "description": "Slip Vibrations source value reported by acc in ratio.",
         "semanticId": "tires.slip-vibrations",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.suspensionDamage",
+        "label": "Suspension Damage",
+        "unit": "fraction",
+        "dataType": "[number, number, number, number]",
+        "count": 1,
+        "description": "Kunos documents physics suspensionDamage as not used in ACC.",
+        "semanticId": "damage.suspension-damage",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -90814,6 +92713,28 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.carPositionX",
+        "label": "Car Position X",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "World X of every active lobby car; index is the shared-memory car slot.",
+        "semanticId": "motion.competitor.position-x",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.carPositionZ",
+        "label": "Car Position Z",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "World Z of every active lobby car; index is the shared-memory car slot.",
+        "semanticId": "motion.competitor.position-z",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.clutchPercent",
         "label": "Clutch Percent",
         "unit": "%",
@@ -91054,6 +92975,18 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.isLastLap",
+        "label": "Is Last Lap",
+        "unit": "boolean",
+        "dataType": "boolean",
+        "count": 1,
+        "description": "Native GRAPHICS_EVO.is_last_lap: the player is on the final lap of the race.",
+        "semanticId": "timing.is-last-lap",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.isOnline",
         "label": "Is Online",
         "unit": "boolean",
@@ -91152,10 +93085,10 @@
       {
         "path": "acc.acEvo.normalizedCarPosition",
         "label": "Normalized Car Position",
-        "unit": "ratio",
+        "unit": "fraction",
         "dataType": "number",
         "count": 1,
-        "description": "Track position along the lap, 0–1; wraps to 0 where the car crosses the start/finish line.",
+        "description": "AC Evo player lap position normalized to 0-1.",
         "semanticId": "timing.lap-fraction",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -91205,6 +93138,18 @@
         "count": 1,
         "description": "Frame identity / staleness — packet IDs increment each shm write.",
         "semanticId": "session.physics-packet-id",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.playerSlot",
+        "label": "Player Slot",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Calibrated shared-memory slot of the player car; absent until calibration locks.",
+        "semanticId": "identity.player-car-index",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -92009,6 +93954,30 @@
         "retention": "exact"
       },
       {
+        "path": "acc.rainIntensityIn10min",
+        "label": "Rain Intensity In10min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 10-minute rain forecast enum from graphics offset 1564, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in10min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.rainIntensityIn30min",
+        "label": "Rain Intensity In30min",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "ACC 30-minute rain forecast enum from graphics offset 1568, absent in legacy recordings.",
+        "semanticId": "weather.rain-intensity-in30min",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.rideHeight",
         "label": "Ride Height",
         "unit": "m",
@@ -92076,6 +94045,18 @@
         "count": 1,
         "description": "Slip Vibrations source value reported by ac-evo in ratio.",
         "semanticId": "tires.slip-vibrations",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.suspensionDamage",
+        "label": "Suspension Damage",
+        "unit": "fraction",
+        "dataType": "[number, number, number, number]",
+        "count": 1,
+        "description": "Native physics suspensionDamage per wheel, FL/FR/RL/RR, as a 0-1 fraction.",
+        "semanticId": "damage.suspension-damage",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -106110,6 +108091,61 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorCarIndex",
+        "label": "Competitor Car Index",
+        "unit": "index",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring vehicle mID per competitor; stable per-car slot id aligned with the other LMU competitor arrays.",
+        "semanticId": "race.competitor.car-index",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorLapsComplete",
+        "label": "Competitor Laps Complete",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring mTotalLaps (completed laps) per competitor, aligned with competitorCarIndex.",
+        "semanticId": "race.competitor.laps-complete",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPosition",
+        "label": "Competitor Position",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring place per competitor, aligned with competitorCarIndex.",
+        "semanticId": "race.competitor.position",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPositionX",
+        "label": "Competitor Position X",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "LMU competitor world X in the canonical frame shared with player motion.position-x, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.position-x",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorPositionZ",
+        "label": "Competitor Position Z",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.position-z",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.control",
         "label": "Control",
         "unit": "enum",
@@ -106189,6 +108225,17 @@
         "count": 1,
         "description": "Delta Best source value reported by lmu in count.",
         "semanticId": "timing.delta-best",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.dentSeverity",
+        "label": "Dent Severity",
+        "unit": "1",
+        "dataType": "readonly number[]",
+        "description": "Native body dent severity bytes for the eight body locations; 0 none, 1 some, 2 a lot.",
+        "semanticId": "damage.dent-severity",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -106357,6 +108404,18 @@
         "count": 1,
         "description": "LMU player distance around current lap.",
         "semanticId": "timing.distance-traveled",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.lapDistancePct",
+        "label": "Lap Distance Pct",
+        "unit": "fraction",
+        "dataType": "number",
+        "count": 1,
+        "description": "LMU player lap distance normalized to 0-1.",
+        "semanticId": "timing.lap-fraction",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -106932,6 +108991,42 @@
         "count": 1,
         "description": "LMU player virtual-energy fraction; not absolute energy.",
         "semanticId": "fuel.virtual-energy",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.weatherForecast.practice",
+        "label": "Practice",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast practice source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-practice",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.weatherForecast.qualify",
+        "label": "Qualify",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast qualify source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-qualify",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.weatherForecast.race",
+        "label": "Race",
+        "unit": "unitless",
+        "dataType": "LmuForecast",
+        "count": 1,
+        "description": "Weather Forecast race source value reported by lmu in unitless.",
+        "semanticId": "weather.weather-forecast-race",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -108294,6 +110389,50 @@
         "retention": "exact"
       },
       {
+        "path": "ams2.aeroDamage",
+        "label": "ams2.aeroDamage",
+        "semanticId": "damage.aero-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native aero damage fraction.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.brakeDamage",
+        "label": "ams2.brakeDamage",
+        "semanticId": "damage.brakes-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native brake damage fractions, FL/FR/RL/RR.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.engineDamage",
+        "label": "ams2.engineDamage",
+        "semanticId": "damage.engine-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native engine damage fraction.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.finishStatus",
+        "label": "ams2.finishStatus",
+        "semanticId": "race.finish-status",
+        "unit": "enum",
+        "dataType": "number",
+        "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "ams2.inPits",
         "label": "ams2.inPits",
         "semanticId": "race.on-pit-road",
@@ -108311,6 +110450,17 @@
         "unit": "text",
         "dataType": "string",
         "description": "AMS2 recorded shared-memory extension",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "ams2.suspensionDamage",
+        "label": "ams2.suspensionDamage",
+        "semanticId": "damage.suspension-damage",
+        "unit": "fraction",
+        "dataType": "number",
+        "description": "AMS2 native suspension damage fractions, FL/FR/RL/RR.",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -109508,7 +111658,7 @@
   },
   "coverage": {
     "normalizedPacketFields": 152,
-    "semanticVariables": 904,
+    "semanticVariables": 921,
     "sourceCounts": {
       "fm-2023": {
         "total": 96,
@@ -109520,31 +111670,31 @@
         "recorded": 96
       },
       "f1-2025": {
-        "total": 332,
+        "total": 340,
         "packet": 119,
-        "extension": 213,
+        "extension": 221,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 332
+        "recorded": 340
       },
       "acc": {
-        "total": 237,
+        "total": 240,
         "packet": 125,
-        "extension": 79,
+        "extension": 82,
         "sdk": 0,
         "yaml": 0,
         "setup": 33,
-        "recorded": 204
+        "recorded": 207
       },
       "ac-evo": {
-        "total": 293,
+        "total": 300,
         "packet": 127,
-        "extension": 134,
+        "extension": 141,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 261
+        "recorded": 268
       },
       "iracing": {
         "total": 980,
@@ -109556,22 +111706,22 @@
         "recorded": 730
       },
       "lmu": {
-        "total": 253,
+        "total": 263,
         "packet": 127,
-        "extension": 126,
+        "extension": 136,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 253
+        "recorded": 263
       },
       "ams2": {
-        "total": 113,
+        "total": 118,
         "packet": 109,
-        "extension": 4,
+        "extension": 9,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 113
+        "recorded": 118
       },
       "gt7": {
         "total": 97,

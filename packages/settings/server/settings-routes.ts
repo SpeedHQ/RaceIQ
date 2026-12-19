@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
+import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { loadSettings, saveSettings, PartialSettingsSchema, PanelLayoutKeySchema, PanelLayoutSchema } from "@raceiq/runtime-config/settings";
@@ -454,6 +455,10 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       }
       saveSettings(merged);
       setRecordingFrequencyHz(merged.recordingFrequencyHz);
+      const calloutLanguage = resolveCalloutLanguage(merged.liveEngineerCalloutLanguage, merged.language);
+      if (calloutLanguage !== resolveCalloutLanguage(current.liveEngineerCalloutLanguage, current.language)) {
+        wsManager.broadcastNotification({ type: "live-engineer-radio-greeting", language: calloutLanguage });
+      }
       const audioJustEnabled = !(current.radioSpotterEnabled || current.radioRaceEngineerEnabled) &&
         (merged.radioSpotterEnabled || merged.radioRaceEngineerEnabled);
       if (audioJustEnabled) void checkAutomaticLiveEngineerVoicePackUpdate().catch(() => {});

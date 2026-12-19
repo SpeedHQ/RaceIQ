@@ -41,6 +41,7 @@ Documentation is organized by audience. Users start with the [user documentation
 
 - [Motion and attitude coverage](reference/motion-attitude.md) — pitch, roll, yaw, suspension and chassis-load channels by game, and Lap Replay attitude sign conventions.
 - [Game feature coverage](reference/game-feature-coverage.md) — product-surface and high-level source gaps across supported games.
+- [Race Engineer capability matrix](reference/race-engineer-coverage.md) — which Race Engineer callout families run in each game and which semantics block the rest.
 - [Static lap analysis catalog](reference/static-lap-analysis-catalog.md) — detector IDs, thresholds, capability guards, persistence, and version workflow.
 - [Telemetry reference](reference/telemetry.md) — field availability, provenance, and limitations by game.
 - [ACC adapter](reference/adapters/acc.md) — ACC shared-memory behavior.

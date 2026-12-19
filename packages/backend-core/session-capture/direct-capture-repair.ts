@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { Schema } from "effect";
 import { getLMUPartitionSourceLength } from "@raceiq/capture-formats/lmu/partition";
 import { encodeFrameLength, META_FRAME_BYTES, type SessionCaptureRecord } from "@raceiq/capture-formats/session/framing";
-import { MAX_CAPTURE_MANIFEST_BYTES, ManifestSchema, PublishedManifestSchema, type Manifest, type PublishedManifest } from "@raceiq/capture-splitting";
+import { MAX_CANDIDATE_SUFFIX_FRAMES, MAX_CAPTURE_MANIFEST_BYTES, ManifestSchema, PublishedManifestSchema, TRAILING_CONTEXT_GAME_IDS, type Manifest, type PublishedManifest } from "@raceiq/capture-splitting";
 import { db, readDb } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
@@ -47,7 +47,7 @@ function mayUseRecovery(error: unknown): boolean {
   if ((error as NodeJS.ErrnoException).code === "ENOENT") return true;
   return error instanceof SyntaxError || (error instanceof Error && error.name === "SchemaError");
 }
-async function validateChunk(path: string, chunk: Manifest["chunks"][number], gameId: GameId, lap: LapRow | undefined, nativeFrameStart: number, previousTail?: FrameRecord): Promise<{ nativeFrameCount: number; ownedNativeOrdinal?: number; legacyTrailingFrame?: FrameRecord }> {
+async function validateChunk(path: string, chunk: Manifest["chunks"][number], gameId: GameId, lap: LapRow | undefined, nativeFrameStart: number, previousTail?: FrameRecord): Promise<{ nativeFrameCount: number; ownedNativeOrdinal?: number; legacyTrailingFrame?: FrameRecord; trailingFrames: number }> {
   if ((await stat(path)).size !== chunk.byteLength) fail(`Chunk ${chunk.id} byte length mismatch`);
   const source = { rawFile: path, source: null, gameId, carId: "", trackId: "", captureFormatVersion: 1 };
   let nativeOffset = chunk.sourceByteStart;
@@ -107,10 +107,14 @@ async function validateChunk(path: string, chunk: Manifest["chunks"][number], ga
     fail(`Lap ${lap.id} ownership mismatch`);
   }
   if (previousTail && nativeFrameCount === 0) fail(`Chunk ${chunk.id} lacks the preceding auxiliary boundary frame`);
-  if (trailingFrames !== (chunk.trailingContextFrameCount ?? (legacyTrailingFrame ? 1 : 0))) fail(`Chunk ${chunk.id} trailing context mismatch`);
-  return { nativeFrameCount, ownedNativeOrdinal, legacyTrailingFrame };
+  const declaredTrailing = chunk.trailingContextFrameCount ?? (legacyTrailingFrame ? 1 : 0);
+  // Older recorders declared one trailing frame for a lap even when a multi-frame candidate suffix stayed in its file.
+  const undercountedCandidateSuffix = chunk.kind === "lap" && !TRAILING_CONTEXT_GAME_IDS.has(gameId) &&
+    declaredTrailing === 1 && trailingFrames > 1 && trailingFrames <= MAX_CANDIDATE_SUFFIX_FRAMES;
+  if (trailingFrames !== declaredTrailing && !undercountedCandidateSuffix) fail(`Chunk ${chunk.id} trailing context mismatch`);
+  return { nativeFrameCount, ownedNativeOrdinal, legacyTrailingFrame, trailingFrames };
 }
-async function inspect(manifestPath: string, manifest: Manifest, owner: SessionRow, lapRows: LapRow[]): Promise<Map<string, number>> {
+async function inspect(manifestPath: string, manifest: Manifest, owner: SessionRow, lapRows: LapRow[]): Promise<{ ownedOrdinals: Map<string, number>; manifest: Manifest }> {
   if (manifest.version !== 3 || manifest.sourceCoordinates !== "native-wire-v1" || manifest.gameId !== owner.gameId) fail("Unsupported direct capture manifest");
   const root = await realpath(dirname(manifestPath));
   const chunkIds = new Set<string>();
@@ -120,6 +124,7 @@ async function inspect(manifestPath: string, manifest: Manifest, owner: SessionR
   let nativeFrameStart = 0;
   const ownedOrdinals = new Map<string, number>();
   let previousTail: FrameRecord | undefined;
+  const correctedTrailing = new Map<string, number>();
   for (const chunk of manifest.chunks) {
     if (chunk.firstOrdinal !== ordinal || chunk.sourceStart !== ordinal || chunk.sourceEnd - chunk.sourceStart !== chunk.recordCount || chunk.sourceByteStart !== sourceByte || chunk.sourceByteEnd < sourceByte) fail(`Chunk ${chunk.id} has discontinuous coordinates`);
     if (chunkIds.has(chunk.id)) fail(`Duplicate chunk ID ${chunk.id}`);
@@ -135,6 +140,7 @@ async function inspect(manifestPath: string, manifest: Manifest, owner: SessionR
     if (chunk.recordCount > 0 && chunk.sourceRecordByteOffset === undefined) fail(`Chunk ${chunk.id} lacks sourceRecordByteOffset`);
     const range = await validateChunk(await safeFile(chunk.path, root), chunk, manifest.gameId, lap, nativeFrameStart, previousTail);
     previousTail = range.legacyTrailingFrame;
+    if (chunk.kind === "lap" && chunk.trailingContextFrameCount !== undefined && range.trailingFrames !== chunk.trailingContextFrameCount) correctedTrailing.set(chunk.id, range.trailingFrames);
     nativeFrameStart += range.nativeFrameCount;
     if (chunk.lapId !== undefined && range.ownedNativeOrdinal !== undefined) ownedOrdinals.set(chunk.lapId, range.ownedNativeOrdinal);
     ordinal = chunk.sourceEnd;
@@ -163,7 +169,17 @@ async function inspect(manifestPath: string, manifest: Manifest, owner: SessionR
     }
     if (companionRecords !== companion.committedPrefix.recordCount) fail("Companion committed record count mismatch");
   }
-  return ownedOrdinals;
+  if (correctedTrailing.size === 0) return { ownedOrdinals, manifest };
+  return {
+    ownedOrdinals,
+    manifest: {
+      ...manifest,
+      chunks: manifest.chunks.map((chunk) => {
+        const trailingContextFrameCount = correctedTrailing.get(chunk.id);
+        return trailingContextFrameCount === undefined ? chunk : { ...chunk, trailingContextFrameCount };
+      }),
+    },
+  };
 }
 function fullyPublished(owner: SessionRow, manifest: Manifest, lapRows: LapRow[], path: string, ownedOrdinals?: ReadonlyMap<string, number>): boolean {
   return owner.rawFile === path && owner.captureManifestFile === path && owner.captureLayoutVersion === 1 &&
@@ -253,12 +269,15 @@ export async function repairDirectCaptureManifests(): Promise<DirectCaptureRepai
         if (owners.length !== 1) fail("Manifest is referenced by multiple sessions");
         if (primary?.version === 3 && fullyPublished(owner, primary, ownedLaps, path)) continue;
         if (owner.rawFile !== path && owner.captureManifestFile !== path) fail("Manifest reference changed");
-        const ownedOrdinals = await inspect(path, candidate, owner, ownedLaps);
-        if (!backupRequired && fullyPublished(owner, candidate, ownedLaps, path, ownedOrdinals)) continue;
+        const inspected = await inspect(path, candidate, owner, ownedLaps);
+        const ownedOrdinals = inspected.ownedOrdinals;
+        const manifestCorrected = inspected.manifest !== candidate;
+        candidate = inspected.manifest;
+        if (!backupRequired && !manifestCorrected && fullyPublished(owner, candidate, ownedLaps, path, ownedOrdinals)) continue;
         if (isSessionActive()) return { repaired, failed, deferred: true };
         await withDatabaseWrite(() => db.transaction(async (tx) => recheck(tx, owner, ownedLaps, path)));
         if (isSessionActive()) return { repaired, failed, deferred: true };
-        if (backupRequired) await persistCaptureManifest(path, candidate);
+        if (backupRequired || manifestCorrected) await persistCaptureManifest(path, candidate);
         await withDatabaseWrite(() => db.transaction(async (tx) => {
           if (isSessionActive()) fail("Capture became active before publication");
           await recheck(tx, owner, ownedLaps, path);

@@ -33,7 +33,7 @@ export const DASHBOARD_SNAPSHOT_CASES: readonly StorybookSnapshotCase[] = [
   },
   {
     name: "AccLiveDashboard",
-    id: "dashboards-acclivedashboard--visual-contract",
+    id: "dashboards-acclivedashboard--selected-strategy",
     outputName: "snapshot-AccLiveDashboard.png",
   },
   {

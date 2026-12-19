@@ -198,6 +198,8 @@ function installLifecycleHandlers(): void {
 
 function installGlobalErrorHandlers(): void {
   window.addEventListener("error", (ev) => {
+    // Browsers raise this when a ResizeObserver callback resizes observed elements; delivery is merely deferred to the next frame.
+    if (!ev.error && ev.message?.startsWith("ResizeObserver loop")) return;
     const record = {
       message: ev.message,
       filename: ev.filename,

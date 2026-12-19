@@ -1,0 +1,21 @@
+import type { GapLine, Variants } from "./types";
+
+export const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+export const present = (...variants: readonly (string | undefined)[]): Variants => variants.filter((variant): variant is string => variant !== undefined);
+export const gapLine = (template: string, first: string, second: string): GapLine => ({ withGap: (gap) => template.replace("{gap}", gap), generic: [first, second] });
+export const fillPart = (templates: Variants) => (part: string): Variants => templates.map((template) => template.replaceAll("{Part}", capitalize(part)).replaceAll("{part}", part));
+
+export interface LapTimeWords {
+  words(value: number): string;
+  minutes(count: number): string;
+  digits: readonly string[];
+  point: string;
+  flat: string;
+}
+export function spokenLapTime({ words, minutes: minuteUnit, digits, point, flat }: LapTimeWords, minutes: number, seconds: number, tenth: number): string {
+  if (minutes > 0 && seconds === 0 && tenth === 0) return `${minuteUnit(minutes)} ${flat}`;
+  if (minutes === 0 && seconds === 0) return `${point} ${digits[tenth]}`;
+  const tail = tenth ? `${point} ${digits[tenth]}` : flat;
+  if (seconds === 0) return `${minuteUnit(minutes)} ${tail}`;
+  return [minutes > 0 ? minuteUnit(minutes) : "", words(seconds), tail].filter(Boolean).join(" ");
+}

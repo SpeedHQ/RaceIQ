@@ -2,10 +2,11 @@ import { m } from "@/paraglide/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { MutableRefObject, RefObject } from "react";
 import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-sample";
-import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
 import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
+import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
+import type { TrackMapZoom } from "@raceiq/overlays/contracts";
 export interface Point {
   x: number;
   z: number;
@@ -19,6 +20,28 @@ export interface TrackBoundaryData {
 }
 const ISSUE_COLORS: Record<TuneIssue["severity"], string> = { info: "var(--status-info)", warn: "var(--status-warning)", critical: "var(--status-danger)" };
 
+function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 8, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = "var(--track-position-outline)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  const label = racePosition !== undefined && Number.isFinite(racePosition) && racePosition > 0 ? String(racePosition) : fallbackLabel;
+  if (label === undefined) return;
+  ctx.fillStyle = text;
+  ctx.font = "bold 9px var(--font-sans)";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x, y + 0.5);
+  ctx.textBaseline = "alphabetic";
+}
+
+function lapDistanceFraction(sample: LiveTrackSample, distance: { startDist: number; totalDist: number }): number | undefined {
+  return distance.totalDist > 50 && sample.distanceM !== undefined ? Math.max(0, Math.min((sample.distanceM - distance.startDist) / distance.totalDist, 1)) : undefined;
+}
+
 export function drawLiveTrack({
   canvasRef,
   sample,
@@ -27,12 +50,13 @@ export function drawLiveTrack({
   noOutline,
   isRecorded,
   pitLines,
-  sectors,
   boundaries,
   issues,
   liveTraceRef,
   deadReckonedPosRef,
   lapDistRef,
+  headingRef,
+  zoom = "full",
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   sample: LiveTrackSample | null;
@@ -41,12 +65,13 @@ export function drawLiveTrack({
   noOutline: boolean;
   isRecorded: boolean;
   pitLines: PitLine[];
-  sectors: { s1End: number; s2End: number } | null;
   boundaries: TrackBoundaryData | null;
   issues?: TuneIssue[];
   liveTraceRef: MutableRefObject<Point[]>;
   deadReckonedPosRef: MutableRefObject<Point | null>;
   lapDistRef: MutableRefObject<{ startDist: number; totalDist: number; lastLap: number }>;
+  headingRef: MutableRefObject<HeadingState>;
+  zoom?: TrackMapZoom;
 }) {
   const canvas = canvasRef.current;
   if (!canvas) return;
@@ -100,18 +125,33 @@ export function drawLiveTrack({
     }
   }
 
-  const rangeX = maxX - minX || 1;
-  const rangeZ = maxZ - minZ || 1;
-  const padding = 20;
-  const scaleX = (w - padding * 2) / rangeX;
-  const scaleZ = (h - padding * 2) / rangeZ;
-  const scale = Math.min(scaleX, scaleZ);
-  const offsetX = (w - rangeX * scale) / 2;
-  const offsetZ = (h - rangeZ * scale) / 2;
+  // Games that list every car (AC Evo) report the player's slot only once identified; until then the
+  // player position is a guess at one of those cars, so no car is marked as the player.
+  const playerIdentified = sample?.playerCarIndex !== undefined || !sample?.competitors?.length;
+  const point = sample && playerIdentified
+    ? pointForLiveTrackSample(sample, displayOutline, {
+      useWorldPosition: isLiveTrace || isRecorded || boundaryCenter !== null,
+      deadReckonedPosition: isLiveTrace ? deadReckonedPosRef.current : null,
+      distanceFraction: lapDistanceFraction(sample, lapDistRef.current),
+    })
+    : null;
+  const proximity = zoom === "proximity" ? point : null;
+  if (zoom === "proximity") advanceHeading(headingRef.current, point, performance.now());
+  const { scale, offsetX, offsetZ } = trackWindowTransform({ minX, maxX, minZ, maxZ }, w, h, 20, proximity);
+  const heading = proximity ? headingRef.current.angle : null;
+  const rotation = heading === null ? 0 : headingUpRotation(heading);
+  const cos = Math.cos(rotation);
+  const sin = Math.sin(rotation);
 
   // Transform world-space to canvas pixels. Coords normalized server-side.
+  // Proximity rotates about the canvas centre (the car) so the direction of travel points up.
   function toCanvas(x: number, z: number): [number, number] {
-    return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
+    const cx = offsetX + (x - minX) * scale;
+    const cy = offsetZ + (z - minZ) * scale;
+    if (rotation === 0) return [cx, cy];
+    const dx = cx - w / 2;
+    const dy = cy - h / 2;
+    return [w / 2 + dx * cos - dy * sin, h / 2 + dx * sin + dy * cos];
   }
   drawPitLines(ctx, pitLines, toCanvas);
 
@@ -172,8 +212,7 @@ export function drawLiveTrack({
 
   const [sx, sy] = toCanvas(displayOutline[0].x, displayOutline[0].z);
 
-  if (isLiveTrace || !sectors) {
-    // No sectors: draw uniform outline
+  {
     ctx.beginPath();
     ctx.strokeStyle = isLiveTrace ? "color-mix(in srgb, var(--app-accent) 25%, var(--app-surface))" : "var(--track-outline)";
     ctx.lineWidth = isLiveTrace ? 3 : 4;
@@ -202,78 +241,6 @@ export function drawLiveTrack({
     if (!isLiveTrace && closed) ctx.lineTo(sx, sy);
     ctx.stroke();
     ctx.globalAlpha = 1;
-  } else {
-    // Sector-colored track using the theme-owned ordered identities.
-    const sectorColors = SECTOR_COLOR_VARS;
-    const sectorBgColors = sectorColors.slice(0, 3).map((color) => `color-mix(in srgb, ${color} 25%, var(--app-surface))`);
-    const n = displayOutline.length;
-    const s1Idx = Math.round(sectors.s1End * (n - 1));
-    const s2Idx = Math.round(sectors.s2End * (n - 1));
-
-    function getSectorForIdx(i: number): number {
-      if (i < s1Idx) return 0;
-      if (i < s2Idx) return 1;
-      return 2;
-    }
-
-    // Draw dark background pass
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 5;
-    let currentSector = getSectorForIdx(0);
-    ctx.beginPath();
-    ctx.strokeStyle = sectorBgColors[currentSector];
-    ctx.moveTo(sx, sy);
-    for (let i = 1; i < n; i++) {
-      const sec = getSectorForIdx(i);
-      const [px, py] = toCanvas(displayOutline[i].x, displayOutline[i].z);
-      if (isJump(i)) {
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.strokeStyle = sectorBgColors[sec];
-        ctx.moveTo(px, py);
-      } else if (sec !== currentSector) {
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        currentSector = sec;
-        ctx.beginPath();
-        ctx.strokeStyle = sectorBgColors[currentSector];
-        ctx.moveTo(px, py);
-      } else {
-        ctx.lineTo(px, py);
-      }
-    }
-    // Close back to start
-    ctx.lineTo(sx, sy);
-    ctx.stroke();
-
-    // Draw bright sector line on top
-    ctx.lineWidth = 2.5;
-    currentSector = getSectorForIdx(0);
-    ctx.beginPath();
-    ctx.strokeStyle = sectorColors[currentSector];
-    ctx.moveTo(sx, sy);
-    for (let i = 1; i < n; i++) {
-      const sec = getSectorForIdx(i);
-      const [px, py] = toCanvas(displayOutline[i].x, displayOutline[i].z);
-      if (isJump(i)) {
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.strokeStyle = sectorColors[sec];
-        ctx.moveTo(px, py);
-      } else if (sec !== currentSector) {
-        ctx.lineTo(px, py);
-        ctx.stroke();
-        currentSector = sec;
-        ctx.beginPath();
-        ctx.strokeStyle = sectorColors[currentSector];
-        ctx.moveTo(px, py);
-      } else {
-        ctx.lineTo(px, py);
-      }
-    }
-    ctx.lineTo(sx, sy);
-    ctx.stroke();
   }
 
   // Start/finish marker + direction arrow
@@ -316,45 +283,6 @@ export function drawLiveTrack({
     }
   }
 
-  // Sector boundary markers on the outline
-  if (!isLiveTrace && sectors && displayOutline.length > 10) {
-    const sectorFracs = [sectors.s1End, sectors.s2End];
-
-    for (let si = 0; si < sectorFracs.length; si++) {
-      const idx = Math.round(sectorFracs[si] * (displayOutline.length - 1));
-      const pt = displayOutline[Math.min(idx, displayOutline.length - 1)];
-      if (!pt) continue;
-      const [mx, my] = toCanvas(pt.x, pt.z);
-
-      // Small colored tick perpendicular to the track direction
-      const prevIdx = Math.max(0, idx - 3);
-      const nextIdx = Math.min(displayOutline.length - 1, idx + 3);
-      const dx = displayOutline[nextIdx].x - displayOutline[prevIdx].x;
-      const dz = displayOutline[nextIdx].z - displayOutline[prevIdx].z;
-      const len = Math.sqrt(dx * dx + dz * dz);
-      if (len > 0) {
-        const nx = dz / len;
-        const nz = -dx / len;
-        const tickLen = 8;
-        ctx.beginPath();
-        ctx.moveTo(mx - nx * tickLen, my - nz * tickLen);
-        ctx.lineTo(mx + nx * tickLen, my + nz * tickLen);
-        ctx.strokeStyle = SECTOR_COLOR_VARS[si];
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // Small dot at sector boundary
-      ctx.beginPath();
-      ctx.arc(mx, my, 3, 0, Math.PI * 2);
-      ctx.fillStyle = SECTOR_COLOR_VARS[si];
-      ctx.fill();
-      ctx.strokeStyle = "var(--track-label-background)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-  }
-
   // Live Tuning Dashboard: transient issue markers, placed by distanceFrac
   if (!isLiveTrace && issues && issues.length > 0 && displayOutline.length > 10) {
     for (const issue of issues) {
@@ -385,23 +313,17 @@ export function drawLiveTrack({
 
   // Live car position. Selection follows semantic availability, not simulator.
   if (sample) {
-    const distance = lapDistRef.current;
-    const distanceFraction = distance.totalDist > 50 && sample.distanceM !== undefined ? Math.max(0, Math.min((sample.distanceM - distance.startDist) / distance.totalDist, 1)) : undefined;
-    const point = pointForLiveTrackSample(sample, displayOutline, {
-      useWorldPosition: isLiveTrace || isRecorded || boundaryCenter !== null,
-      deadReckonedPosition: isLiveTrace ? deadReckonedPosRef.current : null,
-      distanceFraction,
-    });
+    if (sample.competitors && (isLiveTrace || isRecorded || boundaryCenter !== null)) {
+      for (const competitor of sample.competitors) {
+        if (competitor.carIndex === sample.playerCarIndex) continue;
+        const [ox, oy] = toCanvas(competitor.position.x, competitor.position.z);
+        drawCarMarker(ctx, ox, oy, competitor.racePosition, String(competitor.carIndex), "var(--track-competitor)", "var(--track-competitor-text)");
+      }
+    }
 
     if (point) {
       const [cx, cy] = toCanvas(point.x, point.z);
-      ctx.beginPath();
-      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
-      ctx.fillStyle = "var(--track-position)";
-      ctx.fill();
-      ctx.strokeStyle = "var(--track-position-outline)";
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      drawCarMarker(ctx, cx, cy, sample.racePosition, undefined, "var(--track-position)", "var(--track-position-text)");
     } else if (!isLiveTrace) {
       ctx.fillStyle = "var(--app-text-dim)";
       ctx.font = "var(--text-app-caption) var(--font-sans)";

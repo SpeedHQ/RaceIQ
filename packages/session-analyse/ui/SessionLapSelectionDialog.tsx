@@ -61,7 +61,9 @@ export function SessionLapSelectionDialog({ open, onOpenChange, laps, selectedLa
       return (aValue - bValue) * (sortDescending ? -1 : 1) || a.lapNumber - b.lapNumber;
     });
   }, [filter, laps, reasons, sortDescending, sortMode]);
-  const gridTemplateColumns = `2rem 4rem 6rem 8rem 4rem repeat(${sectorCount}, minmax(4.5rem, 1fr))`;
+  const gridTemplateColumns = sectorCount > 0
+    ? `2rem 4rem 6rem 8rem 4rem repeat(${sectorCount}, minmax(4.5rem, 1fr))`
+    : "2rem 4rem 6rem 8rem 4rem";
   const chooseSort = (next: SortMode) => {
     setSortDescending(sortMode === next ? !sortDescending : false);
     setSortMode(next);

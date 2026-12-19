@@ -7,7 +7,7 @@ import {
 } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import { getLapById, type LapWithTelemetry } from "../db/lap-read-queries";
 import { lapSetHash, selectBasisLaps } from "./build";
-import { compareLapToLine } from "./compare";
+import { compareLapToLine, type ReadyRacingLine } from "./compare";
 import { readRacingLineSvg } from "./svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 import { enqueueRacingLineBuild, isRacingLineBuildFailing } from "./worker";
@@ -65,11 +65,22 @@ export async function compareLapToRacingLine(lapId: number, gameId: GameId): Pro
   return compareLap(lap, gameId, await getPersonalRacingLine(gameId, String(lap.trackId), String(lap.carId)));
 }
 
+/** The cached line of any status, or null when none is cached; never enqueues a build. */
+export async function loadCachedRacingLine(gameId: GameId, trackId: string, carId: string): Promise<PersonalRacingLine | null> {
+  const row = await getRacingLineCache(gameId, trackId, carId);
+  return row && row.algorithmVersion === RACING_LINE_ALGORITHM_VERSION ? readCachedLine(row.filePath) : null;
+}
+
+export async function loadCachedReadyRacingLine(gameId: GameId, trackId: string, carId: string): Promise<ReadyRacingLine | null> {
+  if (!supportsRacingLine(gameId)) return null;
+  const line = await loadCachedRacingLine(gameId, trackId, carId);
+  return line?.status === "ready" ? line : null;
+}
+
 /** Compares against the cached line only; never enqueues a build. */
 export async function compareLapToCachedRacingLine(lapId: number, gameId: GameId): Promise<LapRacingLineComparison> {
   const lap = await loadLapForComparison(lapId, gameId);
   if (!supportsRacingLine(gameId)) return { status: "unavailable", reason: "unsupported-game" };
-  const row = await getRacingLineCache(gameId, String(lap.trackId), String(lap.carId));
-  const line = row && row.algorithmVersion === RACING_LINE_ALGORITHM_VERSION ? await readCachedLine(row.filePath) : null;
+  const line = await loadCachedRacingLine(gameId, String(lap.trackId), String(lap.carId));
   return line ? compareLap(lap, gameId, line) : { status: "computing", retryAfterMs: RETRY_AFTER_MS };
 }

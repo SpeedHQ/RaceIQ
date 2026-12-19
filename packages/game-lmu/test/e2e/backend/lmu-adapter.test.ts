@@ -287,6 +287,15 @@ describe("LMU adapter", () => {
   });
 
 
+  test("decodes native body dent severity bytes", () => {
+    const memory = lmuSharedMemoryFixture();
+    memory.writeUInt8(1, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 2);
+    memory.writeUInt8(2, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 7);
+    const frame = encodeLMUSourceFrame(memory, 1_800_000_000_000);
+    const packet = frame && lmuServerAdapter.tryParse(frame, null);
+    expect(packet?.lmu?.dentSeverity).toEqual([0, 0, 1, 0, 0, 0, 0, 2]);
+  });
+
   test("native LMU wheel flags reach damage voice clips through live projection", () => {
     const projector = new LiveTelemetryProjector();
     const catalog = new RaceEngineerTriggerCatalog();

@@ -98,6 +98,20 @@ function playBuffer(buf: AudioBuffer, pitch = 1): void {
   source.start();
 }
 
+/** Synthesised beep at the user's sound volume; independent of the chosen blip sample. */
+export function playTone(frequencyHz: number, durationS: number): void {
+  const ctx = getAudioContext();
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const start = ctx.currentTime;
+  oscillator.frequency.value = frequencyHz;
+  gain.gain.setValueAtTime(getSoundVolume(), start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationS);
+  oscillator.connect(gain).connect(ctx.destination);
+  oscillator.start(start);
+  oscillator.stop(start + durationS);
+}
+
 export function playBlip(pitch = 1): void {
   try {
     const type = getSoundType();

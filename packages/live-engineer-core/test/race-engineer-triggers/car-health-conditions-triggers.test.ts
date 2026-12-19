@@ -72,12 +72,14 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     const damage = { "damage.front-left-wing-damage": 20, "damage.front-right-wing-damage": 40, "damage.diffuser-damage": 80 };
     expect(h.consume(0, damage)).toEqual([]);
     expect(h.consume(2.999, damage)).toEqual([]);
-    expect(h.consume(3, damage)).toEqual(["race-engineer.damage-heavy-diffuser"]);
+    expect(h.consume(3, damage)).toEqual(["race-engineer.damage-severe-diffuser"]);
     expect(h.consume(3.01, damage)).toEqual(["race-engineer.damage-heavy-front-right-wing"]);
     expect(h.consume(3.02, damage)).toEqual(["race-engineer.damage-front-left-wing"]);
     expect(h.consume(4, damage)).toEqual([]);
     expect(h.consume(5, { ...damage, "damage.front-left-wing-damage": 30 })).toEqual([]);
     expect(h.consume(8, { ...damage, "damage.front-left-wing-damage": 30 })).toEqual(["race-engineer.damage-heavy-front-left-wing"]);
+    expect(h.consume(9, { ...damage, "damage.front-left-wing-damage": 65 })).toEqual([]);
+    expect(h.consume(12, { ...damage, "damage.front-left-wing-damage": 65 })).toEqual(["race-engineer.damage-severe-front-left-wing"]);
   });
 
   test("isolates stale and invalid channels, restarts debounce, and respects percentage boundaries", () => {
@@ -93,8 +95,8 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(11, { "damage.tyres-damage": [0, 0, 0], "damage.front-left-wing-damage": NaN })).toEqual([]);
   });
 
-  test.each(["acc", "ac-evo"] as const)("%s bodywork never invents component or calibrated heavy severity", (simulator) => {
-    const h = damageHarness(simulator);
+  test("ACC bodywork never invents component or calibrated heavy severity", () => {
+    const h = damageHarness("acc");
     expect(h.consume(0, { "damage.car-damage-centre": 50 })).toEqual([]);
     expect(h.consume(3, { "damage.car-damage-centre": 50 })).toEqual(["race-engineer.damage-bodywork"]);
     expect(h.consume(4, { "damage.car-damage-centre": 1000 })).toEqual([]);
@@ -103,6 +105,21 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(11, { "damage.car-damage-front": 0 })).toEqual([]);
     expect(h.consume(12, { "damage.car-damage-front": .2 })).toEqual([]);
     expect(h.consume(15, { "damage.car-damage-front": .2 })).toEqual(["race-engineer.damage-front-bodywork"]);
+  });
+
+  test("AC Evo does not reassure about bodywork while suspension is damaged", () => {
+    const h = damageHarness("ac-evo");
+    const tap = { "damage.car-damage-front": 10.2, "damage.car-damage-centre": 10.2 };
+    h.consume(0, tap);
+    expect(h.consume(3, tap)).toEqual(["race-engineer.damage-front-bodywork"]);
+    const crash = { "damage.car-damage-front": 113.2, "damage.car-damage-left": 89.5, "damage.car-damage-centre": 202.7, "damage.suspension-damage": [49.1, 0, 0, 0] };
+    h.consume(10, crash);
+    expect(h.consume(13, crash)).toEqual(["race-engineer.damage-heavy-front-left-suspension"]);
+    expect(h.consume(20, crash)).toEqual([]);
+    const reset = { "damage.car-damage-front": 0, "damage.car-damage-left": 0, "damage.car-damage-centre": 0, "damage.suspension-damage": [0, 0, 0, 0] };
+    h.consume(30, reset);
+    h.consume(31, { ...reset, "damage.car-damage-left": 18.5, "damage.car-damage-centre": 18.5 });
+    expect(h.consume(34, { ...reset, "damage.car-damage-left": 18.5, "damage.car-damage-centre": 18.5 })).toEqual(["race-engineer.damage-left-bodywork"]);
   });
 
   test("reports exact F1 brake corner and gives explicit engine failure precedence", () => {
@@ -136,7 +153,38 @@ describe("ACC Race Engineer car-health and conditions triggers", () => {
     expect(h.consume(3.01, damage)).toEqual(["race-engineer.damage-front-right-tyre-flat"]);
     expect(h.consume(7, damage)).toEqual([]);
     const active = Object.entries(h.catalog.capabilities("lmu")).filter(([, capability]) => capability.state !== "unavailable").map(([family]) => family);
-    expect(active).toEqual(["DamageReporting"]);
+    expect(active).toEqual(["LapCounter", "DamageReporting"]);
+  });
+
+  test("AMS2 reports aero, engine, per-wheel suspension and brake damage once per level and enables damage with the lap counter", () => {
+    const h = damageHarness("ams2");
+    const level1 = { "damage.aero-damage": 20, "damage.engine-damage": 0, "damage.suspension-damage": [0, 10, 0, 0], "damage.brakes-damage": [0, 0, 0, 0] };
+    h.consume(0, level1);
+    expect(h.consume(3, level1).sort()).toEqual(["race-engineer.damage-aero"]);
+    expect(h.consume(3.01, level1)).toEqual(["race-engineer.damage-front-right-suspension"]);
+    expect(h.consume(7, level1)).toEqual([]);
+    const heavy = { ...level1, "damage.suspension-damage": [0, 45, 0, 0], "damage.brakes-damage": [0, 0, 60, 0] };
+    h.consume(8, heavy);
+    expect(h.consume(11, heavy)).toEqual(["race-engineer.damage-severe-rear-left-brake"]);
+    expect(h.consume(11.01, heavy)).toEqual(["race-engineer.damage-heavy-front-right-suspension"]);
+    expect(h.consume(15, heavy)).toEqual([]);
+    const engine = { ...heavy, "damage.engine-damage": 12 };
+    h.consume(16, engine);
+    expect(h.consume(19, engine)).toEqual(["race-engineer.damage-engine"]);
+    const active = Object.entries(h.catalog.capabilities("ams2")).filter(([, capability]) => capability.state !== "unavailable").map(([family]) => family);
+    expect(active).toEqual(["LapCounter", "DamageReporting"]);
+  });
+
+  test("AC Evo reports per-wheel suspension damage by severity without repeating", () => {
+    const h = damageHarness("ac-evo");
+    const light = { "damage.suspension-damage": [0, 0, 8, 0] };
+    h.consume(0, light);
+    expect(h.consume(3, light)).toEqual(["race-engineer.damage-rear-left-suspension"]);
+    expect(h.consume(7, light)).toEqual([]);
+    const heavy = { "damage.suspension-damage": [0, 0, 35, 0] };
+    h.consume(8, heavy);
+    expect(h.consume(11, heavy)).toEqual(["race-engineer.damage-heavy-rear-left-suspension"]);
+    expect(h.consume(15, heavy)).toEqual([]);
   });
 
   test("source loss and session reset requalify damage while unsupported Forza stays silent", () => {

@@ -5,14 +5,14 @@ import type { RaceEngineerTriggerBatchV1, RaceEngineerTriggerFunction } from "@r
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
 import {
-  createPreviousValueState,
-  triggerFrozenOrderMonitor,
   triggerLapCounter,
   triggerPosition,
   triggerRaceTime,
   triggerSessionEndMessages,
   type SessionTriggerState,
-} from "@raceiq/live-engineer-core/race-engineer-triggers/session-triggers";
+} from "@raceiq/live-engineer-core/race-engineer-triggers/player/session-triggers";
+import { createPreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
+import { triggerFrozenOrderMonitor } from "@raceiq/live-engineer-core/race-engineer-triggers/opponents/unsourced-triggers";
 
 const value = (semanticId: string, current: unknown): ResolvedValue<unknown> => ({
   semanticId,
@@ -84,6 +84,7 @@ describe("Race Engineer ACC session triggers", () => {
       payload: { position: 3 },
     });
     expect(eventsFor(catalog.consume(frame(2, { "race.race-position": 3 })), "Position")).toEqual([]);
+    expect(eventsFor(catalog.consume(frame(3, { "race.race-position": 2 })), "Position")[0]).toMatchObject({ payload: { position: 2, previous: 3 } });
   });
 
   test("emits LapCounter pre-lights then green once across Formation to Green", () => {
@@ -149,6 +150,37 @@ describe("Race Engineer native session phases", () => {
       expect(unsupported.consume({ "session.session-state": 3 })).toBeNull();
       expect(unsupported.consume({ "session.session-state": 5 })).toBeNull();
     }
+  });
+  test("AC Evo announces the start when a race teleports the car from its garage box to the grid", () => {
+    const evo = detector(triggerLapCounter, "ac-evo");
+    expect(evo.consume({ "race.pit-status": "in_pit" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out" })).toMatchObject({ eventKey: "pre-lights" });
+    expect(evo.consume({ "race.pit-status": "pit_lane" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "in_pit" })).toBeNull();
+    expect(evo.consume({ "race.pit-status": "out", "session.session-type": "practice" })).toBeNull();
+  });
+  test("AC Evo announces the final lap once when the native last-lap flag rises in a race", () => {
+    const evo = detector(triggerLapCounter, "ac-evo");
+    const lapRace = { "race.pit-status": "out", "timing.total-laps": 5, "timing.lap-number": 4 };
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": false })).toBeNull();
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": true, "timing.lap-number": 5 })).toMatchObject({
+      eventKey: "final-lap",
+      payload: { lap: 5, totalLaps: 5 },
+    });
+    expect(evo.consume({ ...lapRace, "timing.is-last-lap": true, "timing.lap-number": 5 })).toBeNull();
+
+    const timed = detector(triggerLapCounter, "ac-evo");
+    expect(timed.consume({ "race.pit-status": "out", "timing.is-last-lap": false, "timing.total-laps": 0 })).toBeNull();
+    expect(timed.consume({ "race.pit-status": "out", "timing.is-last-lap": true, "timing.total-laps": 0 })).toMatchObject({ eventKey: "final-lap", payload: {} });
+
+    const joined = detector(triggerLapCounter, "ac-evo");
+    expect(joined.consume({ "race.pit-status": "out", "timing.is-last-lap": true })).toBeNull();
+    expect(joined.consume({ "race.pit-status": "out", "timing.is-last-lap": true })).toBeNull();
+
+    const qualifying = detector(triggerLapCounter, "ac-evo");
+    expect(qualifying.consume({ "timing.is-last-lap": false, "session.session-type": "qualifying" })).toBeNull();
+    expect(qualifying.consume({ "timing.is-last-lap": true, "session.session-type": "qualifying" })).toBeNull();
   });
 });
 
@@ -223,6 +255,33 @@ describe("Race Engineer RaceTime", () => {
 });
 
 describe("Race Engineer SessionEndMessages", () => {
+  test("AC Evo calls the finish once when the driver crosses the line under the checkered flag", () => {
+    const run = detector(triggerSessionEndMessages, "ac-evo");
+    expect(run.consume({ "timing.lap-number": 9, "race.race-position": 2 })).toBeNull();
+    expect(run.consume({ "timing.lap-number": 9, "race.race-position": 2, "race.flag-status": "checkered" })).toBeNull();
+    expect(run.consume({ "timing.lap-number": 10, "race.race-position": 2, "race.flag-status": "checkered" })).toMatchObject({
+      eventKey: "race-finished",
+      payload: { position: 2 },
+    });
+    expect(run.consume({ "timing.lap-number": 11, "race.race-position": 2, "race.flag-status": "checkered" })).toBeNull();
+
+    const winner = detector(triggerSessionEndMessages, "ac-evo");
+    expect(winner.consume({ "timing.lap-number": 9, "race.race-position": 1 })).toBeNull();
+    expect(winner.consume({ "timing.lap-number": 10, "race.race-position": 1 })).toBeNull();
+    expect(winner.consume({ "timing.lap-number": 10, "race.race-position": 1, "race.flag-status": "checkered" })).toMatchObject({
+      eventKey: "race-finished",
+      payload: { position: 1 },
+    });
+
+    const lapped = detector(triggerSessionEndMessages, "ac-evo");
+    expect(lapped.consume({ "timing.lap-number": 7, "race.race-position": 3 })).toBeNull();
+    expect(lapped.consume({ "timing.lap-number": 8, "race.race-position": 3 })).toBeNull();
+    expect(lapped.consume({ "timing.lap-number": 8, "race.race-position": 3, "race.flag-status": "checkered" })).toBeNull();
+
+    const practice = detector(triggerSessionEndMessages, "ac-evo");
+    expect(practice.consume({ "timing.lap-number": 3, "session.session-type": "practice", "race.flag-status": "checkered" })).toBeNull();
+    expect(practice.consume({ "timing.lap-number": 4, "session.session-type": "practice", "race.flag-status": "checkered" })).toBeNull();
+  });
   test("announces ACC SessionOver once, not again through PostSession and ResultUI", () => {
     const run = detector(triggerSessionEndMessages, "acc");
     expect(run.consume({ "session.session-state": 5 })).toBeNull();
@@ -274,7 +333,7 @@ describe("Race Engineer Forza overall position", () => {
     expect(run.consume({ ...noClass, "race.race-position": 3 })).toEqual({
       eventKey: "position-changed",
       severity: "info",
-      payload: { position: 3, scope: "overall" },
+      payload: { position: 3, previous: 4, scope: "overall" },
       evidenceSemanticIds: ["race.race-position"],
     });
     expect(run.consume({ ...noClass, "race.race-position": 3 })).toBeNull();

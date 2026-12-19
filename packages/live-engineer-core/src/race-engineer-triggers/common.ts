@@ -24,3 +24,4 @@ export const transition = (input: Parameters<RaceEngineerTriggerFunction<Previou
   if (equal(current, previous)) return null;
   return { eventKey, severity, payload: { previous: previous as RaceEngineerTriggerDraftV1["payload"][string], current: current as RaceEngineerTriggerDraftV1["payload"][string] }, evidenceSemanticIds: [id] };
 };
+export const disarm = (state: PreviousValueState): null => { state.armed = false; state.previous = undefined; return null; };

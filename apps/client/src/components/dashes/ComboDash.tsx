@@ -1,5 +1,5 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
-import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "../../lib/live-telemetry-view";
+import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { SectorTimes } from "../SectorTimes";
 import { TireGrid } from "../telemetry/TireGrid";
 import { DashShell } from "./dash-shell";
@@ -7,6 +7,7 @@ import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
+import { formatClock } from "@raceiq/overlays/timing-common";
 interface ComboDashProps {
   view?: LiveTelemetryView | null;
   sectors: LiveSectorData | null;
@@ -42,6 +43,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
   const speed = (view?.motion.speedMps ?? 0) * (unitSystem === "metric" ? 3.6 : 2.23694);
   const unit = unitSystem === "metric" ? "km/h" : "mph";
   const lapNumber = view?.timing.lapNumber ?? 0;
+  const timeLeftS = view?.timing.timeLeftS;
   const totalLaps = view?.timing.totalLaps;
   const health = tireHealthThresholds ?? { green: 0.7, yellow: 0.4 };
   const tires = view?.tires;
@@ -95,6 +97,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
                 {lapNumber > 0 ? lapNumber : "-"}
                 {totalLaps && totalLaps > 0 ? <span className="text-app-text/40">/{totalLaps}</span> : null}
               </div>
+              {timeLeftS !== undefined && <div data-testid="time-left" className="mt-1 text-sm font-mono font-bold tabular-nums text-app-text/60">{formatClock(timeLeftS)}</div>}
             </Tile>
           </div>
         </div>

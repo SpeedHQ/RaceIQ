@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-engineer-triggers/common";
-import type { RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import type { RaceEngineerTriggerDraftV1, RaceEngineerTriggerFunction } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { RaceEngineerTriggerFrame } from "../../src/race-engineer-triggers/frame";
-import { triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/race-control-triggers";
-import { triggerFuel, triggerPushNow, triggerStrategy } from "@raceiq/live-engineer-core/race-engineer-triggers/strategy-triggers";
+import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "@raceiq/live-engineer-core/race-engineer-triggers/player/race-control-triggers";
+import { triggerFuel, triggerPushNow, triggerStrategy } from "@raceiq/live-engineer-core/race-engineer-triggers/player/strategy-triggers";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 
@@ -77,14 +77,17 @@ const evoRace = {
     const catalog = new RaceEngineerTriggerCatalog();
     familyKeys(catalog, frame(0, 0), "FlagsMonitor");
     expect(familyKeys(catalog, frame(1, 100, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual([]);
-    expect(familyKeys(catalog, frame(2, 1000, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual([]);
-    expect(familyKeys(catalog, frame(3, 2500, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual(["flag-change"]);
+    expect(familyKeys(catalog, frame(2, 500, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual([]);
+    expect(familyKeys(catalog, frame(3, 600, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual(["flag-change"]);
 
     const interrupted = new RaceEngineerTriggerCatalog();
     for (const [seq, ms, flag] of [[0, 0, "green"], [1, 100, "yellow"], [2, 200, "green"], [3, 2500, "yellow"]] as const) {
       expect(familyKeys(interrupted, frame(seq, ms, { "race.flag-status": flag }), "FlagsMonitor")).toEqual([]);
     }
     expect(familyKeys(interrupted, frame(4, 4500, { "race.flag-status": "yellow" }), "FlagsMonitor")).toEqual(["flag-change"]);
+    const urgent = new RaceEngineerTriggerCatalog();
+    familyKeys(urgent, frame(0, 0), "FlagsMonitor");
+    expect(familyKeys(urgent, frame(1, 100, { "race.flag-status": "red" }), "FlagsMonitor")).toEqual(["flag-change"]);
     const suppressed = new RaceEngineerTriggerCatalog();
     familyKeys(suppressed, frame(0, 0), "FlagsMonitor");
     expect(familyKeys(suppressed, frame(1, 2500, { "race.flag-status": "red", "race.pit-status": "pit_lane" }), "FlagsMonitor")).toEqual([]);
@@ -235,5 +238,30 @@ describe("Native overtaking aid transitions", () => {
       expect(unsupported.consume()).toEqual([]);
       expect(unsupported.consume({ "aero.drs-active": true, "fuel.remaining-volume": 1, "timing.session-time-remain": 10 })).toEqual([]);
     }
+  });
+});
+
+describe("Race Engineer mechanical flag", () => {
+  const flags = (events: readonly RaceEngineerTriggerDraftV1[]) => events.map((event) => [event.eventKey, event.payload.current, event.payload.reminder ?? false]);
+
+  test("iRacing repair bit announces the mechanical flag, reminds once next lap, then clears", () => {
+    const iracing = detector(triggerFlagsMonitor, "iracing", { "race.flag-status": undefined, "session.session-flags": 0x4, "timing.lap-number": 3 });
+    iracing.consume();
+    const meatball = { "session.session-flags": 0x4 | 0x00100000 };
+    expect(iracing.consume(meatball)).toEqual([]);
+    expect(flags(iracing.consume(meatball))).toEqual([["flag-change", "repair", false]]);
+    expect(iracing.consume(meatball)).toEqual([]);
+    expect(flags(iracing.consume({ ...meatball, "timing.lap-number": 4 }))).toEqual([["flag-change", "repair", true]]);
+    expect(iracing.consume({ ...meatball, "timing.lap-number": 5 })).toEqual([]);
+    iracing.consume({ "timing.lap-number": 5 });
+    expect(flags(iracing.consume({ "timing.lap-number": 5 }))).toEqual([["flag-change", "none", false]]);
+  });
+
+  test("no reminder while the driver is already in the pits", () => {
+    const evo = detector(triggerFlagsMonitor, "ac-evo", { "timing.lap-number": 3 });
+    evo.consume();
+    evo.consume({ "race.flag-status": "orange_circle" });
+    expect(flags(evo.consume({ "race.flag-status": "orange_circle" }))).toEqual([["flag-change", "orange_circle", false]]);
+    expect(evo.consume({ "race.flag-status": "orange_circle", "timing.lap-number": 4, "race.pit-status": "pit_lane" })).toEqual([]);
   });
 });

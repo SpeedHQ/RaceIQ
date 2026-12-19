@@ -286,6 +286,12 @@ export function parseAcEvoBuffers(
   const damLeft = physicsBuf.readFloatLE(PHYSICS.damLeft.offset);
   const damRight = physicsBuf.readFloatLE(PHYSICS.damRight.offset);
   const damCentre = physicsBuf.readFloatLE(PHYSICS.damCentre.offset);
+  const suspensionDamage: [number, number, number, number] = [
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageFR.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRL.offset),
+    physicsBuf.readFloatLE(PHYSICS.suspensionDamageRR.offset),
+  ];
 
   const tcFloat = physicsBuf.readFloatLE(PHYSICS.tc.offset);
   const absFloat = physicsBuf.readFloatLE(PHYSICS.abs.offset);
@@ -305,7 +311,8 @@ export function parseAcEvoBuffers(
     return null;
   }
   const completedLaps = graphicsBuf.readInt32LE(GRAPHICS_EVO.total_lap_count.offset);
-  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset);
+  // current_pos is 0-based: solo sessions report 0 and P10 in a lobby reports 9.
+  const position = graphicsBuf.readUInt32LE(GRAPHICS_EVO.current_pos.offset) + 1;
   const iCurrentTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.current_lap_time_ms.offset);
   const iLastTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.last_laptime_ms.offset);
   const iBestTime = graphicsBuf.readInt32LE(GRAPHICS_EVO.best_laptime_ms.offset);
@@ -338,14 +345,19 @@ export function parseAcEvoBuffers(
   const fuelPerLap = graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_per_lap.offset);
 
   // Player slot calibration (same velocity-correlation technique)
-  if (cache.playerSlotState.slot === -1) {
-    calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
-  }
+  calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordBase = GRAPHICS_EVO.car_coordinates_base.offset;
   const carX = graphicsBuf.readFloatLE(coordBase + playerSlot * 12);
   const carY = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 4);
   const carZ = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 8);
+  const lobbyCarCount = Math.min(Math.max(activeCars, 0), 60);
+  const carPositionX: number[] = [];
+  const carPositionZ: number[] = [];
+  for (let slot = 0; slot < lobbyCarCount; slot++) {
+    carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
+  }
 
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
@@ -353,7 +365,6 @@ export function parseAcEvoBuffers(
   const trackLengthM = staticBuf.readFloatLE(STATIC_EVO.track_length_m.offset);
 
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
-  const sessionRaw = staticBuf.readInt32LE(STATIC_EVO.session.offset);
   const sessionName = readCString(staticBuf, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.size);
   const startingGripRaw = staticBuf.readInt32LE(STATIC_EVO.starting_grip.offset);
   const sessBase = GRAPHICS_EVO.session_state_base.offset;
@@ -368,7 +379,7 @@ export function parseAcEvoBuffers(
     acEvoVersion: readCString(staticBuf, STATIC_EVO.ac_evo_version.offset, STATIC_EVO.ac_evo_version.size),
     normalizedCarPosition: normalizedCarPos,
 
-    sessionType: resolveAcEvoSessionType(sessionRaw, sessionName),
+    sessionType: resolveAcEvoSessionType(staticBuf, graphicsBuf),
     sessionName,
     startingGrip: ACEVO_STARTING_GRIP_NAMES[startingGripRaw] ?? "unknown",
     isStaticWeather: staticBuf.readUInt8(STATIC_EVO.is_static_weather.offset) !== 0,
@@ -390,7 +401,11 @@ export function parseAcEvoBuffers(
     sessionTimeLeftMs: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.time_left_ms),
     sessionTotalLaps: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.total_lap),
     sessionCurrentLap: graphicsBuf.readInt32LE(sessBase + SESSION_STATE.current_lap),
+    isLastLap: graphicsBuf.readUInt8(GRAPHICS_EVO.is_last_lap.offset) !== 0,
     lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
+    carPositionX,
+    carPositionZ,
+    ...(cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount ? { playerSlot: cache.playerSlotState.slot } : {}),
 
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,
@@ -442,7 +457,7 @@ export function parseAcEvoBuffers(
   };
 
   // --- Derived ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
@@ -522,6 +537,7 @@ export function parseAcEvoBuffers(
       right: damRight,
       centre: damCentre,
     },
+    suspensionDamage,
     // AC Evo reports is_valid_lap per-frame. Preserve the false state (previously
     // collapsed to null) so downstream track-limits detection can see the cut.
     // Only trust it while actually on track — in the pit lane/box the flag is

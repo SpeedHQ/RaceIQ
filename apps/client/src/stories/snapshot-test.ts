@@ -28,6 +28,7 @@ const jsonGetFixtures: Record<string, unknown> = {
   "/api/overlays/host": { state: "running", editing: true },
   "/api/overlays/presets": { presets: [] },
   "/api/sessions": [],
+  "/api/race-plans/active": { plans: [] },
   "/api/track-outline/7": { points: overlayTrackOutline, closed: true, recorded: true },
   "/api/track-boundaries/7": null,
   "/api/track-sector-boundaries/7": null,

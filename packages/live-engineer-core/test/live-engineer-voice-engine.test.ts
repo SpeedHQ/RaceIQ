@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
+import { ProximityRadar, semanticFrameTimeMs } from "../src/proximity-radar";
 import { raceEngineerSource, type RaceEngineerTriggerEventV1 } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
 import { extractLiveEngineerSemanticInput } from "@raceiq/live-engineer-core/live-engineer-semantic-input";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
@@ -12,6 +13,11 @@ const ok = (semanticId: string, value: unknown): ResolvedValue<unknown> => ({
   provenance: {} as never, schemaVersion: "v7", limitations: [],
 });
 const missing = (semanticId: string): ResolvedValue<unknown> => ({ ...ok(semanticId, null), state: "missing", confidence: null });
+const consumeWithRadar = (engine: LiveEngineerVoiceEngine, radar: ProximityRadar, input: LiveResolvedSemanticFrame): void => {
+  engine.consume(input);
+  const { events } = radar.feed(input, semanticFrameTimeMs(input));
+  if (events.length) engine.consumeSpotterEvents(events, input);
+};
 const messagesOfType = (messages: readonly unknown[], type: string): Record<string, unknown>[] =>
   messages.filter((message): message is Record<string, unknown> =>
     typeof message === "object" && message !== null && "type" in message && message.type === type);
@@ -41,19 +47,6 @@ test("unrelated missing semantics do not suppress opponent pace", () => {
   engine.consume(frame(1, 2, { "damage.engine-damage": missing("damage.engine-damage"), "race.safety-car-status": missing("race.safety-car-status") }));
   expect(emitted.some((message) => (message as { type?: string }).type === "live-engineer-callout")).toBe(true);
 });
-test("returns exact pace response for latest automatic decision", () => {
-  const emitted: unknown[] = [];
-  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  engine.consume(frame(0, 1));
-  engine.consume(frame(1, 2));
-  const callout = emitted.find((message) => (message as { type?: string }).type === "live-engineer-callout") as { decisionId: string } | undefined;
-  expect(callout).toBeDefined();
-  const response = engine.handle({ type: "live-engineer-voice-request", protocolVersion: 3, action: "exact-pace", requestId: "req-1", decisionId: callout!.decisionId });
-  expect(response?.type).toBe("live-engineer-voice-line");
-  expect(response?.mode).toBe("exact-response");
-  expect(response?.requestId).toBe("req-1");
-});
-
 test("does not benchmark player car against itself", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
@@ -191,11 +184,16 @@ test("chains lap time and pace without repeating the lap lead", () => {
     "number.integer.2",
     "pace.tail.seconds-off-overall",
   ]);
+  const lapText = (messagesOfType(emitted, "live-engineer-callout").find((m) => m.family === "race-engineer") as { render: { text: string } }).render.text;
+  const chainedText = String(voiceLines[0]?.text ?? "");
+  expect(chainedText).toStartWith(lapText.replace(/\.$/, ""));
+  expect(chainedText.length).toBeGreaterThan(lapText.length + 1);
 });
 
 test("ACC broadcast semantics emit pace and spotter callouts", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  const radar = new ProximityRadar({ alongsideHoldMs: 0 });
   const make = (sequence: number, lap: number) => {
     const values: Record<string, unknown> = {
       "identity.player-car-index": 0, "identity.player-car-class-id": "gt3", "identity.player-track-surface": 3,
@@ -205,13 +203,13 @@ test("ACC broadcast semantics emit pace and spotter callouts", () => {
       "race.competitor.laps-complete": [lap, lap], "race.competitor.pit-status": ["out", "out"], "race.competitor.track-location": ["track", "track"],
       "timing.competitor.last-lap-time": [90, 88], "timing.competitor.last-lap-valid": [true, true],
       "motion.position-x": 0, "motion.position-z": 0, "motion.speed": 20, "motion.yaw": 0,
-      "motion.competitor.position-x": [0, 2.2], "motion.competitor.position-z": [0, -1], "motion.competitor.speed": [20, 20],
+      "motion.competitor.position-x": [0, 2.2], "motion.competitor.position-z": [-sequence * 10, -sequence * 10 - 1], "motion.competitor.speed": [20, 20],
     };
     const ids = Object.keys(values);
     return { simulator: "acc" as const, sessionId: 1, streamId: "acc", sequence, observedAt: { domain: "session" as const, milliseconds: sequence * 1000 }, ids, values: ids.map((id) => ok(id, values[id])) };
   };
-  engine.consume(make(0, 1));
-  engine.consume(make(1, 2));
+  consumeWithRadar(engine, radar, make(0, 1));
+  consumeWithRadar(engine, radar, make(1, 2));
   expect(emitted.some((message) => familyOf(message) === "spotter")).toBe(true);
   expect(emitted.some((message) => familyOf(message) === "opponent-pace")).toBe(true);
 });
@@ -247,7 +245,7 @@ test("FM remains silent while registered engineer games can dispatch", () => {
 test("iRacing native Spotter emits a V3 callout", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
-  engine.consume(frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
+  consumeWithRadar(engine, new ProximityRadar({ alongsideHoldMs: 0 }), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
   const lines = messagesOfType(emitted, "live-engineer-voice-line");
   expect(lines.map(line => line.segmentIds)).toEqual([["spotter.car-left", "spotter.car-right"]]);
   expect(emitted.some((message) => familyOf(message) === "spotter")).toBe(true);
@@ -284,6 +282,7 @@ test("ACC fuel-low structured trigger emits matching V3 callout and voice line",
   expect(lines).toHaveLength(1);
   expect(callouts[0]).toMatchObject({ family: "race-engineer", sessionId: "1", timelineEpoch: 12, sourceSequence: 7, expiresSessionTimeMs: 3456 + 12_000, render: { renderingVersion: "race-engineer-v1", parameters: { triggerFamily: "Fuel", eventKey: "fuel-low" } } });
   expect(lines[0]).toMatchObject({ sessionId: "1", timelineEpoch: 12, sourceSequence: 7 });
+  expect(lines[0]?.text).toBe((callouts[0] as { render: { text: string } }).render.text);
 });
 
 test("automatic speech keeps player lap callouts and suppresses low-value position and opponent completion chatter", () => {
@@ -317,6 +316,7 @@ test("automatic speech keeps player lap callouts and suppresses low-value positi
     semanticFrame,
     events: [
       event("position-changed", "Position", { position: 2 }, 0),
+      event("position-changed", "Position", { position: 3, previous: 2 }, 3),
       event("opponent-lap-completed", "Opponents", { competitorIndex: 1, lap: 2 }, 1),
       event("lap-completed", "LapTimes", { lap: 1, time: 90.5 }, 2),
     ],
@@ -326,6 +326,98 @@ test("automatic speech keeps player lap callouts and suppresses low-value positi
     expect.objectContaining({ render: expect.objectContaining({ textKey: "lap-completed" }) }),
   ]);
   expect(messagesOfType(emitted, "live-engineer-voice-line")).toHaveLength(1);
+});
+
+const positionHarness = () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  let ordinal = 0;
+  const step = (sequence: number, change?: { position: number; previous: number }, overrides: Record<string, ResolvedValue<unknown>> = {}) => {
+    const semanticFrame = frame(sequence, 2, overrides);
+    engine.consume({
+      streamId: semanticFrame.streamId,
+      sessionId: "1",
+      timelineEpoch: 12,
+      sourceSequence: sequence,
+      sessionTimeMs: sequence * 1000,
+      context: { simulator: "acc", sessionActive: true, formation: false, caution: false, pit: false, spectating: false },
+      semanticFrame,
+      events: change ? [{
+        eventKey: "position-changed",
+        family: "Position",
+        severity: "info" as const,
+        triggerId: `stream/12/${sequence}/Position/position-changed/${ordinal++}`,
+        sessionId: "1",
+        timelineEpoch: 12,
+        sourceSequence: sequence,
+        sessionTimeMs: sequence * 1000,
+        source: raceEngineerSource("Position"),
+        payload: change,
+        evidenceSemanticIds: [],
+      }] : [],
+    });
+    return semanticFrame;
+  };
+  const lines = () => messagesOfType(emitted, "live-engineer-voice-line").map((line) => String(line.text));
+  return { engine, step, lines };
+};
+
+test("a gained position is called out with pass encouragement once it has held", () => {
+  const { step, lines } = positionHarness();
+  step(10, { position: 4, previous: 5 });
+  step(11);
+  step(12);
+  expect(lines()).toEqual([]);
+  step(13);
+  expect(lines()).toHaveLength(1);
+  expect(lines()[0]).toMatch(/P four/);
+  step(14);
+  expect(lines()).toHaveLength(1);
+});
+
+test("position swaps during a fight stay silent until the gain settles", () => {
+  const { step, lines } = positionHarness();
+  step(10, { position: 4, previous: 5 });
+  step(11, { position: 5, previous: 4 });
+  for (let sequence = 12; sequence <= 16; sequence += 1) step(sequence);
+  expect(lines()).toEqual([]);
+  step(17, { position: 4, previous: 5 });
+  step(18, { position: 3, previous: 4 });
+  step(20);
+  expect(lines()).toEqual([]);
+  step(21);
+  expect(lines()).toHaveLength(1);
+  expect(lines()[0]).toMatch(/^(Gained two places, P three|Up two, P three|P three, up two)\./);
+});
+
+test("spotter activity holds a position gain until the spotter has been quiet", () => {
+  const { engine, step, lines } = positionHarness();
+  step(10, { position: 4, previous: 5 });
+  const spotted = step(12);
+  engine.consumeSpotterEvents([{ state: "car-left", side: "left", overlapCount: 1, sourceSequence: 12, sessionTimeMs: 12_000, opponentIds: ["opp"] }], spotted);
+  const spotterLines = lines().length;
+  step(13);
+  step(14);
+  expect(lines()).toHaveLength(spotterLines);
+  step(15);
+  expect(lines()).toHaveLength(spotterLines + 1);
+  expect(lines().at(-1)).toMatch(/P four/);
+});
+
+test("a gain is not called out while the driver is still close behind several cars", () => {
+  const { step, lines } = positionHarness();
+  const pack = {
+    "race.competitor.car-index": ok("race.competitor.car-index", [0, 1, 2]),
+    "race.competitor.position": ok("race.competitor.position", [4, 3, 2]),
+    "motion.competitor.position-x": ok("motion.competitor.position-x", [0, 0, 0]),
+    "motion.competitor.position-z": ok("motion.competitor.position-z", [0, 15, 30]),
+  };
+  step(10, { position: 4, previous: 5 }, pack);
+  for (let sequence = 11; sequence <= 15; sequence += 1) step(sequence, undefined, pack);
+  expect(lines()).toEqual([]);
+  const spreadOut = { ...pack, "motion.competitor.position-z": ok("motion.competitor.position-z", [0, 15, 300]) };
+  step(16, undefined, spreadOut);
+  expect(lines()).toHaveLength(1);
 });
 
 test("structured batch epoch remains authoritative across reset and stream changes", () => {
@@ -372,7 +464,7 @@ test("ACC pace rejects missing location, non-fresh required values, and invalid 
   }
 });
 
-test("ACC source loss drops prior pace facts and exact responses without a clearance", () => {
+test("ACC source loss drops prior pace facts without a clearance", () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   engine.consume(frame(0, 1));
@@ -383,7 +475,6 @@ test("ACC source loss drops prior pace facts and exact responses without a clear
     ...frame(2, 2),
     opponentSource: { source: "acc-broadcast", state: "stale", reasonCode: "source-timeout" },
   });
-  expect(engine.handle({ type: "live-engineer-voice-request", protocolVersion: 3, action: "exact-pace", requestId: "lost", decisionId: String(callout.decisionId) })).toBeUndefined();
   const candidates: unknown[] = [];
   const recovered = new LiveEngineerVoiceEngine({ emit: () => {}, onCandidate: (candidate) => candidates.push(candidate.renderParameters) });
   recovered.consume(frame(0, 1));
@@ -409,12 +500,12 @@ test("queued opponent pace is revalidated before source-loss dispatch", () => {
 });
 
 test("ACC spotter clears baselines silently for stale, empty, duplicate, oversized, and misaligned source", () => {
-  const poses = (indexes: readonly unknown[], far = false) => ({
+  const poses = (indexes: readonly unknown[], far = false, playerZ = 0) => ({
     "race.competitor.car-index": ok("race.competitor.car-index", indexes),
     "race.competitor.connected": ok("race.competitor.connected", indexes.map(() => true)),
     "race.competitor.pit-status": ok("race.competitor.pit-status", indexes.map(() => "out")),
     "motion.competitor.position-x": ok("motion.competitor.position-x", indexes.map((_, i) => i === 0 ? 0 : 2.2)),
-    "motion.competitor.position-z": ok("motion.competitor.position-z", indexes.map((_, i) => i === 0 ? 0 : far ? 100 : -1)),
+    "motion.competitor.position-z": ok("motion.competitor.position-z", indexes.map((_, i) => i === 0 ? playerZ : far ? 100 : -1)),
     "motion.competitor.speed": ok("motion.competitor.speed", indexes.map(() => 20)),
     "motion.position-x": ok("motion.position-x", 0), "motion.position-z": ok("motion.position-z", 0),
     "motion.speed": ok("motion.speed", 20), "motion.yaw": ok("motion.yaw", 0),
@@ -422,8 +513,10 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
   for (const failure of ["source", "freshness", "empty", "duplicate", "oversized", "misaligned", "missing-player", "non-finite", "disconnected", "removed"] as const) {
     const events: unknown[] = [];
     const engine = new LiveEngineerVoiceEngine({ emit: () => {}, onSpotterEvent: (event) => events.push(event) });
-    engine.consume(frame(0, 1, poses([0, 1])));
-    expect(events).toEqual([expect.objectContaining({ state: "car-left" })]);
+    const radar = new ProximityRadar({ alongsideHoldMs: 0 });
+    consumeWithRadar(engine, radar, frame(0, 1, poses([0, 1], true, 1)));
+    consumeWithRadar(engine, radar, frame(1, 1, poses([0, 1])));
+    expect(events).toEqual([expect.objectContaining({ state: "car-right" })]);
     const indexes = failure === "empty" ? [] : failure === "duplicate" ? [0, 0] :
       failure === "oversized" ? Array.from({ length: 65 }, (_, i) => i) :
       failure === "missing-player" ? [5, 7] : failure === "non-finite" ? [0, Number.NaN] : failure === "removed" ? [0] : [0, 1];
@@ -431,9 +524,171 @@ test("ACC spotter clears baselines silently for stale, empty, duplicate, oversiz
     if (failure === "freshness") overrides["motion.competitor.position-z"].freshness = "stale";
     if (failure === "misaligned") overrides["motion.competitor.position-z"] = ok("motion.competitor.position-z", [0]);
     if (failure === "disconnected") overrides["race.competitor.connected"] = ok("race.competitor.connected", [true, false]);
-    const bad = frame(1, 1, overrides);
-    engine.consume(failure === "source" ? { ...bad, opponentSource: { source: "acc-broadcast", state: "malformed", reasonCode: "duplicate-car-index" } } : bad);
-    engine.consume(frame(2, 1, poses([0, 1], true)));
-    expect(events).toEqual([expect.objectContaining({ state: "car-left" })]);
+    const bad: LiveResolvedSemanticFrame = frame(2, 1, overrides);
+    consumeWithRadar(engine, radar, failure === "source" ? { ...bad, opponentSource: { source: "acc-broadcast", state: "malformed", reasonCode: "duplicate-car-index" } } : bad);
+    consumeWithRadar(engine, radar, frame(3, 1, poses([0, 1], true)));
+    expect(events).toEqual([expect.objectContaining({ state: "car-right" })]);
   }
+});
+
+test("race-engineer and spotter voice lines carry text", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeWithRadar(engine, new ProximityRadar({ alongsideHoldMs: 0 }), frame(0, 1, { "identity.car-left-right": ok("identity.car-left-right", 4) }, "iracing"));
+  const spotterLines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(spotterLines).toHaveLength(1);
+  expect(spotterLines[0]?.text).toEqual(expect.any(String));
+  expect(String(spotterLines[0]?.text ?? "")).not.toBe("");
+});
+
+const triggerEvent = (eventKey: string, family: RaceEngineerTriggerEventV1["family"], severity: "info" | "warning" | "critical", sequence: number, ordinal: number, payload: RaceEngineerTriggerEventV1["payload"] = {}): RaceEngineerTriggerEventV1 => ({
+  eventKey, family, severity,
+  triggerId: `stream/12/${sequence}/${family}/${eventKey}/${ordinal}`,
+  sessionId: "1", timelineEpoch: 12, sourceSequence: sequence, sessionTimeMs: sequence * 1000,
+  source: raceEngineerSource(family), payload, evidenceSemanticIds: [],
+});
+const consumeEvents = (engine: LiveEngineerVoiceEngine, sequence: number, events: RaceEngineerTriggerEventV1[], simulator: GameId = "acc", overrides: Record<string, ResolvedValue<unknown>> = {}, radar?: ProximityRadar) => {
+  const semanticFrame = frame(sequence, 3, overrides, simulator);
+  engine.consume({
+    streamId: semanticFrame.streamId, sessionId: "1", timelineEpoch: 12, sourceSequence: sequence, sessionTimeMs: sequence * 1000,
+    context: { simulator, sessionActive: true, formation: false, caution: false, pit: false, spectating: false },
+    semanticFrame, events,
+  });
+  const spotterEvents = radar?.feed(semanticFrame, semanticFrame.observedAt.milliseconds).events;
+  if (spotterEvents?.length) engine.consumeSpotterEvents(spotterEvents, semanticFrame);
+};
+const singleEventSegments = (event: () => RaceEngineerTriggerEventV1): string[] => {
+  const emitted: unknown[] = [];
+  consumeEvents(new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) }), 7, [event()]);
+  return messagesOfType(emitted, "live-engineer-voice-line").flatMap((line) => line.segmentIds as string[]);
+};
+
+test("same-frame burst of race-engineer events becomes one voice line in priority order", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  const low = () => triggerEvent("tyres-hot", "TyreMonitor", "info", 7, 0);
+  const normal = () => triggerEvent("fuel-low", "Fuel", "warning", 7, 1);
+  const high = () => triggerEvent("fuel-critical", "Fuel", "critical", 7, 2);
+  consumeEvents(engine, 7, [low(), normal(), high()]);
+  const callouts = messagesOfType(emitted, "live-engineer-callout");
+  const lines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(callouts).toHaveLength(3);
+  expect(callouts.map((callout) => callout.priority)).toEqual(["high", "normal", "low"]);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({ decisionId: callouts[0]?.decisionId, priority: "high" });
+  expect(lines[0]?.segmentIds).toEqual([...singleEventSegments(high), ...singleEventSegments(normal), ...singleEventSegments(low)]);
+  expect(String(lines[0]?.text ?? "")).not.toBe("");
+});
+
+test("single race-engineer event keeps its own text", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeEvents(engine, 7, [triggerEvent("fuel-low", "Fuel", "warning", 7, 0)]);
+  const callouts = messagesOfType(emitted, "live-engineer-callout");
+  const lines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(callouts).toHaveLength(1);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]?.text).toBe((callouts[0] as { render: { text: string } }).render.text);
+});
+
+test("burst beyond queue capacity merges the three highest priorities into one line", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeEvents(engine, 7, [
+    triggerEvent("tyres-cold", "TyreMonitor", "info", 7, 3),
+    triggerEvent("tyres-hot", "TyreMonitor", "info", 7, 2),
+    triggerEvent("fuel-low", "Fuel", "warning", 7, 1),
+    triggerEvent("fuel-critical", "Fuel", "critical", 7, 0),
+  ]);
+  const callouts = messagesOfType(emitted, "live-engineer-callout");
+  expect(callouts).toHaveLength(3);
+  expect(callouts.map((callout) => callout.priority)).toEqual(["high", "normal", "low"]);
+  expect(messagesOfType(emitted, "live-engineer-voice-line")).toHaveLength(1);
+});
+
+test("cooldown-blocked repeat is excluded from a merged line", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeEvents(engine, 7, [triggerEvent("fuel-low", "Fuel", "warning", 7, 0)]);
+  emitted.length = 0;
+  consumeEvents(engine, 8, [triggerEvent("fuel-low", "Fuel", "warning", 8, 0), triggerEvent("tyres-hot", "TyreMonitor", "info", 8, 1)]);
+  const callouts = messagesOfType(emitted, "live-engineer-callout");
+  const lines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(callouts).toHaveLength(1);
+  expect(callouts[0]).toMatchObject({ render: { parameters: { eventKey: "tyres-hot" } } });
+  expect(lines).toHaveLength(1);
+});
+
+test("flags cleared after a race-start green and green after flags cleared stay silent", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  const segments = () => messagesOfType(emitted, "live-engineer-voice-line").flatMap((line) => line.segmentIds as string[]);
+  consumeEvents(engine, 7, [triggerEvent("green-flag", "LapCounter", "info", 7, 0, { sessionPhase: "green" })]);
+  consumeEvents(engine, 8, [triggerEvent("flag-change", "FlagsMonitor", "warning", 8, 0, { previous: "blue", current: "none" })]);
+  consumeEvents(engine, 9, [triggerEvent("flag-change", "FlagsMonitor", "warning", 9, 0, { previous: "none", current: "yellow" })]);
+  consumeEvents(engine, 10, [triggerEvent("flag-change", "FlagsMonitor", "warning", 10, 0, { previous: "yellow", current: "none" })]);
+  consumeEvents(engine, 11, [triggerEvent("flag-change", "FlagsMonitor", "warning", 11, 0, { previous: "blue", current: "green" })]);
+  expect(segments()).toEqual(["race-engineer.green-flag", "race-engineer.yellow-flag", "race-engineer.flags-cleared"]);
+});
+
+test("spotter voice line stays separate from race-engineer burst", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeEvents(engine, 7, [triggerEvent("fuel-low", "Fuel", "warning", 7, 0)], "iracing", { "identity.car-left-right": ok("identity.car-left-right", 4) }, new ProximityRadar({ alongsideHoldMs: 0 }));
+  const lines = messagesOfType(emitted, "live-engineer-voice-line");
+  expect(lines.map((line) => line.family).sort()).toEqual(["race-engineer", "spotter"]);
+  expect(lines.find((line) => line.family === "spotter")?.segmentIds).toEqual(["spotter.car-left", "spotter.car-right"]);
+});
+
+describe("gap conversation context follows what was actually spoken", () => {
+  const gapEvent = (eventKey: string, subjectId: string, sequence: number) =>
+    ({ ...triggerEvent(eventKey, "Timings", "info", sequence, 0, { competitorIndex: 7, gapSeconds: 0.8, closingSPerLap: 0.5 }), subjectId });
+  const harness = () => {
+    const emitted: unknown[] = [];
+    const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+    const texts = () => messagesOfType(emitted, "live-engineer-voice-line").map((line) => String(line.text));
+    const spotter = (sequence: number) => engine.consumeSpotterEvents([{ state: "car-left", side: "left", overlapCount: 1, sourceSequence: sequence, sessionTimeMs: sequence * 1000, opponentIds: ["opp"] }], frame(sequence, 3, {}, "acc"));
+    return { engine, texts, spotter };
+  };
+
+  test("a continuation right after the same car's call keeps the pronoun wording", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts()).toHaveLength(2);
+    expect(texts()[1]).toMatch(/^He's still (gaining on|closing on) you/);
+  });
+
+  test("a spotter call in between makes the continuation name the car", () => {
+    const { engine, texts, spotter } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    spotter(30);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+    expect(texts().at(-1)).not.toMatch(/\bhe's\b/i);
+  });
+
+  test("a call about the other side in between makes the continuation name the car", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 30, [gapEvent("gap-ahead-closing", "ahead:9", 30)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
+
+  test("a hazard call in between makes the continuation name the car", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 30, [{ ...triggerEvent("hazard-stopped-ahead", "Timings", "warning", 30, 0, { carCount: 1, distanceM: 200 }), subjectId: "hazard:3" }]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
+    expect(texts()[1]).toMatch(/^Car stopped on track/);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
+
+  test("a different car on the same side does not inherit the pronoun", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
+    consumeEvents(engine, 60, [gapEvent("gap-behind-reversed-closing", "behind:8", 60)]);
+    expect(texts().at(-1)).toMatch(/car behind/);
+  });
 });

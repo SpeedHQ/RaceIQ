@@ -73,8 +73,10 @@
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/lap-replay": "workspace:*",
     "@raceiq/lap-replay-contracts": "workspace:*",
+    "@raceiq/overlays": "workspace:*",
     "@raceiq/live-engineer": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",
@@ -94,7 +96,8 @@
     "libsql": "^0.5.29",
     "meshoptimizer": "1.3.0",
     "mitata": "^1.0.34",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/test-support": "workspace:*"

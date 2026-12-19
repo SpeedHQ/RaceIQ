@@ -172,6 +172,10 @@ export function useSettings(...args: Parameters<SettingsHost["useSettings"]>) {
 export function useSaveSettings(...args: Parameters<SettingsHost["useSaveSettings"]>) {
   return useSettingsHost().useSaveSettings(...args);
 }
+export function LiveEngineerVoiceUpdateCard(props: ComponentProps<SettingsHost["LiveEngineerVoiceUpdateCard"]>) {
+  const HostLiveEngineerVoiceUpdateCard = useSettingsHost().LiveEngineerVoiceUpdateCard;
+  return <HostLiveEngineerVoiceUpdateCard {...props} />;
+}
 export function LiveEngineerSection(props: ComponentProps<SettingsHost["LiveEngineerSection"]>) {
   const HostLiveEngineerSection = useSettingsHost().LiveEngineerSection;
   return <HostLiveEngineerSection {...props} />;

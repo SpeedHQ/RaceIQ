@@ -4,7 +4,7 @@ export interface ReleaseFeatureFlags {
   readonly gameOverlays: boolean;
   readonly gt7: boolean;
   readonly liveSpotterEngineer: boolean;
-  readonly liveSpotterEngineerGameIds: readonly GameId[];
+  readonly racePlanner: boolean;
 }
 
 export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
@@ -13,13 +13,13 @@ export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
     gameOverlays: !release,
     gt7: false,
     liveSpotterEngineer: !release,
-    liveSpotterEngineerGameIds: release ? [] : ["acc"],
+    racePlanner: !release,
   };
 }
 
 export type LiveEngineerSubsystem = "race-engineer" | "opponent-pace" | "live-spotter";
 const SUBSYSTEM_GAMES: Readonly<Record<LiveEngineerSubsystem, readonly GameId[]>> = {
-  "race-engineer": ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu"],
+  "race-engineer": ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   "opponent-pace": ["f1-2025", "acc", "iracing"],
   "live-spotter": ["acc", "iracing"],
 };
@@ -27,7 +27,7 @@ export function isLiveEngineerSubsystemSupported(gameId: GameId, subsystem: Live
   return SUBSYSTEM_GAMES[subsystem].includes(gameId);
 }
 export function isLiveEngineerSubsystemEnabled(flags: ReleaseFeatureFlags, gameId: GameId, subsystem: LiveEngineerSubsystem): boolean {
-  return flags.liveSpotterEngineer && flags.liveSpotterEngineerGameIds.includes(gameId) && isLiveEngineerSubsystemSupported(gameId, subsystem);
+  return flags.liveSpotterEngineer && isLiveEngineerSubsystemSupported(gameId, subsystem);
 }
 export function isLiveEngineerEnabled(flags: ReleaseFeatureFlags, gameId: GameId): boolean {
   return (["race-engineer", "opponent-pace", "live-spotter"] as const).some((subsystem) =>

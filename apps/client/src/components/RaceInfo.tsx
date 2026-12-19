@@ -2,8 +2,9 @@ import { LapTimes } from "@/components/telemetry/LapTimes";
 import { SessionTypeBadge } from "@/components/SessionTypeBadge";
 import { LiveTrackMap } from "@/components/live-track/LiveTrackMap";
 import { m } from "@/paraglide/messages";
+import { formatClock } from "@raceiq/overlays/timing-common";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
-import type { LiveTelemetryView } from "../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { SectorTimes } from "./SectorTimes";
 export function RaceInfo({
   view,
@@ -53,6 +54,10 @@ export function RaceInfo({
                   {totalLaps && totalLaps > 0 ? `/${totalLaps}` : ""}
                 </div>
               </div>
+              {view.timing.timeLeftS !== undefined && <div data-testid="time-left">
+                <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.overlays_timing_session_time_left()}</div>
+                <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatClock(view.timing.timeLeftS)}</div>
+              </div>}
             </div>
             <LapTimes view={view} sectors={sectors} />
             <div className="mt-3" />

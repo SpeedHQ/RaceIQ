@@ -416,7 +416,7 @@ export function DevLiveEngineerReplay() {
     const crossed = replay.annotations.filter((annotation) => annotation.stage === "voice-line" && (annotation.segmentIds.length > 0 || annotation.audioLineId) && annotation.frameIndex > previous && annotation.frameIndex <= playback.cursorIdx);
     previousCursorRef.current = playback.cursorIdx;
     for (const event of crossed) {
-      void (event.audioLineId ? audio.playFullLine(event.id, event.audioLineId) : audio.play(event.id, event.segmentIds));
+      void audio.play(event);
     }
   }, [playback.cursorIdx, playback.playing, audioEnabled, replay]);
 
@@ -461,7 +461,7 @@ export function DevLiveEngineerReplay() {
     playback.play();
   };
   const playAnnotation = (annotation: LiveEngineerReplayAnnotationV1) => {
-    void (annotation.audioLineId ? audio.playFullLine(annotation.id, annotation.audioLineId) : audio.play(annotation.id, annotation.segmentIds));
+    void audio.play(annotation);
   };
 
   return (
@@ -619,7 +619,6 @@ export function DevLiveEngineerReplay() {
                 currentTimeMs={playback.frame?.timelineMs ?? startTime}
                 clock={playback.clock}
                 speed={playback.speed}
-                schedules={audio.schedules}
                 playingId={audio.playingId}
                 onSeek={(event) => seekTo(event.frameIndex, event.id)}
               />

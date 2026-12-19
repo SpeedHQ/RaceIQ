@@ -38,7 +38,7 @@ import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
-import { LiveEngineerPackageStep, LiveEngineerSection, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
+import { LiveEngineerPackageStep, LiveEngineerSection, LiveEngineerVoiceUpdateCard, useLiveEngineerVoicePackOnboarding } from "@raceiq/live-engineer/ui";
 
 const settingsHost: SettingsHost = {
   m, getLocale, client,
@@ -50,7 +50,7 @@ const settingsHost: SettingsHost = {
   Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
   RecordingLayoutMigration, SessionCleanupDialog, SessionDownsampleDialog, SessionDownsampleSkipSummary,
   ReleaseNotes, ClassificationMigrationMaintenance, ProcessingMaintenance, AccessSection, AccessSetupForm,
-  LiveEngineerSection, LiveEngineerPackageStep,
+  LiveEngineerSection, LiveEngineerVoiceUpdateCard, LiveEngineerPackageStep,
   useSettings, useSaveSettings, useTelemetryStore, useDashboardAuth,
   useSelectRecordingDirectory, useRecordingDirectoryStatus, useRecordingLayoutMigration, useStartRecordingLayoutMigration,
   useMoveRecordingDirectory, usePreflightRecordingDirectory, useSessionDownsampleStatus, useSessions,

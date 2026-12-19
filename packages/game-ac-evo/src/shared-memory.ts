@@ -130,7 +130,7 @@ export class AcEvoSharedMemoryReader {
       graphicsName: "Local\\acevo_pmf_graphics",
       staticName: "Local\\acevo_pmf_static",
       physicsSize: PHYSICS.SIZE,
-      graphicsSize: GRAPHICS_EVO.SIZE,
+      graphicsSize: GRAPHICS_EVO.MAPPED_SIZE,
       staticSize: STATIC_EVO.SIZE,
       sessionIdOffset: null,
       logPrefix: "AC Evo",

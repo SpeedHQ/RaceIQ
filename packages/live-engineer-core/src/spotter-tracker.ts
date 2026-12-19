@@ -2,6 +2,7 @@ import type { SpotterEventV1, SpotterFrameV1, SpotterOpponentPoseV1 } from "@rac
 
 export interface SpotterTrackerOptions {
   overlapDelayMs?: number;
+  alongsideHoldMs?: number;
   clearDelayMs?: number;
   stillThereMs?: number;
   staleStateMs?: number;
@@ -23,8 +24,8 @@ export interface NativeSpotterFrame {
 type SpotterClock = Pick<SpotterFrameV1, "sourceSequence" | "sessionTimeMs">;
 const MIN_SPOTTER_SPEED_MPS = 2.78;
 
-type SideState = { ids: Set<string>; lastOverlapMs: number; lastStillThereMs: number; announced: boolean };
-const emptySide = (): SideState => ({ ids: new Set(), lastOverlapMs: -Infinity, lastStillThereMs: -Infinity, announced: false });
+type SideState = { ids: Set<string>; enteredMs: number; eligible: boolean; lastOverlapMs: number; lastStillThereMs: number; announced: boolean };
+const emptySide = (): SideState => ({ ids: new Set(), enteredMs: -Infinity, eligible: false, lastOverlapMs: -Infinity, lastStillThereMs: -Infinity, announced: false });
 
 export class SpotterTracker {
   private readonly options: Required<SpotterTrackerOptions>;
@@ -33,7 +34,7 @@ export class SpotterTracker {
   private lastEpoch = -1;
 
   constructor(options: SpotterTrackerOptions = {}) {
-    this.options = { overlapDelayMs: 0, clearDelayMs: 500, stillThereMs: 3_000, staleStateMs: 5_000, maxClosingSpeedMps: 20, trackZoneM: 20, behindExtraLengthM: 0.4, ...options };
+    this.options = { overlapDelayMs: 0, alongsideHoldMs: 800, clearDelayMs: 500, stillThereMs: 3_000, staleStateMs: 5_000, maxClosingSpeedMps: 6, trackZoneM: 20, behindExtraLengthM: 0.4, ...options };
   }
 
   reset(): void {
@@ -92,16 +93,27 @@ export class SpotterTracker {
   private transition(side: "left" | "right", current: Map<string, number>, frame: SpotterClock): SpotterEventV1[] {
     const state = this.sides[side]; const events: SpotterEventV1[] = []; const wasOverlapping = state.ids.size > 0; const nowOverlapping = current.size > 0;
     if (nowOverlapping) {
-      const enteredAt = frame.sessionTimeMs;
-      if (!wasOverlapping && enteredAt >= state.lastOverlapMs + this.options.overlapDelayMs) {
-        state.announced = true;
-        events.push(this.event(side === "left" ? "car-left" : "car-right", side, current, frame));
+      if (!wasOverlapping) {
+        state.enteredMs = frame.sessionTimeMs;
+        state.eligible = frame.sessionTimeMs >= state.lastOverlapMs + this.options.overlapDelayMs;
+        state.announced = false;
+      }
+      // A car only counts as racing alongside once the overlap survives the hold; a quick pass never gets a call or a clear.
+      if (!state.announced) {
+        if (state.eligible && frame.sessionTimeMs - state.enteredMs >= this.options.alongsideHoldMs) {
+          state.announced = true;
+          state.lastStillThereMs = frame.sessionTimeMs;
+          const state3 = current.size >= 2;
+          events.push(this.event(state3 ? (side === "left" ? "three-wide-left" : "three-wide-right") : (side === "left" ? "car-left" : "car-right"), side, current, frame));
+        }
+      } else if (wasOverlapping && state.ids.size < 2 && current.size >= 2) {
+        state.lastStillThereMs = frame.sessionTimeMs;
+        events.push(this.event(side === "left" ? "three-wide-left" : "three-wide-right", side, current, frame));
       } else if (state.announced && frame.sessionTimeMs - state.lastStillThereMs >= this.options.stillThereMs) {
         state.lastStillThereMs = frame.sessionTimeMs;
         if (current.size >= 2) events.push(this.event(side === "left" ? "three-wide-left" : "three-wide-right", side, current, frame));
         else events.push(this.event("still-there", side, current, frame));
       }
-      if (!wasOverlapping) state.lastStillThereMs = frame.sessionTimeMs;
       state.lastOverlapMs = frame.sessionTimeMs;
       state.ids = new Set(current.keys());
     } else if (wasOverlapping) {

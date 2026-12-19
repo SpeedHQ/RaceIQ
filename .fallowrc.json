@@ -7,6 +7,9 @@
     // Playwright loads these by path string (reporter flag, webServer command).
     "apps/e2e/support/receipt-reporter.ts",
     "apps/e2e/support/server/start-servers.ts",
+    // Spawned by path from Playwright specs, so no module imports them.
+    "apps/backend/test/support/lmu-live-entry.ts",
+    "apps/backend/test/support/convert-lmu-fixture.ts",
     // Run as `bun packages/tooling-build/src/build/<script>.ts` from package scripts.
     "packages/tooling-build/src/build/*.ts"
   ],

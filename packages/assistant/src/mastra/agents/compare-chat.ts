@@ -5,9 +5,8 @@
  * Same persona as compare-engineer but with persistent Mastra memory so the
  * driver can ask follow-up questions across a session.
  */
-import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type ExtraTools } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
-import type { ToolSet } from "@mastra/core/tools";
 import { compareEngineerPersona } from "@raceiq/assistant/ai/compare-engineer";
 import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
@@ -17,7 +16,7 @@ import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-me
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
 import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
-export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
+export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "compare-chat",

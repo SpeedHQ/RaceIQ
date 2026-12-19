@@ -7,6 +7,8 @@ import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-pr
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { RACE_ENGINEER_TRIGGER_CATALOG, RaceEngineerTriggerCatalog, evaluateRaceEngineerAvailability, gameRequirements, type RaceEngineerTriggerDescriptor } from "./race-engineer-triggers/catalog";
 import { LiveEngineerVoiceEngine } from "./live-engineer-voice-engine";
+import { GapTrendTracker } from "./gap-trend";
+import { ProximityRadar, semanticFrameTimeMs } from "./proximity-radar";
 import { renderOpponentPace } from "./live-engineer-renderer";
 import type { LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -128,6 +130,8 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     onSelected: (candidate, frame) => addAnnotation("selected", candidate.actionKey, frame, { ...candidateDetails(candidate), decisionId: decisionIdFor(candidate) }),
     onSpotterEvent: (event, frame) => addAnnotation("spotter", "spotter-event", frame, { family: "live-spotter", payload: event }),
   });
+  const radar = new ProximityRadar();
+  const gapTrends = new GapTrendTracker();
   let latestFrame: LiveResolvedSemanticFrame | null = null;
   const candidateDetails = (candidate: LiveEngineerRuntimeCandidate): Partial<LiveEngineerReplayAnnotationV1> => ({ candidateId: candidate.candidateId, priority: candidate.priority, payload: candidate.renderParameters, evidence: candidate.sourceFactIds, family: "relation" in candidate.renderParameters ? "opponent-pace" : candidate.renderParameters.triggerFamily });
   const pitScenario = input.scenario === "critical-fuel-pit-sequence" || input.scenario === "scheduled-pit-sequence";
@@ -233,9 +237,15 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     for (const observe of observers) if (observe(semanticFrame, frameIndex, newSession)) retain = true;
     const annotationCount = annotations.length;
     const messageCount = messages.length;
-    const batch = catalog.consume(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined);
+    const radarFrame = projection.radarFrame ? { ...projection.radarFrame, sequence: index } : undefined;
+    const gapTrend = radarFrame ? gapTrends.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
+    const batch = catalog.consume(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend);
     for (const event of batch.events) addAnnotation("trigger", event.eventKey, semanticFrame, { family: event.family, candidateId: event.triggerId, lapNumber: event.eventKey === "lap-completed" && typeof event.payload.lap === "number" ? event.payload.lap : Number.isFinite(packet.LapNumber) ? packet.LapNumber : undefined, payload: event.payload, evidence: event.evidenceSemanticIds, priority: event.severity });
     engine.consume(batch);
+    if (radarFrame) {
+      const { events } = radar.feed(radarFrame, semanticFrameTimeMs(radarFrame));
+      if (events.length) engine.consumeSpotterEvents(events, semanticFrame);
+    }
     if (pitScenario && index === scenarioPlan?.pitThisLapIndex) addSyntheticPitCallout("pit-this-lap", projection.semanticFrame);
     if (pitScenario && index === scenarioPlan?.pitUrgencyIndex) addSyntheticPitCallout("pit-pit-pit", projection.semanticFrame);
     if (retain || annotations.length !== annotationCount || messages.length !== messageCount) {
