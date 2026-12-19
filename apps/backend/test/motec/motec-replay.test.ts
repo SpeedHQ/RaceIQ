@@ -7,6 +7,7 @@ import {
   parseSessionLapsBatchedForTest,
 } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { initServerGameAdapters } from "../../src/games/init";
+import { initMotecTargets } from "../../src/games/motec-init";
 import { encodeMotecSourceArchive } from "@raceiq/backend-core/motec/source-archive";
 import type { SessionCaptureSource } from "@raceiq/backend-core/session-capture/source-loader";
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -16,6 +17,7 @@ import { buildLd, buildLdx, syntheticStint } from "@raceiq/test-support/motec/ld
 
 initGameAdapters();
 initServerGameAdapters();
+initMotecTargets();
 
 const LAP_SECONDS = 40;
 const RAW_FRAME_COUNT = LAP_SECONDS * 60;

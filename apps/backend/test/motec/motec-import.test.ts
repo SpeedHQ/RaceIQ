@@ -19,6 +19,7 @@ import { importMotec, MOTEC_SESSION_SOURCE } from "@raceiq/backend-core/motec/im
 import { buildLapsZip, importLapsZip } from "../../src/laps/archive";
 import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { initMotecTargets } from "../../src/games/motec-init";
+import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { transferRoutes } from "../../src/routes/laps/transfer-routes";
 import { db } from "@raceiq/db";
 import { laps as lapsTable, sessions, tunes } from "@raceiq/db/schema";
@@ -31,6 +32,7 @@ const MOTEC_ARCHIVE = "packages/test-fixtures/artifacts/motec/acc-barcelona-pors
 initGameAdapters();
 initServerGameAdapters();
 initMotecTargets();
+registerDriverProfileLapNotifier(() => {});
 describe("MoTeC .ld reader", () => {
   test("round-trips header fields and channel samples", () => {
     const bytes = buildLd({
