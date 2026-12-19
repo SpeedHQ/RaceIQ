@@ -23,6 +23,7 @@ import { Route as LmuRouteImport } from './routes/lmu'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as OverlayRouteImport } from './routes/overlay'
+import { Route as RaceroomRouteImport } from './routes/raceroom'
 import { Route as GameidCarsRouteImport } from './routes/$gameid/cars'
 import { Route as GameidChatsRouteImport } from './routes/$gameid/chats'
 import { Route as GameidCompareRouteImport } from './routes/$gameid/compare'
@@ -59,6 +60,7 @@ import { Route as OverlaysCombo2RouteImport } from './routes/overlays.combo-2'
 import { Route as OverlaysDashboardsRouteImport } from './routes/overlays.dashboards'
 import { Route as OverlaysGameRouteImport } from './routes/overlays.game'
 import { Route as OverlaysStreamingRouteImport } from './routes/overlays.streaming'
+import { Route as RaceroomIndexRouteImport } from './routes/raceroom/index'
 import { Route as GameidExperimentsIndexRouteImport } from './routes/$gameid/experiments.index'
 import { Route as GameidExperimentsExperimentIdRouteImport } from './routes/$gameid/experiments.$experimentId'
 import { Route as GameidSessionsIndexRouteImport } from './routes/$gameid/sessions.index'
@@ -162,6 +164,11 @@ const OnboardingRoute = OnboardingRouteImport.update({
 const OverlayRoute = OverlayRouteImport.update({
   id: '/overlay',
   path: '/overlay',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RaceroomRoute = RaceroomRouteImport.update({
+  id: '/raceroom',
+  path: '/raceroom',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GameidCarsRoute = GameidCarsRouteImport.update({
@@ -343,6 +350,11 @@ const OverlaysStreamingRoute = OverlaysStreamingRouteImport.update({
   id: '/overlays/streaming',
   path: '/overlays/streaming',
   getParentRoute: () => rootRouteImport,
+} as any)
+const RaceroomIndexRoute = RaceroomIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => RaceroomRoute,
 } as any)
 const GameidExperimentsIndexRoute = GameidExperimentsIndexRouteImport.update({
   id: '/',
@@ -539,6 +551,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
+  '/raceroom': typeof RaceroomRouteWithChildren
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -575,6 +588,7 @@ export interface FileRoutesByFullPath {
   '/live/': typeof LiveIndexRoute
   '/lmu/': typeof LmuIndexRoute
   '/overlays/': typeof OverlaysIndexRoute
+  '/raceroom/': typeof RaceroomIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/ac-evo/setups/import': typeof AcEvoSetupsImportRoute
@@ -645,6 +659,7 @@ export interface FileRoutesByTo {
   '/live': typeof LiveIndexRoute
   '/lmu': typeof LmuIndexRoute
   '/overlays': typeof OverlaysIndexRoute
+  '/raceroom': typeof RaceroomIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/ac-evo/setups/import': typeof AcEvoSetupsImportRoute
@@ -694,6 +709,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
+  '/raceroom': typeof RaceroomRouteWithChildren
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -730,6 +746,7 @@ export interface FileRoutesById {
   '/live/': typeof LiveIndexRoute
   '/lmu/': typeof LmuIndexRoute
   '/overlays/': typeof OverlaysIndexRoute
+  '/raceroom/': typeof RaceroomIndexRoute
   '/$gameid/experiments/$experimentId': typeof GameidExperimentsExperimentIdRoute
   '/$gameid/sessions/analyse': typeof GameidSessionsAnalyseRoute
   '/$gameid/tracks/_list': typeof GameidTracksListRouteWithChildren
@@ -782,6 +799,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
+    | '/raceroom'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -818,6 +836,7 @@ export interface FileRouteTypes {
     | '/live/'
     | '/lmu/'
     | '/overlays/'
+    | '/raceroom/'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/ac-evo/setups/import'
@@ -888,6 +907,7 @@ export interface FileRouteTypes {
     | '/live'
     | '/lmu'
     | '/overlays'
+    | '/raceroom'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/ac-evo/setups/import'
@@ -936,6 +956,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
+    | '/raceroom'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -972,6 +993,7 @@ export interface FileRouteTypes {
     | '/live/'
     | '/lmu/'
     | '/overlays/'
+    | '/raceroom/'
     | '/$gameid/experiments/$experimentId'
     | '/$gameid/sessions/analyse'
     | '/$gameid/tracks/_list'
@@ -1023,6 +1045,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OverlayRoute: typeof OverlayRoute
+  RaceroomRoute: typeof RaceroomRouteWithChildren
   OverlaysCombo1Route: typeof OverlaysCombo1Route
   OverlaysCombo2Route: typeof OverlaysCombo2Route
   OverlaysDashboardsRoute: typeof OverlaysDashboardsRoute
@@ -1129,6 +1152,13 @@ declare module '@tanstack/react-router' {
       path: '/overlay'
       fullPath: '/overlay'
       preLoaderRoute: typeof OverlayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/raceroom': {
+      id: '/raceroom'
+      path: '/raceroom'
+      fullPath: '/raceroom'
+      preLoaderRoute: typeof RaceroomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$gameid/cars': {
@@ -1382,6 +1412,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/overlays/streaming'
       preLoaderRoute: typeof OverlaysStreamingRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/raceroom/': {
+      id: '/raceroom/'
+      path: '/'
+      fullPath: '/raceroom/'
+      preLoaderRoute: typeof RaceroomIndexRouteImport
+      parentRoute: typeof RaceroomRoute
     }
     '/$gameid/experiments/': {
       id: '/$gameid/experiments/'
@@ -1937,6 +1974,18 @@ const LmuRouteChildren: LmuRouteChildren = {
 
 const LmuRouteWithChildren = LmuRoute._addFileChildren(LmuRouteChildren)
 
+interface RaceroomRouteChildren {
+  RaceroomIndexRoute: typeof RaceroomIndexRoute
+}
+
+const RaceroomRouteChildren: RaceroomRouteChildren = {
+  RaceroomIndexRoute: RaceroomIndexRoute,
+}
+
+const RaceroomRouteWithChildren = RaceroomRoute._addFileChildren(
+  RaceroomRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GameidRoute: GameidRouteWithChildren,
@@ -1952,6 +2001,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OverlayRoute: OverlayRoute,
+  RaceroomRoute: RaceroomRouteWithChildren,
   OverlaysCombo1Route: OverlaysCombo1Route,
   OverlaysCombo2Route: OverlaysCombo2Route,
   OverlaysDashboardsRoute: OverlaysDashboardsRoute,

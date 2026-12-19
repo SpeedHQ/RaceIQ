@@ -1,5 +1,6 @@
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { RACE_ROOM_LAP_POLICY } from "@raceiq/game-raceroom/lap-policy";
 import { AMS2_LAP_DETECTOR_POLICY } from "@raceiq/game-ams2/lap-policy";
 import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/sectors";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
@@ -18,6 +19,7 @@ const asPitCycleReason = (reason: string | null): PitCycleReason | null =>
 export type TelemetryBatchInput = TelemetryBatchFrame | { type: "segment-context"; completeLapStart?: boolean } | { type: "segment-context-end" } | { type: "segment-boundary" };
 export interface TelemetryBatchFrame { data: Buffer; rawByteOffset?: number; timestampMs?: number; frameTimeMs?: number }
 export interface TelemetryBatchLap {
+  timingSource?: "native" | "derived-boundary" | null;
   classification: LapClassification | null;
   sessionKey: number; lapNumber: number; lapTime: number; packets: readonly TelemetryPacket[];
   sectors: number[] | null; valid: boolean; invalidReason: string | null;
@@ -77,15 +79,16 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   const result: TelemetryBatchResult = { sessions: [], laps: [] };
   let nextSessionKey = 0;
   const now = options.now ?? (() => 1);
-  const policy = options.policies?.[gameId] ?? (gameId === "ams2" ? AMS2_LAP_DETECTOR_POLICY : gameId === "lmu" ? LMU_LAP_DETECTOR_POLICY : DEFAULT_LAP_DETECTOR_POLICY);
+  const policy = options.policies?.[gameId] ?? (gameId === "ams2" ? AMS2_LAP_DETECTOR_POLICY : gameId === "lmu" ? LMU_LAP_DETECTOR_POLICY : gameId === "raceroom" ? RACE_ROOM_LAP_POLICY : DEFAULT_LAP_DETECTOR_POLICY);
   const sessionFromPacket = (p: TelemetryPacket): TelemetryBatchSession => {
     const value: TelemetryBatchSession = { sessionKey: ++nextSessionKey, gameId, carId: p.carId, trackId: p.trackId };
     if (p.sessionUID !== undefined) value.sessionUID = p.sessionUID;
     return value;
   };
-  const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, options.sectors ? { sectors: options.sectors } : {}) : null;
-    result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
+  const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null, nextLapPacket?: TelemetryPacket) => {
+    const timingSource = complete && nextLapPacket ? policy.timingSource?.(lapPackets, nextLapPacket) ?? null : null;
+    const sectors = timingSource === "derived-boundary" ? null : complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, { sectors: options.sectors, nextLapPacket }) : null;
+    result.laps.push({ timingSource, sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
   };
   const offsets = new Map<TelemetryPacket, number>();
   const packets = parsed.map(({ packet, offset }) => { if (offset !== undefined) offsets.set(packet, offset); return packet; });
@@ -137,12 +140,12 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
       if (time < 10) return false;
       engine.trimRunningStartPackets();
       const pitReason = mergePitCycleReason(asPitCycleReason(s.currentPitCycleReason), policy.classifyPitCycle(s.lapBuffer, s.completedLapCount));
-      const detectedCategory = classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
+      const detectedCategory = policy.timingSource?.(s.lapBuffer, packet) === "derived-boundary" ? "pace" : classifyLapCategory(s.lapBuffer, pitReason, undefined, true);
       const q = assessLapRecording(s.lapBuffer, time, { closed: !pitReason && detectedCategory !== "grid_start" });
-      const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount) ?? null;
-      const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
+      const policyReason = policy.invalidReason?.(s.lapBuffer, s.completedLapCount, packet) ?? null;
+      const classification = policyReason === "incomplete" || (policy.timingSource?.(s.lapBuffer, packet) !== "derived-boundary" && detectedCategory === "pace" && !q.valid) ? null : detectedCategory;
       const reason = s.invalidReason ?? policyReason ?? (!q.valid ? q.reason : null);
-      push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification);
+      push(s.session!.sessionKey, s.lapNumber, time, s.lapBuffer, s.lapIsValid && !policyReason && q.valid, reason, s.lapByteOffset, s.lapByteOffset === null ? 0 : s.lapFrameCount, true, classification, packet);
       return true;
     },
     finalizeIncompleteLap: async (s, time) => {

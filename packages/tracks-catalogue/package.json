@@ -39,7 +39,8 @@
     "@raceiq/game-lmu-metadata": "workspace:*",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
-    "@raceiq/runtime-config": "workspace:*"
+    "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/game-raceroom-metadata": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

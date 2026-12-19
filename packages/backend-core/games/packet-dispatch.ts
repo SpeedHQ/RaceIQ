@@ -121,7 +121,7 @@ function historyFor(gameId: string): ParserHistory {
 function trackParserInput(adapter: ServerGameAdapter, frame: Buffer, timestampMs?: number, deferCapture = false): number {
   const history = historyFor(adapter.id);
   const sequence = history.nextSequence++;
-  if (sequence % PARSER_ANCHOR_INTERVAL === 0) {
+  if (sequence % PARSER_ANCHOR_INTERVAL === 0 || (adapter.id === "raceroom" && history.deltaBytes + frame.length > MAX_ANCHOR_DELTA_BYTES)) {
     const payload = checkpointFor(adapter);
     history.anchor = payload ? { sequence, payload } : null;
     history.tail = null;

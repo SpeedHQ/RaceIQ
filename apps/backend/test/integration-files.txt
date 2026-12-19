@@ -133,3 +133,7 @@ apps/backend/test/racing-line/racing-line-routes.test.ts
 apps/backend/test/runtime/udp-listener-failure.test.ts
 apps/backend/test/routes/e2e-migrated-compare-api.test.ts
 apps/backend/test/routes/e2e-migrated-dev-routes.test.ts
+apps/backend/test/routes/raceroom-catalog.test.ts
+apps/backend/test/session-capture/raceroom-batch.test.ts
+apps/backend/test/session-capture/raceroom-recording.test.ts
+apps/backend/test/session-capture/raceroom-provenance.test.ts

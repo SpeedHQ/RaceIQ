@@ -5,11 +5,12 @@ import { f1ServerAdapter } from "@raceiq/game-f1-2025";
 import { accServerAdapter } from "@raceiq/game-acc";
 import { acEvoServerAdapter } from "@raceiq/game-ac-evo";
 import { iracingServerAdapter } from "@raceiq/game-iracing";
+import { raceRoomServerAdapter } from "@raceiq/game-raceroom";
 import { ams2ServerAdapter } from "@raceiq/game-ams2";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 
 export function nativeTelemetryGameIds() {
-  return ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
+  return ["acc", "ac-evo", "iracing", "lmu", "ams2", "raceroom"] as const;
 }
 
 export function serverGameAdapters() {
@@ -21,6 +22,7 @@ export function serverGameAdapters() {
     iracingServerAdapter,
     lmuServerAdapter,
     ams2ServerAdapter,
+    raceRoomServerAdapter,
   ];
 }
 

@@ -202,6 +202,7 @@ export const laps = sqliteTable(
 			.references(() => sessions.id, { onDelete: "cascade" }),
 		lapNumber: integer("lap_number").notNull(),
 		lapTime: real("lap_time").notNull(),
+        timingSource: text("timing_source").$type<"native" | "derived-boundary" | null>(),
 		isValid: integer("is_valid", { mode: "boolean" }).notNull().default(true),
 		isFavorite: integer("is_favorite", { mode: "boolean" }).notNull().default(false),
 		classification: text("classification").$type<LapClassification | null>(),

@@ -1,0 +1,197 @@
+{
+  "sessionUID": [
+    "RaceRoom.r3e_shared.session_iteration"
+  ],
+  "trackName": [
+    "RaceRoom.r3e_shared.track_name"
+  ],
+  "sector": [
+    "RaceRoom.r3e_shared.track_sector"
+  ],
+  "lapInvalidated": [
+    "RaceRoom.r3e_shared.current_lap_valid"
+  ],
+  "inPits": [
+    "RaceRoom.r3e_shared.in_pitlane"
+  ],
+  "EngineMaxRpm": [
+    "RaceRoom.r3e_shared.max_engine_rps"
+  ],
+  "CurrentEngineRpm": [
+    "RaceRoom.r3e_shared.engine_rps"
+  ],
+  "Accel": [
+    "RaceRoom.r3e_shared.throttle_raw"
+  ],
+  "Clutch": [
+    "RaceRoom.r3e_shared.clutch_raw"
+  ],
+  "Steer": [
+    "RaceRoom.r3e_shared.steer_input_raw"
+  ],
+  "Fuel": [
+    "RaceRoom.r3e_shared.fuel_left"
+  ],
+  "LapNumber": [
+    "RaceRoom.r3e_shared.completed_laps"
+  ],
+  "BestLap": [
+    "RaceRoom.r3e_shared.lap_time_best_self"
+  ],
+  "LastLap": [
+    "RaceRoom.r3e_shared.lap_time_previous_self"
+  ],
+  "CurrentRaceTime": [
+    "RaceRoom.r3e_shared.player_game_simulation_time"
+  ],
+  "Pitch": [
+    "RaceRoom.r3e_shared.car_orientation"
+  ],
+  "Roll": [
+    "RaceRoom.r3e_shared.car_orientation"
+  ],
+  "Torque": [
+    "RaceRoom.r3e_shared.player_engine_torque"
+  ],
+  "CarClass": [
+    "RaceRoom.r3e_shared.class_id"
+  ],
+  "AccelerationX": [
+    "RaceRoom.r3e_shared.player_local_g_force"
+  ],
+  "VelocityX": [
+    "RaceRoom.r3e_shared.player_local_velocity"
+  ],
+  "AngularVelocityX": [
+    "RaceRoom.r3e_shared.player_local_angular_velocity"
+  ],
+  "AccelerationY": [
+    "RaceRoom.r3e_shared.player_local_g_force"
+  ],
+  "VelocityY": [
+    "RaceRoom.r3e_shared.player_local_velocity"
+  ],
+  "AngularVelocityY": [
+    "RaceRoom.r3e_shared.player_local_angular_velocity"
+  ],
+  "AccelerationZ": [
+    "RaceRoom.r3e_shared.player_local_g_force"
+  ],
+  "VelocityZ": [
+    "RaceRoom.r3e_shared.player_local_velocity"
+  ],
+  "AngularVelocityZ": [
+    "RaceRoom.r3e_shared.player_local_angular_velocity"
+  ],
+  "TireWearFL": [
+    "RaceRoom.r3e_shared.tire_wear.FL"
+  ],
+  "WheelRotationSpeedFL": [
+    "RaceRoom.r3e_shared.tire_rps.FL"
+  ],
+  "SuspensionTravelMFL": [
+    "RaceRoom.r3e_shared.player_suspension_deflection.FL"
+  ],
+  "TirePressureFrontLeft": [
+    "RaceRoom.r3e_shared.tire_pressure.FL"
+  ],
+  "BrakeTempFrontLeft": [
+    "RaceRoom.r3e_shared.brake_temp.FL"
+  ],
+  "TireWearFR": [
+    "RaceRoom.r3e_shared.tire_wear.FR"
+  ],
+  "WheelRotationSpeedFR": [
+    "RaceRoom.r3e_shared.tire_rps.FR"
+  ],
+  "SuspensionTravelMFR": [
+    "RaceRoom.r3e_shared.player_suspension_deflection.FR"
+  ],
+  "TirePressureFrontRight": [
+    "RaceRoom.r3e_shared.tire_pressure.FR"
+  ],
+  "BrakeTempFrontRight": [
+    "RaceRoom.r3e_shared.brake_temp.FR"
+  ],
+  "TireWearRL": [
+    "RaceRoom.r3e_shared.tire_wear.RL"
+  ],
+  "WheelRotationSpeedRL": [
+    "RaceRoom.r3e_shared.tire_rps.RL"
+  ],
+  "SuspensionTravelMRL": [
+    "RaceRoom.r3e_shared.player_suspension_deflection.RL"
+  ],
+  "TirePressureRearLeft": [
+    "RaceRoom.r3e_shared.tire_pressure.RL"
+  ],
+  "BrakeTempRearLeft": [
+    "RaceRoom.r3e_shared.brake_temp.RL"
+  ],
+  "TireWearRR": [
+    "RaceRoom.r3e_shared.tire_wear.RR"
+  ],
+  "WheelRotationSpeedRR": [
+    "RaceRoom.r3e_shared.tire_rps.RR"
+  ],
+  "SuspensionTravelMRR": [
+    "RaceRoom.r3e_shared.player_suspension_deflection.RR"
+  ],
+  "TirePressureRearRight": [
+    "RaceRoom.r3e_shared.tire_pressure.RR"
+  ],
+  "BrakeTempRearRight": [
+    "RaceRoom.r3e_shared.brake_temp.RR"
+  ],
+  "Brake": [
+    "RaceRoom.r3e_shared.brake_raw"
+  ],
+  "Gear": [
+    "RaceRoom.r3e_shared.gear"
+  ],
+  "CurrentLap": [
+    "RaceRoom.r3e_shared.lap_time_current_self"
+  ],
+  "Speed": [
+    "RaceRoom.r3e_shared.car_speed"
+  ],
+  "FuelCapacity": [
+    "RaceRoom.r3e_shared.fuel_capacity"
+  ],
+  "Yaw": [
+    "RaceRoom.r3e_shared.car_orientation"
+  ],
+  "carId": [
+    "RaceRoom.r3e_shared.model_id"
+  ],
+  "trackId": [
+    "RaceRoom.r3e_shared.layout_id"
+  ],
+  "DistanceTraveled": [
+    "RaceRoom.r3e_shared.lap_distance"
+  ],
+  "IsRaceOn": [
+    "RaceRoom.r3e_shared.game_mode"
+  ],
+  "PositionX": [
+    "RaceRoom.r3e_shared.player_position.x"
+  ],
+  "PositionY": [
+    "RaceRoom.r3e_shared.player_position.y"
+  ],
+  "PositionZ": [
+    "RaceRoom.r3e_shared.player_position.z"
+  ],
+  "TireTempFL": [
+    "RaceRoom.r3e_shared.tire_temp.FL"
+  ],
+  "TireTempFR": [
+    "RaceRoom.r3e_shared.tire_temp.FR"
+  ],
+  "TireTempRL": [
+    "RaceRoom.r3e_shared.tire_temp.RL"
+  ],
+  "TireTempRR": [
+    "RaceRoom.r3e_shared.tire_temp.RR"
+  ]
+}

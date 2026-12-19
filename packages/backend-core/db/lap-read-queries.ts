@@ -128,6 +128,7 @@ export async function getLaps(gameId?: GameId, limit: number = 200, sessionId?: 
     tuneId: laps.tuneId,
     tuneName: tunes.name,
     gameId: sessions.gameId,
+    timingSource: laps.timingSource,
     sectorTimes: laps.sectorTimes,
     isFavorite: laps.isFavorite,
     rawByteOffset: laps.rawByteOffset,
@@ -218,7 +219,8 @@ export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, 
       tuneId: laps.tuneId,
       tuneName: tunes.name,
       gameId: sessions.gameId,
-      sectorTimes: laps.sectorTimes,
+      timingSource: laps.timingSource,
+    sectorTimes: laps.sectorTimes,
       isFavorite: laps.isFavorite,
       rawByteOffset: laps.rawByteOffset,
       rawFrameCount: laps.rawFrameCount,
@@ -289,7 +291,8 @@ export async function getLapSummariesByTrack(trackId: string, gameId?: GameId): 
       gameId: sessions.gameId,
       sessionId: laps.sessionId,
       createdAt: laps.createdAt,
-      sectorTimes: laps.sectorTimes,
+      timingSource: laps.timingSource,
+    sectorTimes: laps.sectorTimes,
       nativeSectorTimes: laps.nativeSectorTimes,
       isValid: laps.isValid,
       classification: laps.classification,
@@ -360,6 +363,7 @@ type LapMetadataRow = {
   ownership: string | null;
   carSetup: string | null;
   sectorTimes: number[] | null;
+  timingSource?: "native" | "derived-boundary" | null;
   catalogVersion: string | null;
   catalogHash: string | null;
   catalogSchemaVersion: string | null;
@@ -382,6 +386,7 @@ async function getLapMetadataRow(id: number): Promise<LapMetadataRow | undefined
     tuneId: laps.tuneId, tuneName: tunes.name, gameId: sessions.gameId,
     experimentId: laps.experimentId, experimentVersionId: laps.experimentVersionId,
     ownership: sessions.ownership, carSetup: laps.carSetup,
+    timingSource: laps.timingSource,
     sectorTimes: laps.sectorTimes, catalogVersion: laps.catalogVersion, catalogHash: laps.catalogHash,
     catalogSchemaVersion: laps.catalogSchemaVersion, parserVersion: laps.parserVersion,
     resolverVersion: laps.resolverVersion, derivationVersion: laps.derivationVersion,
@@ -546,6 +551,7 @@ type LapResultRow = {
   gameId: string;
   carSetup: string | null;
   sectorTimes: number[] | null;
+  timingSource?: "native" | "derived-boundary" | null;
   catalogVersion: string | null;
   catalogHash: string | null;
   catalogSchemaVersion: string | null;
@@ -591,6 +597,7 @@ function buildLapResult(
     gameId: decodeGameId(row.gameId),
     carSetup: row.carSetup ?? undefined,
     sectorTimes: row.sectorTimes ?? undefined,
+    timingSource: row.timingSource ?? null,
     catalogVersion: row.catalogVersion ?? undefined,
     catalogHash: row.catalogHash ?? undefined,
     catalogSchemaVersion: row.catalogSchemaVersion ?? undefined,
@@ -648,7 +655,8 @@ export async function getLapsByIds(
       gameId: sessions.gameId,
       ownership: sessions.ownership,
       carSetup: laps.carSetup,
-      sectorTimes: laps.sectorTimes,
+      timingSource: laps.timingSource,
+    sectorTimes: laps.sectorTimes,
       catalogVersion: laps.catalogVersion,
       catalogHash: laps.catalogHash,
       catalogSchemaVersion: laps.catalogSchemaVersion,
@@ -803,6 +811,7 @@ export async function getLapsRaw(ids?: number[]) {
     createdAt: laps.createdAt,
     lapTime: laps.lapTime,
     isValid: laps.isValid,
+    timingSource: laps.timingSource,
     sectorTimes: laps.sectorTimes,
     pi: laps.pi,
     rawByteOffset: laps.rawByteOffset,

@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `ba206a977fb3b4807a394332acff6e198563ff3d91e41ebb036310981bd41091`
-- Content SHA-256: `920a51f2077cbed33c0c3e5a4355b4e8831c444e83cafa2fd0a2c21f61483621`
+- Generator source SHA-256: `dd05c25fe87e18be4de83e159380c63762fe299142163235d90249882a772bda`
+- Content SHA-256: `f45dbbe61230e74a5f22dff29aef04dbb123c5150fa9fbe414bf2937e875c5e4`
 
 ## Coverage
 
@@ -22,6 +22,7 @@
 | lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
 | ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
+| raceroom | 110 | 110 | 105 | 5 | 0 | 0 | 0 |
 
 ## Semantic variables
 
@@ -39,8 +40,8 @@
 | `brakes.brake-ab-sactive` | Brake AB Sactive | boolean | dimensionless | boolean | scalar |  |  |  |
 | `brakes.brake-bias` | Front brake bias | number | dimensionless | % | scalar |  |  |  |
 | `brakes.brake-line-press` | Brake Line Press | number | mass × length^-1 × time^-2 | bar | fixed:4 | FL, FR, RL, RR |  |  |
-| `brakes.brake-temp` | Brake Temp | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `brakes.hand-brake` | Hand Brake | number | unit:0–255 | 0–255 | scalar |  |  |  |
+| `brakes.brake-temp` | Brake Temp | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `brakes.hand-brake` | Hand Brake | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
 | `control.brake` | Brake input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.clutch` | Clutch input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.steering` | Steering | number | dimensionless | fraction | scalar |  |  |  |
@@ -186,7 +187,7 @@
 | `engine.competitor-rpm` | Competitor engine RPM | structured | angle × time^-1 | rpm | variable:0-64 | source-path:source-order | indices: source-path (variable:0-64, source-order); fields: value:number |  |
 | `engine.coolant-temperature` | Coolant temperature | number | temperature | °C | scalar |  |  |  |
 | `engine.current-engine-rpm` | Current Engine RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
-| `engine.current-torque` | Current Torque | number | unit:n·m | N·m | scalar |  |  |  |
+| `engine.current-torque` | Current Torque | number | unit:nâ·m | NÂ·m | scalar |  |  |  |
 | `engine.cylinder-count` | Engine cylinder count | number | dimensionless | count | scalar |  |  |  |
 | `engine.engine-blown` | Engine Blown | boolean | dimensionless | boolean | scalar |  |  |  |
 | `engine.engine-idle-rpm` | Engine Idle RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
@@ -195,10 +196,10 @@
 | `engine.engine-power-ice` | Engine Power ICE | number | mass × length^2 × time^-3 | W | scalar |  |  |  |
 | `engine.engine-power-mguk` | Engine Power MGUK | number | mass × length^2 × time^-3 | W | scalar |  |  |  |
 | `engine.engine-seized` | Engine Seized | boolean | dimensionless | boolean | scalar |  |  |  |
-| `engine.engine-temperature` | Engine Temperature | number | temperature | °C | scalar |  |  |  |
+| `engine.engine-temperature` | Engine Temperature | number | unit:â°c | Â°C | scalar |  |  |  |
 | `engine.engine-warnings` | Engine Warnings | number | unit:irsdk_enginewarnings | irsdk_EngineWarnings | scalar |  |  |  |
 | `engine.engine0-rpm` | Engine0 RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
-| `engine.exhaust-temp-c` | Exhaust Temp C | number | temperature | °C | scalar |  |  |  |
+| `engine.exhaust-temp-c` | Exhaust Temp C | number | unit:â°c | Â°C | scalar |  |  |  |
 | `engine.ignition-starter` | Ignition Starter | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2 |  |
 | `engine.manifold-press` | Manifold Press | number | mass × length^-1 × time^-2 | bar | scalar |  |  |  |
 | `engine.manual-boost` | Manual Boost | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -220,7 +221,7 @@
 | `engine.shift-light.last-rpm` | Shift-light last RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `engine.shift-light.shift-rpm` | Shift-light target RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `engine.shift-power-pct` | Shift Power Pct | number | dimensionless | % | scalar |  |  |  |
-| `engine.torque` | Torque | number | unit:n·m | N·m | scalar |  |  |  |
+| `engine.torque` | Torque | number | unit:nâ·m | NÂ·m | scalar |  |  |  |
 | `engine.turbo-boost` | Turbo Boost | number | dimensionless | count | scalar |  |  |  |
 | `engine.voltage` | Voltage | number | mass × length^2 × time^-3 × electric-current^-1 | V | scalar |  |  |  |
 | `engine.water-level` | Water Level | number | length^3 | L | scalar |  |  |  |
@@ -300,10 +301,10 @@
 | `identity.track.turn-count` | Track turn count | number | dimensionless | count | scalar |  |  |  |
 | `identity.track.type` | Track type | string | dimensionless | text | scalar |  |  |  |
 | `identity.vehicle-class` | Vehicle Class | number | dimensionless | count | scalar |  |  |  |
-| `inputs.accel` | Accel | number | unit:0–255 | 0–255 | scalar |  |  |  |
-| `inputs.brake` | Brake | number | unit:0–255 | 0–255 | scalar |  |  |  |
+| `inputs.accel` | Accel | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
+| `inputs.brake` | Brake | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
 | `inputs.brake-raw` | Brake Raw | number | dimensionless | % | scalar |  |  |  |
-| `inputs.clutch` | Clutch | number | unit:0–255 | 0–255 | scalar |  |  |  |
+| `inputs.clutch` | Clutch | number | unit:0â€“255 | 0â€“255 | scalar |  |  |  |
 | `inputs.clutch-percent` | Clutch Percent | number | dimensionless | % | scalar |  |  |  |
 | `inputs.clutch-raw` | Clutch Raw | number | dimensionless | % | scalar |  |  |  |
 | `inputs.competitor-steering-angle` | Competitor steering angle | structured | angle | rad | variable:0-64 | source-path:source-order | indices: source-path (variable:0-64, source-order); fields: value:number |  |
@@ -316,12 +317,12 @@
 | `inputs.gearbox.reverse-position-count` | Driver Car Gear Reverse | number | dimensionless | count | scalar |  |  |  |
 | `inputs.handbrake-percent` | Handbrake Percent | number | dimensionless | % | scalar |  |  |  |
 | `inputs.handbrake-raw` | Handbrake Raw | number | dimensionless | % | scalar |  |  |  |
-| `inputs.norm-ai-brake-diff` | Norm AI Brake Diff | number | unit:-128–127 | -128–127 | scalar |  |  |  |
-| `inputs.norm-driving-line` | Norm Driving Line | number | unit:-128–127 | -128–127 | scalar |  |  |  |
+| `inputs.norm-ai-brake-diff` | Norm AI Brake Diff | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
+| `inputs.norm-driving-line` | Norm Driving Line | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
 | `inputs.shift-grind-rpm` | Shift Grind RPM | number | angle × time^-1 | rpm | scalar |  |  |  |
 | `inputs.shifter` | Shifter | number | unit:unitless | unitless | scalar |  |  |  |
 | `inputs.starter-trigger` | Starter trigger | boolean | dimensionless | boolean | scalar |  |  |  |
-| `inputs.steer` | Steer | number | unit:-128–127 | -128–127 | scalar |  |  |  |
+| `inputs.steer` | Steer | number | unit:-128â€“127 | -128â€“127 | scalar |  |  |  |
 | `inputs.steering-ffb-enabled` | Steering FFB Enabled | boolean | dimensionless | boolean | scalar |  |  |  |
 | `inputs.steering-wheel-limiter` | Steering Wheel Limiter | number | dimensionless | % | scalar |  |  |  |
 | `inputs.steering-wheel-max-force-nm` | Steering Wheel Max Force Nm | number | unit:n·m | N·m | scalar |  |  |  |
@@ -337,9 +338,9 @@
 | `inputs.steering-wheel-use-linear` | Steering Wheel Use Linear | boolean | dimensionless | boolean | scalar |  |  |  |
 | `inputs.suggested-gear` | Suggested Gear | number | dimensionless | count | scalar |  |  |  |
 | `inputs.throttle-raw` | Throttle Raw | number | dimensionless | % | scalar |  |  |  |
-| `motion.acceleration-x` | Acceleration X | number | length × time^-2 | m/s² | scalar |  |  |  |
-| `motion.acceleration-y` | Acceleration Y | number | length × time^-2 | m/s² | scalar |  |  |  |
-| `motion.acceleration-z` | Acceleration Z | number | length × time^-2 | m/s² | scalar |  |  |  |
+| `motion.acceleration-x` | Acceleration X | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
+| `motion.acceleration-y` | Acceleration Y | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
+| `motion.acceleration-z` | Acceleration Z | number | unit:m/sâ² | m/sÂ² | scalar |  |  |  |
 | `motion.altitude` | Altitude | number | length | m | scalar |  |  |  |
 | `motion.angular-velocity-x` | Angular Velocity X | number | angle × time^-1 | rad/s | scalar |  |  |  |
 | `motion.angular-velocity-y` | Angular Velocity Y | number | angle × time^-1 | rad/s | scalar |  |  |  |
@@ -818,15 +819,15 @@
 | `timing.total-driving-time-s` | Total Driving Time S | number | time | s | scalar |  |  |  |
 | `timing.total-laps` | Session total laps | number | dimensionless | count | scalar |  |  |  |
 | `timing.track-length` | Track length | number | length | m | scalar |  |  |  |
-| `tire.temperature.carcass.left` | Left carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.middle` | Middle carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.representative` | Average carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.carcass.right` | Right carcass temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.core` | Core temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.inner` | Inner surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.middle` | Middle surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.outer` | Outer surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
-| `tire.temperature.surface.representative` | Representative surface temperature | number | temperature | °C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.left` | Left carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.middle` | Middle carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.representative` | Average carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.carcass.right` | Right carcass temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.core` | Core temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.inner` | Inner surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.middle` | Middle surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.outer` | Outer surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
+| `tire.temperature.surface.representative` | Representative surface temperature | number | unit:â°c | Â°C | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.actual-tyre-compound` | Actual Tyre Compound | number | dimensionless | count | scalar |  |  |  |
 | `tires.cold-pressure` | Cold Pressure | number | mass × length^-1 × time^-2 | kPa | fixed:4 | FL, FR, RL, RR |  |  |
 | `tires.competitor.age` | Competitor tire age | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -867,7 +868,7 @@
 | `tires.tire-compound-code` | Tire compound code | number | dimensionless | id | scalar |  |  |  |
 | `tires.tire-compound-name` | Tire compound name | string | dimensionless | text | scalar |  |  |  |
 | `tires.tire-contact-heading` | Tire Contact Heading | number | angle | rad | scalar |  |  |  |
-| `tires.tire-inner-temp` | Tire Inner Temp | number | temperature | °C | scalar |  |  |  |
+| `tires.tire-inner-temp` | Tire Inner Temp | number | unit:â°c | Â°C | scalar |  |  |  |
 | `tires.tire-lf-rumble-pitch` | Tire LF Rumble Pitch | number | unit:hz | Hz | scalar |  |  |  |
 | `tires.tire-lr-rumble-pitch` | Tire LR Rumble Pitch | number | unit:hz | Hz | scalar |  |  |  |
 | `tires.tire-pressure` | Tire Pressure | number | mass × length^-1 × time^-2 | psi | fixed:4 | FL, FR, RL, RR |  |  |
@@ -894,7 +895,7 @@
 | `tires.wheel-rotation-speed` | Wheel rotation speed | number | angle × time^-1 | rad/s | fixed:4 | FL, FR, RL, RR |  |  |
 | `weather.air-density` | Air Density | number | mass × length^-3 | kg/m^3 | scalar |  |  |  |
 | `weather.air-pressure` | Current air pressure | number | mass × length^-1 × time^-2 | kPa | scalar |  |  |  |
-| `weather.air-temp` | Air Temp | number | temperature | °C | scalar |  |  |  |
+| `weather.air-temp` | Air Temp | number | unit:â°c | Â°C | scalar |  |  |  |
 | `weather.average-path-wetness` | Average Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.cloud-coverage` | Cloud Coverage | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 |  |
 | `weather.cloud-darkness` | Dark Cloud | number | dimensionless | fraction | scalar |  |  |  |
@@ -920,7 +921,7 @@
 | `weather.track-grip-level` | Track Grip Level | number | dimensionless | count | scalar |  |  |  |
 | `weather.track-grip-status` | Track Grip Status | string | dimensionless | text | scalar |  |  |  |
 | `weather.track-rubber-state` | Session Track Rubber State | structured | dimensionless | text | variable:0-* | session-index:source-order | indices: session-index (variable:0-*, source-order); fields: value:string |  |
-| `weather.track-temp` | Track Temp | number | temperature | °C | scalar |  |  |  |
+| `weather.track-temp` | Track Temp | number | unit:â°c | Â°C | scalar |  |  |  |
 | `weather.track-temp-crew` | Track Temp Crew | number | temperature | °C | scalar |  |  |  |
 | `weather.track-wetness` | Track Wetness | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather` | Weather | number | dimensionless | count | scalar |  |  |  |

@@ -1,0 +1,35 @@
+{
+  "name": "@raceiq/game-raceroom",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./game-parser": "./src/game-parser.ts",
+    "./source": "./src/source.ts",
+    "./lap-policy": "./src/lap-policy.ts",
+    "./packet-sources.json": "./src/packet-sources.json",
+    "./frame": "./src/frame.ts",
+    "./test-support/snapshot": "./test/snapshot.ts"
+  },
+  "dependencies": {
+    "@raceiq/shared": "workspace:*",
+    "@raceiq/game-raceroom-metadata": "workspace:*",
+    "@raceiq/telemetry-core": "workspace:*",
+    "@raceiq/analysis-core": "workspace:*",
+    "@raceiq/capture-formats": "workspace:*",
+    "@raceiq/game-sdk": "workspace:*",
+    "@raceiq/game-catalogs": "workspace:*"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bunx tsc --project tsconfig.json --noEmit",
+    "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/game-raceroom",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/game-raceroom",
+    "test:e2e:recordings": "bun ../tooling/test/run-suite.ts e2e --package @raceiq/game-raceroom"
+  },
+  "devDependencies": {
+    "@raceiq/backend-core": "workspace:*",
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/test-fixtures": "workspace:*"
+  }
+}

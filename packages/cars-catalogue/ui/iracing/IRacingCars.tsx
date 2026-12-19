@@ -28,10 +28,10 @@ function categoryLabel(m: CarsCatalogueMessages, category: string): string {
   }
 }
 
-export function filterCatalogCars(cars: IRacingCatalogCar[], search: string, filterCategory: string | null, m?: CarsCatalogueMessages) {
+export function filterCatalogCars(cars: IRacingCatalogCar[], search: string, filterCategory: string | null, m?: CarsCatalogueMessages, gameId: "iracing" | "ams2" | "raceroom" = "iracing") {
   const query = search.trim().toLowerCase();
   return sortIRacingCars(cars.filter((car) =>
-    (!filterCategory || car.category === filterCategory) &&
+    (!filterCategory || car.category === filterCategory || (gameId === "raceroom" && car.classes?.includes(filterCategory))) &&
     (!query || car.name.toLowerCase().includes(query) ||
       (car.shortName ?? "").toLowerCase().includes(query) ||
       (car.searchTerms ?? "").toLowerCase().includes(query) ||
@@ -39,7 +39,7 @@ export function filterCatalogCars(cars: IRacingCatalogCar[], search: string, fil
   ));
 }
 
-export function IRacingCars({ gameId = "iracing" }: { gameId?: "iracing" | "ams2" }) {
+export function IRacingCars({ gameId = "iracing" }: { gameId?: "iracing" | "ams2" | "raceroom" }) {
   const { AppInput, SearchSelect, m, useUnits, loadIRacingCars } = useCarsCatalogueHost();
   const units = useUnits();
   const [search, setSearch] = useState("");
@@ -53,16 +53,18 @@ export function IRacingCars({ gameId = "iracing" }: { gameId?: "iracing" | "ams2
 
   const categoryOptions = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const car of cars) counts.set(car.category, (counts.get(car.category) ?? 0) + 1);
+    for (const car of cars) for (const category of new Set(gameId === "raceroom" && car.classes?.length ? car.classes : [car.category])) {
+      if (category) counts.set(category, (counts.get(category) ?? 0) + 1);
+    }
     return [
       { value: "__all_categories__", label: `${m.iracingcars_all_categories()} (${cars.length})` },
       ...[...counts.keys()]
         .sort((a, b) => categoryLabel(m, a).localeCompare(categoryLabel(m, b)))
         .map((category) => ({ value: category, label: `${categoryLabel(m, category)} (${counts.get(category)})` })),
     ];
-  }, [cars, m]);
+  }, [cars, m, gameId]);
 
-  const filtered = useMemo(() => filterCatalogCars(cars, search, filterCategory, m), [cars, filterCategory, search, m]);
+  const filtered = useMemo(() => filterCatalogCars(cars, search, filterCategory, m, gameId), [cars, filterCategory, search, m, gameId]);
   return (
     <div className="flex-1 overflow-auto p-4 space-y-4">
       <div className="flex items-center gap-3 flex-wrap">
@@ -74,7 +76,7 @@ export function IRacingCars({ gameId = "iracing" }: { gameId?: "iracing" | "ams2
         )}
       </div>
 
-      {!isLoading && (
+      {!isLoading && (gameId !== "raceroom" || categoryOptions.length > 1) && (
         <SearchSelect
           clearOnOpen
           value={filterCategory ?? ""}
@@ -100,7 +102,7 @@ export function IRacingCars({ gameId = "iracing" }: { gameId?: "iracing" | "ams2
 }
 
 
-export function CatalogCarCard({ car, gameId, unit, m }: { m: CarsCatalogueMessages; car: IRacingCatalogCar; gameId: "iracing" | "ams2"; unit: "metric" | "imperial" }) {
+export function CatalogCarCard({ car, gameId, unit, m }: { m: CarsCatalogueMessages; car: IRacingCatalogCar; gameId: "iracing" | "ams2" | "raceroom"; unit: "metric" | "imperial" }) {
   const [imageFailed, setImageFailed] = useState(false);
   const hasImage = Boolean(car.imageUrl?.trim()) && !imageFailed;
   const specifications: string[] = [];
@@ -111,7 +113,7 @@ export function CatalogCarCard({ car, gameId, unit, m }: { m: CarsCatalogueMessa
   return (
     <article className="group self-start overflow-hidden rounded-lg border border-app-border/10 bg-app-surface-alt/20 transition-colors hover:border-app-border-hover/30">
       {hasImage && <div className="relative h-40 overflow-hidden bg-gradient-to-br from-app-text/10 via-app-surface-alt/20 to-app-bg/20">
-        <div className="absolute inset-0 flex items-center justify-center text-3xl font-black italic text-app-text/10">{gameId === "ams2" ? "AMS2" : "iR"}</div>
+        <div className="absolute inset-0 flex items-center justify-center text-3xl font-black italic text-app-text/10">{gameId === "ams2" ? "AMS2" : gameId === "raceroom" ? "R3E" : "iR"}</div>
         {hasImage && (
           <img
             src={car.imageUrl}
@@ -130,10 +132,20 @@ export function CatalogCarCard({ car, gameId, unit, m }: { m: CarsCatalogueMessa
       </div>}
       <div className="p-3 space-y-2">
         {!hasImage && <div className="flex items-center justify-between gap-2">
-          <span className="text-app-caption font-bold text-app-text-muted">{gameId === "ams2" ? "AMS2" : "iR"}</span>
+          <span className="text-app-caption font-bold text-app-text-muted">{gameId === "ams2" ? "AMS2" : gameId === "raceroom" ? "R3E" : "iR"}</span>
           <span className="catalog-category-badge rounded border px-2 py-0.5 text-app-caption font-bold" data-catalog-category={car.category}>{categoryLabel(m, car.category)}</span>
         </div>}
         <h2 className="text-sm font-semibold leading-tight text-app-text">{car.name}</h2>
+        {gameId === "raceroom" && <>
+          {car.manufacturer && <p className="text-app-caption text-app-text-muted">{car.manufacturer}</p>}
+          <details className="text-app-caption text-app-text-muted">
+            <summary className="cursor-pointer">R3E · {car.id}</summary>
+            <p>{car.category} · {car.classId}</p>
+            {car.liveries && <ul className="mt-1 max-h-36 overflow-auto">
+              {car.liveries.map(livery => <li key={livery.id}>{livery.name} · {livery.id}</li>)}
+            </ul>}
+          </details>
+        </>}
         {specifications.length > 0 && (
           <div className="text-app-caption text-app-text-muted tabular-nums">{specifications.join(" · ")}</div>
         )}

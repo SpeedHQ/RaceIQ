@@ -8,6 +8,7 @@ import { iracingRecorder } from "@raceiq/game-iracing/recorder";
 import { RawSectionTap } from "@raceiq/game-sdk/session-capture/raw-section-tap";
 import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { iracingCaptureManager } from "./iracing-capture";
+import { RaceRoomTelemetrySource } from "@raceiq/game-raceroom/source";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { createLMUDumpReader } from "@raceiq/game-lmu/dump-reader";
@@ -18,6 +19,8 @@ import {
   getAcEvoReader,
   getIracingSource,
   getLmuSource,
+  getRaceRoomSource,
+  setRaceRoomSource,
   getAms2Source,
   setAms2Source,
   setAccReader,
@@ -91,6 +94,11 @@ export function startNativeSourceSupervisor(
       setIracingSource,
     ));
     trackStop(superviseSource(
+      isGameRunning("raceroom") || recordingGameId === "raceroom", "RaceRoom",
+      () => new RaceRoomTelemetrySource({ recordingEnabled: recordingGameId === "raceroom", ports: backendGameHostPorts }),
+      getRaceRoomSource, setRaceRoomSource,
+    ));
+    trackStop(superviseSource(
       isGameRunning("ams2") || recordingGameId === "ams2", "AMS2",
       () => new AMS2TelemetrySource({ recordingEnabled: recordingGameId === "ams2", ports: backendGameHostPorts }),
       getAms2Source, setAms2Source,
@@ -117,6 +125,7 @@ export function startNativeSourceSupervisor(
         getAcEvoReader(),
         getIracingSource(),
         getLmuSource(),
+        getRaceRoomSource(),
         getAms2Source(),
       ];
       setAccReader(null);
@@ -124,6 +133,7 @@ export function startNativeSourceSupervisor(
       setIracingSource(null);
       trackStop(accBroadcastClient.stop());
       setLmuSource(null);
+      setRaceRoomSource(null);
       setAms2Source(null);
       const stopped = await Promise.allSettled([
         ...pendingStops,

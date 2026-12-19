@@ -18,6 +18,7 @@ import type {
   ParserOutput,
 } from "./model";
 import { SETUP_GROUP_DEFINITIONS } from "@raceiq/shared/racing/setups/catalog/groups";
+import raceRoomSources from "@raceiq/game-raceroom/packet-sources.json" with { type: "json" };
 import ams2Sources from "@raceiq/game-ams2/packet-sources.json" with { type: "json" };
 const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
   "f1-2025": {
@@ -53,6 +54,8 @@ const SOURCE_ROOTS: Partial<Record<GameId, Record<string, string>>> = {
     scoring: "LMU.PlayerScoring",
   },
 };
+
+const RACEROOM_PACKET_SOURCES: Record<string, string[]> = raceRoomSources;
 
 const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   ...Object.fromEntries(Object.entries(ams2Sources).map(([field, source]) => [field, [source]])),
@@ -114,6 +117,7 @@ const GT7_PACKET_SOURCES: Record<string, string[]> = {
 const PACKET_SOURCE_OVERRIDES: Partial<
   Record<GameId, Record<string, string[]>>
 > = {
+  raceroom: RACEROOM_PACKET_SOURCES,
   ams2: AMS2_PACKET_SOURCES,
   gt7: GT7_PACKET_SOURCES,
   "f1-2025": {
@@ -555,7 +559,7 @@ function packetNativeMetadata(
   }
   if (gameId === "fm-2023" && key.startsWith("TireTemp")) {
     return {
-      nativeUnit: "°F",
+      nativeUnit: "Ãƒâ€šÃ‚Â°F",
       normalization: "(fahrenheit - 32) * 5 / 9",
     };
   }
@@ -817,7 +821,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Temperature measurements for each tire, from representative values down to carcass and tread-surface detail.",
     parentId: "tires",
-    canonicalUnit: "°C",
+    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
     children: [],
   });
   groups.set("tire.temperature.carcass", {
@@ -826,7 +830,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Internal tire temperatures. Sources may provide one core value or multiple carcass bands.",
     parentId: "tire.temperature",
-    canonicalUnit: "°C",
+    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
     children: [],
   });
   groups.set("tire.temperature.surface", {
@@ -835,7 +839,7 @@ function ensureCategoryGroups(groups: Map<string, CatalogGroup>): void {
     description:
       "Tread-surface temperatures, either representative or split into inner, middle, and outer bands.",
     parentId: "tire.temperature",
-    canonicalUnit: "°C",
+    canonicalUnit: "Ãƒâ€šÃ‚Â°C",
     children: [],
   });
   groups.set("weather.configured", {

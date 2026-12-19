@@ -7,6 +7,7 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { resolve } from "node:path";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
+import { registerRaceRoomTrack } from "@raceiq/game-raceroom-metadata/index";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import app from "../routes/index";
@@ -117,6 +118,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   injectDiscoveredIRacingIdentity(iracingCars, iracingTracks);
   const [lmuCars, lmuTracks] = await Promise.all([listDiscoveredCars("lmu"), listDiscoveredTracks("lmu")]);
   injectDiscoveredLMUIdentity(lmuCars, lmuTracks);
+  for (const track of await listDiscoveredTracks("raceroom")) registerRaceRoomTrack(track.trackId, track.name);
   injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"), await listDiscoveredTracks("ams2"));
 
   const firstRun = IS_COMPILED && isFirstRun();

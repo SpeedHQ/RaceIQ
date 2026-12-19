@@ -59,6 +59,7 @@ export interface CapturedLap {
   classification: LapClassification | null;
   sectors: number[] | null;
   nativeSectors?: number[] | null;
+  timingSource?: "native" | "derived-boundary" | null;
   /** Populated by parseDump helpers for test assertions only — not present in production. */
   packets?: TelemetryPacket[];
   versionIdentity?: TelemetryVersionIdentity;
@@ -106,6 +107,7 @@ export interface DbAdapter {
     classification: LapClassification | null,
     versionIdentity?: TelemetryVersionIdentity,
     nativeSectors?: number[] | null,
+    timingSource?: "native" | "derived-boundary" | null,
   ): Promise<number>;
   deleteLap(lapId: number): Promise<void>;
   /** Persist precomputed per-lap fuel/tyre metrics (migration v32 columns).
@@ -185,9 +187,9 @@ export class CapturingDbAdapter implements DbAdapter {
   }
 
   insertLap(...args: InsertLapParams): Promise<number> {
-    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors] = args;
+    const [sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource] = args;
     const id = ++this._lapId;
-    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity });
+    this.laps.push({ id, sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, classification, sectors, nativeSectors, versionIdentity, timingSource });
     this._lapIds.push(id);
     return Promise.resolve(id);
   }

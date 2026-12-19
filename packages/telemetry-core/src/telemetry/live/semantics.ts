@@ -10,6 +10,7 @@ export const LIVE_CORE_SEMANTIC_IDS = [
 export const LIVE_GAME_SEMANTIC_IDS = {
   gt7: [],
   "fm-2023": ["tire.temperature.surface.representative"],
+  raceroom: ["race.on-pit-road", "session.session-type", "timing.track-length", "timing.lap-fraction"],
   ams2: ["race.on-pit-road", "session.session-type", "timing.track-length"],
   acc: [
     "damage.brake-pad-wear", "race.flag-status", "race.pit-status", "session.session-type", "timing.session-time-left-ms", "timing.total-laps",

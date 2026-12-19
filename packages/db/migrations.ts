@@ -2285,6 +2285,11 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `DROP TABLE IF EXISTS track_outlines`,
     ],
   },
+  {
+    version: 92,
+    name: "lap timing provenance",
+    sql: ["ALTER TABLE laps ADD COLUMN timing_source TEXT CHECK(timing_source IN ('native','derived-boundary'))"],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

@@ -1,3 +1,4 @@
+import { raceRoomParser } from "@raceiq/game-raceroom/game-parser";
 import { ams2Parser } from "@raceiq/game-ams2/game-parser";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryParser } from "./parser";
@@ -12,6 +13,7 @@ import { gt7Parser } from "@raceiq/game-gt7/parser";
 /** Select parser explicitly by game; parser-owned state remains caller-owned. */
 export function getGameParser(gameId: GameId): TelemetryParser<any> {
   switch (gameId) {
+    case "raceroom": return raceRoomParser;
     case "ams2": return ams2Parser;
     case "acc": return accParser;
     case "ac-evo": return acEvoParser;

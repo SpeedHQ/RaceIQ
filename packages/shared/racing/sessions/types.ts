@@ -24,6 +24,7 @@ export type ProcessingMetadata =
   | { state: "failed"; stage: ProcessingStage; error: string };
 
 export interface LapMeta extends Partial<TelemetryVersionIdentity> {
+  timingSource?: "native" | "derived-boundary" | null;
   processing: ProcessingMetadata;
   id: number;
   sessionId: number;

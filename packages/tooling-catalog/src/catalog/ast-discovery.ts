@@ -112,7 +112,7 @@ async function parserOutput(gameId: GameId): Promise<ParserOutput> {
   const source = (await readFile(resolve(ROOT, PARSER_FILES[gameId]), "utf8")).replace(/\r\n?/g, "\n");
   const tree = ast(source);
   const properties =
-    gameId === "iracing" || gameId === "lmu" || gameId === "ams2" || gameId === "gt7"
+    gameId === "iracing" || gameId === "lmu" || gameId === "ams2" || gameId === "gt7" || gameId === "raceroom"
       ? largestReturnObject(tree)
       : objectCandidate(tree, "packet");
   if (properties.size < 90) {
@@ -360,14 +360,14 @@ function unitFor(name: string, type = ""): string {
   const exactUnits: Record<string, string> = {
     sessionuid: "text",
     israceon: "boolean",
-    accel: "0–255",
-    brake: "0–255",
-    clutch: "0–255",
-    handbrake: "0–255",
+    accel: "0â€“255",
+    brake: "0â€“255",
+    clutch: "0â€“255",
+    handbrake: "0â€“255",
     gear: "index",
-    steer: "-128–127",
-    normdrivingline: "-128–127",
-    normaibrakediff: "-128–127",
+    steer: "-128â€“127",
+    normdrivingline: "-128â€“127",
+    normaibrakediff: "-128â€“127",
     boost: "psi",
     carordinal: "id",
     trackordinal: "id",
@@ -397,15 +397,15 @@ function unitFor(name: string, type = ""): string {
   if (/speedtrap|pitspeedlimit/.test(lower)) return "km/h";
   if (/energy|harvest|deployed/.test(lower)) return "J";
   if (/(^|[^a-z])is[A-Z]|active|allowed|enabled|available/.test(name)) return "boolean";
-  if (/temperature|temp/.test(lower)) return "°C";
+  if (/temperature|temp/.test(lower)) return "Â°C";
   if (/pressurebar|oilpressure/.test(lower)) return "bar";
   if (/pressure/.test(lower)) return /brakepressure/.test(lower) ? "%" : "psi";
   if (/rpm/.test(lower)) return "rpm";
   if (/power|bhp/.test(lower)) return /bhp/.test(lower) ? "bhp" : "W";
-  if (/torque/.test(lower)) return "N·m";
-  if (/angle|yaw|pitch|roll|camber|toe|heading|direction/.test(lower)) return /setup/.test(lower) ? "°" : "rad";
+  if (/torque/.test(lower)) return "NÂ·m";
+  if (/angle|yaw|pitch|roll|camber|toe|heading|direction/.test(lower)) return /setup/.test(lower) ? "Â°" : "rad";
   if (/rate/.test(lower)) return "rad/s";
-  if (/acceleration|gforce|accel[xyz]/.test(lower)) return "m/s²";
+  if (/acceleration|gforce|accel[xyz]/.test(lower)) return "m/sÂ²";
   if (/speed/.test(lower)) return "m/s";
   if (/time.*ms|timestampms|timems|ms$/.test(lower)) return "ms";
   if (/sessioncurrentlap|lapnumber|total.*laps/.test(lower)) return "count";

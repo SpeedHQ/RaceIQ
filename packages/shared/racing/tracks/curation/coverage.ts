@@ -27,6 +27,7 @@ const GAME_LABELS: Record<GameId, string> = {
   iracing: "iRacing (iracing)",
   lmu: "Le Mans Ultimate (lmu)",
   ams2: "Automobilista 2 (ams2)",
+  raceroom: "RaceRoom (raceroom)",
   gt7: "Gran Turismo 7 (gt7)",
 };
 

@@ -41,6 +41,7 @@
     "./session/preopened-file-writer": "./src/session/preopened-file-writer.ts",
     "./session/source-writer-worker": "./src/session/source-writer-worker.ts",
     "./session/durable-directory": "./src/session/durable-directory.ts",
+    "./raceroom/dump": "./src/raceroom/dump.ts",
     "./ams2/dump": "./src/ams2/dump.ts",
     "./raw-dump": "./src/raw-dump.ts",
     "./lmu/frame-header": "./src/lmu/frame-header.ts",

@@ -5,9 +5,10 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapResetResult } from "./boundaries";
 export interface LapDetectorPolicy {
   resolveLapReset?(previous: TelemetryPacket, lastLastLap: number, packet: TelemetryPacket): LapResetResult;
+  timingSource?(packets: readonly TelemetryPacket[], next: TelemetryPacket): "native" | "derived-boundary" | null;
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
-  invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;
+  invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number, next?: TelemetryPacket): string | null;
   /** Running-start rule for timer resets; defaults to the ordinal engine's `isRunningStart`. */
   isRunningStart?(previous: TelemetryPacket, packet: TelemetryPacket): boolean;
   /** Recorded time for a lap that ends without crossing the line, or null to drop it. */
@@ -51,7 +52,10 @@ export function assessLapRecording(
   if (packets.length < 30) return { valid: false, reason: "too few telemetry packets" };
   const first = packets[0]!;
   const last = packets[packets.length - 1]!;
-  const lapDistance = last.DistanceTraveled - first.DistanceTraveled;
+  const wrapped = last.gameId === "raceroom" && !!last.raceroom && packets.slice(-4, -1).some(p =>
+    p.gameId === "raceroom" && !!p.raceroom && p.raceroom.trackLengthM === last.raceroom!.trackLengthM &&
+    p.raceroom.lapFraction > 0.98 && last.raceroom!.lapFraction < 0.02);
+  const lapDistance = last.DistanceTraveled + (wrapped ? last.raceroom!.trackLengthM : 0) - first.DistanceTraveled;
   if (lapDistance < 100) return { valid: false, reason: "telemetry distance too short" };
 
   // Frames carried past the line still read the previous lap's clock.

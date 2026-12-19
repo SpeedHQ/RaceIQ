@@ -65,7 +65,7 @@ const MIN_FRAMES = 0;
 
 const CAPTURE = "packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz";
 const IRACING_CAPTURE = "packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz";
-const GAME_CAPTURES: Record<Exclude<GameId, "gt7">, { capture: string; label: string }> = {
+const GAME_CAPTURES: Record<Exclude<GameId, "gt7" | "raceroom">, { capture: string; label: string }> = {
   "fm-2023": { capture: CAPTURE, label: "Forza Motorsport" },
   "f1-2025": { capture: "packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z.bin.gz", label: "F1 25" },
   acc: { capture: "packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z.bin.gz", label: "Assetto Corsa Competizione" },
@@ -325,7 +325,7 @@ describe("lap export → import round-trip (real capture)", () => {
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {
-    if (gameId === "gt7") continue; // Only a packet fixture is available for GT7.
+    if (gameId === "gt7" || gameId === "raceroom") continue; // Only a packet fixture is available for GT7.
     const { capture, label } = GAME_CAPTURES[gameId];
     test(`${label} selected lap preserves source telemetry through export and import`, async () => {
       const { sid, rows } = await seedSession({

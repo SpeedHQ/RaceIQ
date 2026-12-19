@@ -104,6 +104,8 @@ export interface AccCatalogueCar {
 export interface AcEvoCatalogueCar { id: string; name: string; class: string; imageModel: string | null }
 export interface IRacingCatalogueCar {
   id: string; name: string; shortName?: string | null; path: string; category: string; imageUrl: string;
+  manufacturer?: string; classId?: string; classes?: string[];
+  defaultLiveryId?: string; liveries?: { id: string; name: string; classId: string }[];
   hp?: number | null; weightLb?: number | null; hasHeadlights?: boolean | null;
   rainEnabled?: boolean | null; hasMultipleDryTireTypes?: boolean | null; searchTerms?: string | null;
 }
@@ -119,7 +121,7 @@ export interface CarsCatalogueHost {
   loadCars: (gameId: GameId) => Promise<Car[]>;
   loadAccCars: () => Promise<AccCatalogueCar[]>;
   loadAcEvoCars: () => Promise<AcEvoCatalogueCar[]>;
-  loadIRacingCars: (gameId?: "iracing" | "ams2") => Promise<IRacingCatalogueCar[]>;
+  loadIRacingCars: (gameId?: "iracing" | "ams2" | "raceroom") => Promise<IRacingCatalogueCar[]>;
   loadLMUCars: () => Promise<LMUCatalogueCar[]>;
   PiBadge: ComponentType<{ pi: number; showNumber?: boolean }>;
   AppInput: ComponentType<ComponentProps<"input">>;
