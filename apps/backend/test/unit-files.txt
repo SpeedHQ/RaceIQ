@@ -22,6 +22,10 @@ apps/backend/test/ai/prompts/inputs-compare-prompt.test.ts
 apps/backend/test/ai/prompts/tune-chat-intent-prompt.test.ts
 apps/backend/test/ai/prompts/tune-chat-prompt.test.ts
 apps/backend/test/ai/providers/analysis-provider-binding.test.ts
+apps/backend/test/ai/providers/codex-rpc.test.ts
+apps/backend/test/ai/providers/codex-runtime.test.ts
+apps/backend/test/ai/providers/codex-tool-dispatch.test.ts
+apps/backend/test/ai/providers/codex-tool-profile.test.ts
 apps/backend/test/ai/providers/anthropic-provider.test.ts
 apps/backend/test/ai/providers/chatgpt-chat-pricing.test.ts
 apps/backend/test/ai/providers/chatgpt-subscription-adapter.test.ts
