@@ -1183,10 +1183,10 @@
     "gridSize": 32
   },
   {
-    "id": "580246233",
+    "id": "1005364016",
     "serverId": null,
     "layout": "Istanbul Park",
-    "telemetryName": null,
+    "telemetryName": "Istanbul - Istanbul_GP",
     "name": "Istanbul Park GP",
     "variant": "Istanbul Park",
     "nativeLengthM": null,

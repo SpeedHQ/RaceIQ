@@ -80,9 +80,10 @@ Unverified layouts may still lack maps or curated corner segments.
 ## AMS2 1.7 additions
 
 The four McLarens and Istanbul Park are listed from Reiza release notes in
-catalog-supplement-1-7.json. Their name-derived IDs are provisional until
-native names and server inventory IDs are verified. Empty server ID lists and
-null track fields mean unavailable. Istanbul geometry comes from the installed
-Istanbul_GP AIW; native telemetry names and server IDs remain unverified.
+catalog-supplement-1-7.json. Istanbul uses the observed telemetry name
+`Istanbul - Istanbul_GP` for its RaceIQ ID. Its server ID is unavailable.
+Native telemetry confirms McLaren MP4/23 and F-V8_Gen2. The MP4/5, MP4/16 and
+MP4/20 native names and class identifiers remain provisional. All four car
+server IDs are unavailable. Istanbul geometry comes from the installed AIW.
 When a newer server snapshot includes these entries, reconcile names and IDs
 before removing the corresponding supplemental entries.

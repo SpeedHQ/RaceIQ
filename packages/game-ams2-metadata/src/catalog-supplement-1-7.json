@@ -29,6 +29,7 @@
   "tracks": [
     {
       "layout": "Istanbul Park",
+      "telemetryName": "Istanbul - Istanbul_GP",
       "name": "Istanbul Park GP",
       "geometryLayout": "Istanbul_GP"
     }

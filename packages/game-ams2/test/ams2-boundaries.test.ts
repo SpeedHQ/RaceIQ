@@ -5,6 +5,9 @@ import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, get
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { matchAMS2Layout, parseAMS2TrackSvg } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { ams2TrackGeometry } from "../src/track-geometry";
+import { normalizeAMS2Frame } from "../src/normalizer";
+import { encodeAMS2Frame } from "../src/frame";
+import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE } from "../src/layout";
 
 const assets = resolve(import.meta.dir, "../assets");
 const catalog = JSON.parse(readFileSync(resolve(assets, "tracks.json"), "utf8")) as {
@@ -181,4 +184,24 @@ test("AMS2 1.7 catalog entries retain separate identities without invented asset
   expect(track.serverId).toBeNull();
   expect(track.geometryLayout).toBe("Istanbul_GP");
   expect(ams2TrackGeometry.outline(track.id)?.length).toBeGreaterThan(600);
+});
+
+test("Istanbul native telemetry resolves to its catalog identity and geometry", () => {
+  const nativeName = "Istanbul - Istanbul_GP";
+  const track = ams2TrackCatalog.find(entry => entry.layout === "Istanbul Park")!;
+  expect(ams2IdentityId(nativeName)).toBe("1005364016");
+  expect(ams2IdentityId("Istanbul Park")).toBe("580246233");
+  expect(track).toMatchObject({ id: "1005364016", telemetryName: nativeName, serverId: null });
+  expect(getAMS2CatalogTrack("1005364016")).toEqual(track);
+  const memory = Buffer.alloc(AMS2_MEMORY_SIZE);
+  memory.writeUInt32LE(14, L.mVersion);
+  memory.writeInt32LE(1, L.mNumParticipants);
+  memory.write("McLaren MP4/23", L.mCarName);
+  memory.write("Istanbul", L.mTrackLocation);
+  memory.write("Istanbul_GP", L.mTrackVariation);
+  memory.writeFloatLE(5338.5888671875, L.mTrackLength);
+  const packet = normalizeAMS2Frame(encodeAMS2Frame(memory, 1, 1))!;
+  expect(packet.trackId).toBe(track.id);
+  expect(packet.ams2?.trackName).toBe(nativeName);
+  expect(ams2TrackGeometry.outline(packet.trackId)?.length).toBeGreaterThan(600);
 });

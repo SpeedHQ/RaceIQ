@@ -67,7 +67,7 @@ if (import.meta.main) {
   // from the pinned server inventory until a newer snapshot includes them.
   const supplement = JSON.parse(readFileSync(resolve(output,"catalog-supplement-1-7.json"),"utf8")) as {
     cars: Array<{name: string; classes: string[]}>;
-    tracks: Array<{layout: string; name: string; geometryLayout?: string}>;
+    tracks: Array<{layout: string; name: string; telemetryName?: string; geometryLayout?: string}>;
   };
   for (const car of supplement.cars) {
     const id = ams2IdentityId(car.name);
@@ -77,13 +77,13 @@ if (import.meta.main) {
   }
   for (const track of supplement.tracks) {
     if (result.tracks.some(entry => entry.layout.toLowerCase() === track.layout.toLowerCase())) continue;
-    const id = ams2IdentityId(track.layout);
+    const id = ams2IdentityId(track.telemetryName ?? track.layout);
     if (result.tracks.some(entry => entry.id === id)) throw new Error("AMS2 supplemental track ID collision");
     const geometryMatch = track.geometryLayout
       ? geometry.find(entry => entry.layout === track.geometryLayout) : undefined;
     if (track.geometryLayout && !geometryMatch) throw new Error("Missing AMS2 supplemental geometry");
     result.tracks.push({id, serverId: null, layout: track.layout,
-      telemetryName: null, name: track.name, variant: track.layout, nativeLengthM: null,
+      telemetryName: track.telemetryName ?? null, name: track.name, variant: track.layout, nativeLengthM: null,
       lengthM: geometryMatch?.lengthM ?? null, geometryLayout: geometryMatch?.layout ?? null, commonTrackName: null, gridSize: null});
   }
   result.cars.sort((a,b) => a.name.localeCompare(b.name));

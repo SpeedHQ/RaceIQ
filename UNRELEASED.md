@@ -1,4 +1,5 @@
 ### Features
+- Add AMS2 1.7 McLaren catalog entries and Istanbul Park GP track geometry.
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
