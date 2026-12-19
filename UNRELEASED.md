@@ -17,7 +17,7 @@
 
 ### Internal
 
-- Upgrade Bun and its type definitions to 1.5.0 across local tooling, containers, and CI.
+- Upgrade Bun and its type definitions to 1.5.0 across local tooling, containers, and CI, and compile the server binary ahead of time with `bun compile`.
 - Browser import E2E specs import one-lap capture slices and stub catalogue pagination instead of importing whole sessions.
 - Affected test selection no longer selects every directory-scanning test for root files such as `UNRELEASED.md` or for common basenames, and follows `bun run <script>` calls to the script's entry file; recent commits select about a third fewer integration and unit tests.
 - Isolate the legacy LMU opponent-removal integration test from background indexing.
