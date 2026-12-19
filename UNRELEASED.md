@@ -5,6 +5,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- AI corner analysis shows whether braking began before or after corner entry, and distinguishes missing data from braking exactly at entry.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
