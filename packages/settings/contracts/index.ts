@@ -46,7 +46,6 @@ export interface DisplaySettings {
   cacheMaxMB: number;
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
-  radioTextCalloutsEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
   radioProximityBeepEnabled: boolean;
@@ -366,6 +365,7 @@ export interface SettingsAppComponents {
   AccessSection: ComponentType;
   AccessSetupForm: ComponentType<{ setup?: boolean; protectedAccess?: boolean; overridden?: boolean; language?: string; submitContainer?: HTMLElement | null; onComplete: () => Promise<void> }>;
   LiveEngineerSection: ComponentType;
+  LiveEngineerVoiceUpdateCard: ComponentType<{ checkRequest?: number }>;
   LiveEngineerPackageStep: ComponentType;
 }
 

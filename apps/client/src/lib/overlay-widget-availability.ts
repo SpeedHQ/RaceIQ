@@ -2,6 +2,7 @@ import type { OverlayWidget } from "@raceiq/shared/overlays/layout";
 import { isSemanticMappedForGame } from "@raceiq/shared/telemetry/catalog/query";
 import { areSemanticGroupsMappedForGame, BRAKE_MARKER_SEMANTICS, THROTTLE_MARKER_SEMANTICS } from "@raceiq/shared/racing/live/input-markers";
 import {
+  ELECTRONICS_WIDGET_SEMANTICS,
   FUEL_WIDGET_SEMANTICS,
   PIT_WIDGET_SEMANTICS,
   TIRES_WIDGET_SEMANTICS,
@@ -33,6 +34,7 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
   segments: "context",
   sectors: "context",
   fuel: FUEL_WIDGET_SEMANTICS,
+  electronics: ELECTRONICS_WIDGET_SEMANTICS,
   tires: TIRES_WIDGET_SEMANTICS,
   trackmap: TRACKMAP_WIDGET_SEMANTICS,
   session: [

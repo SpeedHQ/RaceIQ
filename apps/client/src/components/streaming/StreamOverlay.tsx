@@ -5,7 +5,7 @@ import { m } from "@/paraglide/messages";
 import { PedalInputGraph, SteeringInputGraph } from "./InputGraph";
 import { OverlayPanel } from "./overlay-ui";
 import { PitWindowWidget, RaceWidget } from "./widgets/DashboardCardWidgets";
-import { DamageWidget, ErsWidget, FuelWidget, TiresWidget } from "./widgets/CarWidgets";
+import { DamageWidget, ElectronicsWidget, ErsWidget, FuelWidget, TiresWidget } from "./widgets/CarWidgets";
 import { DeltaWidget } from "./widgets/DeltaWidget";
 import { SegmentsWidget } from "./widgets/SegmentsWidget";
 import { DistanceWidget, DrivingWidget, LapsWidget, SectorsWidget, TimingWidget } from "./widgets/DriverWidgets";
@@ -63,6 +63,7 @@ const WIDGETS: Record<Exclude<OverlayWidget, FeedWidgetId>, (props: WidgetProps)
   menu: () => <MenuButton />,
   damage: ({ data }) => <DamageWidget data={data} />,
   ers: ({ data }) => <ErsWidget data={data} />,
+  electronics: ({ data }) => <ElectronicsWidget data={data} />,
   trackmap: ({ data, mapZoom }) => <TrackMapWidget data={data} zoom={mapZoom} />,
   gforce: ({ data }) => <GForceWidget data={data} />,
   weather: ({ data, unit }) => <WeatherConditionsWidget data={data} unit={unit} />,

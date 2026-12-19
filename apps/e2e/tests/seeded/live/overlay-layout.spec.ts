@@ -12,6 +12,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
 const MAX_PLACEMENTS = 24;
+const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
 
 type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: Record<string, unknown>[] };
 
@@ -44,7 +45,7 @@ async function getLayout(request: APIRequestContext): Promise<StoredLayout> {
 async function openGameOverlay(page: Page) {
   // The layout editor only shows when RaceIQ Desktop hosts the backend, which this harness cannot
   // launch; report a stopped desktop host so the real layout API stays under test.
-  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: HOST_STOPPED }));
   await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
   const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
   await expect(editor).toBeVisible({ timeout: 30_000 });
@@ -53,9 +54,12 @@ async function openGameOverlay(page: Page) {
     editor,
     rows: editor.getByRole("listitem"),
     add: editor.getByRole("button", { name: "Add widget", exact: true }),
+    preview: editor.getByRole("group", { name: "Layout preview", exact: true }),
+    box: (title: string) => editor.getByRole("group", { name: "Layout preview", exact: true }).getByRole("button", { name: title, exact: true }),
+    select: (title: string) => editor.getByRole("button", { name: `Select: ${title}`, exact: true }),
+    removeWidget: (title: string) => editor.getByRole("button", { name: `Remove: ${title}`, exact: true }),
     save: editor.getByRole("button", { name: "Save layout", exact: true }),
-    // The labels wrap their <select>, so the accessible name includes every option: match by label text.
-    widgetSelect: editor.locator("label", { hasText: "Widget" }).locator("select"),
+    // The label wraps its <select>, so the accessible name includes every option: match by label text.
     unitSelect: editor.locator("label", { hasText: "Layout units" }).locator("select"),
   };
 }
@@ -91,19 +95,26 @@ test.describe("game overlays layout", () => {
   // S3. The seeded data directory never saved a layout; the key is removed to reproduce that state.
   // The harness cannot restart the shared server, so persistence is proven through settings.json on
   // disk plus a brand-new browser context (no shared client cache) that reads it back from the API.
-  test("S3 empty layout, add and save a placement, placement persists", async ({ page, browser, request }) => {
+  test("S3 empty layout has no add control; a seeded layout edited in the preview saves and persists", async ({ page, browser, request }) => {
     setStoredLayout(undefined);
     expect(await getLayout(request)).toEqual({ version: 1, unit: "metric", placements: [] });
 
-    const gameOverlay = await openGameOverlay(page);
-    await expect(gameOverlay.editor.getByText("No widgets placed yet.")).toBeVisible();
-    await expect(gameOverlay.rows).toHaveCount(0);
-    await expect(gameOverlay.save).toBeDisabled();
+    const empty = await openGameOverlay(page);
+    await expect(empty.editor.getByText("No widgets placed yet.")).toBeVisible();
+    await expect(empty.rows).toHaveCount(0);
+    await expect(empty.add).toHaveCount(0);
+    await expect(empty.save).toBeDisabled();
 
-    await gameOverlay.widgetSelect.selectOption({ label: "Fuel" });
-    await gameOverlay.add.click();
+    setStoredLayout({ ...layoutOf(0), placements: [placement(0, "fuel"), placement(1, "relative")] });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const gameOverlay = await openGameOverlay(page);
+    await expect(gameOverlay.rows).toHaveCount(2);
+    await expect(gameOverlay.box("Fuel")).toBeVisible();
+    await expect(gameOverlay.box("Relative")).toBeVisible();
+
+    await gameOverlay.select("Relative").click();
+    await gameOverlay.removeWidget("Relative").click();
     await expect(gameOverlay.rows).toHaveCount(1);
-    await expect(gameOverlay.rows.first()).toContainText("Fuel");
     await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
     await gameOverlay.save.click();
     await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
@@ -115,13 +126,13 @@ test.describe("game overlays layout", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     const reloaded = await openGameOverlay(page);
     await expect(reloaded.rows).toHaveCount(1);
-    await expect(reloaded.rows.first()).toContainText("Fuel");
+    await expect(reloaded.box("Fuel")).toBeVisible();
 
     const fresh = await newGameOverlayContext(browser);
     try {
       const freshGameOverlay = await openGameOverlay(fresh.page);
       await expect(freshGameOverlay.rows).toHaveCount(1);
-      await expect(freshGameOverlay.rows.first()).toContainText("Fuel");
+      await expect(freshGameOverlay.box("Fuel")).toBeVisible();
       expect((await getLayout(fresh.context.request)).placements).toHaveLength(1);
     } finally {
       await fresh.context.close();
@@ -131,17 +142,18 @@ test.describe("game overlays layout", () => {
   // S4. Unknown widget id in settings.json is dropped; a save in context A reaches context B through
   // the layout notification without a reload; one save produces exactly one notification.
   test("S4 second context sees a saved change without reload; unknown placement is dropped", async ({ page, browser, request }) => {
-    setStoredLayout({ ...layoutOf(0), placements: [placement(0, "relative"), { ...placement(1), id: "e2e-unknown", widget: "hologram" }] });
+    setStoredLayout({ ...layoutOf(0), placements: [placement(0, "relative"), placement(1, "fuel"), { ...placement(2), id: "e2e-unknown", widget: "hologram" }] });
     const seeded = await getLayout(request);
-    expect(seeded.placements.map((entry) => entry.id)).toEqual(["e2e-placement-0"]);
+    expect(seeded.placements.map((entry) => entry.id)).toEqual(["e2e-placement-0", "e2e-placement-1"]);
 
     const a = await openGameOverlay(page);
     const other = await newGameOverlayContext(browser);
     try {
       const b = await openGameOverlay(other.page);
-      await expect(a.rows).toHaveCount(1);
-      await expect(b.rows).toHaveCount(1);
-      await expect(b.rows.first()).toContainText("Relative");
+      await expect(a.rows).toHaveCount(2);
+      await expect(b.rows).toHaveCount(2);
+      await expect(b.box("Relative")).toBeVisible();
+      await expect(b.box("Fuel")).toBeVisible();
       await expect(other.page.getByText("hologram")).toHaveCount(0);
 
       await other.page.evaluate(() => new Promise<void>((resolveOpen, reject) => {
@@ -155,28 +167,29 @@ test.describe("game overlays layout", () => {
         socket.onerror = () => reject(new Error("WebSocket failed to open"));
       }));
 
-      await a.widgetSelect.selectOption({ label: "Fuel" });
-      await a.add.click();
-      await expect(a.rows).toHaveCount(2);
+      await a.select("Fuel").click();
+      await a.removeWidget("Fuel").click();
+      await expect(a.rows).toHaveCount(1);
       await a.save.click();
 
-      await expect(b.rows).toHaveCount(2, { timeout: 15_000 });
-      await expect(b.rows.nth(1)).toContainText("Fuel");
+      await expect(b.rows).toHaveCount(1, { timeout: 15_000 });
+      await expect(b.box("Fuel")).toHaveCount(0);
+      await expect(b.box("Relative")).toBeVisible();
       await expect(other.page.getByText("Unsaved changes")).toBeHidden();
       await other.page.waitForTimeout(1_000);
       expect(await other.page.evaluate(() => (window as unknown as { __overlayLayoutUpdates: number }).__overlayLayoutUpdates)).toBe(1);
 
       const stored = await getLayout(request);
-      expect(stored.placements.map((entry) => entry.widget)).toEqual(["relative", "fuel"]);
+      expect(stored.placements.map((entry) => entry.widget)).toEqual(["relative"]);
       expect(JSON.stringify(readSettings().overlayLayout)).not.toContain("hologram");
     } finally {
       await other.context.close();
     }
   });
 
-  // S5. The UI disables Add at the limit and keeps its edits when a save is rejected. Server-side
+  // S5. The dashboard layout page has no Add widget control (widgets are added in the on-screen editor) and keeps its edits when a save is rejected. Server-side
   // limit/duplicate validation lives in apps/backend/test/overlays/layout-routes.test.ts.
-  test("S5 limit disables Add; UI keeps edits on rejected save", async ({ page, request }) => {
+  test("S5 layout page has no Add widget button; UI keeps edits on rejected save", async ({ page, request }) => {
     const full = layoutOf(MAX_PLACEMENTS);
     setStoredLayout(full);
     expect(await getLayout(request)).toEqual(full);
@@ -185,8 +198,7 @@ test.describe("game overlays layout", () => {
 
     const gameOverlay = await openGameOverlay(page);
     await expect(gameOverlay.rows).toHaveCount(MAX_PLACEMENTS);
-    await expect(gameOverlay.add).toBeDisabled();
-    await expect(gameOverlay.editor.getByText(`Limit of ${MAX_PLACEMENTS} widgets reached. Remove one to add another.`)).toBeVisible();
+    await expect(gameOverlay.add).toHaveCount(0);
 
     // The editor cannot build an invalid layout, so the save is forwarded to the real server with a
     // duplicated id; the 400 the UI shows is the server's own answer.
@@ -213,7 +225,7 @@ test.describe("game overlays layout", () => {
       const body = (await response.json()) as { features: Record<string, boolean> };
       await route.fulfill({ response, json: { ...body, features: { ...body.features, gameOverlays: false } } });
     });
-    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: HOST_STOPPED }));
     await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/overlays\/streaming$/);
     await expect(page.getByRole("button", { name: "Copy URL" }).first()).toBeVisible({ timeout: 30_000 });

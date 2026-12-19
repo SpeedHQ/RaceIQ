@@ -813,7 +813,18 @@ fn unregister_hide_shortcut(app: &AppHandle, shortcut: Shortcut) {
 /// outcome. Another application may hold the hotkey; overlays still run.
 #[cfg(windows)]
 fn sync_hide_hotkey(app: &AppHandle, record: &OverlayRecord) {
-    let Some(wanted) = record.hide_hotkey.clone().filter(|_| record.running) else {
+    if !record.running {
+        return;
+    }
+    let Some(wanted) = record.hide_hotkey.clone() else {
+        let released = {
+            let mut inner = lock(app);
+            inner.hide_hotkey = None;
+            inner.hide_shortcut.take()
+        };
+        if let Some(shortcut) = released {
+            unregister_hide_shortcut(app, shortcut);
+        }
         return;
     };
     let previous = {

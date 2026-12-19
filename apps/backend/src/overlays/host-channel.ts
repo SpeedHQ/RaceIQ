@@ -1,4 +1,4 @@
-import type { OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
+import type { OverlayHostMonitor, OverlayHostReason, OverlayHostStatus, OverlayLayoutV1 } from "@raceiq/shared/overlays/layout";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
@@ -12,8 +12,6 @@ import {
 } from "./layout-store";
 
 const OVERLAY_APPLY_TIMEOUT_MS = 10_000;
-
-interface OverlayMonitor { id: string; width: number; height: number; primary: boolean }
 
 export interface OverlayHostChannelDeps {
   platform: string;
@@ -38,7 +36,7 @@ export interface OverlayHostChannelDeps {
 
 interface OverlayHostChannel {
   getStatus(): OverlayHostStatus;
-  getMonitors(): readonly OverlayMonitor[];
+  getMonitors(): readonly OverlayHostMonitor[];
   /** Subscribes to layout changes and resumes remembered overlays. */
   init(): void;
   start(): OverlayHostStatus;
@@ -49,6 +47,8 @@ interface OverlayHostChannel {
   setMenuOpen(open: boolean): void;
   /** Persists the hotkey and re-applies while active; accepted in every state. */
   setHideHotkey(hotkey: string): OverlayHostStatus;
+  /** Releases the hide hotkey while the dashboard records a new one; cleared by stop and setHideHotkey. */
+  suspendHideHotkey(suspended: boolean): void;
   handleMessage(message: unknown): void;
 }
 
@@ -63,9 +63,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseMonitors(value: unknown): OverlayMonitor[] {
+function parseMonitors(value: unknown): OverlayHostMonitor[] {
   if (!Array.isArray(value)) return [];
-  const monitors: OverlayMonitor[] = [];
+  const monitors: OverlayHostMonitor[] = [];
   for (const m of value) {
     if (isRecord(m) && typeof m.id === "string" && typeof m.width === "number" && typeof m.height === "number") {
       monitors.push({ id: m.id, width: m.width, height: m.height, primary: m.primary === true });
@@ -81,15 +81,16 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   let editing = false;
   let menuOpen = false;
   let hideHotkeyRegistered = true;
-  let monitors: OverlayMonitor[] = [];
+  let hideHotkeySuspended = false;
+  let monitors: OverlayHostMonitor[] = [];
   let cancelTimer: (() => void) | null = null;
   let unsubscribe: (() => void) | null = null;
 
   const status = (): OverlayHostStatus => {
     const hideHotkey = deps.layoutStore.getHideHotkey();
     return reason
-      ? { state, reason, editing, hideHotkey, hideHotkeyRegistered }
-      : { state, editing, hideHotkey, hideHotkeyRegistered };
+      ? { state, reason, editing, monitors, hideHotkey, hideHotkeyRegistered }
+      : { state, editing, monitors, hideHotkey, hideHotkeyRegistered };
   };
 
   const clearTimer = () => { cancelTimer?.(); cancelTimer = null; };
@@ -112,7 +113,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     const layout = deps.layoutStore.getLayout();
     if (!running || editing || !layout.placements.some((p) => p.widget === "menu" && p.enabled)) menuOpen = false;
     try {
-      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, gameProcesses: deps.gameProcesses(), hideHotkey: deps.layoutStore.getHideHotkey(), layout })}\n`);
+      deps.write(`${JSON.stringify({ type: "raceiq-overlay", protocolVersion: 1, command: "apply", running, editing, menuOpen, gameProcesses: deps.gameProcesses(), hideHotkey: hideHotkeySuspended ? undefined : deps.layoutStore.getHideHotkey(), layout })}\n`);
     } catch (error) {
       console.error("[Overlays] Could not reach desktop host:", error);
       if (running) fail();
@@ -140,6 +141,7 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     clearTimer();
     monitors = [];
     hideHotkeyRegistered = true;
+    hideHotkeySuspended = false;
     deps.layoutStore.setRemembered(false);
     if (wasStopped) return status();
     editing = false;
@@ -152,7 +154,10 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
   const onApplied = (message: Record<string, unknown>) => {
     if (!active()) return;
     clearTimer();
-    monitors = parseMonitors(message.monitors);
+    const next = parseMonitors(message.monitors);
+    const monitorsChanged = JSON.stringify(next) !== JSON.stringify(monitors);
+    monitors = next;
+    if (state === "running" && monitorsChanged) deps.broadcast({ type: "overlay-host-status", status: status() });
     setState("running", undefined, editing);
   };
 
@@ -212,9 +217,15 @@ export function createOverlayHostChannel(deps: OverlayHostChannelDeps): OverlayH
     setHideHotkey(hotkey) {
       deps.layoutStore.setHideHotkey(hotkey);
       hideHotkeyRegistered = true;
+      hideHotkeySuspended = false;
       deps.broadcast({ type: "overlay-host-status", status: status() });
       if (active()) emitApply(true);
       return status();
+    },
+    suspendHideHotkey(suspended) {
+      if (suspended === hideHotkeySuspended || (suspended && !active())) return;
+      hideHotkeySuspended = suspended;
+      if (active()) emitApply(true);
     },
     handleMessage(message) {
       if (!isRecord(message) || typeof message.type !== "string" || state === "unsupported") return;

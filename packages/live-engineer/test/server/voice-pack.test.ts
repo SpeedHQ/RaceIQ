@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
 import { LIVE_ENGINEER_AUDIO_PACKAGE, liveEngineerVoicePackageUrl } from "@raceiq/live-engineer-core/audio-package";
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
 import { createLiveEngineerVoicePackService } from "../../server/voice-pack-service";
 import { createLiveEngineerVoicePackRoutes } from "../../server/voice-pack-routes";
 async function status(root: string) {
@@ -155,6 +156,7 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
     const target = new URL(request.url).searchParams.get("target") ?? "";
     if (target.endsWith("/releases/latest")) return new Response(null, { status: 302, headers: { location: `https://github.com/SpeedHQ/raceiq-voices/releases/tag/${tag}` } });
     if (target.endsWith(".json")) return Response.json(metadata);
+    if (target.endsWith(".zip") && request.method === "HEAD") return new Response(null, { headers: { "content-length": String(archive.byteLength) } });
     if (target.endsWith(".zip")) {
       started.resolve();
       await downloadGate;
@@ -179,14 +181,20 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
   const checked = await fetch(`${apiUrl}/check`, { method: "POST" });
   expect(checked.status).toBe(200);
   expect(await checked.json()).toMatchObject({ latestVersion: version, updateAvailable: true, updateError: null });
+  const collectionUrl = `http://127.0.0.1:${api.port}/api/live-engineer/voice-packs`;
   const installRequest = fetch(`${apiUrl}/install`, { method: "POST" });
   await downloadStarted;
+  expect(await (await fetch(collectionUrl)).json()).toMatchObject({
+    downloadSizes: { en: archive.byteLength },
+    download: { language: "en", receivedBytes: 0, totalBytes: archive.byteLength },
+  });
   const duplicateInstall = await fetch(`${apiUrl}/install`, { method: "POST" });
   expect(duplicateInstall.status).toBe(409);
   gate.resolve();
   const installed = await installRequest;
   expect(installed.status).toBe(200);
-  expect(await installed.json()).toMatchObject({ state: "ready", installedVersion: version, installing: false });
+  expect(await installed.json()).toMatchObject({ state: "ready", installedVersion: version, installing: false, installedBytes: 1 });
+  expect(await (await fetch(collectionUrl)).json()).toMatchObject({ download: null });
   expect(await status(root)).toMatchObject({ state: "ready", installedVersion: version });
   await writeFile(join(pack, "aussie-short.safetensors"), new Uint8Array([9]));
   expect(await (await fetch(apiUrl)).json()).toMatchObject({ state: "update-required", installedVersion: version });
@@ -220,7 +228,7 @@ test("fallback install is refused when no sidecar SHA-256 can be fetched", async
     },
   });
   await expect(service.install()).rejects.toThrow();
-  expect(requested).toEqual([liveEngineerVoicePackageUrl("en").replace(/\.zip$/, ".json")]);
+  expect(requested).toEqual(["https://github.com/SpeedHQ/raceiq-voices/releases/latest", liveEngineerVoicePackageUrl("en").replace(/\.zip$/, ".json")]);
   expect((await service.getStatus()).state).toBe("download-required");
 });
 
@@ -285,4 +293,139 @@ test("a v2 top-level English install is treated as not installed", async () => {
   expect((await service.getStatus()).state).toBe("download-required");
   expect(service.packVoices("en")).toEqual([]);
   expect(service.defaultVoicePath("en")).toBeNull();
+});
+
+async function writeLanguagePack(root: string, language: string, packageVersion: string = LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion) {
+  const pack = join(root, language);
+  await mkdir(pack, { recursive: true });
+  const bytes = new Uint8Array([7]);
+  await writeFile(join(pack, "aussie-short.safetensors"), bytes);
+  const entry = { ...voiceEntry(bytes), language };
+  await writeFile(join(pack, "manifest.json"), JSON.stringify({ ...LIVE_ENGINEER_AUDIO_PACKAGE, language, packageVersion, defaultVoiceId: "aussie-short", voices: [entry] }));
+}
+
+function multiLanguageService(root: string, fetchImpl?: (input: string | URL | Request) => Promise<Response>) {
+  return createLiveEngineerVoicePackService({
+    language: () => "en",
+    root,
+    broadcast: () => {},
+    isFeatureEnabled: () => true,
+    isAutomaticCheckEnabled: () => true,
+    fetchImpl: fetchImpl as never,
+    now: () => new Date("2026-10-22T12:00:00.000Z"),
+  });
+}
+
+test("A1 collection lists active language first then installed languages in catalog order", async () => {
+  const { root, pack, manifest } = await fixture();
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
+  await writeLanguagePack(root, "fr");
+  await writeLanguagePack(root, "de", "3.0.0");
+  const collection = await multiLanguageService(root).getStatuses();
+  const languages = collection.packs.map((entry) => entry.language);
+  expect(languages[0]).toBe("en");
+  expect(languages.slice(1)).toEqual(LIVE_ENGINEER_CALLOUT_LANGUAGES.filter((language) => language === "de" || language === "fr"));
+  expect(collection.packs.find((entry) => entry.language === "de")).toMatchObject({ installedVersion: "3.0.0" });
+  expect(collection.packs.find((entry) => entry.language === "fr")).toMatchObject({ installedVersion: LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion });
+  expect(collection).toMatchObject({ latestVersion: null, lastChecked: null, updateError: null });
+});
+
+test("A1 collection keeps a missing active language and omits uninstalled others", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-pack-collection-"));
+  directories.push(directory);
+  const root = join(directory, "voices");
+  await mkdir(root, { recursive: true });
+  const collection = await multiLanguageService(root).getStatuses();
+  expect(collection.packs).toHaveLength(1);
+  expect(collection.packs[0]).toMatchObject({ language: "en", state: "download-required" });
+});
+
+test("A2 checkAll fetches the latest tag once and discovers every callout language", async () => {
+  const { root } = await fixture();
+  await writeLanguagePack(root, "fr");
+  const version = "3.9.0";
+  const tag = `voice-packs-v${version}`;
+  let tagFetches = 0;
+  const metadataUrls: string[] = [];
+  const service = multiLanguageService(root, async (input) => {
+    const url = String(input);
+    if (url.endsWith("/releases/latest")) {
+      tagFetches += 1;
+      return new Response(null, { status: 302, headers: { location: `https://github.com/SpeedHQ/raceiq-voices/releases/tag/${tag}` } });
+    }
+    metadataUrls.push(url);
+    const language = url.includes("-fr-") || url.includes("/fr") ? "fr" : "en";
+    return Response.json({ ...LIVE_ENGINEER_AUDIO_PACKAGE, language, packageVersion: version, sha256: "a".repeat(64) });
+  });
+  const collection = await service.checkAll();
+  expect(tagFetches).toBe(1);
+  expect(metadataUrls.filter((url) => url.endsWith(".json"))).toHaveLength(LIVE_ENGINEER_CALLOUT_LANGUAGES.length);
+  expect(collection.latestVersion).toBe(version);
+  expect(collection.updateError).toBeNull();
+  expect(collection.lastChecked).toBe("2026-10-22T12:00:00.000Z");
+  expect(collection.packs.map((entry) => entry.updateAvailable)).toEqual([true, true]);
+});
+
+test("A2 checkAll reports a network failure on the collection and every pack", async () => {
+  const { root } = await fixture();
+  await writeLanguagePack(root, "fr");
+  const collection = await multiLanguageService(root, async () => { throw new Error("offline"); }).checkAll();
+  expect(collection.updateError).toBe("offline");
+  expect(collection.packs.map((entry) => entry.updateError)).toEqual(["offline", "offline"]);
+});
+
+test("A3 install with a language installs that pack while another language is active", async () => {
+  const { root } = await fixture();
+  const version = LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion;
+  const bytes = new Uint8Array([5]);
+  const archive = zipSync({
+    "live-engineer/voices/manifest.json": new TextEncoder().encode(JSON.stringify({
+      ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "fr", defaultVoiceId: "aussie-short", voices: [{ ...voiceEntry(bytes), language: "fr" }],
+    })),
+    "live-engineer/voices/aussie-short.safetensors": bytes,
+  });
+  const digest = createHash("sha256").update(archive).digest("hex");
+  const requested: string[] = [];
+  const service = multiLanguageService(root, async (input) => {
+    const url = String(input);
+    requested.push(url);
+    if (url.endsWith(".json")) return Response.json({ sha256: digest });
+    if (url.endsWith(".zip")) return new Response(archive);
+    return new Response("not found", { status: 404 });
+  });
+  const routes = createLiveEngineerVoicePackRoutes(service);
+  const invalid = await routes.request("/api/live-engineer/voice-pack/install", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ language: "xx" }) });
+  expect(invalid.status).toBe(400);
+  expect(await invalid.json()).toEqual({ error: "invalid-language" });
+  const installed = await routes.request("/api/live-engineer/voice-pack/install", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ language: "fr" }) });
+  expect(installed.status).toBe(200);
+  expect(await installed.json()).toMatchObject({ language: "fr", state: "ready", installedVersion: version });
+  expect(requested.some((url) => url.includes("-fr-") || url.includes("/fr"))).toBe(true);
+  const collection = await service.getStatuses();
+  expect(collection.packs.map((entry) => entry.language)).toEqual(["en", "fr"]);
+  expect(collection.packs[0]).toMatchObject({ state: "download-required" });
+});
+
+test("A4 remove deletes a non-active pack, refuses the active one and reports a missing one", async () => {
+  const { root, pack, manifest } = await fixture();
+  await writeFile(join(pack, "manifest.json"), JSON.stringify(manifest));
+  await writeLanguagePack(root, "fr");
+  const service = multiLanguageService(root);
+  const routes = createLiveEngineerVoicePackRoutes(service);
+  const removed = await routes.request("/api/live-engineer/voice-packs/fr", { method: "DELETE" });
+  expect(removed.status).toBe(200);
+  const body = await removed.json() as { packs: { language: string }[] };
+  expect(body.packs.map((entry) => entry.language)).toEqual(["en"]);
+  expect(await Bun.file(join(root, "fr", "manifest.json")).exists()).toBe(false);
+  expect((await routes.request("/api/live-engineer/voice-packs")).status).toBe(200);
+  expect((await (await routes.request("/api/live-engineer/voice-packs")).json() as { packs: unknown[] }).packs).toHaveLength(1);
+  const active = await routes.request("/api/live-engineer/voice-packs/en", { method: "DELETE" });
+  expect(active.status).toBe(409);
+  expect(await active.json()).toEqual({ error: "active-language" });
+  expect(await Bun.file(join(pack, "manifest.json")).exists()).toBe(true);
+  const missing = await routes.request("/api/live-engineer/voice-packs/fr", { method: "DELETE" });
+  expect(missing.status).toBe(404);
+  expect(await missing.json()).toEqual({ error: "not-installed" });
+  const invalid = await routes.request("/api/live-engineer/voice-packs/zz", { method: "DELETE" });
+  expect(invalid.status).toBe(400);
 });

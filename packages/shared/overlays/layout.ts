@@ -14,6 +14,7 @@ export const OVERLAY_WIDGETS = [
   "fuel",
   "damage",
   "ers",
+  "electronics",
   "trackmap",
   "gforce",
   "weather",
@@ -78,6 +79,7 @@ export const OVERLAY_WIDGET_SIZES: Record<OverlayWidget, { width: number; height
   fuel: { width: 420, height: 200 },
   damage: { width: 420, height: 360 },
   ers: { width: 420, height: 200 },
+  electronics: { width: 420, height: 200 },
   trackmap: { width: 420, height: 420 },
   gforce: { width: 300, height: 340 },
   weather: { width: 420, height: 160 },
@@ -168,10 +170,20 @@ export const EMPTY_OVERLAY_LAYOUT: OverlayLayoutV1 = Object.freeze({
 export type OverlayHostState = "unsupported" | "stopped" | "starting" | "running" | "failed";
 export type OverlayHostReason = "platform" | "feature-disabled" | "no-desktop-host" | "window-error";
 
+/** A monitor the desktop host reported in its last `overlay-applied`, in physical pixels. */
+export interface OverlayHostMonitor {
+  id: string;
+  width: number;
+  height: number;
+  primary: boolean;
+}
+
 export interface OverlayHostStatus {
   state: OverlayHostState;
   reason?: OverlayHostReason;
   editing: boolean;
+  /** Monitors from the host's last `overlay-applied`; empty until overlays have run. */
+  monitors: OverlayHostMonitor[];
   /** Stored hide hotkey (see `@raceiq/shared/overlays/hotkey`). */
   hideHotkey: string;
   /** False only while the desktop host reports it could not register `hideHotkey`. */

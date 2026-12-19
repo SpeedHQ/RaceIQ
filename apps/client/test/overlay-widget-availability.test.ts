@@ -12,6 +12,11 @@ describe("overlay widget availability", () => {
     expect(isWidgetAvailableForGame("flags", "f1-2025")).toBe(true);
   });
 
+  test("electronics follows its channel mappings", () => {
+    for (const game of ["f1-2025", "acc", "ac-evo", "lmu"]) expect(isWidgetAvailableForGame("electronics", game)).toBe(true);
+    expect(isWidgetAvailableForGame("electronics", "fm-2023")).toBe(false);
+  });
+
   test("merged widgets follow their channel mappings", () => {
     for (const game of ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing"]) {
       expect(isWidgetAvailableForGame("tires", game)).toBe(true);

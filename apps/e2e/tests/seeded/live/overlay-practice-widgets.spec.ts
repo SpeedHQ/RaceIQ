@@ -80,15 +80,16 @@ test.describe("practice overlay widgets", () => {
 
   // E2 (PW2, UB2): the editor's reference select saves through the real layout API.
   test("E2 editor reference select saves the reference through PUT /api/overlays/layout", async ({ page, request }) => {
-    setStoredLayout({ version: 1, unit: "metric", placements: [] });
-    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+    setStoredLayout({ version: 1, unit: "metric", placements: [placement("brakepoints", { reference: "last" })] });
+    await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true } }));
     await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
     const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
     await expect(editor).toBeVisible({ timeout: 30_000 });
     await expect(editor.getByText("Loading overlay layout…")).toBeHidden({ timeout: 15_000 });
 
-    await editor.locator("label", { hasText: "Widget" }).locator("select").selectOption({ label: "Brake points" });
-    await editor.getByRole("button", { name: "Add widget", exact: true }).click();
+    await expect(editor.getByRole("button", { name: "Add widget" })).toHaveCount(0);
+    const brakeBox = editor.getByRole("group", { name: "Layout preview", exact: true }).getByRole("button", { name: "Brake points", exact: true });
+    await brakeBox.click();
     const reference = editor.getByRole("combobox", { name: "Reference: Brake points" });
     await expect(reference).toHaveValue("last");
     await reference.selectOption({ label: "All-time best" });
@@ -100,6 +101,8 @@ test.describe("practice overlay widgets", () => {
     expect(stored.placements[0]).toMatchObject({ widget: "brakepoints", reference: "all-time-best" });
 
     await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(brakeBox).toBeVisible({ timeout: 30_000 });
+    await brakeBox.click();
     await expect(page.getByRole("combobox", { name: "Reference: Brake points" })).toHaveValue("all-time-best", { timeout: 30_000 });
   });
 

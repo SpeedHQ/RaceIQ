@@ -2,13 +2,13 @@ import { useLiveEngineerStore } from "../store";
 import { useMessages, useSettings } from "../bindings";
 import { renderOpponentPaceText } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
-export function LiveEngineerOverlay({ enabled = true }: { enabled?: boolean }) {
+export function LiveEngineerOverlay() {
   const { displaySettings } = useSettings();
   const m = useMessages();
   const callout = useLiveEngineerStore((s) => s.current);
   const dismiss = useLiveEngineerStore((s) => s.dismiss);
   const enqueueControl = useLiveEngineerStore((s) => s.enqueueControl);
-  if (!enabled || !callout) return null;
+  if (!callout) return null;
   if (callout.family !== "opponent-pace") return null;
   const p = callout.render.parameters;
   return <aside role="status" aria-live="polite" className="w-[min(24rem,calc(100vw-2rem))] rounded-lg border border-app-border bg-app-bg/95 p-4 shadow-xl">

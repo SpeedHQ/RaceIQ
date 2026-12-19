@@ -1,12 +1,11 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Headphones } from "lucide-react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, useMessages, useSettings } from "../bindings";
+import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, useMessages } from "../bindings";
 import { LiveEngineerOverlay } from "./LiveEngineerOverlay";
 import { RadioModal } from "./RadioModal";
 
 export function RadioDock({ children }: { children?: ReactNode }) {
   const m = useMessages();
-  const { displaySettings } = useSettings();
   const dockRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dock = dockRef.current;
@@ -21,7 +20,7 @@ export function RadioDock({ children }: { children?: ReactNode }) {
   return <>
     <div ref={dockRef} className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
       {children}
-      <LiveEngineerOverlay enabled={displaySettings.radioTextCalloutsEnabled} />
+      <LiveEngineerOverlay />
       <Dialog>
         <DialogTrigger render={<Button type="button" size="icon-lg" variant="app-outline" aria-label={m.label_radio()} title={m.label_radio()} />}><Headphones aria-hidden="true" /></DialogTrigger>
         <DialogContent size="sm">

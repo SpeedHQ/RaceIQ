@@ -9,7 +9,7 @@ import { DEFAULT_INPUT_MARKER_REFERENCE, type InputMarkerReference } from "@race
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { OVERLAY_WIDGET_REQUIRED_SEMANTICS } from "@/lib/overlay-widget-availability";
-import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
+import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 
 const WIDGETS: readonly { widget: OverlayWidget; width: number; height: number; title: () => string; explain: () => string }[] = OVERLAY_WIDGETS.filter((widget) => widget !== "menu").map((widget) => ({

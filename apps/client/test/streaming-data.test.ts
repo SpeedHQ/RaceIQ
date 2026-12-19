@@ -212,6 +212,16 @@ describe("streaming data", () => {
     expect(project(makeSchema(["motion.speed"], "acc"), makeFrame(makeSchema(["motion.speed"], "acc"), [10])).fuel).toBeUndefined();
   });
 
+  it("projects electronics from mapped AC Evo channels and withholds the group when none is mapped", () => {
+    const ids = ["electronics.traction-control-level", "electronics.tc-cut-level", "electronics.abs-level", "electronics.tc-intervention", "electronics.abs-intervention", "aero.drs-active", "fuel.battery-charge-fraction"];
+    const schema = makeSchema(ids, "ac-evo");
+    const data = project(schema, makeFrame(schema, [4, 2, 3, 1, 0, false, 0.72]));
+    expect(data.electronics).toMatchObject({ tcLevel: 4, tcCut: 2, absLevel: 3, tcActive: true, absActive: false, drsActive: false });
+    expect(data.electronics?.batteryPct).toBeCloseTo(72);
+    const empty = makeSchema(["motion.speed"], "ac-evo");
+    expect(project(empty, makeFrame(empty, [10])).electronics).toBeUndefined();
+  });
+
   it("projects F1 ERS charge and hides charge percentage for the 2026 wire format", () => {
     const schema = makeSchema(["fuel.ers-store-energy", "fuel.ers-deploy-mode", "identity.telemetry-wire-format"], "f1-2025");
     expect(project(schema, makeFrame(schema, [2_000_000, 2, 2025])).ers).toMatchObject({ format2026: false, storePct: 50, mode: "hotlap" });

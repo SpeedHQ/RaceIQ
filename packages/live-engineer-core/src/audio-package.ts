@@ -38,6 +38,22 @@ export type LiveEngineerVoicePackStatus = {
   lastChecked: string | null;
   updateError: string | null;
   installing: boolean;
+  installedBytes: number | null;
+};
+
+export type LiveEngineerVoicePackDownload = {
+  language: LiveEngineerCalloutLanguage;
+  receivedBytes: number;
+  totalBytes: number | null;
+};
+
+export type LiveEngineerVoicePackCollection = {
+  latestVersion: string | null;
+  lastChecked: string | null;
+  updateError: string | null;
+  packs: LiveEngineerVoicePackStatus[];
+  downloadSizes: Partial<Record<LiveEngineerCalloutLanguage, number>>;
+  download: LiveEngineerVoicePackDownload | null;
 };
 
 export interface LiveEngineerVoicePackageIdentity {

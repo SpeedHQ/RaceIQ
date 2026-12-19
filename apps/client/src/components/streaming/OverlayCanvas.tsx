@@ -6,12 +6,12 @@ import { client } from "@/lib/rpc";
 import { useOverlayLayoutDraft } from "@/hooks/useOverlayLayout";
 import { ContextMenu } from "@/components/ui/DropdownMenu";
 import { boundsFromRect, centerRect, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type RectJoins, type ResizeEdges, type SnapGuide } from "@/lib/overlay-canvas";
-import { bringPlacementToFront, removePlacement, setPlacementMenuWindow, updatePlacement } from "@/lib/overlay-layout-edit";
+import { bringPlacementToFront, removePlacement, setPlacementMenuWindow, updatePlacement, updatePlacements } from "@/lib/overlay-layout-edit";
 import { m } from "@/paraglide/messages";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
 import { OverlayMenu } from "./OverlayMenu";
 import { MenuButton } from "./widgets/MenuWidget";
-import { overlayWidgetCopy } from "./OverlayLayoutEditor";
+import { overlayWidgetCopy } from "./overlay-widget-copy";
 import { StreamOverlay } from "./StreamOverlay";
 
 /** Smallest size, in physical pixels, a resize gesture previews; the stored value is clamped on commit. */
@@ -57,13 +57,26 @@ interface Gesture {
   startX: number;
   startY: number;
   start: CanvasRect;
+  group: boolean;
+  moved: boolean;
 }
 
 function postMenuOpen(open: boolean) {
   void client.api.overlays.menu.$post({ json: { open } }).catch(() => undefined);
 }
 
-function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing, monitors, windowTitle, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
+interface GroupControls {
+  selected: boolean;
+  count: number;
+  previewRect?: CanvasRect;
+  onSelect: () => void;
+  onToggle: () => void;
+  onPreview: (dx: number, dy: number, snap: boolean) => SnapGuide[];
+  onCommit: (dx: number, dy: number, snap: boolean) => void;
+  onCancel: () => void;
+}
+
+function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing, monitors, windowTitle, groupControls, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
   placement: OverlayPlacement;
   windowTitle?: string;
   unit: "metric" | "imperial";
@@ -73,6 +86,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
   dpr: number;
   editing: boolean;
   monitors: readonly CanvasMonitor[];
+  groupControls?: GroupControls;
   onCommit: (bounds: Bounds) => void;
   onDisable: () => void;
   onDelete: () => void;
@@ -87,7 +101,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
   const [preview, setPreview] = useState<CanvasRect | null>(null);
   const [guides, setGuides] = useState<SnapGuide[]>([]);
   const gesture = useRef<Gesture | null>(null);
-  const rect = preview ?? base;
+  const rect = preview ?? groupControls?.previewRect ?? base;
+  const inGroup = groupControls?.selected === true && groupControls.count > 1;
 
   function commit(next: CanvasRect) {
     const bounds = boundsFromRect(next, monitors);
@@ -99,7 +114,19 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { mode, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: base };
+    gesture.current = { mode, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: base, group: mode === "move" && inGroup, moved: false };
+  }
+  function beginMove(event: PointerEvent<HTMLElement>) {
+    if (groupControls && event.button === 0) {
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        groupControls.onToggle();
+        return;
+      }
+      if (!groupControls.selected) groupControls.onSelect();
+    }
+    begin("move", event);
   }
   function nextRect(event: PointerEvent<HTMLElement>): { rect: CanvasRect; guides: SnapGuide[] } | null {
     const active = gesture.current;
@@ -114,13 +141,34 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
     if (snapped.rect.width < MIN_PREVIEW_SIZE || snapped.rect.height < MIN_PREVIEW_SIZE) return { rect: raw, guides: [] };
     return snapped;
   }
+  function groupDelta(event: PointerEvent<HTMLElement>) {
+    const active = gesture.current;
+    if (!active?.group || active.pointerId !== event.pointerId) return null;
+    return { dx: (event.clientX - active.startX) * dpr, dy: (event.clientY - active.startY) * dpr, active };
+  }
   function move(event: PointerEvent<HTMLElement>) {
+    const delta = groupDelta(event);
+    if (delta && groupControls) {
+      if (delta.dx !== 0 || delta.dy !== 0) delta.active.moved = true;
+      setGuides(groupControls.onPreview(delta.dx, delta.dy, !event.altKey));
+      return;
+    }
     const next = nextRect(event);
     if (!next) return;
     setPreview(next.rect);
     setGuides(next.guides);
   }
   function end(event: PointerEvent<HTMLElement>) {
+    const delta = groupDelta(event);
+    if (delta && groupControls) {
+      gesture.current = null;
+      setGuides([]);
+      groupControls.onCancel();
+      if (event.type !== "pointerup") return;
+      if (delta.active.moved || delta.dx !== 0 || delta.dy !== 0) groupControls.onCommit(delta.dx, delta.dy, !event.altKey);
+      else groupControls.onSelect();
+      return;
+    }
     const next = nextRect(event);
     gesture.current = null;
     setPreview(null);
@@ -133,7 +181,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
       : event.key === "ArrowUp" ? [0, -step] : event.key === "ArrowDown" ? [0, step] : null;
     if (!delta) return;
     event.preventDefault();
-    commit({ ...base, x: base.x + delta[0], y: base.y + delta[1] });
+    if (inGroup && groupControls) groupControls.onCommit(delta[0] * dpr, delta[1] * dpr, false);
+    else commit({ ...base, x: base.x + delta[0], y: base.y + delta[1] });
   }
 
   if (!editing && data.status !== "live" && placement.widget !== "menu") return null;
@@ -148,7 +197,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
           ? { left: guide.position / dpr, top: 0, bottom: 0, width: 1 }
           : { top: guide.position / dpr, left: 0, right: 0, height: 1 }} />
     ))}
-    <div className={`group/overlay ${editing ? "absolute outline-dashed outline-1 outline-app-accent" : "pointer-events-none absolute"}`} style={style}
+    <div className={`group/overlay ${editing ? `absolute ${groupControls?.selected ? "z-10 outline outline-2 outline-app-accent ring-4 ring-app-accent/40" : "outline-dashed outline-1 outline-app-accent"}` : "pointer-events-none absolute"}`} style={style}
+      data-selected={groupControls?.selected || undefined}
       data-join-top={joins?.top || undefined} data-join-right={joins?.right || undefined}
       data-join-bottom={joins?.bottom || undefined} data-join-left={joins?.left || undefined}
       data-join-tl={joins?.topLeft || undefined} data-join-tr={joins?.topRight || undefined}
@@ -182,7 +232,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
           ) : undefined}
           trigger={<div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}
             className="absolute inset-0 cursor-move touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
-            onPointerDown={(event) => begin("move", event)} onKeyDown={nudge} {...gestureProps} />} />
+            onPointerDown={beginMove} onKeyDown={nudge} {...gestureProps} />} />
         {RESIZE_HANDLES.map(({ edges, className }) => (
           <div key={`${edges.x},${edges.y}`} aria-hidden="true" className={`absolute touch-none ${className}`}
             onPointerDown={(event) => begin(edges, event)} {...gestureProps} />
@@ -218,6 +268,8 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   const dpr = useDevicePixelRatio();
   const editing = host.status?.editing === true;
   const { hasDraft, discard, layout, edit } = draft;
+  const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
+  const [groupPreview, setGroupPreview] = useState<ReadonlyMap<string, CanvasRect> | null>(null);
   const [menuPlacementId, setMenuPlacementId] = useState<string | null>(null);
   const menuOpenRef = useRef(false);
   menuOpenRef.current = menuPlacementId !== null;
@@ -238,6 +290,23 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
   useEffect(() => {
     if (!editing && hasDraft) discard();
   }, [editing, hasDraft, discard]);
+
+  useEffect(() => {
+    setSelection((current) => {
+      if (current.size === 0) return current;
+      const live = editing ? new Set(layout.placements.filter((placement) => placement.enabled && current.has(placement.id)).map((placement) => placement.id)) : new Set<string>();
+      return live.size === current.size ? current : live;
+    });
+  }, [editing, layout.placements]);
+
+  useEffect(() => {
+    if (selection.size === 0) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setSelection(new Set());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selection.size]);
 
   const primary = monitors.find((monitor) => monitor.primary) ?? monitors[0];
   const [toolbarPos, setToolbarPos] = useState<{ x: number; y: number } | null>(null);
@@ -274,13 +343,44 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
     return base ? [{ placement, base }] : [];
   });
 
+  function groupRects(dx: number, dy: number, snap: boolean): { rects: Map<string, CanvasRect>; guides: SnapGuide[] } | null {
+    const members = placed.filter(({ placement }) => selection.has(placement.id));
+    if (members.length === 0) return null;
+    const left = Math.min(...members.map(({ base }) => base.x));
+    const top = Math.min(...members.map(({ base }) => base.y));
+    const union: CanvasRect = {
+      x: left,
+      y: top,
+      width: Math.max(...members.map(({ base }) => base.x + base.width)) - left,
+      height: Math.max(...members.map(({ base }) => base.y + base.height)) - top,
+    };
+    const raw = { ...union, x: union.x + dx, y: union.y + dy };
+    const targets = [...monitors, ...placed.filter(({ placement }) => !selection.has(placement.id)).map(({ base }) => base)];
+    const snapped = snap ? snapRect(raw, "move", targets, SNAP_THRESHOLD * dpr) : { rect: raw, guides: [] };
+    const shiftX = snapped.rect.x - union.x;
+    const shiftY = snapped.rect.y - union.y;
+    const rects = new Map(members.map(({ placement, base }) => [placement.id, { ...base, x: base.x + shiftX, y: base.y + shiftY }]));
+    return { rects, guides: snapped.guides };
+  }
+  function commitGroup(dx: number, dy: number, snap: boolean) {
+    const result = groupRects(dx, dy, snap);
+    if (!result) return;
+    const patches: Record<string, Bounds> = {};
+    for (const { placement } of placed) {
+      const rect = result.rects.get(placement.id);
+      const bounds = rect ? boundsFromRect(rect, monitors) : null;
+      if (bounds && !sameBounds(placement, bounds)) patches[placement.id] = bounds;
+    }
+    if (Object.keys(patches).length > 0) edit((current) => updatePlacements(current, patches));
+  }
+
   const menuPlacement = editing ? undefined : placed.find(({ placement }) => placement.id === menuPlacementId);
   const menuMonitor = menuPlacement ? monitorAt(menuPlacement.base, monitors) : undefined;
   const menuRect = menuPlacement && menuMonitor ? menuWindowRect(menuPlacement.placement, menuMonitor, monitors) : undefined;
 
   return (
     <div className={`fixed inset-0 overflow-hidden bg-transparent ${editing ? "" : "pointer-events-none"}`}>
-      {editing ? <div aria-hidden="true" className="absolute inset-0 bg-overlay-scrim" /> : null}
+      {editing ? <div aria-hidden="true" className="absolute inset-0 bg-overlay-scrim" onPointerDown={() => setSelection((current) => current.size === 0 ? current : new Set())} /> : null}
       {placed.map(({ placement, base }) => {
         const neighbours = placed.filter((other) => other.placement.id !== placement.id).map((other) => other.base);
         const snapTargets = [...monitors, ...neighbours];
@@ -305,6 +405,24 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
                 onDisable={() => undefined} onDelete={() => undefined} onOpenMenu={() => undefined} />
             ) : null}
             <PlacementBox placement={placement} unit={layout.unit} base={base} snapTargets={snapTargets} joins={rectJoins(base, neighbours)} dpr={dpr} editing={editing} monitors={monitors}
+              groupControls={{
+                selected: selection.has(placement.id),
+                count: selection.size,
+                previewRect: groupPreview?.get(placement.id),
+                onSelect: () => setSelection(new Set([placement.id])),
+                onToggle: () => setSelection((current) => {
+                  const next = new Set(current);
+                  if (!next.delete(placement.id)) next.add(placement.id);
+                  return next;
+                }),
+                onPreview: (dx, dy, snap) => {
+                  const result = groupRects(dx, dy, snap);
+                  setGroupPreview(result?.rects ?? null);
+                  return result?.guides ?? [];
+                },
+                onCommit: commitGroup,
+                onCancel: () => setGroupPreview(null),
+              }}
               onCommit={(bounds) => edit((current) => updatePlacement(current, placement.id, bounds))}
               onDisable={() => edit((current) => updatePlacement(current, placement.id, { enabled: false }))}
               onDelete={() => edit((current) => removePlacement(current, placement.id))}

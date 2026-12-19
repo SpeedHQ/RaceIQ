@@ -7,6 +7,7 @@ import { overlayHostChannel } from "../overlays/host-channel";
 const EditingBody = z.object({ editing: z.boolean() });
 const MenuBody = z.object({ open: z.boolean() });
 const HideHotkeyBody = z.object({ hotkey: z.string().refine(isOverlayHideHotkey) });
+const HideHotkeySuspendBody = z.object({ suspended: z.boolean() });
 
 export const overlaysHostRoutes = new Hono()
   .get("/api/overlays/host", (c) => c.json(overlayHostChannel.getStatus(), 200))
@@ -43,4 +44,14 @@ export const overlaysHostRoutes = new Hono()
       if (!result.success) return c.json({ error: "invalid-hotkey" as const }, 400);
     }),
     (c) => c.json(overlayHostChannel.setHideHotkey(c.req.valid("json").hotkey), 200),
+  )
+  .post(
+    "/api/overlays/host/hide-hotkey/suspend",
+    zValidator("json", HideHotkeySuspendBody, (result, c) => {
+      if (!result.success) return c.json({ error: "invalid-body" as const }, 400);
+    }),
+    (c) => {
+      overlayHostChannel.suspendHideHotkey(c.req.valid("json").suspended);
+      return c.body(null, 204);
+    },
   );

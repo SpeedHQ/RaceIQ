@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   DEFAULT_OVERLAY_HIDE_HOTKEY,
   formatOverlayHotkey,
@@ -28,6 +28,13 @@ function HideHotkeyRow({ host }: { host: OverlayHost }) {
   const status = host.status;
   const [recording, setRecording] = useState(false);
   const [invalid, setInvalid] = useState<"modifier" | "reserved" | "key" | null>(null);
+  const { suspendHideHotkey } = host;
+  useEffect(() => {
+    if (!recording) return;
+    // The registered global shortcut swallows its key press before the page sees it, and would cycle the overlays.
+    suspendHideHotkey(true);
+    return () => suspendHideHotkey(false);
+  }, [recording, suspendHideHotkey]);
   if (!status) return null;
 
   const stopRecording = () => {

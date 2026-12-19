@@ -11,7 +11,7 @@ import { addPlacement, canAddPlacement, removePlacement, setPlacementAudibleCoun
 import { AudibleCountdownToggle } from "./AudibleCountdownToggle";
 import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { InputMarkerReferenceSelect } from "./InputMarkerReferenceSelect";
-import { overlayWidgetAvailability, overlayWidgetCopy } from "./OverlayLayoutEditor";
+import { overlayWidgetAvailability, overlayWidgetCopy } from "./overlay-widget-copy";
 import { OverlayPresetControls } from "./OverlayPresetControls";
 import { OverlayWidgetPreview } from "./OverlayWidgetPreview";
 

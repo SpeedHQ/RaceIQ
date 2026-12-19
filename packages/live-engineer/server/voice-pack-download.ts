@@ -26,9 +26,12 @@ async function fetchVoicePackSha256(metadataUrl: string, fetchImpl: VoicePackFet
   return sha256;
 }
 
-export async function downloadBoundedResponse(response: Response, path: string): Promise<void> {
-  const declaredLength = Number(response.headers.get("content-length"));
+export type VoicePackDownloadProgress = (receivedBytes: number, totalBytes: number | null) => void;
+
+export async function downloadBoundedResponse(response: Response, path: string, onProgress?: VoicePackDownloadProgress): Promise<void> {
+  const declaredLength = Number(response.headers.get("content-length") ?? Number.NaN);
   if (Number.isFinite(declaredLength) && declaredLength > MAX_VOICE_PACK_ARCHIVE_BYTES) throw new Error("Download archive exceeds size limit");
+  const expectedBytes = Number.isFinite(declaredLength) && declaredLength > 0 ? declaredLength : null;
   const output = await open(path, "w");
   const reader = response.body?.getReader();
   try {
@@ -48,6 +51,7 @@ export async function downloadBoundedResponse(response: Response, path: string):
         if (bytesWritten === 0) throw new Error("Unable to write voice package archive");
         offset += bytesWritten;
       }
+      onProgress?.(totalBytes, expectedBytes);
     }
   } finally {
     reader?.releaseLock();
@@ -60,6 +64,7 @@ export async function withVerifiedVoicePackArchive<T>(
   fetchImpl: VoicePackFetch,
   expectedSha256: string | undefined,
   use: (archivePath: string, sha256: string) => Promise<T>,
+  onProgress?: VoicePackDownloadProgress,
 ): Promise<T> {
   const sha256 = expectedSha256 ?? await fetchVoicePackSha256(voicePackMetadataUrl(archiveUrl), fetchImpl);
   const response = await fetchImpl(archiveUrl, { signal: voicePackFetchSignal(VOICE_PACK_ARCHIVE_TIMEOUT_MS) });
@@ -67,7 +72,7 @@ export async function withVerifiedVoicePackArchive<T>(
   const temporary = await mkdtemp(join(tmpdir(), "raceiq-live-engineer-"));
   try {
     const archive = join(temporary, "package.zip");
-    await downloadBoundedResponse(response, archive);
+    await downloadBoundedResponse(response, archive, onProgress);
     return await use(archive, sha256);
   } finally {
     await rm(temporary, { recursive: true, force: true });

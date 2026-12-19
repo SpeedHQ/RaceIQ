@@ -23,6 +23,8 @@ export interface Combobox02Option {
   disabled?: boolean;
   /** Short tag shown after the label in the list, e.g. "Recommended". */
   badge?: string;
+  /** Control beside the option that stays usable when the option is disabled. */
+  action?: ReactNode;
 }
 
 export interface Combobox02Props {
@@ -65,7 +67,7 @@ export function Combobox02({
   value,
   onChange,
   options,
-  placeholder = m.sessions_search_placeholder(),
+  placeholder = m.common_search_placeholder(),
   ariaLabel,
   disabled = false,
   className = "w-full max-w-xs",
@@ -136,23 +138,28 @@ export function Combobox02({
             <ComboboxGroup key={`${group.value}-${groups.indexOf(group)}`} items={group.items}>
               {group.value && <ComboboxLabel className="border-t border-app-border-input bg-app-surface px-3 py-1 text-app-text-muted first:border-t-0">{group.value}</ComboboxLabel>}
               <ComboboxCollection>
-                {(option) => (
-                  <ComboboxItem
-                    key={option.value}
-                    value={option}
-                    disabled={option.disabled}
-                    className="min-h-8 whitespace-normal px-3 py-1.5 leading-snug"
-                  >
-                    {option.badge ? (
-                      <span className="flex items-center gap-2">
-                        <span>{option.label}</span>
-                        <span className="shrink-0 rounded border border-status-success/40 px-1.5 py-0.5 text-app-caption uppercase tracking-wider text-status-success">
-                          {option.badge}
+                {(option) => {
+                  const item = (
+                    <ComboboxItem
+                      key={option.value}
+                      value={option}
+                      disabled={option.disabled}
+                      className={cn("min-h-8 whitespace-normal px-3 py-1.5 leading-snug", option.action && "flex-1")}
+                    >
+                      {option.badge ? (
+                        <span className="flex items-center gap-2">
+                          <span>{option.label}</span>
+                          <span className="shrink-0 rounded border border-status-success/40 px-1.5 py-0.5 text-app-caption uppercase tracking-wider text-status-success">
+                            {option.badge}
+                          </span>
                         </span>
-                      </span>
-                    ) : option.label}
-                  </ComboboxItem>
-                )}
+                      ) : option.label}
+                    </ComboboxItem>
+                  );
+                  return option.action
+                    ? <div key={option.value} className="flex items-center gap-2 pr-2">{item}<div className="shrink-0">{option.action}</div></div>
+                    : item;
+                }}
               </ComboboxCollection>
             </ComboboxGroup>
           )}

@@ -28,6 +28,8 @@ function setSetting(key: "overlayLayout" | "overlayPresets", value: unknown): vo
   writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
 }
 
+const HOST_STOPPED = { state: "stopped", editing: false, monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+
 function layoutOf(widgets: string[]): StoredLayout {
   return {
     version: 1,
@@ -49,7 +51,7 @@ async function listPresets(request: APIRequestContext, gameId: string): Promise<
 }
 
 async function openGameOverlay(page: Page) {
-  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: { state: "stopped", editing: false } }));
+  await page.route("**/api/overlays/host", (route) => route.fulfill({ json: HOST_STOPPED }));
   await page.goto("/overlays/game", { waitUntil: "domcontentloaded" });
   const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
   await expect(editor).toBeVisible({ timeout: 30_000 });
@@ -70,8 +72,9 @@ async function openGameOverlay(page: Page) {
     nameInput: controls.getByLabel("Preset name", { exact: true }),
     savePreset: controls.getByRole("button", { name: "Save preset", exact: true }),
     saveLayout: editor.getByRole("button", { name: "Save layout", exact: true }),
-    widgetSelect: editor.locator("label", { hasText: "Widget" }).locator("select"),
-    add: editor.getByRole("button", { name: "Add widget", exact: true }),
+    select: (title: string) => editor.getByRole("button", { name: `Select: ${title}`, exact: true }),
+    removeWidget: (title: string) => editor.getByRole("button", { name: `Remove: ${title}`, exact: true }),
+    enabledSwitch: (title: string) => editor.getByRole("switch", { name: `Enabled: ${title}`, exact: true }),
   };
 }
 
@@ -110,14 +113,17 @@ test.describe("overlay layout presets", () => {
   });
 
   test("E1 save Race, edit, save Practice, load Race and save: the active layout equals Race", async ({ page, request }) => {
+    const race3 = layoutOf(["delta", "fuel", "relative"]);
+    setSetting("overlayLayout", race3);
     const gameOverlay = await openGameOverlay(page);
     const gameId = await gameOverlay.gameSelect.inputValue();
+    await expect(gameOverlay.rows).toHaveCount(3);
 
     await saveAsPreset(gameOverlay, "Race");
     await expect(gameOverlay.presetSelect.locator("option", { hasText: /^Race$/ })).toHaveCount(1);
 
-    await gameOverlay.widgetSelect.selectOption({ label: "Fuel" });
-    await gameOverlay.add.click();
+    await gameOverlay.select("Fuel").click();
+    await gameOverlay.removeWidget("Fuel").click();
     await expect(gameOverlay.rows).toHaveCount(2);
     await saveAsPreset(gameOverlay, "Practice");
     await expect(gameOverlay.presetSelect.locator("option", { hasText: /^Practice$/ })).toHaveCount(1);
@@ -125,21 +131,22 @@ test.describe("overlay layout presets", () => {
 
     await gameOverlay.saveLayout.click();
     await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
-    await gameOverlay.add.click();
-    await expect(gameOverlay.rows).toHaveCount(3);
+    await gameOverlay.select("Delta").click();
+    await gameOverlay.removeWidget("Delta").click();
+    await expect(gameOverlay.rows).toHaveCount(1);
 
     await gameOverlay.presetSelect.selectOption({ label: "Race" });
     await gameOverlay.load.click();
     const confirm = page.getByRole("dialog");
     await expect(confirm).toContainText("Replace unsaved changes?");
     await confirm.getByRole("button", { name: "Load", exact: true }).click();
-    await expect(gameOverlay.rows).toHaveCount(1);
+    await expect(gameOverlay.rows).toHaveCount(3);
 
     await gameOverlay.saveLayout.click();
     await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeHidden();
     const race = (await listPresets(request, gameId)).find((preset) => preset.name === "Race");
     expect(await getLayout(request)).toEqual(race!.layout);
-    expect(race!.layout).toEqual(layoutOf(["delta"]));
+    expect(race!.layout).toEqual(race3);
   });
 
   test("E2 a preset saved for one game is absent for another game", async ({ page, request }) => {
@@ -169,8 +176,9 @@ test.describe("overlay layout presets", () => {
     const before = await listPresets(request, gameId);
     expect(before).toHaveLength(1);
 
-    await gameOverlay.widgetSelect.selectOption({ label: "Fuel" });
-    await gameOverlay.add.click();
+    await gameOverlay.select("Delta").click();
+    await gameOverlay.enabledSwitch("Delta").click();
+    await expect(gameOverlay.editor.getByText("Unsaved changes")).toBeVisible();
     await saveAsPreset(gameOverlay, "race");
     await expect(gameOverlay.controls.getByRole("alert")).toHaveText("A preset with this name already exists for this game.");
     expect(await listPresets(request, gameId)).toEqual(before);

@@ -1,4 +1,4 @@
-import { ReleaseNotes, Button, useTelemetryStore, ProcessingMaintenance } from "../bindings";
+import { ReleaseNotes, Button, useTelemetryStore, ProcessingMaintenance, LiveEngineerVoiceUpdateCard } from "../bindings";
 import type { VersionInfo } from "../../contracts";
 import { useSettingsHost } from "../host";
 import { useState } from "react";
@@ -10,10 +10,12 @@ export function UpdatesSection() {
   const versionInfo = useTelemetryStore((s) => s.versionInfo);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(false);
+  const [voicePackCheckRequest, setVoicePackCheckRequest] = useState(0);
 
   const handleCheck = async () => {
     setChecking(true);
     setError(false);
+    setVoicePackCheckRequest((request) => request + 1);
     try {
       const checkResponse = await client.api.update.check.$post();
       if (!checkResponse.ok) throw new Error(`update check failed: ${checkResponse.status}`);
@@ -120,6 +122,10 @@ export function UpdatesSection() {
 
       {/* Up to date */}
       {!stage && versionInfo?.checked && !showUpdate && <p className="text-sm text-app-text-muted mb-4">{m.updates_up_to_date()}</p>}
+
+      <div className="mb-4">
+        <LiveEngineerVoiceUpdateCard checkRequest={voicePackCheckRequest} />
+      </div>
 
       {/* Release notes for versions between current and latest */}
       {!stage && versionInfo?.newReleases && versionInfo.newReleases.length > 0 && (

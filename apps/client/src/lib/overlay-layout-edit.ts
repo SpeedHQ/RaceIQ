@@ -75,17 +75,29 @@ export function removePlacement(layout: OverlayLayoutV1, id: string): OverlayLay
   return { ...layout, placements: layout.placements.filter((placement) => placement.id !== id) };
 }
 
+function applyPatch(placement: OverlayPlacement, patch: PlacementPatch): OverlayPlacement {
+  const next = { ...placement, ...patch };
+  for (const field of ["x", "y", "width", "height", "opacity"] as const) {
+    if (field in patch) next[field] = clampPlacementField(field, next[field], placement[field]);
+  }
+  return next;
+}
+
 /** Applies a patch; numeric fields are clamped to contract bounds. */
 export function updatePlacement(layout: OverlayLayoutV1, id: string, patch: PlacementPatch): OverlayLayoutV1 {
   return {
     ...layout,
+    placements: layout.placements.map((placement) => placement.id === id ? applyPatch(placement, patch) : placement),
+  };
+}
+
+/** Applies one patch per placement id in a single layout change. */
+export function updatePlacements(layout: OverlayLayoutV1, patches: Readonly<Record<string, PlacementPatch>>): OverlayLayoutV1 {
+  return {
+    ...layout,
     placements: layout.placements.map((placement) => {
-      if (placement.id !== id) return placement;
-      const next = { ...placement, ...patch };
-      for (const field of ["x", "y", "width", "height", "opacity"] as const) {
-        if (field in patch) next[field] = clampPlacementField(field, next[field], placement[field]);
-      }
-      return next;
+      const patch = patches[placement.id];
+      return patch ? applyPatch(placement, patch) : placement;
     }),
   };
 }

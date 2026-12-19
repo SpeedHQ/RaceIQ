@@ -38,7 +38,7 @@ function harness(overrides: Partial<Pick<OverlayHostChannelDeps, "platform" | "e
   };
 }
 
-const HK = { hideHotkey: "Alt+1", hideHotkeyRegistered: true };
+const HK = { monitors: [], hideHotkey: "Alt+1", hideHotkeyRegistered: true };
 
 describe("overlay host status", () => {
   test.each([
@@ -67,7 +67,7 @@ describe("overlay host status", () => {
     expect(h.channel.start().state).toBe("starting");
     expect(h.lines).toHaveLength(1);
     h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
-    expect(h.channel.getStatus()).toEqual({ state: "running", editing: false, ...HK });
+    expect(h.channel.getStatus()).toEqual({ state: "running", editing: false, ...HK, monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
     expect(h.channel.getMonitors()).toEqual([{ id: "m1", width: 1920, height: 1080, primary: true }]);
     expect(h.timerArmed()).toBe(false);
     h.channel.start();
@@ -159,7 +159,7 @@ describe("overlay host status", () => {
 
   test("HK2: setHideHotkey persists, broadcasts, re-applies only while active", () => {
     const h = harness();
-    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, hideHotkey: "Ctrl+Shift+H", hideHotkeyRegistered: true });
+    expect(h.channel.setHideHotkey("Ctrl+Shift+H")).toEqual({ state: "stopped", editing: false, monitors: [], hideHotkey: "Ctrl+Shift+H", hideHotkeyRegistered: true });
     expect(h.broadcasts.at(-1)?.hideHotkey).toBe("Ctrl+Shift+H");
     expect(h.lines).toHaveLength(0);
     h.channel.start();
@@ -167,6 +167,39 @@ describe("overlay host status", () => {
     h.channel.setHideHotkey("Alt+2");
     expect(h.lines).toHaveLength(2);
     expect(h.lines.at(-1)).toMatchObject({ hideHotkey: "Alt+2" });
+  });
+
+  test("suspending the hide hotkey omits it from apply until resumed, saved, or stopped", () => {
+    const h = harness();
+    h.channel.suspendHideHotkey(true);
+    expect(h.lines).toHaveLength(0);
+    h.channel.start();
+    expect(h.lines.at(-1)).toMatchObject({ hideHotkey: "Alt+1" });
+    h.channel.suspendHideHotkey(true);
+    expect(h.lines.at(-1)).not.toHaveProperty("hideHotkey");
+    h.channel.suspendHideHotkey(true);
+    expect(h.lines).toHaveLength(2);
+    h.channel.suspendHideHotkey(false);
+    expect(h.lines.at(-1)).toMatchObject({ hideHotkey: "Alt+1" });
+    h.channel.suspendHideHotkey(true);
+    h.channel.setHideHotkey("Alt+2");
+    expect(h.lines.at(-1)).toMatchObject({ hideHotkey: "Alt+2" });
+    h.channel.suspendHideHotkey(true);
+    h.channel.stop();
+    h.channel.start();
+    expect(h.lines.at(-1)).toMatchObject({ running: true, hideHotkey: "Alt+2" });
+  });
+
+  test("monitor changes from the host are broadcast", () => {
+    const h = harness();
+    h.channel.start();
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
+    const before = h.broadcasts.length;
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m1", width: 1920, height: 1080, primary: true }] });
+    expect(h.broadcasts).toHaveLength(before);
+    h.channel.handleMessage({ type: "overlay-applied", monitors: [{ id: "m2", width: 2560, height: 1440, primary: true }] });
+    expect(h.broadcasts.at(-1)?.monitors).toEqual([{ id: "m2", width: 2560, height: 1440, primary: true }]);
+    expect(h.channel.stop().monitors).toEqual([]);
   });
 
   test("HK5: host registration report updates status for the stored hotkey only", () => {

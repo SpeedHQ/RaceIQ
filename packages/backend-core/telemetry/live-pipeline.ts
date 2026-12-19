@@ -673,7 +673,11 @@ export class LiveTelemetryPipeline {
     this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
     loadSettings();
     this.pitTracker.reset();
-    this._voiceEngine.reset();
+    try {
+      this._voiceEngine.reset();
+    } catch (error) {
+      logger.error({ err: error }, "Live engineer voice engine reset failed");
+    }
     this._triggerCatalog.reset();
     this._proximityRadar.reset();
     this._proximityBeeper.reset();
@@ -697,8 +701,13 @@ export class LiveTelemetryPipeline {
 
   handleLiveEngineerMessage(message: LiveEngineerVoiceRequestV3 | LiveEngineerDeliveryStatusV3) {
     if (!this._lapDetectorGameId || !this._isEngineerEnabled(this._lapDetectorGameId)) return undefined;
-    const line = this._voiceEngine.handle(message);
-    if (line) return { ...line, sentAtUnixMs: Date.now() };
+    try {
+      const line = this._voiceEngine.handle(message);
+      if (line) return { ...line, sentAtUnixMs: Date.now() };
+    } catch (error) {
+      logger.error({ err: error }, "Live engineer voice engine failed to handle message");
+    }
+    return undefined;
   }
 
   private _buildCallbacks(): LapDetectorCallbacks {

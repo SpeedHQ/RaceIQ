@@ -202,6 +202,7 @@ export function sampleOverlayData(unit: OverlayConfig["unit"]): OverlayData {
     gLat: 1.84,
     gLon: -0.42,
     weather: { airTempC: 24.5, trackTempC: 36.2, rainPct: 10, f1Kind: 1 },
+    electronics: { tcLevel: 4, tcCut: 2, absLevel: 3, tcActive: true, absActive: false, drsActive: false, drsAvailable: true, batteryPct: 72 },
     ers: { format2026: false, storePct: 64, storeJ: 2_560_000, mode: "hotlap", deployedJ: 1_180_000, harvestedJ: 940_000, drsActive: false, drsAvailable: true },
   };
 }

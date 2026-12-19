@@ -61,10 +61,12 @@ For an OBS browser source, pick **Reference** on the widget's card on the **Stre
 
 The **Overlay layout** section on the **Game overlay** page holds one layout for all games. Browser sources and on-screen overlays use it.
 
-1. Under **Widget**, pick a widget and select **Add widget**. You can place up to 24, and the same widget more than once.
-2. Set **X**, **Y**, **Width** and **Height**. If you have several screens, pick the **Monitor**.
-3. Set **Opacity** between 20% and 100% to make a widget see-through.
-4. Turn **Enabled** off to hide a widget without deleting it. Select **Remove** to delete it.
+The section shows a preview of each of your screens. Each widget is a box on it.
+
+1. Select a widget's box, or its name under the preview, to edit it. Drag the box to move it. Drag its bottom-right corner to resize it. Arrow keys nudge a selected box by a little; hold **Shift** for bigger steps. Each screen has its own panel.
+2. Set **Opacity** between 20% and 100% to make a widget see-through. Pick options such as **Reference** in the same panel.
+3. Turn **Enabled** off to hide a widget without deleting it. Select **Remove** to delete it.
+4. To add a widget, select **Edit on screen** (overlays must be running) and use **Add widget** in the editor panel. You can place up to 24, and the same widget more than once.
 5. Select **Save layout**. Select **Discard changes** to go back to the last saved layout.
 
 If you change the layout on another device while you edit, RaceIQ keeps your edits and tells you. Saving replaces the saved layout.
@@ -94,10 +96,11 @@ Overlays can draw widgets directly over your game, without OBS. This needs **Rac
 
 1. Turn on **Edit layout** on the **Game overlay** page, or press **Ctrl+Shift+O**. The screen dims and your overlays show even when the game isn't in front.
 2. Drag a widget to move it. Drag its corner to resize it.
-3. To add a widget, select **Add widget** in the editor panel and pick one from the list.
-4. Turn a widget's switch off to hide it, or select the bin icon to remove it.
-5. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
-6. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
+3. Hold **Ctrl** and click widgets to select several, then drag one to move them all together. Press **Esc** or click an empty spot to clear the selection.
+4. To add a widget, select **Add widget** in the editor panel and pick one from the list.
+5. Turn a widget's switch off to hide it, or select the bin icon to remove it.
+6. Select **Save** to keep your changes. Select **Discard** to go back to the last saved layout.
+7. Select **Done**, or press **Ctrl+Shift+O** or **Alt+F4**, to lock the widgets. **Done** also saves unsaved changes.
 
 ### Hide overlays while you use a menu
 

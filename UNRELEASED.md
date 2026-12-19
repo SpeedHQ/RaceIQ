@@ -2,8 +2,9 @@
 - Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
 - Race Engineer and spotter radio callouts can now be spoken in German, French, Italian, Spanish, Portuguese or Dutch, following the app language by default or a Callout language you pick, and the engineer greets you when the language or voice changes.
-- Live Engineer settings can now install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
-- In Live Engineer settings, English callouts now offer five more radio voices: Fantine, Anna, Vera, Paul and George.
+- Race Engineer settings install Pocket TTS for you, and voices for each callout language download once and are shared by every RaceIQ install on the PC.
+- English Race Engineer callouts include the radio voices Fantine, Anna, Vera, Paul and George.
+- Race Engineer settings let you install or remove each callout language's voices with their download size and progress shown, and one update brings every installed language to the latest voice version.
 - The race engineer now always cheers a personal best, and sometimes adds encouragement before or after the lap time when a lap beats your last one, and every few laps tells you mid-lap when your pace is close to your best.
 - The race engineer now calls out positions you gain once the pass sticks, staying quiet while the spotter is calling cars or you are still in a pack.
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
@@ -25,6 +26,9 @@
 - Track maps label other cars with their car slot when the game reports no race position, such as in AC Evo.
 - New Segments overlay widget scrolls through the track's corners and straights as you drive, showing your time in each, your last lap's time there, and the gain or loss against it, even when the last lap was invalid; it is part of the Practice starter layout.
 - New Proximity radar overlay widget shows the cars around you from above, hides itself when no one is nearby, and warns when a car is alongside; the Race Engineer spotter now calls cars left and right in F1 25 and AC Evo too.
+- The Game overlay page now shows a preview of your screens where you select, drag and resize overlay widgets; add widgets with Add widget in the on-screen editor.
+- Ctrl+click overlay widgets in the on-screen editor to select several, then drag to move them together.
+- New Electronics overlay widget shows your TC, TC cut and ABS settings, lights up when TC or ABS intervene, and shows DRS and hybrid battery charge in AC Evo, ACC, LMU and F1 25.
 - Right-click an overlay widget while editing the layout to adjust its transparency with a slider.
 - Search the overlay editor's widget catalog and your placed widgets by name or description.
 - AC Evo game overlays offer an AC EVO race starter layout in the preset menu.

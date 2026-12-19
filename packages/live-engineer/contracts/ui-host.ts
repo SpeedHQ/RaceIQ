@@ -1,6 +1,6 @@
 import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
-import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
+import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
 import type { LiveEngineerMessages } from "./ui-messages";
 
@@ -9,7 +9,6 @@ export type { LiveEngineerMessages, ZeroArgMessageKey } from "./ui-messages";
 export interface LiveEngineerDisplaySettings {
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
-  radioTextCalloutsEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
   radioProximityBeepEnabled: boolean;
@@ -25,7 +24,7 @@ export interface LiveEngineerSearchSelectProps {
   id?: string;
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean; action?: ReactNode }[];
   ariaLabel?: string;
   disabled?: boolean;
   className?: string;
@@ -34,7 +33,7 @@ export interface LiveEngineerSearchSelectProps {
 export interface LiveEngineerButtonProps {
   type?: "button" | "submit" | "reset";
   size?: "sm" | "icon-lg";
-  variant?: "outline" | "app-outline";
+  variant?: "outline" | "app-outline" | "destructive";
   disabled?: boolean;
   onClick?: () => void;
   title?: string;
@@ -42,13 +41,22 @@ export interface LiveEngineerButtonProps {
   children?: ReactNode;
 }
 
+export interface LiveEngineerDialogRootProps { open?: boolean; onOpenChange?: (open: boolean) => void; children?: ReactNode }
 export interface LiveEngineerDialogTriggerProps { render?: ReactElement; children?: ReactNode }
 export interface LiveEngineerDialogContentProps { size?: "sm"; children?: ReactNode }
 export interface LiveEngineerDialogPartProps { children?: ReactNode }
+export interface LiveEngineerTabsProps { defaultValue?: string; className?: string; children?: ReactNode }
+export interface LiveEngineerTabsListProps { variant?: "underline"; "aria-label"?: string; children?: ReactNode }
+export interface LiveEngineerTabsTriggerProps { value: string; variant?: "underline"; children?: ReactNode }
+export interface LiveEngineerTabsContentProps { value: string; className?: string; children?: ReactNode }
 
 export interface LiveEngineerVoicePackApi {
   status(): Promise<LiveEngineerVoicePackStatus>;
-  run(action: "check" | "install"): Promise<LiveEngineerVoicePackStatus>;
+  run(action: "check" | "install", language?: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackStatus>;
+  list(): Promise<LiveEngineerVoicePackCollection>;
+  checkAll(): Promise<LiveEngineerVoicePackCollection>;
+  updateAll(): Promise<LiveEngineerVoicePackCollection>;
+  remove(language: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackCollection>;
 }
 
 export interface LiveEngineerEngineApi {
@@ -105,12 +113,16 @@ export interface LiveEngineerHost {
   Button: ComponentType<LiveEngineerButtonProps>;
   Input: ComponentType<ComponentProps<"input">>;
   SearchSelect: ComponentType<LiveEngineerSearchSelectProps>;
-  Dialog: ComponentType<LiveEngineerDialogPartProps>;
+  Dialog: ComponentType<LiveEngineerDialogRootProps>;
   DialogTrigger: ComponentType<LiveEngineerDialogTriggerProps>;
   DialogContent: ComponentType<LiveEngineerDialogContentProps>;
   DialogHeader: ComponentType<LiveEngineerDialogPartProps>;
   DialogTitle: ComponentType<LiveEngineerDialogPartProps>;
   DialogDescription: ComponentType<LiveEngineerDialogPartProps>;
+  Tabs: ComponentType<LiveEngineerTabsProps>;
+  TabsList: ComponentType<LiveEngineerTabsListProps>;
+  TabsTrigger: ComponentType<LiveEngineerTabsTriggerProps>;
+  TabsContent: ComponentType<LiveEngineerTabsContentProps>;
   useSettings: () => { displaySettings: LiveEngineerDisplaySettings };
   useSaveSettings: () => LiveEngineerSaveSettings;
 }

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { OVERLAY_WIDGETS, OVERLAY_WIDGET_SIZES, type OverlayHostStatus, type OverlayLayoutV1, type OverlayWidget } from "@raceiq/shared/overlays/layout";
-import { overlayWidgetCopy } from "../components/streaming/OverlayLayoutEditor";
+import { overlayWidgetCopy } from "../components/streaming/overlay-widget-copy";
 import { OverlayCanvas } from "../components/streaming/OverlayCanvas";
 import { StreamingPage } from "../components/streaming/StreamingPage";
 import { GameOverlayPage } from "../components/streaming/GameOverlayPage";

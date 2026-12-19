@@ -113,6 +113,7 @@ export interface OverlayData {
   gLon?: number;
   weather: OverlayWeather;
   ers?: OverlayErs;
+  electronics?: OverlayElectronics;
   standings: readonly OverlayCompetitor[];
   nearby: readonly OverlayCompetitor[];
   raceDataStatus: "available" | "unsupported" | "waiting";
@@ -215,6 +216,33 @@ function projectSteer(view: LiveTelemetryView): number | undefined {
   const adapter = tryGetGame(view.simulator);
   if (!finite(steer) || !adapter || !(adapter.steeringRange > 0)) return undefined;
   return Math.max(-100, Math.min(100, (steer - adapter.steeringCenter) / adapter.steeringRange * 100));
+}
+
+export interface OverlayElectronics {
+  tcLevel?: number;
+  tcCut?: number;
+  absLevel?: number;
+  tcActive?: boolean;
+  absActive?: boolean;
+  drsActive?: boolean;
+  drsAvailable?: boolean;
+  batteryPct?: number;
+}
+
+function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undefined {
+  const e = view.electronics;
+  const battery = view.fuel.batteryChargeFraction;
+  const projected: OverlayElectronics = {
+    tcLevel: finite(e?.tcLevel) ? e.tcLevel : undefined,
+    tcCut: finite(e?.tcCut) ? e.tcCut : finite(e?.tcCutLevel) ? e.tcCutLevel : undefined,
+    absLevel: finite(e?.absLevel) ? e.absLevel : undefined,
+    tcActive: e?.tcActive ?? (finite(e?.tcIntervention) ? e.tcIntervention > 0 : undefined),
+    absActive: e?.absActive ?? (finite(e?.absIntervention) ? e.absIntervention > 0 : undefined),
+    drsActive: view.aero.drsActive,
+    drsAvailable: view.aero.drsAvailable,
+    batteryPct: finite(battery) && battery >= 0 && battery <= 1 ? battery * 100 : undefined,
+  };
+  return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
 }
 
 function projectErs(view: LiveTelemetryView, wireFormat: unknown): OverlayErs | undefined {
@@ -324,6 +352,7 @@ export function projectOverlayData(
     gLon: finite(acceleration?.z) ? -acceleration.z / STANDARD_GRAVITY : undefined,
     weather: projectWeather(view),
     ers: projectErs(view, readIndexedValue(indexed, frame, "identity.telemetry-wire-format")),
+    electronics: projectElectronics(view),
     racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
   };
 }

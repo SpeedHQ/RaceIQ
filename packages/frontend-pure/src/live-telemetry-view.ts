@@ -115,7 +115,7 @@ export interface LiveTelemetryView {
   };
   inputs: { throttle?: number; brake?: number; clutch?: number; steer?: number; gear?: number };
   engine: { rpm?: number; idleRpm?: number; maxRpm?: number; powerW?: number; torqueNm?: number; boost?: number };
-  fuel: { amount?: number; capacity?: number };
+  fuel: { amount?: number; capacity?: number; batteryChargeFraction?: number };
   timing: {
     lapNumber?: number;
     currentLapS?: number;
@@ -156,7 +156,19 @@ export interface LiveTelemetryView {
     activeAeroAvailable?: boolean;
     activeAeroActivationDistanceM?: number;
   };
-  electronics?: { overtakeAvailable?: boolean; overtakeActive?: boolean; overtakeActivationDistanceM?: number };
+  electronics?: {
+    overtakeAvailable?: boolean;
+    overtakeActive?: boolean;
+    overtakeActivationDistanceM?: number;
+    tcLevel?: number;
+    tcCut?: number;
+    tcCutLevel?: number;
+    absLevel?: number;
+    tcActive?: boolean;
+    absActive?: boolean;
+    tcIntervention?: number;
+    absIntervention?: number;
+  };
   ers: { storeJ?: number; deployMode?: number; deployedThisLapJ?: number; harvestedThisLapJ?: number };
   damage: {
     frontLeftWingPct?: number;
@@ -376,6 +388,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     fuel: {
       amount: number("fuel.fuel"),
       capacity: number("fuel.fuel-capacity"),
+      batteryChargeFraction: number("fuel.battery-charge-fraction"),
     },
     timing: {
       lapNumber: number("timing.lap-number"),
@@ -435,6 +448,14 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       overtakeAvailable: boolean("electronics.overtake-available"),
       overtakeActive: boolean("electronics.overtake-active"),
       overtakeActivationDistanceM: number("electronics.overtake-activation-distance"),
+      tcLevel: number("electronics.traction-control-level"),
+      tcCut: number("electronics.tc-cut"),
+      tcCutLevel: number("electronics.tc-cut-level"),
+      absLevel: number("electronics.abs-level"),
+      tcActive: boolean("electronics.tc-active"),
+      absActive: boolean("electronics.abs-active"),
+      tcIntervention: number("electronics.tc-intervention"),
+      absIntervention: number("electronics.abs-intervention"),
     },
     ers: {
       storeJ: number("fuel.ers-store-energy"),

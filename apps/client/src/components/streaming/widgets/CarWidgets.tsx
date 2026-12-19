@@ -133,13 +133,15 @@ type OverlayErsData = NonNullable<OverlayData["ers"]>;
 
 const kj = (joules: number | undefined) => formatOverlayFixed(joules === undefined ? undefined : joules / 1000, 0);
 
-function drsLabel(ers: OverlayErsData): string {
+type DrsState = { drsActive?: boolean; drsAvailable?: boolean };
+
+function drsLabel(ers: DrsState): string {
   if (ers.drsActive) return m.streaming_drs_open();
   if (ers.drsAvailable) return m.streaming_drs_available();
   return ers.drsActive === false || ers.drsAvailable === false ? m.streaming_drs_closed() : DASH;
 }
 
-function drsClassName(ers: OverlayErsData): string {
+function drsClassName(ers: DrsState): string {
   if (ers.drsActive) return "border-app-accent bg-app-accent text-app-on-filled";
   return ers.drsAvailable ? "border-app-accent text-app-accent" : "border-app-border text-app-text-dim";
 }
@@ -178,6 +180,45 @@ export function ErsWidget({ data }: { data: OverlayData }) {
       <div className="grid grid-cols-2 gap-3 border-t border-app-border pt-3">
         <OverlayStat label={m.streaming_deployed()} value={kj(ers.deployedJ)} unit="kJ" valueClassName="text-app-heading" />
         <OverlayStat label={m.streaming_harvested()} value={kj(ers.harvestedJ)} unit="kJ" valueClassName="text-app-heading" />
+      </div>
+    </OverlayPanel>
+  );
+}
+
+const PILL = "rounded border px-2.5 py-1 text-app-label font-bold uppercase";
+
+function InterventionPill({ label, active }: { label: string; active: boolean | undefined }) {
+  if (active === undefined) return null;
+  return (
+    <span className={cn(PILL, active ? "border-(--severity-caution) bg-(--severity-caution) text-app-on-filled" : "border-app-border text-app-text-dim")}>
+      {label}
+    </span>
+  );
+}
+
+export function ElectronicsWidget({ data }: { data: OverlayData }) {
+  const e = data.electronics;
+  if (!e) return <OverlayPanel title={m.streaming_electronics_title()}><OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice></OverlayPanel>;
+  const hasDrs = e.drsActive !== undefined || e.drsAvailable !== undefined;
+  return (
+    <OverlayPanel title={m.streaming_electronics_title()} bodyClassName="flex flex-col justify-between gap-3 p-3">
+      <div className="grid grid-cols-3 gap-3">
+        <OverlayStat label={m.streaming_tc()} value={e.tcLevel ?? DASH} valueClassName="text-5xl" />
+        <OverlayStat label={m.streaming_tc_cut()} value={e.tcCut ?? DASH} valueClassName="text-5xl" />
+        <OverlayStat label={m.streaming_abs()} value={e.absLevel ?? DASH} valueClassName="text-5xl" />
+      </div>
+      <div className="flex items-end justify-between gap-3 border-t border-app-border pt-3">
+        <div className="flex items-center gap-2">
+          <InterventionPill label={m.streaming_tc()} active={e.tcActive} />
+          <InterventionPill label={m.streaming_abs()} active={e.absActive} />
+          {hasDrs && <span className={cn(PILL, drsClassName(e))}>{m.streaming_drs()} {drsLabel(e)}</span>}
+        </div>
+        {e.batteryPct !== undefined && (
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <OverlayStat label={m.streaming_battery()} value={Math.round(e.batteryPct)} unit="%" valueClassName="text-app-heading" />
+            <OverlayMeter label={m.streaming_battery()} value={e.batteryPct} color="var(--app-accent)" className="h-2.5" />
+          </div>
+        )}
       </div>
     </OverlayPanel>
   );

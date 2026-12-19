@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { LiveEngineerProvider, type LiveEngineerHost } from "@raceiq/live-engineer/ui";
-import type { LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
+import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { client } from "@/lib/rpc";
 import { m } from "@/paraglide/messages";
@@ -16,10 +17,32 @@ const voicePack: LiveEngineerHost["voicePack"] = {
     if (!response.ok) throw new Error(`Voice pack status failed (${response.status})`);
     return await response.json() as LiveEngineerVoicePackStatus;
   },
-  async run(action) {
-    const response = await client.api["live-engineer"]["voice-pack"][action].$post();
+  async run(action, language) {
+    const response = action === "install"
+      ? await client.api["live-engineer"]["voice-pack"].install.$post({ json: { language } })
+      : await client.api["live-engineer"]["voice-pack"].check.$post();
     if (!response.ok) throw new Error(`Voice pack ${action} failed (${response.status})`);
     return await response.json() as LiveEngineerVoicePackStatus;
+  },
+  async list() {
+    const response = await client.api["live-engineer"]["voice-packs"].$get();
+    if (!response.ok) throw new Error(`Voice pack list failed (${response.status})`);
+    return await response.json() as LiveEngineerVoicePackCollection;
+  },
+  async checkAll() {
+    const response = await client.api["live-engineer"]["voice-packs"].check.$post();
+    if (!response.ok) throw new Error(`Voice pack check failed (${response.status})`);
+    return await response.json() as LiveEngineerVoicePackCollection;
+  },
+  async updateAll() {
+    const response = await client.api["live-engineer"]["voice-packs"].update.$post();
+    if (!response.ok) throw new Error(`Voice pack update failed (${response.status})`);
+    return await response.json() as LiveEngineerVoicePackCollection;
+  },
+  async remove(language) {
+    const response = await client.api["live-engineer"]["voice-packs"][":language"].$delete({ param: { language } });
+    if (!response.ok) throw new Error(`Voice pack remove failed (${response.status})`);
+    return await response.json() as LiveEngineerVoicePackCollection;
   },
 };
 
@@ -88,6 +111,7 @@ const liveEngineerHost: LiveEngineerHost = {
   voices,
   testRadioVolume,
   Button, Input, SearchSelect, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
+  Tabs, TabsContent, TabsList, TabsTrigger,
   useSettings, useSaveSettings,
 };
 

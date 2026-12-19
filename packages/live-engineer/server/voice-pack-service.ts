@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { setTimeout, setInterval, clearTimeout, clearInterval } from "node:timers";
@@ -13,13 +13,15 @@ import {
   LIVE_ENGINEER_VOICE_PACK_LATEST_RELEASE_URL,
   liveEngineerVoicePackageUrl,
   type LiveEngineerVoicePackageRelease,
+  type LiveEngineerVoicePackCollection,
+  type LiveEngineerVoicePackDownload,
   type LiveEngineerVoicePackStatus,
 } from "@raceiq/live-engineer-core/audio-package";
 import { INSTALLED_VOICE_PACK_ROOT, installPack } from "@raceiq/live-engineer-core/audio-installation";
 import { voicePackFetchSignal, withVerifiedVoicePackArchive, type VoicePackFetch } from "./voice-pack-download";
 import { getLiveEngineerCalloutLanguage, loadSettings } from "@raceiq/runtime-config/settings";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
-import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { PackVoice } from "./voice-library";
 
 const LATEST_RELEASE_URL = LIVE_ENGINEER_VOICE_PACK_LATEST_RELEASE_URL;
@@ -27,6 +29,7 @@ const RELEASE_BASE = LIVE_ENGINEER_VOICE_PACK_RELEASE_BASE;
 const SHA = /^[a-f0-9]{64}$/;
 const START_DELAY_MS = 10_000;
 const INTERVAL_MS = 4 * 60 * 60 * 1000;
+const PROGRESS_BROADCAST_MS = 250;
 
 type Candidate = LiveEngineerVoicePackageRelease & { metadataUrl: string; archiveUrl: string };
 export interface LiveEngineerVoicePackServiceOptions {
@@ -46,9 +49,13 @@ export interface LiveEngineerVoicePackServiceOptions {
 }
 export interface LiveEngineerVoicePackService {
   getStatus(): Promise<LiveEngineerVoicePackStatus>;
+  getStatuses(): Promise<LiveEngineerVoicePackCollection>;
+  updateAll(): Promise<LiveEngineerVoicePackCollection>;
   check(): Promise<LiveEngineerVoicePackStatus>;
+  checkAll(automatic?: boolean): Promise<LiveEngineerVoicePackCollection>;
   checkAutomatic(): Promise<LiveEngineerVoicePackStatus>;
-  install(): Promise<LiveEngineerVoicePackStatus>;
+  install(language?: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackStatus>;
+  remove(language: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackCollection>;
   isInstalling(): boolean;
   defaultVoicePath(language: LiveEngineerCalloutLanguage): string | null;
   packVoices(language: LiveEngineerCalloutLanguage): PackVoice[];
@@ -87,35 +94,38 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
   const activeLanguage = options.language ?? getLiveEngineerCalloutLanguage;
   const broadcast = options.broadcast;
   const timers = options.timers ?? { setTimeout, setInterval, clearTimeout, clearInterval };
-  type Discovery = { latest: Candidate | null; lastChecked: string | null; updateError: string | null };
+  type Discovery = { latest: Candidate | null; lastChecked: string | null; updateError: string | null; downloadBytes: number | null };
   const discoveries = new Map<LiveEngineerCalloutLanguage, Discovery>();
   const discovery = (language: LiveEngineerCalloutLanguage): Discovery => {
     let entry = discoveries.get(language);
-    if (!entry) { entry = { latest: null, lastChecked: null, updateError: null }; discoveries.set(language, entry); }
+    if (!entry) { entry = { latest: null, lastChecked: null, updateError: null, downloadBytes: null }; discoveries.set(language, entry); }
     return entry;
   };
   let checkFlight: Promise<void> | null = null;
-  let checkLanguage: LiveEngineerCalloutLanguage | null = null;
+  let checkKey: string | null = null;
   let installFlight: Promise<LiveEngineerVoicePackStatus> | null = null;
   let installing = false;
+  let download: LiveEngineerVoicePackDownload | null = null;
   const verified = new Map<string, { ino: bigint; ctimeNs: bigint; sha256: string }>();
 
-  type InstalledPack = { version: string | null; engine: number | null; language: string | null; ready: boolean; present: boolean };
+  type InstalledPack = { version: string | null; engine: number | null; language: string | null; ready: boolean; present: boolean; bytes: number | null };
 
   async function installed(language: LiveEngineerCalloutLanguage): Promise<InstalledPack> {
     const packRoot = join(root, language);
     let raw: string;
     try { raw = await readFile(join(packRoot, "manifest.json"), "utf8"); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: null, engine: null, language: null, ready: false, present: false };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: null, engine: null, language: null, ready: false, present: false, bytes: null };
       throw error;
     }
     let value: unknown;
-    try { value = JSON.parse(raw); } catch { return { version: null, engine: null, language: null, ready: false, present: true }; }
+    try { value = JSON.parse(raw); } catch { return { version: null, engine: null, language: null, ready: false, present: true, bytes: null }; }
     const identity = value && typeof value === "object" ? value as Record<string, unknown> : {};
     let valid = false;
+    let bytes: number | null = null;
     if (isCompatibleLiveEngineerVoicePackManifest(value, language)) {
       valid = true;
+      bytes = value.voices.reduce((total, voice) => total + voice.bytes, 0);
       for (const { path, sha256, bytes } of value.voices) {
         const file = join(packRoot, path);
         const cacheKey = `${language}/${path}`;
@@ -139,6 +149,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       language: typeof identity.language === "string" ? identity.language : null,
       ready: valid,
       present: true,
+      bytes,
     };
   }
 
@@ -198,19 +209,56 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       lastChecked,
       updateError,
       installing,
+      installedBytes: pack.bytes,
     };
   }
 
-  async function discover(language: LiveEngineerCalloutLanguage, automatic: boolean): Promise<void> {
-    const state = discovery(language);
+  async function archiveBytes(url: string): Promise<number | null> {
+    try {
+      const response = await fetchImpl(url, { method: "HEAD", signal: voicePackFetchSignal() });
+      const bytes = Number(response.headers.get("content-length") ?? Number.NaN);
+      return response.ok && Number.isFinite(bytes) && bytes > 0 ? bytes : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function listedLanguages(): Promise<LiveEngineerCalloutLanguage[]> {
+    const active = activeLanguage();
+    const others: LiveEngineerCalloutLanguage[] = [];
+    for (const language of LIVE_ENGINEER_CALLOUT_LANGUAGES) {
+      if (language !== active && (await installed(language)).present) others.push(language);
+    }
+    return [active, ...others];
+  }
+
+  async function discoverAll(languages: LiveEngineerCalloutLanguage[], automatic: boolean): Promise<void> {
+    let location: string | null = null;
+    let tagError: string | null = null;
     try {
       if (!featureEnabled() || (automatic && !automaticEnabled())) throw new Error("automatic-check-disabled");
       const response = await fetchImpl(LATEST_RELEASE_URL, { redirect: "manual", signal: voicePackFetchSignal() });
       if (response.status < 300 || response.status >= 400) throw new Error(`GitHub latest release request failed (${response.status})`);
-      const candidate = parseLatestTag(response.headers.get("location"), language);
+      location = response.headers.get("location");
+    } catch (error) {
+      tagError = error instanceof Error ? error.message : String(error);
+    }
+    try {
+      for (const language of languages) await discover(language, automatic, location, tagError);
+    } finally {
+      broadcast({ type: "live-engineer-package-update" });
+    }
+  }
+
+  async function discover(language: LiveEngineerCalloutLanguage, automatic: boolean, location: string | null, tagError: string | null): Promise<void> {
+    const state = discovery(language);
+    try {
+      if (tagError !== null) throw new Error(tagError);
+      const candidate = parseLatestTag(location, language);
       if (!candidate) {
         state.latest = null;
         state.updateError = null;
+        state.downloadBytes = null;
         return;
       }
       if (!featureEnabled() || (automatic && !automaticEnabled())) throw new Error("automatic-check-disabled");
@@ -218,6 +266,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       if (metadataResponse.status === 404) {
         state.latest = null;
         state.updateError = null;
+        state.downloadBytes = null;
         return;
       }
       if (!metadataResponse.ok) throw new Error(`Voice-package release metadata request failed (${metadataResponse.status})`);
@@ -229,37 +278,76 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       }
       state.latest = { ...candidate, sha256: item.sha256 };
       state.updateError = null;
+      state.downloadBytes = await archiveBytes(candidate.archiveUrl);
     } catch (error) {
       state.latest = null;
+      state.downloadBytes = null;
       state.updateError = error instanceof Error ? error.message : String(error);
     } finally {
       state.lastChecked = now().toISOString();
-      broadcast({ type: "live-engineer-package-update" });
+    }
+  }
+
+  async function runCheck(languages: LiveEngineerCalloutLanguage[], automatic: boolean): Promise<void> {
+    if (!featureEnabled()) throw new Error("feature-disabled");
+    if (automatic && !automaticEnabled()) throw new Error("automatic-check-disabled");
+    const key = languages.join(",");
+    if (checkFlight && checkKey === key) await checkFlight;
+    else {
+      if (checkFlight) await checkFlight;
+      checkKey = key;
+      checkFlight = discoverAll(languages, automatic);
+      try { await checkFlight; } finally { checkFlight = null; checkKey = null; }
     }
   }
 
   async function check(automatic = false): Promise<LiveEngineerVoicePackStatus> {
-    if (!featureEnabled()) throw new Error("feature-disabled");
-    if (automatic && !automaticEnabled()) throw new Error("automatic-check-disabled");
     const language = activeLanguage();
-    if (checkFlight && checkLanguage === language) await checkFlight;
-    else {
-      if (checkFlight) await checkFlight;
-      checkLanguage = language;
-      checkFlight = discover(language, automatic);
-      try { await checkFlight; } finally { checkFlight = null; checkLanguage = null; }
-    }
+    await runCheck([language], automatic);
     return status(language);
   }
 
-  async function install(): Promise<LiveEngineerVoicePackStatus> {
+  async function getStatuses(): Promise<LiveEngineerVoicePackCollection> {
+    const packs: LiveEngineerVoicePackStatus[] = [];
+    for (const language of await listedLanguages()) packs.push(await status(language));
+    let latestVersion: string | null = null;
+    let lastChecked: string | null = null;
+    let updateError: string | null = null;
+    for (const pack of packs) {
+      if (pack.latestVersion && (latestVersion === null || (compareVoicePackageVersions(pack.latestVersion, latestVersion) ?? 0) > 0)) latestVersion = pack.latestVersion;
+      if (pack.lastChecked && (lastChecked === null || pack.lastChecked > lastChecked)) lastChecked = pack.lastChecked;
+      updateError ??= pack.updateError;
+    }
+    const downloadSizes: LiveEngineerVoicePackCollection["downloadSizes"] = {};
+    for (const [language, { downloadBytes }] of discoveries) if (downloadBytes !== null) downloadSizes[language] = downloadBytes;
+    return { latestVersion, lastChecked, updateError, packs, downloadSizes, download };
+  }
+
+  async function checkAll(automatic = false): Promise<LiveEngineerVoicePackCollection> {
+    await runCheck([...LIVE_ENGINEER_CALLOUT_LANGUAGES], automatic);
+    return getStatuses();
+  }
+
+  async function remove(language: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackCollection> {
+    if (language === activeLanguage()) throw new Error("active-language");
+    if (installing) throw new Error("install-in-progress");
+    if (!(await installed(language)).present) throw new Error("not-installed");
+    await rm(join(root, language), { recursive: true, force: true });
+    discovery(language).updateError = null;
+    for (const key of verified.keys()) if (key.startsWith(`${language}/`)) verified.delete(key);
+    broadcast({ type: "live-engineer-package-update" });
+    return getStatuses();
+  }
+
+  async function install(requested?: LiveEngineerCalloutLanguage): Promise<LiveEngineerVoicePackStatus> {
     if (!featureEnabled()) throw new Error("feature-disabled");
     if (installing) throw new Error("install-in-progress");
     installing = true;
-    const language = activeLanguage();
+    const language = requested ?? activeLanguage();
     const state = discovery(language);
     installFlight = (async () => {
       try {
+        if (!state.latest && !(await installed(language)).present) await discoverAll([language], false);
         const current = await status(language);
         const latest = state.latest;
         const shouldInstallCandidate = current.updateAvailable && latest;
@@ -267,8 +355,16 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
         const expectedVersion = shouldInstallCandidate ? latest.packageVersion : LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion;
         const url = shouldInstallCandidate ? latest.archiveUrl : liveEngineerVoicePackageUrl(language);
         if (!featureEnabled()) throw new Error("feature-disabled");
+        download = { language, receivedBytes: 0, totalBytes: shouldInstallCandidate ? state.downloadBytes : null };
+        broadcast({ type: "live-engineer-package-update" });
+        let lastBroadcast = Date.now();
         await withVerifiedVoicePackArchive(url, fetchImpl, shouldInstallCandidate ? latest.sha256 : undefined, (archive, sha256) =>
-          installPack(archive, language, dirname(dirname(root)), expectedVersion, sha256));
+          installPack(archive, language, dirname(dirname(root)), expectedVersion, sha256), (receivedBytes, totalBytes) => {
+          download = { language, receivedBytes, totalBytes: totalBytes ?? download?.totalBytes ?? null };
+          if (Date.now() - lastBroadcast < PROGRESS_BROADCAST_MS) return;
+          lastBroadcast = Date.now();
+          broadcast({ type: "live-engineer-package-update" });
+        });
         const installedStatus = await status(language);
         if (installedStatus.state !== "ready" || installedStatus.installedVersion !== expectedVersion) throw new Error("Installed voice pack failed verification");
         state.updateError = null;
@@ -278,6 +374,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
         throw error;
       } finally {
         installing = false;
+        download = null;
         broadcast({ type: "live-engineer-package-update" });
       }
     })();
@@ -285,11 +382,22 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
     return status(language);
   }
 
+  async function updateAll(): Promise<LiveEngineerVoicePackCollection> {
+    for (const pack of (await getStatuses()).packs) {
+      if (pack.installedVersion && (pack.updateAvailable || pack.state === "update-required")) await install(pack.language);
+    }
+    return getStatuses();
+  }
+
   return {
     getStatus: () => status(),
+    getStatuses,
+    updateAll,
     check: () => check(false),
+    checkAll,
     checkAutomatic: () => check(true),
     install,
+    remove,
     isInstalling: () => installing,
     defaultVoicePath,
     packVoices,
@@ -297,7 +405,7 @@ export function createLiveEngineerVoicePackService(options: LiveEngineerVoicePac
       let stopped = false;
       const run = async () => {
         if (stopped || !featureEnabled() || !automaticEnabled()) return;
-        try { await check(true); } catch { /* gated automatic check has no remote side effect */ }
+        try { await checkAll(true); } catch { /* gated automatic check has no remote side effect */ }
       };
       const startup = timers.setTimeout(() => { void run(); }, START_DELAY_MS);
       const interval = timers.setInterval(() => { void run(); }, INTERVAL_MS);

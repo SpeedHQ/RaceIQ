@@ -12,7 +12,13 @@ export interface OverlayHost {
   stop: () => void;
   setEditing: (editing: boolean) => void;
   setHideHotkey: (hotkey: string) => void;
+  suspendHideHotkey: (suspended: boolean) => void;
   hideHotkeyRejected: boolean;
+}
+
+function postHideHotkeySuspend(suspended: boolean): void {
+  client.api.overlays.host["hide-hotkey"].suspend.$post({ json: { suspended } })
+    .catch((error: unknown) => console.error("[Overlays] Could not suspend hide hotkey:", error));
 }
 
 export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
@@ -74,6 +80,7 @@ export function useOverlayHost(options: { pollMs?: number } = {}): OverlayHost {
     stop: () => stop.mutate(),
     setEditing: (value) => editing.mutate(value),
     setHideHotkey: (hotkey) => hideHotkey.mutate(hotkey),
+    suspendHideHotkey: postHideHotkeySuspend,
     hideHotkeyRejected: hideHotkey.isError,
   };
 }

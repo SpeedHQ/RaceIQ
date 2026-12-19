@@ -2,6 +2,22 @@ import type { ComponentProps } from "react";
 import type { LiveEngineerHost } from "../contracts/ui-host";
 import { useLiveEngineerHost } from "./host";
 
+export function Tabs(props: ComponentProps<LiveEngineerHost["Tabs"]>) {
+  const HostTabs = useLiveEngineerHost().Tabs;
+  return <HostTabs {...props} />;
+}
+export function TabsList(props: ComponentProps<LiveEngineerHost["TabsList"]>) {
+  const HostTabsList = useLiveEngineerHost().TabsList;
+  return <HostTabsList {...props} />;
+}
+export function TabsTrigger(props: ComponentProps<LiveEngineerHost["TabsTrigger"]>) {
+  const HostTabsTrigger = useLiveEngineerHost().TabsTrigger;
+  return <HostTabsTrigger {...props} />;
+}
+export function TabsContent(props: ComponentProps<LiveEngineerHost["TabsContent"]>) {
+  const HostTabsContent = useLiveEngineerHost().TabsContent;
+  return <HostTabsContent {...props} />;
+}
 export function Button(props: ComponentProps<LiveEngineerHost["Button"]>) {
   const HostButton = useLiveEngineerHost().Button;
   return <HostButton {...props} />;
