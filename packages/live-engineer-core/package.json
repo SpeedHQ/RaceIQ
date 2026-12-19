@@ -48,8 +48,7 @@
   "dependencies": {
     "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/shared": "workspace:*",
-    "@raceiq/telemetry-core": "workspace:*",
-    "fflate": "^0.8.4"
+    "@raceiq/telemetry-core": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/capture-formats": "workspace:*"

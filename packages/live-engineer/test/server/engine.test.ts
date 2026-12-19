@@ -4,7 +4,6 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
 import type { PocketTtsEngineAsset } from "@raceiq/live-engineer-core/engine-package";
 import { createLiveEngineerEngineRoutes } from "../../server/engine-routes";
 import { createLiveEngineerEngineService } from "../../server/engine-service";
@@ -16,7 +15,7 @@ afterEach(async () => {
 });
 
 const engineBytes = new Uint8Array([7, 7, 7]);
-const archiveBytes = zipSync({ "engine/pocket-tts.exe": engineBytes });
+const archiveBytes = await new Bun.Archive({ "engine/pocket-tts.exe": engineBytes }, { format: "zip" }).bytes();
 const asset: PocketTtsEngineAsset = { name: "engine.zip", sha256: createHash("sha256").update(archiveBytes).digest("hex"), format: "zip", executable: "engine/pocket-tts.exe" };
 
 async function harness(options: { body?: Uint8Array<ArrayBuffer>; gate?: Promise<void>; pocketTtsPath?: string; asset?: PocketTtsEngineAsset | null; onPath?: string | null } = {}) {

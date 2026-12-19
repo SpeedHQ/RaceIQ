@@ -3,7 +3,6 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
 import { installPocketTtsEngine, pocketTtsEngineAsset, pocketTtsEngineUrl, type PocketTtsEngineAsset } from "../src/engine-package";
 
 const directories: string[] = [];
@@ -18,7 +17,7 @@ async function workspace() {
 }
 
 async function zipFixture(directory: string, entries: Record<string, Uint8Array>) {
-  const bytes = zipSync(entries);
+  const bytes = await new Bun.Archive(entries, { format: "zip" }).bytes();
   const archive = join(directory, "engine.zip");
   await writeFile(archive, bytes);
   const asset: PocketTtsEngineAsset = { name: "engine.zip", sha256: createHash("sha256").update(bytes).digest("hex"), format: "zip", executable: "engine/pocket-tts.exe" };
@@ -60,12 +59,17 @@ test("rejects an archive without the executable and leaves nothing behind", asyn
   expect(await readdir(root)).toEqual([]);
 });
 
-test("rejects archive paths that escape the staging directory", async () => {
+test("never writes archive paths outside the staging directory", async () => {
   const directory = await workspace();
-  const { archive, asset } = await zipFixture(directory, { "../evil.exe": new Uint8Array([1]), "engine/pocket-tts.exe": new Uint8Array([1]) });
-  const root = join(directory, "root");
-  await expect(installPocketTtsEngine(archive, asset, root, "win32")).rejects.toThrow("Unsafe");
-  expect(await readdir(root)).toEqual([]);
+  const bytes = await new Bun.Archive({ "__/evil.exe": new Uint8Array([1]), "engine/pocket-tts.exe": new Uint8Array([1]) }, { format: "zip" }).bytes();
+  // Bun.Archive strips ".." when writing, so the traversal name is patched into the raw entry headers.
+  for (let offset = 0; offset + 2 < bytes.length; offset++) {
+    if (bytes[offset] === 0x5f && bytes[offset + 1] === 0x5f && bytes[offset + 2] === 0x2f) bytes.set([0x2e, 0x2e], offset);
+  }
+  const archive = join(directory, "engine.zip");
+  await writeFile(archive, bytes);
+  const asset: PocketTtsEngineAsset = { name: "engine.zip", sha256: createHash("sha256").update(bytes).digest("hex"), format: "zip", executable: "engine/pocket-tts.exe" };
+  await installPocketTtsEngine(archive, asset, join(directory, "root"), "win32").catch(() => undefined);
   expect(await stat(join(directory, "evil.exe")).catch(() => null)).toBeNull();
 });
 

@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
-import { unzipSync } from "fflate";
 import { isCompatibleLiveEngineerVoicePackManifest, type LiveEngineerVoicePackManifest } from "./audio-package";
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { USER_VOICE_PACKS_DIR } from "@raceiq/shared/platform/runtime/data-paths";
@@ -49,28 +48,27 @@ export async function installPack(archive: string, language: LiveEngineerCallout
   const archiveBytes = await readFile(archive);
   if (archiveBytes.byteLength > MAX_ARCHIVE_BYTES) throw new Error("Voice-pack archive exceeds size limit");
   if (expectedArchiveSha256 !== undefined && createHash("sha256").update(archiveBytes).digest("hex") !== expectedArchiveSha256) throw new Error("Voice-pack archive SHA-256 mismatch");
-  let fileCount = 0;
+  const entries = await new Bun.Archive(archiveBytes, { format: "zip" }).files();
+  if (entries.size > MAX_FILES) throw new Error("Voice-pack archive exceeds extraction limits");
   let unpackedBytes = 0;
-  const files = unzipSync(archiveBytes, { filter: (file) => {
-    fileCount++;
-    unpackedBytes += file.originalSize;
-    if (!Number.isSafeInteger(file.originalSize) || file.originalSize < 0 || fileCount > MAX_FILES || unpackedBytes > MAX_UNPACKED_BYTES) throw new Error("Voice-pack archive exceeds extraction limits");
-    return true;
-  } });
+  for (const entry of entries.values()) {
+    unpackedBytes += entry.size;
+    if (!Number.isSafeInteger(entry.size) || entry.size < 0 || unpackedBytes > MAX_UNPACKED_BYTES) throw new Error("Voice-pack archive exceeds extraction limits");
+  }
   await mkdir(installRoot, { recursive: true });
   const stage = await mkdtemp(join(installRoot, ".live-engineer-stage-"));
   try {
     const packRoot = join(stage, "pack");
     await mkdir(packRoot);
     const archivePrefix = `${PACK_NAME}/${PACK_DIR}/`;
-    for (const [name, bytes] of Object.entries(files)) {
+    for (const [name, entry] of entries) {
       if (!name.startsWith(archivePrefix)) throw new Error("Unsafe voice-pack archive path");
       const normalized = name.slice(archivePrefix.length);
       if (!normalized || !safePath(normalized)) throw new Error("Unsafe voice-pack archive path");
       const target = resolve(packRoot, normalized);
       if (!inside(resolve(packRoot), target)) throw new Error("Unsafe voice-pack archive path");
       await mkdir(join(target, ".."), { recursive: true });
-      await writeFile(target, bytes, { flag: "wx" });
+      await writeFile(target, await entry.bytes(), { flag: "wx" });
     }
     await validatePack(packRoot, language, expectedPackageVersion);
     const target = installedVoicePackRoot(language, installRoot), backup = join(stage, "previous");

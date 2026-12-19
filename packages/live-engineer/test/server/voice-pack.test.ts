@@ -3,7 +3,6 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
 import { LIVE_ENGINEER_AUDIO_PACKAGE, liveEngineerVoicePackageUrl } from "@raceiq/live-engineer-core/audio-package";
 import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
 import { createLiveEngineerVoicePackService } from "../../server/voice-pack-service";
@@ -144,7 +143,7 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
     })),
     "live-engineer/voices/aussie-short.safetensors": new Uint8Array([2]),
   };
-  const archive = zipSync(entries);
+  const archive = await new Bun.Archive(entries, { format: "zip" }).bytes();
   const digest = createHash("sha256").update(archive).digest("hex");
   const tag = `voice-packs-v${version}`;
   const metadata = { ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "en", packageVersion: version, sha256: digest };
@@ -378,12 +377,12 @@ test("A3 install with a language installs that pack while another language is ac
   const { root } = await fixture();
   const version = LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion;
   const bytes = new Uint8Array([5]);
-  const archive = zipSync({
-    "live-engineer/voices/manifest.json": new TextEncoder().encode(JSON.stringify({
+  const archive = await new Bun.Archive({
+    "live-engineer/voices/manifest.json": JSON.stringify({
       ...LIVE_ENGINEER_AUDIO_PACKAGE, language: "fr", defaultVoiceId: "aussie-short", voices: [{ ...voiceEntry(bytes), language: "fr" }],
-    })),
+    }),
     "live-engineer/voices/aussie-short.safetensors": bytes,
-  });
+  }, { format: "zip" }).bytes();
   const digest = createHash("sha256").update(archive).digest("hex");
   const requested: string[] = [];
   const service = multiLanguageService(root, async (input) => {

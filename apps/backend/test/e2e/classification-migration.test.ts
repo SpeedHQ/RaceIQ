@@ -21,7 +21,7 @@ import { cloneReleaseData } from "./support/clone-release-data";
 import { ROOT, command, startUpgradeServer, upgradeEnvironment, type UpgradeServer } from "./support/upgrade-server";
 import { F1_HEADER_SIZE } from "@raceiq/capture-formats/f1-2025/f1-wire";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { encodeMotecSourceArchive } from "@raceiq/backend-core/motec/source-archive";
 import { openUpgrade, prepareCurrentSchema, settled, status } from "./support/classification-migration";
 
@@ -115,12 +115,12 @@ test("historical MoTeC imports remain unchanged and outside classification inven
   let database: InstanceType<typeof Database> | undefined;
   try {
     await cloneReleaseData(baseline, dataDir);
-    const members = unzipSync(await Bun.file(join(ROOT, "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip")).bytes());
+    const members = await readZip(await Bun.file(join(ROOT, "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip")).bytes());
     const ld = Object.entries(members).find(([name]) => name.endsWith(".ld"))?.[1];
     const ldx = Object.entries(members).find(([name]) => name.endsWith(".ldx"))?.[1];
     if (!ld || !ldx) throw new Error("Missing approved MoTeC fixture members");
     const archive = join(dataDir, "sessions", "acc", "own", "unchanged.motec.zip");
-    await Bun.write(archive, encodeMotecSourceArchive(ld, ldx));
+    await Bun.write(archive, await encodeMotecSourceArchive(ld, ldx));
     const checksum = Bun.hash(await Bun.file(archive).bytes());
     database = new Database(join(dataDir, "app.db"));
     const sessionId = Number(database.prepare(

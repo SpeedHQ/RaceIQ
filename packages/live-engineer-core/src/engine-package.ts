@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { chmod, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
-import { unzipSync } from "fflate";
 
 export const POCKET_TTS_ENGINE_VERSION = "3.3.0";
 export const POCKET_TTS_ENGINE_RELEASE_BASE = `https://github.com/SpeedHQ/raceiq-voices/releases/download/pocket-tts-v${POCKET_TTS_ENGINE_VERSION}`;
@@ -70,24 +69,21 @@ function isSafeRelative(name: string): boolean {
 
 async function extractZip(archive: string, destination: string): Promise<void> {
   const bytes = new Uint8Array(await Bun.file(archive).arrayBuffer());
-  let fileCount = 0;
+  const files = await new Bun.Archive(bytes, { format: "zip" }).files();
+  if (files.size > MAX_FILES) throw new Error("Pocket TTS archive exceeds extraction limits");
   let unpackedBytes = 0;
-  const files = unzipSync(bytes, {
-    filter: (file) => {
-      fileCount++;
-      unpackedBytes += file.originalSize;
-      if (fileCount > MAX_FILES || unpackedBytes > MAX_UNPACKED_BYTES) throw new Error("Pocket TTS archive exceeds extraction limits");
-      return true;
-    },
-  });
+  for (const file of files.values()) {
+    unpackedBytes += file.size;
+    if (unpackedBytes > MAX_UNPACKED_BYTES) throw new Error("Pocket TTS archive exceeds extraction limits");
+  }
   const root = resolve(destination);
-  for (const [name, content] of Object.entries(files)) {
+  for (const [name, file] of files) {
     if (!isSafeRelative(name)) throw new Error("Unsafe Pocket TTS archive path");
     if (name.endsWith("/")) continue;
     const target = resolve(root, name);
     if (!target.startsWith(root + sep)) throw new Error("Unsafe Pocket TTS archive path");
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, content);
+    await writeFile(target, await file.bytes());
   }
 }
 

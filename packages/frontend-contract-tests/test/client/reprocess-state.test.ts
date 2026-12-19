@@ -8,11 +8,11 @@ describe("submitStaleSessionReprocess", () => {
   });
 
   test("rejects non-success responses", async () => {
-    expect(submitStaleSessionReprocess(async () => new Response("no", { status: 503 }))).rejects.toThrow("status 503");
+    await expect(submitStaleSessionReprocess(async () => new Response("no", { status: 503 }))).rejects.toThrow("status 503");
   });
 
   test("propagates thrown request failures", async () => {
-    expect(
+    await expect(
       submitStaleSessionReprocess(async () => {
         throw new Error("network unavailable");
       }),
@@ -20,6 +20,6 @@ describe("submitStaleSessionReprocess", () => {
   });
 
   test("rejects malformed success responses", async () => {
-    expect(submitStaleSessionReprocess(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))).rejects.toThrow("invalid response");
+    await expect(submitStaleSessionReprocess(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))).rejects.toThrow("invalid response");
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "raceiq",
   "private": true,
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "version": "0.27.0",
   "type": "module",
   "workspaces": [
@@ -109,7 +109,7 @@
     "@effect/tsgo": "0.78.0",
     "@playwright/test": "1.66.0",
     "@shadcn/lint": "^0.2.5",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "concurrently": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "fallow": "^3.58.0",

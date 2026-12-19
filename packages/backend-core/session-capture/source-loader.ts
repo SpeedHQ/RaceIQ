@@ -673,7 +673,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
   let loaded: LoadedSessionSource;
   if (source.rawFile.endsWith(".motec.zip")) {
     if (source.source !== MOTEC_SESSION_SOURCE) throw new Error("Session source archive requires source 'motec'");
-    const archive = decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
+    const archive = await decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
     const beacons = archive.ldxBytes ? parseLdxBeacons(archive.ldxBytes.toString("utf8")) : [];
     const target = resolveMotecTarget(source.gameId);
     const carTrack = target.resolveCarTrack(log, { carId: source.carId, trackId: source.trackId });

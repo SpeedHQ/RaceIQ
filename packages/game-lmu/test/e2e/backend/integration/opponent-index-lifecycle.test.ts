@@ -206,7 +206,7 @@ let lapId;
       firstPublicationPath: firstStatus.publicationPath,
       secondPublicationPath: secondStatus.publicationPath,
       catalog: { status: firstResponse.status, body: firstCatalog },
-      firstMetrics, secondMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
+      firstMetrics, secondMetrics, replayMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
       comparison: { status: comparisonResponse.status, body: comparison },
       nativeHashBefore, nativeHashAfter, playerLapReadFrameBound, replayMetrics, postRequestMetrics,
     }) + "\n");
@@ -362,10 +362,10 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       catalog: { status: number; body: { indexState: string; sourceRevision: string; sessions: unknown[]; laps: { opponentLapId: string }[] } };
       firstMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number; processCpuUserMicros: number; processCpuSystemMicros: number; peakProcessRssBytes: number };
       secondMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number };
+      replayMetrics: { sourceFramesScanned: number; fullPacketsMaterialized: number };
       selectedReplay: { status: number; body: { envelopes: { sequence: number; values: { semanticId: string; value: unknown }[] }[] } };
       comparison: { status: number; body: { opponent: { opponentLapId: string }; traces: { semanticId: string; opponent: unknown[] }[] } };
       nativeHashBefore: string; nativeHashAfter: string; playerLapReadFrameBound: number;
-      replayMetrics: { sourceFramesScanned: number };
       postRequestMetrics: {
         sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number;
         fullPacketsMaterialized: number; blocksWritten: number;
@@ -401,6 +401,7 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.nativeHashAfter).toBe(recovered.nativeHashBefore);
     // Comparison reads the player lap once from its source; the opponent side must come from the published index.
     expect(recovered.replayMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
+    expect(recovered.replayMetrics.fullPacketsMaterialized).toBe(0);
     const requestFramesScanned = recovered.postRequestMetrics.sourceFramesScanned - recovered.secondMetrics.sourceFramesScanned;
     expect(requestFramesScanned).toBeGreaterThan(0);
     expect(requestFramesScanned).toBeLessThanOrEqual(recovered.playerLapReadFrameBound);
