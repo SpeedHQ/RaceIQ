@@ -65,8 +65,14 @@ export const fmSceneRoutes = new Hono()
     const ids = c.req.queries("carId");
     const id = ids?.[0];
     if (ids?.length !== 1 || !id || !/^[1-9]\d{0,5}$/.test(id)) return sceneError(400, "Expected one Forza Motorsport car ordinal");
-    const install = venues.requireInstall();
-    if (install instanceof Response) return install;
+    let install: FmInstall | undefined;
+    try {
+      install = venues.install();
+    } catch {
+      return sceneError(503, "Cannot open Forza Motorsport installation");
+    }
+    // Installed car geometry is optional; RaceIQ already has a catalog fallback.
+    if (!install) return new Response(null, { status: 204, headers: sceneHeaders });
     let index = cachedCars?.install === install ? cachedCars.index : undefined;
     if (!index) {
       try {

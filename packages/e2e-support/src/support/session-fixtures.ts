@@ -76,9 +76,11 @@ async function postImportWithAdmissionRetry(request: APIRequestContext, label: s
 export async function importDisposableLaps(request: APIRequestContext, gameId: GameId, label: string, count: number, sourceLapId?: number, transformCapture?: (source: Buffer) => Buffer, options: { concurrency?: number; waitForSplits?: boolean } = {}): Promise<DisposableImport[]> {
   const { concurrency = 4, waitForSplits = true } = options;
   const [sessionsBefore, available] = await Promise.all([sessionsFor(request, gameId), lapsFor(request, gameId)]);
+  const replayable = available.filter((lap) => lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
+  // The smallest capture keeps each disposable import, and its lap detection, as cheap as possible.
   const source = sourceLapId == null
-    ? available.find((lap) => lap.isValid && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0)
-    : available.find((lap) => lap.id === sourceLapId && lap.telemetryAvailable && (lap.rawFrameCount ?? 0) > 0);
+    ? replayable.filter((lap) => lap.isValid).sort((a, b) => a.rawFrameCount! - b.rawFrameCount! || a.id - b.id)[0]
+    : replayable.find((lap) => lap.id === sourceLapId);
   expect(source, `${gameId} needs a valid lap with an available raw capture for disposable import`).toBeDefined();
 
   const exportResponse = await request.get(`/api/laps/${source!.id}/export-bin`, { timeout: 30_000 });
