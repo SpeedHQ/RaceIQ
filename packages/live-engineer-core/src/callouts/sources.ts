@@ -1,0 +1,43 @@
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryAvailableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import type { CalloutSource } from "./types";
+
+export const SOURCE_IDS = {
+  "gap-trend": {
+    "fm-2023": null,
+    "f1-2025": ["race.competitor.position", "timing.competitor.gap-to-ahead"],
+    acc: ["timing.gap-ahead-ms", "timing.gap-behind-ms"],
+    "ac-evo": ["motion.competitor.position-x", "motion.competitor.position-z", "identity.player-car-index"],
+    iracing: ["timing.competitor.relative-gap"],
+    lmu: ["timing.gap.car-ahead", "timing.gap.car-behind"],
+    ams2: null,
+    gt7: null,
+  },
+  radar: {
+    "fm-2023": null,
+    "f1-2025": [
+      "identity.player-car-index", "motion.speed", "race.pit-status", "race.competitor.car-index", "race.competitor.pit-status",
+      "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+      "race.safety-car-status", "race.flag-status", "timing.last-lap", "race.race-position", "race.competitor.position",
+      "timing.competitor.gap-to-ahead",
+    ],
+    acc: [
+      "identity.player-car-index", "session.session-state", "motion.speed", "race.pit-status", "race.competitor.car-index",
+      "race.competitor.connected", "race.competitor.pit-status", "motion.competitor.position-x", "motion.competitor.position-z",
+      "motion.competitor.yaw", "motion.competitor.speed", "race.flag-status", "timing.last-lap", "timing.gap-ahead-ms",
+      "timing.gap-behind-ms", "race.competitor.position",
+    ],
+    "ac-evo": [
+      "identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x",
+      "motion.competitor.position-z", "race.flag-status", "timing.last-lap", "timing.lap-fraction", "timing.gap-ahead-ms",
+      "timing.gap-behind-ms",
+    ],
+    iracing: [
+      "identity.car-left-right", "session.session-state", "motion.speed", "race.on-pit-road", "session.session-flags",
+      "timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status",
+    ],
+    lmu: ["race.on-pit-road", "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind"],
+    ams2: null,
+    gt7: null,
+  },
+} as const satisfies { [S in Exclude<CalloutSource, "frame">]: { [G in GameId]: readonly TelemetryAvailableId<G>[] | null } };
