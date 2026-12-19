@@ -220,13 +220,13 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     const semanticFrame = { ...projection.semanticFrame, sequence: index, values: [...projection.semanticFrame.values] };
     if (simulatedFuel) {
       const distance = packet.DistanceTraveled;
-      for (const id of ["fuel.remaining-volume", "fuel.fuel-per-lap"] as const) {
+      const volume = Math.max(0, startingLitres - Math.max(0, distance) / 2_000);
+      const simulated = { "fuel.remaining-volume": volume, "fuel.fuel-per-lap": 2, "fuel.laps-remaining": volume / 2 } as const;
+      for (const id of Object.keys(simulated) as (keyof typeof simulated)[]) {
         const slot = semanticFrame.ids.indexOf(id);
         const value = semanticFrame.values[slot];
         if (!value || !Number.isFinite(distance)) continue;
-        semanticFrame.values[slot] = { ...value, state: "ok", freshness: "fresh",
-          value: id === "fuel.fuel-per-lap" ? 2 : Math.max(0, startingLitres - Math.max(0, distance) / 2_000),
-          limitations: [consumption] };
+        semanticFrame.values[slot] = { ...value, state: "ok", freshness: "fresh", value: simulated[id], limitations: [consumption] };
       }
     }
     latestFrame = semanticFrame;
