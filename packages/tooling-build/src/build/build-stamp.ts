@@ -8,7 +8,7 @@ import { join, relative, resolve } from "node:path";
 const STAMP_VERSION = "raceiq-build-stamp-v1";
 const STAMP_FILE = ".build-stamp";
 
-/** Entry points of `bun compile` in build.ts: the server plus every worker it starts by path. */
+/** Entry points of `bun build --compile` in build.ts: the server plus every worker it starts by path. */
 const COMPILE_ENTRIES = [
   "apps/backend/src/bootstrap.ts",
   "packages/experiments/lap-issues-worker.ts",

@@ -76,7 +76,7 @@ jobs:
           ref: ${{ inputs.head-ref || github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
       - name: Download comparison previews
         uses: actions/download-artifact@v7
         with:

@@ -45,7 +45,7 @@ jobs:
           filter: blob:none
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Select verification jobs
         id: select
@@ -80,7 +80,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
 
       # Mars runners lack zstd, so their gzip cache archives never match zstd ones saved on ubuntu-slim; save the shared Bun cache from a Mars job.
       - uses: ./.github/actions/bun-cache
@@ -152,7 +152,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -194,7 +194,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -235,7 +235,7 @@ jobs:
           filter: blob:none
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
 
       - uses: actions/setup-node@v7
         with:
@@ -316,7 +316,7 @@ jobs:
           filter: blob:none
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
 
       - uses: actions/setup-node@v7
         with:
@@ -357,7 +357,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile --ignore-scripts
       - name: Check changelog
@@ -389,7 +389,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.5.0
+          bun-version: 1.4.4
       - uses: actions/setup-node@v7
         with:
           node-version: 22
