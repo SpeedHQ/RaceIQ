@@ -63,7 +63,7 @@ interface BaselineRow {
 const rows: BaselineRow[] = [];
 
 for (const fx of listLapFixtures()) {
-  const packets = loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry);
+  const packets = await loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry);
   if (!packets || packets.length === 0) {
     console.warn(`[skip] ${fx.id} — no packets zip`);
     continue;
@@ -93,8 +93,8 @@ for (const fx of listLapFixtures()) {
 }
 
 for (const fx of listComparePairFixtures()) {
-  const packetsA = loadLapPackets(fx.__file, fx.lapA.packetsPath, fx.lapA.packetsEntry);
-  const packetsB = loadLapPackets(fx.__file, fx.lapB.packetsPath, fx.lapB.packetsEntry);
+  const packetsA = await loadLapPackets(fx.__file, fx.lapA.packetsPath, fx.lapA.packetsEntry);
+  const packetsB = await loadLapPackets(fx.__file, fx.lapB.packetsPath, fx.lapB.packetsEntry);
   if (!packetsA || !packetsB || !packetsA.length || !packetsB.length) {
     console.warn(`[skip] ${fx.id} — missing packets`);
     continue;

@@ -44,8 +44,7 @@ async function main() {
 
   const compileArgs = [
     "bun",
-    "build",
-    "--compile",
+    "compile",
     "--root",
     ".",
     "--define",
