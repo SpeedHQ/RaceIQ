@@ -136,3 +136,4 @@ apps/backend/test/fuel-calculator/fuel-calculator-route.test.ts
 apps/backend/test/live-strategy/segment-carousel-pipeline.test.ts
 apps/backend/test/routes/e2e-migrated-compare-api.test.ts
 apps/backend/test/routes/e2e-migrated-dev-routes.test.ts
+apps/backend/test/live-engineer/callout-baselines.test.ts

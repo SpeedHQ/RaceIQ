@@ -6,3 +6,7 @@ packages/live-engineer-core/test/race-engineer-triggers/race-control-strategy-tr
 packages/live-engineer-core/test/race-engineer-triggers/session-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/timing-opponent-triggers.test.ts
 packages/live-engineer-core/test/race-engineer-triggers/finish-start-triggers.test.ts
+packages/live-engineer-core/test/callouts/session.fixtures.test.ts
+packages/live-engineer-core/test/callouts/strategy.fixtures.test.ts
+packages/live-engineer-core/test/callouts/car-health-race-control-conditions.fixtures.test.ts
+packages/live-engineer-core/test/callouts/opponents.fixtures.test.ts

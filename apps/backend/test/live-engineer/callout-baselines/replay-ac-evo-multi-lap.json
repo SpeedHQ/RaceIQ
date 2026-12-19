@@ -1,0 +1,8 @@
+{"preset":"ac-evo-multi-lap","game":"ac-evo","scenario":"recorded-multi-lap","events":[
+[4402,"LapTimes","lap-completed",{"lap":1,"time":97.932}],
+[10667,"LapTimes","lap-completed",{"lap":2,"time":98.706}],
+[17364,"LapTimes","lap-completed",{"lap":3,"time":105.477}],
+[18910,"Fuel","fuel-low",{"remainingLaps":1.9480563157292705,"remainingVolume":4.137539386749268,"fuelPerLap":2.123932123184204}],
+[18916,"Fuel","fuel-critical",{"remainingLaps":0.8809738026408058,"remainingVolume":1.8711285591125488,"fuelPerLap":2.123932123184204}],
+[19010,"PitStops","pit-entry",{"status":"in-pit"}]
+]}

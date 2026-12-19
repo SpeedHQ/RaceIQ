@@ -1,0 +1,13 @@
+{"preset":"iracing-multi-lap","game":"iracing","scenario":"recorded-multi-lap","events":[
+[1069,"LapTimes","lap-completed",{"lap":413,"time":106.4124984741211}],
+[1667,"Fuel","fuel-critical",{"remainingLaps":0.9991204598574891,"remainingVolume":3.411959648132324,"fuelPerLap":3.4149632453918457}],
+[1700,"LapTimes","pace-update",{"lap":414,"deltaMs":-106517}],
+[2312,"DamageReporting","damage-reported",{"component":"optional-repairs","level":1,"value":41.243526458740234}],
+[2765,"DamageReporting","damage-reported",{"component":"fuel-pressure-warning","level":1,"value":286}],
+[2766,"DamageReporting","damage-reported",{"component":"engine-stalled","level":1,"value":286}],
+[2768,"DamageReporting","damage-reported",{"component":"oil-pressure-warning","level":1,"value":286}],
+[4166,"LapTimes","lap-completed",{"lap":415,"time":115.03479766845703}],
+[5239,"LapTimes","lap-completed",{"lap":416,"time":194.29049682617188}],
+[5870,"LapTimes","pace-update",{"lap":417,"deltaMs":-106450}],
+[6306,"LapTimes","lap-completed",{"lap":417,"time":107.2864990234375,"improvement":"faster"}]
+]}
