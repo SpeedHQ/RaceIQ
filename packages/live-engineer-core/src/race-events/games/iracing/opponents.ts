@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityNativeSide, type GateContext, type OkFrame,
+  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityNativeSide, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
 
@@ -26,6 +26,11 @@ const TIMING_IDS = {
   readiness: ["motion.speed"],
 } as const;
 
+const TRAFFIC_IDS = {
+  requires: ["motion.speed", "race.on-pit-road"],
+  readiness: ["session.session-type", "session.session-state", "session.session-flags"],
+} as const;
+
 export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
@@ -33,10 +38,9 @@ export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
     requires: ["race.on-pit-road"],
     readiness: ["motion.speed", "session.session-type", "session.session-state", "session.session-flags"],
   }, trafficOpen, INCIDENT_CRASH_AND_PILEUP)),
-  hazard: supported(hazardHandler({
-    requires: ["motion.speed", "race.on-pit-road"],
-    readiness: ["session.session-type", "session.session-state", "session.session-flags"],
-  }, trafficOpen)),
+  hazard: supported(hazardHandler(TRAFFIC_IDS, trafficOpen)),
+  "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
+  "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
   "opponent-lap-completed": supported(opponentLaps),
   "multiclass-traffic": noData(multiclassTraffic),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),

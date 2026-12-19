@@ -8,11 +8,12 @@ import {
   type LiveGapTrendCarAhead,
   type LiveGapTrendData,
   type LiveGapTrendNeighbour,
+  type LiveRiskyCar,
   type LiveTrackIncident,
   type LiveTrafficHazard,
 } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
-import { AcEvoGapDeriver } from "./ac-evo-gap-source";
+import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
 import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
@@ -22,10 +23,16 @@ const MAX_CARS = 64;
 const MAX_CARS_AHEAD = 3;
 const NO_CARS: readonly LiveGapTrendCarAhead[] = [];
 const NO_INCIDENTS: readonly LiveTrackIncident[] = [];
+const NO_RISKY: readonly LiveRiskyCar[] = [];
 const NO_TRAFFIC: readonly LiveTrafficHazard[] = [];
 const CAR_IDS: readonly string[] = Array.from({ length: MAX_CARS }, (_, index) => String(index));
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+function labelOf(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  return finite(value) ? String(value) : null;
+}
 const carIdOf = (index: number): string => CAR_IDS[index] ?? String(index);
 
 type Source = "none" | "relative-gap" | "neighbour-ms" | "gap-to-ahead" | "ac-evo-derived" | "lmu-native";
@@ -132,7 +139,9 @@ export class GapTrendTracker {
   private behindBlocked = false;
   private carsAhead: readonly LiveGapTrendCarAhead[] = NO_CARS;
   private trafficAhead: readonly LiveTrafficHazard[] = NO_TRAFFIC;
+  private carsCloseAhead = 0;
   private incidents: readonly LiveTrackIncident[] = NO_INCIDENTS;
+  private riskyCars: readonly LiveRiskyCar[] = NO_RISKY;
   private mappedFrom: readonly unknown[] | null = null;
   private trackSegments: readonly NamedSegment[] | null = null;
 
@@ -144,6 +153,7 @@ export class GapTrendTracker {
   reset(): void {
     this.mappedFrom = null;
     this.incidents = NO_INCIDENTS;
+    this.riskyCars = NO_RISKY;
     this.acEvoGaps.reset();
     this.ahead.clear();
     this.behind.clear();
@@ -169,11 +179,12 @@ export class GapTrendTracker {
     else if (this.source === "neighbour-ms") this.readNeighbourMs(frame);
     else if (this.source === "lmu-native") this.readLmuNative(frame);
     else this.readGapToAhead(frame);
+    if (this.source !== "ac-evo-derived" && this.hasAcEvoPositionInputs()) this.carsCloseAhead = this.acEvoReading(frame, sessionTimeMs)?.carsCloseAhead ?? 0;
     const lastLap = this.fresh(frame, "timing.last-lap");
     const referenceLapS = finite(lastLap) && lastLap > 0 ? lastLap : null;
     const ahead = this.ahead.update(this.aheadId, this.aheadGap, sessionTimeMs, playerPit || this.aheadBlocked, referenceLapS);
     const behind = this.behind.update(this.behindId, this.behindGap, sessionTimeMs, playerPit || this.behindBlocked, referenceLapS);
-    return { version: 1, state: ahead || behind ? "live" : "waiting", ahead, behind, carsAhead: ahead ? this.carsAhead : NO_CARS, trafficAhead: this.trafficAhead, incidents: this.incidents };
+    return { version: 1, state: ahead || behind ? "live" : "waiting", ahead, behind, carsAhead: ahead ? this.carsAhead : NO_CARS, trafficAhead: this.trafficAhead, carsCloseAhead: this.carsCloseAhead, incidents: this.incidents, riskyCars: this.riskyCars };
   }
 
   private clearReading(): void {
@@ -185,6 +196,7 @@ export class GapTrendTracker {
     this.behindBlocked = false;
     this.carsAhead = NO_CARS;
     this.trafficAhead = NO_TRAFFIC;
+    this.carsCloseAhead = 0;
   }
 
   private syncSlots(ids: readonly string[], simulator: string): void {
@@ -255,7 +267,7 @@ export class GapTrendTracker {
       .every((id) => this.slots.has(id));
   }
 
-  private readAcEvoDerived(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): void {
+  private acEvoReading(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): AcEvoGapReading | undefined {
     const xs = this.array(frame, "motion.competitor.position-x");
     const zs = this.array(frame, "motion.competitor.position-z");
     const player = this.fresh(frame, "identity.player-car-index");
@@ -271,7 +283,7 @@ export class GapTrendTracker {
     const playerPit = isPitStatus(this.fresh(frame, "race.pit-status")) || isPitStatus(this.fresh(frame, "race.on-pit-road"));
     const lapFraction = this.fresh(frame, "timing.lap-fraction");
     const skip = (row: number): boolean => row === playerRow ? playerPit : connected?.[row] === false || paceCars?.[row] === true || isPitStatus(pits?.[row]);
-    const reading = this.acEvoGaps.update({
+    return this.acEvoGaps.update({
       playerRow,
       carIndexes: indexes ?? null,
       xs,
@@ -280,6 +292,27 @@ export class GapTrendTracker {
       timeMs: sessionTimeMs,
       playerLapFraction: finite(lapFraction) ? lapFraction : null,
     });
+  }
+
+  private describeRiskyCars(frame: LiveResolvedSemanticFrame, carIds: readonly string[]): readonly LiveRiskyCar[] {
+    const indexes = this.array(frame, "race.competitor.car-index");
+    const names = this.array(frame, "race.competitor.driver-name");
+    const numbers = this.array(frame, "race.competitor.car-number");
+    return carIds.map((carId) => {
+      const row = indexes ? indexes.indexOf(Number(carId)) : Number(carId);
+      return {
+        carId,
+        incidentCount: this.acEvoGaps.incidentCountOf(carId),
+        driverName: labelOf(names?.[row]),
+        carNumber: labelOf(numbers?.[row]),
+      };
+    });
+  }
+
+  private readAcEvoDerived(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): void {
+    const reading = this.acEvoReading(frame, sessionTimeMs);
+    if (!reading) return;
+    this.carsCloseAhead = reading.carsCloseAhead;
     if (reading.incidents !== this.mappedFrom) {
       this.mappedFrom = reading.incidents;
       this.incidents = reading.incidents.length === 0 ? NO_INCIDENTS : reading.incidents.map((incident) => ({
@@ -292,6 +325,7 @@ export class GapTrendTracker {
       }));
     }
     this.trafficAhead = reading.traffic.length > 0 ? reading.traffic : NO_TRAFFIC;
+    this.riskyCars = reading.riskyCarIds.length === 0 ? NO_RISKY : this.describeRiskyCars(frame, reading.riskyCarIds);
     const nearest = reading.ahead[0];
     if (nearest) {
       this.aheadId = nearest.carId;

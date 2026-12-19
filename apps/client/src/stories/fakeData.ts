@@ -534,6 +534,8 @@ export const fakeGapTrend: LiveGapTrendData = {
   behind: { carId: "3", gapS: 1.517, direction: "opening", closingSPerLap: -0.2, closingSPerS: -0.002 },
   carsAhead: [{ carId: "1", gapS: 1.204 }],
   trafficAhead: [],
+  carsCloseAhead: 0,
+  riskyCars: [],
   incidents: [],
 };
 

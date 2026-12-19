@@ -1364,6 +1364,145 @@
       }
     },
     {
+      "id": "heavy-traffic-ahead",
+      "description": "Warns when three or more cars are close ahead on track.",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "three or more cars close ahead on track",
+          "requires": [
+            "motion.speed",
+            "race.competitor.position",
+            "race.pit-status",
+            "race.safety-car-status",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "heavy-traffic-ahead": {
+              "status": "supported"
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "three or more cars close ahead on track",
+          "requires": [
+            "motion.speed",
+            "race.pit-status",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "heavy-traffic-ahead": {
+              "status": "supported"
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "three or more cars close ahead on track",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.speed",
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "readiness": [
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "heavy-traffic-ahead": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "three or more cars close ahead on track",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "heavy-traffic-ahead": {
+              "status": "supported"
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "three or more cars close ahead on track",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "heavy-traffic-ahead": {
+              "status": "supported"
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
       "id": "incident",
       "description": "Calls crashes and pileups elsewhere on track.",
       "family": "Timings",
@@ -3075,6 +3214,160 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "risky-driver-near",
+      "description": "Warns when a driver who has been in several incidents is close ahead or behind.",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "car with two or more incidents within three seconds ahead or behind",
+          "requires": [
+            "motion.speed",
+            "race.competitor.position",
+            "race.pit-status",
+            "race.safety-car-status",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "risky-driver-ahead": {
+              "status": "supported"
+            },
+            "risky-driver-behind": {
+              "status": "supported"
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "car with two or more incidents within three seconds ahead or behind",
+          "requires": [
+            "motion.speed",
+            "race.pit-status",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "risky-driver-ahead": {
+              "status": "supported"
+            },
+            "risky-driver-behind": {
+              "status": "supported"
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "car with two or more incidents within three seconds ahead or behind",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.speed",
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "readiness": [
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "risky-driver-ahead": {
+              "status": "supported"
+            },
+            "risky-driver-behind": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "car with two or more incidents within three seconds ahead or behind",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "risky-driver-ahead": {
+              "status": "supported"
+            },
+            "risky-driver-behind": {
+              "status": "supported"
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "car with two or more incidents within three seconds ahead or behind",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "risky-driver-ahead": {
+              "status": "supported"
+            },
+            "risky-driver-behind": {
+              "status": "supported"
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
         }
       }
     },

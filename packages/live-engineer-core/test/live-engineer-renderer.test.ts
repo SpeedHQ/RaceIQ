@@ -299,7 +299,7 @@ test("incident callouts name the corner and car count when known", () => {
 test("incident callouts on a straight name the corner before it", () => {
   const crash = render("incident-crash", { carCount: 1, corner: "Eau Rouge", afterCorner: true });
   expect(crash?.phraseId).toBe(phrase("incident-crash.not-ahead.after-corner"));
-  expect(crash?.text).toBe("Someone's crashed after Eau Rouge.");
+  expect(crash?.text).toBe("Incident after Eau Rouge.");
   expect(phraseOf("incident-pileup", { carCount: 3, corner: "Eau Rouge", afterCorner: true, ahead: true })).toBe(phrase("incident-pileup.ahead.after-corner.involved"));
 });
 

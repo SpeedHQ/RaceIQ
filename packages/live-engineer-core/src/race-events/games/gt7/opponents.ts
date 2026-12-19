@@ -9,6 +9,8 @@ export const gt7Opponents: AreaCallouts<"gt7", "opponents"> = {
   hazard: cell,
   "opponent-lap-completed": cell,
   "multiclass-traffic": cell,
+  "heavy-traffic-ahead": cell,
+  "risky-driver-near": cell,
   "driver-changed": cell,
   "proximity-spotter": cell,
 };

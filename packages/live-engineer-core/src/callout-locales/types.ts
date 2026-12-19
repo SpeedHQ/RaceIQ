@@ -5,7 +5,7 @@ export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
 export const FIXED_EVENT_KEYS = [
-  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "penalty-issued",
+  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
   "water-temperature-clear", "rain-changed", "session-ended", "race-finished-p1", "race-finished-p2", "race-finished-p3", "driver-changed",
   "pace-update", "push-now", "drs-open", "drs-closed",
@@ -104,9 +104,11 @@ export interface CalloutLocale {
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
+  riskyDriver: { named(name: string, ahead: boolean): Variants; numbered(number: string, ahead: boolean): Variants };
   hazards: { stoppedMany: Variants; stopped(distance?: string): Variants; slow(distance?: string): Variants };
   incident: { crash(ahead: boolean, corner: string, after: boolean): Variants; pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants };
   flags: Readonly<Record<FlagKey, Variants>>;
+  flagFollowUp(line: string): string;
   damage: {
     parts: Readonly<Record<DamagePart, string>>;
     stage: Readonly<Record<1 | 2 | 3, (part: string) => Variants>>;

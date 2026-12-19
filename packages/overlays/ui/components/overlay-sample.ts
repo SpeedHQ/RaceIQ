@@ -90,6 +90,7 @@ const SAMPLE_RADAR: LiveRadarData = {
   state: "live",
   rangeM: 20,
   player: { lengthM: 4.6, widthM: 1.9 },
+  beepFarM: 15,
   cars: [
     { id: "1", forwardM: 0.8, rightM: -3.2, headingRad: 0.05, alongside: "near" },
     { id: "2", forwardM: 11, rightM: 1.5, headingRad: -0.08, alongside: "none" },

@@ -33,6 +33,7 @@ const CANVAS_LAYOUT: OverlayLayoutV1 = {
     { id: "relative-1", widget: "relative", enabled: true, monitor: null, x: 40, y: 400, width: 420, height: 260, opacity: 0.9 },
     { id: "delta-1", widget: "delta", enabled: true, monitor: null, x: 40, y: 40, width: 640, height: 80, opacity: 1 },
     { id: "fuel-1", widget: "fuel", enabled: true, monitor: null, x: 900, y: 400, width: 300, height: 200, opacity: 1 },
+    { id: "radar-1", widget: "radar", enabled: true, monitor: null, x: 1300, y: 640, width: 360, height: 360, opacity: 1 },
   ],
 };
 

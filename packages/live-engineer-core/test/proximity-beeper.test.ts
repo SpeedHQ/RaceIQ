@@ -1,24 +1,30 @@
 import { expect, test } from "bun:test";
-import type { LiveRadarCar } from "@raceiq/shared/telemetry/live/radar";
-import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, ProximityBeeper, proximityBeep } from "../src/proximity-beeper";
+import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, BEEP_FULL_RANGE_SPEED_MPS, BEEP_NEAR_M, BEEP_STATIONARY_FAR_M, beepFarM, type LiveRadarCar } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_FASTEST_MS, BEEP_NATIVE_SIDE_MS, BEEP_SLOWEST_MS, ProximityBeeper, proximityBeep } from "../src/proximity-beeper";
 
+const player = { lengthM: 4.8, widthM: 1.8 };
 const car = (forwardM: number, rightM: number, alongside: LiveRadarCar["alongside"] = "none"): LiveRadarCar => ({ id: "1", forwardM, rightM, headingRad: null, alongside });
-const positions = (cars: LiveRadarCar[]) => ({ source: "positions", state: "live", cars, left: 0, right: 0 }) as const;
+const behind = (gapM: number) => car(-(player.lengthM + gapM), 0);
+const ahead = (gapM: number) => car(player.lengthM + gapM, 0);
+const beside = (gapM: number, side: 1 | -1) => car(0, side * (player.widthM + gapM), "near");
+const positions = (cars: LiveRadarCar[], farM = BEEP_FAR_M) => ({ source: "positions", state: "live", player, beepFarM: farM, cars, left: 0, right: 0 }) as const;
+const native = (left: 0 | 1 | 2, right: 0 | 1 | 2) => ({ source: "native-side", state: "live", player, beepFarM: BEEP_FAR_M, cars: [], left, right }) as const;
 
-test("interval shrinks as the nearest car closes in", () => {
-  expect(proximityBeep(positions([car(-BEEP_FAR_M, 0)]))?.intervalMs).toBe(BEEP_SLOWEST_MS);
-  expect(proximityBeep(positions([car(BEEP_AHEAD_FAR_M, 0)]))?.intervalMs).toBe(BEEP_SLOWEST_MS);
-  expect(proximityBeep(positions([car(0, 1, "close")]))?.intervalMs).toBe(BEEP_FASTEST_MS);
-  const mid = proximityBeep(positions([car(-6, 2)]))!.intervalMs;
+test("cadence follows the body gap, not the centre distance", () => {
+  expect(proximityBeep(positions([behind(BEEP_FAR_M - 1e-6)]))?.intervalMs).toBeCloseTo(BEEP_SLOWEST_MS, 0);
+  expect(proximityBeep(positions([ahead(BEEP_AHEAD_FAR_M - 1e-6)]))?.intervalMs).toBeCloseTo(BEEP_SLOWEST_MS, 0);
+  expect(proximityBeep(positions([beside(BEEP_NEAR_M, 1)]))?.intervalMs).toBe(BEEP_FASTEST_MS);
+  expect(proximityBeep(positions([behind(BEEP_NEAR_M)]))?.intervalMs).toBe(BEEP_FASTEST_MS);
+  const mid = proximityBeep(positions([behind(6)]))!.intervalMs;
   expect(mid).toBeGreaterThan(BEEP_FASTEST_MS);
   expect(mid).toBeLessThan(BEEP_SLOWEST_MS);
 });
 
 test("cars beyond range are silent; nearest car decides cadence and side", () => {
-  expect(proximityBeep(positions([car(-(BEEP_FAR_M + 1), 0)]))).toBeNull();
-  expect(proximityBeep(positions([car(BEEP_AHEAD_FAR_M + 1, 0)]))).toBeNull();
-  expect(proximityBeep(positions([car(-(BEEP_AHEAD_FAR_M + 1), 0)]))).not.toBeNull();
-  expect(proximityBeep(positions([car(10, 0), car(0, -2, "near")]))).toEqual(proximityBeep(positions([car(0, -2, "near")])));
+  expect(proximityBeep(positions([behind(BEEP_FAR_M + 1)]))).toBeNull();
+  expect(proximityBeep(positions([ahead(BEEP_AHEAD_FAR_M + 1)]))).toBeNull();
+  expect(proximityBeep(positions([behind(BEEP_AHEAD_FAR_M + 1)]))).not.toBeNull();
+  expect(proximityBeep(positions([ahead(1), beside(0.3, -1)]))).toEqual(proximityBeep(positions([beside(0.3, -1)])));
 });
 
 test("beep pans toward the nearest car's side", () => {
@@ -31,10 +37,10 @@ test("beep pans toward the nearest car's side", () => {
 });
 
 test("native-side pans by occupied side; waiting and null are silent", () => {
-  expect(proximityBeep({ source: "native-side", state: "live", cars: [], left: 0, right: 1 })).toEqual({ intervalMs: BEEP_NATIVE_SIDE_MS, pan: 1 });
-  expect(proximityBeep({ source: "native-side", state: "live", cars: [], left: 2, right: 0 })?.pan).toBe(-1);
-  expect(proximityBeep({ source: "native-side", state: "live", cars: [], left: 1, right: 1 })?.pan).toBe(0);
-  expect(proximityBeep({ source: "native-side", state: "live", cars: [], left: 0, right: 0 })).toBeNull();
+  expect(proximityBeep(native(0, 1))).toEqual({ intervalMs: BEEP_NATIVE_SIDE_MS, pan: 1 });
+  expect(proximityBeep(native(2, 0))?.pan).toBe(-1);
+  expect(proximityBeep(native(1, 1))?.pan).toBe(0);
+  expect(proximityBeep(native(0, 0))).toBeNull();
   expect(proximityBeep({ ...positions([car(0, 1, "close")]), state: "waiting" })).toBeNull();
   expect(proximityBeep(null)).toBeNull();
 });
@@ -44,10 +50,10 @@ test("beeper beeps at once when a car closes in instead of waiting out the slow 
   const pans: number[] = [];
   const beeper = new ProximityBeeper((pan) => pans.push(pan), () => now);
   try {
-    beeper.update(positions([car(-BEEP_FAR_M, 0)]));
+    beeper.update(positions([behind(BEEP_FAR_M - 1e-6)]));
     expect(pans).toEqual([0]);
     now = BEEP_FASTEST_MS + 1;
-    beeper.update(positions([car(-BEEP_FAR_M + 1, 0)]));
+    beeper.update(positions([behind(BEEP_FAR_M - 1)]));
     expect(pans).toHaveLength(1);
     beeper.update(positions([car(0, 1, "close")]));
     expect(pans).toEqual([0, 0.5]);
@@ -72,4 +78,13 @@ test("beeper stops when radar frames stop arriving", async () => {
   } finally {
     beeper.reset();
   }
+});
+
+test("range shrinks with speed so stationary traffic only beeps when close", () => {
+  expect(beepFarM(0)).toBe(BEEP_STATIONARY_FAR_M);
+  expect(beepFarM(BEEP_FULL_RANGE_SPEED_MPS * 2)).toBe(BEEP_FAR_M);
+  const stopped = beepFarM(0);
+  expect(proximityBeep(positions([behind(BEEP_STATIONARY_FAR_M + 1)], stopped))).toBeNull();
+  expect(proximityBeep(positions([behind(BEEP_STATIONARY_FAR_M - 1e-6)], stopped))?.intervalMs).toBeCloseTo(BEEP_SLOWEST_MS, 0);
+  expect(proximityBeep(positions([behind(BEEP_STATIONARY_FAR_M + 1)], beepFarM(BEEP_FULL_RANGE_SPEED_MPS / 2)))).not.toBeNull();
 });

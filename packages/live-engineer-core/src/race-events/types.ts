@@ -55,6 +55,8 @@ export const CALLOUTS = {
   hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": {}, "hazard-slow-ahead": {} } },
   "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": {} } },
   "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
+  "heavy-traffic-ahead": { description: "Warns when three or more cars are close ahead on track.", family: "Timings", source: "gap-trend", variants: { "heavy-traffic-ahead": {} } },
+  "risky-driver-near": { description: "Warns when a driver who has been in several incidents is close ahead or behind.", family: "Timings", source: "gap-trend", variants: { "risky-driver-ahead": {}, "risky-driver-behind": {} } },
   "driver-changed": { description: "Confirms a driver swap in endurance races.", family: "DriverSwaps", source: "frame", variants: { "driver-changed": {} } },
   "proximity-spotter": {
     description: "Spotter facts: spotter-position records each change in the count of cars beside you; spotter-overlap records which cars are beside you for the Race Engineer spotter policy.",
@@ -74,7 +76,7 @@ export const CALLOUT_AREAS = {
   "race-control": ["flag-change", "penalty-issued", "drs"],
   conditions: ["rain-changed"],
   opponents: [
-    "gap-trend", "battle-ahead", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "driver-changed",
+    "gap-trend", "battle-ahead", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
     "proximity-spotter",
   ],
 } as const satisfies Record<string, readonly CalloutEventId[]>;
@@ -123,6 +125,8 @@ export type EventPayloads = DefinePayloads<{
   hazard: { "hazard-stopped-ahead": HazardPayload; "hazard-slow-ahead": HazardPayload };
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number } };
+  "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
+  "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
   "proximity-spotter": {
     "spotter-position": { previous: Scalar; current: Scalar };

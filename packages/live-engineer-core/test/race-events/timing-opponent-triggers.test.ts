@@ -18,7 +18,7 @@ const triggerWatchedOpponents = noEvents;
 const neighbour = (carId: string | null, gapS: number, direction: LiveGapTrendNeighbour["direction"], closingSPerLap: number | null, closingSPerS: number | null = null): LiveGapTrendNeighbour =>
   ({ carId, gapS, direction, closingSPerLap, closingSPerS });
 const trend = (sides: Partial<Pick<LiveGapTrendData, "ahead" | "behind">>): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [], ...sides });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...sides });
 const runTimings = (
   state: PreviousValueState,
   seconds: number,

@@ -1,6 +1,6 @@
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
-import { capitalize, fillPart, gapLine, present } from "./shared";
+import { capitalize, fillPart, gapLine, present, uncapitalize } from "./shared";
 import { DAMAGE_LINE_COMPONENTS, DAMAGE_PARTS, type CalloutLocale, type DamageLineComponent, type DamagePart, type PreviewLineId } from "./types";
 
 export const EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"] as const;
@@ -98,6 +98,7 @@ export const en: CalloutLocale = {
     "lap-invalidated": ["Lap invalidated.", "That lap won't count.", "Lap deleted."],
     "opponent-lap-completed": ["Opponent completed a lap.", "Opponent just crossed the line."],
     "multiclass-traffic": ["Multiclass traffic ahead.", "Traffic ahead, different class.", "Heads up, multiclass traffic ahead."],
+    "heavy-traffic-ahead": ["Heavy traffic up ahead.", "Traffic building up ahead.", "Heads up, heavy traffic ahead."],
     "penalty-issued": ["Penalty issued.", "You've picked up a penalty.", "We have a penalty."],
     "strategy-pending": ["We'll monitor the car and come up with a strategy.", "Just drive fast, I'll let you know when we have a strategy.", "Focus on driving, I'll let you know if the strategy changes."],
     "flag-change": ["Flag changed.", "Flag change."],
@@ -205,14 +206,18 @@ export const en: CalloutLocale = {
     const lead = threeCars ? "Three cars ahead are fighting" : "The two cars ahead are racing each other";
     return present(gap ? `${lead}, ${gap} up the road. Go and catch them.` : undefined, `${lead}. Go and catch them.`);
   },
+  riskyDriver: {
+    named: (name, ahead) => [`Careful, ${name} ${ahead ? "ahead" : "behind"} has been in a few incidents.`],
+    numbered: (number, ahead) => [`Careful, car ${number} ${ahead ? "ahead" : "behind"} has been in a few incidents.`],
+  },
   hazards: {
     stoppedMany: ["Cars stopped on track ahead, possible crash. Watch out."],
     stopped: (distance) => metres(distance, `Car stopped on track ${distance} metres ahead, could be a crash. Watch out.`, "Car stopped on track ahead, could be a crash. Watch out."),
     slow: (distance) => metres(distance, `Slow car ahead, ${distance} metres.`, "Slow car ahead, careful."),
   },
   incident: {
-    crash: (ahead, corner, after) => [`Someone's crashed ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Messy group crash ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${involved ? `, ${involved} cars involved` : ""}${ahead ? ". Watch out." : "."}`],
+    crash: (ahead, corner, after) => [`Incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}.`],
+    pileup: (ahead, corner, after, involved) => [`Multi-car incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${involved ? `, ${involved} cars involved` : ""}${ahead ? ". Watch out." : "."}`],
   },
   flags: {
     black: ["Black flag. Black flag."],
@@ -228,6 +233,7 @@ export const en: CalloutLocale = {
     mechanical: ["Mechanical flag. Box this lap for repairs."],
     none: ["Flags cleared.", "Flags are clear.", "No more flags."],
   },
+  flagFollowUp: (line) => `Now ${uncapitalize(line)}`,
   damage: {
     parts: damageParts,
     stage: {

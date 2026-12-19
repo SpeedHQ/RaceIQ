@@ -52,6 +52,14 @@ export interface LiveTrackIncident {
   startedAtMs: number;
 }
 
+export interface LiveRiskyCar {
+  carId: string;
+  /** Distinct incidents this car was involved in this session, >= 2. */
+  incidentCount: number;
+  driverName: string | null;
+  carNumber: string | null;
+}
+
 export interface LiveGapTrendData {
   version: 1;
   state: "live" | "waiting";
@@ -61,6 +69,10 @@ export interface LiveGapTrendData {
   carsAhead: readonly LiveGapTrendCarAhead[];
   /** On-track cars within 400 m ahead that are stopped or dramatically slower, nearest first; empty when the source cannot measure it. */
   trafficAhead: readonly LiveTrafficHazard[];
+  /** Cars on the racing surface within ~2 s ahead on track, from track-map positions; 0 when unknown. */
+  carsCloseAhead: number;
   /** Active incidents anywhere on track; empty when the source cannot detect them. */
   incidents: readonly LiveTrackIncident[];
+  /** Cars involved in two or more incidents this session; empty when the source cannot detect incidents. */
+  riskyCars: readonly LiveRiskyCar[];
 }

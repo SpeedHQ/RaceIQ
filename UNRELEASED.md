@@ -26,6 +26,8 @@
 - The live dashboard shows race time left for AC Evo, ACC, F1 25 and iRacing, and the pit estimate and timed race plans use it to show laps to go, fuel to finish and when no stop is needed.
 - New Pit window and Race overlay widgets show the live dashboard's pit window and race cards on stream, and both are part of the Race starter layout.
 - The Pit estimate overlay's fuel and tire gauges are now separate Fuel gauge and Tire gauges widgets, so you can place and size each one on its own.
+- The Race Engineer warns you when heavy traffic builds up on track ahead, ignoring cars in the pit lane.
+- In AC Evo races, the Race Engineer warns you when a driver who has been in several incidents is close ahead or behind.
 - In ACC, AC Evo and iRacing, the Race Engineer calls the mechanical (orange disc) flag and tells you to box for repairs, with one reminder the next lap if you stay out.
 - The Track map overlay has a Map zoom option: Full track, or Proximity for a close-up that follows your car and turns with your direction of travel.
 - Track maps label other cars with their car slot when the game reports no race position, such as in AC Evo.
@@ -47,6 +49,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- The Race Engineer no longer drops a flag call that changes moments after another, such as white then yellow; it follows up straight away ("Now yellow flag"), and calls crashes as incidents.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
@@ -55,6 +58,7 @@
 - Spoken lap times now say "point" before the tenth, so 1:20.2 no longer sounds like 1:22.
 - The proximity beeper stops and live panels clear when you leave a session or the game server disconnects, instead of repeating the last moment.
 - The proximity beeper now speeds up the moment a car closes in, instead of lagging behind at the slower rate.
+- The proximity beeper now measures the gap between car bodies and shrinks its range as you slow down, so stopped traffic only beeps when a car is right next to you; while editing overlays, the proximity radar outlines where the beeping starts and where it is fastest.
 - The live delta to your best lap stays blank on an out lap from the pits instead of showing a meaningless gap.
 - Game overlays now stay visible when a race loads, instead of needing to be stopped and started again.
 - ACC and AC Evo live dashboards no longer show an opponent standings panel.

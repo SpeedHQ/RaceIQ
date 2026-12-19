@@ -5,7 +5,7 @@ import { makeFrame, makeSchema } from "./helpers";
 
 const schema = makeSchema(["motion.competitor.position-x"]);
 const radar = (overrides: Partial<LiveRadarData>): LiveRadarData => ({
-  version: 1, source: "positions", state: "live", rangeM: 20, player: { lengthM: 4.6, widthM: 1.9 }, cars: [], left: 0, right: 0, ...overrides,
+  version: 1, source: "positions", state: "live", rangeM: 20, player: { lengthM: 4.6, widthM: 1.9 }, beepFarM: 15, cars: [], left: 0, right: 0, ...overrides,
 });
 const project = (data: LiveRadarData | null | undefined) => projectRadar(makeFrame(schema, [], data === undefined ? {} : { radar: data }));
 

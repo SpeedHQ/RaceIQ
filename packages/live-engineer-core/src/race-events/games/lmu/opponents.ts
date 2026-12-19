@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  INCIDENT_CRASH_ONLY, battleAheadHandler, gapTrendHandler, hazardHandler, incidentHandler, opponentLaps, proximityPositions,
+  INCIDENT_CRASH_ONLY, battleAheadHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, opponentLaps, proximityPositions,
   type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
@@ -19,6 +19,11 @@ const TIMING_IDS = {
   readiness: ["motion.speed", "timing.gap.car-ahead", "timing.gap.car-behind"],
 } as const;
 
+const TRAFFIC_IDS = {
+  requires: ["motion.speed", "race.on-pit-road"],
+  readiness: ["session.session-type", "timing.gap.car-ahead", "timing.gap.car-behind"],
+} as const;
+
 export const lmuOpponents: AreaCallouts<"lmu", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
@@ -28,10 +33,9 @@ export const lmuOpponents: AreaCallouts<"lmu", "opponents"> = {
   }, trafficOpen, INCIDENT_CRASH_ONLY), {
     "incident-pileup": notBuilt("no-game-branch", "gap source sees one car ahead"),
   }),
-  hazard: supported(hazardHandler({
-    requires: ["motion.speed", "race.on-pit-road"],
-    readiness: ["session.session-type", "timing.gap.car-ahead", "timing.gap.car-behind"],
-  }, trafficOpen)),
+  hazard: supported(hazardHandler(TRAFFIC_IDS, trafficOpen)),
+  "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
+  "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
   "opponent-lap-completed": supported(opponentLaps),
   "multiclass-traffic": notBuilt("no-game-branch", "multiclass traffic has no LMU gate"),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),

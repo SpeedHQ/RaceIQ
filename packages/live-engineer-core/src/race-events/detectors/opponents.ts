@@ -745,3 +745,65 @@ export const hazardHandler = <const Req extends TelemetryVariableId, const Ready
     runHazards(frame.ok("motion.speed"), traffic(frame, context), sessionTimeMs, context, state, emit);
   },
 });
+
+const HEAVY_TRAFFIC_TRIGGER_COUNT = 3;
+const HEAVY_TRAFFIC_REARM_COUNT = 2;
+
+interface HeavyTrafficState { armed: boolean }
+
+export const heavyTrafficHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  traffic: TrafficGate<Req>,
+) => defineHandler<"heavy-traffic-ahead", Req | "motion.speed", Ready, never, Variant<"heavy-traffic-ahead">, HeavyTrafficState>({
+  event: "heavy-traffic-ahead", method: "three or more cars close ahead on track",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: ["heavy-traffic-ahead"],
+  createState: (): HeavyTrafficState => ({ armed: true }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const count = hazardGapTrend(frame.ok("motion.speed"), traffic(frame, context), sessionTimeMs, context)?.carsCloseAhead;
+    if (!finite(count)) return;
+    if (count < HEAVY_TRAFFIC_REARM_COUNT) state.armed = true;
+    else if (state.armed && count >= HEAVY_TRAFFIC_TRIGGER_COUNT) {
+      state.armed = false;
+      emit("heavy-traffic-ahead", {}, ["motion.speed"]);
+    }
+  },
+});
+
+const RISKY_DRIVER_GAP_S = 3;
+const RISKY_DRIVER_REPEAT_MS = 120_000;
+
+interface RiskyCarState { inside: boolean; lastAt: number }
+interface RiskyDriverState { cars: Map<string, RiskyCarState>; observedAt: number }
+
+export const riskyDriverHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  traffic: TrafficGate<Req>,
+) => defineHandler<"risky-driver-near", Req | "motion.speed", Ready, never, Variant<"risky-driver-near">, RiskyDriverState>({
+  event: "risky-driver-near", method: "car with two or more incidents within three seconds ahead or behind",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: ["risky-driver-ahead", "risky-driver-behind"],
+  createState: (): RiskyDriverState => ({ cars: new Map(), observedAt: Number.NEGATIVE_INFINITY }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const gapTrend = hazardGapTrend(frame.ok("motion.speed"), traffic(frame, context), sessionTimeMs, context);
+    if (!gapTrend) return;
+    if (sessionTimeMs < state.observedAt) state.cars.clear();
+    state.observedAt = sessionTimeMs;
+    const near = new Set<string>();
+    for (const side of GAP_SIDES) {
+      const neighbour = gapTrend[side];
+      if (!neighbour || neighbour.carId === null || neighbour.gapS > RISKY_DRIVER_GAP_S) continue;
+      const risky = gapTrend.riskyCars.find((car) => car.carId === neighbour.carId);
+      if (!risky) continue;
+      near.add(risky.carId);
+      const car = state.cars.get(risky.carId) ?? { inside: false, lastAt: Number.NEGATIVE_INFINITY };
+      state.cars.set(risky.carId, car);
+      if (car.inside) continue;
+      car.inside = true;
+      if (sessionTimeMs - car.lastAt < RISKY_DRIVER_REPEAT_MS) continue;
+      car.lastAt = sessionTimeMs;
+      emit(`risky-driver-${side}`, { carId: risky.carId, driverName: risky.driverName, carNumber: risky.carNumber }, ["motion.speed"]);
+    }
+    for (const [carId, car] of state.cars) if (!near.has(carId)) car.inside = false;
+  },
+});

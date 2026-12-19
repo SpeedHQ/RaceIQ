@@ -12,6 +12,8 @@ import {
   type OpponentPaceCalloutMessageV3,
   type SpotterCalloutMessageV3,
   type RaceEngineerCalloutMessageV3,
+  isRaceEngineerFlagSegment,
+  RACE_ENGINEER_FLAGS_CLEARED_SEGMENT,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } from "./opponent-pace-tracker";
 import { LiveEngineerRuntime, type LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
@@ -41,7 +43,8 @@ export interface LiveEngineerVoiceEngineOptions {
 
 
 const PACE_LOSS_RESET_FRAMES = 90;
-const FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
+const FLAGS_CLEARED_SEGMENT = RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
+const FLAG_FOLLOW_UP_MS = 8_000;
 const REDUNDANT_FLAG_FOLLOW_UPS: Readonly<Record<string, true>> = {
   [`race-engineer.green-flag>${FLAGS_CLEARED_SEGMENT}`]: true,
   [`${FLAGS_CLEARED_SEGMENT}>race-engineer.green-flag`]: true,
@@ -129,6 +132,7 @@ export class LiveEngineerVoiceEngine {
   private policy: RaceEnginePolicy | null = null;
   private pendingSpotter: readonly PolicySpotterCallout[] = [];
   private lastFlagSegment: string | undefined;
+  private lastFlagSpokenMs: number | undefined;
   private lastSpokenSubject: string | null = null;
   private get language(): LiveEngineerCalloutLanguage {
     return this.options.calloutLanguage?.() ?? "en";
@@ -249,8 +253,9 @@ export class LiveEngineerVoiceEngine {
       const event = this.triggerEvents.get(candidate.candidateId);
       this.triggerEvents.delete(candidate.candidateId);
       const decisionId = event ? `${event.eventId}/race-engineer-v3` : "";
-      const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic", seed: decisionId, contextFree: event.subjectId === undefined || event.subjectId !== this.lastSpokenSubject, language: this.language }) : null;
-      const flagSegment = rendered?.segmentIds.find((id) => id.endsWith("-flag") || id === FLAGS_CLEARED_SEGMENT);
+      const flagFollowUp = event?.eventKey === "flag-change" && this.lastFlagSpokenMs !== undefined && event.sessionTimeMs - this.lastFlagSpokenMs <= FLAG_FOLLOW_UP_MS;
+      const rendered = event ? renderRaceEngineerEvent(event, { voiceMode: "automatic", seed: decisionId, contextFree: event.subjectId === undefined || event.subjectId !== this.lastSpokenSubject, language: this.language, flagFollowUp }) : null;
+      const flagSegment = rendered?.segmentIds.find(isRaceEngineerFlagSegment);
       // Green and clear mean the same thing to the driver, whether the session start or the flag status said it first.
       const redundantFlag = flagSegment !== undefined && Object.hasOwn(REDUNDANT_FLAG_FOLLOW_UPS, `${this.lastFlagSegment}>${flagSegment}`);
       if (flagSegment !== undefined) this.lastFlagSegment = flagSegment;
@@ -258,6 +263,7 @@ export class LiveEngineerVoiceEngine {
         this.takePendingLapVoice(batch);
         continue;
       }
+      if (flagSegment !== undefined) this.lastFlagSpokenMs = event.sessionTimeMs;
       const callout: RaceEngineerCalloutMessageV3 = { type: "live-engineer-callout", protocolVersion: 3, decisionId, candidateId: event.eventId, family: "race-engineer", sessionId: event.sessionId, timelineEpoch: event.timelineEpoch, sourceSequence: event.sourceSequence, priority: candidate.priority, createdSessionTimeMs: candidate.createdSessionTimeMs, expiresSessionTimeMs: candidate.expiresSessionTimeMs, render: { renderingVersion: "race-engineer-v1", text: rendered.text, textKey: event.eventKey, parameters } };
       this.takePendingLapVoice(batch);
       if (rendered.segmentIds.length) this.lastSpokenSubject = event.subjectId ?? `${event.family}:${event.eventKey}`;
@@ -387,6 +393,7 @@ export class LiveEngineerVoiceEngine {
     this.slotIds = null;
     this.paceLossFrames = 0;
     this.lastFlagSegment = undefined;
+    this.lastFlagSpokenMs = undefined;
     this.armed = false;
     this.previousPlayerLap = 0;
     this.playerLapInvalid = false;

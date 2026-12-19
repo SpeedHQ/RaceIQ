@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { RADAR_RING_RADII_M, projectRadar, type RadarDrawableCar, type RadarTone } from "../../lib/overlay-widgets/radar";
+import { RADAR_RING_RADII_M, beepZonePath, projectRadar, type RadarDrawableCar, type RadarTone } from "../../lib/overlay-widgets/radar";
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
+import { useOverlayEditing, useOverlaySample } from "../../lib/overlay-widgets/sample";
+import { BEEP_NEAR_M } from "@raceiq/shared/telemetry/live/radar";
 import { TimingWidgetFrame } from "./TimingWidgetFrame";
 import { m } from "../../host";
 
@@ -68,6 +70,9 @@ function SideBars({ count, side, label }: { count: number; side: "left" | "right
 
 export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
   const feed = useWidgetFeed(unit);
+  const editing = useOverlayEditing();
+  const sample = useOverlaySample();
+  const showBeepZones = editing || sample !== null;
   const projection = useMemo(() => projectRadar(feed.frame), [feed.frame]);
   const status: WidgetStatus = feed.status !== "live" ? feed.status : projection.state;
   const occupied = status === "live" && projection.state === "live" && (projection.cars.length > 0 || projection.left > 0 || projection.right > 0);
@@ -81,7 +86,7 @@ export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
     const timer = setTimeout(() => setVisible(false), HIDE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [occupied]);
-  if (!occupied && !(visible && status === "live")) return null;
+  if (!showBeepZones && !occupied && !(visible && status === "live")) return null;
   return (
     <TimingWidgetFrame status={status}>
       {projection.state === "live" && (
@@ -95,6 +100,12 @@ export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
             {RADAR_RING_RADII_M.filter((radius) => radius <= projection.rangeM).map((radius) => (
               <circle key={radius} r={radius} fill="none" stroke="currentColor" strokeOpacity={0.18} strokeWidth={0.1} />
             ))}
+            {showBeepZones && projection.source === "positions" && (
+              <g fill="none" strokeWidth={0.12} strokeDasharray="0.5 0.35">
+                <path d={beepZonePath(projection.beepFarM, projection.lengthM, projection.widthM)} stroke={TONE_FILL.caution} />
+                <path d={beepZonePath(BEEP_NEAR_M, projection.lengthM, projection.widthM)} stroke={TONE_FILL.critical} />
+              </g>
+            )}
             {projection.cars.map((car) => (
               <CarSprite key={car.id} car={car} lengthM={projection.lengthM} widthM={projection.widthM} />
             ))}

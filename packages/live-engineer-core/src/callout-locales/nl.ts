@@ -1,4 +1,4 @@
-import { capitalize, fillPart, gapLine, present, spokenLapTime } from "./shared";
+import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
 import type { CalloutLocale } from "./types";
 
 const ONES = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"] as const;
@@ -88,6 +88,7 @@ export const nl: CalloutLocale = {
     "lap-invalidated": ["Ronde ongeldig.", "Die ronde telt niet mee.", "Ronde geschrapt."],
     "opponent-lap-completed": ["Een tegenstander heeft een ronde voltooid.", "Een tegenstander is net over de streep."],
     "multiclass-traffic": ["Multiclass-verkeer voor je.", "Verkeer voor je, andere klasse.", "Let op, multiclass-verkeer voor je."],
+    "heavy-traffic-ahead": ["Zwaar verkeer verderop.", "Verkeer bouwt zich verderop op.", "Let op, zwaar verkeer verderop."],
     "penalty-issued": ["Straf opgelegd.", "Je hebt een straf gekregen.", "We hebben een straf."],
     "strategy-pending": ["We houden de auto in de gaten en bedenken een strategie.", "Rij gewoon hard, ik laat het weten zodra we een strategie hebben.", "Focus op het rijden, ik laat het weten als de strategie verandert."],
     "flag-change": ["Vlag veranderd.", "Vlagwissel."],
@@ -194,14 +195,18 @@ export const nl: CalloutLocale = {
     const lead = threeCars ? "De drie auto's voor je vechten met elkaar" : "De twee auto's voor je strijden met elkaar";
     return present(gap ? `${lead}, op ${gap} van je. Ga ze pakken.` : undefined, `${lead}. Ga ze pakken.`);
   },
+  riskyDriver: {
+    named: (name, ahead) => [`Voorzichtig, ${name} ${ahead ? "voor je" : "achter je"} heeft al een paar incidenten gehad.`],
+    numbered: (number, ahead) => [`Voorzichtig, auto ${number} ${ahead ? "voor je" : "achter je"} heeft al een paar incidenten gehad.`],
+  },
   hazards: {
     stoppedMany: ["Auto's staan stil op de baan voor je, mogelijk een crash. Pas op."],
     stopped: (distance) => present(distance ? `Auto staat stil op de baan, ${distance} meter voor je, kan een crash zijn. Pas op.` : undefined, "Auto staat stil op de baan voor je, kan een crash zijn. Pas op."),
     slow: (distance) => present(distance ? `Langzame auto voor je, ${distance} meter.` : undefined, "Langzame auto voor je, voorzichtig."),
   },
   incident: {
-    crash: (ahead, corner, after) => [`Iemand is gecrasht ${ahead ? "voor je " : ""}${after ? "na" : "bij"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Zware kettingbotsing ${ahead ? "voor je " : ""}${after ? "na" : "bij"} ${corner}${involved ? `, ${involved} auto's betrokken` : ""}${ahead ? ". Pas op." : "."}`],
+    crash: (ahead, corner, after) => [`Incident ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}.`],
+    pileup: (ahead, corner, after, involved) => [`Incident met meerdere auto's ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}${involved ? `, ${involved} auto's betrokken` : ""}${ahead ? ". Oppassen." : "."}`],
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],
@@ -217,6 +222,7 @@ export const nl: CalloutLocale = {
     mechanical: ["Mechanische vlag. Kom deze ronde binnen voor reparatie."],
     none: ["Vlaggen weg.", "De baan is vrij van vlaggen.", "Geen vlaggen meer."],
   },
+  flagFollowUp: (line) => `Nu ${uncapitalize(line)}`,
   damage: {
     parts: {
       "left side of the front wing": "de linkerkant van de voorvleugel",

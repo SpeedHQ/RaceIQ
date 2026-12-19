@@ -1,5 +1,5 @@
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
-import { RADAR_MAX_CARS, RADAR_RANGE_M, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_FAR_M, RADAR_MAX_CARS, RADAR_RANGE_M, beepFarM, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
 import type { SpotterObservationV1 } from "./race-events/contracts";
 import { SPOTTER_IDLE, SPOTTER_RESET, SpotterObserver, type SpotterObserverOptions } from "./race-events/spotter-observer";
@@ -28,7 +28,7 @@ export const semanticFrameTimeMs = (frame: LiveResolvedSemanticFrame): number =>
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const player = { lengthM: RADAR_PLAYER_LENGTH_M, widthM: RADAR_PLAYER_WIDTH_M };
 
-const waiting = (source: LiveRadarData["source"]): LiveRadarData => ({ version: 1, source, state: "waiting", rangeM: RADAR_RANGE_M, player, cars: [], left: 0, right: 0 });
+const waiting = (source: LiveRadarData["source"]): LiveRadarData => ({ version: 1, source, state: "waiting", rangeM: RADAR_RANGE_M, player, beepFarM: BEEP_FAR_M, cars: [], left: 0, right: 0 });
 
 type PlanarHeading = { x: number; z: number };
 interface MotionHeading { anchor: PlanarHeading | null; heading: PlanarHeading | null }
@@ -138,7 +138,7 @@ export class ProximityRadar {
     const counts: Record<number, readonly [RadarSideCount, RadarSideCount]> = { 1: [0, 0], 2: [1, 0], 3: [0, 1], 4: [1, 1], 5: [2, 0], 6: [0, 2] };
     const pair = counts[carLeftRight];
     const radar: LiveRadarData = pair
-      ? { version: 1, source: "native-side", state: "live", rangeM: RADAR_RANGE_M, player, cars: [], left: pair[0], right: pair[1] }
+      ? { version: 1, source: "native-side", state: "live", rangeM: RADAR_RANGE_M, player, beepFarM: BEEP_FAR_M, cars: [], left: pair[0], right: pair[1] }
       : waiting("native-side");
     return { radar, spotter };
   }
@@ -247,6 +247,7 @@ export class ProximityRadar {
     const radar: LiveRadarData = heading
       ? {
         version: 1, source: "positions", state: "live", rangeM: RADAR_RANGE_M, player,
+        beepFarM: playerSpeed === undefined ? BEEP_FAR_M : beepFarM(playerSpeed),
         cars: cars.slice(0, RADAR_MAX_CARS).map(({ distance: _distance, ...car }) => car),
         left: Math.min(2, leftAlongside) as RadarSideCount, right: Math.min(2, rightAlongside) as RadarSideCount,
       }

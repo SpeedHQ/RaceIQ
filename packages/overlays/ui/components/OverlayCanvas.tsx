@@ -205,7 +205,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
         ? <div aria-hidden="true" className="size-full rounded-lg border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
           ? <MenuButton onOpen={onOpenMenu} />
-          : <StreamOverlay config={config} data={data} sample={sample} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} />}
+          : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} />}
 
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>

@@ -626,11 +626,28 @@ test("flags cleared after a race-start green and green after flags cleared stay 
   consumeEvents(engine, 9, []);
   consumeEvents(engine, 10, [triggerEvent("flag-change", "FlagsMonitor", 10, 0, { previous: "none", current: "yellow" })]);
   consumeEvents(engine, 11, []);
+  consumeEvents(engine, 11, []);
   consumeEvents(engine, 12, [triggerEvent("flag-change", "FlagsMonitor", 12, 0, { previous: "yellow", current: "none" })]);
+  consumeEvents(engine, 13, []);
   consumeEvents(engine, 13, []);
   consumeEvents(engine, 14, [triggerEvent("flag-change", "FlagsMonitor", 14, 0, { previous: "none", current: "green" })]);
   consumeEvents(engine, 15, []);
   expect(segments()).toEqual(["race-engineer.green-flag", "race-engineer.yellow-flag", "race-engineer.flags-cleared"]);
+});
+
+test("a flag change straight after another flag is spoken as a follow-up", () => {
+  const emitted: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
+  consumeEvents(engine, 10, [triggerEvent("flag-change", "FlagsMonitor", 10, 0, { previous: "green", current: "white" })]);
+  consumeEvents(engine, 11, []);
+  consumeEvents(engine, 12, [triggerEvent("flag-change", "FlagsMonitor", 12, 0, { previous: "white", current: "yellow" })]);
+  consumeEvents(engine, 13, []);
+  consumeEvents(engine, 40, [triggerEvent("flag-change", "FlagsMonitor", 40, 0, { previous: "yellow", current: "blue" })]);
+  consumeEvents(engine, 41, []);
+  const [white, yellow, blue] = messagesOfType(emitted, "live-engineer-voice-line").map((line) => line.text as string);
+  expect(white).not.toStartWith("Now");
+  expect(yellow).toStartWith("Now yellow flag");
+  expect(blue).toStartWith("Blue flag");
 });
 
 test("spotter voice line stays separate from race-engineer burst", () => {

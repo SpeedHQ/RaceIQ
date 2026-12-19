@@ -83,7 +83,7 @@ const carIdFor = (game: GameId): string | null => anonymousNeighbourGames.includ
 const neighbour = (carId: string | null, gapS: number, closingSPerLap: number | null, closingSPerS: number | null): LiveGapTrendNeighbour =>
   ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS });
 const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
-  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [], ...parts });
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [], ...parts });
 
 type TimingStep = { game: GameId; values?: Values; context?: Partial<RaceEventContextV1>; gapTrend: LiveGapTrendData | null };
 const timingAt = (state: PreviousValueState, ms: number, step: TimingStep): readonly Draft[] => {

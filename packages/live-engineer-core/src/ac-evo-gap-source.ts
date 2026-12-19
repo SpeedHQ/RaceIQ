@@ -5,6 +5,7 @@ const CELL_OFFSET = 1 << 20;
 const CELL_STRIDE = 1 << 21;
 const MAX_CARS = 64;
 const MAX_AHEAD = 3;
+const HEAVY_TRAFFIC_GAP_MS = 2000;
 const MAX_TRAFFIC = 3;
 const MAX_GAP_MS = 90_000;
 const MIN_GAP_S = 0.02;
@@ -33,6 +34,7 @@ const PILEUP_CARS = 2;
 const PILEUP_RADIUS_M = 150;
 const PILEUP_WINDOW_MS = 30_000;
 const INCIDENT_MAX_MS = 60_000;
+const RISKY_INCIDENT_COUNT = 2;
 const RACING_SURFACE_MPS = 30;
 const STOP_SURFACE_CELLS = 3;
 const PATH_SURFACE_CELLS = 2;
@@ -58,6 +60,8 @@ export interface AcEvoGapReading {
   behind: AcEvoGapCar | null;
   traffic: readonly LiveTrafficHazard[];
   incidents: readonly AcEvoIncident[];
+  riskyCarIds: readonly string[];
+  carsCloseAhead: number;
 }
 
 export interface AcEvoIncident {
@@ -72,11 +76,13 @@ interface IncidentState {
   id: string;
   kind: "crash" | "pileup";
   rows: number[];
+  involved: Set<string>;
   fraction: number | null;
   startedAtMs: number;
 }
 
-const EMPTY: AcEvoGapReading = { ahead: [], behind: null, traffic: [], incidents: [] };
+const NO_RISKY: readonly string[] = [];
+const EMPTY: AcEvoGapReading = { ahead: [], behind: null, traffic: [], incidents: [], riskyCarIds: NO_RISKY, carsCloseAhead: 0 };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -111,6 +117,8 @@ export class AcEvoGapDeriver {
   private incidentCounter = 0;
   private incidentSignature = "";
   private incidentSnapshot: readonly AcEvoIncident[] = [];
+  private readonly incidentCounts = new Map<string, number>();
+  private riskySnapshot: readonly string[] = NO_RISKY;
   private headingX = 0;
   private headingZ = 0;
   private headingFromX = Number.NaN;
@@ -124,6 +132,8 @@ export class AcEvoGapDeriver {
     this.pitCells.clear();
     this.fractions.clear();
     this.incidents = [];
+    this.incidentCounts.clear();
+    this.riskySnapshot = NO_RISKY;
     this.lastFastMs.fill(Number.NEGATIVE_INFINITY);
     this.stopped.fill(0);
     this.onTrack.fill(0);
@@ -283,6 +293,7 @@ export class AcEvoGapDeriver {
     let behindRow = -1;
     let behindGap = Number.POSITIVE_INFINITY;
     const traffic: LiveTrafficHazard[] = [];
+    let carsCloseAhead = 0;
     const playerSpeed = this.speed[playerRow]!;
     const hasHeading = this.headingX !== 0 || this.headingZ !== 0;
     for (let row = 0; row < count; row += 1) {
@@ -297,12 +308,16 @@ export class AcEvoGapDeriver {
       const toPlayer = this.latestPass(x, z, playerRow, timeMs);
       const ahead = toCar < 0 ? Number.POSITIVE_INFINITY : timeMs - toCar;
       const behind = toPlayer < 0 ? Number.POSITIVE_INFINITY : timeMs - toPlayer;
-      if (ahead <= MAX_GAP_MS && ahead <= behind) insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
+      const racing = this.onTrack[row] === 1 && this.onRacingSurface(x, z, STOP_SURFACE_CELLS);
+      if (ahead <= MAX_GAP_MS && ahead <= behind) {
+        insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
+        if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) carsCloseAhead += 1;
+      }
       else if (behind <= MAX_GAP_MS && behind < behindGap) {
         behindGap = behind;
         behindRow = row;
       }
-      if (hasHeading && this.onTrack[row] === 1 && this.onRacingSurface(x, z, STOP_SURFACE_CELLS)) this.classifyTraffic(traffic, row, x - playerX, z - playerZ, playerSpeed, input);
+      if (hasHeading && racing) this.classifyTraffic(traffic, row, x - playerX, z - playerZ, playerSpeed, input);
     }
     this.trackIncidents(input, count);
     traffic.sort((a, b) => a.distanceM - b.distanceM);
@@ -312,6 +327,8 @@ export class AcEvoGapDeriver {
       behind: behindRow < 0 ? null : { carId: carIdOf(input, behindRow), gapS: Math.max(behindGap / 1000, MIN_GAP_S) },
       traffic,
       incidents: this.snapshotIncidents(),
+      riskyCarIds: this.riskySnapshot,
+      carsCloseAhead,
     };
   }
 
@@ -347,11 +364,23 @@ export class AcEvoGapDeriver {
       if (!finite(x) || !finite(z) || !this.onRacingSurface(x, z, STOP_SURFACE_CELLS) || !this.onRacingSurface(this.lastFastX[row]!, this.lastFastZ[row]!, PATH_SURFACE_CELLS)) continue;
       this.stopped[row] = 1;
       this.stopMs[row] = timeMs;
-      this.joinIncident(row, x, z, timeMs, xs, zs);
+      this.joinIncident(row, x, z, timeMs, xs, zs, carIdOf(input, row));
     }
   }
 
-  private joinIncident(row: number, x: number, z: number, timeMs: number, xs: readonly unknown[], zs: readonly unknown[]): void {
+  incidentCountOf(carId: string): number {
+    return this.incidentCounts.get(carId) ?? 0;
+  }
+
+  private countInvolvement(incident: IncidentState, carId: string): void {
+    if (incident.involved.has(carId)) return;
+    incident.involved.add(carId);
+    const count = (this.incidentCounts.get(carId) ?? 0) + 1;
+    this.incidentCounts.set(carId, count);
+    if (count === RISKY_INCIDENT_COUNT) this.riskySnapshot = [...this.riskySnapshot, carId];
+  }
+
+  private joinIncident(row: number, x: number, z: number, timeMs: number, xs: readonly unknown[], zs: readonly unknown[], carId: string): void {
     for (const incident of this.incidents) {
       const near = incident.rows.some((member) => {
         const mx = xs[member];
@@ -360,11 +389,14 @@ export class AcEvoGapDeriver {
       });
       if (!near) continue;
       incident.rows.push(row);
+      this.countInvolvement(incident, carId);
       if (incident.rows.length >= PILEUP_CARS) incident.kind = "pileup";
       return;
     }
     this.incidentCounter += 1;
-    this.incidents.push({ id: `incident-${this.incidentCounter}`, kind: "crash", rows: [row], fraction: this.fractionNear(x, z), startedAtMs: timeMs });
+    const created: IncidentState = { id: `incident-${this.incidentCounter}`, kind: "crash", rows: [row], involved: new Set(), fraction: this.fractionNear(x, z), startedAtMs: timeMs };
+    this.countInvolvement(created, carId);
+    this.incidents.push(created);
   }
 
   private onRacingSurface(x: number, z: number, radius: number): boolean {

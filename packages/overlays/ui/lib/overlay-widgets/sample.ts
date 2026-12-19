@@ -13,6 +13,13 @@ export interface OverlaySampleTelemetry {
 
 export const OverlaySampleContext = createContext<OverlaySampleTelemetry | null>(null);
 
+/** True while the overlay is being positioned on screen, so widgets can draw layout guides. */
+export const OverlayEditingContext = createContext(false);
+
+export function useOverlayEditing(): boolean {
+  return useContext(OverlayEditingContext);
+}
+
 export function useOverlaySample(): OverlaySampleTelemetry | null {
   return useContext(OverlaySampleContext);
 }

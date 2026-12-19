@@ -1,4 +1,4 @@
-import { capitalize, fillPart, gapLine, present, spokenLapTime } from "./shared";
+import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
 import type { CalloutLocale } from "./types";
 
 const ONES = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"] as const;
@@ -89,6 +89,7 @@ export const fr: CalloutLocale = {
     "lap-invalidated": ["Tour invalidé.", "Ce tour ne comptera pas.", "Tour annulé."],
     "opponent-lap-completed": ["Un adversaire a terminé un tour.", "Un adversaire vient de passer la ligne."],
     "multiclass-traffic": ["Trafic multiclasse devant.", "Trafic devant, autre classe.", "Attention, trafic multiclasse devant."],
+    "heavy-traffic-ahead": ["Trafic dense devant.", "Le trafic s'accumule devant.", "Attention, trafic dense devant."],
     "penalty-issued": ["Pénalité infligée.", "Tu as pris une pénalité.", "On a une pénalité."],
     "strategy-pending": ["On surveille la voiture et on prépare une stratégie.", "Roule vite, je te préviens dès qu'on a une stratégie.", "Concentre-toi sur la conduite, je te dirai si la stratégie change."],
     "flag-change": ["Drapeau changé.", "Changement de drapeau."],
@@ -195,14 +196,18 @@ export const fr: CalloutLocale = {
     const lead = threeCars ? "Les trois voitures devant se battent" : "Les deux voitures devant se disputent la place";
     return present(gap ? `${lead}, à ${gap} devant toi. Va les chercher.` : undefined, `${lead}. Va les chercher.`);
   },
+  riskyDriver: {
+    named: (name, ahead) => [`Attention, ${name} ${ahead ? "devant toi" : "derrière toi"} a eu plusieurs incidents.`],
+    numbered: (number, ahead) => [`Attention, la voiture ${number} ${ahead ? "devant toi" : "derrière toi"} a eu plusieurs incidents.`],
+  },
   hazards: {
     stoppedMany: ["Voitures arrêtées sur la piste devant, accident possible. Attention."],
     stopped: (distance) => present(distance ? `Voiture arrêtée sur la piste à ${distance} mètres, peut-être un accident. Attention.` : undefined, "Voiture arrêtée sur la piste devant, peut-être un accident. Attention."),
     slow: (distance) => present(distance ? `Voiture lente devant, ${distance} mètres.` : undefined, "Voiture lente devant, prudence."),
   },
   incident: {
-    crash: (ahead, corner, after) => [`Quelqu'un a eu un accident ${ahead ? "devant, " : ""}${after ? "après" : "à"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`Gros carambolage ${ahead ? "devant, " : ""}${after ? "après" : "à"} ${corner}${involved ? `, ${involved} voitures impliquées` : ""}${ahead ? ". Attention." : "."}`],
+    crash: (ahead, corner, after) => [`Incident ${ahead ? "plus loin " : ""}${after ? "après" : "à"} ${corner}.`],
+    pileup: (ahead, corner, after, involved) => [`Incident multiple ${ahead ? "plus loin " : ""}${after ? "après" : "à"} ${corner}${involved ? `, ${involved} voitures impliquées` : ""}${ahead ? ". Attention." : "."}`],
   },
   flags: {
     black: ["Drapeau noir. Drapeau noir."],
@@ -218,6 +223,7 @@ export const fr: CalloutLocale = {
     mechanical: ["Drapeau mécanique. Rentre au stand ce tour pour réparer."],
     none: ["Fin des drapeaux.", "La piste est dégagée.", "Plus de drapeaux."],
   },
+  flagFollowUp: (line) => `Maintenant ${uncapitalize(line)}`,
   damage: {
     parts: {
       "left side of the front wing": "la partie gauche de l'aileron avant",

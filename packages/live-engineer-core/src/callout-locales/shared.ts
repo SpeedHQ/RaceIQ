@@ -1,6 +1,7 @@
 import type { GapLine, Variants } from "./types";
 
 export const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+export const uncapitalize = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 export const present = (...variants: readonly (string | undefined)[]): Variants => variants.filter((variant): variant is string => variant !== undefined);
 export const gapLine = (template: string, first: string, second: string): GapLine => ({ withGap: (gap) => template.replace("{gap}", gap), generic: [first, second] });
 export const fillPart = (templates: Variants) => (part: string): Variants => templates.map((template) => template.replaceAll("{Part}", capitalize(part)).replaceAll("{part}", part));

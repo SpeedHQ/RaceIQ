@@ -1,5 +1,5 @@
 import type { LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
-import type { RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_AHEAD_FAR_M, BEEP_FAR_M, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 
 export type RadarTone = "player" | "neutral" | "caution" | "critical";
 
@@ -22,10 +22,28 @@ export type RadarProjection =
     rangeM: number;
     lengthM: number;
     widthM: number;
+    beepFarM: number;
     cars: readonly RadarDrawableCar[];
     left: RadarSideCount;
     right: RadarSideCount;
   };
+
+/**
+ * Line an opponent's body crosses when its gap to the player's body equals `gapM`, matching the
+ * proximity beeper's distance: the player's footprint grown by `gapM` beside and behind, less in front.
+ */
+export function beepZonePath(gapM: number, lengthM: number, widthM: number): string {
+  const ahead = gapM * BEEP_AHEAD_FAR_M / BEEP_FAR_M;
+  const halfL = lengthM / 2;
+  const halfW = widthM / 2;
+  return [
+    `M ${-halfW} ${-(halfL + ahead)} H ${halfW}`,
+    `A ${gapM} ${ahead} 0 0 1 ${halfW + gapM} ${-halfL} V ${halfL}`,
+    `A ${gapM} ${gapM} 0 0 1 ${halfW} ${halfL + gapM} H ${-halfW}`,
+    `A ${gapM} ${gapM} 0 0 1 ${-(halfW + gapM)} ${halfL} V ${-halfL}`,
+    `A ${gapM} ${ahead} 0 0 1 ${-halfW} ${-(halfL + ahead)} Z`,
+  ].join(" ");
+}
 
 export const RADAR_RING_RADII_M = [5, 10, 20] as const;
 
@@ -41,6 +59,7 @@ export function projectRadar(frame: LiveTelemetryFrameMessageV1 | null): RadarPr
     rangeM: radar.rangeM,
     lengthM: radar.player.lengthM,
     widthM: radar.player.widthM,
+    beepFarM: radar.beepFarM,
     cars: radar.cars.map((car) => ({
       id: car.id,
       x: car.rightM,

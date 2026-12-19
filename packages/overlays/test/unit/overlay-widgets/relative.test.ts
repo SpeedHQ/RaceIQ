@@ -86,7 +86,7 @@ describe("relative projection", () => {
     const f1Schema = makeSchema(["race.race-position", "race.competitor.position", "race.competitor.driver-name", "timing.competitor.gap-to-ahead"], "f1-2025");
     const f1Values = [3, [3, 1, 2, 4], ["Me", "Lead", "Second", "Fourth"], [0.8, 0, 1.25, 2.5]];
     const trendOf = (carId: string | null, direction: "closing" | "opening" | "stable" | null, closingSPerLap: number | null = 0.3) => ({ carId, gapS: 1, direction, closingSPerLap, closingSPerS: null });
-    const gapTrend = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]): LiveGapTrendData => ({ version: 1, state: "live", ahead, behind, carsAhead: [], trafficAhead: [], incidents: [] });
+    const gapTrend = (ahead: LiveGapTrendData["ahead"], behind: LiveGapTrendData["behind"]): LiveGapTrendData => ({ version: 1, state: "live", ahead, behind, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
     const rowsFor = (context: Parameters<typeof makeFrame>[2]) => {
       const result = projectRelative(f1Schema, makeFrame(f1Schema, f1Values, context));
       if (result.state !== "live") throw new Error("expected live");

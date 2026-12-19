@@ -1,7 +1,7 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { outOfPits } from "../../status";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, driverSwaps, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
+  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, driverSwaps, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { supported, type AreaCallouts } from "../../types";
 
@@ -20,6 +20,11 @@ const TIMING_IDS = {
 } as const;
 const COMPETITOR_READINESS = ["identity.player-car-index", "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position", "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms"] as const;
 
+const TRAFFIC_IDS = {
+  requires: ["motion.speed", "race.pit-status"],
+  readiness: ["session.session-type", "session.session-state", ...COMPETITOR_READINESS],
+} as const;
+
 export const accOpponents: AreaCallouts<"acc", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
@@ -27,10 +32,9 @@ export const accOpponents: AreaCallouts<"acc", "opponents"> = {
     requires: ["race.pit-status"],
     readiness: ["motion.speed", "session.session-type", "session.session-state", ...COMPETITOR_READINESS],
   }, trafficOpen, INCIDENT_CRASH_AND_PILEUP)),
-  hazard: supported(hazardHandler({
-    requires: ["motion.speed", "race.pit-status"],
-    readiness: ["session.session-type", "session.session-state", ...COMPETITOR_READINESS],
-  }, trafficOpen)),
+  hazard: supported(hazardHandler(TRAFFIC_IDS, trafficOpen)),
+  "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
+  "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
   "opponent-lap-completed": supported(opponentLaps),
   "multiclass-traffic": supported(multiclassTraffic),
   "driver-changed": supported(driverSwaps),

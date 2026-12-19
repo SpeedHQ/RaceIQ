@@ -29,6 +29,7 @@ export type LiveEngineerEventPhraseId =
   | `hazard-slow-ahead.${"with-distance" | "no-distance"}`
   | `incident-crash.${Ahead}.${IncidentPlace}`
   | `incident-pileup.${Ahead}.${IncidentPlace}.${"involved" | "unspecified"}`
+  | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
   | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked"}`;
@@ -298,6 +299,13 @@ function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): E
   const after = payload.afterCorner === true;
   return corner ? speech(`incident-pileup.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}.${involved ? "involved" : "unspecified"}`, locale.incident.pileup(ahead, corner, after, involved)) : undefined;
 }
+const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale) => {
+  const side = ahead ? "ahead" : "behind";
+  const name = typeof payload.driverName === "string" ? payload.driverName.trim() : "";
+  if (name) return speech(`risky-driver-${side}.named`, locale.riskyDriver.named(name, ahead));
+  const number = typeof payload.carNumber === "string" || typeof payload.carNumber === "number" ? String(payload.carNumber).trim() : "";
+  return speech(`risky-driver-${side}.numbered`, locale.riskyDriver.numbered(number || String(payload.carId), ahead));
+};
 function hazardStoppedVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   if ((finiteNumber(payload.carCount) ?? 1) >= 2) return speech("hazard-stopped-ahead.many", locale.hazards.stoppedMany);
   const distance = hazardDistance(payload, locale);
@@ -348,6 +356,8 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "hazard-slow-ahead": hazardSlowVariants,
   "incident-crash": incidentCrashVariants,
   "incident-pileup": incidentPileupVariants,
+  "risky-driver-ahead": riskyDriverVariants(true),
+  "risky-driver-behind": riskyDriverVariants(false),
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,
 };
@@ -380,7 +390,7 @@ function encourageLap(lapText: string, improvement: unknown, seed: string | unde
   }
 }
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
-export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage } = {}): LiveEngineerRenderedSpeech | null {
+export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
   // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
   if (event.eventKey === "pit-entry" || event.eventKey === "pit-exit") return null;
   // Green and clear tell the driver the same thing; announcing one right after the other is noise.
@@ -414,7 +424,8 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
     : (Object.hasOwn(RACE_ENGINEER_EVENT_VARIANTS, speechKey) ? RACE_ENGINEER_EVENT_VARIANTS[speechKey]!(event.payload, locale) : undefined);
   if (!eventSpeech?.variants.length) return null;
   const flagCallout = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
-  const text = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
+  const picked = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
+  const text = flagCallout && options.flagFollowUp && event.payload.reminder !== true ? locale.flagFollowUp(picked) : picked;
   const phraseId: LiveEngineerEventPhraseId = flagCallout ? `flag-change.${flagCallout.flag}` : eventSpeech.phraseId;
   const voiceMode = options.voiceMode ?? "automatic";
   if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, phraseId, text, segmentIds: [], voiceMode };

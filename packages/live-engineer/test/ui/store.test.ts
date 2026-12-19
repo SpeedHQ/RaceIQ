@@ -2,7 +2,20 @@ import { expect, test } from "bun:test";
 import { useLiveEngineerStore } from "../../ui/store";
 
 const voiceBase = { protocolVersion: 3, mode: "automatic", priority: "normal", sourceSequence: 1, text: "Pace line", segmentIds: ["pace.one"], sessionId: "s", timelineEpoch: 1, createdSessionTimeMs: 0, expiresSessionTimeMs: 1000 } as const;
-const resetStore = () => { useLiveEngineerStore.setState({ voiceCurrent: null, playback: "idle", outbound: [] }); return useLiveEngineerStore.getState(); };
+const resetStore = () => { useLiveEngineerStore.setState({ voiceCurrent: null, voiceNext: null, playback: "idle", outbound: [] }); return useLiveEngineerStore.getState(); };
+const flagLine = (deliveryId: string, flag: string) => ({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId, decisionId: deliveryId, ...voiceBase, segmentIds: [`race-engineer.${flag}-flag`] }) as never;
+
+test("a flag line arriving mid-playback plays right after, keeping only the latest flag", () => {
+  const store = resetStore();
+  store.receiveVoiceLine(flagLine("white", "white"), 500);
+  store.receiveVoiceLine(flagLine("yellow", "yellow"), 500);
+  store.receiveVoiceLine(flagLine("blue", "blue"), 500);
+  expect(store.takeOutbound()).toMatchObject({ deliveryId: "yellow", status: "failed", reason: "superseded" });
+  store.finishVoiceLine("white");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("blue");
+  store.finishVoiceLine("blue");
+  expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull();
+});
 
 test("rejects expired voice lines with terminal expired status", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", deliveryId: "expired", decisionId: "expired-decision", family: "opponent-pace", ...voiceBase, createdSessionTimeMs: 100, expiresSessionTimeMs: 200 } as never, 300); expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull(); expect(store.takeOutbound()).toMatchObject({ deliveryId: "expired", status: "failed", reason: "expired" }); });
 test("browser retains no second automatic race-engineer voice line", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "opponent-pace", deliveryId: "one", decisionId: "one", ...voiceBase }, 500); store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "opponent-pace", deliveryId: "two", decisionId: "two", ...voiceBase }, 500); expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("one"); store.finishVoiceLine("one"); expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull(); expect(store.takeOutbound()).toMatchObject({ deliveryId: "two", reason: "superseded" }); });
