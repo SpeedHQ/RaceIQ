@@ -1,3 +1,4 @@
+import { raceRoomTracks } from "@raceiq/game-raceroom-metadata/index";
 import { ams2TrackCatalog, getAMS2CatalogTrack, getAMS2TrackLength, getAMS2DisplayTrackName, getAMS2SharedTrackName, injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
@@ -77,7 +78,12 @@ export const trackCatalogInfoRoutes = new Hono()
   .get("/api/tracks/:trackId",
     zValidator("param", TrackIdParamSchema),
     (c) => {
-      const trackId = Number(c.req.valid("param").trackId);
+      const identity = c.req.valid("param").trackId;
+      if (c.req.query("gameId") === "raceroom") {
+        const track = raceRoomTracks.find(track => track.id === identity);
+        return track ? c.json(track) : c.json({ error: "Track not found" }, 404);
+      }
+      const trackId = Number(identity);
       if (!Number.isInteger(trackId)) return c.json({ error: "Track not found" }, 404);
       const track = fmTrackCatalog.get(trackId);
       if (!track) return c.json({ error: "Track not found" }, 404);
@@ -238,6 +244,25 @@ export const trackCatalogRoutes = new Hono()
         return c.json([...tracks, ...discovered].sort((left, right) => left.name.localeCompare(right.name)));
       }
 
+      if (gameId === "raceroom") {
+        const [counts, discovered] = await Promise.all([getLapCountsByTrack(gameId), listDiscoveredTracks(gameId)]);
+        const tracks = new Map(raceRoomTracks.map(track => [track.id, { ...track, createdAt: null as string | null }]));
+        for (const track of discovered) {
+          const known = tracks.get(track.trackId);
+          tracks.set(track.trackId, { ...known, id: track.trackId, name: known?.name ?? track.name, createdAt: track.createdAt,
+            circuitId: known?.circuitId ?? "", circuitName: known?.circuitName ?? track.name, variant: known?.variant ?? "",
+            commonTrackName: known?.commonTrackName ?? null, maxVehicles: known?.maxVehicles ?? 0 });
+        }
+        return c.json([...tracks.values()].map(track => {
+          return {
+            ...track, name: track.circuitName, location: "", country: "", category: "",
+            lengthKm: 0,
+            hasOutline: false, hasMap: false, mapUrl: null,
+            outlineSource: null,
+            commonTrackName: track.commonTrackName, lapCount: counts.get(track.id) ?? 0,
+          };
+        }).sort((a, b) => a.name.localeCompare(b.name)));
+      }
       if (gameId === "ams2") {
         const counts = await getLapCountsByTrack("ams2");
         const identities = new Map(ams2TrackCatalog.map(track => [track.id, { trackId: track.id, createdAt: null as string | null }]));

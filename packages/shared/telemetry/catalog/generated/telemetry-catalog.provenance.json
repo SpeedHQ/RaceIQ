@@ -1,5 +1,5 @@
 {
-  "generatorSourceHash": "ba206a977fb3b4807a394332acff6e198563ff3d91e41ebb036310981bd41091",
+  "generatorSourceHash": "dd05c25fe87e18be4de83e159380c63762fe299142163235d90249882a772bda",
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
     "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
@@ -12,6 +12,7 @@
     "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
     "packages/game-iracing/src/normalizer.ts": "0cbd01ec4416ce1dea191d22e1e01a82730286c4b1f1a74f59ca41ca348bf44b",
     "packages/game-lmu/src/normalizer.ts": "42ccab1431af972cc296f60dd7e0b02ea31f149f29acaed33fe622c7bdb6d18b",
+    "packages/game-raceroom/src/normalizer.ts": "af71fdf356b8631f5e938e3a5844b9285eabcb322bc3bef63430ebc8eb982597",
     "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
     "packages/tooling-catalog/src/catalog/derived-projections.ts": "ef90c189c903fe15e9100465ea380850cbd326671e41d2506bd78d68f7c24824"
   }

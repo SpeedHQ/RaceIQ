@@ -110,7 +110,7 @@ export function SessionLapTable({ session, laps, sectorCount, lapSortKey, lapSor
                 </TableCell>
                 <TableCell className="w-1 min-w-32 whitespace-nowrap">
                   <div className="flex items-center gap-2">
-                    <span className={`font-mono tabular-nums ${isBest ? "text-(--lap-pace-best) font-bold" : "text-app-text/90"}`}>{formatLapTime(lap.lapTime)}</span>
+                    <span className={`font-mono tabular-nums ${isBest ? "text-(--lap-pace-best) font-bold" : "text-app-text/90"}`}>{formatLapTime(lap.lapTime)}</span>{lap.timingSource === "derived-boundary" && <span title="Calculated from recorded lap boundaries">Calculated</span>}
                     {lap.isValid ? (
                       <span className="text-status-success text-sm">&#10003;</span>
                     ) : (

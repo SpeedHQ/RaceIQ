@@ -16,7 +16,8 @@
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
-    "@raceiq/game-ams2": "workspace:*"
+    "@raceiq/game-ams2": "workspace:*",
+    "@raceiq/game-raceroom": "workspace:*"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.7"

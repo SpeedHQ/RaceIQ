@@ -1,0 +1,4 @@
+packages/game-raceroom/test/capture.test.ts
+packages/game-raceroom/test/layout.test.ts
+packages/game-raceroom/test/windows-mapping.test.ts
+packages/game-raceroom/test/timing.test.ts

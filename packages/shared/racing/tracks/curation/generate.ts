@@ -38,6 +38,7 @@ const GAME_DIRS: Record<GameId, string | typeof NO_CENTERLINE_DIR> = {
   "ac-evo": AC_EVO_TRACK_DIR,
   iracing: NO_CENTERLINE_DIR,
   lmu: NO_CENTERLINE_DIR,
+  raceroom: NO_CENTERLINE_DIR,
   ams2: NO_CENTERLINE_DIR,
   gt7: NO_CENTERLINE_DIR,
 };

@@ -1,3 +1,5 @@
+import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
+import { hasRaceRoomDumpMagic, readRaceRoomDumpFrames } from "@raceiq/capture-formats/raceroom/dump";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -163,6 +165,27 @@ importRoutes.post("/api/dev/import-dump", async (c) => {
         const packet = serverAdapter.tryParse(sourceFrame, null);
         if (!packet) continue;
         await pipeline.processPacket(packet, sourceFrame);
+        packetCount++;
+      }
+    } else if (gameId === "raceroom") {
+      const serverAdapter = getAllServerGames().find(adapter => adapter.id === gameId);
+      if (!serverAdapter) return c.json({ error: "RaceRoom adapter is not registered" }, 400);
+      const parserState = serverAdapter.createParserState?.() ?? null;
+      const records = hasRaceRoomDumpMagic(bytes)
+        ? (async function* () {
+            for await (const frame of readRaceRoomDumpFrames(tmpPath)) yield { frame, frameTimeMs: frame.readDoubleLE(8) };
+          })()
+        : iterateSessionFrameRecords(bytes, undefined, { strict: true });
+      for await (const { frame, frameTimeMs } of records) {
+        if (serverAdapter.isSessionEndFrame?.(frame)) {
+          await pipeline.finalizeCurrentSession();
+          continue;
+        }
+        const packet = serverAdapter.tryParse(frame, parserState);
+        if (!packet) continue;
+        carModel ??= serverAdapter.getCarName(packet.carId);
+        trackName ??= packet.raceroom?.trackName || serverAdapter.getTrackName(packet.trackId);
+        await pipeline.processPacket(packet, frame, frameTimeMs);
         packetCount++;
       }
     } else if (gameId === "ams2") {

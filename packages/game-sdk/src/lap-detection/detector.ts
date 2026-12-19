@@ -69,7 +69,7 @@ export interface LapSavedNotification extends LapSavedEvent {
   type: "lap-saved";
 }
 
-/** Bump this whenever lap detection logic changes — triggers UI prompt to reprocess old sessions. */
+/** Bump this whenever lap detection logic changes â€” triggers UI prompt to reprocess old sessions. */
 export const LAP_DETECTOR_ID = "lapdetector_v7";
 
 export interface LapCompleteEvent {
@@ -365,14 +365,15 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.currentPitCycleReason,
         this.lapPolicy.classifyPitCycle(this.lapBuffer, this.completedLapCount),
       );
-      const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount) ?? null;
-      const detectedCategory = classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
+      const timingSource = this.lapPolicy.timingSource?.(this.lapBuffer, newLapFirstPacket) ?? null;
+      const policyReason = this.lapPolicy.invalidReason?.(this.lapBuffer, this.completedLapCount, newLapFirstPacket) ?? null;
+      const detectedCategory = timingSource === "derived-boundary" ? "pace" : classifyLapCategory(this.lapBuffer, pitReason, undefined, true);
       const quality = assessLapRecording(this.lapBuffer, lapTime, { closed: !pitReason && detectedCategory !== "grid_start" });
       const invalidReason =
         this.invalidReason ??
         policyReason ??
         (!quality.valid ? quality.reason : null);
-      const classification = policyReason === "incomplete" || (detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
+      const classification = policyReason === "incomplete" || (timingSource !== "derived-boundary" && detectedCategory === "pace" && !quality.valid) ? null : detectedCategory;
       const valid = this.lapIsValid && policyReason === null && quality.valid;
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
@@ -384,8 +385,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       });
       traceStageAt = performance.now();
 
-      const sectors = await this.computeLapSectors(this.lapBuffer, lapTime);
-      const nativeSectors = this.computeNativeLapSectors(this.lapBuffer, lapTime);
+      const sectors = timingSource === "derived-boundary" ? null : await this.computeLapSectors(this.lapBuffer, lapTime);
+      const nativeSectors = timingSource === "derived-boundary" ? null : this.computeNativeLapSectors(this.lapBuffer, lapTime);
       this.traceCapture(this.currentSession.gameId, "lap-boundary-stage", {
         sessionId: this.currentSession.sessionId,
         lapNumber: this.currentLapNumber,
@@ -437,6 +438,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         classification,
         undefined,
         nativeSectors,
+        timingSource,
       ).then(async (lapId) => {
         this.traceCapture(lapPackets[0]?.gameId ?? "unknown", "lap-insert", {
           lapId,

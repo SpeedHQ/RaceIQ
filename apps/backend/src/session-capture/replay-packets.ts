@@ -1,3 +1,4 @@
+import { hasRaceRoomDumpMagic, readRaceRoomDumpFramesFromBuffer } from "@raceiq/capture-formats/raceroom/dump";
 import { hasAMS2DumpMagic, readAMS2DumpFramesFromBuffer } from "@raceiq/capture-formats/ams2/dump";
 import { readFileSync } from "node:fs";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -32,7 +33,9 @@ function readFramedPackets(gameId: GameId, bytes: Buffer): TelemetryPacket[] {
   let parserState: unknown = game.createParserState?.() ?? null;
   const packets: TelemetryPacket[] = [];
   let inContext = false;
-  const records = hasAMS2DumpMagic(bytes)
+  const records = hasRaceRoomDumpMagic(bytes)
+    ? Array.from(readRaceRoomDumpFramesFromBuffer(bytes), frame => ({kind: "frame" as const, frame, frameTimeMs: frame.readDoubleLE(8)}))
+    : hasAMS2DumpMagic(bytes)
     ? Array.from(readAMS2DumpFramesFromBuffer(bytes), frame => ({kind: "frame" as const, frame, frameTimeMs: frame.readDoubleLE(8)}))
     : iterateSessionCaptureRecords(bytes, undefined, { strict: false });
   for (const record of records) {
@@ -171,6 +174,10 @@ export function readRecordedTelemetry(
     } else if (gameId === "iracing") {
       carModel = first?.iracing?.carName ?? null;
       trackName = first?.iracing?.trackName ?? null;
+    } else if (gameId === "raceroom" && first) {
+      const adapter = getServerGame(gameId);
+      carModel = adapter.getCarName(first.carId);
+      trackName = first.raceroom?.trackName || adapter.getTrackName(first.trackId);
     } else if (gameId === "lmu") {
       const identity = packets.find((packet) => packet.lmu)?.lmu;
       carModel = identity?.carModel || identity?.carName || null;

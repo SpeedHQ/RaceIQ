@@ -1,3 +1,6 @@
+import { snapshot } from "@raceiq/game-raceroom/test-support/snapshot";
+import { encodeRaceRoomFrame } from "@raceiq/game-raceroom/frame";
+import { raceRoomParser } from "@raceiq/game-raceroom/game-parser";
 import { readAMS2DumpFrames } from "@raceiq/capture-formats/ams2/dump";
 import { ams2Parser } from "@raceiq/game-ams2/game-parser";
 import { resolve } from "node:path";
@@ -100,4 +103,20 @@ test("AMS2 stateful live codec reads legacy checkpoints and preserves real drivi
   expect(driving).toBeGreaterThan(0);
   expect(menus).toBeGreaterThan(0);
   expect(() => codec.restoreState(Uint8Array.of(1))).toThrow("Unexpected checkpoint");
+});
+
+test("RaceRoom live codec preserves filtered pause through checkpoint", async () => {
+  const codec = createLiveGameParserCodec("raceroom");
+  const state = codec.createState();
+  const original = raceRoomParser.createParserState();
+  const paused = snapshot(3, 0.5); paused.writeInt32LE(1, 20);
+  const frames = [snapshot(3, 0), paused, snapshot(4, 0)].map((memory, index) => encodeRaceRoomFrame(memory, 1760000000000 + index * 10, 1));
+  expect(codec.parseFrame(frames[0]!, state)).toEqual(raceRoomParser.tryParse(frames[0]!, original));
+  expect(codec.parseFrame(frames[1]!, state)).toEqual(raceRoomParser.tryParse(frames[1]!, original));
+  const restored = codec.restoreState(codec.captureState(state));
+  const packet = codec.parseFrame(frames[2]!, restored);
+  expect(packet).toEqual(raceRoomParser.tryParse(frames[2]!, original));
+  expect(packet?.raceroom?.timingContinuity).toBe(1);
+  expect(codec.restoreState(new Uint8Array())).toEqual({ timingContinuity: 0 });
+  expect(() => codec.restoreState(Uint8Array.of(2))).toThrow();
 });

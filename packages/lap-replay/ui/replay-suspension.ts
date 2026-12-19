@@ -19,6 +19,7 @@ export const SCENE_ATTITUDE_SIGNS: Readonly<Record<GameId, { readonly pitch: 1 |
   iracing: { pitch: -1, roll: -1 },
   lmu: { pitch: 1, roll: 1 },
   ams2: { pitch: 1, roll: 1 },
+  raceroom: { pitch: 1, roll: 1 }, // Native signs retained pending in-game calibration.
   gt7: { pitch: 1, roll: 1 }, // Preserve native attitude pending recording calibration.
 };
 

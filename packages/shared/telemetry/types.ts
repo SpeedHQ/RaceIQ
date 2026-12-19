@@ -36,6 +36,21 @@ export interface TelemetryPacket {
   iracing?: IRacingExtendedData;
   lmu?: LMUExtendedData;
   ams2?: { carName: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; currentSectorTimes?: [number, number, number] };
+  raceroom?: {
+    /** Parser-local continuity generation, rebuilt from native lifecycle frames. */
+    timingContinuity?: number;
+    trackName: string;
+    sessionType: string;
+    trackLengthM: number;
+    lapFraction: number;
+    sectorStarts: number[];
+    sector: number;
+    previousSectorTimes: number[];
+    lapInvalidated: boolean;
+    previousLapValid?: boolean;
+    deltaToBestSeconds?: number;
+    inPits: boolean;
+  };
   gt7?: GT7ExtendedData;
   lmuContext?: LmuLiveContext;
   extendedRaceIQ?: RaceIQExtendedData;

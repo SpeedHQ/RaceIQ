@@ -143,7 +143,7 @@ export async function buildTelemetryCatalog(): Promise<{
     typesSource,
     typesTree,
     "TelemetryPacket",
-  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2", "gt7"].includes(field.name));
+  ).filter((field) => !["gameId", "f1", "acc", "iracing", "lmu", "ams2", "gt7", "raceroom"].includes(field.name));
   const packetFieldNames = packetFields.map((field) => field.name);
   const packetSets = wheelFieldSets(packetFieldNames);
 
@@ -166,6 +166,7 @@ export async function buildTelemetryCatalog(): Promise<{
     lmu: [],
     ams2: [],
     gt7: [],
+    raceroom: [],
   };
   for (const set of packetSets) {
     const semantic = normalizedSemantic(set);
@@ -220,7 +221,7 @@ export async function buildTelemetryCatalog(): Promise<{
           label: humanize(field),
           unit:
             gameId === "fm-2023" && set.key.startsWith("TireTemp")
-              ? "°F"
+              ? "ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â°F"
               : unit,
           dataType: fieldInfo?.type ?? "unknown",
           count: 1,
@@ -671,8 +672,21 @@ export async function buildTelemetryCatalog(): Promise<{
   addSectorDerivedVariables(variables, groups);
 
   for (const variable of variables.values()) {
+    variable.games.raceroom ??= {kind: "unavailable", reason: "source-not-provided", description: "RaceRoom does not expose this channel."};
     variable.games.ams2 ??= {kind: "unavailable", reason: "source-not-provided", description: "AMS2 stable shared-memory prefix does not provide this semantic."};
   }
+  for (const [semantic, path, unit] of [
+    ["timing.track-length", "raceroom.trackLengthM", "m"],
+    ["timing.lap-fraction", "raceroom.lapFraction", "fraction"],
+    ["race.on-pit-road", "raceroom.inPits", "boolean"],
+    ["session.session-type", "raceroom.sessionType", "text"],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.raceroom = {kind: "direct", nativeUnit: unit, sources: [path], freshness: "continuous", description: "RaceRoom shared memory"};
+    addSource(inventories, "raceroom", {path, label: path, semanticId: semantic, unit, dataType: unit === "boolean" ? "boolean" : unit === "text" ? "string" : "number", description: "RaceRoom shared memory", sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
+  }
+
   for (const [semantic, path, unit] of [
     ["timing.track-length", "ams2.trackLengthM", "m"],
     ["race.on-pit-road", "ams2.inPits", "boolean"],

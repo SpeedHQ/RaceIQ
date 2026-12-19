@@ -84,6 +84,7 @@ import { commitStagedIbt, stageIbtUpload } from "../imports/iracing-ibt";
 export const LAPS_ZIP_VERSION = 4;
 
 export interface ManifestLap {
+  timingSource?: "native" | "derived-boundary" | null;
   lapNumber: number;
   lapTime: number;
   isValid: boolean;
@@ -672,7 +673,7 @@ function sparseLapRecords(
     const magic = frameSource.length >= 4 ? frameSource.readUInt32LE(0) : 0;
     const isKunos = (gameId === "acc" && magic === ACC_PACKED_MAGIC) ||
       (gameId === "ac-evo" && magic === ACEVO_PACKED_MAGIC);
-    const supportsGeneric = gameId === "fm-2023" || gameId === "f1-2025" || gameId === "iracing" || gameId === "ams2";
+    const supportsGeneric = gameId === "fm-2023" || gameId === "f1-2025" || gameId === "iracing" || gameId === "ams2" || gameId === "raceroom";
     const identity = supportsGeneric ? genericFrameIdentity(frameSource) : null;
     const canDelta = lmuIdentity !== null || isKunos || identity !== null;
     const previousLength = previous?.length;
@@ -795,7 +796,7 @@ export async function buildLapsZip(
         file: fileName, gameId: "iracing", sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -824,7 +825,7 @@ export async function buildLapsZip(
         file: fileName, gameId, sessionId,
         carId: first.carId ?? "", trackId: first.trackId ?? "",
         carName, trackName, createdAt: first.createdAt,
-        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
+        laps: sourceLaps.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes })),
       });
       continue;
     }
@@ -867,7 +868,7 @@ export async function buildLapsZip(
         : [];
       if (iracingEnd) trailingContext.push(...await iracingNextLapFinishRecords(row, iracingEnd));
       const sparseRecords = first.gameId === "lmu" || first.gameId === "acc" || first.gameId === "ac-evo" ||
-        first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2"
+        first.gameId === "fm-2023" || first.gameId === "f1-2025" || first.gameId === "iracing" || first.gameId === "ams2" || first.gameId === "raceroom"
         ? sparseLapRecords(buf, start, ownedEnd, first.gameId as GameId, !sparseFormatMarkerWritten, partitionCompanions, emittedLmuIdentities)
         : [buf.subarray(start, ownedEnd)];
       if (sparseRecords.length > 0) sparseFormatMarkerWritten = true;
@@ -1060,7 +1061,7 @@ export async function buildLapsZip(
           frames: opponentRows!,
         },
       } : {}),
-      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, sectorTimes: r.sectorTimes })),
+      laps: usable.map((r) => ({ lapNumber: r.lapNumber, lapTime: r.lapTime, isValid: r.isValid, timingSource: r.timingSource, sectorTimes: r.sectorTimes })),
     });
   }
   if (entries.length === 0) {
@@ -1232,6 +1233,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
               const sectorTimes = restorableSectorTimes(metadata);
               await tx.update(storedLaps).set({
                 lapTime: metadata.lapTime, isValid: metadata.isValid,
+                timingSource: metadata.timingSource === "native" || metadata.timingSource === "derived-boundary" ? metadata.timingSource : null,
                 ...(sectorTimes ? { sectorTimes } : {}),
                 ...(metadata.isValid ? { invalidReason: null } : {}),
               }).where(eq(storedLaps.id, lap.lapId)).run();

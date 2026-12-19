@@ -1,6 +1,7 @@
 import type { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import type { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import type { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
+import type { RaceRoomTelemetrySource } from "@raceiq/game-raceroom/source";
 import type { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import type { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 
@@ -41,6 +42,10 @@ export function getLmuSource(): LMUTelemetrySource | null {
   return lmuSource;
 }
 
+
+let raceRoomSource: RaceRoomTelemetrySource | null = null;
+export function getRaceRoomSource(): RaceRoomTelemetrySource | null { return raceRoomSource; }
+export function setRaceRoomSource(source: RaceRoomTelemetrySource | null): void { raceRoomSource = source; }
 
 let ams2Source: AMS2TelemetrySource | null = null;
 export function getAms2Source(): AMS2TelemetrySource | null {return ams2Source;}

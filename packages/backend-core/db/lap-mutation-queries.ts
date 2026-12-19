@@ -50,8 +50,9 @@ export function insertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<number> {
-  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors), undefined, "lap.insert");
+  return withDatabaseWrite(() => doInsertLap(sessionId, lapNumber, lapTime, isValid, rawByteOffset, rawFrameCount, profileId, tuneId, invalidReason, sectors, classification, versionIdentity, nativeSectors, timingSource), undefined, "lap.insert");
 }
 
 async function doInsertLap(
@@ -68,6 +69,7 @@ async function doInsertLap(
   classification: LapClassification | null,
   versionIdentity?: TelemetryVersionIdentity,
   nativeSectors: number[] | null = null,
+  timingSource: "native" | "derived-boundary" | null = null,
 ): Promise<number> {
   // Stamp the lap with the active tuning session (if any). This is the single
   // choke point every live lap-detector funnels through (via the DbAdapter), so
@@ -89,6 +91,7 @@ async function doInsertLap(
       profileId,
       sectorTimes: sectors,
       nativeSectorTimes: nativeSectors,
+      timingSource,
       classification,
       tuneId,
       invalidReason,

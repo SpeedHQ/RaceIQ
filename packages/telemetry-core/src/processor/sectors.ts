@@ -93,6 +93,7 @@ export function computeNativeSectorTimeline(
 export interface SectorComputationOptions {
   /** Optional host-resolved geometry sectors; otherwise packaged RaceIQ ordinal fallback. */
   sectors?: TrackSectors;
+  nextLapPacket?: TelemetryPacket;
   accLiveSectors?: { s1: number; s2: number };
 }
 
@@ -105,6 +106,20 @@ export function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors 
 /** Pure sector computation. Explicit host geometry sectors take precedence over packaged fallback. */
 export function computeLapSectors(trackId: string, gameId: GameId, packets: TelemetryPacket[], lapTime: number, options: SectorComputationOptions = {}): number[] | null {
   if (packets.length < 50) return null;
+  if (gameId === "raceroom") {
+    const last = packets.at(-1);
+    const next = options.nextLapPacket;
+    const cumulative = last && next?.LapNumber === last.LapNumber + 1 ? next.raceroom?.previousSectorTimes : undefined;
+    if (cumulative?.length === 3) {
+      const [first, second, finish] = cumulative as [number, number, number];
+      if (first > 0 && first < second && second < finish && Math.abs(finish - lapTime) <= 0.001)
+        return [first, second - first, finish - second];
+    }
+    return computeNativeSectorTimeline(packets, lapTime, packet => {
+      const data = packet.raceroom;
+      return data && { starts: data.sectorStarts, lapFraction: data.lapFraction };
+    })?.times ?? null;
+  }
   const packagedSectors = /^\d+$/.test(trackId) ? getPackagedTrackSectorsByOrdinal(Number(trackId)) : DEFAULT_SECTORS;
   const { s1End, s2End } = options.sectors ?? packagedSectors;
   if (gameId === "ams2") return computeAMS2Sectors(packets, lapTime, s1End, s2End);

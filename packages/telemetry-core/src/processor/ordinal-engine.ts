@@ -191,7 +191,7 @@ export class OrdinalDetectorEngine {
       s.lapBuffer.length > 30 &&
       packet.LapNumber === s.lapNumber &&
       previous &&
-      detectLapReset(previous, s.lastLastLap, packet).action !== "none"
+      (this.effects.resolveLapReset ?? detectLapReset)(previous, s.lastLastLap, packet).action !== "none"
     ) return true;
     return s.lastTimestampMS > 0 &&
       packet.TimestampMS < s.lastTimestampMS &&
