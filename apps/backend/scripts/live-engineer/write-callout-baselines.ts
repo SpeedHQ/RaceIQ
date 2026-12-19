@@ -11,6 +11,8 @@ const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const BASELINE_DIR = resolve(import.meta.dir, "../../test/live-engineer/callout-baselines");
 export const CAPABILITIES_FILE = "capabilities.json";
 export const replayFile = (presetId: string) => `replay-${presetId}.json`;
+export const spokenFile = (presetId: string) => `spoken-${presetId}.json`;
+const SPOKEN_STAGES: Readonly<Record<string, true>> = { selected: true, callout: true, "voice-line": true };
 
 const probeValue = (semanticId: string, fresh: boolean) =>
   ({ semanticId, value: 0, unit: null, mappingStatus: "direct", state: fresh ? "ok" : "missing", confidence: 1, freshness: fresh ? "fresh" : "stale", limitations: [] });
@@ -64,9 +66,28 @@ function replayTriggerRows(replay: LiveEngineerSessionReplayV1): [number, string
     .map((annotation) => [replay.frames[annotation.frameIndex]!.sourceSequence, annotation.family, annotation.action, annotation.payload]);
 }
 
-export async function buildReplaySnapshot(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<unknown> {
+function replaySpokenRows(replay: LiveEngineerSessionReplayV1): unknown[][] {
+  return replay.annotations
+    .filter((annotation) => SPOKEN_STAGES[annotation.stage] === true)
+    .map((annotation) => [
+      replay.frames[annotation.frameIndex]!.sourceSequence,
+      annotation.stage,
+      annotation.family,
+      annotation.action,
+      annotation.priority,
+      annotation.payload,
+      annotation.renderedText,
+      annotation.segmentIds,
+      annotation.audioLineId ?? null,
+    ]);
+}
+
+export interface ReplaySnapshots { events: unknown; spoken: unknown }
+
+export async function buildReplaySnapshots(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<ReplaySnapshots> {
   const replay = await replayPreset(preset);
-  return { preset: preset.id, game: preset.recordingGameId, scenario: preset.backendScenario, events: replayTriggerRows(replay) };
+  const head = { preset: preset.id, game: preset.recordingGameId, scenario: preset.backendScenario };
+  return { events: { ...head, events: replayTriggerRows(replay) }, spoken: { ...head, events: replaySpokenRows(replay) } };
 }
 
 const serializeCapabilities = (snapshot: unknown): string => `${JSON.stringify(snapshot, null, 2)}\n`;
@@ -81,9 +102,12 @@ async function main(): Promise<void> {
   mkdirSync(BASELINE_DIR, { recursive: true });
   writeFileSync(resolve(BASELINE_DIR, CAPABILITIES_FILE), serializeCapabilities(buildCapabilitySnapshot()));
   for (const preset of ENGINEER_REPLAY_PRESETS) {
-    const text = serializeReplay(await buildReplaySnapshot(preset));
-    writeFileSync(resolve(BASELINE_DIR, replayFile(preset.id)), text);
-    console.log(`${preset.id}: ${text.length} bytes`);
+    const snapshots = await buildReplaySnapshots(preset);
+    const events = serializeReplay(snapshots.events);
+    const spoken = serializeReplay(snapshots.spoken);
+    writeFileSync(resolve(BASELINE_DIR, replayFile(preset.id)), events);
+    writeFileSync(resolve(BASELINE_DIR, spokenFile(preset.id)), spoken);
+    console.log(`${preset.id}: events ${events.length} bytes, spoken ${spoken.length} bytes`);
   }
 }
 

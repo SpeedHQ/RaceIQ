@@ -6,8 +6,9 @@ import {
   BASELINE_DIR,
   CAPABILITIES_FILE,
   buildCapabilitySnapshot,
-  buildReplaySnapshot,
+  buildReplaySnapshots,
   replayFile,
+  spokenFile,
 } from "../../scripts/live-engineer/write-callout-baselines";
 
 const readBaseline = (name: string): unknown => JSON.parse(readFileSync(resolve(BASELINE_DIR, name), "utf8"));
@@ -19,8 +20,10 @@ describe("callout baselines (pre-refactor behaviour)", () => {
   });
 
   for (const preset of ENGINEER_REPLAY_PRESETS) {
-    test(`${preset.recordingGameId} ${preset.id}: replay emits exactly the pinned ordered (sequence, family, eventKey, payload) trigger stream`, async () => {
-      expect(roundTrip(await buildReplaySnapshot(preset))).toEqual(readBaseline(replayFile(preset.id)));
+    test(`${preset.recordingGameId} ${preset.id}: replay emits the pinned trigger stream and the pinned spoken callout stream`, async () => {
+      const snapshots = await buildReplaySnapshots(preset);
+      expect(roundTrip(snapshots.spoken)).toEqual(readBaseline(spokenFile(preset.id)));
+      expect(roundTrip(snapshots.events)).toEqual(readBaseline(replayFile(preset.id)));
     }, 600_000);
   }
 });
