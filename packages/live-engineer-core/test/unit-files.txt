@@ -2,7 +2,8 @@ packages/live-engineer-core/test/live-engineer-renderer.test.ts
 packages/live-engineer-core/test/live-engineer-runtime.test.ts
 packages/live-engineer-core/test/live-engineer-voice-engine.test.ts
 packages/live-engineer-core/test/opponent-pace-tracker.test.ts
-packages/live-engineer-core/test/spotter-tracker.test.ts
+packages/live-engineer-core/test/spotter-observer.test.ts
+packages/live-engineer-core/test/race-engineer-policy.test.ts
 packages/live-engineer-core/test/audio-installation.test.ts
 packages/live-engineer-core/test/live-engineer-strategy-events.test.ts
 packages/live-engineer-core/test/gap-trend.test.ts
@@ -11,5 +12,5 @@ packages/live-engineer-core/test/proximity-radar.test.ts
 packages/live-engineer-core/test/live-engineer-callout-languages.test.ts
 packages/live-engineer-core/test/engine-package.test.ts
 packages/live-engineer-core/test/lmu-gap-source.test.ts
-packages/live-engineer-core/test/callouts/sources.test.ts
-packages/live-engineer-core/test/callouts/matrix.test.ts
+packages/live-engineer-core/test/race-events/sources.test.ts
+packages/live-engineer-core/test/race-events/matrix.test.ts

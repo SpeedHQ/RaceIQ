@@ -5,7 +5,7 @@ import { ENGINEER_REPLAY_PRESETS, type LiveEngineerSessionReplayV1 } from "@race
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
-import { RACE_ENGINEER_TRIGGER_CATALOG, capabilities, evaluateRaceEngineerAvailability, gameRequirements, type RaceEngineerTriggerDescriptor } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RACE_EVENT_DETECTORS, capabilities, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "@raceiq/live-engineer-core/race-events/detector";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const BASELINE_DIR = resolve(import.meta.dir, "../../test/live-engineer/callout-baselines");
@@ -17,7 +17,7 @@ const SPOKEN_STAGES: Readonly<Record<string, true>> = { selected: true, callout:
 const probeValue = (semanticId: string, fresh: boolean) =>
   ({ semanticId, value: 0, unit: null, mappingStatus: "direct", state: fresh ? "ok" : "missing", confidence: 1, freshness: fresh ? "fresh" : "stale", limitations: [] });
 
-function gateSnapshot(item: RaceEngineerTriggerDescriptor<any>, game: GameId): { mode: "none" | "single" | "any" | "all"; ids: string[] } {
+function gateSnapshot(item: RaceEventDetectorDescriptor<any>, game: GameId): { mode: "none" | "single" | "any" | "all"; ids: string[] } {
   const ids = [...gameRequirements(item, game)];
   if (ids.length < 2) return { mode: ids.length === 0 ? "none" : "single", ids };
   const available = ids.some((freshId) => evaluateRaceEngineerAvailability(item, {
@@ -29,7 +29,7 @@ function gateSnapshot(item: RaceEngineerTriggerDescriptor<any>, game: GameId): {
 export function buildCapabilitySnapshot(): unknown {
   return Object.fromEntries(KNOWN_GAME_IDS.map((game: GameId) => {
     const caps = capabilities(game);
-    return [game, Object.fromEntries(RACE_ENGINEER_TRIGGER_CATALOG.map((item) => [item.family, {
+    return [game, Object.fromEntries(RACE_EVENT_DETECTORS.map((item) => [item.family, {
       capability: caps[item.family],
       implementationStatus: item.implementationStatus,
       gate: gateSnapshot(item, game),
@@ -82,7 +82,7 @@ function replaySpokenRows(replay: LiveEngineerSessionReplayV1): unknown[][] {
     ]);
 }
 
-export interface ReplaySnapshots { events: unknown; spoken: unknown }
+interface ReplaySnapshots { events: unknown; spoken: unknown }
 
 export async function buildReplaySnapshots(preset: (typeof ENGINEER_REPLAY_PRESETS)[number]): Promise<ReplaySnapshots> {
   const replay = await replayPreset(preset);

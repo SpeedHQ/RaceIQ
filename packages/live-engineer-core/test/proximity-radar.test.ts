@@ -97,7 +97,7 @@ test("B-3 waits until the player has moved", () => {
   const radar = new ProximityRadar();
   const first = feed(radar, makeFrame(0, { x: 10, z: 10 }, [{ x: 12, z: 10 }]));
   expect(first.radar).toMatchObject({ state: "waiting", cars: [], left: 0, right: 0 });
-  expect(first.events).toEqual([]);
+  expect(first.spotter?.kind).toBe("none");
   const stationary = feed(radar, makeFrame(1, { x: 10.1, z: 10 }, [{ x: 12, z: 10 }]));
   expect(stationary.radar?.state).toBe("waiting");
 });
@@ -128,13 +128,13 @@ test("B-3 waits when the player index is missing or out of range", () => {
     feed(radar, makeFrame(0, { x: 0, z: 0 }, [{ x: 3, z: 0 }], extra));
     const result = feed(radar, makeFrame(1, { x: 0, z: 10 }, [{ x: 3, z: 10 }], extra));
     expect(result.radar).toMatchObject({ state: "waiting", cars: [] });
-    expect(result.events).toEqual([]);
+    expect(result.spotter?.kind).toBe("none");
   }
 });
 
 test("unsupported games produce no radar", () => {
   const result = feed(new ProximityRadar(), makeFrame(0, { x: 0, z: 0 }, [], {}, "fm-2023"));
-  expect(result).toEqual({ radar: null, events: [] });
+  expect(result).toEqual({ radar: null, spotter: null });
 });
 
 test("B-4 iRacing native codes map to side counts with no cars", () => {
@@ -145,28 +145,23 @@ test("B-4 iRacing native codes map to side counts with no cars", () => {
     expect(radar).toMatchObject({ source: "native-side", state: "live", cars: [], left, right });
   }
   for (const code of [0, 7]) {
-    const { radar, events } = feed(new ProximityRadar(), makeFrame(0, { x: 0, z: 0 }, [], { "identity.car-left-right": code }, "iracing"));
+    const { radar, spotter } = feed(new ProximityRadar(), makeFrame(0, { x: 0, z: 0 }, [], { "identity.car-left-right": code }, "iracing"));
     expect(radar).toMatchObject({ source: "native-side", state: "waiting", left: 0, right: 0 });
-    expect(events).toEqual([]);
+    expect(spotter?.reset).toBe(true);
   }
 });
 
-test("a car alongside produces one call, then one clear when it leaves", () => {
+test("a car alongside is observed on its side, and gone once it leaves", () => {
   const radar = new ProximityRadar();
-  const events: { state: string; side: string }[] = [];
-  const run = (sequence: number, playerZ: number, otherZ: number) => {
-    const result = feed(radar, makeFrame(sequence, { x: 0, z: playerZ }, [{ x: 2.2, z: otherZ }]));
-    events.push(...result.events);
-    return result.radar!;
-  };
+  const run = (sequence: number, playerZ: number, otherZ: number) => feed(radar, makeFrame(sequence, { x: 0, z: playerZ }, [{ x: 2.2, z: otherZ }]));
   run(0, 0, -5);
   run(1, -10, -11);
-  expect(run(2, -20, -21)).toMatchObject({ left: 0, right: 1 });
-  run(3, -30, -31);
-  expect(events.map((event) => `${event.state}:${event.side}`)).toEqual(["car-right:right"]);
-  expect(run(4, -40, -80)).toMatchObject({ left: 0, right: 0 });
-  run(5, -50, -90);
-  expect(events.map((event) => `${event.state}:${event.side}`)).toEqual(["car-right:right", "clear-right:right"]);
+  const alongside = run(2, -20, -21);
+  expect(alongside.radar).toMatchObject({ left: 0, right: 1 });
+  expect(alongside.spotter).toMatchObject({ kind: "sides", left: [], right: [expect.any(String)], reset: false });
+  const gone = run(4, -40, -80);
+  expect(gone.radar).toMatchObject({ left: 0, right: 0 });
+  expect(gone.spotter).toMatchObject({ kind: "sides", left: [], right: [], reset: false });
 });
 
 test("a stream change forgets the heading", () => {

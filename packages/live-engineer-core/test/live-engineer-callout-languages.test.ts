@@ -5,18 +5,18 @@ import { type OpponentPaceRenderParametersV1 } from "@raceiq/live-engineer-core/
 import { composeRadioMessage, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderRaceEngineerEvent, renderSpotter, spotterPhrases } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { CALLOUT_LOCALES } from "../src/callout-locales";
 import { DAMAGE_LINE_COMPONENTS, DAMAGE_PARTS, FIXED_EVENT_KEYS, FLAG_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS } from "../src/callout-locales/types";
-import { raceEngineerSource, type RaceEngineerTriggerEventV1 } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
 const NON_ENGLISH = LIVE_ENGINEER_CALLOUT_LANGUAGES.filter((language) => language !== "en");
 const ENGLISH_LEAK = /\b(the|you|your|you're|lap|laps|tenths?|seconds?|fuel|ahead|behind|flag|car|pace|class|overall|left|right|clear|still)\b/i;
 
-const eventOf = (eventKey: string, payload: RaceEngineerTriggerEventV1["payload"] = {}): RaceEngineerTriggerEventV1 => ({
-  eventKey, family: "Fuel", severity: "info" as const, triggerId: `test/${eventKey}`, sessionId: "test", timelineEpoch: 1,
-  sourceSequence: 1, sessionTimeMs: 10_000, source: raceEngineerSource("Fuel"), payload, evidenceSemanticIds: [],
+const eventOf = (eventKey: string, payload: RaceEventV1["payload"] = {}): RaceEventV1 => ({
+  eventKey, family: "Fuel", eventId: `test/${eventKey}`, sessionId: "test", timelineEpoch: 1,
+  sourceSequence: 1, sessionTimeMs: 10_000, source: raceEventSource("Fuel"), payload, evidenceSemanticIds: [],
 });
 const pace = (deltaMs: number, relation: OpponentPaceRenderParametersV1["relation"] = "within-class-pace"): OpponentPaceRenderParametersV1 =>
   ({ relation, scope: "class", playerLapNumber: 1, playerLapTimeMs: 60_000 + deltaMs, benchmarkLapTimeMs: 60_000, deltaMs, benchmarkKind: "session-best" });
-const event = (language: LiveEngineerCalloutLanguage, eventKey: string, payload: RaceEngineerTriggerEventV1["payload"] = {}) =>
+const event = (language: LiveEngineerCalloutLanguage, eventKey: string, payload: RaceEventV1["payload"] = {}) =>
   renderRaceEngineerEvent(eventOf(eventKey, payload), { language })!;
 
 test("every language table covers every key and every damage signal", () => {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import * as renderer from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { renderLapTime, renderOpponentLapPace, renderOpponentPace, renderSpotter } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { SPOTTER_STATES } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
-import { raceEngineerSource } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import { raceEventSource } from "@raceiq/live-engineer-core/race-events/contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 
 type PhraseCatalog = {
@@ -66,8 +66,8 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
     ["race-finished", { position: 7 }],
   ] as const;
   for (const [eventKey, payload] of events) {
-    const rendered = renderRaceEngineerEvent({ eventKey, family: "Fuel", severity: "info", triggerId: `test/${eventKey}`, sessionId: "test-session", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 120_000, source: raceEngineerSource("Fuel"), payload }, { voiceMode: "automatic" });
-    const renderedAgain = renderRaceEngineerEvent({ eventKey, family: "Fuel", severity: "info", triggerId: `test/${eventKey}`, sessionId: "test-session", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 120_000, source: raceEngineerSource("Fuel"), payload }, { voiceMode: "automatic" });
+    const rendered = renderRaceEngineerEvent({ eventKey, family: "Fuel", eventId: `test/${eventKey}`, sessionId: "test-session", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 120_000, source: raceEventSource("Fuel"), payload }, { voiceMode: "automatic" });
+    const renderedAgain = renderRaceEngineerEvent({ eventKey, family: "Fuel", eventId: `test/${eventKey}`, sessionId: "test-session", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 120_000, source: raceEventSource("Fuel"), payload }, { voiceMode: "automatic" });
     expect(renderedAgain).toEqual(rendered);
     expect(rendered.text, eventKey).not.toBe("");
     expect(rendered.segmentIds.length, eventKey).toBeGreaterThan(0);
@@ -82,20 +82,20 @@ test("every reachable Race Engineer event renders deterministic cataloged speech
 test("race finish callout names the podium position", () => {
   for (const position of [1, 2, 3]) {
     const rendered = renderer.renderRaceEngineerEvent({
-      eventKey: "race-finished", family: "SessionEndMessages", severity: "info",
-      triggerId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
+      eventKey: "race-finished", family: "SessionEndMessages",
+      eventId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
       sourceSequence: 1, sessionTimeMs: 120_000,
-      source: raceEngineerSource("SessionEndMessages"),
+      source: raceEventSource("SessionEndMessages"),
       evidenceSemanticIds: [], payload: { position },
     });
     expect(rendered?.segmentIds).toEqual([`race-engineer.race-finished-p${position}`]);
     expectRenderedPhrasesCataloged(`race-finished/${position}`, rendered?.segmentIds ?? []);
   }
   const unplaced = renderer.renderRaceEngineerEvent({
-    eventKey: "race-finished", family: "SessionEndMessages", severity: "info",
-    triggerId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
+    eventKey: "race-finished", family: "SessionEndMessages",
+    eventId: "test/race-finished", sessionId: "test-session", timelineEpoch: 1,
     sourceSequence: 1, sessionTimeMs: 120_000,
-    source: raceEngineerSource("SessionEndMessages"),
+    source: raceEventSource("SessionEndMessages"),
     evidenceSemanticIds: [], payload: { position: 4 },
   });
   expect(unplaced?.text).toBe("Checkered flag. You finish P four.");
@@ -105,10 +105,10 @@ test("component damage captions match every cataloged stage phrase", () => {
   for (const signal of damageCallouts) {
     for (const level of "part" in signal ? [1, 2, 3] : [1]) {
       const rendered = renderer.renderRaceEngineerEvent({
-        eventKey: "damage-reported", family: "DamageReporting", severity: "warning",
-        triggerId: "test/damage", sessionId: "test-session", timelineEpoch: 1,
+        eventKey: "damage-reported", family: "DamageReporting",
+        eventId: "test/damage", sessionId: "test-session", timelineEpoch: 1,
         sourceSequence: 1, sessionTimeMs: 120_000,
-        source: raceEngineerSource("DamageReporting"),
+        source: raceEventSource("DamageReporting"),
         evidenceSemanticIds: [], payload: { component: signal.component, level },
       });
       const clip = catalog.clips.find((entry) => entry.segmentId === rendered?.segmentIds[0]);

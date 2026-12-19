@@ -39,6 +39,23 @@
     //   "**/generated/**"     // OpenAPI, Protobuf codegen
     // ]
   },
+  "boundaries": {
+    "zones": [
+      { "name": "race-events", "patterns": ["packages/live-engineer-core/src/race-events/**"] },
+      {
+        "name": "race-engineer",
+        "patterns": [
+          "packages/live-engineer-core/src/race-engineer/**",
+          "packages/live-engineer-core/src/live-engineer-voice-engine.ts",
+          "packages/live-engineer-core/src/callout-locales/**",
+          "packages/live-engineer-core/src/live-engineer-renderer.ts",
+          "packages/live-engineer-core/src/live-engineer-runtime.ts"
+        ]
+      }
+    ],
+    // Race event detection is a producer; callout policy lives in race-engineer and must not leak back.
+    "rules": [{ "from": "race-events", "allow": [] }]
+  },
   "rules": {
     "unused-dependencies": "warn"
   }

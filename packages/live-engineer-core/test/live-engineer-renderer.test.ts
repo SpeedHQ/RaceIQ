@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
 import { composeRadioMessage, renderRaceEngineerEvent, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderSpotter, type LiveEngineerPhraseId } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import type { GapEventKey } from "../src/callout-locales/types";
-import { raceEngineerSource, type RaceEngineerTriggerEventV1 } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
 const phrase = (id: LiveEngineerPhraseId): LiveEngineerPhraseId => id;
 
-const eventOf = (eventKey: string, payload: RaceEngineerTriggerEventV1["payload"] = {}, family: "Fuel" | "LapTimes" | "PitStops" | "FlagsMonitor" = "Fuel"): RaceEngineerTriggerEventV1 => ({
-  eventKey, family, severity: "info" as const, triggerId: `test/${eventKey}`, sessionId: "test", timelineEpoch: 1,
-  sourceSequence: 1, sessionTimeMs: 10_000, source: raceEngineerSource(family), payload, evidenceSemanticIds: [],
+const eventOf = (eventKey: string, payload: RaceEventV1["payload"] = {}, family: "Fuel" | "LapTimes" | "PitStops" | "FlagsMonitor" = "Fuel"): RaceEventV1 => ({
+  eventKey, family, eventId: `test/${eventKey}`, sessionId: "test", timelineEpoch: 1,
+  sourceSequence: 1, sessionTimeMs: 10_000, source: raceEventSource(family), payload, evidenceSemanticIds: [],
 });
-const render = (eventKey: string, payload: RaceEngineerTriggerEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
+const render = (eventKey: string, payload: RaceEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
   renderRaceEngineerEvent(eventOf(eventKey, payload), options);
-const phraseOf = (eventKey: string, payload: RaceEngineerTriggerEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
+const phraseOf = (eventKey: string, payload: RaceEventV1["payload"] = {}, options: Parameters<typeof renderRaceEngineerEvent>[1] = {}) =>
   render(eventKey, payload, options)?.phraseId;
 const seeded = <T>(pick: (seed: string) => T, seeds = 40): Set<T> => new Set(Array.from({ length: seeds }, (_, index) => pick(`decision-${index}`)));
 const texts = (eventKey: string, payload: Record<string, string | number | boolean | null>, seeds = 40) =>

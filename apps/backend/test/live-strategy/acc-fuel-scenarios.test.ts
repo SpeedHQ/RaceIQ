@@ -4,7 +4,7 @@ import { parseDump } from "@raceiq/test-support/recordings/parse-dump";
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { runLiveEngineerSessionReplay, type LiveEngineerReplayScenario } from "@raceiq/live-engineer-core/live-engineer-replay";
 import type { LiveEngineerSessionReplayV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
@@ -24,12 +24,12 @@ test("ACC fixture lap can drive artificial fuel and pit strategy scenarios", asy
     allowUnsupportedGame: true,
     engineerEnabled: true,
   });
-  const catalog = new RaceEngineerTriggerCatalog({ allowUnsupportedGame: true });
+  const catalog = new RaceEventDetector({ allowUnsupportedGame: true });
   const scenarioPacket = (fuelLaps: number): TelemetryPacket => ({
     ...source,
     Fuel: source.acc!.fuelPerLap * fuelLaps,
   });
-  const consume = (fuelLaps: number) => catalog.consume(projector.project({
+  const consume = (fuelLaps: number) => catalog.detect(projector.project({
     packet: scenarioPacket(fuelLaps),
     sessionId: 1,
     receivedAtMs: fuelLaps * 1_000,

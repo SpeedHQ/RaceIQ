@@ -77,7 +77,7 @@
 
 ### Internal
 
-- Race Engineer callouts are declared per game in one registry (`packages/live-engineer-core/src/callouts/`), which generates `docs/reference/race-engineer-coverage.html`; CI fails when the generated files are stale.
+- Race event detection now runs independently of Race Engineer callout rules; events are declared per game in one registry (`packages/live-engineer-core/src/race-events/`), which generates `docs/reference/race-engineer-coverage.html`; CI fails when the generated files are stale.
 - Put the race planner (Race strategy page, live race plan controls, overlay planner tab) behind a `racePlanner` release feature flag, off in release builds.
 - Browser import E2E specs import one-lap capture slices and stub catalogue pagination instead of importing whole sessions.
 - Affected test selection no longer selects every directory-scanning test for root files such as `UNRELEASED.md` or for common basenames, and follows `bun run <script>` calls to the script's entry file; recent commits select about a third fewer integration and unit tests.

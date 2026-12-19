@@ -1,8 +1,8 @@
 // Usage: bun apps/backend/test/benchmarks/race-engineer-trigger-catalog.bench.ts [--runs 5] [--passes 20]
-// Run each checkout's own copy to compare checkouts. Times only RaceEngineerTriggerCatalog.consume.
+// Run each checkout's own copy to compare checkouts. Times only RaceEventDetector.detect.
 import { resolve } from "node:path";
 import { ENGINEER_REPLAY_PRESETS } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
@@ -18,13 +18,13 @@ const passes = Number(flag("passes", "20"));
 process.env.RACEIQ_APP_ROOT = root;
 initServerGameAdapters();
 
-type ConsumeArgs = Parameters<InstanceType<typeof RaceEngineerTriggerCatalog>["consume"]>;
-const captured = new Map<string, ConsumeArgs[]>();
-const originalConsume = RaceEngineerTriggerCatalog.prototype.consume;
-let sink: ConsumeArgs[] = [];
-RaceEngineerTriggerCatalog.prototype.consume = function (...callArgs: ConsumeArgs) {
+type DetectArgs = Parameters<InstanceType<typeof RaceEventDetector>["detect"]>;
+const captured = new Map<string, DetectArgs[]>();
+const originalDetect = RaceEventDetector.prototype.detect;
+let sink: DetectArgs[] = [];
+RaceEventDetector.prototype.detect = function (...callArgs: DetectArgs) {
   sink.push(callArgs);
-  return originalConsume.apply(this, callArgs);
+  return originalDetect.apply(this, callArgs);
 };
 
 const routes = createLiveEngineerReplayRoutes({
@@ -39,7 +39,7 @@ for (const preset of ENGINEER_REPLAY_PRESETS) {
   await response.arrayBuffer();
   captured.set(preset.id, sink);
 }
-RaceEngineerTriggerCatalog.prototype.consume = originalConsume;
+RaceEventDetector.prototype.detect = originalDetect;
 
 let best: { total: number; perPreset: Map<string, number> } | null = null;
 for (let run = 0; run < runs; run += 1) {
@@ -49,9 +49,9 @@ for (let run = 0; run < runs; run += 1) {
     const calls = captured.get(preset.id)!;
     let elapsed = 0;
     for (let pass = 0; pass < passes; pass += 1) {
-      const catalog = new RaceEngineerTriggerCatalog({ allowUnsupportedGame: true });
+      const catalog = new RaceEventDetector({ allowUnsupportedGame: true });
       const start = performance.now();
-      for (const callArgs of calls) catalog.consume(...callArgs);
+      for (const callArgs of calls) catalog.detect(...callArgs);
       elapsed += performance.now() - start;
     }
     perPreset.set(preset.id, elapsed);

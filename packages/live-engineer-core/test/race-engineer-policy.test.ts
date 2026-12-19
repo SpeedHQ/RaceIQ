@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import { RaceEnginePolicy } from "@raceiq/live-engineer-core/race-engineer/policy";
+import type { RaceEventBatchV1, RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
+import { raceEventSource } from "@raceiq/live-engineer-core/race-events/contracts";
+
+type Family = "DamageReporting" | "FlagsMonitor";
+interface Step { time: number; events?: RaceEventV1[]; pit?: boolean; formation?: boolean; lap?: number }
+
+const raceEvent = (family: Family, eventKey: RaceEventV1["eventKey"], time: number, payload: Record<string, unknown>): RaceEventV1 =>
+  ({ eventKey, family, eventId: `s/1/${time}/${family}/${eventKey}/0`, sessionId: "s", timelineEpoch: 1, sourceSequence: time, sessionTimeMs: time, source: raceEventSource(family), payload, evidenceSemanticIds: [] }) as RaceEventV1;
+const damage = (time: number, component: string, level: number | null, value = 1) => raceEvent("DamageReporting", "damage-reported", time, { component, level, value, critical: false });
+const flag = (time: number, previous: string, current: string | null) => raceEvent("FlagsMonitor", "flag-change", time, { previous, current });
+
+const batchOf = (game: string, step: Step): RaceEventBatchV1 => ({
+  streamId: "s", sessionId: "s", timelineEpoch: 1, sourceSequence: step.time, sessionTimeMs: step.time,
+  context: { simulator: game, sessionActive: true, formation: step.formation ?? false, caution: false, pit: step.pit ?? false, spectating: false },
+  semanticFrame: { values: step.lap === undefined ? [] : [{ semanticId: "timing.lap-number", state: "ok", value: step.lap }] } as never,
+  events: step.events ?? [],
+}) as RaceEventBatchV1;
+
+const run = (game: string, steps: Step[], policy = new RaceEnginePolicy(game as never)) =>
+  steps.map((step) => policy.evaluate(batchOf(game, step), () => 0).submissions.map(({ event, priority }) => [event.eventKey, event.payload.component ?? event.payload.current, event.payload.reminder ?? false, priority]));
+
+describe("damage policy", () => {
+  test("speaks a settled zone only after 3000 ms and only once per level", () => {
+    const out = run("f1-2025", [
+      { time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 2999 }, { time: 3000 }, { time: 4000 },
+    ]);
+    expect(out).toEqual([[], [], [["damage-reported", "rear-wing", false, "normal"]], []]);
+  });
+
+  test("a level change restarts the settle window", () => {
+    const out = run("f1-2025", [
+      { time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 2000, events: [damage(2000, "rear-wing", 2, 40)] }, { time: 4999 }, { time: 5000 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 0, 0, 1]);
+  });
+
+  test("a detached wheel outranks a flat tyre on the same corner and the flat tyre stays silent", () => {
+    const out = run("lmu", [
+      { time: 0, events: [damage(0, "front-left-tyre-flat", 1), damage(0, "front-left-wheel-detached", 1)] }, { time: 3000 }, { time: 7000 },
+    ]);
+    expect(out[1]).toEqual([["damage-reported", "front-left-wheel-detached", false, "high"]]);
+    expect(out[2]).toEqual([]);
+  });
+
+  test("reset forgets reported zones so the same level can be spoken again", () => {
+    const policy = new RaceEnginePolicy("f1-2025");
+    const first = run("f1-2025", [{ time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 3000 }], policy);
+    expect(first[1]).toHaveLength(1);
+    policy.reset();
+    const second = run("f1-2025", [{ time: 10000, events: [damage(10000, "rear-wing", 1, 10)] }, { time: 13000 }], policy);
+    expect(second[1]).toHaveLength(1);
+  });
+});
+
+describe("flag policy", () => {
+  test("a flag is spoken after the 500 ms settle", () => {
+    const out = run("acc", [{ time: 0, events: [flag(0, "green", "yellow")] }, { time: 499 }, { time: 500 }]);
+    expect(out).toEqual([[], [], [["flag-change", "yellow", false, "normal"]]]);
+  });
+
+  test("a flag that reverts before settling is never spoken", () => {
+    const out = run("acc", [{ time: 0, events: [flag(0, "green", "yellow")] }, { time: 200, events: [flag(200, "yellow", "green")] }, { time: 900 }]);
+    expect(out.flat()).toEqual([]);
+  });
+
+  test("red and black flags are spoken immediately", () => {
+    expect(run("acc", [{ time: 0, events: [flag(0, "green", "red")] }])[0]).toHaveLength(1);
+    expect(run("acc", [{ time: 0, events: [flag(0, "green", "black")] }])[0]).toHaveLength(1);
+  });
+
+  test("pit lane and formation block a pending flag until they clear", () => {
+    const out = run("acc", [{ time: 0, events: [flag(0, "green", "red")], pit: true }, { time: 3000, formation: true }, { time: 3500 }]);
+    expect(out.map((step) => step.length)).toEqual([0, 0, 1]);
+  });
+
+  test("a lost reading cancels the pending flag", () => {
+    const out = run("acc", [{ time: 0, events: [flag(0, "green", "yellow")] }, { time: 100, events: [flag(100, "yellow", null)] }, { time: 900 }]);
+    expect(out.flat()).toEqual([]);
+  });
+
+  test("mechanical flag reminds once on the lap after it was spoken", () => {
+    const out = run("iracing", [
+      { time: 0, events: [flag(0, "none", "repair")], lap: 3 }, { time: 500, lap: 3 }, { time: 1000, lap: 3 }, { time: 1500, lap: 4 }, { time: 2000, lap: 5 },
+    ]);
+    expect(out.map((step) => step.map((row) => row[2]))).toEqual([[], [false], [], [true], []]);
+  });
+
+  test("no reminder while the driver is in the pits", () => {
+    const out = run("iracing", [
+      { time: 0, events: [flag(0, "none", "repair")], lap: 3 }, { time: 500, lap: 3 }, { time: 1000, lap: 4, pit: true },
+    ]);
+    expect(out[2]).toEqual([]);
+  });
+});
+
+describe("policy independence from the producer", () => {
+  test("silencing a rule drops its callouts without changing the events the policy was given", () => {
+    const events = [flag(0, "green", "red")];
+    const silent = new RaceEnginePolicy("acc");
+    (silent.rules as Record<string, { speak: boolean }>)["flag-change"] = { ...silent.rules["flag-change"], speak: false };
+    expect(run("acc", [{ time: 0, events }], silent)[0]).toEqual([]);
+    expect(run("acc", [{ time: 0, events }])[0]).toHaveLength(1);
+    expect(events).toEqual([flag(0, "green", "red")]);
+  });
+});

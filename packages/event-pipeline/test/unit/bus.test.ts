@@ -22,10 +22,10 @@ describe("event bus", () => {
 
     publish(durableEvent("pit-stop"));
     publish(durableEvent("off-plan"));
-    publishTransient("race-engineer", "trigger-batch", { n: 1 });
+    publishTransient("race-events", "batch", { n: 1 });
     await settle();
 
-    expect(all).toEqual(["pit-stop", "off-plan", "trigger-batch"]);
+    expect(all).toEqual(["pit-stop", "off-plan", "batch"]);
     expect(strategyOnly).toEqual(["pit-stop", "off-plan"]);
     expect(pitOnly).toEqual(["pit-stop"]);
     expect(durableOnly).toEqual(["pit-stop", "off-plan"]);
@@ -34,14 +34,14 @@ describe("event bus", () => {
   test("transient events are non-durable, sequenced and sessionless by default", async () => {
     const received: PipelineEvent[] = [];
     track(subscribe({ durable: false }, (event) => received.push(event)));
-    const first = publishTransient("race-engineer", "trigger-batch", { a: 1 });
-    const second = publishTransient("race-engineer", "trigger-batch", { a: 2 }, 7, 3);
+    const first = publishTransient("race-events", "batch", { a: 1 });
+    const second = publishTransient("race-events", "batch", { a: 2 }, 7, 3);
     await settle();
     expect(received).toEqual([first, second]);
-    expect(first).toMatchObject({ durable: false, sessionId: null, lap: null, source: "race-engineer", type: "trigger-batch" });
+    expect(first).toMatchObject({ durable: false, sessionId: null, lap: null, source: "race-events", type: "batch" });
     expect(second).toMatchObject({ sessionId: 7, lap: 3 });
     expect(first.id).not.toBe(second.id);
-    expect(first.id.startsWith("race-engineer:trigger-batch:")).toBe(true);
+    expect(first.id.startsWith("race-events:batch:")).toBe(true);
   });
 
   test("a throwing listener does not block others and unsubscribe stops delivery", async () => {

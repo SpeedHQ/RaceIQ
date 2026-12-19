@@ -1,7 +1,7 @@
 import { type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { OpponentPaceRenderParametersV1, OpponentPaceTextKeyV1, LiveEngineerVoiceModeV1 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
-import type { RaceEngineerTriggerEventV1 } from "./race-engineer-triggers/contracts";
+import type { RaceEventV1 } from "./race-events/contracts";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { CALLOUT_LOCALES } from "./callout-locales";
 import { EN_ONES, EN_TENS } from "./callout-locales/en";
@@ -380,7 +380,7 @@ function encourageLap(lapText: string, improvement: unknown, seed: string | unde
   }
 }
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
-export function renderRaceEngineerEvent(event: RaceEngineerTriggerEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage } = {}): LiveEngineerRenderedSpeech | null {
+export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage } = {}): LiveEngineerRenderedSpeech | null {
   // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
   if (event.eventKey === "pit-entry" || event.eventKey === "pit-exit") return null;
   // Green and clear tell the driver the same thing; announcing one right after the other is noise.

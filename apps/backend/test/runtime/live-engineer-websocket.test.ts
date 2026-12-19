@@ -4,7 +4,7 @@ import {
   isLiveEngineerDeliveryStatusV3,
   isLiveEngineerVoiceLineMessageV3,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
-import { raceEngineerSource } from "@raceiq/live-engineer-core/race-engineer-triggers/contracts";
+import { raceEventSource } from "@raceiq/live-engineer-core/race-events/contracts";
 import { WebSocketManager } from "@raceiq/backend-core/runtime/websocket-manager";
 
 const v3Voice = {
@@ -43,7 +43,7 @@ const raceEngineerCallout = {
       triggerFamily: "Fuel",
       eventKey: "fuel-low",
       payload: { remainingLaps: 1.9 },
-      source: raceEngineerSource("Fuel"),
+      source: raceEventSource("Fuel"),
     },
   },
 } as const;

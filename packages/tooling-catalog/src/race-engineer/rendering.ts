@@ -1,12 +1,13 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
-import { GAME_CALLOUTS } from "@raceiq/live-engineer-core/callouts/games";
-import { buildMatrix, type CalloutMatrix, type MatrixCell, type MatrixEvent, type TelemetryCatalogView } from "@raceiq/live-engineer-core/callouts/matrix";
-import { CALLOUTS, type CalloutEventId } from "@raceiq/live-engineer-core/callouts/types";
+import { policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
+import { GAME_CALLOUTS } from "@raceiq/live-engineer-core/race-events/games";
+import { buildMatrix, type CalloutMatrix, type MatrixCell, type MatrixEvent, type TelemetryCatalogView } from "@raceiq/live-engineer-core/race-events/matrix";
+import { CALLOUTS, type CalloutEventId, type RaceEventKey } from "@raceiq/live-engineer-core/race-events/types";
 import { ROOT_DIR } from "../root";
 
-const MATRIX_JSON_PATH = join(ROOT_DIR, "packages/live-engineer-core/src/callouts/generated/race-engineer-catalog.generated.json");
+const MATRIX_JSON_PATH = join(ROOT_DIR, "packages/live-engineer-core/src/race-events/generated/race-engineer-catalog.generated.json");
 const COVERAGE_DOC_PATH = join(ROOT_DIR, "docs/reference/race-engineer-coverage.html");
 const TELEMETRY_CATALOG_PATH = join(ROOT_DIR, "packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.json");
 const BASELINES_DIR = join(ROOT_DIR, "apps/backend/test/live-engineer/callout-baselines");
@@ -29,34 +30,35 @@ const escapeHtml = (text: string): string =>
 
 const inline = (text: string): string => escapeHtml(text).replace(/`([^`]+)`/g, "<code>$1</code>");
 
-const cellClass = (text: string): string => {
-  if (text.startsWith("✅")) return "ok";
-  if (text.startsWith("🟡")) return "partial";
-  if (text.startsWith("🔇")) return "silent";
-  if (text.startsWith("❌")) return "no-data";
-  if (text.startsWith("➖")) return "n-a";
-  return "not-built";
-};
+const CELL_CLASSES: readonly (readonly [string, string])[] = [["✅", "ok"], ["🟡", "partial"], ["🔇", "silent"], ["❌", "no-data"], ["➖", "n-a"]];
+
+const cellClass = (text: string): string => CELL_CLASSES.find(([prefix]) => text.startsWith(prefix))?.[1] ?? "not-built";
 
 const td = (text: string): string => `<td class="${cellClass(text)}">${inline(text)}</td>`;
 
 const nonSupportedVariants = (cell: Extract<MatrixCell, { variants: unknown }>): string[] =>
   Object.entries(cell.variants).filter(([, variant]) => variant.status !== "supported").map(([name]) => name);
 
-const allSilent = (event: CalloutEventId, cell: Extract<MatrixCell, { variants: unknown }>): boolean =>
-  Object.keys(cell.variants).every((name) => !(CALLOUTS[event].variants as Record<string, { spoken: boolean }>)[name]!.spoken);
+const isSpoken = (game: GameId, variant: string): boolean => policyFor(game).rules[variant as RaceEventKey].speak;
 
-function renderCell(event: MatrixEvent, cell: MatrixCell): string {
-  if (cell.status === "not-built") return cell.reasonCode === "not-applicable" ? `➖ ${cell.why}` : `⛔ ${cell.reasonCode}: ${cell.why}`;
-  if (cell.status === "no-data") return `❌ ${cell.missing.map((id) => `\`${id}\``).join(", ")}`;
+const allSilent = (game: GameId, cell: Extract<MatrixCell, { variants: unknown }>): boolean =>
+  Object.keys(cell.variants).every((name) => !isSpoken(game, name));
+
+const missingText = (missing: readonly string[]): string => `❌ ${missing.map((id) => `\`${id}\``).join(", ")}`;
+
+const notBuiltText = (cell: { reasonCode: string; why: string }): string =>
+  cell.reasonCode === "not-applicable" ? `➖ ${cell.why}` : `⛔ ${cell.reasonCode}: ${cell.why}`;
+
+function renderCell(game: GameId, cell: MatrixCell): string {
+  if (cell.status === "not-built") return notBuiltText(cell);
+  if (cell.status === "no-data") return missingText(cell.missing);
   if (cell.status === "partial") return `🟡 missing ${nonSupportedVariants(cell).map((name) => `\`${name}\``).join(", ")}`;
-  return allSilent(event.id as CalloutEventId, cell) ? "🔇 not spoken" : "✅";
+  return allSilent(game, cell) ? "🔇 not spoken" : "✅";
 }
 
-function renderVariantCell(variant: MatrixCell extends infer C ? (C extends { variants: infer V } ? V[keyof V] : never) : never): string {
-  if (variant.status === "supported") return variant.spoken ? "✅" : "🔇";
-  if (variant.status === "no-data") return `❌ ${variant.missing.map((id) => `\`${id}\``).join(", ")}`;
-  return variant.reasonCode === "not-applicable" ? `➖ ${variant.why}` : `⛔ ${variant.reasonCode}: ${variant.why}`;
+function renderVariantCell(game: GameId, name: string, variant: MatrixCell extends infer C ? (C extends { variants: infer V } ? V[keyof V] : never) : never): string {
+  if (variant.status === "supported") return isSpoken(game, name) ? "✅" : "🔇";
+  return variant.status === "no-data" ? missingText(variant.missing) : notBuiltText(variant);
 }
 
 const thead = (labels: readonly string[]): string => `<thead><tr>${labels.map((label) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead>`;
@@ -65,7 +67,7 @@ function renderSection(title: string, events: readonly MatrixEvent[]): string[] 
   const header = ["Event", "What it does", "Family", ...KNOWN_GAME_IDS.map((game) => GAME_LABELS[game])];
   const lines = [`<h2>${escapeHtml(title)}</h2>`, "<table>", thead(header), "<tbody>"];
   for (const event of events) {
-    const cells = KNOWN_GAME_IDS.map((game) => td(renderCell(event, event.games[game]!)));
+    const cells = KNOWN_GAME_IDS.map((game) => td(renderCell(game, event.games[game]!)));
     lines.push(`<tr data-event="${escapeHtml(event.id)}"><th><code>${escapeHtml(event.id)}</code></th><td class="description">${escapeHtml(event.description)}</td><td>${escapeHtml(event.family)}</td>${cells.join("")}</tr>`);
   }
   lines.push("</tbody></table>", "<details><summary>Per-variant detail</summary>");
@@ -77,7 +79,7 @@ function renderSection(title: string, events: readonly MatrixEvent[]): string[] 
     for (const name of variantNames) {
       const cells = supportedGames.map((game) => {
         const cell = event.games[game] as Extract<MatrixCell, { variants: unknown }>;
-        return td(renderVariantCell(cell.variants[name]!));
+        return td(renderVariantCell(game, name, cell.variants[name]!));
       });
       lines.push(`<tr><th><code>${escapeHtml(name)}</code></th>${cells.join("")}</tr>`);
     }
@@ -126,7 +128,7 @@ function renderCoverageDoc(matrix: CalloutMatrix, unexercised: readonly string[]
     "<!-- Generated by `bun run race-engineer:catalog`. Do not edit. -->",
     `<html lang="en"><head><meta charset="utf-8"><title>Race Engineer coverage</title><style>${STYLE}</style></head><body>`,
     "<h1>Race Engineer coverage</h1>",
-    `<p>${inline("Generated from the callout registry in `packages/live-engineer-core/src/callouts/` (`GAME_CALLOUTS`) and the telemetry catalog. Every cell's text comes from the registry. It is not derived from `RACE_ENGINEER_COVERAGE`, which tracks CrewChief reference parity.")}</p>`,
+    `<p>${inline("Generated from the race event detectors in `packages/live-engineer-core/src/race-events/` (`GAME_CALLOUTS`), the Race Engineer policy in `packages/live-engineer-core/src/race-engineer/policy/` and the telemetry catalog. Every cell's text comes from those sources. It is not derived from `RACE_ENGINEER_COVERAGE`, which tracks CrewChief reference parity.")}</p>`,
     `<p>${inline("Legend: ✅ supported · 🟡 partial, with the variants that are not supported · 🔇 supported but not spoken · ❌ no data, with the missing telemetry ids · ⛔ not built, with the reason · ➖ does not apply to this game.")}</p>`,
     ...renderSection("Player events", player),
     ...renderSection("Opponent events", opponents),

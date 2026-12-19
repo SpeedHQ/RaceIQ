@@ -34,7 +34,7 @@ import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { isLiveEngineerEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
@@ -96,7 +96,7 @@ export class LiveTelemetryPipeline {
   private _engineerEnabledGameId: GameId | null = null;
   private _engineerEnabledCached = false;
   private _voiceEngine: LiveEngineerVoiceEngine;
-  private _triggerCatalog = new RaceEngineerTriggerCatalog();
+  private _raceEventDetector = new RaceEventDetector();
   private _proximityRadar = new ProximityRadar();
   private _proximityBeeper = new ProximityBeeper((pan) => {
     const { enabled, volume } = getProximityBeepSettings();
@@ -679,7 +679,7 @@ export class LiveTelemetryPipeline {
     } catch (error) {
       logger.error({ err: error }, "Live engineer voice engine reset failed");
     }
-    this._triggerCatalog.reset();
+    this._raceEventDetector.reset();
     this._proximityRadar.reset();
     this._proximityBeeper.reset();
     this._gapTrend.reset();
@@ -1064,15 +1064,12 @@ export class LiveTelemetryPipeline {
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
-        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame, undefined, gapTrend, radarResult?.radar));
+        publishTransient("race-events", "batch", this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radarResult?.radar, radarResult?.spotter));
       } catch (error) {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }
     }
     if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null);
-    if (radarResult?.events.length) {
-      publishTransient("proximity-radar", "spotter-events", { sessionId: String(projection.radarFrame!.sessionId ?? ""), sourceSequence: projection.radarFrame!.sequence, events: radarResult.events });
-    }
 
     if (!this._skipDevState && this.ws.wantsDevState) {
       this.ws.broadcastDevState({

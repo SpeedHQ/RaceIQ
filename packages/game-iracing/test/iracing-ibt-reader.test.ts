@@ -23,7 +23,7 @@ import {
   type IRacingSourceFrameV3,
 } from "@raceiq/capture-formats/iracing/source-frame";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import {
   IRSDK_VAR_HEADER_SIZE,
@@ -211,7 +211,7 @@ describe("IRacingIbtReader", () => {
       while (await source.pollOnce()) { /* drain native fixture */ }
 
       const projector = new LiveTelemetryProjector();
-      const catalog = new RaceEngineerTriggerCatalog();
+      const catalog = new RaceEventDetector();
       const emitted: unknown[] = [];
       const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
       const decoder = createIRacingSourceDecoderState();
@@ -224,7 +224,7 @@ describe("IRacingIbtReader", () => {
           sessionId: 1,
           receivedAtMs: packet.TimestampMS,
         }).semanticFrame;
-        engine.consume(catalog.consume(semanticFrame));
+        engine.consume(catalog.detect(semanticFrame));
       }
       const segments = emitted
         .filter((message): message is { type: string; segmentIds: string[] } =>

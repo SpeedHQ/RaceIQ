@@ -1,0 +1,512 @@
+import { describe, expect, test } from "bun:test";
+import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import type { LiveGapTrendData, LiveGapTrendNeighbour, LiveTrackIncident, LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveRadarData, RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
+import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
+import { RACE_EVENT_DETECTORS, gameRequirements } from "../../src/race-events/detector";
+import { raceEventSource, type RaceEventContextV1 } from "../../src/race-events/contracts";
+import { CALLOUTS, frameHandlerOf, type AnyHandler, type CalloutEventId, type Cell } from "../../src/race-events/types";
+import { acEvoOpponents } from "../../src/race-events/games/ac-evo/opponents";
+import { accOpponents } from "../../src/race-events/games/acc/opponents";
+import { ams2Opponents } from "../../src/race-events/games/ams2/opponents";
+import { f12025Opponents } from "../../src/race-events/games/f1-2025/opponents";
+import { fm2023Opponents } from "../../src/race-events/games/fm-2023/opponents";
+import { gt7Opponents } from "../../src/race-events/games/gt7/opponents";
+import { iracingOpponents } from "../../src/race-events/games/iracing/opponents";
+import { lmuOpponents } from "../../src/race-events/games/lmu/opponents";
+import { SINGLE_BATCH_SILENT_VARIANTS, runHandlerSteps, type EmittedDraft, type HandlerStep } from "./handler-harness";
+
+type Values = Record<string, unknown>;
+type StepContext = NonNullable<HandlerStep["context"]>;
+type FrameHandler = Extract<AnyHandler, { kind: "frame" }>;
+interface Scenario { name: string; steps: HandlerStep[]; emits: string[][]; drafts?: EmittedDraft[][] }
+
+type AnyCell = Cell<GameId, CalloutEventId>;
+const cellsOf = (area: unknown): Record<string, AnyCell> => area as Record<string, AnyCell>;
+const AREAS: Record<GameId, Record<string, AnyCell>> = {
+  "fm-2023": cellsOf(fm2023Opponents), "f1-2025": cellsOf(f12025Opponents), acc: cellsOf(accOpponents), "ac-evo": cellsOf(acEvoOpponents),
+  iracing: cellsOf(iracingOpponents), lmu: cellsOf(lmuOpponents), ams2: cellsOf(ams2Opponents), gt7: cellsOf(gt7Opponents),
+};
+const CELLS = KNOWN_GAME_IDS.flatMap((game) =>
+  Object.entries(AREAS[game]).map(([event, cell]) => ({ game, event: event as CalloutEventId, cell })));
+
+const GAP_GAMES: readonly GameId[] = ["acc", "ac-evo", "f1-2025", "iracing", "lmu"];
+const GAP_EVIDENCE: Record<string, readonly string[]> = {
+  acc: ["timing.gap-ahead-ms", "timing.gap-behind-ms"],
+  "ac-evo": ["timing.gap-ahead-ms", "timing.gap-behind-ms"],
+  iracing: ["timing.competitor.relative-gap"],
+  "f1-2025": ["timing.competitor.gap-to-ahead"],
+  lmu: ["timing.gap.car-ahead", "timing.gap.car-behind"],
+};
+const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"];
+const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"];
+const MULTICLASS_EVIDENCE = [
+  "identity.player-car-class-id", "motion.position-x", "motion.position-z", "race.competitor.car-index", "race.competitor.connected",
+  "race.competitor.pit-status", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z",
+];
+const anonymousNeighbourGames: readonly GameId[] = ["ac-evo", "lmu"];
+
+const RACE_BASE: Values = {
+  "session.session-type": "race", "session.session-state": 5, "race.pit-status": "out", "race.on-pit-road": false,
+  "race.flag-status": "green", "race.safety-car-status": 0, "session.session-flags": 0x4, "motion.speed": 50, "timing.lap-fraction": 0,
+};
+const patch = (base: Values, over: Values): Values => {
+  const merged: Values = { ...base, ...over };
+  for (const key of Object.keys(merged)) if (merged[key] === undefined) delete merged[key];
+  return merged;
+};
+const raceValues = (game: GameId, over: Values = {}): Values =>
+  patch({ ...RACE_BASE, "session.session-state": game === "iracing" ? 4 : 5 }, over);
+
+const context = (gapTrend?: LiveGapTrendData | null, over: StepContext = {}): StepContext =>
+  ({ sessionActive: true, formation: false, caution: false, pit: false, spectating: false, ...(gapTrend === undefined ? {} : { gapTrend }), ...over });
+
+const neighbour = (carId: string | null, gapS: number, closingSPerLap: number | null, closingSPerS: number | null): LiveGapTrendNeighbour =>
+  ({ carId, gapS, direction: closingSPerS === null && closingSPerLap === null ? null : "closing", closingSPerLap, closingSPerS });
+const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
+  ({ version: 1, state: "live", ahead: null, behind: null, carsAhead: [], trafficAhead: [], incidents: [], ...parts });
+const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard =>
+  ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind });
+const crash = (id: string, startedAtMs: number): LiveTrackIncident =>
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs });
+const pileup = (id: string, startedAtMs: number): LiveTrackIncident =>
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs });
+
+const gapStep = (game: GameId, ms: number, gapTrend: LiveGapTrendData | null, values: Values = {}, over: StepContext = {}): HandlerStep =>
+  ({ values: raceValues(game, values), sessionTimeMs: ms, context: context(gapTrend, over) });
+
+type Side = "ahead" | "behind";
+type Dir = "closing" | "growing";
+const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.01 } : { perLap: -0.5, perS: -0.01 };
+const sideId = (game: GameId, side: Side): string | null => anonymousNeighbourGames.includes(game) ? null : side === "ahead" ? "6" : "9";
+const sideTrend = (game: GameId, side: Side, dir: Dir, gap = 2): LiveGapTrendData =>
+  trend({ [side]: neighbour(sideId(game, side), gap, rate(dir).perLap, rate(dir).perS) });
+const other = (dir: Dir): Dir => dir === "closing" ? "growing" : "closing";
+const gapDraft = (game: GameId, side: Side, dir: Dir, variant: string, gap = 2): EmittedDraft => {
+  const id = sideId(game, side);
+  return {
+    variant, subjectId: `${side}:${id ?? "unknown"}`, evidenceSemanticIds: GAP_EVIDENCE[game]!,
+    payload: { competitorIndex: id === null ? null : Number(id), gapSeconds: gap, closingSPerLap: rate(dir).perLap, closingSPerS: rate(dir).perS },
+  };
+};
+
+type Closer = { name: string; values?: Values; context?: StepContext };
+const TIMING_COMMON: Closer[] = [
+  { name: "the player is spectating", context: { spectating: true } },
+  { name: "the session is not a race", values: { "session.session-type": "qualifying" } },
+  { name: "session type is unknown", values: { "session.session-type": undefined } },
+];
+const TIMING_CLOSERS: Record<string, Closer[]> = {
+  acc: [
+    { name: "session state is not 5", values: { "session.session-state": 4 } },
+    { name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } },
+    { name: "caution is active", context: { caution: true } },
+  ],
+  "ac-evo": [
+    { name: "flag status is missing", values: { "race.flag-status": undefined } },
+    { name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } },
+    { name: "caution is active", context: { caution: true } },
+  ],
+  "f1-2025": [
+    { name: "safety car status is 1", values: { "race.safety-car-status": 1 } },
+    { name: "flag status is missing", values: { "race.flag-status": undefined } },
+    { name: "pit status is missing", values: { "race.pit-status": undefined } },
+    { name: "the player is in the pits", context: { pit: true } },
+    { name: "caution is active", context: { caution: true } },
+  ],
+  iracing: [
+    { name: "session state is not 4", values: { "session.session-state": 5 } },
+    { name: "the green flag bit is absent", values: { "session.session-flags": 0 } },
+    { name: "a yellow flag bit (0x8) is set", values: { "session.session-flags": 0x4 | 0x8 } },
+    { name: "a caution bit (0x4000) is set", values: { "session.session-flags": 0x4 | 0x4000 } },
+    { name: "session flags are missing", values: { "session.session-flags": undefined } },
+    { name: "on pit road", values: { "race.on-pit-road": true } },
+  ],
+  lmu: [
+    { name: "on pit road", values: { "race.on-pit-road": true } },
+    { name: "pit road state is missing", values: { "race.on-pit-road": undefined } },
+    { name: "caution is active", context: { caution: true } },
+  ],
+};
+const TRAFFIC_COMMON: Closer[] = [
+  { name: "the player is spectating", context: { spectating: true } },
+  { name: "the player is in the pits", context: { pit: true } },
+];
+const TRAFFIC_CLOSERS: Record<string, Closer[]> = {
+  acc: [{ name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } }, { name: "pit status is missing", values: { "race.pit-status": undefined } }],
+  "ac-evo": [{ name: "flag status is missing", values: { "race.flag-status": undefined } }, { name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } }],
+  "f1-2025": [{ name: "safety car status is missing", values: { "race.safety-car-status": undefined } }, { name: "pit status is missing", values: { "race.pit-status": undefined } }],
+  iracing: [{ name: "on pit road", values: { "race.on-pit-road": true } }, { name: "pit road state is missing", values: { "race.on-pit-road": undefined } }],
+  lmu: [{ name: "on pit road", values: { "race.on-pit-road": true } }, { name: "pit road state is missing", values: { "race.on-pit-road": undefined } }],
+};
+
+const silentGap = (name: string, game: GameId, gapTrend: LiveGapTrendData | null, closer: Partial<Closer> = {}): Scenario =>
+  ({ name, steps: [gapStep(game, 1_000, gapTrend, closer.values, closer.context)], emits: [[]] });
+
+const gapTrendScenarios = (game: GameId): Scenario[] => {
+  const scenarios: Scenario[] = [];
+  for (const side of ["ahead", "behind"] as const) {
+    for (const dir of ["closing", "growing"] as const) {
+      const first = `gap-${side}-${dir}`;
+      scenarios.push({
+        name: `${first}: first call at a 2 s gap`, steps: [gapStep(game, 1_000, sideTrend(game, side, dir))], emits: [[first]],
+        drafts: [[gapDraft(game, side, dir, first)]],
+      });
+      scenarios.push({
+        name: `gap-${side}-still-${dir}: repeats after 45 s, silent at 44.999 s`,
+        steps: [1_000, 45_999, 46_000].map((ms) => gapStep(game, ms, sideTrend(game, side, dir, 2.5))),
+        emits: [[first], [], [`gap-${side}-still-${dir}`]],
+        drafts: [[gapDraft(game, side, dir, first, 2.5)], [], [gapDraft(game, side, dir, `gap-${side}-still-${dir}`, 2.5)]],
+      });
+      scenarios.push({
+        name: `gap-${side}-reversed-${other(dir)}: fires after 15 s of the opposite trend`,
+        steps: [gapStep(game, 1_000, sideTrend(game, side, dir)), gapStep(game, 15_999, sideTrend(game, side, other(dir))), gapStep(game, 16_000, sideTrend(game, side, other(dir)))],
+        emits: [[first], [], [`gap-${side}-reversed-${other(dir)}`]],
+        drafts: [[gapDraft(game, side, dir, first)], [], [gapDraft(game, side, other(dir), `gap-${side}-reversed-${other(dir)}`)]],
+      });
+    }
+  }
+  const id = sideId(game, "ahead");
+  scenarios.push({
+    name: "both sides announce in one call, ahead first",
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour(id, 2, 0.5, 0.01), behind: neighbour(sideId(game, "behind"), 1.5, -0.5, -0.01) }))],
+    emits: [["gap-ahead-closing", "gap-behind-growing"]],
+  });
+  scenarios.push(silentGap("silent just under 0.005 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0049) })));
+  scenarios.push(silentGap("silent under 0.3 s per lap", game, trend({ ahead: neighbour(id, 2, 0.29, null) })));
+  scenarios.push(silentGap("silent at a 5.01 s gap", game, sideTrend(game, "ahead", "closing", 5.01)));
+  scenarios.push(silentGap("silent with no trend data", game, null));
+  scenarios.push(silentGap("silent while the tracker is waiting", game, trend({ state: "waiting" })));
+  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+    scenarios.push(silentGap(`silent when ${closer.name}`, game, sideTrend(game, "ahead", "closing"), closer));
+  }
+  return scenarios;
+};
+
+const cars = (...gaps: number[]) => gaps.map((gapS, index) => ({ carId: String(index + 4), gapS }));
+const battleScenarios = (game: GameId): Scenario[] => {
+  const draft: EmittedDraft = {
+    variant: "battle-ahead", subjectId: "battle-ahead", evidenceSemanticIds: GAP_EVIDENCE[game]!,
+    payload: { carCount: 2, gapSeconds: 2 },
+  };
+  const close = trend({ carsAhead: cars(2, 2.8) });
+  const scenarios: Scenario[] = [{
+    name: "fires after two cars ahead stay within 3 s and 1 s of each other for 5 s",
+    steps: [1_000, 5_999, 6_000].map((ms) => gapStep(game, ms, close)),
+    emits: [[], [], ["battle-ahead"]], drafts: [[], [], [draft]],
+  }, {
+    name: "counts a third car within 1 s of the second",
+    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2, 2.8, 3.6) }))),
+    emits: [[], ["battle-ahead"]],
+    drafts: [[], [{ ...draft, payload: { carCount: 3, gapSeconds: 2 } }]],
+  }, {
+    name: "silent when the first car is 3.01 s ahead",
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(3.01, 3.5) }))), emits: [[], []],
+  }, {
+    name: "silent when the pair is 1.01 s apart",
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2, 3.01) }))), emits: [[], []],
+  }, {
+    name: "silent for a single car ahead",
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2) }))), emits: [[], []],
+  }];
+  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+    scenarios.push({
+      name: `silent when ${closer.name}`,
+      steps: [1_000, 10_000].map((ms) => gapStep(game, ms, close, closer.values, closer.context)), emits: [[], []],
+    });
+  }
+  return scenarios;
+};
+
+const incidentScenarios = (game: GameId): Scenario[] => {
+  const draft = (variant: string, id: string, carCount: number): EmittedDraft => ({
+    variant, subjectId: `incident:${id}`, evidenceSemanticIds: INCIDENT_EVIDENCE,
+    payload: { carCount, corner: "turn 10", afterCorner: false, ahead: false },
+  });
+  const scenarios: Scenario[] = [{
+    name: "incident-crash: a lone crash is announced once it has been stopped 3 s",
+    steps: [gapStep(game, 2_999, trend({ incidents: [crash("c1", 0)] })), gapStep(game, 4_000, trend({ incidents: [crash("c1", 1_000)] })), gapStep(game, 5_000, trend({ incidents: [crash("c1", 1_000)] }))],
+    emits: [[], ["incident-crash"], []], drafts: [[], [draft("incident-crash", "c1", 1)], []],
+  }];
+  if (game === "lmu") {
+    scenarios.push({
+      name: "a pileup is not announced", steps: [gapStep(game, 1_000, trend({ incidents: [pileup("p1", 1_000)] }))], emits: [[]],
+    });
+  } else {
+    scenarios.push({
+      name: "incident-pileup: a group of 3 stopped cars is announced at once",
+      steps: [gapStep(game, 1_000, trend({ incidents: [pileup("p1", 1_000)] }))], emits: [["incident-pileup"]], drafts: [[draft("incident-pileup", "p1", 3)]],
+    });
+  }
+  scenarios.push({ name: "silent without incidents", steps: [gapStep(game, 4_000, trend())], emits: [[]] });
+  for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {
+    scenarios.push({
+      name: `silent when ${closer.name}`,
+      steps: [gapStep(game, 4_000, trend({ incidents: [crash("c1", 1_000)] }), closer.values, closer.context)], emits: [[]],
+    });
+  }
+  return scenarios;
+};
+
+const hazardScenarios = (game: GameId): Scenario[] => {
+  const draft = (variant: string, distanceM: number): EmittedDraft => ({
+    variant, subjectId: "hazard:12", evidenceSemanticIds: HAZARD_EVIDENCE, payload: { carCount: 1, distanceM },
+  });
+  const scenarios: Scenario[] = [{
+    name: "hazard-stopped-ahead: a stopped car within 400 m with the player above 20 m/s",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400, "stopped")] }))], emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 400)]],
+  }, {
+    name: "hazard-slow-ahead: a slow car within 300 m",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 300, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 300)]],
+  }, {
+    name: "silent past the stopped and slow ranges",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400.01, "stopped")] })), gapStep(game, 2_000, trend({ trafficAhead: [hazard("12", 300.01, "slow")] }))],
+    emits: [[], []],
+  }, {
+    name: "silent below 20 m/s", steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 100, "stopped")] }), { "motion.speed": 19.99 })], emits: [[]],
+  }, {
+    name: "silent without a gap trend", steps: [gapStep(game, 1_000, null)], emits: [[]],
+  }];
+  for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {
+    scenarios.push({
+      name: `silent when ${closer.name}`,
+      steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 100, "stopped")] }), closer.values, closer.context)], emits: [[]],
+    });
+  }
+  return scenarios;
+};
+
+const plainStep = (game: GameId, values: Values, ms: number): HandlerStep => ({ values: raceValues(game, values), sessionTimeMs: ms, context: context() });
+
+const lapsFrame = (carIndexes: unknown, laps: unknown): Values => ({ "race.competitor.car-index": carIndexes, "race.competitor.laps-complete": laps });
+const opponentLapScenarios = (game: GameId): Scenario[] => [{
+  name: "first frame is silent, a rival whose lap count rises fires",
+  steps: [plainStep(game, lapsFrame([1, 2], [3, 3]), 1_000), plainStep(game, lapsFrame([1, 2], [4, 3]), 2_000)],
+  emits: [[], ["opponent-lap-completed"]],
+  drafts: [[], [{ variant: "opponent-lap-completed", payload: { competitorIndex: 1, lap: 4 }, evidenceSemanticIds: ["race.competitor.car-index", "race.competitor.laps-complete"] }]],
+}, {
+  name: "silent while lap counts stay unchanged",
+  steps: [plainStep(game, lapsFrame([1, 2], [3, 3]), 1_000), plainStep(game, lapsFrame([1, 2], [3, 3]), 2_000)], emits: [[], []],
+}];
+
+const multiValues = (distance: number, over: Values = {}): Values => ({
+  "identity.player-car-class-id": "gt3", "motion.position-x": 0, "motion.position-z": 0,
+  "race.competitor.car-class-id": ["hypercar"], "race.competitor.car-index": [7], "race.competitor.connected": [true],
+  "race.competitor.pit-status": ["out"], "motion.competitor.position-x": [distance], "motion.competitor.position-z": [0], ...over,
+});
+const multiclassScenarios = (game: GameId): Scenario[] => [{
+  name: "fires when a different-class car closes to within 25 m",
+  steps: [plainStep(game, multiValues(40), 1_000), plainStep(game, multiValues(24), 2_000)],
+  emits: [[], ["multiclass-traffic"]],
+  drafts: [[], [{ variant: "multiclass-traffic", subjectId: "7", payload: { competitorIndex: 7 }, evidenceSemanticIds: MULTICLASS_EVIDENCE }]],
+}, {
+  name: "silent for a same-class car at the same distance",
+  steps: [plainStep(game, multiValues(40, { "race.competitor.car-class-id": ["gt3"] }), 1_000), plainStep(game, multiValues(24, { "race.competitor.car-class-id": ["gt3"] }), 2_000)],
+  emits: [[], []],
+}];
+
+const swapValues = (drivers: unknown[]): Values => ({
+  "race.competitor.car-index": [0, 7], "race.competitor.driver-id": drivers, "race.competitor.connected": [true, true],
+});
+const driverScenarios = (game: GameId): Scenario[] => [{
+  name: "fires when a connected car's driver id changes between frames",
+  steps: [plainStep(game, swapValues(["0:0", "7:0"]), 1_000), plainStep(game, swapValues(["0:0", "7:1"]), 2_000), plainStep(game, swapValues(["0:0", "7:1"]), 3_000)],
+  emits: [[], ["driver-changed"], []],
+  drafts: [[], [{
+    variant: "driver-changed", subjectId: "7", payload: { competitorIndex: 7, previousDriverId: "7:0", driverId: "7:1" },
+    evidenceSemanticIds: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],
+  }], []],
+}, {
+  name: "silent while the drivers stay the same",
+  steps: [plainStep(game, swapValues(["0:0", "7:0"]), 1_000), plainStep(game, swapValues(["0:0", "7:0"]), 2_000)], emits: [[], []],
+}];
+
+const radarFrame = (left: RadarSideCount, right: RadarSideCount, state: LiveRadarData["state"] = "live"): LiveRadarData => ({
+  version: 1, source: "positions", state, rangeM: 20, player: { lengthM: 4.5, widthM: 2 }, cars: [], left, right,
+});
+const radarStep = (game: GameId, radar: LiveRadarData | null, ms: number): HandlerStep =>
+  ({ values: raceValues(game), sessionTimeMs: ms, context: context(undefined, { radar }) });
+
+const radarSpotterScenarios = (game: GameId): Scenario[] => {
+  const draft = (previous: number[], current: number[]): EmittedDraft =>
+    ({ variant: "spotter-position", payload: { previous, current }, evidenceSemanticIds: [] });
+  return [{
+    name: "first live radar reading arms silently, then a left/right count change fires with previous and current",
+    steps: [radarFrame(0, 0), radarFrame(0, 0), radarFrame(1, 0), radarFrame(1, 0), radarFrame(1, 1)].map((radar, i) => radarStep(game, radar, (i + 1) * 1_000)),
+    emits: [[], [], ["spotter-position"], [], ["spotter-position"]],
+    drafts: [[], [], [draft([0, 0], [1, 0])], [], [draft([1, 0], [1, 1])]],
+  }, {
+    name: "silent while the radar is absent or waiting, and re-arms when it comes back",
+    steps: [radarStep(game, null, 1_000), radarStep(game, radarFrame(1, 0, "waiting"), 2_000), radarStep(game, radarFrame(1, 0), 3_000), radarStep(game, radarFrame(0, 0, "waiting"), 4_000), radarStep(game, radarFrame(0, 1), 5_000)],
+    emits: [[], [], [], [], []],
+  }];
+};
+
+const spotterScenarios = (game: GameId): Scenario[] => {
+  if (game !== "iracing") return radarSpotterScenarios(game);
+  const draft = (previous: number, current: number): EmittedDraft =>
+    ({ variant: "spotter-position", payload: { previous, current }, evidenceSemanticIds: ["identity.car-left-right"] });
+  const spot = (value: number, ms: number) => plainStep(game, { "identity.car-left-right": value }, ms);
+  return [{
+    name: "first reading arms silently, then a change fires with previous and current",
+    steps: [spot(1, 1_000), spot(1, 2_000), spot(4, 3_000), spot(4, 4_000), spot(1, 5_000)],
+    emits: [[], [], ["spotter-position"], [], ["spotter-position"]],
+    drafts: [[], [], [draft(1, 4)], [], [draft(4, 1)]],
+  }, {
+    name: "silent when the native reading is absent",
+    steps: [plainStep(game, {}, 1_000), plainStep(game, {}, 2_000)], emits: [[], []],
+  }];
+};
+
+const SCENARIO_BUILDERS: Partial<Record<CalloutEventId, (game: GameId) => Scenario[]>> = {
+  "gap-trend": gapTrendScenarios, "battle-ahead": battleScenarios, incident: incidentScenarios, hazard: hazardScenarios,
+  "opponent-lap-completed": opponentLapScenarios, "multiclass-traffic": multiclassScenarios, "driver-changed": driverScenarios,
+  "proximity-spotter": spotterScenarios,
+};
+
+const speaks = (event: CalloutEventId, draft: EmittedDraft, game: GameId): boolean => {
+  const messages: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => messages.push(message) });
+  const semanticFrame = { simulator: game, sessionId: 1, streamId: `${game}-voice`, sequence: 1, observedAt: { domain: "wall-clock", milliseconds: 5000 }, ids: [], values: [] } as never;
+  const family = CALLOUTS[event].family;
+  engine.consume({
+    streamId: `${game}-voice`, sessionId: "1", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 5000,
+    context: { simulator: game, sessionActive: true, formation: false, caution: false, pit: false, spectating: false } as RaceEventContextV1,
+    semanticFrame,
+    events: [{
+      eventKey: draft.variant, family, eventId: `${game}/1/1/${family}/${draft.variant}/0`, sessionId: "1",
+      timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 5000, source: raceEventSource(family), payload: draft.payload as never,
+      evidenceSemanticIds: draft.evidenceSemanticIds as never,
+    }],
+  });
+  return messages.length > 0;
+};
+
+const emittedVariants = (game: GameId, handler: FrameHandler, scenario: Scenario) => {
+  const run = runHandlerSteps(game, handler, scenario.steps);
+  return { run, variants: run.emitted.map((drafts) => drafts.map((draft) => draft.variant)) };
+};
+
+const supportedFrameCells = CELLS.flatMap(({ game, event, cell }) => {
+  const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+  return handler ? [{ game, event, handler }] : [];
+});
+
+describe("opponents area: handlers fire and stay silent on the characterization inputs", () => {
+  for (const { game, event, handler } of supportedFrameCells) {
+    const scenarios = SCENARIO_BUILDERS[event]!(game);
+    for (const scenario of scenarios) {
+      test(`${game} ${event}: ${scenario.name}`, () => {
+        const { run, variants } = emittedVariants(game, handler, scenario);
+        expect(variants).toEqual(scenario.emits);
+        if (scenario.drafts) expect(run.emitted).toEqual(scenario.drafts);
+      });
+    }
+    test(`${game} ${event}: has a firing and a silent case`, () => {
+      expect(scenarios.some((s) => s.emits.some((step) => step.length > 0))).toBe(true);
+      expect(scenarios.some((s) => s.emits.every((step) => step.length === 0))).toBe(true);
+    });
+  }
+});
+
+describe("opponents area: declared variants, ids and speech", () => {
+  const byHandler = new Map<FrameHandler, { game: GameId; event: CalloutEventId }[]>();
+  for (const { game, event, handler } of supportedFrameCells) {
+    byHandler.set(handler, [...(byHandler.get(handler) ?? []), { game, event }]);
+  }
+  for (const [handler, users] of byHandler) {
+    const label = `${handler.event} via ${handler.method} for ${users.map((u) => u.game).join(", ")}`;
+    const runs = users.flatMap(({ game, event }) => SCENARIO_BUILDERS[event]!(game).map((scenario) => ({ game, scenario, ...emittedVariants(game, handler, scenario) })));
+
+    test(`${label}: every emitted variant is fired by a fixture and nothing else`, () => {
+      const fired = new Set(runs.flatMap((r) => r.variants.flat()));
+      expect(fired).toEqual(new Set(handler.emits));
+    });
+
+    test(`${label}: fixtures read every required and optional id and no readiness id`, () => {
+      const read = new Set(runs.flatMap((r) => [...r.run.readIds]));
+      for (const id of [...handler.requires, ...handler.optional]) expect(read.has(id)).toBe(true);
+      for (const id of handler.readiness) expect(read.has(id)).toBe(false);
+    });
+
+    test(`${label}: a real voice engine speaks each emitted variant exactly when the callout table says so`, () => {
+      const event: CalloutEventId = handler.event;
+      for (const { game, run } of runs) {
+        for (const draft of run.emitted.flat()) expect(speaks(handler.event, draft, game)).toBe(!SINGLE_BATCH_SILENT_VARIANTS.has(draft.variant));
+      }
+    });
+  }
+});
+
+describe("opponents area: cells", () => {
+  const cellsWith = (status: Cell<GameId, CalloutEventId>["status"]) =>
+    CELLS.filter((c) => c.cell.status === status).map((c) => `${c.game}:${c.event}`).sort();
+
+  test("forced noData cells are exactly the supported-today cells whose gate needs a catalog-unavailable id", () => {
+    expect(cellsWith("no-data")).toEqual([
+      "ac-evo:multiclass-traffic", "ac-evo:opponent-lap-completed",
+      "ams2:proximity-spotter",
+      "f1-2025:multiclass-traffic",
+      "fm-2023:multiclass-traffic", "fm-2023:opponent-lap-completed", "fm-2023:proximity-spotter",
+      "iracing:multiclass-traffic",
+    ]);
+  });
+
+  test("not-built cells are the events today's code has no branch for", () => {
+    expect(cellsWith("not-built")).toEqual([
+      "ac-evo:driver-changed",
+      "ams2:battle-ahead",
+      "ams2:driver-changed", "ams2:gap-trend", "ams2:hazard", "ams2:incident", "ams2:multiclass-traffic",
+      "ams2:opponent-lap-completed",
+      "f1-2025:driver-changed",
+      "fm-2023:battle-ahead", "fm-2023:driver-changed", "fm-2023:gap-trend", "fm-2023:hazard", "fm-2023:incident",
+      "gt7:battle-ahead", "gt7:driver-changed", "gt7:gap-trend", "gt7:hazard", "gt7:incident", "gt7:multiclass-traffic",
+      "gt7:opponent-lap-completed", "gt7:proximity-spotter",
+      "iracing:driver-changed",
+      "lmu:driver-changed", "lmu:multiclass-traffic",
+    ].sort());
+  });
+
+  test("LMU does not support incident-pileup: its incident handler emits crashes only", () => {
+    const cell = AREAS.lmu.incident!;
+    if (cell.status !== "supported" || cell.handler.kind !== "frame") throw new Error("lmu incident must be a supported frame handler");
+    const emits: string[] = [...cell.handler.emits];
+    expect(emits).toEqual(["incident-crash"]);
+    expect(cell.rest["incident-pileup"]).toMatchObject({ status: "not-built", reasonCode: "no-game-branch" });
+  });
+
+  test("proximity-spotter is a radar event on the four radar games, native on iRacing and position based elsewhere", () => {
+    const modes: Partial<Record<GameId, string>> = {};
+    for (const { game, event, cell } of CELLS) {
+      if (event !== "proximity-spotter" || cell.status !== "supported") continue;
+      if (cell.handler.kind !== "radar") throw new Error(`${game} proximity-spotter must be a radar handler`);
+      const emits: string[] = [...cell.handler.emits, ...(cell.handler.frame?.emits ?? [])];
+      expect(emits.sort()).toEqual(Object.keys(CALLOUTS["proximity-spotter"].variants).sort());
+      modes[game] = cell.handler.mode;
+    }
+    expect(modes).toEqual({ acc: "positions", "f1-2025": "positions", "ac-evo": "positions", lmu: "positions", iracing: "native-side" });
+  });
+
+  const FAMILY_EVENTS: Record<string, CalloutEventId[]> = {
+    Timings: ["gap-trend", "battle-ahead", "incident", "hazard"],
+    Opponents: ["opponent-lap-completed"],
+    MulticlassWarnings: ["multiclass-traffic"],
+    DriverSwaps: ["driver-changed"],
+    Spotter: ["proximity-spotter"],
+  };
+  for (const [family, events] of Object.entries(FAMILY_EVENTS)) {
+    const descriptor = RACE_EVENT_DETECTORS.find((item) => item.family === family)!;
+    for (const game of KNOWN_GAME_IDS) {
+      const handlers = events.flatMap((event) => {
+        const cell = AREAS[game][event]!;
+        const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+        return handler ? [handler] : [];
+      });
+      if (!handlers.length) continue;
+      test(`${game} ${family}: the supported handlers' requires and readiness are today's gate`, () => {
+        const gate = new Set(handlers.flatMap((handler) => [...handler.requires, ...handler.readiness]));
+        expect(gate).toEqual(new Set(gameRequirements(descriptor, game)));
+      });
+    }
+  }
+});

@@ -14,11 +14,12 @@ pre-commit:
 
     - name: race engineer catalog
       glob:
-        - "packages/live-engineer-core/src/callouts/**"
+        - "packages/live-engineer-core/src/race-events/**"
+        - "packages/live-engineer-core/src/race-engineer/policy/**"
         - "packages/shared/telemetry/**"
         - "packages/tooling-catalog/src/**"
         - "apps/backend/test/live-engineer/callout-baselines/**"
-      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/callouts/generated docs/reference/race-engineer-coverage.html
+      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/race-events/generated docs/reference/race-engineer-coverage.html
 
     - name: typecheck
       glob: *code_inputs

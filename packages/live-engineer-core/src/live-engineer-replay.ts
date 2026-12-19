@@ -5,7 +5,7 @@ import { liveEngineerPaceRequiredSemanticIds, liveEngineerRequiredSemanticIds, l
 import type { LiveEngineerSessionReplayV1, LiveEngineerReplayAnnotationV1, LiveEngineerReplayFrameV1, LiveEngineerReplayLapV1, LiveEngineerReplaySourceProfileV1, LiveEngineerCalloutSystemV1, LiveEngineerAvailabilityTransitionV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
-import { RACE_ENGINEER_TRIGGER_CATALOG, RaceEngineerTriggerCatalog, evaluateRaceEngineerAvailability, gameRequirements, type RaceEngineerTriggerDescriptor } from "./race-engineer-triggers/catalog";
+import { RACE_EVENT_DETECTORS, RaceEventDetector, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "./race-events/detector";
 import { LiveEngineerVoiceEngine } from "./live-engineer-voice-engine";
 import { GapTrendTracker } from "./gap-trend";
 import { ProximityRadar, semanticFrameTimeMs } from "./proximity-radar";
@@ -108,7 +108,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   if (simulatedFuel && !semanticIds.includes("fuel.fuel-per-lap")) semanticIds.push("fuel.fuel-per-lap");
   const executionMode = "diagnostic-all-games" as const;
   const projector = new LiveTelemetryProjector({ engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
-  const catalog = new RaceEngineerTriggerCatalog({ allowUnsupportedGame: true });
+  const detector = new RaceEventDetector({ allowUnsupportedGame: true });
   const annotations: LiveEngineerReplayAnnotationV1[] = [];
   const frames: LiveEngineerReplayFrameV1[] = [];
   const observers: Array<(frame: LiveResolvedSemanticFrame, index: number, newSession: boolean) => boolean> = [];
@@ -146,14 +146,14 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     addAnnotation("trigger", action, frame, details);
     addAnnotation("voice-line", action, frame, details);
   };
-  const buildSystem = (systemId: LiveEngineerCalloutSystemV1["systemId"], descriptor: RaceEngineerTriggerDescriptor<any> | null, requiredSemanticIds: readonly string[], productionEligible: boolean, implementationStatus: LiveEngineerCalloutSystemV1["implementationStatus"] = "implemented", staticReason?: string): LiveEngineerCalloutSystemV1 => {
+  const buildSystem = (systemId: LiveEngineerCalloutSystemV1["systemId"], descriptor: RaceEventDetectorDescriptor<any> | null, requiredSemanticIds: readonly string[], productionEligible: boolean, implementationStatus: LiveEngineerCalloutSystemV1["implementationStatus"] = "implemented", staticReason?: string): LiveEngineerCalloutSystemV1 => {
     const transitions: LiveEngineerAvailabilityTransitionV1[] = [];
     let previous: "unavailable" | "baseline" | "ready" | null = null;
     if (implementationStatus === "implemented") observers.push((semanticFrame, frameIndex, newSession) => {
       if (newSession) previous = null;
       const baseEvaluation = descriptor
         ? evaluateRaceEngineerAvailability(descriptor, semanticFrame, gameId)
-        : evaluateRaceEngineerAvailability({ family: "Spotter", source: RACE_ENGINEER_TRIGGER_CATALOG[0]!.source, requiredSemanticIds: requiredSemanticIds as never, requiredGroups: [], implementationStatus, createState: () => ({}), trigger: () => null } as RaceEngineerTriggerDescriptor<any>, semanticFrame, gameId);
+        : evaluateRaceEngineerAvailability({ family: "Spotter", source: RACE_EVENT_DETECTORS[0]!.source, requiredSemanticIds: requiredSemanticIds as never, requiredGroups: [], implementationStatus, createState: () => ({}), detect: () => null } as RaceEventDetectorDescriptor<any>, semanticFrame, gameId);
       const opponentSource = frames[frameIndex]?.opponentSource;
       const sourceReason = gameId === "acc" && (systemId === "opponent-pace" || systemId === "live-spotter")
         ? opponentSource && opponentSource.state !== "available" ? opponentSource.reasonCode
@@ -185,7 +185,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     };
     return system;
   };
-  const systems: LiveEngineerCalloutSystemV1[] = RACE_ENGINEER_TRIGGER_CATALOG.map((descriptor) => {
+  const systems: LiveEngineerCalloutSystemV1[] = RACE_EVENT_DETECTORS.map((descriptor) => {
     const requirements = gameRequirements(descriptor, gameId);
     return buildSystem(
       `race-engineer:${descriptor.family}`,
@@ -240,10 +240,9 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     const radarFrame = projection.radarFrame ? { ...projection.radarFrame, sequence: index } : undefined;
     const gapTrend = radarFrame ? gapTrends.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
     const radarResult = radarFrame ? radar.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
-    const batch = catalog.consume(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend, radarResult?.radar);
-    for (const event of batch.events) addAnnotation("trigger", event.eventKey, semanticFrame, { family: event.family, candidateId: event.triggerId, lapNumber: event.eventKey === "lap-completed" && typeof event.payload.lap === "number" ? event.payload.lap : Number.isFinite(packet.LapNumber) ? packet.LapNumber : undefined, payload: event.payload, evidence: event.evidenceSemanticIds, priority: event.severity });
+    const batch = detector.detect(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend, radarResult?.radar, radarResult?.spotter);
+    for (const event of batch.events) addAnnotation("trigger", event.eventKey, semanticFrame, { family: event.family, candidateId: event.eventId, lapNumber: event.eventKey === "lap-completed" && typeof event.payload.lap === "number" ? event.payload.lap : Number.isFinite(packet.LapNumber) ? packet.LapNumber : undefined, payload: event.payload, evidence: event.evidenceSemanticIds });
     engine.consume(batch);
-    if (radarResult?.events.length) engine.consumeSpotterEvents(radarResult.events, semanticFrame);
     if (pitScenario && index === scenarioPlan?.pitThisLapIndex) addSyntheticPitCallout("pit-this-lap", projection.semanticFrame);
     if (pitScenario && index === scenarioPlan?.pitUrgencyIndex) addSyntheticPitCallout("pit-pit-pit", projection.semanticFrame);
     if (retain || annotations.length !== annotationCount || messages.length !== messageCount) {

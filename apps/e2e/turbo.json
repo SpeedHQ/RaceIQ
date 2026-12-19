@@ -476,7 +476,8 @@
         "@raceiq/tooling-catalog#transit"
       ],
       "inputs": [
-        "$TURBO_ROOT$/packages/live-engineer-core/src/callouts/**",
+        "$TURBO_ROOT$/packages/live-engineer-core/src/race-events/**",
+        "$TURBO_ROOT$/packages/live-engineer-core/src/race-engineer/**",
         "$TURBO_ROOT$/packages/tooling-catalog/src/race-engineer/**",
         "$TURBO_ROOT$/packages/shared/telemetry/**",
         "$TURBO_ROOT$/apps/backend/test/live-engineer/callout-baselines/**",

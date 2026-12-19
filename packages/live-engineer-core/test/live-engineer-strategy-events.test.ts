@@ -4,7 +4,8 @@ import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts"
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { renderRaceEngineerEvent } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
-import { strategyEventToTrigger, type StrategyEventInput } from "@raceiq/live-engineer-core/race-engineer-triggers/strategy-events";
+import { strategyEventToRaceEvent, type StrategyEventInput } from "@raceiq/live-engineer-core/race-engineer/strategy-events";
+import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
 const PLAN_CREATED = /^(New plan created|We've built a new plan|New strategy ready)\.$/;
 const PLAN_SET = /^(New plan set|Switching to the new plan|New plan is active)\.$/;
@@ -25,8 +26,7 @@ const SPOKEN_STRATEGY_LINES: Readonly<Record<string, string>> = {
 };
 
 const strategyEvent = (id: number, eventKey: string = "replacement-plan-created"): StrategyEventInput => ({
-  id, sessionId: 7, lap: 12, at: "2026-12-16T10:00:00.000Z", eventKey, severity: "warning",
-  payload: { reason: "off-plan", nextStopLap: 20, projectedFinishSeconds: 3600.5 },
+  id, sessionId: 7, lap: 12, at: "2026-12-16T10:00:00.000Z", eventKey, severity: "info", payload: { reason: "off-plan", nextStopLap: 20, projectedFinishSeconds: 3600.5 },
 });
 
 const ok = (semanticId: string, value: unknown): ResolvedValue<unknown> => ({
@@ -50,14 +50,14 @@ const voiceLines = (messages: readonly unknown[]) => messages.filter((m) => (m a
 
 test("V3: mapper emits a Strategy-family trigger for every strategy event type", () => {
   for (const eventKey of STRATEGY_EVENT_TYPES) {
-    const trigger = strategyEventToTrigger(strategyEvent(5, eventKey));
-    expect(trigger).toMatchObject({ family: "Strategy", eventKey, severity: "warning", triggerId: "strategy/7/5", payload: { reason: "off-plan", nextStopLap: 20, projectedFinishSeconds: 3600.5 } });
+    const trigger = strategyEventToRaceEvent(strategyEvent(5, eventKey));
+    expect(trigger).toMatchObject({ family: "Strategy", eventKey, eventId: "strategy/7/5", payload: { reason: "off-plan", nextStopLap: 20, projectedFinishSeconds: 3600.5 } });
   }
 });
 
 test("V3: renderer is silent for every strategy event type without a line", () => {
   for (const eventKey of STRATEGY_EVENT_TYPES) {
-    const trigger = strategyEventToTrigger(strategyEvent(1, eventKey))!;
+    const trigger = strategyEventToRaceEvent(strategyEvent(1, eventKey))!;
     const rendered = renderRaceEngineerEvent(trigger, { voiceMode: "automatic" });
     const text = SPOKEN_STRATEGY_LINES[eventKey];
     if (text) {
@@ -117,7 +117,7 @@ test("C25/V4: replacement-plan-created plays at once while in the pit lane", () 
 
 test("plan callouts read out the stops left and the next box lap", () => {
   const render = (eventKey: string, payload: StrategyEventInput["payload"]) =>
-    renderRaceEngineerEvent(strategyEventToTrigger({ ...strategyEvent(1, eventKey), payload })!)?.text;
+    renderRaceEngineerEvent(strategyEventToRaceEvent({ ...strategyEvent(1, eventKey), payload })!)?.text;
   expect(render("replacement-plan-created", { nextStopLap: 20, remainingStops: 2 })).toBe("New plan created. Two stops, box on lap twenty.");
   expect(render("plan-adopted", { nextStopLap: 31, remainingStops: 1 })).toBe("New plan set. One stop, box on lap thirty-one.");
   expect(render("auto-plan-ready", { nextStopLap: null, remainingStops: 0 })).toBe("We have a strategy now. No more stops, run to the finish.");
@@ -157,16 +157,16 @@ const triggerBatch = (sequence: number, events: unknown[] = []) => ({
   context: {} as never, events, semanticFrame: frame(sequence),
 });
 
-test("pipeline: trigger-batch is consumed once by the attached engine, none after detach", async () => {
+test("pipeline: race-event batch is consumed once by the attached engine, none after detach", async () => {
   const emitted: unknown[] = [];
   const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   engine.attachEventPipeline();
-  const trigger = strategyEventToTrigger(strategyEvent(1), { sessionId: "1", timelineEpoch: 0, sourceSequence: 10, sessionTimeMs: 10_000 })!;
-  publishTransient("race-engineer", "trigger-batch", triggerBatch(10, [trigger]));
+  const trigger = { eventKey: "fuel-low", family: "Fuel", eventId: "stream/0/10/Fuel/fuel-low/0", sessionId: "1", timelineEpoch: 0, sourceSequence: 10, sessionTimeMs: 10_000, source: raceEventSource("Fuel"), payload: { previous: 30, current: 18, lapsRemaining: 2 }, evidenceSemanticIds: [] } as never as RaceEventV1;
+  publishTransient("race-events", "batch", triggerBatch(10, [trigger]));
   await settle();
   expect(callouts(emitted)).toHaveLength(1);
   engine.detachEventPipeline();
-  publishTransient("race-engineer", "trigger-batch", triggerBatch(11, [{ ...trigger, triggerId: "strategy/7/2" }]));
+  publishTransient("race-events", "batch", triggerBatch(11, [{ ...trigger, eventId: "stream/0/11/Fuel/fuel-low/0" }]));
   await settle();
   expect(callouts(emitted)).toHaveLength(1);
 });

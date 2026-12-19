@@ -13,7 +13,7 @@ import {
 } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import { AcEvoGapDeriver } from "./ac-evo-gap-source";
-import { isPitStatus } from "./race-engineer-triggers/status";
+import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
 const CAPACITY = Math.ceil(GAP_TREND_WINDOW_MS / SAMPLE_SPACING_MS) + 8;

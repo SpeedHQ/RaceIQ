@@ -1,9 +1,9 @@
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { RADAR_MAX_CARS, RADAR_RANGE_M, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
-import type { SpotterEventV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
-import { SpotterTracker, type SpotterTrackerOptions } from "./spotter-tracker";
-import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-engineer-triggers/status";
+import type { SpotterObservationV1 } from "./race-events/contracts";
+import { SPOTTER_IDLE, SPOTTER_RESET, SpotterObserver, type SpotterObserverOptions } from "./race-events/spotter-observer";
+import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-events/status";
 
 export const RADAR_PLAYER_WIDTH_M = 1.8;
 export const RADAR_PLAYER_LENGTH_M = 4.8;
@@ -17,7 +17,7 @@ const POSITION_GAMES: Record<string, true> = { acc: true, "f1-2025": true, "ac-e
 
 export interface ProximityRadarResult {
   radar: LiveRadarData | null;
-  events: SpotterEventV1[];
+  spotter: SpotterObservationV1 | null;
 }
 
 export const semanticFrameTimeMs = (frame: LiveResolvedSemanticFrame): number => {
@@ -57,7 +57,7 @@ function headingFromMotion(motion: MotionHeading | undefined, reference: PlanarH
 }
 
 export class ProximityRadar {
-  private readonly spotter: SpotterTracker;
+  private readonly spotter: SpotterObserver;
   private slots = new Map<string, number>();
   private slotIds: readonly string[] | null = null;
   private streamKey = "";
@@ -65,13 +65,12 @@ export class ProximityRadar {
   private playerMotion = newMotionHeading();
   private readonly opponentMotion = new Map<number, MotionHeading>();
 
-  constructor(spotterOptions: SpotterTrackerOptions = {}) {
-    this.spotter = new SpotterTracker(spotterOptions);
+  constructor(spotterOptions: SpotterObserverOptions = {}) {
+    this.spotter = new SpotterObserver(spotterOptions);
   }
   private readonly knownCars = new Set<number>();
 
   reset(): void {
-    this.spotter.reset();
     this.playerMotion = newMotionHeading();
     this.opponentMotion.clear();
     this.knownCars.clear();
@@ -87,7 +86,7 @@ export class ProximityRadar {
     this.syncSlots(frame.ids);
     if (frame.simulator === "iracing") return this.feedNative(frame, sessionTimeMs);
     if (POSITION_GAMES[frame.simulator]) return this.feedPositions(frame, sessionTimeMs);
-    return { radar: null, events: [] };
+    return { radar: null, spotter: null };
   }
 
   private syncSlots(ids: readonly string[]): void {
@@ -122,13 +121,10 @@ export class ProximityRadar {
 
   private feedNative(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): ProximityRadarResult {
     const carLeftRight = this.fresh(frame, "identity.car-left-right");
-    if (!finite(carLeftRight)) {
-      this.spotter.reset();
-      return { radar: waiting("native-side"), events: [] };
-    }
+    if (!finite(carLeftRight)) return { radar: waiting("native-side"), spotter: SPOTTER_RESET };
     const phase = this.fresh(frame, "session.session-state");
     const speed = this.fresh(frame, "motion.speed");
-    const events = this.spotter.updateNative({
+    const spotter = this.spotter.observeNative({
       sessionId: String(frame.sessionId ?? ""),
       timelineEpoch: this.timelineEpoch,
       sourceSequence: frame.sequence,
@@ -144,14 +140,13 @@ export class ProximityRadar {
     const radar: LiveRadarData = pair
       ? { version: 1, source: "native-side", state: "live", rangeM: RADAR_RANGE_M, player, cars: [], left: pair[0], right: pair[1] }
       : waiting("native-side");
-    return { radar, events };
+    return { radar, spotter };
   }
 
   private feedPositions(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): ProximityRadarResult {
     const invalid = (): ProximityRadarResult => {
-      this.spotter.reset();
       this.knownCars.clear();
-      return { radar: waiting("positions"), events: [] };
+      return { radar: waiting("positions"), spotter: SPOTTER_RESET };
     };
     if (frame.opponentSource && frame.opponentSource.state !== "available") {
       this.playerMotion = newMotionHeading();
@@ -182,7 +177,7 @@ export class ProximityRadar {
     for (let i = 0; i < count; i += 1) {
       if (!connected || connected[i] === true) this.knownCars.delete(indexes[i] as number);
     }
-    if (this.knownCars.size) this.spotter.reset();
+    const spotterReset = this.knownCars.size > 0;
     this.knownCars.clear();
     for (let i = 0; i < count; i += 1) {
       if (i !== playerRow && (!connected || connected[i] === true)) this.knownCars.add(indexes[i] as number);
@@ -245,9 +240,10 @@ export class ProximityRadar {
     }
     cars.sort((a, b) => a.distance - b.distance);
 
-    const events = heading
+    const observed = heading
       ? this.runSpotter(frame, sessionTimeMs, playerSpeed, trackerOpponents)
-      : [];
+      : SPOTTER_IDLE;
+    const spotter = spotterReset && !observed.reset ? { ...observed, reset: true } : observed;
     const radar: LiveRadarData = heading
       ? {
         version: 1, source: "positions", state: "live", rangeM: RADAR_RANGE_M, player,
@@ -255,13 +251,13 @@ export class ProximityRadar {
         left: Math.min(2, leftAlongside) as RadarSideCount, right: Math.min(2, rightAlongside) as RadarSideCount,
       }
       : waiting("positions");
-    return { radar, events };
+    return { radar, spotter };
   }
 
-  private runSpotter(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, playerSpeed: number | undefined, opponents: { id: string; x: number; z: number; speedMps?: number }[]): SpotterEventV1[] {
+  private runSpotter(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, playerSpeed: number | undefined, opponents: { id: string; x: number; z: number; speedMps?: number }[]): SpotterObservationV1 {
     const phase = this.fresh(frame, "session.session-state");
     const formationLap = frame.simulator === "acc" ? phase !== 5 : phase === 2 || phase === 3 || phase === 4;
-    return this.spotter.update({
+    return this.spotter.observe({
       sessionId: String(frame.sessionId ?? ""),
       timelineEpoch: this.timelineEpoch,
       sourceSequence: frame.sequence,
