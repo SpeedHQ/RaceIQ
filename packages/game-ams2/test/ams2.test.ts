@@ -261,3 +261,19 @@ test("rotates AMS2 heading so the arrow follows the car's forward world directio
   const turned=ams2ServerAdapter.carForwardOffset(packet(memory).Yaw);
   expect(turned[0]).toBeCloseTo(-1,6);expect(turned[1]).toBeCloseTo(0,6);
 });
+
+test("preserves native car classes with stable distinct RaceIQ IDs", () => {
+  const memory = fixture();
+  const unknown = packet(memory);
+  expect(unknown.CarClass).toBe(0);
+  expect(unknown.ams2?.carClassName).toBeUndefined();
+  memory.write("F-Classic Gen3", L.mCarClassName);
+  const first = packet(memory);
+  expect(first.ams2?.carClassName).toBe("F-Classic Gen3");
+  expect(first.CarClass).toBeGreaterThan(0);
+  expect(ams2ServerAdapter.carClassNames?.[first.CarClass]).toBe("F-Classic Gen3");
+  expect(packet(memory).CarClass).toBe(first.CarClass);
+  memory.fill(0, L.mCarClassName, L.mCarClassName + 64);
+  memory.write("F-V10 Gen2", L.mCarClassName);
+  expect(packet(memory).CarClass).not.toBe(first.CarClass);
+});

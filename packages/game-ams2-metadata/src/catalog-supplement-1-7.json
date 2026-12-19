@@ -1,0 +1,36 @@
+{
+  "source": "https://forum.reizastudios.com/threads/automobilista-2-v1-7-0-released.36868/",
+  "cars": [
+    {
+      "name": "McLaren MP4/5",
+      "classes": [
+        "F-Classic_Gen3"
+      ]
+    },
+    {
+      "name": "McLaren MP4/16",
+      "classes": [
+        "F-V10_Gen2"
+      ]
+    },
+    {
+      "name": "McLaren MP4/20",
+      "classes": [
+        "F-V10_Gen3"
+      ]
+    },
+    {
+      "name": "McLaren MP4/23",
+      "classes": [
+        "F-V8_Gen2"
+      ]
+    }
+  ],
+  "tracks": [
+    {
+      "layout": "Istanbul Park",
+      "name": "Istanbul Park GP",
+      "geometryLayout": "Istanbul_GP"
+    }
+  ]
+}

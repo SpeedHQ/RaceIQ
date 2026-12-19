@@ -1,7 +1,7 @@
 # AMS2 catalog
 
-The catalog supplies choices before live capture: 260 distinct car names from
-262 server vehicle records, 222 layouts, 139 exact geometry matches, and 36
+The catalog supplies choices before live capture: 264 distinct car names from
+262 server vehicle records plus four official 1.7 additions, 223 layouts, 140 exact geometry matches, and 36
 reviewed common circuit mappings. The other 83 layouts retain unavailable
 geometry. Existing captured IDs and world coordinates are preserved.
 
@@ -62,7 +62,7 @@ browser-safe runtime lookup. Runtime does not fetch or update catalogs.
 ## Validation and manual build
 
 Focused checks cover conversion, identity repair, import persistence across a
-fresh process, all 235 existing geometry assets and the real AMS2 fixtures.
+fresh process, all 236 bundled geometry assets and the real AMS2 fixtures.
 Browser checks use a disposable seed profile and separate ports. They do not
 alter racing data or establish compiled packaging or live acquisition behavior.
 
@@ -76,3 +76,13 @@ Expect successful tasks and `dist/raceiq.exe`. Use the existing AMS2 shortcut
 to preserve the AMS2 profile selection. Check Cars and Tracks, then open a
 known AMS2 replay: its identity and matched native edges should resolve.
 Unverified layouts may still lack maps or curated corner segments.
+
+## AMS2 1.7 additions
+
+The four McLarens and Istanbul Park are listed from Reiza release notes in
+catalog-supplement-1-7.json. Their name-derived IDs are provisional until
+native names and server inventory IDs are verified. Empty server ID lists and
+null track fields mean unavailable. Istanbul geometry comes from the installed
+Istanbul_GP AIW; native telemetry names and server IDs remain unverified.
+When a newer server snapshot includes these entries, reconcile names and IDs
+before removing the corresponding supplemental entries.

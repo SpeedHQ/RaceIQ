@@ -1,5 +1,5 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { registerAMS2Identity } from "@raceiq/game-ams2-metadata/index";
+import { registerAMS2Identity, registerAMS2CarClass } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { AMS2_LAYOUT as L, PARTICIPANT_OFFSET, PARTICIPANT_SIZE } from "./layout";
 import { decodeAMS2Frame } from "./frame";
@@ -16,6 +16,7 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
   const p = PARTICIPANT_OFFSET + viewed * PARTICIPANT_SIZE;
   const f = (offset: number): number => { const v = memory.readFloatLE(offset); return Number.isFinite(v) ? v : 0; };
   const str = (offset: number): string => memory.subarray(offset, offset + 64).toString("utf8").split("\0")[0].trim();
+  const carClassName = str(L.mCarClassName);
   const carName = str(L.mCarName); const trackName = [str(L.mTrackLocation), str(L.mTrackVariation)].filter(Boolean).join(" - ");
   if (!carName || !trackName || f(L.mTrackLength) <= 0) return null;
   const carOrdinal = Number(ams2IdentityId(carName)); const trackOrdinal = Number(ams2IdentityId(trackName));
@@ -25,7 +26,7 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
   return {
     gameId: "ams2",
     sessionUID: JSON.stringify([frame.epoch, memory.readUInt32LE(L.mSessionState), carName, trackName]),
-    ams2: {carName, trackName, trackLengthM: f(L.mTrackLength), lapDistanceM: f(p + 80),
+    ams2: {carName, ...(carClassName ? {carClassName} : {}), trackName, trackLengthM: f(L.mTrackLength), lapDistanceM: f(p + 80),
       sessionType: ["invalid","practice","test","qualifying","formation","race","time-attack"][memory.readUInt32LE(L.mSessionState)] ?? "unknown",
       finished: memory.readUInt32LE(L.mRaceState) === 3,
       currentSectorTimes: [f(L.mCurrentSector1Time), f(L.mCurrentSector2Time), f(L.mCurrentSector3Time)],
@@ -128,7 +129,7 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
     SuspensionTravelMRL: f(L.mSuspensionTravel + 8),
     SuspensionTravelMRR: f(L.mSuspensionTravel + 12),
     carId: String(carOrdinal),
-    CarClass: 0,
+    CarClass: registerAMS2CarClass(carClassName),
     CarPerformanceIndex: 0,
     DrivetrainType: 0,
     NumCylinders: 0,

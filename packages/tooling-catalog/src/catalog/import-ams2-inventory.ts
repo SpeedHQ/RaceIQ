@@ -5,6 +5,11 @@ import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 
 interface Vehicle { id: number; name: string; class?: string }
 interface Track { id: number; name: string; gridsize: number }
+interface CatalogTrackOutput {
+  id: string; serverId: number | null; layout: string; telemetryName: string | null;
+  name: string; variant: string; nativeLengthM: number | null; lengthM: number | null;
+  geometryLayout: string | null; commonTrackName: string | null; gridSize: number | null;
+}
 interface Override { name?: string; commonTrackName?: string; telemetryName?: string; nativeLengthM?: number; geometryLayout?: string }
 
 /** Offline conversion only: never fetch catalogs or rewrite user identities at runtime. */
@@ -22,7 +27,7 @@ export function convertAMS2Inventory(vehicles: Vehicle[], tracks: Track[], overr
     cars.set(id, car);
   }
   const ids = new Set<string>(), layouts = new Set<string>();
-  const catalogTracks = tracks.map(track => {
+  const catalogTracks: CatalogTrackOutput[] = tracks.map(track => {
     if (!Number.isInteger(track.id) || !track.name?.trim() || !Number.isInteger(track.gridsize) || layouts.has(track.name.toLowerCase())) throw new Error("Invalid or duplicate AMS2 layout");
     layouts.add(track.name.toLowerCase());
     const override = overrides[track.name] ?? {};
@@ -56,10 +61,35 @@ if (import.meta.main) {
   const vehicleList=JSON.parse(readFileSync(resolve(sourceDir,"vehicles.json"),"utf8")).response.list;
   const trackList=JSON.parse(readFileSync(resolve(sourceDir,"tracks.json"),"utf8")).response.list;
   const overrides=JSON.parse(readFileSync(resolve(output,"catalog-overrides.json"),"utf8"));
-  const geometry=JSON.parse(readFileSync(resolve(root,"packages/game-ams2/assets/tracks.json"),"utf8")).tracks.map((entry: {layout: string; lengthM: number}) => ({layout: entry.layout, lengthM: entry.lengthM}));
+  const geometry: Array<{layout: string; lengthM: number}> = JSON.parse(readFileSync(resolve(root,"packages/game-ams2/assets/tracks.json"),"utf8")).tracks.map((entry: {layout: string; lengthM: number}) => ({layout: entry.layout, lengthM: entry.lengthM}));
   const result=convertAMS2Inventory(vehicleList,trackList,overrides,geometry);
+  // Official release additions without verified server IDs remain separate
+  // from the pinned server inventory until a newer snapshot includes them.
+  const supplement = JSON.parse(readFileSync(resolve(output,"catalog-supplement-1-7.json"),"utf8")) as {
+    cars: Array<{name: string; classes: string[]}>;
+    tracks: Array<{layout: string; name: string; geometryLayout?: string}>;
+  };
+  for (const car of supplement.cars) {
+    const id = ams2IdentityId(car.name);
+    const existing = result.cars.find(entry => entry.id === id);
+    if (existing && existing.name !== car.name) throw new Error("AMS2 supplemental car ID collision");
+    if (!existing) result.cars.push({id, name: car.name, classes: car.classes, serverIds: []});
+  }
+  for (const track of supplement.tracks) {
+    if (result.tracks.some(entry => entry.layout.toLowerCase() === track.layout.toLowerCase())) continue;
+    const id = ams2IdentityId(track.layout);
+    if (result.tracks.some(entry => entry.id === id)) throw new Error("AMS2 supplemental track ID collision");
+    const geometryMatch = track.geometryLayout
+      ? geometry.find(entry => entry.layout === track.geometryLayout) : undefined;
+    if (track.geometryLayout && !geometryMatch) throw new Error("Missing AMS2 supplemental geometry");
+    result.tracks.push({id, serverId: null, layout: track.layout,
+      telemetryName: null, name: track.name, variant: track.layout, nativeLengthM: null,
+      lengthM: geometryMatch?.lengthM ?? null, geometryLayout: geometryMatch?.layout ?? null, commonTrackName: null, gridSize: null});
+  }
+  result.cars.sort((a,b) => a.name.localeCompare(b.name));
+  result.tracks.sort((a,b) => a.layout.localeCompare(b.layout));
   for(const track of result.tracks) if(track.commonTrackName && !existsSync(resolve(root,`packages/shared/data/tracks/meta/${track.commonTrackName}.json`))) throw new Error(`Missing common track facts: ${track.commonTrackName}`);
-  for(const [file,data] of [["cars.json",result.cars],["tracks.json",result.tracks],["catalog-source.json",{...source,coverage:{serverVehicles:vehicleList.length,cars:result.cars.length,tracks:result.tracks.length,geometryMatches:result.tracks.filter(t=>t.geometryLayout).length,commonMappings:result.tracks.filter(t=>t.commonTrackName).length}}]] as const) writeFileSync(resolve(output,file),JSON.stringify(data,null,2)+"\n");
+  for(const [file,data] of [["cars.json",result.cars],["tracks.json",result.tracks],["catalog-source.json",{...source,supplement:"catalog-supplement-1-7.json",coverage:{serverVehicles:vehicleList.length,cars:result.cars.length,tracks:result.tracks.length,geometryMatches:result.tracks.filter(t=>t.geometryLayout).length,commonMappings:result.tracks.filter(t=>t.commonTrackName).length}}]] as const) writeFileSync(resolve(output,file),JSON.stringify(data,null,2)+"\n");
   const fields=["id","serverId","layout","telemetryName","name","variant","nativeLengthM","lengthM","geometryLayout","commonTrackName","gridSize"] as const;
   const csv=(value: unknown) => `"${String(value ?? "").replaceAll('"','""')}"`;
   writeFileSync(resolve(output,"tracks.csv"),fields.join(",")+"\n"+result.tracks.map(track=>fields.map(field=>csv(track[field])).join(",")).join("\n")+"\n");

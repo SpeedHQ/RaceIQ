@@ -34,8 +34,8 @@ test("AMS2 Indy boundaries stay in the canonical telemetry frame with paired edg
 });
 
 test("all bundled original layouts load by exact discovered variation", () => {
-  expect(catalog.tracks).toHaveLength(235);
-  expect(new Set(catalog.tracks.map(entry => entry.layout.toLowerCase())).size).toBe(235);
+  expect(catalog.tracks).toHaveLength(236);
+  expect(new Set(catalog.tracks.map(entry => entry.layout.toLowerCase())).size).toBe(236);
   for (const [index, entry] of catalog.tracks.entries()) {
     const ordinal = 900000000 + index;
     registerAMS2Identity(1, "Test car", ordinal, `Test location - ${entry.layout}`, entry.lengthM);
@@ -103,10 +103,10 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
   expect(ams2IdentityId("Volkswagen Polo")).toBe("325487790");
   expect(ams2IdentityId("Porsche 911 GT3 R")).toBe("854916192");
   expect(ams2IdentityId("BrandsHatch - BrandsHatch_Indy")).toBe("165370945");
-  expect(ams2CarCatalog).toHaveLength(260);
-  expect(ams2TrackCatalog).toHaveLength(222);
-  expect(new Set(ams2CarCatalog.map(car => car.id)).size).toBe(260);
-  expect(new Set(ams2TrackCatalog.map(track => track.id)).size).toBe(222);
+  expect(ams2CarCatalog).toHaveLength(264);
+  expect(ams2TrackCatalog).toHaveLength(223);
+  expect(new Set(ams2CarCatalog.map(car => car.id)).size).toBe(264);
+  expect(new Set(ams2TrackCatalog.map(track => track.id)).size).toBe(223);
   const p217 = ams2CarCatalog.find(car => car.name === "Ligier JS P217")!;
   expect(p217.serverIds).toHaveLength(2);
   expect(p217.classes).toEqual(["LMP2", "LMP2_Gen1"]);
@@ -162,4 +162,23 @@ test("unsupported or malformed SVG geometry stays unavailable", () => {
   for (const invalid of [svg.replace(path("left"), ""), svg.replace("L 10 0", "L NaN 0"), svg.replace("L 10 0", "C 1 2 3 4 5 6"), svg.replace("<svg>", '<svg transform="translate(5)">'), svg.replace("</svg>", `${path("left")}</svg>`)]) {
     expect(parseAMS2TrackSvg(invalid)).toBeNull();
   }
+});
+
+test("AMS2 1.7 catalog entries retain separate identities without invented assets", () => {
+  for (const [name, className] of [
+    ["McLaren MP4/5", "F-Classic_Gen3"],
+    ["McLaren MP4/16", "F-V10_Gen2"],
+    ["McLaren MP4/20", "F-V10_Gen3"],
+    ["McLaren MP4/23", "F-V8_Gen2"],
+  ]) {
+    const car = ams2CarCatalog.find(entry => entry.name === name)!;
+    expect(car.id).toBe(ams2IdentityId(name!));
+    expect(car.classes).toEqual([className]);
+    expect(car.serverIds).toEqual([]);
+  }
+  const track = ams2TrackCatalog.find(entry => entry.layout === "Istanbul Park")!;
+  expect(track.name).toBe("Istanbul Park GP");
+  expect(track.serverId).toBeNull();
+  expect(track.geometryLayout).toBe("Istanbul_GP");
+  expect(ams2TrackGeometry.outline(track.id)?.length).toBeGreaterThan(600);
 });
