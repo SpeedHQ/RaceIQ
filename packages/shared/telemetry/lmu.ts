@@ -112,6 +112,7 @@ export interface LMUExtendedData {
   yellowFlagState?: number;
   sectorFlags?: readonly number[];
   gamePhase?: number;
+  playerCarIndex?: number;
   competitorCarIndex?: readonly number[];
   competitorPosition?: readonly number[];
   competitorLapsComplete?: readonly number[];

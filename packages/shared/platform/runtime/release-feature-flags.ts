@@ -21,7 +21,7 @@ export type LiveEngineerSubsystem = "race-engineer" | "opponent-pace" | "live-sp
 const SUBSYSTEM_GAMES: Readonly<Record<LiveEngineerSubsystem, readonly GameId[]>> = {
   "race-engineer": ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"],
   "opponent-pace": ["f1-2025", "acc", "iracing"],
-  "live-spotter": ["acc", "iracing"],
+  "live-spotter": ["acc", "ac-evo", "iracing"],
 };
 export function isLiveEngineerSubsystemSupported(gameId: GameId, subsystem: LiveEngineerSubsystem): boolean {
   return SUBSYSTEM_GAMES[subsystem].includes(gameId);

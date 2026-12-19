@@ -12,5 +12,4 @@ export const ams2Opponents: AreaCallouts<"ams2", "opponents"> = {
   "multiclass-traffic": notBuilt("no-game-branch", "AMS2 has no required ids for this family"),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),
   "proximity-spotter": noData(proximityPositions),
-  "spotter-position": notBuilt("no-game-branch", "AMS2 has no required ids for this family"),
 };

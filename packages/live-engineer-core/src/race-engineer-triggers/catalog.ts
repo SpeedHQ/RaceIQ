@@ -6,6 +6,7 @@ import {
   type RaceEngineerEventFamily,
 } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import type {
   RaceEngineerTriggerBatchV1,
@@ -145,7 +146,9 @@ const familyGate = (gameId: GameId, family: RaceEngineerEventFamily): FamilyGate
 const gateOf = (descriptor: RaceEngineerTriggerDescriptor<any>, gameId: GameId): FamilyGate =>
   descriptor.requiredSemanticIds ? { ids: descriptor.requiredSemanticIds, any: false } : familyGate(gameId, descriptor.family);
 const radarSourceIds = (gameId: GameId, family: RaceEngineerEventFamily): readonly string[] | null =>
-  supportedHandlers(gameId, family).radar.length ? SOURCE_IDS.radar[gameId] : null;
+  supportedHandlers(gameId, family).radar.length || supportedHandlers(gameId, family).frame.some((handler) => handler.source === "radar")
+    ? SOURCE_IDS.radar[gameId]
+    : null;
 export function gameRequirements(
   descriptor: RaceEngineerTriggerDescriptor<any>,
   gameId: GameId,
@@ -224,7 +227,7 @@ export class RaceEngineerTriggerCatalog {
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
   constructor(options: RaceEngineerTriggerCatalogOptions = {}) { this.options = options; }
-  consume(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null): RaceEngineerTriggerBatchV1 {
+  consume(source: LiveResolvedSemanticFrame, distanceToPitEntryM?: number, gapTrend?: LiveGapTrendData | null, radar?: LiveRadarData | null): RaceEngineerTriggerBatchV1 {
     const key = `${source.simulator}/${source.sessionId ?? ""}/${source.streamId}`;
     if (key !== this.streamKey) {
       this.streamKey = key;
@@ -248,6 +251,7 @@ export class RaceEngineerTriggerCatalog {
     const context = frame.context();
     if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
     if (gapTrend) context.gapTrend = gapTrend;
+    if (radar) context.radar = radar;
     const now = sessionTime(source);
     const caps = this.currentCapabilities(source.simulator);
     const sessionId = String(source.sessionId ?? "");

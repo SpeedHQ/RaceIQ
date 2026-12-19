@@ -1064,7 +1064,7 @@ export class LiveTelemetryPipeline {
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
-        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame, undefined, gapTrend));
+        publishTransient("race-engineer", "trigger-batch", this._triggerCatalog.consume(projection.semanticFrame, undefined, gapTrend, radarResult?.radar));
       } catch (error) {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }

@@ -7,7 +7,7 @@ import { notBuilt } from "@raceiq/live-engineer-core/callouts/types";
 
 const root = resolve(import.meta.dir, "../../../..");
 const matrixPath = "packages/live-engineer-core/src/callouts/generated/race-engineer-catalog.generated.json";
-const docPath = "docs/reference/race-engineer-coverage.md";
+const docPath = "docs/reference/race-engineer-coverage.html";
 const read = (path: string): string => readFileSync(resolve(root, path), "utf8").replaceAll("\r\n", "\n");
 
 const telemetryCatalog = JSON.parse(read("packages/shared/telemetry/catalog/generated/telemetry-catalog.generated.json")) as TelemetryCatalogView;
@@ -33,8 +33,7 @@ describe("race engineer catalog matrix", () => {
 
   test("proximity-spotter status per game", () => {
     const games = event("proximity-spotter").games;
-    for (const game of ["iracing", "acc", "f1-2025", "ac-evo"]) expect(games[game]!.status).toBe("supported");
-    expect(games.lmu!.status).toBe("not-built");
+    for (const game of ["iracing", "acc", "f1-2025", "ac-evo", "lmu"]) expect(games[game]!.status).toBe("supported");
     for (const game of ["fm-2023", "ams2"]) expect(games[game]!.status).toBe("no-data");
   });
 
@@ -46,10 +45,9 @@ describe("race engineer catalog matrix", () => {
   });
 
   test("coverage doc shows the proximity-spotter statuses", () => {
-    const row = read(docPath).split("\n").find((line) => line.startsWith("| `proximity-spotter` |"))!;
-    const [, , , forza, f1, acc, evo, iracing, lmu, ams2] = row.split("|").map((cell) => cell.trim());
-    expect([f1, acc, evo, iracing]).toEqual(["✅", "✅", "✅", "✅"]);
-    expect(lmu!.startsWith("⛔")).toBe(true);
+    const row = read(docPath).split("\n").find((line) => line.startsWith(`<tr data-event="proximity-spotter">`))!;
+    const [forza, f1, acc, evo, iracing, lmu, ams2] = [...row.matchAll(/<td class="(?!description")[^"]+">(.*?)<\/td>/g)].map((match) => match[1]!);
+    expect([f1, acc, evo, iracing, lmu]).toEqual(["✅", "✅", "✅", "✅", "✅"]);
     expect([forza, ams2].every((cell) => cell!.startsWith("❌"))).toBe(true);
     expect(read(docPath)).toContain("callouts/");
   });

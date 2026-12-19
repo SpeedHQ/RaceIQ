@@ -1,9 +1,9 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { outOfPits } from "../../../race-engineer-triggers/status";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, driverSwaps, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, spotterPosition, type GateContext, type OkFrame,
+  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, driverSwaps, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
 } from "../../blocks/opponents";
-import { noData, supported, type AreaCallouts } from "../../types";
+import { supported, type AreaCallouts } from "../../types";
 
 const GAP_EVIDENCE: readonly TelemetryVariableId[] = ["timing.gap-ahead-ms", "timing.gap-behind-ms"];
 
@@ -35,5 +35,4 @@ export const accOpponents: AreaCallouts<"acc", "opponents"> = {
   "multiclass-traffic": supported(multiclassTraffic),
   "driver-changed": supported(driverSwaps),
   "proximity-spotter": supported(proximityPositions),
-  "spotter-position": noData(spotterPosition),
 };

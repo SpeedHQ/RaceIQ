@@ -53,7 +53,7 @@ const drive = (game: GameId, event: CalloutEventId, steps: readonly { values?: V
 const variants = (emitted: EmittedDraft[][]): string[][] => emitted.map((drafts) => drafts.map((draft) => draft.variant));
 
 const LAPS_ONLY: readonly GameId[] = ["f1-2025", "fm-2023"];
-const FUEL_GAMES: readonly GameId[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"];
+const FUEL_GAMES: readonly GameId[] = ["fm-2023", "acc", "ac-evo", "iracing", "lmu", "ams2"];
 const lapsOnly = (game: GameId) => LAPS_ONLY.includes(game);
 
 const fuelInputs = (game: GameId, laps: number, lap?: number): Values => ({
@@ -170,11 +170,6 @@ describe("fuel-warning handler: pit-this-lap and pit-pit-pit (fm-2023)", () => {
       .toEqual([[], []]);
     expect(drive(game, "fuel-warning", [...primed.map((values) => ({ values })), { values: fuelInputs(game, 1.2, 6), context: { distanceToPitEntryM: 100 } }, { values: critical(6), context: { distanceToPitEntryM: 100 } }]).slice(3))
       .toEqual([[], []]);
-  });
-  test("f1-2025 never emits pit-this-lap or pit-pit-pit after fuel-critical and a lap crossing", () => {
-    const f1 = (lap: number): Values => fuelInputs("f1-2025", 0.9, lap);
-    const out = drive("f1-2025", "fuel-warning", [{ values: fuelInputs("f1-2025", 3, 5) }, { values: f1(5) }, { values: f1(6) }, { values: f1(6), context: { distanceToPitEntryM: 100 } }]);
-    expect(variants(out)).toEqual([[], ["fuel-critical"], [], []]);
   });
 });
 
@@ -341,7 +336,7 @@ describe("pit-lane handler", () => {
 describe("cell status", () => {
   const expected: Record<GameId, Record<string, string>> = {
     "fm-2023": { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "no-data" },
-    "f1-2025": { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "supported" },
+    "f1-2025": { "fuel-warning": "not-built", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "supported" },
     acc: { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
     "ac-evo": { "fuel-warning": "supported", "fuel-to-finish": "supported", "push-now": "supported", "pit-lane": "supported" },
     iracing: { "fuel-warning": "supported", "fuel-to-finish": "not-built", "push-now": "not-built", "pit-lane": "no-data" },

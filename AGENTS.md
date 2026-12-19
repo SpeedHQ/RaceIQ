@@ -93,7 +93,7 @@ bun run mastra:studio          # Studio UI (localhost:3000) reading the running 
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
-bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.md and generated JSON)
+bun run race-engineer:catalog        # regenerate the Race Engineer coverage matrix (callouts registry -> docs/reference/race-engineer-coverage.html and generated JSON)
 bun run race-engineer:catalog:check  # fail when the generated Race Engineer coverage files are stale (--check --repeat)
 bun run bench:race-engineer    # time RaceEngineerTriggerCatalog.consume over every engineer replay preset (--runs, --passes)
 bun run tracks:racing-line-bench  # solve every bundled ACC/AC Evo/FM/F1/AMS2/LMU line and AC Evo free-roam route; fails over 2 s or outside the corridor

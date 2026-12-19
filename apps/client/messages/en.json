@@ -129,6 +129,7 @@
   "settings_sound_url_label": "Sound URL",
   "settings_sound_url_desc": "Paste a direct link to an .mp3 or .wav file. Short clips (<1s) work best.",
   "settings_sound_play": "Play",
+  "settings_sound_countdown_volume": "Brake countdown volume",
   "ai_refresh_models_failed": "Failed to refresh models",
   "ai_save_key_failed": "Failed to save API key",
   "ai_save_settings_failed": "Failed to save AI settings",

@@ -139,6 +139,7 @@
   "settings_sound_url_label": "Geluids-URL",
   "settings_sound_url_desc": "Plak een directe link naar een .mp3- of .wav-bestand. Korte fragmenten (<1s) werken het best.",
   "settings_sound_play": "Afspelen",
+  "settings_sound_countdown_volume": "Volume van remcountdown",
   "ai_refresh_models_failed": "Modellen vernieuwen mislukt",
   "ai_save_key_failed": "API-sleutel opslaan mislukt",
   "ai_save_settings_failed": "AI-instellingen opslaan mislukt",

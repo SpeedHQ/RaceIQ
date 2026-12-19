@@ -139,6 +139,7 @@
   "settings_sound_url_label": "Ton-URL",
   "settings_sound_url_desc": "Füge einen direkten Link zu einer .mp3- oder .wav-Datei ein. Kurze Clips (<1s) funktionieren am besten.",
   "settings_sound_play": "Abspielen",
+  "settings_sound_countdown_volume": "Lautstärke des Brems-Countdowns",
   "ai_refresh_models_failed": "Modelle konnten nicht aktualisiert werden",
   "ai_save_key_failed": "API-Schlüssel konnte nicht gespeichert werden",
   "ai_save_settings_failed": "KI-Einstellungen konnten nicht gespeichert werden",

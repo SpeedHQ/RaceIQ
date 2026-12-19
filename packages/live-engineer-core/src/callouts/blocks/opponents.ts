@@ -611,10 +611,10 @@ export const driverSwaps = defineHandler({
   },
 });
 
-type SpotterScalar = Payload<"spotter-position", "spotter-position">["previous"];
+type SpotterScalar = Payload<"proximity-spotter", "spotter-position">["previous"];
 
-export const spotterPosition = defineHandler({
-  event: "spotter-position", method: "native left/right reading changes",
+const spotterPosition = defineHandler({
+  event: "proximity-spotter", method: "native left/right reading changes",
   requires: ["identity.car-left-right"], readiness: [], optional: [],
   emits: ["spotter-position"],
   createState: () => ({ armed: false, previous: undefined as unknown }),
@@ -634,10 +634,36 @@ export const spotterPosition = defineHandler({
   },
 });
 
+const spotterPositionFromRadar = defineHandler({
+  event: "proximity-spotter", method: "radar left/right alongside counts change", source: "radar",
+  requires: [], readiness: [], optional: [],
+  emits: ["spotter-position"],
+  createState: () => ({ armed: false, left: 0, right: 0 }),
+  run({ context }, state, emit) {
+    const radar = context.radar;
+    if (radar?.source !== "positions" || radar.state !== "live") {
+      state.armed = false;
+      return;
+    }
+    const { left, right } = radar;
+    if (!state.armed) {
+      state.armed = true;
+      state.left = left;
+      state.right = right;
+      return;
+    }
+    if (left === state.left && right === state.right) return;
+    const previous = [state.left, state.right];
+    state.left = left;
+    state.right = right;
+    emit("spotter-position", { previous, current: [left, right] }, "info", []);
+  },
+});
+
 const PROXIMITY_VARIANTS = ["car-left", "car-right", "three-wide-left", "three-wide-right", "clear-left", "clear-right", "still-there"] as const;
 
-export const proximityPositions = radarEvent({ event: "proximity-spotter", mode: "positions", emits: PROXIMITY_VARIANTS });
-export const proximityNativeSide = radarEvent({ event: "proximity-spotter", mode: "native-side", emits: PROXIMITY_VARIANTS });
+export const proximityPositions = radarEvent({ event: "proximity-spotter", mode: "positions", emits: PROXIMITY_VARIANTS, frame: spotterPositionFromRadar });
+export const proximityNativeSide = radarEvent({ event: "proximity-spotter", mode: "native-side", emits: PROXIMITY_VARIANTS, frame: spotterPosition });
 
 interface GateIds<Req extends TelemetryVariableId, Ready extends TelemetryVariableId> {
   readonly requires: readonly Req[];

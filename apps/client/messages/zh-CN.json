@@ -137,6 +137,7 @@
   "settings_sound_url_label": "音效 URL",
   "settings_sound_url_desc": "粘贴 .mp3 或 .wav 文件的直接链接。较短的音频片段（<1s）效果最佳。",
   "settings_sound_play": "播放",
+  "settings_sound_countdown_volume": "刹车倒计时音量",
   "ai_refresh_models_failed": "刷新模型失败",
   "ai_save_key_failed": "保存 API 密钥失败",
   "ai_save_settings_failed": "保存 AI 设置失败",

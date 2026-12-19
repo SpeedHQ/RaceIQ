@@ -137,6 +137,7 @@
   "settings_sound_url_label": "사운드 URL",
   "settings_sound_url_desc": ".mp3 또는 .wav 파일에 대한 직접 링크를 붙여넣습니다. 짧은 클립(1초 미만)이 가장 잘 작동합니다.",
   "settings_sound_play": "놀다",
+  "settings_sound_countdown_volume": "브레이크 카운트다운 볼륨",
   "ai_refresh_models_failed": "모델을 새로 고치지 못했습니다.",
   "ai_save_key_failed": "API 키를 저장하지 못했습니다.",
   "ai_save_settings_failed": "AI 설정을 저장하지 못했습니다.",

@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityNativeSide, spotterPosition, type GateContext, type OkFrame,
+  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, gapTrendHandler, hazardHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityNativeSide, type GateContext, type OkFrame,
 } from "../../blocks/opponents";
 import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
 
@@ -41,5 +41,4 @@ export const iracingOpponents: AreaCallouts<"iracing", "opponents"> = {
   "multiclass-traffic": noData(multiclassTraffic),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),
   "proximity-spotter": supported(proximityNativeSide),
-  "spotter-position": supported(spotterPosition),
 };

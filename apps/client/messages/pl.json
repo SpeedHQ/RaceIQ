@@ -137,6 +137,7 @@
   "settings_sound_url_label": "Adres URL dźwięku",
   "settings_sound_url_desc": "Wklej bezpośredni link do pliku .mp3 lub .wav. Najlepiej sprawdzają się krótkie klipy (<1 s).",
   "settings_sound_play": "Odtwórz",
+  "settings_sound_countdown_volume": "Głośność odliczania hamowania",
   "ai_refresh_models_failed": "Nie udało się odświeżyć listy modeli",
   "ai_save_key_failed": "Nie udało się zapisać klucza API",
   "ai_save_settings_failed": "Nie udało się zapisać ustawień AI",

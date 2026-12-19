@@ -139,6 +139,7 @@
   "settings_sound_url_label": "サウンドURL",
   "settings_sound_url_desc": ".mp3または.wavファイルへの直接リンクを貼り付けてください。短い音声（1秒未満）が最適です。",
   "settings_sound_play": "再生",
+  "settings_sound_countdown_volume": "ブレーキカウントダウンの音量",
   "ai_refresh_models_failed": "モデルの更新に失敗しました",
   "ai_save_key_failed": "APIキーの保存に失敗しました",
   "ai_save_settings_failed": "AI設定の保存に失敗しました",

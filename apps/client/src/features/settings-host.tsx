@@ -32,8 +32,8 @@ import { authenticatedFetch, client } from "@/lib/rpc";
 import { formatBytes } from "@/lib/format-bytes";
 import { previewRecordingDirectories } from "@/lib/recording-storage-paths";
 import { applyLocale } from "@/lib/locale";
-import { getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY, getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl } from "@/lib/settings-storage";
-import { playBlip, preloadSound, removeCachedSound } from "@/lib/sound";
+import { getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY, getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl } from "@/lib/settings-storage";
+import { playBlip, preloadSound, previewCountdownTone, removeCachedSound } from "@/lib/sound";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
@@ -57,8 +57,8 @@ const settingsHost: SettingsHost = {
   useOpponentRemovalStatus, useStartOpponentRemoval, useLiveEngineerVoicePackOnboarding,
   formatBytes, previewRecordingDirectories, previewOpponentRemoval, applyLocale,
   getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY,
-  getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl,
-  playBlip, preloadSound, removeCachedSound,
+  getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl,
+  playBlip, preloadSound, removeCachedSound, previewCountdownTone,
 };
 
 export function SettingsHostProvider({ children }: { children: ReactNode }) {

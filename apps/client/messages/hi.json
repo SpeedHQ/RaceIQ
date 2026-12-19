@@ -139,6 +139,7 @@
   "settings_sound_url_label": "ध्वनि यूआरएल",
   "settings_sound_url_desc": "किसी .mp3 या .wav फ़ाइल का सीधा लिंक चिपकाएँ। छोटी क्लिप (<1s) सबसे अच्छा काम करती हैं।",
   "settings_sound_play": "खेल",
+  "settings_sound_countdown_volume": "ब्रेक काउंटडाउन वॉल्यूम",
   "ai_refresh_models_failed": "मॉडल ताज़ा करने में विफल",
   "ai_save_key_failed": "एपीआई कुंजी सहेजने में विफल",
   "ai_save_settings_failed": "AI सेटिंग सहेजने में विफल",

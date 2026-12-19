@@ -28,6 +28,7 @@ export type MatrixCell =
 
 export interface MatrixEvent {
   id: string;
+  description: string;
   family: string;
   group: CalloutArea;
   games: Record<string, MatrixCell>;
@@ -104,7 +105,7 @@ const buildCell = (event: CalloutEventId, game: GameId, cell: Cell<any, any>, av
   if (cell.status === "no-data") {
     return { status: "no-data", method: described.method, missing: missingFor(cell.handler, event, game, available) };
   }
-  const emitted = new Set<string>(cell.handler.emits);
+  const emitted = new Set<string>([...cell.handler.emits, ...(cell.handler.kind === "radar" ? cell.handler.frame?.emits ?? [] : [])]);
   const variants: Record<string, MatrixVariant> = {};
   for (const variant of Object.keys(CALLOUTS[event].variants)) {
     variants[variant] = variantCell(event, game, variant, cell.rest[variant], emitted, available);
@@ -123,7 +124,7 @@ export function buildMatrix(gameCallouts: GameCalloutMap, telemetryCatalog: Tele
   const events = (Object.keys(CALLOUTS) as CalloutEventId[]).sort().map((event): MatrixEvent => {
     const games: Record<string, MatrixCell> = {};
     for (const game of KNOWN_GAME_IDS) games[game] = buildCell(event, game, gameCallouts[game][event], available.get(game)!);
-    return { id: event, family: CALLOUTS[event].family, group: groupOf(event), games };
+    return { id: event, description: CALLOUTS[event].description, family: CALLOUTS[event].family, group: groupOf(event), games };
   });
   return { format: 1, events };
 }

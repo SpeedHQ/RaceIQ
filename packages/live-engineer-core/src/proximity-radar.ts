@@ -13,7 +13,7 @@ const BEHIND_EXTRA_LENGTH_M = 0.4;
 const MAX_SPEED_DELTA_MPS = 20;
 const CLOSE_LATERAL_M = 1;
 const MAX_COMPETITORS = 64;
-const POSITION_GAMES: Record<string, true> = { acc: true, "f1-2025": true, "ac-evo": true };
+const POSITION_GAMES: Record<string, true> = { acc: true, "f1-2025": true, "ac-evo": true, lmu: true };
 
 export interface ProximityRadarResult {
   radar: LiveRadarData | null;

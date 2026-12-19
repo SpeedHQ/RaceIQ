@@ -409,6 +409,9 @@ export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents,
   setSoundEnabled: (enabled: boolean) => void;
   getSoundVolume: () => number;
   setSoundVolume: (volume: number) => void;
+  getCountdownVolume: () => number;
+  setCountdownVolume: (volume: number) => void;
+  previewCountdownTone: () => void;
   SOUND_PRESETS: readonly SettingsSoundPreset[];
   getSoundType: () => string;
   setSoundType: (type: string) => void;

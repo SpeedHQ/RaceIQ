@@ -480,7 +480,7 @@
         "$TURBO_ROOT$/packages/tooling-catalog/src/race-engineer/**",
         "$TURBO_ROOT$/packages/shared/telemetry/**",
         "$TURBO_ROOT$/apps/backend/test/live-engineer/callout-baselines/**",
-        "$TURBO_ROOT$/docs/reference/race-engineer-coverage.md"
+        "$TURBO_ROOT$/docs/reference/race-engineer-coverage.html"
       ]
     }
   }

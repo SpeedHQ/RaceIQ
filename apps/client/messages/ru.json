@@ -137,6 +137,7 @@
   "settings_sound_url_label": "URL звука",
   "settings_sound_url_desc": "Вставьте прямую ссылку на файл .mp3 или .wav. Лучше всего подходят короткие клипы (<1 с).",
   "settings_sound_play": "Воспроизвести",
+  "settings_sound_countdown_volume": "Громкость обратного отсчёта торможения",
   "ai_refresh_models_failed": "Не удалось обновить список моделей",
   "ai_save_key_failed": "Не удалось сохранить API-ключ",
   "ai_save_settings_failed": "Не удалось сохранить настройки ИИ",

@@ -14,6 +14,7 @@
 - Overlay widgets now snap into alignment with each other and screen edges and centres while you move or resize them from any edge or corner, and snapped widgets join seamlessly; hold Alt to place freely, or right-click a widget to centre it horizontally or vertically, disable it, or delete it.
 - Press Alt+1 in game to hide the game overlay when it covers a menu, again to edit its layout, and again to show it; change the hotkey on the Game overlay page.
 - The Brake points overlay can use your personal racing line as its reference, and after each corner shows your time through it, time gained or lost, and how your brake point and braking distance compare.
+- Settings → Sound has a separate Brake countdown volume slider, louder by default, with a preview button.
 - On Session Analyse and the Pit Crew dashboard, see per-stint fuel use and average tire wear, kept across sessions and restarts and used to estimate pit stops.
 - On the new Race strategy page, generate, duplicate and save fuel and tire plans with a stint timeline and summary for timed or lap-count races from your recorded stints, with a safety margin and stops that keep the same tires, in games that report the fitted tire compound.
 - On the Race strategy page, Generate race plan now compares strategy options by projected race time from your lap pace and measured pit stops, with minimum and maximum pit stops, expected wet or dry conditions, and pit-time fallbacks in Settings.
@@ -76,7 +77,7 @@
 
 ### Internal
 
-- Race Engineer callouts are declared per game in one registry (`packages/live-engineer-core/src/callouts/`), which generates `docs/reference/race-engineer-coverage.md`; CI fails when the generated files are stale.
+- Race Engineer callouts are declared per game in one registry (`packages/live-engineer-core/src/callouts/`), which generates `docs/reference/race-engineer-coverage.html`; CI fails when the generated files are stale.
 - Put the race planner (Race strategy page, live race plan controls, overlay planner tab) behind a `racePlanner` release feature flag, off in release builds.
 - Browser import E2E specs import one-lap capture slices and stub catalogue pagination instead of importing whole sessions.
 - Affected test selection no longer selects every directory-scanning test for root files such as `UNRELEASED.md` or for common basenames, and follows `bun run <script>` calls to the script's entry file; recent commits select about a third fewer integration and unit tests.

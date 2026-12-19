@@ -21,14 +21,14 @@ import { formatLapTime } from "@/lib/format";
 import { client } from "@/lib/rpc";
 import { errorFromResponse } from "@/lib/rpc-error";
 import { rpcJson } from "@/lib/rpc-json";
-import { playTone } from "@/lib/sound";
+import { playCountdownTone } from "@/lib/sound";
 import { m } from "@/paraglide/messages";
 import { useGameId, useGameStore } from "@/stores/game";
 import { useTelemetryStore } from "@/stores/telemetry";
 import { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps } from "@/stories/fakeData";
 
 const overlaysHost: OverlaysHost = {
-  m, client, errorFromResponse, playTone, formatLapTime,
+  m, client, errorFromResponse, playTone: playCountdownTone, formatLapTime,
   fetchFuelBaseline: async (gameId) => rpcJson<FuelCalculatorBaseline>(await client.api["fuel-calculator"].$get({}, { headers: { "X-Game-Id": gameId } })),
   sampleData: { fakeF1SemanticFixture, fakeGapTrend, fakePit, fakeSectors, fakeSessionLaps },
   Button, Input, Switch, Tabs, TabsContent, TabsList, TabsTrigger,

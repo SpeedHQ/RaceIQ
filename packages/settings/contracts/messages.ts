@@ -208,6 +208,7 @@ export type ZeroArgMessageKey =
   | "settings_render_frame_cap_desc"
   | "settings_setup_wizard"
   | "settings_sound_desc"
+  | "settings_sound_countdown_volume"
   | "settings_sound_play"
   | "settings_sound_preset"
   | "settings_sound_sector_blip"

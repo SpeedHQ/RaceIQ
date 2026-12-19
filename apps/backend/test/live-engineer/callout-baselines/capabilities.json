@@ -392,15 +392,13 @@
     },
     "Fuel": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "fuel.laps-remaining"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Battery": {
@@ -1952,7 +1950,7 @@
     },
     "Spotter": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",

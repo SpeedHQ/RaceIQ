@@ -1,7 +1,7 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { RACE_ENGINEER_CALLOUT_SEMANTIC_IDS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
-import { liveEngineerPaceRequiredSemanticIds, liveEngineerRequiredSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
+import { liveEngineerPaceRequiredSemanticIds, liveEngineerRequiredSemanticIds, liveEngineerSpotterSemanticIds } from "@raceiq/telemetry-core/telemetry/live/semantics";
 import type { LiveEngineerSessionReplayV1, LiveEngineerReplayAnnotationV1, LiveEngineerReplayFrameV1, LiveEngineerReplayLapV1, LiveEngineerReplaySourceProfileV1, LiveEngineerCalloutSystemV1, LiveEngineerAvailabilityTransitionV1 } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
@@ -198,7 +198,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   const persistedOpponentReason = (gameId === "acc" && input.sourceProfile.opponentSourceCapture?.status === "unavailable") || gameId === "ac-evo" ? "persisted-source-not-captured" : undefined;
   systems.push(
     buildSystem("opponent-pace", null, liveEngineerPaceRequiredSemanticIds(gameId), isLiveEngineerSubsystemSupported(gameId, "opponent-pace"), "implemented", persistedOpponentReason),
-    buildSystem("live-spotter", null, gameId === "iracing" ? ["identity.car-left-right"] : gameId === "acc" ? ["identity.player-car-index", "session.session-state", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.pit-status", "race.competitor.car-index", "race.competitor.connected", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed", "race.competitor.pit-status"] : [], isLiveEngineerSubsystemSupported(gameId, "live-spotter"), "implemented", persistedOpponentReason),
+    buildSystem("live-spotter", null, liveEngineerSpotterSemanticIds(gameId), isLiveEngineerSubsystemSupported(gameId, "live-spotter"), "implemented", gameId === "ac-evo" ? undefined : persistedOpponentReason),
   );
   const replayLapBySequence = new Map<number, number>();
   const compactTimeline = input.compactTimeline ?? input.scenario === "f1-opponent-lap-pace";
@@ -239,13 +239,11 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     const messageCount = messages.length;
     const radarFrame = projection.radarFrame ? { ...projection.radarFrame, sequence: index } : undefined;
     const gapTrend = radarFrame ? gapTrends.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
-    const batch = catalog.consume(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend);
+    const radarResult = radarFrame ? radar.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
+    const batch = catalog.consume(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend, radarResult?.radar);
     for (const event of batch.events) addAnnotation("trigger", event.eventKey, semanticFrame, { family: event.family, candidateId: event.triggerId, lapNumber: event.eventKey === "lap-completed" && typeof event.payload.lap === "number" ? event.payload.lap : Number.isFinite(packet.LapNumber) ? packet.LapNumber : undefined, payload: event.payload, evidence: event.evidenceSemanticIds, priority: event.severity });
     engine.consume(batch);
-    if (radarFrame) {
-      const { events } = radar.feed(radarFrame, semanticFrameTimeMs(radarFrame));
-      if (events.length) engine.consumeSpotterEvents(events, semanticFrame);
-    }
+    if (radarResult?.events.length) engine.consumeSpotterEvents(radarResult.events, semanticFrame);
     if (pitScenario && index === scenarioPlan?.pitThisLapIndex) addSyntheticPitCallout("pit-this-lap", projection.semanticFrame);
     if (pitScenario && index === scenarioPlan?.pitUrgencyIndex) addSyntheticPitCallout("pit-pit-pit", projection.semanticFrame);
     if (retain || annotations.length !== annotationCount || messages.length !== messageCount) {

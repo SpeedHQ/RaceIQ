@@ -1,5 +1,5 @@
 import {
-  multiclassTraffic, opponentLaps, proximityPositions, spotterPosition,
+  multiclassTraffic, opponentLaps, proximityPositions,
 } from "../../blocks/opponents";
 import { notBuilt, noData, type AreaCallouts } from "../../types";
 
@@ -12,5 +12,4 @@ export const fm2023Opponents: AreaCallouts<"fm-2023", "opponents"> = {
   "multiclass-traffic": noData(multiclassTraffic),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),
   "proximity-spotter": noData(proximityPositions),
-  "spotter-position": noData(spotterPosition),
 };

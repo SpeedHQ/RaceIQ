@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import type { LiveGapTrendData, LiveGapTrendNeighbour, LiveTrackIncident, LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveRadarData, RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
 import { RACE_ENGINEER_TRIGGER_CATALOG, gameRequirements } from "../../src/race-engineer-triggers/catalog";
 import { raceEngineerSource, type RaceEngineerTriggerContextV1 } from "../../src/race-engineer-triggers/contracts";
-import { CALLOUTS, type AnyHandler, type CalloutEventId, type Cell } from "../../src/callouts/types";
+import { CALLOUTS, frameHandlerOf, type AnyHandler, type CalloutEventId, type Cell } from "../../src/callouts/types";
 import { acEvoOpponents } from "../../src/callouts/games/ac-evo/opponents";
 import { accOpponents } from "../../src/callouts/games/acc/opponents";
 import { ams2Opponents } from "../../src/callouts/games/ams2/opponents";
@@ -320,7 +321,29 @@ const driverScenarios = (game: GameId): Scenario[] => [{
   steps: [plainStep(game, swapValues(["0:0", "7:0"]), 1_000), plainStep(game, swapValues(["0:0", "7:0"]), 2_000)], emits: [[], []],
 }];
 
+const radarFrame = (left: RadarSideCount, right: RadarSideCount, state: LiveRadarData["state"] = "live"): LiveRadarData => ({
+  version: 1, source: "positions", state, rangeM: 20, player: { lengthM: 4.5, widthM: 2 }, cars: [], left, right,
+});
+const radarStep = (game: GameId, radar: LiveRadarData | null, ms: number): HandlerStep =>
+  ({ values: raceValues(game), sessionTimeMs: ms, context: context(undefined, { radar }) });
+
+const radarSpotterScenarios = (game: GameId): Scenario[] => {
+  const draft = (previous: number[], current: number[]): EmittedDraft =>
+    ({ variant: "spotter-position", severity: "info", payload: { previous, current }, evidenceSemanticIds: [] });
+  return [{
+    name: "first live radar reading arms silently, then a left/right count change fires with previous and current",
+    steps: [radarFrame(0, 0), radarFrame(0, 0), radarFrame(1, 0), radarFrame(1, 0), radarFrame(1, 1)].map((radar, i) => radarStep(game, radar, (i + 1) * 1_000)),
+    emits: [[], [], ["spotter-position"], [], ["spotter-position"]],
+    drafts: [[], [], [draft([0, 0], [1, 0])], [], [draft([1, 0], [1, 1])]],
+  }, {
+    name: "silent while the radar is absent or waiting, and re-arms when it comes back",
+    steps: [radarStep(game, null, 1_000), radarStep(game, radarFrame(1, 0, "waiting"), 2_000), radarStep(game, radarFrame(1, 0), 3_000), radarStep(game, radarFrame(0, 0, "waiting"), 4_000), radarStep(game, radarFrame(0, 1), 5_000)],
+    emits: [[], [], [], [], []],
+  }];
+};
+
 const spotterScenarios = (game: GameId): Scenario[] => {
+  if (game !== "iracing") return radarSpotterScenarios(game);
   const draft = (previous: number, current: number): EmittedDraft =>
     ({ variant: "spotter-position", severity: "info", payload: { previous, current }, evidenceSemanticIds: ["identity.car-left-right"] });
   const spot = (value: number, ms: number) => plainStep(game, { "identity.car-left-right": value }, ms);
@@ -338,7 +361,7 @@ const spotterScenarios = (game: GameId): Scenario[] => {
 const SCENARIO_BUILDERS: Partial<Record<CalloutEventId, (game: GameId) => Scenario[]>> = {
   "gap-trend": gapTrendScenarios, "battle-ahead": battleScenarios, incident: incidentScenarios, hazard: hazardScenarios,
   "opponent-lap-completed": opponentLapScenarios, "multiclass-traffic": multiclassScenarios, "driver-changed": driverScenarios,
-  "spotter-position": spotterScenarios,
+  "proximity-spotter": spotterScenarios,
 };
 
 const speaks = (event: CalloutEventId, draft: EmittedDraft, game: GameId): boolean => {
@@ -364,8 +387,10 @@ const emittedVariants = (game: GameId, handler: FrameHandler, scenario: Scenario
   return { run, variants: run.emitted.map((drafts) => drafts.map((draft) => draft.variant)) };
 };
 
-const supportedFrameCells = CELLS.flatMap(({ game, event, cell }) =>
-  cell.status === "supported" && cell.handler.kind === "frame" ? [{ game, event, handler: cell.handler }] : []);
+const supportedFrameCells = CELLS.flatMap(({ game, event, cell }) => {
+  const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+  return handler ? [{ game, event, handler }] : [];
+});
 
 describe("opponents area: handlers fire and stay silent on the characterization inputs", () => {
   for (const { game, event, handler } of supportedFrameCells) {
@@ -420,11 +445,10 @@ describe("opponents area: cells", () => {
 
   test("forced noData cells are exactly the supported-today cells whose gate needs a catalog-unavailable id", () => {
     expect(cellsWith("no-data")).toEqual([
-      "ac-evo:multiclass-traffic", "ac-evo:opponent-lap-completed", "ac-evo:spotter-position",
-      "acc:spotter-position",
+      "ac-evo:multiclass-traffic", "ac-evo:opponent-lap-completed",
       "ams2:proximity-spotter",
-      "f1-2025:multiclass-traffic", "f1-2025:spotter-position",
-      "fm-2023:multiclass-traffic", "fm-2023:opponent-lap-completed", "fm-2023:proximity-spotter", "fm-2023:spotter-position",
+      "f1-2025:multiclass-traffic",
+      "fm-2023:multiclass-traffic", "fm-2023:opponent-lap-completed", "fm-2023:proximity-spotter",
       "iracing:multiclass-traffic",
     ]);
   });
@@ -434,13 +458,13 @@ describe("opponents area: cells", () => {
       "ac-evo:driver-changed",
       "ams2:battle-ahead",
       "ams2:driver-changed", "ams2:gap-trend", "ams2:hazard", "ams2:incident", "ams2:multiclass-traffic",
-      "ams2:opponent-lap-completed", "ams2:spotter-position",
+      "ams2:opponent-lap-completed",
       "f1-2025:driver-changed",
       "fm-2023:battle-ahead", "fm-2023:driver-changed", "fm-2023:gap-trend", "fm-2023:hazard", "fm-2023:incident",
       "gt7:battle-ahead", "gt7:driver-changed", "gt7:gap-trend", "gt7:hazard", "gt7:incident", "gt7:multiclass-traffic",
-      "gt7:opponent-lap-completed", "gt7:proximity-spotter", "gt7:spotter-position",
+      "gt7:opponent-lap-completed", "gt7:proximity-spotter",
       "iracing:driver-changed",
-      "lmu:driver-changed", "lmu:multiclass-traffic", "lmu:proximity-spotter", "lmu:spotter-position",
+      "lmu:driver-changed", "lmu:multiclass-traffic",
     ].sort());
   });
 
@@ -457,11 +481,11 @@ describe("opponents area: cells", () => {
     for (const { game, event, cell } of CELLS) {
       if (event !== "proximity-spotter" || cell.status !== "supported") continue;
       if (cell.handler.kind !== "radar") throw new Error(`${game} proximity-spotter must be a radar handler`);
-      const emits: string[] = [...cell.handler.emits];
+      const emits: string[] = [...cell.handler.emits, ...(cell.handler.frame?.emits ?? [])];
       expect(emits.sort()).toEqual(Object.keys(CALLOUTS["proximity-spotter"].variants).sort());
       modes[game] = cell.handler.mode;
     }
-    expect(modes).toEqual({ acc: "positions", "f1-2025": "positions", "ac-evo": "positions", iracing: "native-side" });
+    expect(modes).toEqual({ acc: "positions", "f1-2025": "positions", "ac-evo": "positions", lmu: "positions", iracing: "native-side" });
   });
 
   const FAMILY_EVENTS: Record<string, CalloutEventId[]> = {
@@ -469,14 +493,15 @@ describe("opponents area: cells", () => {
     Opponents: ["opponent-lap-completed"],
     MulticlassWarnings: ["multiclass-traffic"],
     DriverSwaps: ["driver-changed"],
-    Spotter: ["spotter-position"],
+    Spotter: ["proximity-spotter"],
   };
   for (const [family, events] of Object.entries(FAMILY_EVENTS)) {
     const descriptor = RACE_ENGINEER_TRIGGER_CATALOG.find((item) => item.family === family)!;
     for (const game of KNOWN_GAME_IDS) {
       const handlers = events.flatMap((event) => {
         const cell = AREAS[game][event]!;
-        return cell.status === "supported" && cell.handler.kind === "frame" ? [cell.handler] : [];
+        const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+        return handler ? [handler] : [];
       });
       if (!handlers.length) continue;
       test(`${game} ${family}: the supported handlers' requires and readiness are today's gate`, () => {

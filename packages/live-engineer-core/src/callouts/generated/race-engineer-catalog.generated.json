@@ -3,6 +3,7 @@
   "events": [
     {
       "id": "battle-ahead",
+      "description": "Tells you when the cars ahead of you are fighting each other.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -146,6 +147,7 @@
     },
     {
       "id": "damage-reported",
+      "description": "Reports new car damage.",
       "family": "DamageReporting",
       "group": "car-health",
       "games": {
@@ -286,6 +288,7 @@
     },
     {
       "id": "driver-changed",
+      "description": "Confirms a driver swap in endurance races.",
       "family": "DriverSwaps",
       "group": "opponents",
       "games": {
@@ -346,6 +349,7 @@
     },
     {
       "id": "drs",
+      "description": "Tells you when DRS opens or closes.",
       "family": "OvertakingAidsMonitor",
       "group": "race-control",
       "games": {
@@ -413,6 +417,7 @@
     },
     {
       "id": "final-lap",
+      "description": "Tells you when you start the last lap.",
       "family": "LapCounter",
       "group": "session",
       "games": {
@@ -518,6 +523,7 @@
     },
     {
       "id": "flag-change",
+      "description": "Calls yellow, blue, green and other flag changes.",
       "family": "FlagsMonitor",
       "group": "race-control",
       "games": {
@@ -646,6 +652,7 @@
     },
     {
       "id": "fuel-to-finish",
+      "description": "Says whether you have enough fuel to finish or how much you must save.",
       "family": "Strategy",
       "group": "strategy",
       "games": {
@@ -656,8 +663,8 @@
         },
         "f1-2025": {
           "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no timed-finish fuel projection for this game"
+          "reasonCode": "not-applicable",
+          "why": "F1 25 has no refuelling"
         },
         "acc": {
           "status": "supported",
@@ -743,6 +750,7 @@
     },
     {
       "id": "fuel-warning",
+      "description": "Warns when fuel runs low or critical, then tells you to pit this lap.",
       "family": "Fuel",
       "group": "strategy",
       "games": {
@@ -777,34 +785,9 @@
           }
         },
         "f1-2025": {
-          "status": "partial",
-          "source": "frame",
-          "method": "native fuel laps remaining",
-          "requires": [
-            "fuel.laps-remaining"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "fuel-low": {
-              "status": "supported",
-              "spoken": true
-            },
-            "fuel-critical": {
-              "status": "supported",
-              "spoken": true
-            },
-            "pit-this-lap": {
-              "status": "not-built",
-              "reasonCode": "no-game-branch",
-              "why": "no pit window model"
-            },
-            "pit-pit-pit": {
-              "status": "not-built",
-              "reasonCode": "no-game-branch",
-              "why": "no pit window model"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "not-applicable",
+          "why": "F1 25 has no refuelling"
         },
         "acc": {
           "status": "partial",
@@ -970,6 +953,7 @@
     },
     {
       "id": "gap-trend",
+      "description": "Tells you if the car ahead or behind is closing or pulling away.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -1333,6 +1317,7 @@
     },
     {
       "id": "hazard",
+      "description": "Warns of slow or stopped cars on the road ahead.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -1496,6 +1481,7 @@
     },
     {
       "id": "incident",
+      "description": "Calls crashes and pileups elsewhere on track.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -1670,6 +1656,7 @@
     },
     {
       "id": "lap-count",
+      "description": "Calls the lap count each time a lap is completed.",
       "family": "LapCounter",
       "group": "session",
       "games": {
@@ -1750,6 +1737,7 @@
     },
     {
       "id": "lap-time",
+      "description": "Reads your lap time as you cross the line.",
       "family": "LapTimes",
       "group": "session",
       "games": {
@@ -1920,6 +1908,7 @@
     },
     {
       "id": "multiclass-traffic",
+      "description": "Warns when a car from a different class closes within 25 m.",
       "family": "MulticlassWarnings",
       "group": "opponents",
       "games": {
@@ -2008,6 +1997,7 @@
     },
     {
       "id": "opponent-lap-completed",
+      "description": "Silent marker when a rival crosses the line; never voiced.",
       "family": "Opponents",
       "group": "opponents",
       "games": {
@@ -2109,6 +2099,7 @@
     },
     {
       "id": "pace-update",
+      "description": "Mid-lap check of your pace against your best lap.",
       "family": "LapTimes",
       "group": "session",
       "games": {
@@ -2279,6 +2270,7 @@
     },
     {
       "id": "penalty-issued",
+      "description": "Tells you when you receive a penalty.",
       "family": "Penalties",
       "group": "race-control",
       "games": {
@@ -2354,6 +2346,7 @@
     },
     {
       "id": "pit-lane",
+      "description": "Silent marker when you enter or leave the pit lane; never voiced.",
       "family": "PitStops",
       "group": "strategy",
       "games": {
@@ -2450,6 +2443,7 @@
     },
     {
       "id": "position-changed",
+      "description": "Calls your new race position once an overtake or lost place sticks.",
       "family": "Position",
       "group": "session",
       "games": {
@@ -2577,6 +2571,7 @@
     },
     {
       "id": "proximity-spotter",
+      "description": "Spotter: speaks \"car left\", \"car right\", \"three wide\", \"clear\" and \"still there\"; the silent spotter-position variant records each change in the count of cars beside you.",
       "family": "Spotter",
       "group": "opponents",
       "games": {
@@ -2638,6 +2633,10 @@
             "still-there": {
               "status": "supported",
               "spoken": true
+            },
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
             }
           }
         },
@@ -2693,6 +2692,10 @@
             "still-there": {
               "status": "supported",
               "spoken": true
+            },
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
             }
           }
         },
@@ -2742,6 +2745,10 @@
             "still-there": {
               "status": "supported",
               "spoken": true
+            },
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
             }
           }
         },
@@ -2790,13 +2797,65 @@
             "still-there": {
               "status": "supported",
               "spoken": true
+            },
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
             }
           }
         },
         "lmu": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "radar returns nothing for LMU"
+          "status": "supported",
+          "source": "radar",
+          "method": "competitor positions around the player's car",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.competitor.speed",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.on-pit-road",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "car-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "car-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "still-there": {
+              "status": "supported",
+              "spoken": true
+            },
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
         },
         "ams2": {
           "status": "no-data",
@@ -2814,6 +2873,7 @@
     },
     {
       "id": "push-now",
+      "description": "Tells you to push in the closing laps once fuel is safe to the finish.",
       "family": "PushNow",
       "group": "strategy",
       "games": {
@@ -2824,8 +2884,8 @@
         },
         "f1-2025": {
           "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no timed-finish fuel projection for this game"
+          "reasonCode": "not-applicable",
+          "why": "F1 25 has no refuelling"
         },
         "acc": {
           "status": "supported",
@@ -2903,6 +2963,7 @@
     },
     {
       "id": "race-finished",
+      "description": "Confirms you have taken the chequered flag.",
       "family": "SessionEndMessages",
       "group": "session",
       "games": {
@@ -3033,6 +3094,7 @@
     },
     {
       "id": "race-start",
+      "description": "Calls the lead-up to the lights and the green flag at the start.",
       "family": "LapCounter",
       "group": "session",
       "games": {
@@ -3167,6 +3229,7 @@
     },
     {
       "id": "race-time-remaining",
+      "description": "Calls time left in a timed race at set checkpoints.",
       "family": "RaceTime",
       "group": "session",
       "games": {
@@ -3242,6 +3305,7 @@
     },
     {
       "id": "rain-changed",
+      "description": "Calls changes in rain.",
       "family": "ConditionsMonitor",
       "group": "conditions",
       "games": {
@@ -3328,6 +3392,7 @@
     },
     {
       "id": "session-ended",
+      "description": "Tells you the session has ended.",
       "family": "SessionEndMessages",
       "group": "session",
       "games": {
@@ -3385,73 +3450,8 @@
       }
     },
     {
-      "id": "spotter-position",
-      "family": "Spotter",
-      "group": "opponents",
-      "games": {
-        "fm-2023": {
-          "status": "no-data",
-          "method": "native left/right reading changes",
-          "missing": [
-            "identity.car-left-right"
-          ]
-        },
-        "f1-2025": {
-          "status": "no-data",
-          "method": "native left/right reading changes",
-          "missing": [
-            "identity.car-left-right"
-          ]
-        },
-        "acc": {
-          "status": "no-data",
-          "method": "native left/right reading changes",
-          "missing": [
-            "identity.car-left-right"
-          ]
-        },
-        "ac-evo": {
-          "status": "no-data",
-          "method": "native left/right reading changes",
-          "missing": [
-            "identity.car-left-right"
-          ]
-        },
-        "iracing": {
-          "status": "supported",
-          "source": "frame",
-          "method": "native left/right reading changes",
-          "requires": [
-            "identity.car-left-right"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "spotter-position": {
-              "status": "supported",
-              "spoken": false
-            }
-          }
-        },
-        "lmu": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "no native side-by-side reading gate for LMU"
-        },
-        "ams2": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "AMS2 has no required ids for this family"
-        },
-        "gt7": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "GT7 has no Race Engineer trigger branch"
-        }
-      }
-    },
-    {
       "id": "tyre-temperature",
+      "description": "Warns when tyres are cold, hot or cooking; the back-to-normal variant is silent.",
       "family": "TyreMonitor",
       "group": "car-health",
       "games": {
@@ -3658,6 +3658,7 @@
     },
     {
       "id": "water-temperature",
+      "description": "Warns when engine water temperature is too high and when it recovers.",
       "family": "EngineMonitor",
       "group": "car-health",
       "games": {

@@ -36,7 +36,10 @@ export const supportedHandlers = (game: GameId, family: RaceEngineerEventFamily)
     const cell = cells[event];
     if (cell.status !== "supported" || cell.handler === undefined) continue;
     if (cell.handler.kind === "frame") frame.push(cell.handler);
-    else radar.push(cell.handler);
+    else {
+      radar.push(cell.handler);
+      if (cell.handler.frame) frame.push(cell.handler.frame);
+    }
   }
   const built = { frame, radar };
   supportedCache.set(key, built);

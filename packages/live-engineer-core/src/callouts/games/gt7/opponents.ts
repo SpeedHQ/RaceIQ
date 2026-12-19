@@ -11,5 +11,4 @@ export const gt7Opponents: AreaCallouts<"gt7", "opponents"> = {
   "multiclass-traffic": cell,
   "driver-changed": cell,
   "proximity-spotter": cell,
-  "spotter-position": cell,
 };

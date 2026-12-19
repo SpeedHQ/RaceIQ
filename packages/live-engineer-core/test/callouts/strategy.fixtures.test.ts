@@ -11,6 +11,7 @@ const GAMES: readonly Game[] = ["fm-2023", "f1-2025", "acc", "ac-evo", "iracing"
 const LAPS_ONLY: readonly Game[] = ["f1-2025", "fm-2023"];
 const VOLUME: readonly Game[] = GAMES.filter((game) => !LAPS_ONLY.includes(game));
 const lapsOnly = (game: Game) => LAPS_ONLY.includes(game);
+const REFUELLING: readonly Game[] = GAMES.filter((game) => game !== "f1-2025");
 
 const value = (semanticId: string, current: unknown): ResolvedValue<unknown> => ({ semanticId, value: current, unit: null, mappingStatus: "direct", state: "ok", confidence: 1, freshness: "fresh", confidenceComponents: { semanticFidelity: 1, freshness: 1, inputCompleteness: 1 }, provenance: {} as ResolvedValue<unknown>["provenance"], schemaVersion: "test", limitations: [] });
 
@@ -46,7 +47,7 @@ const FUEL_NO_DATA: readonly Game[] = ["gt7"];
 const fired = (game: Game, fire: RaceEngineerTriggerDraftV1): RaceEngineerTriggerDraftV1[] => (FUEL_NO_DATA.includes(game) ? [] : [fire]);
 
 describe("fuel warning: fuel-low", () => {
-  for (const game of GAMES) {
+  for (const game of REFUELLING) {
     test(`${game} fuel-low: fires once when fuel drops below 2 laps`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
@@ -80,7 +81,7 @@ describe("fuel warning: fuel-low", () => {
 });
 
 describe("fuel warning: fuel-critical", () => {
-  for (const game of GAMES) {
+  for (const game of REFUELLING) {
     test(`${game} fuel-critical: fires once below 1 lap of fuel, re-arms after refuel to 2 laps`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
@@ -113,7 +114,12 @@ describe("fuel warning: fuel-critical", () => {
 });
 
 describe("fuel warning: baseline and invalid input", () => {
-  for (const game of LAPS_ONLY) {
+  test("f1-2025 has no refuelling: fuel warnings never fire, however low the fuel", () => {
+    const d = fuel("f1-2025");
+    for (const laps of [3, 1.9, 0.9, 0.5]) expect(d.consume(fuelInputs("f1-2025", laps))).toEqual([]);
+  });
+
+  for (const game of LAPS_ONLY.filter((game) => REFUELLING.includes(game))) {
     test(`${game} fuel baseline: first frame never fires, even at 0.5 laps; the second low frame fires critical`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 0.5))).toEqual([]);
@@ -159,7 +165,7 @@ describe("fuel warning: baseline and invalid input", () => {
 
 describe("fuel warning: pit-this-lap (fm-2023 only)", () => {
   const critical = (game: Game, lap: number, pit = false) => ({ ...fuelInputs(game, 0.9, lap), ...(pit ? { "race.pit-status": "pit" } : {}) });
-  for (const game of GAMES) {
+  for (const game of REFUELLING) {
     const draft = (lap: number): RaceEngineerTriggerDraftV1 => ({ eventKey: "pit-this-lap", severity: "warning", payload: { lap, remainingLaps: fuelPayload(game, 0.9).remainingLaps }, evidenceSemanticIds: [...fuelEvidence(game), "timing.lap-number"] } as RaceEngineerTriggerDraftV1);
     if (game === "fm-2023") {
       test("fm-2023 pit-this-lap: fires on the next start-finish crossing after fuel-critical, once", () => {

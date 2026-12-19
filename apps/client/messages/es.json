@@ -139,6 +139,7 @@
   "settings_sound_url_label": "URL del sonido",
   "settings_sound_url_desc": "Pega un enlace directo a un archivo .mp3 o .wav. Los clips cortos (<1 s) funcionan mejor.",
   "settings_sound_play": "Reproducir",
+  "settings_sound_countdown_volume": "Volumen de la cuenta atrás de frenada",
   "ai_refresh_models_failed": "No se pudieron actualizar los modelos",
   "ai_save_key_failed": "No se pudo guardar la clave de API",
   "ai_save_settings_failed": "No se pudo guardar la configuración de IA",

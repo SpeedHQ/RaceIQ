@@ -137,6 +137,7 @@
   "settings_sound_url_label": "Äänen URL-osoite",
   "settings_sound_url_desc": "Liitä suora linkki .mp3- tai .wav-tiedostoon. Lyhyet leikkeet (<1 s) toimivat parhaiten.",
   "settings_sound_play": "Toista",
+  "settings_sound_countdown_volume": "Jarrutuslaskurin äänenvoimakkuus",
   "ai_refresh_models_failed": "Mallien päivitys epäonnistui",
   "ai_save_key_failed": "API-avaimen tallennus epäonnistui",
   "ai_save_settings_failed": "Tekoälyasetusten tallennus epäonnistui",

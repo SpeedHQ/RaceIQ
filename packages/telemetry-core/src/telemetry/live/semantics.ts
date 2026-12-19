@@ -79,10 +79,15 @@ export function liveEngineerPaceRequiredSemanticIds(gameId: GameId): readonly st
   return isEngineerSupportedGameId(gameId) ? LIVE_ENGINEER_PACE_REQUIRED[gameId] ?? [] : [];
 }
 
-const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Record<(typeof LIVE_ENGINEER_GAME_IDS)[number], readonly string[]> = {
+const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["identity.player-car-index", "session.session-state", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.pit-status", "race.competitor.car-index", "race.competitor.connected", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed", "race.competitor.pit-status"],
+  "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x", "motion.competitor.position-z"],
   iracing: ["identity.car-left-right"],
 };
+
+export function liveEngineerSpotterSemanticIds(gameId: GameId): readonly string[] {
+  return LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS[gameId] ?? [];
+}
 
 const RADAR_CAUTION_SEMANTIC_IDS = ["race.safety-car-status", "race.flag-status", "session.session-flags"];
 const RADAR_POSITION_SEMANTIC_IDS = [
@@ -103,7 +108,7 @@ const LIVE_RADAR_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: withGapTrendIds("acc", RADAR_POSITION_SEMANTIC_IDS),
   "f1-2025": withGapTrendIds("f1-2025", RADAR_POSITION_SEMANTIC_IDS),
   "ac-evo": withGapTrendIds("ac-evo", RADAR_POSITION_SEMANTIC_IDS),
-  lmu: withGapTrendIds("lmu", ["race.on-pit-road"]),
+  lmu: withGapTrendIds("lmu", RADAR_POSITION_SEMANTIC_IDS),
   iracing: withGapTrendIds("iracing", ["identity.car-left-right", "session.session-state", "motion.speed", "race.pit-status", "race.on-pit-road", ...RADAR_CAUTION_SEMANTIC_IDS]),
 };
 
@@ -113,7 +118,7 @@ export function liveRadarSemanticIds(gameId: GameId): readonly string[] {
 
 export function liveEngineerRequiredSemanticIds(gameId: GameId): readonly string[] {
   if (!isEngineerSupportedGameId(gameId)) return [];
-  return [...new Set([...liveEngineerPaceRequiredSemanticIds(gameId), ...(gameId in LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS ? LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS[gameId as keyof typeof LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS] : [])])];
+  return [...new Set([...liveEngineerPaceRequiredSemanticIds(gameId), ...liveEngineerSpotterSemanticIds(gameId)])];
 }
 
 export function liveSemanticIds(gameId: GameId): readonly string[] {

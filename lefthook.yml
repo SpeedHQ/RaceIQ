@@ -18,7 +18,7 @@ pre-commit:
         - "packages/shared/telemetry/**"
         - "packages/tooling-catalog/src/**"
         - "apps/backend/test/live-engineer/callout-baselines/**"
-      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/callouts/generated docs/reference/race-engineer-coverage.md
+      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/callouts/generated docs/reference/race-engineer-coverage.html
 
     - name: typecheck
       glob: *code_inputs

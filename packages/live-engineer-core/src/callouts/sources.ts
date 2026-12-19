@@ -36,7 +36,11 @@ export const SOURCE_IDS = {
       "identity.car-left-right", "session.session-state", "motion.speed", "race.on-pit-road", "session.session-flags",
       "timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status",
     ],
-    lmu: ["race.on-pit-road", "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind"],
+    lmu: [
+      "identity.player-car-index", "motion.speed", "race.on-pit-road", "race.competitor.car-index",
+      "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed",
+      "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind",
+    ],
     ams2: null,
     gt7: null,
   },

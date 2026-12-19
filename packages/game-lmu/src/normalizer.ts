@@ -264,7 +264,7 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   absLevel: "ABSLevel",
 };
 
-function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ"> {
+function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ"> {
   if (!context?.competitors?.length) return {};
   const carIndex: number[] = [];
   const position: number[] = [];
@@ -288,7 +288,11 @@ function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExt
     z.push(0 - posZ);
   }
   if (carIndex.length === 0) return {};
-  return { competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z };
+  const player = context.playerVehicleId;
+  return {
+    ...(player !== null && carIndex.includes(player) ? { playerCarIndex: player } : {}),
+    competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z,
+  };
 }
 
 export function normalizeLMUSourceFrame(

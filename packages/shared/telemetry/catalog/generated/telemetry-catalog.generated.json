@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "7d101a063fa63b3d06c85d515916360b53f5163ce7c1b4c001423af2aa45efe7"
+    "contentHash": "3225b860f8eeb1a9a2bfe2ece2ec774edbd525baba8ba9f875d1130185e668e4"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -21982,9 +21982,30 @@
           }
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "index",
+          "sources": [
+            "lmu.playerCarIndex"
+          ],
+          "freshness": "continuous",
+          "normalization": "scoring mID of the vehicle flagged isPlayer, only when it is present in competitorCarIndex",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:identity.player-car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.playerCarIndex"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "d265086b2605cadf600019e2ffdee8df74c4f52b331c5e716e3ecd8618f8164d"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -108613,6 +108634,18 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.playerCarIndex",
+        "label": "Player Car Index",
+        "unit": "index",
+        "dataType": "number",
+        "count": 1,
+        "description": "LMU scoring vehicle mID of the player car; matches one entry of competitorCarIndex.",
+        "semanticId": "identity.player-car-index",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.primaryFlag",
         "label": "Primary Flag",
         "unit": "enum",
@@ -111706,13 +111739,13 @@
         "recorded": 730
       },
       "lmu": {
-        "total": 263,
+        "total": 264,
         "packet": 127,
-        "extension": 136,
+        "extension": 137,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 263
+        "recorded": 264
       },
       "ams2": {
         "total": 118,

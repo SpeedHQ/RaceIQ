@@ -17,51 +17,55 @@ const gapVariants = {
 } as const;
 
 export const CALLOUTS = {
-  "position-changed": { family: "Position", source: "frame", variants: { "position-changed": { spoken: true } } },
-  "race-start": { family: "LapCounter", source: "frame", variants: { "pre-lights": { spoken: true }, "green-flag": { spoken: true } } },
-  "final-lap": { family: "LapCounter", source: "frame", variants: { "final-lap": { spoken: true } } },
-  "lap-count": { family: "LapCounter", source: "frame", variants: { "lap-completed": { spoken: true } } },
-  "lap-time": { family: "LapTimes", source: "frame", variants: { "lap-completed": { spoken: true } } },
-  "pace-update": { family: "LapTimes", source: "frame", variants: { "pace-update": { spoken: true } } },
-  "race-time-remaining": { family: "RaceTime", source: "frame", variants: { "race-time-remaining": { spoken: true } } },
-  "race-finished": { family: "SessionEndMessages", source: "frame", variants: { "race-finished": { spoken: true } } },
-  "session-ended": { family: "SessionEndMessages", source: "frame", variants: { "session-ended": { spoken: true } } },
+  "position-changed": { description: "Calls your new race position once an overtake or lost place sticks.", family: "Position", source: "frame", variants: { "position-changed": { spoken: true } } },
+  "race-start": { description: "Calls the lead-up to the lights and the green flag at the start.", family: "LapCounter", source: "frame", variants: { "pre-lights": { spoken: true }, "green-flag": { spoken: true } } },
+  "final-lap": { description: "Tells you when you start the last lap.", family: "LapCounter", source: "frame", variants: { "final-lap": { spoken: true } } },
+  "lap-count": { description: "Calls the lap count each time a lap is completed.", family: "LapCounter", source: "frame", variants: { "lap-completed": { spoken: true } } },
+  "lap-time": { description: "Reads your lap time as you cross the line.", family: "LapTimes", source: "frame", variants: { "lap-completed": { spoken: true } } },
+  "pace-update": { description: "Mid-lap check of your pace against your best lap.", family: "LapTimes", source: "frame", variants: { "pace-update": { spoken: true } } },
+  "race-time-remaining": { description: "Calls time left in a timed race at set checkpoints.", family: "RaceTime", source: "frame", variants: { "race-time-remaining": { spoken: true } } },
+  "race-finished": { description: "Confirms you have taken the chequered flag.", family: "SessionEndMessages", source: "frame", variants: { "race-finished": { spoken: true } } },
+  "session-ended": { description: "Tells you the session has ended.", family: "SessionEndMessages", source: "frame", variants: { "session-ended": { spoken: true } } },
   "fuel-warning": {
+    description: "Warns when fuel runs low or critical, then tells you to pit this lap.",
     family: "Fuel", source: "frame",
     variants: { "fuel-low": { spoken: true }, "fuel-critical": { spoken: true }, "pit-this-lap": { spoken: true }, "pit-pit-pit": { spoken: true } },
   },
-  "fuel-to-finish": { family: "Strategy", source: "frame", variants: { "fuel-save-required": { spoken: true }, "fuel-to-finish": { spoken: true } } },
-  "push-now": { family: "PushNow", source: "frame", variants: { "push-now": { spoken: true } } },
-  "pit-lane": { family: "PitStops", source: "frame", variants: { "pit-entry": { spoken: false }, "pit-exit": { spoken: false } } },
-  "flag-change": { family: "FlagsMonitor", source: "frame", variants: { "flag-change": { spoken: true } } },
-  "penalty-issued": { family: "Penalties", source: "frame", variants: { "penalty-issued": { spoken: true } } },
-  "rain-changed": { family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": { spoken: true } } },
-  drs: { family: "OvertakingAidsMonitor", source: "frame", variants: { "drs-open": { spoken: true }, "drs-closed": { spoken: true } } },
+  "fuel-to-finish": { description: "Says whether you have enough fuel to finish or how much you must save.", family: "Strategy", source: "frame", variants: { "fuel-save-required": { spoken: true }, "fuel-to-finish": { spoken: true } } },
+  "push-now": { description: "Tells you to push in the closing laps once fuel is safe to the finish.", family: "PushNow", source: "frame", variants: { "push-now": { spoken: true } } },
+  "pit-lane": { description: "Silent marker when you enter or leave the pit lane; never voiced.", family: "PitStops", source: "frame", variants: { "pit-entry": { spoken: false }, "pit-exit": { spoken: false } } },
+  "flag-change": { description: "Calls yellow, blue, green and other flag changes.", family: "FlagsMonitor", source: "frame", variants: { "flag-change": { spoken: true } } },
+  "penalty-issued": { description: "Tells you when you receive a penalty.", family: "Penalties", source: "frame", variants: { "penalty-issued": { spoken: true } } },
+  "rain-changed": { description: "Calls changes in rain.", family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": { spoken: true } } },
+  drs: { description: "Tells you when DRS opens or closes.", family: "OvertakingAidsMonitor", source: "frame", variants: { "drs-open": { spoken: true }, "drs-closed": { spoken: true } } },
   "tyre-temperature": {
+    description: "Warns when tyres are cold, hot or cooking; the back-to-normal variant is silent.",
     family: "TyreMonitor", source: "frame",
     variants: { "tyres-cold": { spoken: true }, "tyres-hot": { spoken: true }, "tyres-cooking": { spoken: true }, "tyres-normal": { spoken: false } },
   },
   "water-temperature": {
+    description: "Warns when engine water temperature is too high and when it recovers.",
     family: "EngineMonitor", source: "frame",
     variants: { "water-temperature-hot": { spoken: true }, "water-temperature-clear": { spoken: true } },
   },
-  "damage-reported": { family: "DamageReporting", source: "frame", variants: { "damage-reported": { spoken: true } } },
-  "gap-trend": { family: "Timings", source: "gap-trend", variants: gapVariants },
-  "battle-ahead": { family: "Timings", source: "gap-trend", variants: { "battle-ahead": { spoken: true } } },
-  incident: { family: "Timings", source: "gap-trend", variants: { "incident-crash": { spoken: true }, "incident-pileup": { spoken: true } } },
-  hazard: { family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": { spoken: true }, "hazard-slow-ahead": { spoken: true } } },
-  "opponent-lap-completed": { family: "Opponents", source: "frame", variants: { "opponent-lap-completed": { spoken: false } } },
-  "multiclass-traffic": { family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": { spoken: true } } },
-  "driver-changed": { family: "DriverSwaps", source: "frame", variants: { "driver-changed": { spoken: true } } },
+  "damage-reported": { description: "Reports new car damage.", family: "DamageReporting", source: "frame", variants: { "damage-reported": { spoken: true } } },
+  "gap-trend": { description: "Tells you if the car ahead or behind is closing or pulling away.", family: "Timings", source: "gap-trend", variants: gapVariants },
+  "battle-ahead": { description: "Tells you when the cars ahead of you are fighting each other.", family: "Timings", source: "gap-trend", variants: { "battle-ahead": { spoken: true } } },
+  incident: { description: "Calls crashes and pileups elsewhere on track.", family: "Timings", source: "gap-trend", variants: { "incident-crash": { spoken: true }, "incident-pileup": { spoken: true } } },
+  hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": { spoken: true }, "hazard-slow-ahead": { spoken: true } } },
+  "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": { spoken: false } } },
+  "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": { spoken: true } } },
+  "driver-changed": { description: "Confirms a driver swap in endurance races.", family: "DriverSwaps", source: "frame", variants: { "driver-changed": { spoken: true } } },
   "proximity-spotter": {
+    description: "Spotter: speaks \"car left\", \"car right\", \"three wide\", \"clear\" and \"still there\"; the silent spotter-position variant records each change in the count of cars beside you.",
     family: "Spotter", source: "radar",
     variants: {
       "car-left": { spoken: true }, "car-right": { spoken: true }, "three-wide-left": { spoken: true }, "three-wide-right": { spoken: true },
       "clear-left": { spoken: true }, "clear-right": { spoken: true }, "still-there": { spoken: true },
+      "spotter-position": { spoken: false },
     },
   },
-  "spotter-position": { family: "Spotter", source: "frame", variants: { "spotter-position": { spoken: false } } },
-} as const satisfies Record<string, { family: RaceEngineerEventFamily; source: CalloutSource; variants: Record<string, { spoken: boolean }> }>;
+} as const satisfies Record<string, { description: string; family: RaceEngineerEventFamily; source: CalloutSource; variants: Record<string, { spoken: boolean }> }>;
 
 export type CalloutEventId = keyof typeof CALLOUTS;
 export type Variant<E extends CalloutEventId> = keyof (typeof CALLOUTS)[E]["variants"] & string;
@@ -74,7 +78,7 @@ export const CALLOUT_AREAS = {
   conditions: ["rain-changed"],
   opponents: [
     "gap-trend", "battle-ahead", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "driver-changed",
-    "proximity-spotter", "spotter-position",
+    "proximity-spotter",
   ],
 } as const satisfies Record<string, readonly CalloutEventId[]>;
 export type CalloutArea = keyof typeof CALLOUT_AREAS;
@@ -123,8 +127,7 @@ export type EventPayloads = DefinePayloads<{
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
   "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
-  "proximity-spotter": { [V in Variant<"proximity-spotter">]: never };
-  "spotter-position": { "spotter-position": { previous: Scalar; current: Scalar } };
+  "proximity-spotter": { [V in Exclude<Variant<"proximity-spotter">, "spotter-position">]: never } & { "spotter-position": { previous: Scalar; current: Scalar } };
 }>;
 type IncidentPayload = { carCount: number; corner: Scalar; afterCorner: Scalar; ahead: Scalar };
 type HazardPayload = { carCount: number; distanceM: number };
@@ -175,6 +178,8 @@ export interface Handler<
   readiness: readonly Ready[];
   optional: readonly Opt[];
   gate?: "any";
+  /** Non-frame source this handler reads from its context; the game must provide it. */
+  source?: Exclude<CalloutSource, "frame">;
   emits: readonly V[];
   createState(): S;
   run(input: HandlerInput<E, Req, Opt>, state: S, emit: Emit<E, V>): void;
@@ -182,17 +187,24 @@ export interface Handler<
 
 export type RadarMode = "native-side" | "positions";
 
-export interface RadarHandler<E extends CalloutEventId, V extends Variant<E>> {
+type FrameCompanion<E extends CalloutEventId> = Handler<E, any, any, any, Variant<E>, any>;
+
+export interface RadarHandler<E extends CalloutEventId, V extends Variant<E>, F extends FrameCompanion<E> | undefined = FrameCompanion<E> | undefined> {
   kind: "radar";
   event: E;
   mode: RadarMode;
   emits: readonly V[];
+  /** Frame handler the trigger catalog runs for this event alongside the radar's spoken calls. */
+  frame?: F;
 }
 
 export type AnyHandler = Handler<any, any, any, any, any, any> | RadarHandler<any, any>;
 export type HandlerFor<E extends CalloutEventId> =
   | Handler<E, any, any, any, Variant<E>, any>
   | RadarHandler<E, Variant<E>>;
+
+export const frameHandlerOf = (handler: AnyHandler): Handler<any, any, any, any, any, any> | undefined =>
+  handler.kind === "frame" ? handler : handler.frame;
 
 export function defineHandler<
   const E extends CalloutEventId,
@@ -205,22 +217,27 @@ export function defineHandler<
   return { kind: "frame", ...handler };
 }
 
-export function radarEvent<const E extends CalloutEventId, const V extends Variant<E>>(
-  spec: Omit<RadarHandler<E, V>, "kind">,
-): RadarHandler<E, V> {
+export function radarEvent<const E extends CalloutEventId, const V extends Variant<E>, const F extends FrameCompanion<E> | undefined = undefined>(
+  spec: Omit<RadarHandler<E, V, F>, "kind">,
+): RadarHandler<E, V, F> {
   return { kind: "radar", ...spec };
 }
 
 type EventOf<H> = H extends { event: infer E extends CalloutEventId } ? E : never;
-type Emits<H> = H extends { emits: readonly (infer V)[] } ? V : never;
+type CompanionEmits<F> = F extends { emits: readonly (infer V)[] } ? V : never;
+type Emits<H> = H extends { emits: readonly (infer V)[] } ? V | (H extends { frame?: infer F } ? CompanionEmits<F> : never) : never;
 type Gate<H> = H extends { kind: "frame"; requires: readonly (infer Req)[]; readiness: readonly (infer Ready)[] } ? Req | Ready : never;
 type SourceMissing<G extends GameId, E extends CalloutEventId> =
   (typeof CALLOUTS)[E]["source"] extends infer S extends keyof typeof SOURCE_IDS
     ? (typeof SOURCE_IDS)[S][G] extends null ? `${S} source` : never
     : never;
-export type Missing<G extends GameId, H> = Exclude<Gate<H>, TelemetryAvailableId<G>> | SourceMissing<G, EventOf<H>>;
+type HandlerSourceMissing<G extends GameId, H> = H extends { kind: "frame"; source: infer S extends keyof typeof SOURCE_IDS }
+  ? (typeof SOURCE_IDS)[S][G] extends null ? `${S} source` : never
+  : never;
+export type Missing<G extends GameId, H> =
+  Exclude<Gate<H>, TelemetryAvailableId<G>> | SourceMissing<G, EventOf<H>> | HandlerSourceMissing<G, H>;
 
-export type NotBuiltReason = "detector-not-implemented" | "no-game-branch" | "renderer-unavailable";
+export type NotBuiltReason = "detector-not-implemented" | "no-game-branch" | "renderer-unavailable" | "not-applicable";
 
 export interface NotBuiltCell {
   status: "not-built";

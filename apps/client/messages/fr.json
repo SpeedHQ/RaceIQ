@@ -195,6 +195,7 @@
   "settings_sound_url_label": "URL du son",
   "settings_sound_url_desc": "Collez un lien direct vers un fichier .mp3 ou .wav. Les extraits courts (<1s) sont les plus adaptés.",
   "settings_sound_play": "Lire",
+  "settings_sound_countdown_volume": "Volume du compte à rebours de freinage",
   "ai_refresh_models_failed": "Échec de l’actualisation des modèles",
   "ai_save_key_failed": "Échec de l’enregistrement de la clé API",
   "ai_save_settings_failed": "Échec de l’enregistrement des paramètres de l’IA",

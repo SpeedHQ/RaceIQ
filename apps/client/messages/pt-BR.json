@@ -139,6 +139,7 @@
   "settings_sound_url_label": "URL do som",
   "settings_sound_url_desc": "Cole um link direto para um arquivo .mp3 ou .wav. Clipes curtos (<1s) funcionam melhor.",
   "settings_sound_play": "Reproduzir",
+  "settings_sound_countdown_volume": "Volume da contagem regressiva de frenagem",
   "ai_refresh_models_failed": "Falha ao atualizar os modelos",
   "ai_save_key_failed": "Falha ao salvar a chave de API",
   "ai_save_settings_failed": "Falha ao salvar as configurações de IA",
