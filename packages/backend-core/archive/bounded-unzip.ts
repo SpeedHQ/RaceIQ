@@ -1,4 +1,4 @@
-import { unzipSync, type Unzipped } from "fflate";
+export type ZipEntries = Record<string, Uint8Array>;
 
 const MIB = 1024 * 1024;
 
@@ -164,10 +164,20 @@ export function preflightZip(bytes: Uint8Array, limits: ZipExtractionLimits): vo
   }
 }
 
-export function unzipBounded(
+export async function createZip(entries: Record<string, Uint8Array | string>): Promise<Uint8Array<ArrayBuffer>> {
+  return new Bun.Archive(entries, { format: "zip" }).bytes();
+}
+
+export async function readZip(bytes: Uint8Array): Promise<ZipEntries> {
+  const files = [...(await new Bun.Archive(bytes, { format: "zip" }).files())];
+  const contents = await Promise.all(files.map(([, file]) => file.bytes()));
+  return Object.fromEntries(files.map(([name], index) => [name, contents[index]!]));
+}
+
+export async function unzipBounded(
   bytes: Uint8Array,
   limits: ZipExtractionLimits,
-): Unzipped {
+): Promise<ZipEntries> {
   preflightZip(bytes, limits);
-  return unzipSync(bytes);
+  return readZip(bytes);
 }

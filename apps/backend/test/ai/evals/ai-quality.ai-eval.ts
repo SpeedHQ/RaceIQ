@@ -44,6 +44,26 @@ import {
 const evalApiKey = await getEvalApiKey();
 const describeIf = evalApiKey ? describe : describe.skip;
 
+const lapPacketsById = new Map(
+  await Promise.all(
+    listLapFixtures().map(async (fx) => [fx.id, await loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry)] as const),
+  ),
+);
+const comparePacketsById = new Map(
+  await Promise.all(
+    listComparePairFixtures().map(
+      async (fx) =>
+        [
+          fx.id,
+          [
+            await loadLapPackets(fx.__file, fx.lapA.packetsPath, fx.lapA.packetsEntry),
+            await loadLapPackets(fx.__file, fx.lapB.packetsPath, fx.lapB.packetsEntry),
+          ],
+        ] as const,
+    ),
+  ),
+);
+
 /**
  * Model-graded (LLM-as-judge) scorers only run when a local LM Studio judge
  * is reachable. Opt in with EVAL_LOCAL_JUDGE=1 (LM Studio serving
@@ -66,7 +86,7 @@ describeIf("AI quality — Lap Analyst", () => {
   }
 
   for (const fx of fixtures) {
-    const packets = loadLapPackets(fx.__file, fx.packetsPath, fx.packetsEntry);
+    const packets = lapPacketsById.get(fx.id) ?? null;
     const hasPackets = packets !== null && packets.length > 0;
     const runOrSkip = hasPackets ? test : test.skip;
 
@@ -117,8 +137,7 @@ describeIf("AI quality — Compare Engineer", () => {
   }
 
   for (const fx of fixtures) {
-    const packetsA = loadLapPackets(fx.__file, fx.lapA.packetsPath, fx.lapA.packetsEntry);
-    const packetsB = loadLapPackets(fx.__file, fx.lapB.packetsPath, fx.lapB.packetsEntry);
+    const [packetsA, packetsB] = comparePacketsById.get(fx.id) ?? [null, null];
     const hasPackets = packetsA && packetsB && packetsA.length > 0 && packetsB.length > 0;
     const runOrSkip = hasPackets ? test : test.skip;
 

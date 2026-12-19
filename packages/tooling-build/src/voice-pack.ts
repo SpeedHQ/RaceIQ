@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { zipSync } from "fflate";
 import { withVerifiedVoicePackArchive } from "@raceiq/live-engineer/server";
 import { ROOT_DIR } from "./root";
 import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
@@ -24,7 +23,7 @@ async function main() {
     }
     const manifest = await validatePack(SOURCE, LIVE_ENGINEER_AUDIO_PACKAGE.packageVersion);
     await visit(SOURCE, `${PACK_NAME}/qwen-v3`);
-    const bytes = zipSync(data, { level: 6 });
+    const bytes = await new Bun.Archive(data, { format: "zip" }).bytes();
     await mkdir(resolve(target, ".."), { recursive: true });
     await writeFile(target, bytes);
     const metadata = { engineVersion: manifest.engineVersion, catalogVersion: manifest.catalogVersion, packageVersion: manifest.packageVersion, language: manifest.language, sha256: createHash("sha256").update(bytes).digest("hex") };
