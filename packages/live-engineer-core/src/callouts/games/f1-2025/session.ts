@@ -1,0 +1,17 @@
+import {
+  finalLapByCountAnySession, lapTimeSkippingPitStatus, paceUpdateSkippingPitStatus, positionSingleClassField,
+  raceFinishedOnResultStatus, raceStartAtLightsOut,
+} from "../../blocks/session";
+import { notBuilt, supported, type AreaCallouts } from "../../types";
+
+export const f12025Session: AreaCallouts<"f1-2025", "session"> = {
+  "position-changed": supported(positionSingleClassField),
+  "race-start": supported(raceStartAtLightsOut, { "pre-lights": notBuilt("no-game-branch", "F1 25 stamps the race start at lights out; no formation callout") }),
+  "final-lap": supported(finalLapByCountAnySession),
+  "lap-count": notBuilt("no-game-branch", "F1 25 counts laps only toward the final lap; no lap-completed callout"),
+  "lap-time": supported(lapTimeSkippingPitStatus),
+  "pace-update": supported(paceUpdateSkippingPitStatus),
+  "race-time-remaining": notBuilt("no-game-branch", "no race clock branch for F1 25"),
+  "race-finished": supported(raceFinishedOnResultStatus({ finishedCode: 3 })),
+  "session-ended": notBuilt("no-game-branch", "F1 25 has no session-over branch"),
+};

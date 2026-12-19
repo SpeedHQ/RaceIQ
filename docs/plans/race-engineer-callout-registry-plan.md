@@ -9,6 +9,17 @@ still to confirm are in [Open items](#open-items-resolved-in-s0-before-fan-out).
 - Behaviour parity is mandatory and proven by characterization fixtures written on
   today's code first ([Parity with today](#parity-with-today)).
 - One intended difference: Spotter family capability follows the radar.
+- Second intended difference (user decision after S0): a game × event whose gate needs
+  an id the telemetry catalog marks `unavailable` for that game is `no-data`, never
+  `supported`. S0 found 36 such game × family pairs (gt7 13; the rest listed in the S0
+  report). Real telemetry never carries those ids, so live callouts do not change; the
+  synthetic characterization fixtures that feed them, the AC6 capability/gate snapshots,
+  and the derived gates change for exactly those cells. S5 may edit only those fixture
+  cases (fire → silent) and regenerate only those snapshot entries; any other fixture or
+  snapshot diff still fails AC13/AC6. The same applies to fixtures that call a family
+  trigger directly for a game whose family gate is `[]` today (lmu, ams2, gt7): the
+  family is never available in production there, so those cells are `not-built` and
+  their direct-call fixtures become silent.
 - Execution: orchestrated (four area workers, one independent checker); the main
   session commits each verified milestone. Milestones: (1) characterization fixtures
   and baselines green on today's code; (2) S0 types and exit gate; (3) S1–S4
@@ -412,7 +423,8 @@ generated doc header says so.
 - `callouts/generated/race-engineer-catalog.generated.json` — committed output.
 - `packages/tooling-catalog/src/race-engineer/` — generator CLI and Markdown rendering.
   Adds a `@raceiq/live-engineer-core` dependency to `tooling-catalog`; no cycle.
-- `packages/tooling/ci/check-race-engineer-catalog.ts` — CI entry.
+- CI entry: `ci:check-race-engineer` in `apps/e2e/package.json` runs
+  `race-engineer:catalog:check` directly; no wrapper script.
 
 ### Generated matrix
 
@@ -687,7 +699,7 @@ writing only its fixture file; the main session runs them and commits them green
 | S2 Strategy: fuel warning, fuel to finish, push now, pit lane | worker | `callouts/blocks/strategy.ts`, `callouts/games/*/strategy.ts`, its fixture file | S0 |
 | S3 Car health, race control, conditions, DRS | worker | `callouts/blocks/{car-health,race-control,conditions}.ts`, `callouts/games/*/{car-health,race-control,conditions}.ts`, its fixture file | S0 |
 | S4 Opponents: gap trend, battle, incident, hazard, opponent laps, multiclass, driver swaps, spotters | worker | `callouts/blocks/opponents.ts`, `callouts/games/*/opponents.ts`, its fixture file | S0 |
-| S5 Dispatch rewire, family-trigger dispatchers, derived gates, `buildMatrix`, generator, generated outputs, doc, hook and CI wiring, removal of moved logic | main | `race-engineer-triggers/**`, `callouts/matrix.ts`, `callouts/games/*/index.ts`, `callouts/generated/*`, `packages/tooling-catalog/**`, root and package `package.json`, `docs/reference/race-engineer-coverage.md`, `lefthook.yml`, `turbo.json`, `apps/e2e/{package.json,turbo.json}`, `packages/tooling/ci/{check-race-engineer-catalog.ts,affected-verification.ts}`, `.github/workflows/build-test.yml` | S1–S4 |
+| S5 Dispatch rewire, family-trigger dispatchers, derived gates, `buildMatrix`, generator, generated outputs, doc, hook and CI wiring, removal of moved logic | main | `race-engineer-triggers/**`, `callouts/matrix.ts`, `callouts/games/*/index.ts`, `callouts/generated/*`, `packages/tooling-catalog/**`, root and package `package.json`, `docs/reference/race-engineer-coverage.md`, `lefthook.yml`, `turbo.json`, `apps/e2e/{package.json,turbo.json}`, `packages/tooling/ci/affected-verification.ts`, `.github/workflows/build-test.yml` | S1–S4 |
 
 Each worker returns changed paths, the fixture inputs each handler reuses, and any behaviour it
 could not move without change (escalated, not decided by the worker). One checker

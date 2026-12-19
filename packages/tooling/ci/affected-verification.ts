@@ -38,6 +38,7 @@ const utilities = {
   locales: "ci:check-locales",
   dbUpgrade: "ci:check-db-upgrade",
   telemetry: "ci:check-telemetry",
+  raceEngineer: "ci:check-race-engineer",
 } as const;
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {

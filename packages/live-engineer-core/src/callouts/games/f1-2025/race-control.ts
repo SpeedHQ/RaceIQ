@@ -1,0 +1,8 @@
+import { flagChangeFromFlagStatus, penaltyIssuedFromCount } from "../../blocks/race-control";
+import { notBuilt, supported, type AreaCallouts } from "../../types";
+
+export const f12025RaceControl: AreaCallouts<"f1-2025", "race-control"> = {
+  "flag-change": supported(flagChangeFromFlagStatus),
+  "penalty-issued": supported(penaltyIssuedFromCount),
+  drs: notBuilt("no-game-branch", "f1-2025 has no DRS callout"),
+};

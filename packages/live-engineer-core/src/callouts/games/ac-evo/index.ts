@@ -1,3 +1,16 @@
-import { allNotBuilt, type GameCallouts } from "../../types";
+import type { GameCallouts } from "../../types";
+import { acEvoSession } from "./session";
+import { acEvoStrategy } from "./strategy";
+import { acEvoCarHealth } from "./car-health";
+import { acEvoRaceControl } from "./race-control";
+import { acEvoConditions } from "./conditions";
+import { acEvoOpponents } from "./opponents";
 
-export const acEvo: GameCallouts<"ac-evo"> = allNotBuilt("no-game-branch", "area registrations pending");
+export const acEvo: GameCallouts<"ac-evo"> = {
+  ...acEvoSession,
+  ...acEvoStrategy,
+  ...acEvoCarHealth,
+  ...acEvoRaceControl,
+  ...acEvoConditions,
+  ...acEvoOpponents,
+};

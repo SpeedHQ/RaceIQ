@@ -71,6 +71,8 @@
     "ibt:probe": "bun packages/tooling-data/src/iracing/probe-ibt.ts",
     "telemetry:catalog": "bun packages/tooling-catalog/src/catalog/generate-telemetry-catalog.ts",
     "telemetry:catalog:check": "bun packages/tooling-catalog/src/catalog/generate-telemetry-catalog.ts --check --repeat",
+    "race-engineer:catalog": "bun packages/tooling-catalog/src/race-engineer/generate-race-engineer-catalog.ts",
+    "race-engineer:catalog:check": "bun packages/tooling-catalog/src/race-engineer/generate-race-engineer-catalog.ts --check --repeat",
     "iracing:cars:seed": "bun packages/tooling-data/src/iracing/seed-cars.ts",
     "iracing:car-classes:seed": "bun packages/tooling-data/src/iracing/seed-car-classes.ts",
     "iracing:tracks:seed": "bun packages/tooling-data/src/iracing/seed-tracks.ts",

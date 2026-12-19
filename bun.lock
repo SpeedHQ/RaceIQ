@@ -1138,6 +1138,7 @@
         "@raceiq/game-ams2": "workspace:*",
         "@raceiq/game-ams2-metadata": "workspace:*",
         "@raceiq/game-iracing-metadata": "workspace:*",
+        "@raceiq/live-engineer-core": "workspace:*",
         "@raceiq/shared": "workspace:*",
       },
       "devDependencies": {

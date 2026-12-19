@@ -10,13 +10,15 @@
     "./catalog/extension-metadata": "./src/catalog/extension-metadata.ts",
     "./catalog/semantic-definitions-competitor": "./src/catalog/semantic-definitions-competitor.ts",
     "./catalog/semantic-definitions-extended": "./src/catalog/semantic-definitions-extended.ts",
-    "./catalog/semantic-definitions-live": "./src/catalog/semantic-definitions-live.ts"
+    "./catalog/semantic-definitions-live": "./src/catalog/semantic-definitions-live.ts",
+    "./race-engineer/generate-race-engineer-catalog": "./src/race-engineer/generate-race-engineer-catalog.ts"
   },
   "dependencies": {
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-ams2-metadata": "workspace:*",
     "@raceiq/game-iracing-metadata": "workspace:*",
-    "@raceiq/game-ams2": "workspace:*"
+    "@raceiq/game-ams2": "workspace:*",
+    "@raceiq/live-engineer-core": "workspace:*"
   },
   "devDependencies": {
     "@babel/parser": "^8.1.7"

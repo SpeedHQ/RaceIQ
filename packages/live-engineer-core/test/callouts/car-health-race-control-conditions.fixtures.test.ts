@@ -36,6 +36,22 @@ const draftOf = (result: RaceEngineerTriggerResultV1): RaceEngineerTriggerDraftV
 const SURFACE_GAMES: readonly Game[] = ["fm-2023", "lmu", "ams2"];
 const CORE_GAMES = GAMES.filter((game) => !SURFACE_GAMES.includes(game));
 
+const NO_DATA: Record<"tyre" | "engine" | "penalties" | "flags" | "rain", readonly Game[]> = {
+  tyre: ["iracing", "gt7"],
+  engine: ["fm-2023", "f1-2025", "lmu", "ams2", "gt7"],
+  penalties: ["fm-2023", "ac-evo", "iracing", "lmu", "ams2", "gt7"],
+  flags: ["fm-2023", "ams2", "gt7"],
+  rain: ["fm-2023", "ac-evo", "iracing", "ams2", "gt7"],
+};
+const expectFires = (actual: unknown, game: Game, family: keyof typeof NO_DATA, expected: object): void => {
+  if (NO_DATA[family].includes(game)) expect(actual).toBeNull();
+  else expect(actual).toMatchObject(expected);
+};
+const expectFiresExactly = (actual: unknown, game: Game, family: keyof typeof NO_DATA, expected: object): void => {
+  if (NO_DATA[family].includes(game)) expect(actual).toBeNull();
+  else expect(actual).toEqual(expected);
+};
+
 describe("tyre monitor", () => {
   const tyreValues = (game: Game, lap: number, sector: number | undefined, temp: number | number[]): Values => {
     const temps = Array.isArray(temp) ? temp : [temp, temp, temp, temp];
@@ -49,18 +65,18 @@ describe("tyre monitor", () => {
     const evidence = ids("timing.lap-number", "timing.sector.current-index", "tire.temperature.core");
 
     test(`${game} tyres-cold: fires a warning at core average 70 on sector 2 two laps after arming, silent at 70.01`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70), 1000)).toEqual({ eventKey: "tyres-cold", severity: "warning", payload: { lap: 3, temperature: 70, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70), 1000), game, "tyre", { eventKey: "tyres-cold", severity: "warning", payload: { lap: 3, temperature: 70, sector: 2 }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70.01), 1000)).toBeNull();
     });
     test(`${game} tyres-hot: fires a warning at core average 100, silent at 99.99`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 100), 1000)).toEqual({ eventKey: "tyres-hot", severity: "warning", payload: { lap: 3, temperature: 100, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 100), 1000), game, "tyre", { eventKey: "tyres-hot", severity: "warning", payload: { lap: 3, temperature: 100, sector: 2 }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 99.99), 1000)).toBeNull();
     });
     test(`${game} tyres-cooking: fires a critical at core average 180, silent (still hot) at 179.99 after hot`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 180), 1000)).toEqual({ eventKey: "tyres-cooking", severity: "critical", payload: { lap: 3, temperature: 180, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 180), 1000), game, "tyre", { eventKey: "tyres-cooking", severity: "critical", payload: { lap: 3, temperature: 180, sector: 2 }, evidenceSemanticIds: evidence });
       const s = arm(120);
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 179.99), 1000)).toBeNull();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 180), 2000)).toMatchObject({ eventKey: "tyres-cooking" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 180), 2000), game, "tyre", { eventKey: "tyres-cooking" });
     });
     test(`${game} tyres: silent one lap after arming (needs 2 laps), outside sector 2, in pit, or without sector`, () => {
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 2, 60), 1000)).toBeNull();
@@ -78,22 +94,22 @@ describe("tyre monitor", () => {
       expect(run(triggerTyreMonitor, arm(), game, { ...tyreValues(game, 3, 2, 60), "timing.lap-number": STALE }, 1000)).toBeNull();
     });
     test(`${game} tyres: averages four corners (60,60,60,100 = 70 is cold; 60,70,80,90 = 75 is normal)`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, [60, 60, 60, 100]), 1000)).toMatchObject({ eventKey: "tyres-cold", payload: { temperature: 70 } });
+      expectFires(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, [60, 60, 60, 100]), 1000), game, "tyre", { eventKey: "tyres-cold", payload: { temperature: 70 } });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, [60, 70, 80, 90]), 1000)).toBeNull();
     });
     test(`${game} tyres: fires once per bucket change, never for a return to normal, and fires again on the next change`, () => {
       const s = arm();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 1000)).toMatchObject({ eventKey: "tyres-cold" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 1000), game, "tyre", { eventKey: "tyres-cold" });
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 60), 2000)).toBeNull();
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 85), 3000)).toBeNull();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 110), 4000)).toMatchObject({ eventKey: "tyres-hot", payload: { lap: 4, temperature: 110, sector: 2 } });
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 190), 5000)).toMatchObject({ eventKey: "tyres-cooking", severity: "critical" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 110), 4000), game, "tyre", { eventKey: "tyres-hot", payload: { lap: 4, temperature: 110, sector: 2 } });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 190), 5000), game, "tyre", { eventKey: "tyres-cooking", severity: "critical" });
     });
     test(`${game} tyres: a sample outside sector 2 or in pit keeps the previous bucket, so the change still fires on the next valid sample`, () => {
       const s = arm();
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 1, 65), 1000)).toBeNull();
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 2000, { pit: true })).toBeNull();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 3000)).toMatchObject({ eventKey: "tyres-cold" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 3000), game, "tyre", { eventKey: "tyres-cold" });
     });
     test(`${game} tyres: never fires when the arming sample had no lap number`, () => {
       const s = createPreviousValueState();
@@ -106,20 +122,20 @@ describe("tyre monitor", () => {
     const arm = (temp = 85, lap = 1) => { const s = createPreviousValueState(); expect(run(triggerTyreMonitor, s, game, tyreValues(game, lap, 2, temp), 0)).toBeNull(); return s; };
     const evidence = ids("timing.lap-number", "tire.temperature.surface.representative");
     test(`${game} tyres-cold: fires a warning at surface average 70 on the next lap, silent at 70.01`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 70), 1000)).toEqual({ eventKey: "tyres-cold", severity: "warning", payload: { lap: 2, temperature: 70 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 70), 1000), game, "tyre", { eventKey: "tyres-cold", severity: "warning", payload: { lap: 2, temperature: 70 }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 70.01), 1000)).toBeNull();
     });
     test(`${game} tyres-hot: fires an info at surface average 100 on the next lap, silent at 99.99`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 100), 1000)).toEqual({ eventKey: "tyres-hot", severity: "info", payload: { lap: 2, temperature: 100 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 100), 1000), game, "tyre", { eventKey: "tyres-hot", severity: "info", payload: { lap: 2, temperature: 100 }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 99.99), 1000)).toBeNull();
     });
     test(`${game} tyres-cooking: fires a warning at surface average 180 on the next lap, silent at 179.99 after hot`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 180), 1000)).toEqual({ eventKey: "tyres-cooking", severity: "warning", payload: { lap: 2, temperature: 180 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 180), 1000), game, "tyre", { eventKey: "tyres-cooking", severity: "warning", payload: { lap: 2, temperature: 180 }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(120), game, tyreValues(game, 2, 0, 179.99), 1000)).toBeNull();
     });
     test(`${game} tyres: needs no sector, is silent on the arming lap, in pit, and with stale or malformed temps`, () => {
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 1, 2, 60), 1000)).toBeNull();
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, undefined, 60), 1000)).toMatchObject({ eventKey: "tyres-cold" });
+      expectFires(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, undefined, 60), 1000), game, "tyre", { eventKey: "tyres-cold" });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, 60), 1000, { pit: true })).toBeNull();
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 0, [60, 60, 60]), 1000)).toBeNull();
       expect(run(triggerTyreMonitor, arm(), game, { ...tyreValues(game, 2, 0, 60), "tire.temperature.surface.representative": STALE }, 1000)).toBeNull();
@@ -135,10 +151,10 @@ describe("tyre monitor", () => {
     });
     test(`${game} tyres: a change that lands on the first sample of a new lap fires once, stays silent on repeats, and announces tyres-normal (surface games have no normal exclusion) on the next lap change`, () => {
       const s = arm();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 2, 0, 60), 1000)).toMatchObject({ eventKey: "tyres-cold" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 2, 0, 60), 1000), game, "tyre", { eventKey: "tyres-cold" });
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 2, 0, 60), 2000)).toBeNull();
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 0, 85), 3000)).toMatchObject({ eventKey: "tyres-normal" });
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 0, 110), 4000)).toMatchObject({ eventKey: "tyres-hot", severity: "info", payload: { lap: 4, temperature: 110 } });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 0, 85), 3000), game, "tyre", { eventKey: "tyres-normal" });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 0, 110), 4000), game, "tyre", { eventKey: "tyres-hot", severity: "info", payload: { lap: 4, temperature: 110 } });
     });
   }
 });
@@ -150,17 +166,17 @@ describe("engine monitor", () => {
       const s = createPreviousValueState();
       expect(run(triggerEngineMonitor, s, game, engine(90), 0)).toBeNull();
       expect(run(triggerEngineMonitor, s, game, engine(109.99), 120000)).toBeNull();
-      expect(run(triggerEngineMonitor, s, game, engine(110), 121000)).toEqual({ eventKey: "water-temperature-hot", severity: "critical", payload: { temperature: 110 }, evidenceSemanticIds: ["engine.coolant-temperature"] });
+      expectFiresExactly(run(triggerEngineMonitor, s, game, engine(110), 121000), game, "engine", { eventKey: "water-temperature-hot", severity: "critical", payload: { temperature: 110 }, evidenceSemanticIds: ["engine.coolant-temperature"] });
       expect(run(triggerEngineMonitor, s, game, engine(130), 122000)).toBeNull();
     });
     test(`${game} water-temperature-clear: fires an info at coolant 100 after a hot call, silent at 100.01, and re-arms for the next hot call`, () => {
       const s = createPreviousValueState();
       run(triggerEngineMonitor, s, game, engine(90), 0);
-      expect(run(triggerEngineMonitor, s, game, engine(115), 120000)).toMatchObject({ eventKey: "water-temperature-hot" });
+      expectFires(run(triggerEngineMonitor, s, game, engine(115), 120000), game, "engine", { eventKey: "water-temperature-hot" });
       expect(run(triggerEngineMonitor, s, game, engine(100.01), 121000)).toBeNull();
-      expect(run(triggerEngineMonitor, s, game, engine(100), 122000)).toEqual({ eventKey: "water-temperature-clear", severity: "info", payload: { temperature: 100 }, evidenceSemanticIds: ["engine.coolant-temperature"] });
+      expectFiresExactly(run(triggerEngineMonitor, s, game, engine(100), 122000), game, "engine", { eventKey: "water-temperature-clear", severity: "info", payload: { temperature: 100 }, evidenceSemanticIds: ["engine.coolant-temperature"] });
       expect(run(triggerEngineMonitor, s, game, engine(90), 123000)).toBeNull();
-      expect(run(triggerEngineMonitor, s, game, engine(111), 124000)).toMatchObject({ eventKey: "water-temperature-hot", payload: { temperature: 111 } });
+      expectFires(run(triggerEngineMonitor, s, game, engine(111), 124000), game, "engine", { eventKey: "water-temperature-hot", payload: { temperature: 111 } });
     });
     test(`${game} engine: silent below 120000 ms of data (119999), in pit, with stale or missing coolant, and never clears without a hot call`, () => {
       const s = createPreviousValueState();
@@ -171,20 +187,20 @@ describe("engine monitor", () => {
       expect(run(triggerEngineMonitor, s, game, {}, 130000)).toBeNull();
       expect(run(triggerEngineMonitor, s, game, engine(Number.NaN), 130000)).toBeNull();
       expect(run(triggerEngineMonitor, s, game, engine(50), 131000)).toBeNull();
-      expect(run(triggerEngineMonitor, s, game, engine(120), 132000)).toMatchObject({ eventKey: "water-temperature-hot" });
+      expectFires(run(triggerEngineMonitor, s, game, engine(120), 132000), game, "engine", { eventKey: "water-temperature-hot" });
     });
     test(`${game} engine: the 120 s warm-up counts from the first finite coolant sample (t=5000), 119999 ms later is silent and 120000 ms later fires`, () => {
       const first = createPreviousValueState();
       run(triggerEngineMonitor, first, game, {}, 0);
       run(triggerEngineMonitor, first, game, engine(80), 5000);
       expect(run(triggerEngineMonitor, first, game, engine(120), 124999)).toBeNull();
-      expect(run(triggerEngineMonitor, first, game, engine(120), 125000)).toMatchObject({ eventKey: "water-temperature-hot" });
+      expectFires(run(triggerEngineMonitor, first, game, engine(120), 125000), game, "engine", { eventKey: "water-temperature-hot" });
     });
     test(`${game} engine: a pit sample still starts the warm-up clock, and a hot reading in pit is held back, not remembered`, () => {
       const s = createPreviousValueState();
       expect(run(triggerEngineMonitor, s, game, engine(120), 0, { pit: true })).toBeNull();
       expect(run(triggerEngineMonitor, s, game, engine(120), 130000, { pit: true })).toBeNull();
-      expect(run(triggerEngineMonitor, s, game, engine(120), 131000)).toMatchObject({ eventKey: "water-temperature-hot" });
+      expectFires(run(triggerEngineMonitor, s, game, engine(120), 131000), game, "engine", { eventKey: "water-temperature-hot" });
     });
   }
 });
@@ -457,11 +473,11 @@ describe("penalties", () => {
   test("acc penalty code: arms silently, then fires a warning on a new non-zero code with previousCode and code", () => {
     const s = createPreviousValueState();
     expect(run(triggerPenalties, s, "acc", code(0), 0)).toBeNull();
-    expect(run(triggerPenalties, s, "acc", code(5), 1000)).toEqual({ eventKey: "penalty-issued", severity: "warning", payload: { previousCode: 0, code: 5 }, evidenceSemanticIds: ["race.penalty-code"] });
+    expectFiresExactly(run(triggerPenalties, s, "acc", code(5), 1000), "acc", "penalties", { eventKey: "penalty-issued", severity: "warning", payload: { previousCode: 0, code: 5 }, evidenceSemanticIds: ["race.penalty-code"] });
     expect(run(triggerPenalties, s, "acc", code(5), 2000)).toBeNull();
-    expect(run(triggerPenalties, s, "acc", code(21), 3000)).toMatchObject({ payload: { previousCode: 5, code: 21 } });
+    expectFires(run(triggerPenalties, s, "acc", code(21), 3000), "acc", "penalties", { payload: { previousCode: 5, code: 21 } });
     expect(run(triggerPenalties, s, "acc", code(0), 4000)).toBeNull();
-    expect(run(triggerPenalties, s, "acc", code(1), 5000)).toMatchObject({ payload: { previousCode: 0, code: 1 } });
+    expectFires(run(triggerPenalties, s, "acc", code(1), 5000), "acc", "penalties", { payload: { previousCode: 0, code: 1 } });
   });
   test("acc penalty code: first valid sample arms even if non-zero; codes outside 0..21, fractions, stale or missing disarm and re-arm silently", () => {
     const s = createPreviousValueState();
@@ -471,14 +487,14 @@ describe("penalties", () => {
       expect(run(triggerPenalties, s, "acc", code(9), 2000)).toBeNull();
       expect(run(triggerPenalties, s, "acc", code(9), 3000)).toBeNull();
     }
-    expect(run(triggerPenalties, s, "acc", code(10), 4000)).toMatchObject({ payload: { previousCode: 9, code: 10 } });
+    expectFires(run(triggerPenalties, s, "acc", code(10), 4000), "acc", "penalties", { payload: { previousCode: 9, code: 10 } });
     expect(run(triggerPenalties, s, "acc", {}, 5000)).toBeNull();
     expect(run(triggerPenalties, s, "acc", code(0), 6000)).toBeNull();
   });
   test("acc penalty code boundary: 21 is accepted, 22 is rejected, using the ACC code channel only (race.penalties is ignored)", () => {
     const s = createPreviousValueState();
     run(triggerPenalties, s, "acc", code(0), 0);
-    expect(run(triggerPenalties, s, "acc", { "race.penalties": 3, ...code(21) }, 1000)).toMatchObject({ payload: { previousCode: 0, code: 21 } });
+    expectFires(run(triggerPenalties, s, "acc", { "race.penalties": 3, ...code(21) }, 1000), "acc", "penalties", { payload: { previousCode: 0, code: 21 } });
     const t = createPreviousValueState();
     run(triggerPenalties, t, "acc", code(0), 0);
     expect(run(triggerPenalties, t, "acc", { "race.penalties": 3, ...code(22) }, 1000)).toBeNull();
@@ -492,11 +508,11 @@ describe("penalties", () => {
       const s = createPreviousValueState();
       expect(run(triggerPenalties, s, game, count(0), 0)).toBeNull();
       expect(run(triggerPenalties, s, game, count(0), 1000)).toBeNull();
-      expect(run(triggerPenalties, s, game, count(1), 2000)).toEqual({ eventKey: "penalty-issued", severity: "warning", payload: { previous: 0, count: 1 }, evidenceSemanticIds: ["race.penalties"] });
+      expectFiresExactly(run(triggerPenalties, s, game, count(1), 2000), game, "penalties", { eventKey: "penalty-issued", severity: "warning", payload: { previous: 0, count: 1 }, evidenceSemanticIds: ["race.penalties"] });
       expect(run(triggerPenalties, s, game, count(1), 3000)).toBeNull();
       expect(run(triggerPenalties, s, game, count(0), 4000)).toBeNull();
-      expect(run(triggerPenalties, s, game, count(2), 5000)).toMatchObject({ payload: { previous: 0, count: 2 } });
-      expect(run(triggerPenalties, s, game, count(5), 6000)).toMatchObject({ payload: { previous: 2, count: 5 } });
+      expectFires(run(triggerPenalties, s, game, count(2), 5000), game, "penalties", { payload: { previous: 0, count: 2 } });
+      expectFires(run(triggerPenalties, s, game, count(5), 6000), game, "penalties", { payload: { previous: 2, count: 5 } });
     });
     test(`${game} penalties: a count that is already non-zero at arming is silent, stale or non-finite samples are silent and the next rise is measured from them (silent once)`, () => {
       const s = createPreviousValueState();
@@ -506,7 +522,7 @@ describe("penalties", () => {
       expect(run(triggerPenalties, s, game, count(4), 3000)).toBeNull();
       expect(run(triggerPenalties, s, game, count(Number.NaN), 4000)).toBeNull();
       expect(run(triggerPenalties, s, game, count(5), 5000)).toBeNull();
-      expect(run(triggerPenalties, s, game, count(6), 6000)).toMatchObject({ payload: { previous: 5, count: 6 } });
+      expectFires(run(triggerPenalties, s, game, count(6), 6000), game, "penalties", { payload: { previous: 5, count: 6 } });
     });
     test(`${game} penalties: ignores the ACC penalty-code channel`, () => {
       const s = createPreviousValueState();
@@ -527,7 +543,7 @@ describe("flags monitor", () => {
       expect(run(triggerFlagsMonitor, s, game, status("green"), 0)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1000)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1499)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1500)).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerFlagsMonitor, s, game, status("yellow"), 1500), game, "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: evidence });
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1600)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 20000)).toBeNull();
     });
@@ -535,7 +551,7 @@ describe("flags monitor", () => {
       for (const urgent of ["red", "black"]) {
         const s = createPreviousValueState();
         run(triggerFlagsMonitor, s, game, status("green"), 0);
-        expect(run(triggerFlagsMonitor, s, game, status(urgent), 1000)).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: urgent }, evidenceSemanticIds: evidence });
+        expectFiresExactly(run(triggerFlagsMonitor, s, game, status(urgent), 1000), game, "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: urgent }, evidenceSemanticIds: evidence });
       }
     });
     test(`${game} flag-change: a flicker restarts the 500 ms clock, a revert to the previous flag cancels, a missing flag cancels`, () => {
@@ -544,7 +560,7 @@ describe("flags monitor", () => {
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1000)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("blue"), 1300)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("blue"), 1799)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, status("blue"), 1800)).toMatchObject({ payload: { previous: "green", current: "blue" } });
+      expectFires(run(triggerFlagsMonitor, s, game, status("blue"), 1800), game, "flags", { payload: { previous: "green", current: "blue" } });
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 2000)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("blue"), 2200)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 2300)).toBeNull();
@@ -552,7 +568,7 @@ describe("flags monitor", () => {
       expect(run(triggerFlagsMonitor, s, game, {}, 2800)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 2900)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, status("yellow"), 3399)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, status("yellow"), 3400)).toMatchObject({ payload: { previous: "blue", current: "yellow" } });
+      expectFires(run(triggerFlagsMonitor, s, game, status("yellow"), 3400), game, "flags", { payload: { previous: "blue", current: "yellow" } });
     });
     test(`${game} flag-change: held back in pit or formation, fires after leaving them, without restarting the clock`, () => {
       for (const blocked of [{ pit: true }, { formation: true }] as const) {
@@ -560,12 +576,12 @@ describe("flags monitor", () => {
         run(triggerFlagsMonitor, s, game, status("green"), 0);
         expect(run(triggerFlagsMonitor, s, game, status("yellow"), 1000, blocked)).toBeNull();
         expect(run(triggerFlagsMonitor, s, game, status("yellow"), 5000, blocked)).toBeNull();
-        expect(run(triggerFlagsMonitor, s, game, status("yellow"), 5100)).toMatchObject({ payload: { previous: "green", current: "yellow" } });
+        expectFires(run(triggerFlagsMonitor, s, game, status("yellow"), 5100), game, "flags", { payload: { previous: "green", current: "yellow" } });
       }
       const s = createPreviousValueState();
       run(triggerFlagsMonitor, s, game, status("green"), 0);
       expect(run(triggerFlagsMonitor, s, game, status("red"), 1000, { pit: true })).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, status("red"), 1001)).toMatchObject({ payload: { current: "red" } });
+      expectFires(run(triggerFlagsMonitor, s, game, status("red"), 1001), game, "flags", { payload: { current: "red" } });
     });
     test(`${game} flag-change: arming sample never fires; arming on a missing flag reports previous as "undefined" on the first flag`, () => {
       const s = createPreviousValueState();
@@ -574,17 +590,17 @@ describe("flags monitor", () => {
       const t = createPreviousValueState();
       expect(run(triggerFlagsMonitor, t, game, {}, 0)).toBeNull();
       expect(run(triggerFlagsMonitor, t, game, status("yellow"), 1000)).toBeNull();
-      expect(run(triggerFlagsMonitor, t, game, status("yellow"), 1500)).toMatchObject({ payload: { previous: "undefined", current: "yellow" } });
+      expectFires(run(triggerFlagsMonitor, t, game, status("yellow"), 1500), game, "flags", { payload: { previous: "undefined", current: "yellow" } });
     });
     for (const mechanical of ["orange", "orange_circle", "repair"]) {
       test(`${game} flag-change: mechanical flag ${mechanical} repeats once with reminder true on the next lap, not twice, not in pit`, () => {
         const s = createPreviousValueState();
         run(triggerFlagsMonitor, s, game, status("green", 4), 0);
         expect(run(triggerFlagsMonitor, s, game, status(mechanical, 4), 1000)).toBeNull();
-        expect(run(triggerFlagsMonitor, s, game, status(mechanical, 4), 1500)).toMatchObject({ payload: { previous: "green", current: mechanical } });
+        expectFires(run(triggerFlagsMonitor, s, game, status(mechanical, 4), 1500), game, "flags", { payload: { previous: "green", current: mechanical } });
         expect(run(triggerFlagsMonitor, s, game, status(mechanical, 4), 2000)).toBeNull();
         expect(run(triggerFlagsMonitor, s, game, status(mechanical, 5), 3000, { pit: true })).toBeNull();
-        expect(run(triggerFlagsMonitor, s, game, status(mechanical, 5), 4000)).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: mechanical, current: mechanical, reminder: true }, evidenceSemanticIds: ["race.flag-status", "timing.lap-number"] });
+        expectFiresExactly(run(triggerFlagsMonitor, s, game, status(mechanical, 5), 4000), game, "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: mechanical, current: mechanical, reminder: true }, evidenceSemanticIds: ["race.flag-status", "timing.lap-number"] });
         expect(run(triggerFlagsMonitor, s, game, status(mechanical, 6), 5000)).toBeNull();
         expect(run(triggerFlagsMonitor, s, game, status(mechanical, 7), 6000)).toBeNull();
       });
@@ -593,12 +609,12 @@ describe("flags monitor", () => {
       const s = createPreviousValueState();
       run(triggerFlagsMonitor, s, game, status("green", 4), 0);
       run(triggerFlagsMonitor, s, game, status("yellow", 4), 1000);
-      expect(run(triggerFlagsMonitor, s, game, status("yellow", 4), 1500)).not.toBeNull();
+      expectFires(run(triggerFlagsMonitor, s, game, status("yellow", 4), 1500), game, "flags", {});
       expect(run(triggerFlagsMonitor, s, game, status("yellow", 5), 3000)).toBeNull();
       const t = createPreviousValueState();
       run(triggerFlagsMonitor, t, game, status("green"), 0);
       run(triggerFlagsMonitor, t, game, status("orange"), 1000);
-      expect(run(triggerFlagsMonitor, t, game, status("orange"), 1500)).not.toBeNull();
+      expectFires(run(triggerFlagsMonitor, t, game, status("orange"), 1500), game, "flags", {});
       expect(run(triggerFlagsMonitor, t, game, status("orange", 9), 3000)).toBeNull();
     });
     test(`${game} flag-change: falls back to session flags - repair bit 0x00100000 reads as repair, other bits as none, flag-status wins when present`, () => {
@@ -606,10 +622,10 @@ describe("flags monitor", () => {
       const s = createPreviousValueState();
       expect(run(triggerFlagsMonitor, s, game, sf(0), 0)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, sf(0x00100000), 1000)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, sf(0x00100000), 1500)).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "none", current: "repair" }, evidenceSemanticIds: ["session.session-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, game, sf(0x00100000), 1500), game, "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "none", current: "repair" }, evidenceSemanticIds: ["session.session-flags"] });
       expect(run(triggerFlagsMonitor, s, game, sf(0x00100001), 2000)).toBeNull();
       expect(run(triggerFlagsMonitor, s, game, sf(0x00000001), 2500)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, game, sf(0x00000001), 3000)).toMatchObject({ payload: { previous: "repair", current: "none" } });
+      expectFires(run(triggerFlagsMonitor, s, game, sf(0x00000001), 3000), game, "flags", { payload: { previous: "repair", current: "none" } });
       const t = createPreviousValueState();
       run(triggerFlagsMonitor, t, game, { ...sf(0x00100000), ...status("green") }, 0);
       expect(run(triggerFlagsMonitor, t, game, { ...sf(0), ...status("green") }, 1000)).toBeNull();
@@ -631,11 +647,11 @@ describe("flags monitor", () => {
 
     test("lmu flag-change: yellow-flag-state 1 to 5 read as yellow after the 500 ms settle", () => {
       for (const state of [1, 2, 3, 4, 5]) {
-        expect(fireAfterSettle(armedGreen(), lmu({ "race.yellow-flag-state": state, "race.primary-flag": 0 }))).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
+        expectFiresExactly(fireAfterSettle(armedGreen(), lmu({ "race.yellow-flag-state": state, "race.primary-flag": 0 })), "lmu", "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
       }
     });
     test("lmu flag-change: yellow-flag-state 7 reads as red and fires immediately; state 0 and 6 are not yellow or red", () => {
-      expect(run(triggerFlagsMonitor, armedGreen(), "lmu", lmu({ "race.yellow-flag-state": 7 }), 1000)).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "red" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
+      expectFiresExactly(run(triggerFlagsMonitor, armedGreen(), "lmu", lmu({ "race.yellow-flag-state": 7 }), 1000), "lmu", "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "red" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
       for (const state of [0, 6, 8]) {
         const s = armedGreen();
         expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.yellow-flag-state": state, "race.primary-flag": 0 }), 1000)).toBeNull();
@@ -643,33 +659,33 @@ describe("flags monitor", () => {
       }
     });
     test("lmu flag-change: any sector flag above 0 reads as yellow, all zero does not", () => {
-      expect(fireAfterSettle(armedGreen(), lmu({ "race.sector-flags": [0, 1, 0], "race.primary-flag": 0 }))).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(fireAfterSettle(armedGreen(), lmu({ "race.sector-flags": [0, 1, 0], "race.primary-flag": 0 })), "lmu", "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.sector-flags"] });
       const s = armedGreen();
       expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.sector-flags": [0, 0, 0], "race.primary-flag": 0 }), 1000)).toBeNull();
       expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.sector-flags": [0, 0, 0], "race.primary-flag": 0 }), 9000)).toBeNull();
     });
     test("lmu flag-change: primary flag 6 reads as blue, 0 as green, other codes as no flag", () => {
-      expect(fireAfterSettle(armedGreen(), lmu({ "race.primary-flag": 6 }))).toEqual({ eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "blue" }, evidenceSemanticIds: ["race.primary-flag"] });
+      expectFiresExactly(fireAfterSettle(armedGreen(), lmu({ "race.primary-flag": 6 })), "lmu", "flags", { eventKey: "flag-change", severity: "warning", payload: { previous: "green", current: "blue" }, evidenceSemanticIds: ["race.primary-flag"] });
       const s = armedGreen();
       run(triggerFlagsMonitor, s, "lmu", lmu({ "race.primary-flag": 6 }), 1000);
       run(triggerFlagsMonitor, s, "lmu", lmu({ "race.primary-flag": 6 }), 1500);
       expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.primary-flag": 0 }), 2000)).toBeNull();
-      expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.primary-flag": 0 }), 2500)).toMatchObject({ payload: { previous: "blue", current: "green" }, evidenceSemanticIds: ["race.primary-flag"] });
+      expectFires(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.primary-flag": 0 }), 2500), "lmu", "flags", { payload: { previous: "blue", current: "green" }, evidenceSemanticIds: ["race.primary-flag"] });
       const t = armedGreen();
       for (const ms of [1000, 3000, 9000]) expect(run(triggerFlagsMonitor, t, "lmu", lmu({ "race.primary-flag": 3 }), ms)).toBeNull();
     });
     test("lmu flag-change: yellow-flag-state outranks sector flags, which outrank the primary flag", () => {
       const s = armedGreen();
-      expect(fireAfterSettle(s, lmu({ "race.yellow-flag-state": 2, "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }))).toMatchObject({ payload: { current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
+      expectFires(fireAfterSettle(s, lmu({ "race.yellow-flag-state": 2, "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 })), "lmu", "flags", { payload: { current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
       const t = armedGreen();
-      expect(fireAfterSettle(t, lmu({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }))).toMatchObject({ payload: { current: "yellow" }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFires(fireAfterSettle(t, lmu({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 })), "lmu", "flags", { payload: { current: "yellow" }, evidenceSemanticIds: ["race.sector-flags"] });
     });
     test("lmu flag-change: held back in pit and formation; mechanical reminder never applies to lmu colours", () => {
       for (const blocked of [{ pit: true }, { formation: true }] as const) {
         const s = armedGreen();
         expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.yellow-flag-state": 2 }), 1000, blocked)).toBeNull();
         expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.yellow-flag-state": 2 }), 2000, blocked)).toBeNull();
-        expect(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.yellow-flag-state": 2 }), 2100)).toMatchObject({ payload: { current: "yellow" } });
+        expectFires(run(triggerFlagsMonitor, s, "lmu", lmu({ "race.yellow-flag-state": 2 }), 2100), "lmu", "flags", { payload: { current: "yellow" } });
       }
     });
     test("lmu flag-change: ignores race.flag-status and session flags", () => {
@@ -742,18 +758,18 @@ describe("conditions monitor (rain)", () => {
     test(`${game} rain-changed: fires an info on clear to light to heavy to clear, with intensity and bucket, 10000 ms apart`, () => {
       const s = createPreviousValueState();
       expect(run(triggerConditionsMonitor, s, game, at(c.clear), 0)).toBeNull();
-      expect(run(triggerConditionsMonitor, s, game, at(c.light), 10000)).toEqual({ eventKey: "rain-changed", severity: "info", payload: { intensity: c.lightPayload, bucket: "light" }, evidenceSemanticIds: ids(c.id) });
-      expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 20000)).toEqual({ eventKey: "rain-changed", severity: "info", payload: { intensity: c.heavyPayload, bucket: "heavy" }, evidenceSemanticIds: ids(c.id) });
+      expectFiresExactly(run(triggerConditionsMonitor, s, game, at(c.light), 10000), game, "rain", { eventKey: "rain-changed", severity: "info", payload: { intensity: c.lightPayload, bucket: "light" }, evidenceSemanticIds: ids(c.id) });
+      expectFiresExactly(run(triggerConditionsMonitor, s, game, at(c.heavy), 20000), game, "rain", { eventKey: "rain-changed", severity: "info", payload: { intensity: c.heavyPayload, bucket: "heavy" }, evidenceSemanticIds: ids(c.id) });
       expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 30000)).toBeNull();
-      expect(run(triggerConditionsMonitor, s, game, at(c.clear), 40000)).toMatchObject({ payload: { bucket: "clear" } });
+      expectFires(run(triggerConditionsMonitor, s, game, at(c.clear), 40000), game, "rain", { payload: { bucket: "clear" } });
     });
     test(`${game} rain-changed: samples only every 10000 ms - a change at 9999 ms is skipped, at 10000 ms it fires`, () => {
       const s = createPreviousValueState();
       run(triggerConditionsMonitor, s, game, at(c.clear), 0);
       expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 9999), `${game} early`).toBeNull();
-      expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 10000)).toMatchObject({ payload: { bucket: "heavy" } });
+      expectFires(run(triggerConditionsMonitor, s, game, at(c.heavy), 10000), game, "rain", { payload: { bucket: "heavy" } });
       expect(run(triggerConditionsMonitor, s, game, at(c.clear), 19999)).toBeNull();
-      expect(run(triggerConditionsMonitor, s, game, at(c.clear), 20000)).toMatchObject({ payload: { bucket: "clear" } });
+      expectFires(run(triggerConditionsMonitor, s, game, at(c.clear), 20000), game, "rain", { payload: { bucket: "clear" } });
     });
     test(`${game} rain-changed: the first valid sample, an unchanged bucket, and stale or missing readings stay silent without resetting the 10 s clock`, () => {
       const s = createPreviousValueState();
@@ -761,7 +777,7 @@ describe("conditions monitor (rain)", () => {
       expect(run(triggerConditionsMonitor, s, game, at(STALE), 1000)).toBeNull();
       expect(run(triggerConditionsMonitor, s, game, at(c.clear), 2000)).toBeNull();
       expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 11999)).toBeNull();
-      expect(run(triggerConditionsMonitor, s, game, at(c.heavy), 12000)).toMatchObject({ payload: { bucket: "heavy" } });
+      expectFires(run(triggerConditionsMonitor, s, game, at(c.heavy), 12000), game, "rain", { payload: { bucket: "heavy" } });
     });
     test(`${game} rain-changed: reads only its own rain channel`, () => {
       const others = ["weather.weather-type", "weather.rain-intensity-code", "weather.rain-intensity"].filter((id) => id !== c.id);
@@ -782,8 +798,8 @@ describe("conditions monitor (rain)", () => {
     expect(["0", "1", "2", "3", "4", "5", "6", "x", 3, "03", "", null].map(bucketOf)).toEqual([null, null, null, "light", "heavy", "heavy", null, null, null, null, null, null]);
     const s = createPreviousValueState();
     run(triggerConditionsMonitor, s, "f1-2025", { "weather.weather-type": "3" }, 0);
-    expect(run(triggerConditionsMonitor, s, "f1-2025", { "weather.weather-type": "2" }, 10000)).toMatchObject({ payload: { intensity: 2, bucket: "clear" } });
-    expect(run(triggerConditionsMonitor, s, "f1-2025", { "weather.weather-type": "5" }, 20000)).toMatchObject({ payload: { intensity: 5, bucket: "heavy" } });
+    expectFires(run(triggerConditionsMonitor, s, "f1-2025", { "weather.weather-type": "2" }, 10000), "f1-2025", "rain", { payload: { intensity: 2, bucket: "clear" } });
+    expectFires(run(triggerConditionsMonitor, s, "f1-2025", { "weather.weather-type": "5" }, 20000), "f1-2025", "rain", { payload: { intensity: 5, bucket: "heavy" } });
   });
   test("acc rain code buckets: 0 clear, 1 and 2 light, 3 to 5 heavy; fractions, below 0, above 5 and text are invalid and skipped", () => {
     const bucketOf = (value: unknown): string | null => {
@@ -802,7 +818,8 @@ describe("conditions monitor (rain)", () => {
         const out = run(triggerConditionsMonitor, s, game, { "weather.rain-intensity": value }, 10000);
         return (draftOf(out)?.payload.bucket as string | undefined) ?? null;
       };
-      expect([0, -0.2, 0.01, 0.49, 0.5, 1, Number.NaN, Number.POSITIVE_INFINITY, "0.7"].map(bucketOf)).toEqual([null, null, "light", "light", "heavy", "heavy", null, null, null]);
+      const buckets = [null, null, "light", "light", "heavy", "heavy", null, null, null];
+      expect([0, -0.2, 0.01, 0.49, 0.5, 1, Number.NaN, Number.POSITIVE_INFINITY, "0.7"].map(bucketOf)).toEqual(NO_DATA.rain.includes(game) ? buckets.map(() => null) : buckets);
     });
   }
 });

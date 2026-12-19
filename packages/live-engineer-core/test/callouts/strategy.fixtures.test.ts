@@ -42,13 +42,16 @@ const fuelDraft = (game: Game, eventKey: "fuel-low" | "fuel-critical", laps: num
   ({ eventKey, severity: eventKey === "fuel-low" ? "warning" : "critical", payload: fuelPayload(game, laps), evidenceSemanticIds: fuelEvidence(game) } as RaceEngineerTriggerDraftV1);
 const fuel = (game: Game) => detector(triggerFuel, game, {});
 
+const FUEL_NO_DATA: readonly Game[] = ["gt7"];
+const fired = (game: Game, fire: RaceEngineerTriggerDraftV1): RaceEngineerTriggerDraftV1[] => (FUEL_NO_DATA.includes(game) ? [] : [fire]);
+
 describe("fuel warning: fuel-low", () => {
   for (const game of GAMES) {
     test(`${game} fuel-low: fires once when fuel drops below 2 laps`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
       expect(d.consume(fuelInputs(game, 2))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 1.9))).toEqual([fuelDraft(game, "fuel-low", 1.9)]);
+      expect(d.consume(fuelInputs(game, 1.9))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.9)));
       expect(d.consume(fuelInputs(game, 1.8))).toEqual([]);
       expect(d.consume(fuelInputs(game, 1))).toEqual([]);
     });
@@ -61,10 +64,10 @@ describe("fuel warning: fuel-low", () => {
     test(`${game} fuel-low: re-arms after refuel back to 2 laps or more`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([fuelDraft(game, "fuel-low", 1.5)]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
       expect(d.consume(fuelInputs(game, 1.4))).toEqual([]);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([fuelDraft(game, "fuel-low", 1.5)]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
     });
     test(`${game} fuel-low: a refuel that stays below 2 laps does not re-arm`, () => {
       const d = fuel(game);
@@ -81,29 +84,29 @@ describe("fuel warning: fuel-critical", () => {
     test(`${game} fuel-critical: fires once below 1 lap of fuel, re-arms after refuel to 2 laps`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.9))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
       expect(d.consume(fuelInputs(game, 0.8))).toEqual([]);
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 0.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 3))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.5))).toEqual([fuelDraft(game, "fuel-critical", 0.5)]);
+      expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
     });
     test(`${game} fuel-critical: exactly 1 lap is fuel-low, not critical`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
-      expect(d.consume(fuelInputs(game, 1))).toEqual([fuelDraft(game, "fuel-low", 1)]);
+      expect(d.consume(fuelInputs(game, 1))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1)));
     });
     test(`${game} fuel-critical: after fuel-low, dropping below 1 lap still fires critical`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([fuelDraft(game, "fuel-low", 1.5)]);
-      expect(d.consume(fuelInputs(game, 0.9))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
       expect(d.consume(fuelInputs(game, 0.8))).toEqual([]);
     });
     test(`${game} fuel-critical: critical jump from 3 laps suppresses the later fuel-low`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
-      expect(d.consume(fuelInputs(game, 0.9))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
     });
   }
@@ -114,13 +117,13 @@ describe("fuel warning: baseline and invalid input", () => {
     test(`${game} fuel baseline: first frame never fires, even at 0.5 laps; the second low frame fires critical`, () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 0.5))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.5))).toEqual([fuelDraft(game, "fuel-critical", 0.5)]);
+      expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
     });
     test(`${game} fuel baseline: missing laps-remaining returns silence without disarming`, () => {
       const d = fuel(game);
       d.consume(fuelInputs(game, 3));
       expect(d.consume({})).toEqual([]);
-      expect(d.consume(fuelInputs(game, 1.5))).toEqual([fuelDraft(game, "fuel-low", 1.5)]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
     });
   }
   for (const game of VOLUME) {
@@ -128,7 +131,7 @@ describe("fuel warning: baseline and invalid input", () => {
       const d = fuel(game);
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 1.2))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.5))).toEqual([fuelDraft(game, "fuel-critical", 0.5)]);
+      expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
     });
     test(`${game} fuel baseline: starting below 1 lap latches critical and stays silent`, () => {
       const d = fuel(game);
@@ -140,7 +143,7 @@ describe("fuel warning: baseline and invalid input", () => {
       d.consume(fuelInputs(game, 3));
       expect(d.consume({ "fuel.remaining-volume": 15, "fuel.fuel-per-lap": 0 })).toEqual([]);
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.9))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+      expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
     });
     test(`${game} fuel baseline: missing fuel-per-lap or negative volume disarms and silences`, () => {
       const d = fuel(game);
@@ -149,7 +152,7 @@ describe("fuel warning: baseline and invalid input", () => {
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
       expect(d.consume({ "fuel.remaining-volume": -1, "fuel.fuel-per-lap": 10 })).toEqual([]);
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
-      expect(d.consume(fuelInputs(game, 0.5))).toEqual([fuelDraft(game, "fuel-critical", 0.5)]);
+      expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
     });
   }
 });
@@ -162,7 +165,7 @@ describe("fuel warning: pit-this-lap (fm-2023 only)", () => {
       test("fm-2023 pit-this-lap: fires on the next start-finish crossing after fuel-critical, once", () => {
         const d = fuel(game);
         d.consume(fuelInputs(game, 3, 5));
-        expect(d.consume(critical(game, 5))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+        expect(d.consume(critical(game, 5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
         expect(d.consume(critical(game, 5))).toEqual([]);
         expect(d.consume(critical(game, 6))).toEqual([draft(6)]);
         expect(d.consume(critical(game, 6))).toEqual([]);
@@ -185,7 +188,7 @@ describe("fuel warning: pit-this-lap (fm-2023 only)", () => {
       test("fm-2023 pit-this-lap: silent when critical fired while in the pit lane", () => {
         const d = fuel(game);
         d.consume(fuelInputs(game, 3, 5));
-        expect(d.consume(critical(game, 5, true))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+        expect(d.consume(critical(game, 5, true))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
         expect(d.consume(critical(game, 6, true))).toEqual([]);
         expect(d.consume(critical(game, 6))).toEqual([]);
       });
@@ -199,7 +202,7 @@ describe("fuel warning: pit-this-lap (fm-2023 only)", () => {
       test("fm-2023 pit-this-lap: silent when critical fired without a lap number", () => {
         const d = fuel(game);
         d.consume(fuelInputs(game, 3, 5));
-        expect(d.consume(fuelInputs(game, 0.9))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+        expect(d.consume(fuelInputs(game, 0.9))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
         expect(d.consume(critical(game, 6))).toEqual([]);
       });
       test("fm-2023 pit-this-lap: re-arms after refuel to 2 laps (critical, crossing, fires again)", () => {
@@ -208,14 +211,14 @@ describe("fuel warning: pit-this-lap (fm-2023 only)", () => {
         d.consume(critical(game, 5));
         expect(d.consume(critical(game, 6))).toEqual([draft(6)]);
         d.consume(fuelInputs(game, 3, 7));
-        expect(d.consume(critical(game, 8))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+        expect(d.consume(critical(game, 8))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
         expect(d.consume(critical(game, 9))).toEqual([draft(9)]);
       });
     } else {
       test(`${game} pit-this-lap: never fires after fuel-critical and a lap crossing`, () => {
         const d = fuel(game);
         d.consume(fuelInputs(game, 3, 5));
-        expect(d.consume(critical(game, 5))).toEqual([fuelDraft(game, "fuel-critical", 0.9)]);
+        expect(d.consume(critical(game, 5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.9)));
         expect(d.consume(critical(game, 6))).toEqual([]);
         expect(d.consume(critical(game, 7))).toEqual([]);
       });
@@ -283,30 +286,33 @@ describe("fuel warning: lap-number freshness", () => {
   });
 });
 
+const PIT_LANE_NO_DATA: readonly Game[] = ["fm-2023", "iracing", "lmu", "ams2", "gt7"];
+
 describe("pit lane: pit-entry and pit-exit", () => {
   for (const game of GAMES) {
+    const fired = (fire: RaceEngineerTriggerDraftV1): RaceEngineerTriggerDraftV1[] => (PIT_LANE_NO_DATA.includes(game) ? [] : [fire]);
     const draft = (eventKey: "pit-entry" | "pit-exit", status: string): RaceEngineerTriggerDraftV1 => ({ eventKey, severity: "info", payload: { status }, evidenceSemanticIds: ["race.pit-status"] } as RaceEngineerTriggerDraftV1);
     const status = (current: unknown) => ({ "race.pit-status": current });
     test(`${game} pit-entry: fires when pit-status changes from out to pit, then pit-exit on return, once each`, () => {
       const d = detector(triggerPitStops, game, {});
       expect(d.consume(status("out"))).toEqual([]);
       expect(d.consume(status("out"))).toEqual([]);
-      expect(d.consume(status("pit"))).toEqual([draft("pit-entry", "in-pit")]);
+      expect(d.consume(status("pit"))).toEqual(fired(draft("pit-entry", "in-pit")));
       expect(d.consume(status("pit"))).toEqual([]);
-      expect(d.consume(status("out"))).toEqual([draft("pit-exit", "out-of-pit")]);
+      expect(d.consume(status("out"))).toEqual(fired(draft("pit-exit", "out-of-pit")));
       expect(d.consume(status("out"))).toEqual([]);
     });
     test(`${game} pit-entry: the first frame only baselines, even when already in the pit`, () => {
       const d = detector(triggerPitStops, game, {});
       expect(d.consume(status("pit"))).toEqual([]);
       expect(d.consume(status("pit"))).toEqual([]);
-      expect(d.consume(status("out"))).toEqual([draft("pit-exit", "out-of-pit")]);
+      expect(d.consume(status("out"))).toEqual(fired(draft("pit-exit", "out-of-pit")));
     });
     test(`${game} pit-entry: accepts true, 1, in-pit, pit_lane, in_pit and pit-stall as in-pit values`, () => {
       for (const entry of [true, 1, "in-pit", "pit_lane", "in_pit", "pit-stall"]) {
         const d = detector(triggerPitStops, game, {});
         d.consume(status("out"));
-        expect(d.consume(status(entry))).toEqual([draft("pit-entry", "in-pit")]);
+        expect(d.consume(status(entry))).toEqual(fired(draft("pit-entry", "in-pit")));
       }
     });
     test(`${game} pit-entry: silent for a change between two out-of-pit values and between two in-pit values`, () => {
@@ -314,7 +320,7 @@ describe("pit lane: pit-entry and pit-exit", () => {
       d.consume(status("out"));
       expect(d.consume(status("track"))).toEqual([]);
       expect(d.consume(status(false))).toEqual([]);
-      expect(d.consume(status("pit"))).toEqual([draft("pit-entry", "in-pit")]);
+      expect(d.consume(status("pit"))).toEqual(fired(draft("pit-entry", "in-pit")));
       expect(d.consume(status("pit_lane"))).toEqual([]);
       expect(d.consume(status(true))).toEqual([]);
     });
@@ -323,7 +329,7 @@ describe("pit lane: pit-entry and pit-exit", () => {
       d.consume(status("out"));
       expect(d.consume({})).toEqual([]);
       expect(d.consume(status("pit"))).toEqual([]);
-      expect(d.consume(status("out"))).toEqual([draft("pit-exit", "out-of-pit")]);
+      expect(d.consume(status("out"))).toEqual(fired(draft("pit-exit", "out-of-pit")));
     });
   }
 });

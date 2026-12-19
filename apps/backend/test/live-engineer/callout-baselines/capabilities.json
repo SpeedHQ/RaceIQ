@@ -53,42 +53,35 @@
     },
     "Opponents": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.competitor.car-index",
-          "race.competitor.laps-complete"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Penalties": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.penalties"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "PitStops": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Fuel": {
@@ -164,16 +157,13 @@
     },
     "EngineMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "engine.coolant-temperature",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DamageReporting": {
@@ -200,30 +190,24 @@
     },
     "FlagsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.flag-status",
-          "race.pit-status",
-          "session.session-state"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "ConditionsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "weather.rain-intensity"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "OvertakingAidsMonitor": {
@@ -261,23 +245,13 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "identity.player-car-class-id",
-          "motion.position-x",
-          "motion.position-z",
-          "race.competitor.car-index",
-          "race.competitor.connected",
-          "race.competitor.pit-status",
-          "race.competitor.car-class-id",
-          "motion.competitor.position-x",
-          "motion.competitor.position-z"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DriverSwaps": {
@@ -304,15 +278,13 @@
     },
     "Spotter": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "identity.car-left-right"
-        ]
+        "mode": "none",
+        "ids": []
       }
     }
   },
@@ -355,11 +327,11 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "motion.speed",
           "session.session-type",
           "race.safety-car-status",
           "race.flag-status",
-          "race.pit-status"
+          "race.pit-status",
+          "motion.speed"
         ]
       }
     },
@@ -493,16 +465,13 @@
     },
     "EngineMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "engine.coolant-temperature",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DamageReporting": {
@@ -604,23 +573,13 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "identity.player-car-class-id",
-          "motion.position-x",
-          "motion.position-z",
-          "race.competitor.car-index",
-          "race.competitor.connected",
-          "race.competitor.pit-status",
-          "race.competitor.car-class-id",
-          "motion.competitor.position-x",
-          "motion.competitor.position-z"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DriverSwaps": {
@@ -656,10 +615,8 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "identity.car-left-right"
-        ]
+        "mode": "none",
+        "ids": []
       }
     }
   },
@@ -701,11 +658,11 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "motion.speed",
           "session.session-type",
           "session.session-state",
-          "identity.player-car-index",
           "race.pit-status",
+          "motion.speed",
+          "identity.player-car-index",
           "race.competitor.car-index",
           "race.competitor.driver-id",
           "race.competitor.position",
@@ -818,12 +775,12 @@
         "ids": [
           "session.session-type",
           "race.is-race-on",
-          "race.pit-status",
-          "race.flag-status",
           "timing.session-time-remain",
           "timing.last-lap",
           "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.fuel-per-lap",
+          "race.pit-status",
+          "race.flag-status"
         ]
       }
     },
@@ -900,12 +857,12 @@
         "ids": [
           "session.session-type",
           "race.is-race-on",
-          "race.pit-status",
-          "race.flag-status",
           "timing.session-time-remain",
           "timing.last-lap",
           "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
+          "fuel.fuel-per-lap",
+          "race.pit-status",
+          "race.flag-status"
         ]
       }
     },
@@ -1025,27 +982,21 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "identity.car-left-right"
-        ]
+        "mode": "none",
+        "ids": []
       }
     }
   },
   "ac-evo": {
     "Position": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.race-position",
-          "identity.player-car-class-id",
-          "race.competitor.car-class-id"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "LapCounter": {
@@ -1072,10 +1023,10 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "motion.speed",
           "session.session-type",
           "race.flag-status",
-          "race.pit-status"
+          "race.pit-status",
+          "motion.speed"
         ]
       }
     },
@@ -1096,29 +1047,24 @@
     },
     "Opponents": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.competitor.car-index",
-          "race.competitor.laps-complete"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Penalties": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.penalties"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "PitStops": {
@@ -1181,14 +1127,14 @@
         "ids": [
           "session.session-type",
           "race.is-race-on",
-          "race.pit-status",
-          "race.flag-status",
           "race.is-timed-race",
           "timing.session-time-left-ms",
           "timing.last-lap",
           "timing.total-laps",
           "timing.lap-number",
-          "fuel.laps-remaining"
+          "fuel.laps-remaining",
+          "race.pit-status",
+          "race.flag-status"
         ]
       }
     },
@@ -1265,14 +1211,14 @@
         "ids": [
           "session.session-type",
           "race.is-race-on",
-          "race.pit-status",
-          "race.flag-status",
           "race.is-timed-race",
           "timing.session-time-left-ms",
           "timing.last-lap",
           "timing.total-laps",
           "timing.lap-number",
-          "fuel.laps-remaining"
+          "fuel.laps-remaining",
+          "race.pit-status",
+          "race.flag-status"
         ]
       }
     },
@@ -1292,15 +1238,13 @@
     },
     "ConditionsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "weather.rain-intensity"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "OvertakingAidsMonitor": {
@@ -1344,23 +1288,13 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "identity.player-car-class-id",
-          "motion.position-x",
-          "motion.position-z",
-          "race.competitor.car-index",
-          "race.competitor.connected",
-          "race.competitor.pit-status",
-          "race.competitor.car-class-id",
-          "motion.competitor.position-x",
-          "motion.competitor.position-z"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DriverSwaps": {
@@ -1397,10 +1331,8 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "identity.car-left-right"
-        ]
+        "mode": "none",
+        "ids": []
       }
     }
   },
@@ -1442,11 +1374,11 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "motion.speed",
           "session.session-type",
           "session.session-state",
           "session.session-flags",
-          "race.on-pit-road"
+          "race.on-pit-road",
+          "motion.speed"
         ]
       }
     },
@@ -1480,28 +1412,24 @@
     },
     "Penalties": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.penalties"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "PitStops": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Fuel": {
@@ -1564,18 +1492,13 @@
     },
     "TyreMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "timing.lap-number",
-          "timing.sector.current-index",
-          "tire.temperature.core",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "EngineMonitor": {
@@ -1632,15 +1555,13 @@
     },
     "ConditionsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "weather.rain-intensity"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "OvertakingAidsMonitor": {
@@ -1678,23 +1599,13 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "identity.player-car-class-id",
-          "motion.position-x",
-          "motion.position-z",
-          "race.competitor.car-index",
-          "race.competitor.connected",
-          "race.competitor.pit-status",
-          "race.competitor.car-class-id",
-          "motion.competitor.position-x",
-          "motion.competitor.position-z"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DriverSwaps": {
@@ -1776,9 +1687,9 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "motion.speed",
           "session.session-type",
           "race.on-pit-road",
+          "motion.speed",
           "timing.gap.car-ahead",
           "timing.gap.car-behind"
         ]
@@ -2353,30 +2264,24 @@
   "gt7": {
     "Position": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.race-position",
-          "identity.player-car-class-id",
-          "race.competitor.car-class-id"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "LapCounter": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "session.session-state"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Timings": {
@@ -2392,71 +2297,57 @@
     },
     "LapTimes": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "timing.lap-number",
-          "timing.last-lap",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Opponents": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.competitor.car-index",
-          "race.competitor.laps-complete"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Penalties": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.penalties"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "PitStops": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Fuel": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "fuel.remaining-volume",
-          "fuel.fuel-per-lap"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Battery": {
@@ -2505,32 +2396,24 @@
     },
     "TyreMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "timing.lap-number",
-          "timing.sector.current-index",
-          "tire.temperature.core",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "EngineMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "engine.coolant-temperature",
-          "race.pit-status"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DamageReporting": {
@@ -2557,30 +2440,24 @@
     },
     "FlagsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "race.flag-status",
-          "race.pit-status",
-          "session.session-state"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "ConditionsMonitor": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "weather.rain-intensity"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "OvertakingAidsMonitor": {
@@ -2618,23 +2495,13 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "all",
-        "ids": [
-          "identity.player-car-class-id",
-          "motion.position-x",
-          "motion.position-z",
-          "race.competitor.car-index",
-          "race.competitor.connected",
-          "race.competitor.pit-status",
-          "race.competitor.car-class-id",
-          "motion.competitor.position-x",
-          "motion.competitor.position-z"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "DriverSwaps": {
@@ -2661,15 +2528,13 @@
     },
     "Spotter": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "identity.car-left-right"
-        ]
+        "mode": "none",
+        "ids": []
       }
     }
   }

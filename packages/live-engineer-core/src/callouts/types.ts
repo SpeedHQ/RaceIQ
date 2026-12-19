@@ -32,14 +32,14 @@ export const CALLOUTS = {
   },
   "fuel-to-finish": { family: "Strategy", source: "frame", variants: { "fuel-save-required": { spoken: true }, "fuel-to-finish": { spoken: true } } },
   "push-now": { family: "PushNow", source: "frame", variants: { "push-now": { spoken: true } } },
-  "pit-lane": { family: "PitStops", source: "frame", variants: { "pit-entry": { spoken: false }, "pit-exit": { spoken: true } } },
+  "pit-lane": { family: "PitStops", source: "frame", variants: { "pit-entry": { spoken: false }, "pit-exit": { spoken: false } } },
   "flag-change": { family: "FlagsMonitor", source: "frame", variants: { "flag-change": { spoken: true } } },
   "penalty-issued": { family: "Penalties", source: "frame", variants: { "penalty-issued": { spoken: true } } },
   "rain-changed": { family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": { spoken: true } } },
   drs: { family: "OvertakingAidsMonitor", source: "frame", variants: { "drs-open": { spoken: true }, "drs-closed": { spoken: true } } },
   "tyre-temperature": {
     family: "TyreMonitor", source: "frame",
-    variants: { "tyres-cold": { spoken: true }, "tyres-hot": { spoken: true }, "tyres-cooking": { spoken: true }, "tyres-normal": { spoken: true } },
+    variants: { "tyres-cold": { spoken: true }, "tyres-hot": { spoken: true }, "tyres-cooking": { spoken: true }, "tyres-normal": { spoken: false } },
   },
   "water-temperature": {
     family: "EngineMonitor", source: "frame",
@@ -78,6 +78,7 @@ export const CALLOUT_AREAS = {
   ],
 } as const satisfies Record<string, readonly CalloutEventId[]>;
 export type CalloutArea = keyof typeof CALLOUT_AREAS;
+export type FamilyEventOrder = Partial<Record<RaceEngineerEventFamily, readonly CalloutEventId[]>>;
 export type AreaCallouts<G extends GameId, A extends CalloutArea> = Pick<GameCallouts<G>, (typeof CALLOUT_AREAS)[A][number]>;
 
 type Scalar = RaceEngineerTriggerValueV1;
@@ -246,7 +247,7 @@ export interface SupportedCell<G extends GameId, E extends CalloutEventId> {
   readonly game?: G;
 }
 
-export type Cell<G extends GameId, E extends CalloutEventId> = SupportedCell<G, E> | NoDataCell<G, E> | NotBuiltCell;
+export type Cell<G extends GameId, E extends CalloutEventId> = SupportedCell<G, E> | NoDataCell<G, E, never> | NotBuiltCell;
 export type GameCallouts<G extends GameId> = { [E in CalloutEventId]: Cell<G, E> };
 
 type Mismatch<Label extends string, Ids> = { error: Label; ids: Ids };

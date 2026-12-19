@@ -1,0 +1,709 @@
+import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import type { LiveGapTrendData, LiveTrackIncident } from "@raceiq/shared/telemetry/live/gap-trend";
+import { isPitStatus } from "../../race-engineer-triggers/status";
+import { defineHandler, radarEvent, type Emit, type HandlerContext, type Payload, type Variant } from "../types";
+
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const arr = (value: unknown): readonly unknown[] | undefined => Array.isArray(value) ? value : undefined;
+
+export interface OkFrame<Id extends TelemetryVariableId> {
+  readonly ok: <T = unknown>(id: Id) => T | undefined;
+}
+
+export interface GateContext {
+  readonly spectating: boolean;
+  readonly pit: boolean;
+  readonly caution: boolean;
+}
+
+const equalArrays = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((value, index) => equal(value, b[index]));
+
+const equalRecords = (a: Record<string, unknown>, b: Record<string, unknown>): boolean => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && equal(a[key], b[key]));
+};
+
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+
+const equalObjects = (a: object, b: object): boolean =>
+  Array.isArray(a) || Array.isArray(b)
+    ? Array.isArray(a) && Array.isArray(b) && equalArrays(a, b)
+    : equalRecords(a as Record<string, unknown>, b as Record<string, unknown>);
+
+const equal = (a: unknown, b: unknown): boolean => Object.is(a, b) || (isObject(a) && isObject(b) && equalObjects(a, b));
+
+type GapDirection = "closing" | "growing";
+type GapSide = "ahead" | "behind";
+type GapStage = "first" | "still" | "reversed";
+
+const GAP_VARIANTS = {
+  ahead: {
+    first: { closing: "gap-ahead-closing", growing: "gap-ahead-growing" },
+    still: { closing: "gap-ahead-still-closing", growing: "gap-ahead-still-growing" },
+    reversed: { closing: "gap-ahead-reversed-closing", growing: "gap-ahead-reversed-growing" },
+  },
+  behind: {
+    first: { closing: "gap-behind-closing", growing: "gap-behind-growing" },
+    still: { closing: "gap-behind-still-closing", growing: "gap-behind-still-growing" },
+    reversed: { closing: "gap-behind-reversed-closing", growing: "gap-behind-reversed-growing" },
+  },
+} as const satisfies Record<GapSide, Record<GapStage, Record<GapDirection, Variant<"gap-trend">>>>;
+
+const GAP_TREND_VARIANTS = [
+  "gap-ahead-closing", "gap-ahead-growing", "gap-behind-closing", "gap-behind-growing",
+  "gap-ahead-still-closing", "gap-ahead-still-growing", "gap-behind-still-closing", "gap-behind-still-growing",
+  "gap-ahead-reversed-closing", "gap-ahead-reversed-growing", "gap-behind-reversed-closing", "gap-behind-reversed-growing",
+] as const satisfies readonly Variant<"gap-trend">[];
+
+const GAP_SIDES = ["ahead", "behind"] as const;
+const MIN_CLOSING_S_PER_LAP = 0.3;
+const MIN_CLOSING_S_PER_S = 0.005;
+const MAX_ANNOUNCED_GAP_S = 5;
+const FOLLOW_UP_MS = 45_000;
+const REVERSAL_MS = 15_000;
+
+interface SideState { car: string | null; announced: GapDirection | null; announcedAt: number }
+interface GapTrendState { armed: boolean; observedAt: number; ahead?: SideState; behind?: SideState }
+const createGapTrendState = (): GapTrendState => ({ armed: false, observedAt: Number.NEGATIVE_INFINITY });
+
+type GapTrendEmit = Emit<"gap-trend", Variant<"gap-trend">>;
+type Neighbour = NonNullable<LiveGapTrendData[GapSide]>;
+
+const clearSides = (state: GapTrendState): void => {
+  delete state.ahead;
+  delete state.behind;
+};
+
+const trendFromRates = (perSecond: number | null, perLap: number | null): GapDirection | null => {
+  if (perSecond !== null && perSecond >= MIN_CLOSING_S_PER_S) return "closing";
+  if (perSecond !== null && perSecond <= -MIN_CLOSING_S_PER_S) return "growing";
+  if (perLap === null) return null;
+  if (perLap >= MIN_CLOSING_S_PER_LAP) return "closing";
+  return perLap <= -MIN_CLOSING_S_PER_LAP ? "growing" : null;
+};
+
+const nextStage = (sample: SideState, trend: GapDirection, elapsed: number): GapStage | null => {
+  if (sample.announced === null) return "first";
+  if (sample.announced === trend) return elapsed < FOLLOW_UP_MS ? null : "still";
+  return elapsed < REVERSAL_MS ? null : "reversed";
+};
+
+const isAnnounceable = (neighbour: Neighbour | undefined | null): neighbour is Neighbour =>
+  !!neighbour && (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) && !(neighbour.gapS > MAX_ANNOUNCED_GAP_S);
+
+const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null): SideState => {
+  const existing = state[side];
+  if (existing && existing.car === carId) return existing;
+  const sample: SideState = { car: carId, announced: null, announcedAt: Number.NEGATIVE_INFINITY };
+  state[side] = sample;
+  return sample;
+};
+
+const announceSide = (
+  side: GapSide,
+  neighbour: Neighbour,
+  now: number,
+  evidence: readonly TelemetryVariableId[],
+  state: GapTrendState,
+  emit: GapTrendEmit,
+): void => {
+  const sample = trackedSample(state, side, neighbour.carId);
+  const perSecond = neighbour.closingSPerS;
+  const perLap = neighbour.closingSPerLap;
+  const trend = trendFromRates(perSecond, perLap);
+  if (!trend) return;
+  const stage = nextStage(sample, trend, now - sample.announcedAt);
+  if (!stage) return;
+  sample.announced = trend;
+  sample.announcedAt = now;
+  const car = neighbour.carId === null ? Number.NaN : Number(neighbour.carId);
+  emit(
+    GAP_VARIANTS[side][stage][trend],
+    { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond },
+    "info",
+    evidence,
+    `${side}:${neighbour.carId ?? "unknown"}`,
+  );
+};
+
+function runGapTrend(
+  open: boolean,
+  now: number,
+  context: HandlerContext<"gap-trend">,
+  evidence: readonly TelemetryVariableId[],
+  state: GapTrendState,
+  emit: GapTrendEmit,
+): void {
+  const gapTrend = context.gapTrend;
+  if (!gapTrend || !finite(now) || !open) {
+    state.armed = false;
+    clearSides(state);
+    return;
+  }
+  if (!state.armed || now < state.observedAt) clearSides(state);
+  state.observedAt = now;
+  state.armed = true;
+  for (const side of GAP_SIDES) {
+    const neighbour = gapTrend[side];
+    if (isAnnounceable(neighbour)) announceSide(side, neighbour, now, evidence, state, emit);
+    else delete state[side];
+  }
+}
+
+const BATTLE_MAX_NEAREST_GAP_S = 3;
+const BATTLE_MAX_SPREAD_S = 1;
+const BATTLE_DISSOLVED_SPREAD_S = 1.5;
+const BATTLE_SUSTAIN_MS = 5_000;
+const BATTLE_REARM_MS = 20_000;
+const BATTLE_COOLDOWN_MS = 90_000;
+
+interface BattleAheadState {
+  armed: boolean;
+  observedAt: number;
+  since?: number;
+  dissolvedSince?: number;
+  rearmed: boolean;
+  announcedAt: number;
+}
+const createBattleAheadState = (): BattleAheadState =>
+  ({ armed: false, observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
+
+const resetBattle = (state: BattleAheadState): void => {
+  delete state.since;
+  delete state.dissolvedSince;
+  state.rearmed = true;
+  state.announcedAt = Number.NEGATIVE_INFINITY;
+};
+
+type BattleAheadEmit = Emit<"battle-ahead", "battle-ahead">;
+
+const trackDissolve = (state: BattleAheadState, spread: number, now: number): void => {
+  if (spread > BATTLE_DISSOLVED_SPREAD_S) {
+    state.dissolvedSince ??= now;
+    if (now - state.dissolvedSince >= BATTLE_REARM_MS) state.rearmed = true;
+  } else delete state.dissolvedSince;
+};
+
+const battleDue = (state: BattleAheadState, now: number, since: number): boolean =>
+  !(!state.rearmed || now - since < BATTLE_SUSTAIN_MS || now - state.announcedAt < BATTLE_COOLDOWN_MS);
+
+type AheadCar = LiveGapTrendData["carsAhead"][number];
+
+const spreadOf = (first: AheadCar | undefined, second: AheadCar | undefined): number =>
+  first && second ? second.gapS - first.gapS : Number.POSITIVE_INFINITY;
+
+const announceBattle = (
+  cars: LiveGapTrendData["carsAhead"],
+  first: AheadCar,
+  second: AheadCar,
+  now: number,
+  evidence: readonly TelemetryVariableId[],
+  state: BattleAheadState,
+  emit: BattleAheadEmit,
+): void => {
+  state.rearmed = false;
+  state.announcedAt = now;
+  const third = cars[2];
+  const carCount = third && third.gapS - second.gapS <= BATTLE_MAX_SPREAD_S ? 3 : 2;
+  emit("battle-ahead", { carCount, gapSeconds: first.gapS }, "info", evidence, "battle-ahead");
+};
+
+const observeBattle = (
+  cars: LiveGapTrendData["carsAhead"],
+  now: number,
+  evidence: readonly TelemetryVariableId[],
+  state: BattleAheadState,
+  emit: BattleAheadEmit,
+): void => {
+  const first = cars[0];
+  const second = cars[1];
+  const spread = spreadOf(first, second);
+  trackDissolve(state, spread, now);
+  if (!first || !second || first.gapS > BATTLE_MAX_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) {
+    delete state.since;
+    return;
+  }
+  if (battleDue(state, now, (state.since ??= now))) announceBattle(cars, first, second, now, evidence, state, emit);
+};
+
+function runBattleAhead(
+  open: boolean,
+  now: number,
+  context: HandlerContext<"battle-ahead">,
+  evidence: readonly TelemetryVariableId[],
+  state: BattleAheadState,
+  emit: BattleAheadEmit,
+): void {
+  const gapTrend = context.gapTrend;
+  if (!gapTrend || !finite(now) || !open) {
+    state.armed = false;
+    resetBattle(state);
+    return;
+  }
+  if (!state.armed || now < state.observedAt) resetBattle(state);
+  state.observedAt = now;
+  state.armed = true;
+  observeBattle(gapTrend.carsAhead, now, evidence, state, emit);
+}
+
+type IncidentKind = LiveTrackIncident["kind"];
+interface IncidentState {
+  observedAt: number;
+  announced: Map<string, IncidentKind>;
+  lastKind: Map<string, IncidentKind>;
+  groupSince: Map<string, number>;
+  lastCallAt: number;
+  lastCrashCallAt: number;
+}
+const createIncidentState = (): IncidentState => ({
+  observedAt: Number.NEGATIVE_INFINITY, announced: new Map(), lastKind: new Map(), groupSince: new Map(),
+  lastCallAt: Number.NEGATIVE_INFINITY, lastCrashCallAt: Number.NEGATIVE_INFINITY,
+});
+
+const INCIDENT_MAX_AGE_MS = 10_000;
+const INCIDENT_MIN_SPACING_MS = 8_000;
+const CRASH_SETTLE_MS = 3_000;
+const CRASH_COOLDOWN_MS = 45_000;
+const INCIDENT_NEAR_LAP_FRACTION = 0.15;
+const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"] as const;
+const INCIDENT_VARIANTS = { crash: "incident-crash", pileup: "incident-pileup" } as const;
+
+export const INCIDENT_CRASH_ONLY = ["incident-crash"] as const;
+export const INCIDENT_CRASH_AND_PILEUP = ["incident-crash", "incident-pileup"] as const;
+
+type IncidentEmit = Emit<"incident", Variant<"incident">>;
+
+interface IncidentCandidate { incident: LiveTrackIncident; ahead: number }
+
+const resetIncidentState = (state: IncidentState): void => {
+  state.announced.clear();
+  state.lastKind.clear();
+  state.groupSince.clear();
+  state.lastCallAt = Number.NEGATIVE_INFINITY;
+  state.lastCrashCallAt = Number.NEGATIVE_INFINITY;
+};
+
+const pruneIncidents = (state: IncidentState, incidents: readonly LiveTrackIncident[]): void => {
+  for (const id of state.announced.keys()) if (!incidents.some(incident => incident.id === id)) state.announced.delete(id);
+  for (const id of state.lastKind.keys()) if (!incidents.some(incident => incident.id === id)) { state.lastKind.delete(id); state.groupSince.delete(id); }
+};
+
+const trackGroups = (state: IncidentState, incidents: readonly LiveTrackIncident[], pileups: boolean, now: number): void => {
+  for (const incident of incidents) {
+    if (incident.kind === "pileup" && !pileups) continue;
+    if (incident.kind === "pileup" && !state.groupSince.has(incident.id)) state.groupSince.set(incident.id, state.lastKind.get(incident.id) === "crash" ? now : incident.startedAtMs);
+    state.lastKind.set(incident.id, incident.kind);
+  }
+};
+
+const lapsAhead = (incident: LiveTrackIncident, playerFraction: unknown): number =>
+  incident.lapFraction === null || !finite(playerFraction) ? Number.POSITIVE_INFINITY : (((incident.lapFraction - playerFraction) % 1) + 1) % 1;
+
+const callable = (state: IncidentState, incident: LiveTrackIncident, now: number): boolean => {
+  const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
+  if (age > INCIDENT_MAX_AGE_MS || !incident.cornerLabel) return false;
+  if (incident.kind === "crash") return !state.announced.has(incident.id) && !(age < CRASH_SETTLE_MS);
+  return state.announced.get(incident.id) !== "pileup";
+};
+
+const closer = (candidate: IncidentCandidate | undefined, incident: LiveTrackIncident, ahead: number): boolean =>
+  !candidate || ahead < candidate.ahead || (ahead === candidate.ahead && incident.kind === "pileup" && candidate.incident.kind === "crash");
+
+const nextIncident = (
+  state: IncidentState,
+  incidents: readonly LiveTrackIncident[],
+  pileups: boolean,
+  now: number,
+  playerFraction: unknown,
+): IncidentCandidate | undefined => {
+  let best: IncidentCandidate | undefined;
+  for (const incident of incidents) {
+    if ((incident.kind === "pileup" && !pileups) || !callable(state, incident, now)) continue;
+    const ahead = lapsAhead(incident, playerFraction);
+    if (closer(best, incident, ahead)) best = { incident, ahead };
+  }
+  return best;
+};
+
+const announceIncident = ({ incident, ahead }: IncidentCandidate, state: IncidentState, now: number, emit: IncidentEmit): void => {
+  const near = ahead <= INCIDENT_NEAR_LAP_FRACTION;
+  state.announced.set(incident.id, incident.kind);
+  if (incident.kind === "crash") {
+    if (!near && now - state.lastCrashCallAt < CRASH_COOLDOWN_MS) return;
+    state.lastCrashCallAt = now;
+  }
+  state.lastCallAt = now;
+  emit(
+    INCIDENT_VARIANTS[incident.kind],
+    { carCount: incident.carCount, corner: incident.cornerLabel, afterCorner: incident.afterCorner, ahead: near },
+    "warning",
+    INCIDENT_EVIDENCE,
+    `incident:${incident.id}`,
+  );
+};
+
+function runIncidents(
+  frame: OkFrame<"timing.lap-fraction">,
+  open: boolean,
+  now: number,
+  context: HandlerContext<"incident">,
+  state: IncidentState,
+  emit: IncidentEmit,
+  pileups: boolean,
+): void {
+  const incidents = context.gapTrend?.incidents;
+  if (!finite(now) || !incidents || !open) return;
+  if (now < state.observedAt) resetIncidentState(state);
+  state.observedAt = now;
+  pruneIncidents(state, incidents);
+  trackGroups(state, incidents, pileups, now);
+  if (now - state.lastCallAt < INCIDENT_MIN_SPACING_MS) return;
+  const next = nextIncident(state, incidents, pileups, now, frame.ok("timing.lap-fraction"));
+  if (next) announceIncident(next, state, now, emit);
+}
+
+type HazardKind = "stopped" | "slow";
+interface HazardState {
+  observedAt: number;
+  calls: Map<string, { kind: HazardKind; at: number }>;
+  lastSlowCallAt: number;
+}
+const createHazardState = (): HazardState =>
+  ({ observedAt: Number.NEGATIVE_INFINITY, calls: new Map(), lastSlowCallAt: Number.NEGATIVE_INFINITY });
+
+const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
+const HAZARD_STOPPED_RANGE_M = 400;
+const HAZARD_SLOW_RANGE_M = 300;
+const HAZARD_COOLDOWN_MS = 30_000;
+const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
+
+type HazardEmit = Emit<"hazard", Variant<"hazard">>;
+
+type TrafficAhead = LiveGapTrendData["trafficAhead"];
+
+const nearbyHazards = (traffic: TrafficAhead): { kind: HazardKind; cars: TrafficAhead } => {
+  const stopped = traffic.filter(car => car.kind === "stopped" && car.distanceM <= HAZARD_STOPPED_RANGE_M);
+  if (stopped.length) return { kind: "stopped", cars: stopped };
+  return { kind: "slow", cars: traffic.filter(car => car.kind === "slow" && car.distanceM <= HAZARD_SLOW_RANGE_M) };
+};
+
+const hazardDue = (state: HazardState, cars: TrafficAhead, kind: HazardKind, now: number): boolean =>
+  cars.some(car => {
+    const last = state.calls.get(car.carId ?? "unknown");
+    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped");
+  });
+
+const hazardGapTrend = (speed: unknown, open: boolean, now: number, context: HandlerContext<"hazard">) =>
+  finite(now) && finite(speed) && speed >= HAZARD_MIN_PLAYER_SPEED_MPS && open ? context.gapTrend : undefined;
+
+const slowCallSuppressed = (state: HazardState, kind: HazardKind, now: number): boolean => {
+  if (kind !== "slow") return false;
+  if (now - state.lastSlowCallAt < HAZARD_COOLDOWN_MS) return true;
+  state.lastSlowCallAt = now;
+  return false;
+};
+
+const syncHazardClock = (state: HazardState, now: number): void => {
+  if (now < state.observedAt) { state.calls.clear(); state.lastSlowCallAt = Number.NEGATIVE_INFINITY; }
+  state.observedAt = now;
+};
+
+function runHazards(
+  speed: unknown,
+  open: boolean,
+  now: number,
+  context: HandlerContext<"hazard">,
+  state: HazardState,
+  emit: HazardEmit,
+): void {
+  const gapTrend = hazardGapTrend(speed, open, now, context);
+  if (!gapTrend) return;
+  syncHazardClock(state, now);
+  const { kind, cars } = nearbyHazards(gapTrend.trafficAhead);
+  const nearest = cars[0];
+  if (!nearest || !hazardDue(state, cars, kind, now)) return;
+  for (const car of cars) state.calls.set(car.carId ?? "unknown", { kind, at: now });
+  if (slowCallSuppressed(state, kind, now)) return;
+  emit(
+    kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
+    { carCount: cars.length, distanceM: nearest.distanceM },
+    "warning",
+    HAZARD_EVIDENCE,
+    `hazard:${nearest.carId ?? "unknown"}`,
+  );
+}
+
+const OPPONENT_LAP_EVIDENCE = ["race.competitor.car-index", "race.competitor.laps-complete"] as const;
+
+interface LapRise { competitorIndex: number; lap: number }
+
+const lapRise = (laps: Map<number, number>, car: unknown, lap: unknown): LapRise | undefined => {
+  if (!finite(car) || !finite(lap)) return undefined;
+  const prior = laps.get(car);
+  laps.set(car, lap);
+  return prior !== undefined && lap > prior ? { competitorIndex: car, lap } : undefined;
+};
+
+export const opponentLaps = defineHandler({
+  event: "opponent-lap-completed", method: "competitor lap count rises",
+  requires: ["race.competitor.car-index", "race.competitor.laps-complete"], readiness: [], optional: [],
+  emits: ["opponent-lap-completed"],
+  createState: () => ({ laps: new Map<number, number>() }),
+  run({ frame }, state, emit) {
+    const cars = arr(frame.ok("race.competitor.car-index"));
+    const laps = arr(frame.ok("race.competitor.laps-complete"));
+    if (!cars || !laps || cars.length !== laps.length || cars.length > 64) return;
+    cars.forEach((car, i) => {
+      const rise = lapRise(state.laps, car, laps[i]);
+      if (rise) emit("opponent-lap-completed", rise, "info", OPPONENT_LAP_EVIDENCE);
+    });
+  },
+});
+
+const MULTICLASS_RANGE_M = 25;
+const MULTICLASS_IDS = [
+  "identity.player-car-class-id", "motion.position-x", "motion.position-z", "race.competitor.car-index",
+  "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
+  "motion.competitor.position-x", "motion.competitor.position-z",
+] as const;
+
+interface MulticlassState { latched: Set<number>; distances: Map<number, number> }
+type MulticlassEmit = Emit<"multiclass-traffic", "multiclass-traffic">;
+
+const COLUMN_IDS = {
+  classes: "race.competitor.car-class-id", cars: "race.competitor.car-index", connected: "race.competitor.connected",
+  pits: "race.competitor.pit-status", xs: "motion.competitor.position-x", zs: "motion.competitor.position-z",
+} as const;
+
+type MulticlassColumns = Record<keyof typeof COLUMN_IDS, readonly unknown[]>;
+type MulticlassScan = MulticlassColumns & { cls: string; px: number; pz: number };
+
+const readColumns = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): MulticlassColumns | undefined => {
+  const columns: Partial<MulticlassColumns> = {};
+  for (const key of Object.keys(COLUMN_IDS) as (keyof typeof COLUMN_IDS)[]) {
+    const column = arr(frame.ok(COLUMN_IDS[key]));
+    if (!column) return undefined;
+    columns[key] = column;
+  }
+  return columns as MulticlassColumns;
+};
+
+const columnsAligned = (columns: MulticlassColumns): boolean =>
+  columns.classes.length <= 64 && Object.values(columns).every(column => column.length === columns.classes.length);
+
+const readMulticlass = (frame: OkFrame<(typeof MULTICLASS_IDS)[number]>): MulticlassScan | undefined => {
+  const cls = frame.ok("identity.player-car-class-id");
+  const px = frame.ok("motion.position-x");
+  const pz = frame.ok("motion.position-z");
+  if (typeof cls !== "string" || !finite(px) || !finite(pz)) return undefined;
+  const columns = readColumns(frame);
+  return columns && columnsAligned(columns) ? { cls, px, pz, ...columns } : undefined;
+};
+
+const rivalDistance = (scan: MulticlassScan, i: number): { car: number; distance: number } | undefined => {
+  const competitorClass = scan.classes[i];
+  const car = scan.cars[i];
+  const x = scan.xs[i];
+  const z = scan.zs[i];
+  if (typeof competitorClass !== "string" || competitorClass === scan.cls || !finite(car) || scan.connected[i] !== true || !finite(x) || !finite(z) || isPitStatus(scan.pits[i])) return undefined;
+  return { car, distance: Math.hypot(x - scan.px, z - scan.pz) };
+};
+
+const rivalStatus = (state: MulticlassState, car: number, distance: number, previousDistance: number | undefined): "far" | "held" | "closing" => {
+  if (distance > MULTICLASS_RANGE_M) return "far";
+  if (state.latched.has(car)) return "held";
+  return previousDistance !== undefined && distance < previousDistance ? "closing" : "far";
+};
+
+const scanMulticlass = (scan: MulticlassScan, state: MulticlassState, emit: MulticlassEmit): void => {
+  const latched = new Set<number>();
+  const distances = new Map<number, number>();
+  for (let i = 0; i < scan.classes.length; i++) {
+    const rival = rivalDistance(scan, i);
+    if (!rival) continue;
+    const previousDistance = state.distances.get(rival.car);
+    distances.set(rival.car, rival.distance);
+    const status = rivalStatus(state, rival.car, rival.distance, previousDistance);
+    if (status === "far") continue;
+    latched.add(rival.car);
+    if (status === "closing") emit("multiclass-traffic", { competitorIndex: rival.car }, "info", MULTICLASS_IDS, String(rival.car));
+  }
+  state.latched = latched;
+  state.distances = distances;
+};
+
+export const multiclassTraffic = defineHandler({
+  event: "multiclass-traffic", method: "different-class car closes within 25 m",
+  requires: MULTICLASS_IDS,
+  readiness: [], optional: [],
+  emits: ["multiclass-traffic"],
+  createState: (): MulticlassState => ({ latched: new Set<number>(), distances: new Map<number, number>() }),
+  run({ frame }, state, emit) {
+    const scan = readMulticlass(frame);
+    if (scan) scanMulticlass(scan, state, emit);
+  },
+});
+
+const DRIVER_EVIDENCE = ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"] as const;
+const index = (value: unknown): value is number => finite(value) && Number.isInteger(value) && value >= 0;
+
+const validIdentities = (cars: readonly unknown[], drivers: readonly unknown[]): boolean => {
+  const seen = new Set<number>();
+  return cars.every((car, i) => {
+    const driver = drivers[i];
+    if (!index(car) || seen.has(car) || typeof driver !== "string" || !driver.trim()) return false;
+    seen.add(car);
+    return true;
+  });
+};
+
+const roster = (
+  frame: OkFrame<"race.competitor.car-index" | "race.competitor.driver-id">,
+  columns: readonly (readonly unknown[] | undefined)[],
+): { cars: readonly number[]; drivers: readonly string[] } | null => {
+  const cars = arr(frame.ok("race.competitor.car-index"));
+  const drivers = arr(frame.ok("race.competitor.driver-id"));
+  if (!cars || !drivers || !cars.length || cars.length > 64 || drivers.length !== cars.length ||
+      !columns.every(column => column?.length === cars.length)) return null;
+  return validIdentities(cars, drivers) ? { cars: cars as readonly number[], drivers: drivers as readonly string[] } : null;
+};
+
+type DriverEmit = Emit<"driver-changed", "driver-changed">;
+
+const trackDrivers = (
+  identity: { cars: readonly number[]; drivers: readonly string[] },
+  connected: readonly unknown[] | undefined,
+  previous: Map<number, string> | undefined,
+  emit: DriverEmit,
+): Map<number, string> => {
+  const drivers = new Map<number, string>();
+  for (let i = 0; i < identity.cars.length; i++) {
+    if (connected?.[i] !== true) continue;
+    const car = identity.cars[i]!;
+    const driver = identity.drivers[i]!;
+    const prior = previous?.get(car);
+    drivers.set(car, driver);
+    if (prior === undefined || prior === driver) continue;
+    emit("driver-changed", { competitorIndex: car, previousDriverId: prior, driverId: driver }, "info", DRIVER_EVIDENCE, String(car));
+  }
+  return drivers;
+};
+
+export const driverSwaps = defineHandler({
+  event: "driver-changed", method: "connected car's driver id changes",
+  requires: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],
+  readiness: [], optional: [],
+  emits: ["driver-changed"],
+  createState: () => ({ armed: false, observedAt: Number.NEGATIVE_INFINITY, drivers: undefined as Map<number, string> | undefined }),
+  run({ frame, sessionTimeMs }, state, emit) {
+    const connected = arr(frame.ok("race.competitor.connected"));
+    const identity = roster(frame, [connected]);
+    if (!identity || !finite(sessionTimeMs)) {
+      state.armed = false;
+      state.drivers = undefined;
+      return;
+    }
+    const previous = state.armed && sessionTimeMs >= state.observedAt ? state.drivers : undefined;
+    state.drivers = trackDrivers(identity, connected, previous, emit);
+    state.armed = true;
+    state.observedAt = sessionTimeMs;
+  },
+});
+
+type SpotterScalar = Payload<"spotter-position", "spotter-position">["previous"];
+
+export const spotterPosition = defineHandler({
+  event: "spotter-position", method: "native left/right reading changes",
+  requires: ["identity.car-left-right"], readiness: [], optional: [],
+  emits: ["spotter-position"],
+  createState: () => ({ armed: false, previous: undefined as unknown }),
+  run({ frame }, state, emit) {
+    if (frame.resolved("identity.car-left-right")?.state !== "ok") return;
+    const current = frame.ok("identity.car-left-right");
+    if (current === undefined) return;
+    if (!state.armed) {
+      state.armed = true;
+      state.previous = current;
+      return;
+    }
+    const previous = state.previous;
+    state.previous = current;
+    if (equal(current, previous)) return;
+    emit("spotter-position", { previous: previous as SpotterScalar, current: current as SpotterScalar }, "info", ["identity.car-left-right"]);
+  },
+});
+
+const PROXIMITY_VARIANTS = ["car-left", "car-right", "three-wide-left", "three-wide-right", "clear-left", "clear-right", "still-there"] as const;
+
+export const proximityPositions = radarEvent({ event: "proximity-spotter", mode: "positions", emits: PROXIMITY_VARIANTS });
+export const proximityNativeSide = radarEvent({ event: "proximity-spotter", mode: "native-side", emits: PROXIMITY_VARIANTS });
+
+interface GateIds<Req extends TelemetryVariableId, Ready extends TelemetryVariableId> {
+  readonly requires: readonly Req[];
+  readonly readiness: readonly Ready[];
+}
+
+interface TimingGate<Req extends TelemetryVariableId> {
+  readonly evidence: readonly TelemetryVariableId[];
+  readonly open: (frame: OkFrame<Req>, context: GateContext) => boolean;
+}
+
+type TrafficGate<Req extends TelemetryVariableId> = (frame: OkFrame<Req>, context: GateContext) => boolean;
+
+export const gapTrendHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  timing: TimingGate<Req>,
+) => defineHandler({
+  event: "gap-trend", method: "gap trend of the cars directly ahead and behind",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: GAP_TREND_VARIANTS,
+  createState: createGapTrendState,
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    runGapTrend(timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
+  },
+});
+
+export const battleAheadHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  timing: TimingGate<Req>,
+) => defineHandler({
+  event: "battle-ahead", method: "sustained close group of cars ahead",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: ["battle-ahead"],
+  createState: createBattleAheadState,
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    runBattleAhead(timing.open(frame, context), sessionTimeMs, context, timing.evidence, state, emit);
+  },
+});
+
+export const incidentHandler = <
+  const Req extends TelemetryVariableId,
+  const Ready extends TelemetryVariableId,
+  const V extends Variant<"incident">,
+>(
+  ids: GateIds<Req, Ready>,
+  traffic: TrafficGate<Req>,
+  emits: readonly V[],
+) => defineHandler({
+  event: "incident", method: "stopped car or group on track ahead",
+  requires: ids.requires, readiness: ids.readiness, optional: ["timing.lap-fraction"],
+  emits,
+  createState: createIncidentState,
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    runIncidents(frame, traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
+  },
+});
+
+export const hazardHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
+  ids: GateIds<Req, Ready>,
+  traffic: TrafficGate<Req>,
+) => defineHandler<"hazard", Req | "motion.speed", Ready, never, Variant<"hazard">, HazardState>({
+  event: "hazard", method: "stopped or slow car within range ahead",
+  requires: ids.requires, readiness: ids.readiness, optional: [],
+  emits: ["hazard-stopped-ahead", "hazard-slow-ahead"],
+  createState: createHazardState,
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    runHazards(frame.ok("motion.speed"), traffic(frame, context), sessionTimeMs, context, state, emit);
+  },
+});

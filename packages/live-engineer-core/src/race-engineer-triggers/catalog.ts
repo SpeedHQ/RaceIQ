@@ -1,10 +1,8 @@
 import type { GameId } from "@raceiq/shared/games/ids";
-import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import {
   RACE_ENGINEER_AUTOMATIC_EVENTS,
   RACE_ENGINEER_EVENT_GROUPS,
   RACE_ENGINEER_EVENT_SOURCES,
-  RACE_ENGINEER_SEMANTIC_GROUPS,
   type RaceEngineerEventFamily,
 } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
@@ -17,6 +15,8 @@ import type {
   RaceEngineerTriggerResultV1,
 } from "./contracts";
 import { createPreviousValueState, type PreviousValueState } from "./common";
+import { supportedHandlers } from "./dispatch";
+import { SOURCE_IDS } from "../callouts/sources";
 import { triggerTyreMonitor, triggerEngineMonitor, triggerDamageReporting } from "./player/car-health-triggers";
 import { triggerConditionsMonitor } from "./player/conditions-triggers";
 import { triggerFlagsMonitor, triggerOvertakingAidsMonitor, triggerPenalties } from "./player/race-control-triggers";
@@ -29,7 +29,6 @@ import { triggerTimings } from "./opponents/timings-triggers";
 import { triggerDriverSwaps, triggerMulticlassWarnings, triggerOpponents } from "./opponents/opponent-laps-triggers";
 import { triggerFrozenOrderMonitor, triggerRatings, triggerWatchedOpponents } from "./opponents/unsourced-triggers";
 
-export type RaceEngineerRequiredSemanticId = (typeof RACE_ENGINEER_SEMANTIC_GROUPS)[keyof typeof RACE_ENGINEER_SEMANTIC_GROUPS][number];
 export type CapabilityState = "active" | "partial" | "unavailable";
 export type RaceEngineerImplementationStatus = "implemented" | "detector-not-implemented" | "renderer-unavailable" | "no-game-branch";
 export interface RaceEngineerCapability { state: CapabilityState; reasonCode?: string }
@@ -50,10 +49,9 @@ export interface RaceEngineerSystemEvaluation {
 export interface RaceEngineerTriggerDescriptor<S = unknown> {
   family: RaceEngineerEventFamily;
   source: (typeof RACE_ENGINEER_EVENT_SOURCES)[string][number];
-  requiredSemanticIds: readonly RaceEngineerRequiredSemanticId[];
+  requiredSemanticIds?: readonly string[];
   requiredGroups: readonly string[];
   implementationStatus: RaceEngineerImplementationStatus;
-  requiredSemanticIdsByGame?: Partial<Record<GameId, readonly string[] | null>>;
   accParity?: CapabilityState;
   accReasonCode?: string;
   createState: () => S;
@@ -63,139 +61,48 @@ export interface RaceEngineerTriggerDescriptor<S = unknown> {
 const descriptor = (
   family: RaceEngineerEventFamily,
   trigger: RaceEngineerTriggerFunction<PreviousValueState>,
-  requiredSemanticIds: readonly RaceEngineerRequiredSemanticId[],
   accParity: CapabilityState = "partial",
   accReasonCode = accParity === "partial" ? "partial-semantic-coverage" : undefined,
   implementationStatus: RaceEngineerImplementationStatus = "implemented",
-  requiredSemanticIdsByGame?: Partial<Record<GameId, readonly string[] | null>>,
 ): RaceEngineerTriggerDescriptor<PreviousValueState> => ({
   family,
   source: RACE_ENGINEER_EVENT_SOURCES[family]![0]!,
-  requiredSemanticIds,
   requiredGroups: RACE_ENGINEER_EVENT_GROUPS[family],
   implementationStatus,
-  requiredSemanticIdsByGame,
   ...(accParity ? { accParity } : {}),
   ...(accReasonCode ? { accReasonCode } : {}),
   createState: createPreviousValueState,
   trigger,
 });
 const unavailable = (family: RaceEngineerEventFamily, trigger: RaceEngineerTriggerFunction<PreviousValueState>) =>
-  descriptor(family, trigger, [], "unavailable", "no-source-backed-semantic-branch", "detector-not-implemented");
+  descriptor(family, trigger, "unavailable", "no-source-backed-semantic-branch", "detector-not-implemented");
 
-const NO_LMU_AMS2 = { lmu: [], ams2: [] } as const;
-const implementedFor = (
-  family: RaceEngineerEventFamily,
-  trigger: RaceEngineerTriggerFunction<PreviousValueState>,
-  games: Partial<Record<GameId, readonly string[]>>,
-) => descriptor(family, trigger, [], "partial", undefined, "implemented", {
-  "fm-2023": null, "f1-2025": null, acc: null, "ac-evo": null, iracing: null, ...NO_LMU_AMS2, ...games,
-});
-const ACC_FINISH_REQUIREMENTS = [
-  "session.session-type", "race.is-race-on", "race.pit-status", "race.flag-status",
-  "timing.session-time-remain", "timing.last-lap", "fuel.remaining-volume", "fuel.fuel-per-lap",
-] as const;
-const EVO_FINISH_REQUIREMENTS = [
-  "session.session-type", "race.is-race-on", "race.pit-status", "race.flag-status", "race.is-timed-race",
-  "timing.session-time-left-ms", "timing.last-lap", "timing.total-laps", "timing.lap-number", "fuel.laps-remaining",
-] as const;
-
-const damageRequirements: Partial<Record<GameId, readonly string[]>> = Object.fromEntries(
-  (["fm-2023", "f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const).map((game) => [
-    game, [...new Set(damageCallouts.filter((signal) => signal.simulators.includes(game)).map((signal) => signal.semanticId))],
-  ]),
-);
 export const RACE_ENGINEER_TRIGGER_CATALOG = [
-  descriptor("Position", triggerPosition, ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"], "partial", undefined, "implemented", {
-    "f1-2025": ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"],
-    "fm-2023": ["race.race-position"],
-    lmu: ["race.race-position", "race.competitor.position", "race.competitor.class-position"],
-    ams2: ["race.race-position"],
-  }),
-  descriptor("LapCounter", triggerLapCounter, ["session.session-state"], "partial", undefined, "implemented", {
-    "f1-2025": ["timing.lap-number", "timing.total-laps"],
-    "fm-2023": ["timing.lap-number"],
-    lmu: ["timing.lap-number"],
-    ams2: ["timing.lap-number"],
-    "ac-evo": ["race.pit-status", "session.session-type", "timing.is-last-lap"],
-  }),
-  implementedFor("Timings", triggerTimings, {
-    acc: [
-      "motion.speed", "session.session-type", "session.session-state", "identity.player-car-index", "race.pit-status",
-      "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.position",
-      "race.competitor.pit-status", "race.competitor.connected", "timing.gap-ahead-ms", "timing.gap-behind-ms",
-    ],
-    "ac-evo": ["motion.speed", "session.session-type", "race.flag-status", "race.pit-status"],
-    iracing: ["motion.speed", "session.session-type", "session.session-state", "session.session-flags", "race.on-pit-road"],
-    lmu: ["motion.speed", "session.session-type", "race.on-pit-road", "timing.gap.car-ahead", "timing.gap.car-behind"],
-    "f1-2025": ["motion.speed", "session.session-type", "race.safety-car-status", "race.flag-status", "race.pit-status"],
-  }),
-  descriptor("LapTimes", triggerLapTimes, ["timing.lap-number", "timing.last-lap", "race.pit-status"], "partial", undefined, "implemented", {
-    "f1-2025": ["timing.lap-number", "timing.last-lap", "race.pit-status"],
-    "fm-2023": ["timing.lap-number", "timing.last-lap"],
-    iracing: ["timing.lap-number", "timing.last-lap"],
-    lmu: ["timing.lap-number", "timing.last-lap"],
-    ams2: ["timing.lap-number", "timing.last-lap"],
-  }),
-  descriptor("Opponents", triggerOpponents, ["race.competitor.car-index", "race.competitor.laps-complete"], "partial", undefined, "implemented", {
-    "f1-2025": ["race.competitor.car-index", "race.competitor.laps-complete"],
-    lmu: ["race.competitor.car-index", "race.competitor.laps-complete"],
-    ams2: [],
-  }),
-  descriptor("Penalties", triggerPenalties, ["race.penalties"], "partial", undefined, "implemented", {
-    "f1-2025": ["race.penalties"], acc: ["race.penalty-code"], ...NO_LMU_AMS2,
-  }),
-  descriptor("PitStops", triggerPitStops, ["race.pit-status"], "partial", undefined, "implemented", { "f1-2025": ["race.pit-status"], ...NO_LMU_AMS2 }),
-  descriptor("Fuel", triggerFuel, ["fuel.remaining-volume", "fuel.fuel-per-lap"], "partial", undefined, "implemented", { "f1-2025": ["fuel.laps-remaining"], "fm-2023": ["fuel.laps-remaining"], lmu: null, ams2: null }),
+  descriptor("Position", triggerPosition),
+  descriptor("LapCounter", triggerLapCounter),
+  descriptor("Timings", triggerTimings),
+  descriptor("LapTimes", triggerLapTimes),
+  descriptor("Opponents", triggerOpponents),
+  descriptor("Penalties", triggerPenalties),
+  descriptor("PitStops", triggerPitStops),
+  descriptor("Fuel", triggerFuel),
   unavailable("Battery", triggerBattery),
   unavailable("WatchedOpponents", triggerWatchedOpponents),
-  implementedFor("Strategy", triggerStrategy, { acc: ACC_FINISH_REQUIREMENTS, "ac-evo": EVO_FINISH_REQUIREMENTS }),
-  implementedFor("RaceTime", triggerRaceTime, {
-    acc: ["timing.session-time-remain", "race.is-race-on", "session.session-type"],
-    "ac-evo": ["timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on"],
-  }),
-  descriptor("TyreMonitor", triggerTyreMonitor, ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core", "race.pit-status"], "partial", undefined, "implemented", {
-    "f1-2025": ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core", "race.pit-status"],
-    "fm-2023": ["timing.lap-number", "tire.temperature.surface.representative"],
-    lmu: ["timing.lap-number", "tire.temperature.surface.representative"],
-    ams2: ["timing.lap-number", "tire.temperature.surface.representative"],
-  }),
-  descriptor("EngineMonitor", triggerEngineMonitor, ["engine.coolant-temperature", "race.pit-status"], "partial", undefined, "implemented", { "f1-2025": null, iracing: ["engine.coolant-temperature"], ...NO_LMU_AMS2 }),
-  descriptor("DamageReporting", triggerDamageReporting, [], "partial", undefined, "implemented", damageRequirements),
-  implementedFor("PushNow", triggerPushNow, { acc: ACC_FINISH_REQUIREMENTS, "ac-evo": EVO_FINISH_REQUIREMENTS }),
-  descriptor("FlagsMonitor", triggerFlagsMonitor, ["race.flag-status", "race.pit-status", "session.session-state"], "partial", undefined, "implemented", {
-    "f1-2025": ["race.flag-status", "race.pit-status"],
-    acc: ["race.flag-status", "race.pit-status"],
-    "ac-evo": ["race.flag-status", "race.pit-status"],
-    iracing: ["session.session-flags"],
-    lmu: ["race.primary-flag", "race.yellow-flag-state"],
-    ams2: [],
-  }),
-  descriptor("ConditionsMonitor", triggerConditionsMonitor, ["weather.rain-intensity"], "active", undefined, "implemented", {
-    "f1-2025": ["weather.weather-type"], acc: ["weather.rain-intensity-code"], lmu: ["weather.rain-intensity"], ams2: [],
-  }),
-  implementedFor("OvertakingAidsMonitor", triggerOvertakingAidsMonitor, {
-    "ac-evo": ["aero.drs-active", "race.is-race-on", "session.session-type", "race.pit-status", "race.flag-status"],
-  }),
+  descriptor("Strategy", triggerStrategy),
+  descriptor("RaceTime", triggerRaceTime),
+  descriptor("TyreMonitor", triggerTyreMonitor),
+  descriptor("EngineMonitor", triggerEngineMonitor),
+  descriptor("DamageReporting", triggerDamageReporting),
+  descriptor("PushNow", triggerPushNow),
+  descriptor("FlagsMonitor", triggerFlagsMonitor),
+  descriptor("ConditionsMonitor", triggerConditionsMonitor, "active"),
+  descriptor("OvertakingAidsMonitor", triggerOvertakingAidsMonitor),
   unavailable("FrozenOrderMonitor", triggerFrozenOrderMonitor),
   unavailable("Ratings", triggerRatings),
-  descriptor("MulticlassWarnings", triggerMulticlassWarnings, [
-    "identity.player-car-class-id", "motion.position-x", "motion.position-z",
-    "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.car-class-id",
-    "motion.competitor.position-x", "motion.competitor.position-z",
-  ], "partial", undefined, "implemented", { "f1-2025": null, ...NO_LMU_AMS2 }),
-  implementedFor("DriverSwaps", triggerDriverSwaps, {
-    acc: ["race.competitor.car-index", "race.competitor.driver-id", "race.competitor.connected"],
-  }),
-  implementedFor("SessionEndMessages", triggerSessionEndMessages, {
-    acc: ["session.session-state"],
-    "ac-evo": ["race.flag-status", "timing.lap-number", "session.session-type", "race.race-position"],
-    iracing: ["session.session-flags", "timing.lap-number", "session.session-type", "race.race-position"],
-    "f1-2025": ["race.result-status", "session.session-type", "race.race-position"],
-    lmu: ["race.finish-status", "session.session-type", "race.race-position"],
-    ams2: ["race.finish-status", "session.session-type", "race.race-position"],
-  }),
-  descriptor("Spotter", triggerSpotter, ["identity.car-left-right"], "active", undefined, "implemented", { "f1-2025": null, ...NO_LMU_AMS2 }),
+  descriptor("MulticlassWarnings", triggerMulticlassWarnings),
+  descriptor("DriverSwaps", triggerDriverSwaps),
+  descriptor("SessionEndMessages", triggerSessionEndMessages),
+  descriptor("Spotter", triggerSpotter, "active"),
 ] as const satisfies readonly RaceEngineerTriggerDescriptor<PreviousValueState>[];
 
 if (new Set(RACE_ENGINEER_TRIGGER_CATALOG.map(({ family }) => family)).size !== 25 ||
@@ -218,19 +125,39 @@ const chooseReason = (reasons: readonly string[]): string => [...reasons].sort((
   const right = reasonRank.indexOf(b);
   return (left < 0 ? 999 : left) - (right < 0 ? 999 : right);
 })[0] ?? "semantic-not-projected";
+interface FamilyGate { ids: readonly string[]; any: boolean }
+const gateCache = new Map<string, FamilyGate>();
+const familyGate = (gameId: GameId, family: RaceEngineerEventFamily): FamilyGate => {
+  const key = `${gameId}/${family}`;
+  const cached = gateCache.get(key);
+  if (cached !== undefined) return cached;
+  const ids = new Set<string>();
+  let any = false;
+  for (const handler of supportedHandlers(gameId, family).frame) {
+    for (const id of handler.requires) ids.add(id);
+    for (const id of handler.readiness) ids.add(id);
+    any ||= handler.gate === "any";
+  }
+  const gate = { ids: [...ids], any };
+  gateCache.set(key, gate);
+  return gate;
+};
+const gateOf = (descriptor: RaceEngineerTriggerDescriptor<any>, gameId: GameId): FamilyGate =>
+  descriptor.requiredSemanticIds ? { ids: descriptor.requiredSemanticIds, any: false } : familyGate(gameId, descriptor.family);
+const radarSourceIds = (gameId: GameId, family: RaceEngineerEventFamily): readonly string[] | null =>
+  supportedHandlers(gameId, family).radar.length ? SOURCE_IDS.radar[gameId] : null;
 export function gameRequirements(
   descriptor: RaceEngineerTriggerDescriptor<any>,
   gameId: GameId,
 ): readonly string[] {
-  const gameRequirements = descriptor.requiredSemanticIdsByGame?.[gameId];
-  return gameRequirements ?? descriptor.requiredSemanticIds;
+  return gateOf(descriptor, gameId).ids;
 }
 export function evaluateRaceEngineerAvailability(
   descriptor: RaceEngineerTriggerDescriptor<any>,
   frame: LiveResolvedSemanticFrame,
   gameId: GameId = frame.simulator,
 ): RaceEngineerSystemEvaluation {
-  const required = gameRequirements(descriptor, gameId);
+  const { ids: required, any: anyOf } = gateOf(descriptor, gameId);
   if (descriptor.implementationStatus !== "implemented") return { lifecycle: "unavailable", reasonCode: descriptor.implementationStatus, dependencies: [] };
   if (descriptor.accParity === "unavailable") return { lifecycle: "unavailable", reasonCode: "source-unavailable", dependencies: [] };
   if (!required.length) return { lifecycle: "unavailable", reasonCode: "semantic-not-projected", dependencies: [] };
@@ -257,7 +184,7 @@ export function evaluateRaceEngineerAvailability(
     if (dependency.aligned === false) return ["semantic-array-misaligned"];
     return [];
   });
-  if (descriptor.family === "DamageReporting" && normalizedDependencies.some((dependency) =>
+  if (anyOf && normalizedDependencies.some((dependency) =>
     dependency.state === "ok" && dependency.freshness === "fresh" && dependency.shape !== "invalid" && dependency.shape !== "missing" && dependency.aligned !== false)) {
     return { lifecycle: "ready", reasonCode: "ready", dependencies: normalizedDependencies };
   }
@@ -265,16 +192,19 @@ export function evaluateRaceEngineerAvailability(
 }
 const capabilityMap = (gameId: GameId, observed?: ReadonlyMap<string, boolean>, _allowUnsupportedGame = false): Record<RaceEngineerEventFamily, RaceEngineerCapability> =>
   Object.fromEntries(RACE_ENGINEER_TRIGGER_CATALOG.map((item) => {
-    const required = gameRequirements(item, gameId);
+    const { ids: required, any: anyOf } = gateOf(item, gameId);
+    const radar = radarSourceIds(gameId, item.family);
     if (item.implementationStatus !== "implemented") {
       return [item.family, { state: "unavailable", reasonCode: item.implementationStatus === "detector-not-implemented" ? "detector-not-implemented" : item.implementationStatus }];
     }
     if (item.accParity === "unavailable") {
       return [item.family, { state: "unavailable", reasonCode: "source-unavailable" }];
     }
-    if (!required.length) return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
-    if (observed && (item.family === "DamageReporting" ? required.every((id) => observed.get(id) !== true) : required.some((id) => observed.get(id) !== true))) {
-      return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
+    if (!required.length && !radar) return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
+    if (observed) {
+      const gatePasses = required.length > 0 && (anyOf ? required.some((id) => observed.get(id) === true) : required.every((id) => observed.get(id) === true));
+      const radarPasses = radar !== null && radar.every((id) => observed.get(id) === true);
+      if (!gatePasses && !radarPasses) return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
     }
     return [item.family, { state: "active", reasonCode: observed ? undefined : "semantic-not-projected" }];
   })) as Record<RaceEngineerEventFamily, RaceEngineerCapability>;

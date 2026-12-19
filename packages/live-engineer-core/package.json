@@ -34,14 +34,15 @@
     "./race-engineer-triggers/opponents/opponent-laps-triggers": "./src/race-engineer-triggers/opponents/opponent-laps-triggers.ts",
     "./race-engineer-triggers/opponents/spotter-triggers": "./src/race-engineer-triggers/opponents/spotter-triggers.ts",
     "./race-engineer-triggers/opponents/timings-triggers": "./src/race-engineer-triggers/opponents/timings-triggers.ts",
-    "./race-engineer-triggers/opponents/traffic-triggers": "./src/race-engineer-triggers/opponents/traffic-triggers.ts",
     "./race-engineer-triggers/opponents/unsourced-triggers": "./src/race-engineer-triggers/opponents/unsourced-triggers.ts",
     "./race-engineer-triggers/player/car-health-triggers": "./src/race-engineer-triggers/player/car-health-triggers.ts",
     "./race-engineer-triggers/player/conditions-triggers": "./src/race-engineer-triggers/player/conditions-triggers.ts",
     "./race-engineer-triggers/player/lap-times-triggers": "./src/race-engineer-triggers/player/lap-times-triggers.ts",
     "./race-engineer-triggers/player/race-control-triggers": "./src/race-engineer-triggers/player/race-control-triggers.ts",
     "./race-engineer-triggers/player/session-triggers": "./src/race-engineer-triggers/player/session-triggers.ts",
-    "./race-engineer-triggers/player/strategy-triggers": "./src/race-engineer-triggers/player/strategy-triggers.ts"
+    "./race-engineer-triggers/player/strategy-triggers": "./src/race-engineer-triggers/player/strategy-triggers.ts",
+    "./callouts/matrix": "./src/callouts/matrix.ts",
+    "./callouts/generated/race-engineer-catalog.generated.json": "./src/callouts/generated/race-engineer-catalog.generated.json"
   },
   "scripts": {
     "lint": "oxlint .",

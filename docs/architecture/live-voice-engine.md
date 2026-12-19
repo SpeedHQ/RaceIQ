@@ -165,6 +165,8 @@ The semantic coverage contract currently names these automatic events:
 
 `Position`, `LapCounter`, `Timings`, `LapTimes`, `Opponents`, `Penalties`, `PitStops`, `Fuel`, `Battery`, `WatchedOpponents`, `Strategy`, `RaceTime`, `TyreMonitor`, `EngineMonitor`, `DamageReporting`, `PushNow`, `FlagsMonitor`, `ConditionsMonitor`, `OvertakingAidsMonitor`, `FrozenOrderMonitor`, `Ratings`, `MulticlassWarnings`, `DriverSwaps`, and `SessionEndMessages`.
 
+Per-game support for each event is declared in the callout registry at `packages/live-engineer-core/src/callouts/`; `race-engineer-triggers/` dispatches to it. `bun run race-engineer:catalog` regenerates `docs/reference/race-engineer-coverage.md` and the matrix JSON from the registry, and `bun run race-engineer:catalog:check` fails when they are stale.
+
 The inventory distinguishes implemented detectors from unavailable families and production gates. Current implementations include source-backed session/position/lap, fuel/strategy, timing, car-health, weather/flags, and selected adjacent-opponent events in addition to opponent pace, positional spotter, and exact-pace response. Game-specific requirements in `RACE_ENGINEER_TRIGGER_CATALOG` and executable semantic mappings are authoritative; inventory membership alone promises neither a ready detector nor spoken output. Watched-opponent and rating capabilities remain unavailable without their required source and user-selection contracts.
 
 ### Damage announcements
@@ -208,7 +210,9 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 - `packages/live-engineer-core/src/spotter-tracker.ts` — overlap state machine and hysteresis
 - `packages/live-engineer-core/src/live-engineer-renderer.ts` — text and segment rendering
 - `packages/live-engineer-core/src/live-engineer-runtime.ts` — queue, priority, expiry, dedupe, cooldown
-- `packages/live-engineer-core/src/race-engineer-triggers/` — event trigger catalog and implementations
+- `packages/live-engineer-core/src/callouts/` — callout registry: per-game support for every event (`games/`), shared handlers (`blocks/`), and the generated matrix (`matrix.ts`, `generated/`)
+- `packages/live-engineer-core/src/race-engineer-triggers/` — event trigger catalog and dispatch over the registry
+- `docs/reference/race-engineer-coverage.md` — generated per-game coverage matrix (`bun run race-engineer:catalog`)
 - `packages/live-engineer-core/contracts/engineer-contracts.ts` — WebSocket message contracts
 - `packages/telemetry-core/src/telemetry/live/semantics.ts` — per-game semantic requirements
 - `packages/shared/telemetry/live/race-engineer-coverage.ts` — reference event/group coverage matrix

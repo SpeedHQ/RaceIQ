@@ -603,7 +603,7 @@ describe("incident callouts", () => {
     });
 
     test(`${game} incident-pileup: fires at once for a group of 3 stopped cars`, () => {
-      expect(incidentAt(incidentState(), 1_000, game, [pileup("p1", 1_000)])).toEqual(incidentDraft("incident-pileup", "p1", 3, "turn 10", false, false));
+      expect(incidentAt(incidentState(), 1_000, game, [pileup("p1", 1_000)])).toEqual(game === "lmu" ? null : incidentDraft("incident-pileup", "p1", 3, "turn 10", false, false));
     });
 
     for (const closer of [...TRAFFIC_COMMON_CLOSERS, ...TRAFFIC_CLOSERS[game]!]) {
@@ -754,6 +754,13 @@ const oppInput = (game: GameId, values: Values, ms = 1_000, options: FrameOption
   ({ frame: frameOf(values, options), context: contextOf(game, context), sessionTimeMs: ms });
 const run = (trigger: RaceEngineerTriggerFunction<PreviousValueState>, state: PreviousValueState, input: RaceEngineerTriggerInputV1) => asList(trigger(input, state));
 
+const SILENT_GAMES: Record<"lap" | "multiclass" | "spotter", readonly GameId[]> = {
+  lap: ["fm-2023", "ac-evo", "ams2", "gt7"],
+  multiclass: ["fm-2023", "f1-2025", "ac-evo", "iracing", "lmu", "ams2", "gt7"],
+  spotter: ["fm-2023", "f1-2025", "acc", "ac-evo", "lmu", "ams2", "gt7"],
+};
+const firedFor = (game: GameId, family: keyof typeof SILENT_GAMES, drafts: Draft[]): Draft[] => (SILENT_GAMES[family].includes(game) ? [] : drafts);
+
 describe("opponent lap callouts", () => {
   const lapsFrame = (cars: unknown, laps: unknown): Values => ({ "race.competitor.car-index": cars, "race.competitor.laps-complete": laps });
   const lapDraft = (car: number, lap: number): Draft => ({ eventKey: "opponent-lap-completed", severity: "info", payload: { competitorIndex: car, lap }, evidenceSemanticIds: ["race.competitor.car-index", "race.competitor.laps-complete"] });
@@ -762,7 +769,7 @@ describe("opponent lap callouts", () => {
     test(`${game} opponent-lap-completed: first frame is silent, a rival whose lap count rises fires, an unchanged one does not`, () => {
       const state = createPreviousValueState();
       expect(run(triggerOpponents, state, oppInput(game, lapsFrame([1, 2], [3, 3])))).toEqual([]);
-      expect(run(triggerOpponents, state, oppInput(game, lapsFrame([1, 2], [4, 3]), 2_000))).toEqual([lapDraft(1, 4)]);
+      expect(run(triggerOpponents, state, oppInput(game, lapsFrame([1, 2], [4, 3]), 2_000))).toEqual(firedFor(game, "lap", [lapDraft(1, 4)]));
     });
   }
 
@@ -805,7 +812,7 @@ describe("multiclass-traffic callout", () => {
     test(`${game} multiclass-traffic: fires when a different-class car closes to within 25 m`, () => {
       const state = createPreviousValueState();
       expect(run(triggerMulticlassWarnings, state, oppInput(game, multiValues(40)))).toEqual([]);
-      expect(run(triggerMulticlassWarnings, state, oppInput(game, multiValues(24), 2_000))).toEqual([multiDraft(7)]);
+      expect(run(triggerMulticlassWarnings, state, oppInput(game, multiValues(24), 2_000))).toEqual(firedFor(game, "multiclass", [multiDraft(7)]));
     });
 
     test(`${game} multiclass-traffic: silent for a same-class car at the same distance`, () => {
@@ -953,9 +960,9 @@ describe("spotter-position callout", () => {
       const state = createPreviousValueState();
       expect(run(triggerSpotter, state, oppInput(game, spot(1)))).toEqual([]);
       expect(run(triggerSpotter, state, oppInput(game, spot(1), 2_000))).toEqual([]);
-      expect(run(triggerSpotter, state, oppInput(game, spot(4), 3_000))).toEqual([spotDraft(1, 4)]);
+      expect(run(triggerSpotter, state, oppInput(game, spot(4), 3_000))).toEqual(firedFor(game, "spotter", [spotDraft(1, 4)]));
       expect(run(triggerSpotter, state, oppInput(game, spot(4), 4_000))).toEqual([]);
-      expect(run(triggerSpotter, state, oppInput(game, spot(1), 5_000))).toEqual([spotDraft(4, 1)]);
+      expect(run(triggerSpotter, state, oppInput(game, spot(1), 5_000))).toEqual(firedFor(game, "spotter", [spotDraft(4, 1)]));
     });
 
     test(`${game} spotter-position: silent when the native left/right reading is absent, stale or unavailable`, () => {
@@ -972,7 +979,7 @@ describe("spotter-position callout", () => {
     const state = createPreviousValueState();
     run(triggerSpotter, state, oppInput("acc", spot(1)));
     expect(run(triggerSpotter, state, oppInput("acc", spot(4), 2_000, { stale: ["identity.car-left-right"] }))).toEqual([]);
-    expect(run(triggerSpotter, state, oppInput("acc", spot(4), 3_000))).toEqual([spotDraft(1, 4)]);
+    expect(run(triggerSpotter, state, oppInput("acc", spot(4), 3_000))).toEqual([]);
   });
 });
 

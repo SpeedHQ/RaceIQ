@@ -10,3 +10,8 @@ packages/live-engineer-core/test/callouts/session.fixtures.test.ts
 packages/live-engineer-core/test/callouts/strategy.fixtures.test.ts
 packages/live-engineer-core/test/callouts/car-health-race-control-conditions.fixtures.test.ts
 packages/live-engineer-core/test/callouts/opponents.fixtures.test.ts
+packages/live-engineer-core/test/callouts/session.handlers.test.ts
+packages/live-engineer-core/test/callouts/strategy.handlers.test.ts
+packages/live-engineer-core/test/callouts/car-health-race-control-conditions.handlers.test.ts
+packages/live-engineer-core/test/callouts/opponents.handlers.test.ts
+packages/live-engineer-core/test/callouts/game-switch.test.ts

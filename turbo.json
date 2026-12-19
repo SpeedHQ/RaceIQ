@@ -193,6 +193,7 @@
     "ci:check-locales": { "cache": false },
     "ci:check-db-upgrade": { "cache": false },
     "ci:check-telemetry": { "cache": false },
+    "ci:check-race-engineer": { "cache": false },
     "transit": {
       "dependsOn": [
         "^transit"

@@ -12,6 +12,14 @@ pre-commit:
     - name: telemetry catalog
       run: bun run telemetry:catalog && git add packages/shared/telemetry/catalog/generated
 
+    - name: race engineer catalog
+      glob:
+        - "packages/live-engineer-core/src/callouts/**"
+        - "packages/shared/telemetry/**"
+        - "packages/tooling-catalog/src/**"
+        - "apps/backend/test/live-engineer/callout-baselines/**"
+      run: bun run race-engineer:catalog && git add packages/live-engineer-core/src/callouts/generated docs/reference/race-engineer-coverage.md
+
     - name: typecheck
       glob: *code_inputs
       run: bun run typecheck

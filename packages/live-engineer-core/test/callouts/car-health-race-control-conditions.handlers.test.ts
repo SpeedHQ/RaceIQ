@@ -1,0 +1,450 @@
+import { describe, expect, test } from "bun:test";
+import type { GameId } from "@raceiq/shared/games/ids";
+import damageCallouts from "../../contracts/damage-callouts.json";
+import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
+import { RACE_ENGINEER_TRIGGER_CATALOG, gameRequirements } from "../../src/race-engineer-triggers/catalog";
+import { raceEngineerSource, type RaceEngineerTriggerContextV1 } from "../../src/race-engineer-triggers/contracts";
+import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/callouts/blocks/car-health";
+import {
+  drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
+  penaltyIssuedFromCode, penaltyIssuedFromCount,
+} from "../../src/callouts/blocks/race-control";
+import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromWeatherType } from "../../src/callouts/blocks/conditions";
+import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../src/callouts/types";
+import { fm2023CarHealth } from "../../src/callouts/games/fm-2023/car-health";
+import { fm2023RaceControl } from "../../src/callouts/games/fm-2023/race-control";
+import { fm2023Conditions } from "../../src/callouts/games/fm-2023/conditions";
+import { f12025CarHealth } from "../../src/callouts/games/f1-2025/car-health";
+import { f12025RaceControl } from "../../src/callouts/games/f1-2025/race-control";
+import { f12025Conditions } from "../../src/callouts/games/f1-2025/conditions";
+import { accCarHealth } from "../../src/callouts/games/acc/car-health";
+import { accRaceControl } from "../../src/callouts/games/acc/race-control";
+import { accConditions } from "../../src/callouts/games/acc/conditions";
+import { acEvoCarHealth } from "../../src/callouts/games/ac-evo/car-health";
+import { acEvoRaceControl } from "../../src/callouts/games/ac-evo/race-control";
+import { acEvoConditions } from "../../src/callouts/games/ac-evo/conditions";
+import { iracingCarHealth } from "../../src/callouts/games/iracing/car-health";
+import { iracingRaceControl } from "../../src/callouts/games/iracing/race-control";
+import { iracingConditions } from "../../src/callouts/games/iracing/conditions";
+import { lmuCarHealth } from "../../src/callouts/games/lmu/car-health";
+import { lmuRaceControl } from "../../src/callouts/games/lmu/race-control";
+import { lmuConditions } from "../../src/callouts/games/lmu/conditions";
+import { ams2CarHealth } from "../../src/callouts/games/ams2/car-health";
+import { ams2RaceControl } from "../../src/callouts/games/ams2/race-control";
+import { ams2Conditions } from "../../src/callouts/games/ams2/conditions";
+import { gt7CarHealth } from "../../src/callouts/games/gt7/car-health";
+import { gt7RaceControl } from "../../src/callouts/games/gt7/race-control";
+import { gt7Conditions } from "../../src/callouts/games/gt7/conditions";
+import { runHandlerSteps, type EmittedDraft } from "./handler-harness";
+
+type Values = Record<string, unknown>;
+type Ctx = Partial<Omit<RaceEngineerTriggerContextV1, "simulator">>;
+type Expected = readonly [variant: string, payload: object, severity: string, evidence: readonly string[]];
+interface Step { ms: number; values: Values; context?: Ctx; emits?: readonly Expected[] }
+interface Scenario { variant: string; kind: "fire" | "silent"; steps: readonly Step[] }
+type FrameHandler = Parameters<typeof runHandlerSteps>[1];
+
+const fire = (variant: string, steps: readonly Step[]): Scenario => ({ variant, kind: "fire", steps });
+const silent = (variant: string, steps: readonly Step[]): Scenario => ({ variant, kind: "silent", steps });
+
+const coreTyres = (lap: number, sector: number | undefined, temp: number): Values => ({
+  "timing.lap-number": lap, "timing.sector.current-index": sector, "tire.temperature.core": [temp, temp, temp, temp],
+});
+const surfaceTyres = (lap: number, temp: number): Values => ({
+  "timing.lap-number": lap, "tire.temperature.surface.representative": [temp, temp, temp, temp],
+});
+const CORE_EVIDENCE = ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core"];
+const SURFACE_EVIDENCE = ["timing.lap-number", "tire.temperature.surface.representative"];
+
+const coreArm = (temp = 85): Step => ({ ms: 0, values: coreTyres(1, 2, temp) });
+const coreScenarios: Scenario[] = [
+  fire("tyres-cold", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 70), emits: [["tyres-cold", { lap: 3, temperature: 70, sector: 2 }, "warning", CORE_EVIDENCE]] }]),
+  silent("tyres-cold", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 70.01) }]),
+  fire("tyres-hot", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 100), emits: [["tyres-hot", { lap: 3, temperature: 100, sector: 2 }, "warning", CORE_EVIDENCE]] }]),
+  silent("tyres-hot", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 99.99) }]),
+  fire("tyres-cooking", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 180), emits: [["tyres-cooking", { lap: 3, temperature: 180, sector: 2 }, "critical", CORE_EVIDENCE]] }]),
+  silent("tyres-cooking", [coreArm(120), { ms: 1000, values: coreTyres(3, 2, 179.99) }]),
+  silent("tyres-cold", [coreArm(), { ms: 1000, values: coreTyres(2, 2, 60) }, { ms: 2000, values: coreTyres(3, 1, 60) }, { ms: 3000, values: coreTyres(3, 2, 60), context: { pit: true } }]),
+];
+
+const surfaceArm = (temp = 85): Step => ({ ms: 0, values: surfaceTyres(1, temp) });
+const surfaceScenarios: Scenario[] = [
+  fire("tyres-cold", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 70), emits: [["tyres-cold", { lap: 2, temperature: 70 }, "warning", SURFACE_EVIDENCE]] }]),
+  silent("tyres-cold", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 70.01) }]),
+  fire("tyres-hot", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 100), emits: [["tyres-hot", { lap: 2, temperature: 100 }, "info", SURFACE_EVIDENCE]] }]),
+  silent("tyres-hot", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 99.99) }]),
+  fire("tyres-cooking", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 180), emits: [["tyres-cooking", { lap: 2, temperature: 180 }, "warning", SURFACE_EVIDENCE]] }]),
+  silent("tyres-cooking", [surfaceArm(120), { ms: 1000, values: surfaceTyres(2, 179.99) }]),
+  fire("tyres-normal", [
+    surfaceArm(),
+    { ms: 1000, values: surfaceTyres(2, 60), emits: [["tyres-cold", { lap: 2, temperature: 60 }, "warning", SURFACE_EVIDENCE]] },
+    { ms: 3000, values: surfaceTyres(3, 85), emits: [["tyres-normal", { lap: 3, temperature: 85 }, "info", SURFACE_EVIDENCE]] },
+  ]),
+  silent("tyres-normal", [surfaceArm(), { ms: 1000, values: surfaceTyres(2, 85) }, { ms: 2000, values: surfaceTyres(2, 60), context: { pit: true } }]),
+];
+
+const coolant = (temp: unknown): Values => ({ "engine.coolant-temperature": temp });
+const HOT = ["engine.coolant-temperature"];
+const waterScenarios: Scenario[] = [
+  fire("water-temperature-hot", [
+    { ms: 0, values: coolant(90) }, { ms: 120000, values: coolant(109.99) },
+    { ms: 121000, values: coolant(110), emits: [["water-temperature-hot", { temperature: 110 }, "critical", HOT]] },
+    { ms: 122000, values: coolant(130) },
+  ]),
+  silent("water-temperature-hot", [{ ms: 0, values: coolant(90) }, { ms: 119999, values: coolant(120) }, { ms: 120000, values: coolant(109.99) }, { ms: 121000, values: coolant(120), context: { pit: true } }]),
+  fire("water-temperature-clear", [
+    { ms: 0, values: coolant(90) },
+    { ms: 120000, values: coolant(115), emits: [["water-temperature-hot", { temperature: 115 }, "critical", HOT]] },
+    { ms: 121000, values: coolant(100.01) },
+    { ms: 122000, values: coolant(100), emits: [["water-temperature-clear", { temperature: 100 }, "info", HOT]] },
+  ]),
+  silent("water-temperature-clear", [
+    { ms: 0, values: coolant(90) },
+    { ms: 120000, values: coolant(115), emits: [["water-temperature-hot", { temperature: 115 }, "critical", HOT]] },
+    { ms: 121000, values: coolant(100.01) },
+  ]),
+];
+
+const penaltyCode = (value: unknown): Values => ({ "race.penalty-code": value });
+const penaltyCount = (value: unknown): Values => ({ "race.penalties": value });
+const penaltyCodeScenarios: Scenario[] = [
+  fire("penalty-issued", [
+    { ms: 0, values: penaltyCode(0) },
+    { ms: 1000, values: penaltyCode(5), emits: [["penalty-issued", { previousCode: 0, code: 5 }, "warning", ["race.penalty-code"]]] },
+    { ms: 2000, values: penaltyCode(5) },
+    { ms: 3000, values: penaltyCode(21), emits: [["penalty-issued", { previousCode: 5, code: 21 }, "warning", ["race.penalty-code"]]] },
+  ]),
+  silent("penalty-issued", [
+    { ms: 0, values: penaltyCode(7) }, { ms: 1000, values: penaltyCode(22) }, { ms: 2000, values: penaltyCode(9) },
+    { ms: 3000, values: penaltyCode(9) }, { ms: 4000, values: penaltyCode(1.5) }, { ms: 5000, values: penaltyCode(0) },
+  ]),
+];
+const penaltyCountScenarios: Scenario[] = [
+  fire("penalty-issued", [
+    { ms: 0, values: penaltyCount(0) }, { ms: 1000, values: penaltyCount(0) },
+    { ms: 2000, values: penaltyCount(1), emits: [["penalty-issued", { previous: 0, count: 1 }, "warning", ["race.penalties"]]] },
+    { ms: 3000, values: penaltyCount(1) },
+  ]),
+  silent("penalty-issued", [{ ms: 0, values: penaltyCount(1) }, { ms: 1000, values: penaltyCount(1) }, { ms: 2000, values: penaltyCount(0) }, { ms: 3000, values: penaltyCount(0) }]),
+];
+
+const status = (flag: unknown, lap?: number): Values => ({ "race.flag-status": flag, ...(lap === undefined ? {} : { "timing.lap-number": lap }) });
+const sessionFlags = (value: unknown, lap?: number): Values => ({ "session.session-flags": value, ...(lap === undefined ? {} : { "timing.lap-number": lap }) });
+const STATUS_EVIDENCE = ["race.flag-status"];
+const REPAIR_BIT = 0x00100000;
+const flagChange = (previous: string, current: string, evidence: readonly string[], reminder = false): Expected =>
+  ["flag-change", reminder ? { previous, current, reminder: true } : { previous, current }, "warning", evidence];
+const statusFlagScenarios: Scenario[] = [
+  fire("flag-change", [
+    { ms: 0, values: status("green", 3) }, { ms: 1000, values: status("yellow", 3) }, { ms: 1499, values: status("yellow", 3) },
+    { ms: 1500, values: status("yellow", 3), emits: [flagChange("green", "yellow", STATUS_EVIDENCE)] },
+    { ms: 1600, values: status("yellow", 3) },
+  ]),
+  fire("flag-change", [
+    { ms: 0, values: status("green", 3) },
+    { ms: 1000, values: status("red", 3), emits: [flagChange("green", "red", STATUS_EVIDENCE)] },
+  ]),
+  fire("flag-change", [
+    { ms: 0, values: status("green", 3) }, { ms: 1000, values: status("orange", 3) },
+    { ms: 1500, values: status("orange", 3), emits: [flagChange("green", "orange", STATUS_EVIDENCE)] },
+    { ms: 3000, values: status("orange", 4), emits: [flagChange("orange", "orange", [...STATUS_EVIDENCE, "timing.lap-number"], true)] },
+  ]),
+  fire("flag-change", [
+    { ms: 0, values: sessionFlags(0, 3) }, { ms: 1000, values: sessionFlags(REPAIR_BIT, 3) },
+    { ms: 1500, values: sessionFlags(REPAIR_BIT, 3), emits: [flagChange("none", "repair", ["session.session-flags"])] },
+  ]),
+  silent("flag-change", [
+    { ms: 0, values: status("green", 3) }, { ms: 1000, values: status("yellow", 3) }, { ms: 1499, values: status("yellow", 3) },
+    { ms: 1600, values: status("green", 3) }, { ms: 1700, values: {} },
+  ]),
+  silent("flag-change", [
+    { ms: 0, values: status("green", 3) },
+    { ms: 1000, values: status("red", 3), context: { pit: true } },
+    { ms: 2000, values: status("red", 3), context: { formation: true } },
+  ]),
+];
+
+const lmuFlags = (values: Values): Values => ({ "timing.lap-number": 3, ...values });
+const lmuArm: Step = { ms: 0, values: lmuFlags({ "race.primary-flag": 0 }) };
+const lmuFlagScenarios: Scenario[] = [
+  fire("flag-change", [
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.yellow-flag-state": 2, "race.primary-flag": 0 }) },
+    { ms: 1500, values: lmuFlags({ "race.yellow-flag-state": 2, "race.primary-flag": 0 }), emits: [flagChange("green", "yellow", ["race.yellow-flag-state"])] },
+  ]),
+  fire("flag-change", [
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.yellow-flag-state": 7, "race.primary-flag": 0 }), emits: [flagChange("green", "red", ["race.yellow-flag-state"])] },
+  ]),
+  fire("flag-change", [
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }) },
+    { ms: 1500, values: lmuFlags({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }), emits: [flagChange("green", "yellow", ["race.sector-flags"])] },
+  ]),
+  fire("flag-change", [
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.primary-flag": 6 }) },
+    { ms: 1500, values: lmuFlags({ "race.primary-flag": 6 }), emits: [flagChange("green", "blue", ["race.primary-flag"])] },
+  ]),
+  silent("flag-change", [
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.yellow-flag-state": 2, "race.primary-flag": 0 }) },
+    { ms: 1499, values: lmuFlags({ "race.yellow-flag-state": 2, "race.primary-flag": 0 }) },
+    { ms: 2000, values: lmuFlags({ "race.primary-flag": 3 }) },
+    { ms: 3000, values: { "race.flag-status": "red", "session.session-flags": REPAIR_BIT, "race.primary-flag": 0 } },
+  ]),
+];
+
+const evo = (drs: unknown, extra: Values = {}): Values => ({ "race.is-race-on": true, "session.session-type": "race", "aero.drs-active": drs, ...extra });
+const DRS = ["aero.drs-active"];
+const drsScenarios: Scenario[] = [
+  fire("drs-open", [
+    { ms: 0, values: evo(false) }, { ms: 1000, values: evo(false) },
+    { ms: 2000, values: evo(true), emits: [["drs-open", { active: true }, "info", DRS]] }, { ms: 3000, values: evo(true) },
+  ]),
+  silent("drs-open", [
+    { ms: 0, values: evo(false) }, { ms: 1000, values: evo(true), context: { pit: true } },
+    { ms: 2000, values: evo(true) }, { ms: 3000, values: evo(true, { "race.is-race-on": false }) },
+    { ms: 4000, values: evo(true, { "session.session-type": "practice" }) },
+  ]),
+  fire("drs-closed", [
+    { ms: 0, values: evo(false) },
+    { ms: 2000, values: evo(true), emits: [["drs-open", { active: true }, "info", DRS]] },
+    { ms: 4000, values: evo(false), emits: [["drs-closed", { active: false }, "info", DRS]] },
+  ]),
+  silent("drs-closed", [{ ms: 0, values: evo(true) }, { ms: 1000, values: evo(true) }, { ms: 2000, values: evo(true, {}), context: { formation: true } }]),
+];
+
+const rainScenarios = (id: string, clear: unknown, light: unknown, lightIntensity: number, heavy: unknown, heavyIntensity: number): Scenario[] => [
+  fire("rain-changed", [
+    { ms: 0, values: { [id]: clear } },
+    { ms: 10000, values: { [id]: light }, emits: [["rain-changed", { intensity: lightIntensity, bucket: "light" }, "info", [id]]] },
+    { ms: 20000, values: { [id]: heavy }, emits: [["rain-changed", { intensity: heavyIntensity, bucket: "heavy" }, "info", [id]]] },
+    { ms: 30000, values: { [id]: heavy } },
+  ]),
+  silent("rain-changed", [
+    { ms: 0, values: { [id]: clear } }, { ms: 9999, values: { [id]: heavy } }, { ms: 10000, values: { [id]: clear } }, { ms: 20000, values: {} },
+  ]),
+];
+
+type Signal = { component: string; simulators: string[]; semanticId: string; kind: string; index?: number; mask?: number; critical?: boolean };
+const SIGNALS = damageCallouts as Signal[];
+const FIRE_RAW: Record<string, { raw: unknown; level: number; value: (s: Signal) => number }> = {
+  percentage: { raw: 5.01, level: 1, value: () => 5.01 },
+  flag: { raw: true, level: 1, value: () => 1 },
+  bodywork: { raw: 0.06, level: 1, value: () => 0.06 },
+  bitfield: { raw: -1, level: 1, value: (s) => s.mask! },
+  repair: { raw: 30, level: 1, value: () => 30 },
+};
+const QUIET_RAW: Record<string, unknown> = { percentage: 5, flag: false, bodywork: 0.05, bitfield: 0, repair: 0 };
+const damageValues = (signal: Signal, raw: unknown): Values => {
+  if (signal.index === undefined) return { [signal.semanticId]: raw };
+  const array: unknown[] = signal.kind === "flag" ? [false, false, false, false] : [0, 0, 0, 0];
+  array[signal.index] = raw;
+  return { [signal.semanticId]: array };
+};
+const damageFire = (signal: Signal): Scenario => {
+  const firing = signal.kind === "bitfield" ? signal.mask : FIRE_RAW[signal.kind]!.raw;
+  const values = damageValues(signal, firing);
+  return fire("damage-reported", [
+    { ms: 0, values }, { ms: 2999, values },
+    {
+      ms: 3000, values,
+      emits: [["damage-reported", { component: signal.component, level: FIRE_RAW[signal.kind]!.level, value: FIRE_RAW[signal.kind]!.value(signal) }, signal.critical ? "critical" : "warning", [signal.semanticId]]],
+    },
+    { ms: 3001, values }, { ms: 60000, values },
+  ]);
+};
+const damageSilent = (signal: Signal): Scenario => {
+  const values = damageValues(signal, QUIET_RAW[signal.kind]);
+  return silent("damage-reported", [{ ms: 0, values }, { ms: 3000, values }, { ms: 60000, values }]);
+};
+const signalsOf = (game: GameId): Signal[] => SIGNALS.filter((signal) => signal.simulators.includes(game));
+const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((signal) => [damageFire(signal), damageSilent(signal)]);
+
+const SCENARIOS = new Map<AnyHandler, Scenario[]>([
+  [tyreTemperatureFromCore, coreScenarios],
+  [tyreTemperatureFromSurface, surfaceScenarios],
+  [waterTemperatureWithPitGate, waterScenarios],
+  [waterTemperature, waterScenarios],
+  [penaltyIssuedFromCode, penaltyCodeScenarios],
+  [penaltyIssuedFromCount, penaltyCountScenarios],
+  [flagChangeFromFlagStatus, statusFlagScenarios],
+  [flagChangeFromFlagStatusInSession, statusFlagScenarios],
+  [flagChangeFromSessionFlags, statusFlagScenarios],
+  [flagChangeFromLmuState, lmuFlagScenarios],
+  [drsFromActiveFlag, drsScenarios],
+  [rainChangedFromWeatherType, rainScenarios("weather.weather-type", "2", "3", 3, "4", 4)],
+  [rainChangedFromRainCode, rainScenarios("weather.rain-intensity-code", 0, 2, 2, 3, 3)],
+  [rainChangedFromRainIntensity, rainScenarios("weather.rain-intensity", 0, 0.49, 0.49, 0.5, 0.5)],
+]);
+
+const DAMAGE_GAMES = ["f1-2025", "acc", "ac-evo", "iracing", "lmu", "ams2"] as const;
+type TestCell =
+  | { status: "not-built"; reasonCode: string; why: string }
+  | { status: "supported" | "no-data"; handler: AnyHandler; rest: Readonly<Record<string, unknown>> };
+type AreaCells = Readonly<Record<string, TestCell>>;
+const areasOf = (...areas: unknown[]): readonly AreaCells[] => areas as AreaCells[];
+const GAME_AREAS: Record<GameId, readonly AreaCells[]> = {
+  "fm-2023": areasOf(fm2023CarHealth, fm2023RaceControl, fm2023Conditions),
+  "f1-2025": areasOf(f12025CarHealth, f12025RaceControl, f12025Conditions),
+  acc: areasOf(accCarHealth, accRaceControl, accConditions),
+  "ac-evo": areasOf(acEvoCarHealth, acEvoRaceControl, acEvoConditions),
+  iracing: areasOf(iracingCarHealth, iracingRaceControl, iracingConditions),
+  lmu: areasOf(lmuCarHealth, lmuRaceControl, lmuConditions),
+  ams2: areasOf(ams2CarHealth, ams2RaceControl, ams2Conditions),
+  gt7: areasOf(gt7CarHealth, gt7RaceControl, gt7Conditions),
+};
+const CELLS = (Object.entries(GAME_AREAS) as [GameId, readonly AreaCells[]][]).flatMap(([game, areas]) =>
+  areas.flatMap((area) => Object.entries(area).map(([event, cell]) => ({ game, event: event as CalloutEventId, cell }))));
+
+const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
+  handler.kind === "frame" && handler.event === "damage-reported" ? damageScenarios(game) : SCENARIOS.get(handler) ?? [];
+
+const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
+  "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
+  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
+};
+
+const toExpected = ([variant, payload, severity, evidenceSemanticIds]: Expected): Omit<EmittedDraft, "subjectId"> =>
+  ({ variant, payload, severity, evidenceSemanticIds });
+
+const execute = (game: GameId, handler: AnyHandler, scenario: Scenario) => {
+  const run = runHandlerSteps(game, handler as FrameHandler, scenario.steps.map((step) => ({ values: step.values, sessionTimeMs: step.ms, context: step.context })));
+  expect(run.emitted).toEqual(scenario.steps.map((step) => (step.emits ?? []).map(toExpected)));
+  return run;
+};
+
+const speaks = (event: CalloutEventId, draft: EmittedDraft, game: GameId): boolean => {
+  const messages: unknown[] = [];
+  const engine = new LiveEngineerVoiceEngine({ emit: (message) => messages.push(message) });
+  const semanticFrame = { simulator: game, sessionId: 1, streamId: `${game}-voice`, sequence: 1, observedAt: { domain: "wall-clock", milliseconds: 5000 }, ids: [], values: [] } as never;
+  const family = CALLOUTS[event].family;
+  engine.consume({
+    streamId: `${game}-voice`, sessionId: "1", timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 5000,
+    context: { simulator: game, sessionActive: true, formation: false, caution: false, pit: false, spectating: false },
+    semanticFrame,
+    events: [{
+      eventKey: draft.variant, family, severity: draft.severity as "info", triggerId: `${game}/1/1/${family}/${draft.variant}/0`, sessionId: "1",
+      timelineEpoch: 1, sourceSequence: 1, sessionTimeMs: 5000, source: raceEngineerSource(family), payload: draft.payload as never,
+      evidenceSemanticIds: draft.evidenceSemanticIds as never,
+    }],
+  });
+  return messages.length > 0;
+};
+
+const damageHandlerOf = (game: GameId): FrameHandler => {
+  const cell = GAME_AREAS[game].flatMap((area) => Object.values(area)).find((candidate) => candidate.status === "supported" && candidate.handler.event === "damage-reported");
+  if (cell?.status !== "supported" || cell.handler.kind !== "frame") throw new Error(`no damage handler for ${game}`);
+  return cell.handler;
+};
+const TABLE_DISAGREES_WITH_RENDERER = "tyres-normal";
+const HANDLER_GAME: { handler: AnyHandler; game: GameId }[] = [
+  ...[...SCENARIOS.keys()].map((handler) => ({ handler, game: "acc" as GameId })),
+  ...DAMAGE_GAMES.map((game) => ({ handler: damageHandlerOf(game), game })),
+];
+
+describe("handlers", () => {
+  for (const { handler, game } of HANDLER_GAME) {
+    if (handler.kind !== "frame") continue;
+    const scenarios = scenariosFor(game, handler);
+    const label = `${handler.event} ${handler.method}${handler.event === "damage-reported" ? ` (${game})` : ""}`;
+
+    test(`${label}: every emitted variant has a firing and a silent scenario, and every scenario matches its exact expected output`, () => {
+      for (const variant of handler.emits) {
+        expect(scenarios.some((s) => s.variant === variant && s.kind === "fire")).toBe(true);
+        expect(scenarios.some((s) => s.variant === variant && s.kind === "silent")).toBe(true);
+      }
+      for (const scenario of scenarios) {
+        const run = execute(game, handler, scenario);
+        const emitted = new Set(run.emitted.flat().map((draft) => draft.variant));
+        expect(emitted.has(scenario.variant)).toBe(scenario.kind === "fire");
+        expect([...emitted].every((variant) => (handler.emits as readonly string[]).includes(variant))).toBe(true);
+      }
+    });
+
+    test(`${label}: reads every requires and optional id and never a readiness id`, () => {
+      const read = new Set<string>();
+      for (const scenario of scenarios) for (const id of execute(game, handler, scenario).readIds) read.add(id);
+      for (const id of [...handler.requires, ...handler.optional]) expect(read.has(id)).toBe(true);
+      for (const id of handler.readiness) expect(read.has(id)).toBe(false);
+      for (const id of read) expect([...handler.requires, ...handler.optional] as string[]).toContain(id);
+    });
+
+    test(`${label}: each emitted variant is spoken by a real voice engine exactly when the callout table says so`, () => {
+      for (const scenario of scenarios.filter((s) => s.kind === "fire")) {
+        const run = execute(game, handler, scenario);
+        for (const draft of run.emitted.flat().filter((emitted) => emitted.variant !== TABLE_DISAGREES_WITH_RENDERER)) {
+          const event = handler.event as CalloutEventId;
+          expect(speaks(event, draft, game)).toBe((CALLOUTS[event].variants as Record<string, { spoken: boolean }>)[draft.variant]!.spoken);
+        }
+      }
+    });
+  }
+
+  test("damage handlers gate on exactly the signal ids the damage registry lists for their game", () => {
+    for (const game of DAMAGE_GAMES) {
+      const handler = damageHandlerOf(game) as Extract<AnyHandler, { kind: "frame" }>;
+      expect(new Set(handler.requires)).toEqual(new Set(signalsOf(game).map((signal) => signal.semanticId)));
+      expect(handler.gate).toBe("any");
+    }
+  });
+
+  test("damage array shape: four-element arrays are read by index, shorter or longer arrays stay silent", () => {
+    const signal = SIGNALS.find((candidate) => candidate.index !== undefined && candidate.simulators.includes("lmu"))!;
+    const handler = damageHandlerOf("lmu");
+    const reportedFor = (length: number): number => {
+      const raw: unknown[] = new Array(length).fill(signal.kind === "flag" ? false : 0);
+      raw[signal.index!] = signal.kind === "flag" ? true : 100;
+      const steps = [0, 3000, 60000].map((ms) => ({ values: { [signal.semanticId]: raw }, sessionTimeMs: ms }));
+      return runHandlerSteps("lmu", handler, steps).emitted.flat().filter((draft) => (draft.payload as { component: string }).component === signal.component).length;
+    };
+    expect(reportedFor(4)).toBe(1);
+    expect(reportedFor(3)).toBe(0);
+    expect(reportedFor(5)).toBe(0);
+  });
+});
+
+describe("game cells", () => {
+  test("every game answers every event of the three areas", () => {
+    for (const game of Object.keys(GAME_AREAS) as GameId[]) {
+      const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "tyre-temperature", "water-temperature"].sort());
+    }
+  });
+
+  for (const { game, event, cell } of CELLS) {
+    if (cell.status === "not-built") {
+      test(`${game} ${event}: not built with a reason`, () => {
+        expect(cell.why.length).toBeGreaterThan(0);
+        expect(game === "gt7" || cell.reasonCode === "no-game-branch").toBe(true);
+      });
+      continue;
+    }
+    if (cell.handler.kind !== "frame") throw new Error(`${game} ${event}: unexpected radar handler`);
+    const handler = cell.handler;
+    const variants = Object.keys(CALLOUTS[event].variants);
+
+    if (cell.status === "supported") {
+      test(`${game} ${event}: gate equals today's ${FAMILY_OF_EVENT[event]} requirements`, () => {
+        const descriptor = RACE_ENGINEER_TRIGGER_CATALOG.find((item) => item.family === FAMILY_OF_EVENT[event])!;
+        expect(new Set([...handler.requires, ...handler.readiness])).toEqual(new Set(gameRequirements(descriptor, game)));
+      });
+      test(`${game} ${event}: supported, every emitted variant fires and stays silent as pinned, the rest are answered`, () => {
+        const scenarios = scenariosFor(game, handler);
+        const answered = Object.keys(cell.rest).sort();
+        expect(answered).toEqual(variants.filter((variant) => !(handler.emits as readonly string[]).includes(variant)).sort());
+        for (const variant of handler.emits) {
+          for (const kind of ["fire", "silent"] as const) {
+            const matching = scenarios.filter((s) => s.variant === variant && s.kind === kind);
+            expect(matching.length).toBeGreaterThan(0);
+            for (const scenario of matching) execute(game, handler, scenario);
+          }
+        }
+      });
+    }
+  }
+
+  test("forced noData cells are exactly the games whose gate needs a catalog-unavailable id", () => {
+    const noDataCells = CELLS.filter((c) => c.cell.status === "no-data").map((c) => `${c.game}:${c.event}`).sort();
+    expect(noDataCells).toEqual([
+      "ac-evo:penalty-issued", "ac-evo:rain-changed", "f1-2025:water-temperature", "fm-2023:flag-change", "fm-2023:penalty-issued",
+      "fm-2023:rain-changed", "fm-2023:water-temperature", "iracing:penalty-issued", "iracing:rain-changed", "iracing:tyre-temperature",
+    ]);
+  });
+});

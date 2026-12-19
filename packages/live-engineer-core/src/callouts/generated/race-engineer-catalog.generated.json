@@ -1,0 +1,3761 @@
+{
+  "format": 1,
+  "events": [
+    {
+      "id": "battle-ahead",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "sustained close group of cars ahead",
+          "requires": [
+            "race.competitor.position",
+            "race.flag-status",
+            "race.pit-status",
+            "race.safety-car-status",
+            "session.session-type",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "battle-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "sustained close group of cars ahead",
+          "requires": [
+            "race.pit-status",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "battle-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "sustained close group of cars ahead",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "race.flag-status",
+            "race.pit-status",
+            "session.session-type"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "battle-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "sustained close group of cars ahead",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "battle-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "sustained close group of cars ahead",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "motion.speed",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "battle-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "damage-reported",
+      "family": "DamageReporting",
+      "group": "car-health",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "fm-2023 has no damage signals"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "f1-2025 damage zones",
+          "requires": [
+            "damage.brakes-damage",
+            "damage.diffuser-damage",
+            "damage.drs-fault",
+            "damage.engine-damage",
+            "damage.ers-fault",
+            "damage.floor-damage",
+            "damage.front-left-wing-damage",
+            "damage.front-right-wing-damage",
+            "damage.rear-wing-damage",
+            "damage.sidepod-damage",
+            "damage.tyres-damage",
+            "engine.engine-blown",
+            "engine.engine-seized",
+            "inputs.gear-box-damage"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "acc damage zones",
+          "requires": [
+            "damage.car-damage-centre",
+            "damage.car-damage-front",
+            "damage.car-damage-left",
+            "damage.car-damage-rear",
+            "damage.car-damage-right"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "ac-evo damage zones",
+          "requires": [
+            "damage.car-damage-front",
+            "damage.car-damage-left",
+            "damage.car-damage-rear",
+            "damage.car-damage-right",
+            "damage.suspension-damage"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "iracing damage zones",
+          "requires": [
+            "engine.engine-warnings",
+            "race.pit-service.mandatory-repair-time-remaining",
+            "race.pit-service.optional-repair-time-remaining"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lmu damage zones",
+          "requires": [
+            "tires.wheel-detached",
+            "tires.wheel-flat"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "ams2 damage zones",
+          "requires": [
+            "damage.aero-damage",
+            "damage.brakes-damage",
+            "damage.engine-damage",
+            "damage.suspension-damage"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "damage-reported": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "driver-changed",
+      "family": "DriverSwaps",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "connected car's driver id changes",
+          "requires": [
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "driver-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "driver swaps are only read for ACC"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "drs",
+      "family": "OvertakingAidsMonitor",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "fm-2023 has no DRS callout"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "f1-2025 has no DRS callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "acc has no DRS callout"
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "drs active transition",
+          "requires": [
+            "aero.drs-active",
+            "race.is-race-on",
+            "session.session-type"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "drs-open": {
+              "status": "supported",
+              "spoken": true
+            },
+            "drs-closed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iracing has no DRS callout"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no DRS callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no DRS callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "final-lap",
+      "family": "LapCounter",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Forza has no final-lap branch"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lap number reaches the total lap count",
+          "requires": [
+            "timing.lap-number",
+            "timing.total-laps"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "final-lap": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lap number reaches the total lap count in a race",
+          "requires": [],
+          "readiness": [
+            "session.session-state"
+          ],
+          "optional": [
+            "session.session-type",
+            "timing.lap-number",
+            "timing.total-laps"
+          ],
+          "variants": {
+            "final-lap": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "last-lap flag rises in a race",
+          "requires": [
+            "race.pit-status",
+            "session.session-type",
+            "timing.is-last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.lap-number",
+            "timing.total-laps"
+          ],
+          "variants": {
+            "final-lap": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "white flag bit rises in a race",
+          "requires": [],
+          "readiness": [
+            "session.session-state"
+          ],
+          "optional": [
+            "session.session-flags",
+            "session.session-type",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "final-lap": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "LMU has no final-lap branch"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no final-lap branch"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no final-lap branch"
+        }
+      }
+    },
+    {
+      "id": "flag-change",
+      "family": "FlagsMonitor",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "flag status settle in session",
+          "missing": [
+            "race.flag-status",
+            "race.pit-status",
+            "session.session-state"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "flag status settle",
+          "requires": [
+            "race.flag-status"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [
+            "session.session-flags",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "flag-change": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "flag status settle",
+          "requires": [
+            "race.flag-status"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [
+            "session.session-flags",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "flag-change": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "flag status settle",
+          "requires": [
+            "race.flag-status"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [
+            "session.session-flags",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "flag-change": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "session flags settle",
+          "requires": [
+            "session.session-flags"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.flag-status",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "flag-change": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lmu flag state settle",
+          "requires": [
+            "race.primary-flag",
+            "race.yellow-flag-state"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.sector-flags",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "flag-change": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no flag callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "fuel-to-finish",
+      "family": "Strategy",
+      "group": "strategy",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap against timed race finish",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
+            "race.is-race-on",
+            "session.session-type",
+            "timing.last-lap",
+            "timing.session-time-remain"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "optional": [
+            "session.session-state"
+          ],
+          "variants": {
+            "fuel-save-required": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-to-finish": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "native fuel laps remaining against timed or lap race finish",
+          "requires": [
+            "fuel.laps-remaining",
+            "race.is-race-on",
+            "race.is-timed-race",
+            "session.session-type",
+            "timing.lap-number",
+            "timing.last-lap",
+            "timing.session-time-left-ms",
+            "timing.total-laps"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "fuel-save-required": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-to-finish": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "fuel-warning",
+      "family": "Fuel",
+      "group": "strategy",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "native fuel laps remaining with pit window advice",
+          "requires": [
+            "fuel.laps-remaining"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.lap-number"
+          ],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-pit-pit": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "partial",
+          "source": "frame",
+          "method": "native fuel laps remaining",
+          "requires": [
+            "fuel.laps-remaining"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "acc": {
+          "status": "partial",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "partial",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "iracing": {
+          "status": "partial",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "lmu": {
+          "status": "partial",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "ams2": {
+          "status": "partial",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "fuel-low": {
+              "status": "supported",
+              "spoken": true
+            },
+            "fuel-critical": {
+              "status": "supported",
+              "spoken": true
+            },
+            "pit-this-lap": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            },
+            "pit-pit-pit": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "no pit window model"
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "gap-trend",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "race.competitor.position",
+            "race.flag-status",
+            "race.pit-status",
+            "race.safety-car-status",
+            "session.session-type",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "race.pit-status",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "race.flag-status",
+            "race.pit-status",
+            "session.session-type"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "motion.speed"
+          ],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "gap trend of the cars directly ahead and behind",
+          "requires": [
+            "race.on-pit-road",
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "motion.speed",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "gap-ahead-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-still-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-ahead-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-closing": {
+              "status": "supported",
+              "spoken": true
+            },
+            "gap-behind-reversed-growing": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "hazard",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped or slow car within range ahead",
+          "requires": [
+            "motion.speed",
+            "race.competitor.position",
+            "race.pit-status",
+            "race.safety-car-status",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "hazard-stopped-ahead": {
+              "status": "supported",
+              "spoken": true
+            },
+            "hazard-slow-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped or slow car within range ahead",
+          "requires": [
+            "motion.speed",
+            "race.pit-status",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [],
+          "variants": {
+            "hazard-stopped-ahead": {
+              "status": "supported",
+              "spoken": true
+            },
+            "hazard-slow-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped or slow car within range ahead",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.speed",
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "readiness": [
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "hazard-stopped-ahead": {
+              "status": "supported",
+              "spoken": true
+            },
+            "hazard-slow-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped or slow car within range ahead",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type"
+          ],
+          "optional": [],
+          "variants": {
+            "hazard-stopped-ahead": {
+              "status": "supported",
+              "spoken": true
+            },
+            "hazard-slow-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped or slow car within range ahead",
+          "requires": [
+            "motion.speed",
+            "race.on-pit-road",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [],
+          "variants": {
+            "hazard-stopped-ahead": {
+              "status": "supported",
+              "spoken": true
+            },
+            "hazard-slow-ahead": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "incident",
+      "family": "Timings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped car or group on track ahead",
+          "requires": [
+            "race.competitor.position",
+            "race.pit-status",
+            "race.safety-car-status",
+            "timing.competitor.gap-to-ahead"
+          ],
+          "readiness": [
+            "motion.speed",
+            "race.flag-status",
+            "session.session-type"
+          ],
+          "optional": [
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "incident-crash": {
+              "status": "supported",
+              "spoken": true
+            },
+            "incident-pileup": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped car or group on track ahead",
+          "requires": [
+            "race.pit-status",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "readiness": [
+            "identity.player-car-index",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.driver-id",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "session.session-state",
+            "session.session-type",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms"
+          ],
+          "optional": [
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "incident-crash": {
+              "status": "supported",
+              "spoken": true
+            },
+            "incident-pileup": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped car or group on track ahead",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "readiness": [
+            "motion.speed",
+            "session.session-type"
+          ],
+          "optional": [
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "incident-crash": {
+              "status": "supported",
+              "spoken": true
+            },
+            "incident-pileup": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "trigger",
+          "method": "stopped car or group on track ahead",
+          "requires": [
+            "race.on-pit-road",
+            "timing.competitor.relative-gap"
+          ],
+          "readiness": [
+            "motion.speed",
+            "session.session-flags",
+            "session.session-state",
+            "session.session-type"
+          ],
+          "optional": [
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "incident-crash": {
+              "status": "supported",
+              "spoken": true
+            },
+            "incident-pileup": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "partial",
+          "source": "trigger",
+          "method": "stopped car or group on track ahead",
+          "requires": [
+            "race.on-pit-road",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "readiness": [
+            "motion.speed",
+            "session.session-type",
+            "timing.gap.car-ahead",
+            "timing.gap.car-behind"
+          ],
+          "optional": [
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "incident-crash": {
+              "status": "supported",
+              "spoken": true
+            },
+            "incident-pileup": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "gap source sees one car ahead"
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no gap-trend source feeds this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "lap-count",
+      "family": "LapCounter",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lap number increases",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "F1 25 counts laps only toward the final lap; no lap-completed callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ACC counts laps only toward the final lap; no lap-completed callout"
+        },
+        "ac-evo": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AC Evo has no lap-completed callout"
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iRacing has no lap-completed callout"
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lap number increases",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "lap number increases",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no lap-count branch"
+        }
+      }
+    },
+    {
+      "id": "lap-time",
+      "family": "LapTimes",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, pit state ignored",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "completed lap time, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "lap-completed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "no-data",
+          "method": "completed lap time, skipped when pit status is set",
+          "missing": [
+            "race.pit-status"
+          ]
+        }
+      }
+    },
+    {
+      "id": "multiclass-traffic",
+      "family": "MulticlassWarnings",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "different-class car closes within 25 m",
+          "missing": [
+            "identity.player-car-class-id",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.pit-status"
+          ]
+        },
+        "f1-2025": {
+          "status": "no-data",
+          "method": "different-class car closes within 25 m",
+          "missing": [
+            "race.competitor.connected"
+          ]
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "different-class car closes within 25 m",
+          "requires": [
+            "identity.player-car-class-id",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.position-x",
+            "motion.position-z",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.pit-status"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "multiclass-traffic": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "different-class car closes within 25 m",
+          "missing": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.pit-status"
+          ]
+        },
+        "iracing": {
+          "status": "no-data",
+          "method": "different-class car closes within 25 m",
+          "missing": [
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.position-x",
+            "motion.position-z",
+            "race.competitor.connected"
+          ]
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "multiclass traffic has no LMU gate"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no required ids for this family"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "opponent-lap-completed",
+      "family": "Opponents",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "competitor lap count rises",
+          "missing": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "competitor lap count rises",
+          "requires": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "opponent-lap-completed": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "competitor lap count rises",
+          "requires": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "opponent-lap-completed": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "competitor lap count rises",
+          "missing": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ]
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "competitor lap count rises",
+          "requires": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "opponent-lap-completed": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "competitor lap count rises",
+          "requires": [
+            "race.competitor.car-index",
+            "race.competitor.laps-complete"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "opponent-lap-completed": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no required ids for this family"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "pace-update",
+      "family": "LapTimes",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, pit state ignored",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when pit status is set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against best, skipped when on pit road",
+          "requires": [
+            "timing.lap-number",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "no-data",
+          "method": "mid-lap pace against best, skipped when pit status is set",
+          "missing": [
+            "race.pit-status"
+          ]
+        }
+      }
+    },
+    {
+      "id": "penalty-issued",
+      "family": "Penalties",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "penalty count increase",
+          "missing": [
+            "race.penalties"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "penalty count increase",
+          "requires": [
+            "race.penalties"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "penalty-issued": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "penalty code change",
+          "requires": [
+            "race.penalty-code"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "penalty-issued": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "penalty count increase",
+          "missing": [
+            "race.penalties"
+          ]
+        },
+        "iracing": {
+          "status": "no-data",
+          "method": "penalty count increase",
+          "missing": [
+            "race.penalties"
+          ]
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no penalty callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no penalty callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "pit-lane",
+      "family": "PitStops",
+      "group": "strategy",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "pit status transitions",
+          "missing": [
+            "race.pit-status"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "pit status transitions",
+          "requires": [
+            "race.pit-status"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "pit-entry": {
+              "status": "supported",
+              "spoken": false
+            },
+            "pit-exit": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "pit status transitions",
+          "requires": [
+            "race.pit-status"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "pit-entry": {
+              "status": "supported",
+              "spoken": false
+            },
+            "pit-exit": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "pit status transitions",
+          "requires": [
+            "race.pit-status"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "pit-entry": {
+              "status": "supported",
+              "spoken": false
+            },
+            "pit-exit": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "iracing": {
+          "status": "no-data",
+          "method": "pit status transitions",
+          "missing": [
+            "race.pit-status"
+          ]
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no pit-status mapping is projected for this game"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no pit-status mapping is projected for this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "position-changed",
+      "family": "Position",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "overall position change with a known previous position",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "position change when every competitor shares the player's class",
+          "requires": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id",
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "position change when every competitor shares the player's class",
+          "requires": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id",
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "position change when every competitor shares the player's class",
+          "missing": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id"
+          ]
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "position change when every competitor shares the player's class",
+          "requires": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id",
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "position change when overall and class position lists agree",
+          "requires": [
+            "race.competitor.class-position",
+            "race.competitor.position",
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "overall position change with a known previous position",
+          "requires": [
+            "race.race-position"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "position-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "no-data",
+          "method": "position change when every competitor shares the player's class",
+          "missing": [
+            "identity.player-car-class-id",
+            "race.competitor.car-class-id"
+          ]
+        }
+      }
+    },
+    {
+      "id": "proximity-spotter",
+      "family": "Spotter",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "competitor positions around the player's car",
+          "missing": [
+            "radar source"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "radar",
+          "method": "competitor positions around the player's car",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.competitor.speed",
+            "motion.competitor.yaw",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "race.flag-status",
+            "race.pit-status",
+            "race.race-position",
+            "race.safety-car-status",
+            "timing.competitor.gap-to-ahead",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "car-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "car-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "still-there": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "radar",
+          "method": "competitor positions around the player's car",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.competitor.speed",
+            "motion.competitor.yaw",
+            "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.connected",
+            "race.competitor.pit-status",
+            "race.competitor.position",
+            "race.flag-status",
+            "race.pit-status",
+            "session.session-state",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "car-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "car-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "still-there": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "radar",
+          "method": "competitor positions around the player's car",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.speed",
+            "race.flag-status",
+            "race.pit-status",
+            "timing.gap-ahead-ms",
+            "timing.gap-behind-ms",
+            "timing.lap-fraction",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "car-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "car-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "still-there": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "radar",
+          "method": "native left/right reading",
+          "requires": [
+            "identity.car-left-right",
+            "motion.speed",
+            "race.competitor.is-pace-car",
+            "race.competitor.pit-status",
+            "race.on-pit-road",
+            "session.session-flags",
+            "session.session-state",
+            "timing.competitor.relative-gap",
+            "timing.last-lap"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "car-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "car-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "three-wide-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-left": {
+              "status": "supported",
+              "spoken": true
+            },
+            "clear-right": {
+              "status": "supported",
+              "spoken": true
+            },
+            "still-there": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "radar returns nothing for LMU"
+        },
+        "ams2": {
+          "status": "no-data",
+          "method": "competitor positions around the player's car",
+          "missing": [
+            "radar source"
+          ]
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "push-now",
+      "family": "PushNow",
+      "group": "strategy",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "fuel volume ÷ fuel per lap final push window",
+          "requires": [
+            "fuel.fuel-per-lap",
+            "fuel.remaining-volume",
+            "race.is-race-on",
+            "session.session-type",
+            "timing.last-lap",
+            "timing.session-time-remain"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "optional": [
+            "session.session-state"
+          ],
+          "variants": {
+            "push-now": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "native fuel laps remaining final push window",
+          "requires": [
+            "fuel.laps-remaining",
+            "race.is-race-on",
+            "race.is-timed-race",
+            "session.session-type",
+            "timing.lap-number",
+            "timing.last-lap",
+            "timing.session-time-left-ms",
+            "timing.total-laps"
+          ],
+          "readiness": [
+            "race.flag-status",
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "push-now": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no timed-finish fuel projection for this game"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "race-finished",
+      "family": "SessionEndMessages",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Forza has no race-finished branch"
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "own result status flips to finished",
+          "requires": [
+            "race.race-position",
+            "race.result-status",
+            "session.session-type"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "checkered flag status plus the player's own line crossing, gated by session state",
+          "requires": [],
+          "readiness": [
+            "session.session-state"
+          ],
+          "optional": [
+            "race.flag-status",
+            "race.race-position",
+            "session.session-type",
+            "timing.lap-number"
+          ],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "checkered flag status plus the player's own line crossing",
+          "requires": [
+            "race.flag-status",
+            "race.race-position",
+            "session.session-type",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "checkered session flag bit plus the player's own line crossing",
+          "requires": [
+            "race.race-position",
+            "session.session-flags",
+            "session.session-type",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "own finish status flips to finished",
+          "requires": [
+            "race.finish-status",
+            "race.race-position",
+            "session.session-type"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "own finish status flips to finished",
+          "requires": [
+            "race.finish-status",
+            "race.race-position",
+            "session.session-type"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-finished": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no race-finished branch"
+        }
+      }
+    },
+    {
+      "id": "race-start",
+      "family": "LapCounter",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Forza has no race-start branch"
+        },
+        "f1-2025": {
+          "status": "partial",
+          "source": "frame",
+          "method": "race start timestamp appears in a race",
+          "requires": [],
+          "readiness": [
+            "timing.lap-number",
+            "timing.total-laps"
+          ],
+          "optional": [
+            "race.race-start-at",
+            "session.session-type"
+          ],
+          "variants": {
+            "pre-lights": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "F1 25 stamps the race start at lights out; no formation callout"
+            },
+            "green-flag": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "session phase enters formation or running",
+          "requires": [
+            "session.session-state"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "pre-lights": {
+              "status": "supported",
+              "spoken": true
+            },
+            "green-flag": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "partial",
+          "source": "frame",
+          "method": "pit status leaves the box straight onto the grid in a race",
+          "requires": [
+            "race.pit-status",
+            "session.session-type"
+          ],
+          "readiness": [
+            "timing.is-last-lap"
+          ],
+          "optional": [],
+          "variants": {
+            "pre-lights": {
+              "status": "supported",
+              "spoken": true
+            },
+            "green-flag": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "AC Evo has no session phase; only the grid teleport is detected"
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "session state enters formation or green",
+          "requires": [
+            "session.session-state"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "pre-lights": {
+              "status": "supported",
+              "spoken": true
+            },
+            "green-flag": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "game phase enters formation lap or green flag in a race",
+          "requires": [],
+          "readiness": [
+            "timing.lap-number"
+          ],
+          "optional": [
+            "session.game-phase",
+            "session.session-type"
+          ],
+          "variants": {
+            "pre-lights": {
+              "status": "supported",
+              "spoken": true
+            },
+            "green-flag": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no race-start branch"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no race-start branch"
+        }
+      }
+    },
+    {
+      "id": "race-time-remaining",
+      "family": "RaceTime",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no race clock branch for Forza"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no race clock branch for F1 25"
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "session clock crosses a time milestone in a running race",
+          "requires": [
+            "race.is-race-on",
+            "session.session-type",
+            "timing.session-time-remain"
+          ],
+          "readiness": [],
+          "optional": [
+            "session.session-state"
+          ],
+          "variants": {
+            "race-time-remaining": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "millisecond session clock crosses a time milestone in a timed race",
+          "requires": [
+            "race.is-race-on",
+            "race.is-timed-race",
+            "timing.session-time-left-ms"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "race-time-remaining": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no race clock branch for iRacing"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no race clock branch for LMU"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no race clock branch for AMS2"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no race clock branch"
+        }
+      }
+    },
+    {
+      "id": "rain-changed",
+      "family": "ConditionsMonitor",
+      "group": "conditions",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "rain intensity bucket",
+          "missing": [
+            "weather.rain-intensity"
+          ]
+        },
+        "f1-2025": {
+          "status": "supported",
+          "source": "frame",
+          "method": "weather type bucket",
+          "requires": [
+            "weather.weather-type"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "rain-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "rain intensity code bucket",
+          "requires": [
+            "weather.rain-intensity-code"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "rain-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "rain intensity bucket",
+          "missing": [
+            "weather.rain-intensity"
+          ]
+        },
+        "iracing": {
+          "status": "no-data",
+          "method": "rain intensity bucket",
+          "missing": [
+            "weather.rain-intensity"
+          ]
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "rain intensity bucket",
+          "requires": [
+            "weather.rain-intensity"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "rain-changed": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no rain callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "session-ended",
+      "family": "SessionEndMessages",
+      "group": "session",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Forza has no session-over branch"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "F1 25 has no session-over branch"
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "session phase reaches a terminal phase after running",
+          "requires": [
+            "session.session-state"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "session-ended": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AC Evo has no session-over branch"
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iRacing has no session-over branch"
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "LMU has no session-over branch"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no session-over branch"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "Gran Turismo 7 has no session-over branch"
+        }
+      }
+    },
+    {
+      "id": "spotter-position",
+      "family": "Spotter",
+      "group": "opponents",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "native left/right reading changes",
+          "missing": [
+            "identity.car-left-right"
+          ]
+        },
+        "f1-2025": {
+          "status": "no-data",
+          "method": "native left/right reading changes",
+          "missing": [
+            "identity.car-left-right"
+          ]
+        },
+        "acc": {
+          "status": "no-data",
+          "method": "native left/right reading changes",
+          "missing": [
+            "identity.car-left-right"
+          ]
+        },
+        "ac-evo": {
+          "status": "no-data",
+          "method": "native left/right reading changes",
+          "missing": [
+            "identity.car-left-right"
+          ]
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "native left/right reading changes",
+          "requires": [
+            "identity.car-left-right"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "spotter-position": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no native side-by-side reading gate for LMU"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "AMS2 has no required ids for this family"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "GT7 has no Race Engineer trigger branch"
+        }
+      }
+    },
+    {
+      "id": "tyre-temperature",
+      "family": "TyreMonitor",
+      "group": "car-health",
+      "games": {
+        "fm-2023": {
+          "status": "supported",
+          "source": "frame",
+          "method": "surface temperature bucket per lap",
+          "requires": [
+            "timing.lap-number",
+            "tire.temperature.surface.representative"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "f1-2025": {
+          "status": "partial",
+          "source": "frame",
+          "method": "core temperature bucket in sector 2",
+          "requires": [
+            "timing.lap-number",
+            "timing.sector.current-index",
+            "tire.temperature.core"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "core-temperature tyres never announce the normal band"
+            }
+          }
+        },
+        "acc": {
+          "status": "partial",
+          "source": "frame",
+          "method": "core temperature bucket in sector 2",
+          "requires": [
+            "timing.lap-number",
+            "timing.sector.current-index",
+            "tire.temperature.core"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "core-temperature tyres never announce the normal band"
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "partial",
+          "source": "frame",
+          "method": "core temperature bucket in sector 2",
+          "requires": [
+            "timing.lap-number",
+            "timing.sector.current-index",
+            "tire.temperature.core"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "not-built",
+              "reasonCode": "no-game-branch",
+              "why": "core-temperature tyres never announce the normal band"
+            }
+          }
+        },
+        "iracing": {
+          "status": "no-data",
+          "method": "core temperature bucket in sector 2",
+          "missing": [
+            "race.pit-status",
+            "tire.temperature.core"
+          ]
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "surface temperature bucket per lap",
+          "requires": [
+            "timing.lap-number",
+            "tire.temperature.surface.representative"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "ams2": {
+          "status": "supported",
+          "source": "frame",
+          "method": "surface temperature bucket per lap",
+          "requires": [
+            "timing.lap-number",
+            "tire.temperature.surface.representative"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "tyres-cold": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-cooking": {
+              "status": "supported",
+              "spoken": true
+            },
+            "tyres-normal": {
+              "status": "supported",
+              "spoken": false
+            }
+          }
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    },
+    {
+      "id": "water-temperature",
+      "family": "EngineMonitor",
+      "group": "car-health",
+      "games": {
+        "fm-2023": {
+          "status": "no-data",
+          "method": "coolant hysteresis",
+          "missing": [
+            "engine.coolant-temperature",
+            "race.pit-status"
+          ]
+        },
+        "f1-2025": {
+          "status": "no-data",
+          "method": "coolant hysteresis",
+          "missing": [
+            "engine.coolant-temperature"
+          ]
+        },
+        "acc": {
+          "status": "supported",
+          "source": "frame",
+          "method": "coolant hysteresis",
+          "requires": [
+            "engine.coolant-temperature"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "water-temperature-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "water-temperature-clear": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "coolant hysteresis",
+          "requires": [
+            "engine.coolant-temperature"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "water-temperature-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "water-temperature-clear": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "iracing": {
+          "status": "supported",
+          "source": "frame",
+          "method": "coolant hysteresis",
+          "requires": [
+            "engine.coolant-temperature"
+          ],
+          "readiness": [],
+          "optional": [],
+          "variants": {
+            "water-temperature-hot": {
+              "status": "supported",
+              "spoken": true
+            },
+            "water-temperature-clear": {
+              "status": "supported",
+              "spoken": true
+            }
+          }
+        },
+        "lmu": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "lmu has no coolant temperature callout"
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no coolant temperature callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
+        }
+      }
+    }
+  ]
+}

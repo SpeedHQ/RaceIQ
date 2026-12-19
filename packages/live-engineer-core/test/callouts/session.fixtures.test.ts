@@ -79,11 +79,15 @@ const nobody: Expect = () => null;
 
 interface Scenario { name: string; steps: readonly Values[]; expect: Expect }
 
+const NO_DATA: Record<string, readonly GameId[]> = { Position: ["ac-evo", "gt7"], LapTimes: ["gt7"] };
+const isNoData = (title: string, game: GameId): boolean =>
+  Object.entries(NO_DATA).some(([prefix, games]) => title.startsWith(prefix) && games.includes(game));
+
 const matrix = (title: string, trigger: Trigger, scenarios: readonly Scenario[]) => {
   describe(title, () => {
     for (const scenario of scenarios) {
       for (const game of KNOWN_GAME_IDS) {
-        const expected = scenario.expect(game);
+        const expected = isNoData(title, game) ? null : scenario.expect(game);
         test(`${game} ${scenario.name}: ${expected === null ? "stays silent" : "fires"}`, () => {
           const results = run(trigger, game, scenario.steps);
           expect(results[0]).toBeNull();
@@ -109,8 +113,8 @@ const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...fi
 
 const OVERALL: GameId[] = ["fm-2023", "ams2"];
 const CLASS_SCOPED: GameId[] = ["f1-2025", "acc", "ac-evo", "iracing", "gt7"];
-const positionDraft = (game: GameId, payload: Record<string, number>): RaceEngineerTriggerDraftV1 =>
-  OVERALL.includes(game)
+const positionDraft = (game: GameId, payload: Record<string, number>): RaceEngineerTriggerDraftV1 | null =>
+  isNoData("Position", game) ? null : OVERALL.includes(game)
     ? draft("position-changed", { ...payload, scope: "overall" }, ["race.race-position"])
     : game === "lmu"
       ? draft("position-changed", payload, ["race.race-position", "race.competitor.position", "race.competitor.class-position"])
@@ -522,7 +526,7 @@ const lapTimeEvidence = (game: GameId): string[] =>
     : PIT_ROAD_GAMES.includes(game) ? ["timing.lap-number", "timing.last-lap", "race.on-pit-road"]
       : ["timing.lap-number", "timing.last-lap", "race.pit-status"];
 const lapDone = (lapNumber: number, time: number, improvement?: "personal-best" | "faster"): Expect => (game) =>
-  draft("lap-completed", improvement ? { lap: lapNumber, time, improvement } : { lap: lapNumber, time }, lapTimeEvidence(game));
+  isNoData("LapTimes", game) ? null : draft("lap-completed", improvement ? { lap: lapNumber, time, improvement } : { lap: lapNumber, time }, lapTimeEvidence(game));
 const lt = (lapNumber: unknown, extra: Values = {}): Values => ({ "timing.lap-number": lapNumber, ...extra });
 const paceDraft = (lapNumber: number, deltaMs: number) => draft("pace-update", { lap: lapNumber, deltaMs }, ["timing.lap-fraction", "timing.current-lap"]);
 
@@ -617,9 +621,10 @@ describe("LapTimes multi-step", () => {
     const prelude = paceFrames(crossing(45.25));
     const detect = detector(triggerLapTimes, game);
     const outcomes = prelude.map((values) => detect(values));
-    expect(outcomes.at(-1)).toEqual(paceDraft(2, 250));
+    const noData = isNoData("LapTimes", game);
+    expect(outcomes.at(-1)).toEqual(noData ? null : paceDraft(2, 250));
     const midResults = [3, 4, 5, 6].map((n) => lapCycle(n).map((values) => detect(values))[2]);
-    expect(midResults).toEqual([null, null, paceDraft(5, 250), null]);
+    expect(midResults).toEqual([null, null, noData ? null : paceDraft(5, 250), null]);
   });
 
   eachGame("lap times: a slower-than-tolerance mid-lap sample does not reset the throttle, next in-tolerance mid-lap fires", (game) => {
