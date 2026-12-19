@@ -247,7 +247,9 @@ test("missing install, bad ordinals, and unknown layouts are distinct", async ()
   try {
     await withInstall(root, async () => {
       expect((await venue("trackId=67")).status).toBe(503);
-      expect((await car("carId=1")).status).toBe(503);
+      const optionalCar = await car("carId=1");
+      expect(optionalCar.status).toBe(204);
+      expect(await optionalCar.text()).toBe("");
       expect((await venue("trackId=67&trackId=68")).status).toBe(400);
       expect((await venue("trackId=067")).status).toBe(400);
       expect((await venue("trackId=../x")).status).toBe(400);
