@@ -10,6 +10,8 @@ import { createWheelResource, setWheelSpin, updateWheelResource, type WheelResou
 /** `mirroredWorld`: the car drives a mirror image of the circuit, so its front wheels turn opposite to the recorded input. */
 export type AnalysisWheelConfig = Pick<SceneRuntimeConfig, "carModel" | "gameId" | "temperatureSemanticId" | "temperatureThresholds"> & {
   mirroredWorld?: boolean;
+  /** Apply replay-specific wheel presentation without changing live Analyse defaults. */
+  replay?: boolean;
 };
 
 export function createAnalysisWheels(parent: THREE.Object3D, model: AnalysisWheelConfig["carModel"]): WheelResource[] {
@@ -34,7 +36,7 @@ export function updateAnalysisWheels(
   const measured = frame.values["tires.wheel-rotation-speed"];
   const speed = semanticNumber(frame, "motion.speed") ?? 0;
   const steer = steeringAngleRadians(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
-  const inputAngle = config.mirroredWorld ? -steer : steer;
+  const inputAngle = config.mirroredWorld ? -steer : config.replay && config.gameId === "ams2" ? -steer : steer;
   const wheelValue = (id: string, index: number): number => {
     const values = frame.values[id];
     return Array.isArray(values) && typeof values[index] === "number" && Number.isFinite(values[index]) ? values[index] : 0;
