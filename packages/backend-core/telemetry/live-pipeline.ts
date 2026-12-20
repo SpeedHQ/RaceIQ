@@ -75,6 +75,9 @@ function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: b
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
   private segmentTracker = new SegmentTracker();
+  private _trackerSessionId: number | null = null;
+  private _trackerTrackId = "";
+  private _trackerCarId = "";
   private pitTracker = raceStrategyRuntime().createPitTracker();
   private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
@@ -666,12 +669,8 @@ export class LiveTelemetryPipeline {
   }
 
   private async _resetSessionTrackers(session: SessionState): Promise<void> {
-    const trackIdentity = session.trackId;
-    const carIdentity = session.carId;
     const adapter = getServerGame(session.gameId);
 
-    await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
-    await this.segmentTracker.reset(session.gameId, trackIdentity);
     this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
     loadSettings();
     this.pitTracker.reset();
@@ -684,14 +683,25 @@ export class LiveTelemetryPipeline {
     this._proximityRadar.reset();
     this._proximityBeeper.reset();
     this._gapTrend.reset();
-    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
-    const boundary = session.gameId === "ac-evo" ? resolveTrackBoundaryReference(session.gameId, trackIdentity) : null;
-    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
-    this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
+    await this._resetTrackTrackers(session);
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];
     else await this._seedSessionLaps(session.sessionId, session.gameId);
     this._broadcastSessionLaps();
+  }
+
+  /** Trackers keyed by track and car; rerun when the detector backfills an identity the session started without. */
+  private async _resetTrackTrackers(session: SessionState): Promise<void> {
+    const { gameId, trackId: trackIdentity, carId: carIdentity } = session;
+    this._trackerSessionId = session.sessionId;
+    this._trackerTrackId = trackIdentity;
+    this._trackerCarId = carIdentity;
+    await this.sectorTracker.reset(trackIdentity, gameId, carIdentity);
+    await this.segmentTracker.reset(gameId, trackIdentity);
+    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
+    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
+    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
+    this.inputMarkerTracker.reset({ gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
   }
 
   private _isEngineerEnabled(gameId: GameId): boolean {
@@ -1012,6 +1022,13 @@ export class LiveTelemetryPipeline {
     }
     this._drainOwnership();
     const currentSession = detector.session;
+    if (
+      currentSession &&
+      currentSession.sessionId === this._trackerSessionId &&
+      (currentSession.trackId !== this._trackerTrackId || currentSession.carId !== this._trackerCarId)
+    ) {
+      await this._resetTrackTrackers(currentSession);
+    }
     const strategyIdentityMatches = !this.strategy || currentSession != null &&
       currentSession.gameId === packet.gameId && currentSession.carId === packet.carId && currentSession.trackId === packet.trackId;
     if (strategyIdentityMatches) this.strategy?.observe(packet);
