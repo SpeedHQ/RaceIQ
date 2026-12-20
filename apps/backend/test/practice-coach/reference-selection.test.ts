@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
+import { isReferencePracticeSession } from "@raceiq/shared/racing/sessions/session-type";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 
 function lap(id: number, time: number, extra: Partial<LapMeta> = {}): LapMeta {
@@ -41,3 +42,10 @@ describe("practice reference selection", () => {
     expect(result.candidates.map((candidate) => candidate.id)).toEqual([1]);
   });
 });
+
+test.each(["Practice 1", "test-day", "short-practice", "time-trial", "time_attack", "hotlap", "hot-stint"])(
+  "%s allows reference practice", (type) => expect(isReferencePracticeSession(type)).toBe(true),
+);
+test.each(["race", "qualifying", "hotlap-superpole", null])(
+  "%s does not allow reference practice", (type) => expect(isReferencePracticeSession(type)).toBe(false),
+);

@@ -13,7 +13,8 @@ import {
   type MarkerResult,
   type ThrottleMarker,
 } from "@raceiq/shared/racing/live/input-markers";
-import { getLapById, getLapMetaForProfileScope } from "../db/lap-read-queries";
+import { getLapById, getPracticeReferenceLaps } from "../db/lap-read-queries";
+import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 import {
   MARKER_MATCH_WINDOW_M,
   MIN_REFERENCE_COVERAGE,
@@ -246,12 +247,12 @@ export class InputMarkerTracker {
 
 export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
   const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
-  const metas = await getLapMetaForProfileScope(identity.gameId, identity.carIdentity, identity.trackIdentity);
-  const candidates = metas
-    .filter((lap) => lap.isValid && isPaceLap(lap.classification) && lap.lapTime > 0)
-    .sort((a, b) => a.lapTime - b.lapTime)
-    .slice(0, HISTORY_CANDIDATE_LIMIT);
-  for (const meta of candidates) {
+  const { gameId, carIdentity: carId, trackIdentity: trackId } = identity;
+  if (!carId || !trackId || carId === "-1" || trackId === "-1") return null;
+  const metas = await getPracticeReferenceLaps(gameId, { carId, trackId });
+  const { candidates } = selectPracticeReferences(metas, gameId, trackId, carId);
+  const ownedCandidates = candidates.filter((lap) => lap.ownership === "mine").slice(0, HISTORY_CANDIDATE_LIMIT);
+  for (const meta of ownedCandidates) {
     const lap = await getLapById(meta.id);
     const first = lap?.telemetry?.[0];
     if (!lap || !first) continue;

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { eq, sql } from "drizzle-orm";
-import { getLapStats, getLapMetaForProfileScope, getLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapStats, getLapMetaForProfileScope, getLaps, getPracticeReferenceLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { deleteSession, getSessions, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { db } from "@raceiq/db";
@@ -40,4 +40,20 @@ test("legacy null ownership normalizes to mine at read boundary", async () => {
   await insertLap(id, 1, 100_000, true, null, 0, null, null, null, null, null);
   expect((await getSessions(testGameId)).find((session) => session.id === id)?.ownership).toBe("mine");
   expect((await getLaps(testGameId)).find((lap) => lap.sessionId === id)?.ownership).toBe("mine");
+});
+
+test("practice metadata includes shared laps but rejects non-pace and foreign scopes", async () => {
+  const mine = await insertSession("1", "2", testGameId, "practice", undefined, "mine");
+  const others = await insertSession("1", "2", testGameId, "practice", undefined, "others");
+  const wrongTrack = await insertSession("1", "3", testGameId, "practice");
+  sessionIds.push(mine, others, wrongTrack);
+
+  const ownPace = await insertLap(mine, 1, 90, true, null, 0, null, null, null, null, "pace");
+  const sharedPace = await insertLap(others, 1, 80, true, null, 0, null, null, null, null, "pace");
+  await insertLap(mine, 2, 80, false, null, 0, null, null, null, null, "pace");
+  await insertLap(mine, 3, 10, true, null, 0, null, null, null, null, "out_lap");
+  await insertLap(wrongTrack, 1, 75, true, null, 0, null, null, null, null, "pace");
+
+  const candidates = await getPracticeReferenceLaps(testGameId, { carId: "1", trackId: "2" });
+  expect(candidates.map(({ id, ownership }) => [id, ownership])).toEqual([[sharedPace, "others"], [ownPace, "mine"]]);
 });

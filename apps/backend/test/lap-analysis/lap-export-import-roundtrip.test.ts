@@ -55,7 +55,9 @@ import { importSessionBin } from "@raceiq/backend-core/session-capture/import-ca
 import { readLmuOpponentCaptureFrames, indexLmuOpponentLaps } from "@raceiq/backend-core/lap-analysis/lmu-opponent-laps";
 import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/lmu-companion";
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
-import { getLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getPracticeReferenceLaps } from "@raceiq/backend-core/db/lap-read-queries";
+import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
+import { loadAllTimeBestMarkerLap } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 initGameAdapters();
 initServerGameAdapters();
@@ -345,10 +347,20 @@ describe("lap export → import round-trip (real capture)", () => {
     // This test does not start the background split worker; simulate its
     // completed queue after confirming the imported capture is readable.
     await db.delete(sessionCaptureSplitJobs).where(inArray(sessionCaptureSplitJobs.sessionId, [sid, importedSession!.id])).run();
-    const candidates = await getLaps("f1-2025", 1_000_000, undefined, { trackId: source!.trackId, carId: source!.carId });
+    // Give the shared lap a faster stored time, so an ownership regression
+    // would surface through both the reference catalog and the live loader.
+    await db.update(laps).set({ lapTime: exported!.lapTime * 0.996 }).where(eq(laps.id, importedRow!.id)).run();
+    const trackId = source!.trackId;
+    const carId = source!.carId;
+    const candidates = await getPracticeReferenceLaps("f1-2025", { trackId, carId });
     const catalog = selectPracticeReferences(candidates, "f1-2025", source!.trackId, source!.carId);
     expect(catalog.candidates.some((lap) => lap.sessionId === importedSession!.id && lap.ownership === "others")).toBe(true);
     expect(catalog.personalBest?.ownership).toBe("mine");
+    expect(catalog.fastest?.id).toBe(importedRow!.id);
+    const trackLength = getTrackLengthMeters("f1-2025", trackId);
+    expect(trackLength).toBeGreaterThan(0);
+    const liveBest = await loadAllTimeBestMarkerLap({ gameId: "f1-2025", trackIdentity: trackId, carIdentity: carId }, trackLength!);
+    expect(liveBest?.lapTimeS).toBe(catalog.personalBest?.lapTime);
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {

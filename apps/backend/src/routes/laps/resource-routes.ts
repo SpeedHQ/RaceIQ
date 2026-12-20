@@ -14,7 +14,7 @@ import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
-import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLaps, getLapById, getLapsByIds, getLapsRaw, getSessionLaps, getLapMetaById, getLapProcessingByIds, getPracticeReferenceLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, lapSetAlignmentIndexCacheGet, lapSetAlignmentIndexCacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -59,7 +59,7 @@ export const resourceRoutes = new Hono()
     if (!game.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
     const { trackId, carId, tolerancePercent } = c.req.valid("query");
     if (trackId === "-1" || carId === "-1") return c.json({ error: "Track and car identity are required" }, 400);
-    const laps = await getLaps(game.data, 1_000_000, undefined, { trackId, carId });
+    const laps = await getPracticeReferenceLaps(game.data, { trackId, carId });
     return c.json(selectPracticeReferences(laps, game.data, trackId, carId, tolerancePercent));
   })
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
