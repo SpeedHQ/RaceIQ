@@ -20,6 +20,15 @@ function isEligiblePaceLap(lap: LapMeta): boolean {
   return isPace && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && hasReadyRecording(lap);
 }
 
+/** Candidates are real laps already qualified for the requested scope. */
+export function selectNextPracticeReference(candidates: readonly LapMeta[], bestTime: number, tolerancePercent: number): LapMeta | null {
+  const target = bestTime * 0.996;
+  const tolerance = bestTime * tolerancePercent / 100 + 1e-9;
+  return candidates
+    .filter((lap) => lap.lapTime < bestTime && Math.abs(lap.lapTime - target) <= tolerance)
+    .sort((a, b) => Math.abs(a.lapTime - target) - Math.abs(b.lapTime - target) || a.lapTime - b.lapTime || b.id - a.id)[0] ?? null;
+}
+
 /** Select only real, independently replayable laps for a strictly matched car and layout. */
 export function selectPracticeReferences(laps: readonly LapMeta[], gameId: string, trackId: string, carId: string, tolerancePercent = 0.2): PracticeReferenceCatalog {
   const tolerance = Number.isFinite(tolerancePercent) ? Math.min(10, Math.max(0, tolerancePercent)) : 0.2;
@@ -28,9 +37,6 @@ export function selectPracticeReferences(laps: readonly LapMeta[], gameId: strin
   const personalBest = candidates.find((lap) => lap.ownership === "mine") ?? null;
   const fastest = candidates[0] ?? null;
   const targetSeconds = personalBest ? personalBest.lapTime * 0.996 : null;
-  const nextStep = personalBest && targetSeconds !== null
-    ? candidates.filter((lap) => lap.lapTime < personalBest.lapTime && Math.abs(lap.lapTime - targetSeconds) <= personalBest.lapTime * tolerance / 100 + 1e-9)
-      .sort((a, b) => Math.abs(a.lapTime - targetSeconds) - Math.abs(b.lapTime - targetSeconds) || a.lapTime - b.lapTime || b.id - a.id)[0] ?? null
-    : null;
+  const nextStep = personalBest ? selectNextPracticeReference(candidates, personalBest.lapTime, tolerance) : null;
   return { scope: "local", targetSeconds, tolerancePercent: tolerance, personalBest, nextStep, fastest, candidates };
 }

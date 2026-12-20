@@ -13,8 +13,8 @@ import {
   type MarkerResult,
   type ThrottleMarker,
 } from "@raceiq/shared/racing/live/input-markers";
-import { getLapById, getPracticeReferenceLaps } from "../db/lap-read-queries";
-import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
+import { getLapById, getLapMetaById, getPracticeReferenceLaps } from "../db/lap-read-queries";
+import { selectNextPracticeReference, selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 import {
   MARKER_MATCH_WINDOW_M,
   MIN_REFERENCE_COVERAGE,
@@ -33,6 +33,12 @@ import { LiveRacingLine, type RacingLineLoader } from "./racing-line-markers";
 
 const LAP_ROLLOVER_DROP_M = 100;
 const HISTORY_CANDIDATE_LIMIT = 5;
+const MAX_PINNED_REFERENCES = 4;
+const PRACTICE_REFERENCES = ["next-step", "fastest-local"] as const;
+type PracticeMarkerSlot = (typeof PRACTICE_REFERENCES)[number];
+type PracticeMarkerLaps = Record<PracticeMarkerSlot, MarkerReferenceLap | null>;
+type PracticeMarkerLoader = (identity: MarkerSessionIdentity, trackLengthM: number, liveBest?: number) => Promise<PracticeMarkerLaps>;
+type PinnedMarkerLoader = (identity: MarkerSessionIdentity, trackLengthM: number, lapId: number) => Promise<MarkerReferenceLap | null>;
 const PIT_CLASSIFICATIONS: Partial<Record<LapClassification, true>> = { out_lap: true, in_lap: true, pit_lap: true };
 const BEST_REFERENCES = ["session-best", "all-time-best"] as const;
 
@@ -60,8 +66,8 @@ interface ReferenceSlot {
   lastThrottle: MarkerResult | null;
 }
 
-function emptyReferences(): Record<InputMarkerReference, InputMarkerReferenceState | null> {
-  return { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+function emptyReferences<T>(): Record<InputMarkerReference, T | null> {
+  return { last: null, "session-best": null, "all-time-best": null, "racing-line": null, "next-step": null, "fastest-local": null, pinned: null };
 }
 
 function newSlot(lap: MarkerReferenceLap, resolvedBrakes: number, resolvedThrottles: number): ReferenceSlot {
@@ -74,6 +80,10 @@ function isPitClassification(classification: LapClassification | null): boolean 
 
 function isFasterThan(slot: ReferenceSlot | null, lap: MarkerReferenceLap): boolean {
   return !slot || lap.lapTimeS < slot.lap.lapTimeS;
+}
+
+function sameMarkerScope(left: MarkerSessionIdentity, right: MarkerSessionIdentity): boolean {
+  return left.gameId === right.gameId && left.trackIdentity === right.trackIdentity && left.carIdentity === right.carIdentity;
 }
 
 function referenceLapFromEvent(event: MarkerLapEvent, trackLengthM: number): MarkerReferenceLap | null {
@@ -102,7 +112,12 @@ export function markerLapDistanceM(
 export class InputMarkerTracker {
   private identity: MarkerSessionIdentity | null = null;
   private epoch = 0;
-  private slots: Record<InputMarkerReference, ReferenceSlot | null> = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+  private slots = emptyReferences<ReferenceSlot>();
+  private practice = false;
+  private practiceRevision = 0;
+  private fastestLive: MarkerReferenceLap | null = null;
+  private pins = new Map<number, ReferenceSlot>();
+  private pendingPins = new Map<number, Promise<boolean>>();
   private racingLine: LiveRacingLine | null = null;
   private extractor = new MarkerExtractor();
   private previousLapDistanceM: number | null = null;
@@ -112,22 +127,30 @@ export class InputMarkerTracker {
   private readonly loadAllTimeBest: AllTimeBestLoader | null;
   private readonly isSupported: (gameId: GameId) => boolean;
   private readonly loadRacingLine: RacingLineLoader | null;
+  private readonly loadPractice: PracticeMarkerLoader | null;
+  private readonly loadPin: PinnedMarkerLoader | null;
 
   constructor(
     loadAllTimeBest: AllTimeBestLoader | null = null,
     isSupported: (gameId: GameId) => boolean = inputMarkersSupported,
     loadRacingLine: RacingLineLoader | null = null,
+    loadPractice: PracticeMarkerLoader | null = null,
+    loadPin: PinnedMarkerLoader | null = null,
   ) {
     this.loadAllTimeBest = loadAllTimeBest;
     this.isSupported = isSupported;
     this.loadRacingLine = loadRacingLine;
+    this.loadPractice = loadPractice;
+    this.loadPin = loadPin;
   }
 
   /** Clears every reference, then loads the all-time best and the cached racing line in the background. */
   reset(identity: MarkerSessionIdentity | null, trackLengthM: number): void {
     const epoch = ++this.epoch;
     this.identity = identity;
-    this.slots = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+    this.slots = emptyReferences();
+    this.fastestLive = null;
+    this.setPractice(false, trackLengthM);
     this.racingLine = null;
     this.extractor = new MarkerExtractor();
     this.previousLapDistanceM = null;
@@ -163,15 +186,85 @@ export class InputMarkerTracker {
     if (!this.racingLine) this.requestRacingLine(this.identity, this.epoch);
     if (trackLengthM <= 0 || event.lapTime <= 0) return;
     const lap = referenceLapFromEvent(event, trackLengthM);
-    if (lap) this.installFromLap(event, lap);
+    if (!lap) return;
+    this.installFromLap(event, lap, trackLengthM);
   }
 
-  private installFromLap(event: MarkerLapEvent, lap: MarkerReferenceLap): void {
+  setPractice(enabled: boolean, trackLengthM: number): void {
+    if (enabled === this.practice) return;
+    this.practice = enabled;
+    this.practiceRevision++;
+    if (enabled) {
+      this.refreshPractice(trackLengthM);
+    } else {
+      for (const key of PRACTICE_REFERENCES) this.slots[key] = null;
+      this.pins.clear();
+      this.pendingPins.clear();
+    }
+  }
+
+  private refreshPractice(trackLengthM: number): void {
+    if (!this.identity || !this.supported || !this.loadPractice) return;
+    const revision = ++this.practiceRevision;
+    this.slots["next-step"] = null;
+    void this.loadPractice(this.identity, trackLengthM, this.fastestLive?.lapTimeS).then((laps) => {
+      if (revision !== this.practiceRevision) return;
+      for (const key of PRACTICE_REFERENCES) {
+        const historical = laps[key];
+        const lap = key === "fastest-local" && this.fastestLive && (!historical || this.fastestLive.lapTimeS < historical.lapTimeS)
+          ? this.fastestLive : historical;
+        if (lap) this.install(key, lap);
+        else this.slots[key] = null;
+      }
+    }, (error) => console.warn("[InputMarkers] Failed to load practice references:", error));
+  }
+
+  async requestPinnedReference(requested: MarkerSessionIdentity, trackLengthM: number, id: number): Promise<boolean> {
+    const identity = this.identity;
+    if (!identity || !this.supported || !this.practice || !this.loadPin || trackLengthM <= 0) return false;
+    if (!sameMarkerScope(identity, requested)) return false;
+    if (this.pins.has(id)) return true;
+    const existing = this.pendingPins.get(id);
+    if (existing) return existing;
+    if (this.pendingPins.size >= MAX_PINNED_REFERENCES) return false;
+    return this.loadPendingPin(this.loadPin(identity, trackLengthM, id), id);
+  }
+
+  private loadPendingPin(load: Promise<MarkerReferenceLap | null>, id: number): Promise<boolean> {
+    const request: Promise<boolean> = load.then((lap) => {
+      if (!lap || this.pendingPins.get(id) !== request) return false;
+      this.installPin(id, lap);
+      return true;
+    }).finally(() => {
+      if (this.pendingPins.get(id) === request) this.pendingPins.delete(id);
+    });
+    this.pendingPins.set(id, request);
+    return request;
+  }
+
+  private installPin(id: number, lap: MarkerReferenceLap): void {
+    if (this.pins.size >= MAX_PINNED_REFERENCES) {
+      const oldest = this.pins.keys().next();
+      if (!oldest.done) this.pins.delete(oldest.value);
+    }
+    this.pins.set(id, this.slotFor(lap));
+  }
+
+  private installFromLap(event: MarkerLapEvent, lap: MarkerReferenceLap, trackLengthM: number): void {
     if (!isPitClassification(event.classification)) this.install("last", lap);
     if (!event.isValid || !isPaceLap(event.classification)) return;
+    const improvesBest = isFasterThan(this.slots["all-time-best"], lap);
     for (const key of BEST_REFERENCES) {
       if (isFasterThan(this.slots[key], lap)) this.install(key, lap);
     }
+    this.recordFastestLive(lap);
+    if (this.practice && improvesBest) this.refreshPractice(trackLengthM);
+  }
+
+  private recordFastestLive(lap: MarkerReferenceLap): void {
+    if (this.fastestLive && lap.lapTimeS >= this.fastestLive.lapTimeS) return;
+    this.fastestLive = lap;
+    if (this.practice && isFasterThan(this.slots["fastest-local"], lap)) this.install("fastest-local", lap);
   }
 
   /** `lapDistanceM` is null while lap position is not known yet; references then wait. Returns null before a session identity exists. */
@@ -180,7 +273,14 @@ export class InputMarkerTracker {
     if (!this.supported) return { available: false, references: emptyReferences() };
     if (!hasLapPosition(lapDistanceM, trackLengthM)) return { available: true, references: emptyReferences() };
     this.advance(packet, lapDistanceM);
-    return { available: true, references: this.referenceStates(lapDistanceM, trackLengthM) };
+    return {
+      available: true,
+      references: this.referenceStates(lapDistanceM, trackLengthM),
+      ...(this.practice ? { practiceReferencesAvailable: true } : {}),
+      ...(this.pins.size > 0 ? {
+        pinnedReferences: Object.fromEntries([...this.pins].map(([id, slot]) => [id, this.stateFor(slot, lapDistanceM, trackLengthM)])),
+      } : {}),
+    };
   }
 
   private advance(packet: TelemetryPacket, lapDistanceM: number): void {
@@ -193,7 +293,7 @@ export class InputMarkerTracker {
   }
 
   private referenceStates(lapDistanceM: number, trackLengthM: number): Record<InputMarkerReference, InputMarkerReferenceState | null> {
-    const references = emptyReferences();
+    const references = emptyReferences<InputMarkerReferenceState>();
     for (const key of INPUT_MARKER_REFERENCES) {
       const slot = this.slots[key];
       if (slot) references[key] = this.stateFor(slot, lapDistanceM, trackLengthM);
@@ -203,15 +303,18 @@ export class InputMarkerTracker {
   }
 
   private install(key: InputMarkerReference, lap: MarkerReferenceLap): void {
+    this.slots[key] = this.slotFor(lap);
+  }
+
+  private slotFor(lap: MarkerReferenceLap): ReferenceSlot {
     const limit = this.currentLapDistanceM - MARKER_MATCH_WINDOW_M;
-    this.slots[key] = newSlot(lap, countMarkersUpTo(lap.brakes, limit), countMarkersUpTo(lap.throttles, limit));
+    return newSlot(lap, countMarkersUpTo(lap.brakes, limit), countMarkersUpTo(lap.throttles, limit));
   }
 
   private startLap(): void {
     this.extractor = new MarkerExtractor();
     this.racingLine?.startLap();
-    for (const key of INPUT_MARKER_REFERENCES) {
-      const slot = this.slots[key];
+    for (const slot of [...Object.values(this.slots), ...this.pins.values()]) {
       if (!slot) continue;
       slot.resolvedBrakes = 0;
       slot.resolvedThrottles = 0;
@@ -245,20 +348,48 @@ export class InputMarkerTracker {
   }
 }
 
-export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
-  const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
+async function getReferenceCatalog(identity: MarkerSessionIdentity) {
   const { gameId, carIdentity: carId, trackIdentity: trackId } = identity;
   if (!carId || !trackId || carId === "-1" || trackId === "-1") return null;
   const metas = await getPracticeReferenceLaps(gameId, { carId, trackId });
-  const { candidates } = selectPracticeReferences(metas, gameId, trackId, carId);
-  const ownedCandidates = candidates.filter((lap) => lap.ownership === "mine").slice(0, HISTORY_CANDIDATE_LIMIT);
+  return selectPracticeReferences(metas, gameId, trackId, carId);
+}
+
+async function loadMarkerLap(id: number, lapTimeS: number, trackLengthM: number): Promise<MarkerReferenceLap | null> {
+  const lap = await getLapById(id);
+  const first = lap?.telemetry?.[0];
+  if (!lap || !first) return null;
+  const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
+  if (extracted.coverageM < trackLengthM * MIN_REFERENCE_COVERAGE) return null;
+  return { lapTimeS, brakes: extracted.brakes, throttles: extracted.throttles };
+}
+
+export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
+  const catalog = await getReferenceCatalog(identity);
+  const ownedCandidates = catalog?.candidates.filter((lap) => lap.ownership === "mine").slice(0, HISTORY_CANDIDATE_LIMIT) ?? [];
   for (const meta of ownedCandidates) {
-    const lap = await getLapById(meta.id);
-    const first = lap?.telemetry?.[0];
-    if (!lap || !first) continue;
-    const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
-    if (extracted.coverageM < minCoverageM) continue;
-    return { lapTimeS: meta.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
+    const lap = await loadMarkerLap(meta.id, meta.lapTime, trackLengthM);
+    if (lap) return lap;
   }
   return null;
+};
+
+export const loadPracticeMarkerLaps: PracticeMarkerLoader = async (identity, trackLengthM, liveBest) => {
+  const catalog = await getReferenceCatalog(identity);
+  if (!catalog) return { "next-step": null, "fastest-local": null };
+  const best = Math.min(catalog.personalBest?.lapTime ?? Infinity, liveBest ?? Infinity);
+  const step = Number.isFinite(best) ? selectNextPracticeReference(catalog.candidates, best, catalog.tolerancePercent) : null;
+  const fastest = catalog.fastest;
+  const nextMarker = step ? loadMarkerLap(step.id, step.lapTime, trackLengthM) : null;
+  const fastestMarker = fastest?.id === step?.id ? nextMarker : fastest ? loadMarkerLap(fastest.id, fastest.lapTime, trackLengthM) : null;
+  const [next, fast] = await Promise.all([nextMarker, fastestMarker]);
+  return { "next-step": next, "fastest-local": fast };
+};
+
+export const loadPinnedMarkerLap: PinnedMarkerLoader = async (identity, trackLengthM, lapId) => {
+  const meta = await getLapMetaById(lapId);
+  if (!meta) return null;
+  const { gameId, trackIdentity, carIdentity } = identity;
+  const catalog = selectPracticeReferences([meta], gameId, trackIdentity, carIdentity);
+  return catalog.fastest ? loadMarkerLap(meta.id, meta.lapTime, trackLengthM) : null;
 };

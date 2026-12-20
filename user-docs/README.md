@@ -17,6 +17,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 
 - [Spectate View](guides/spectate-view.md) — replay two laps side by side in 3D.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.
+- [Practice lap references](guides/practice-lap-references.md) — use recorded laps to compare live braking and throttle markers.
 - [Race plans](guides/race-plans.md) — generate pit strategies that finish your race in the least time.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
 - [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.

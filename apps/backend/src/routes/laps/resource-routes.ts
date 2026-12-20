@@ -35,6 +35,7 @@ import { hasWorldPositions } from "@raceiq/shared/racing/tracks/path";
 import { BulkDeleteSchema, LapsQuerySchema, CompareLineSpreadQuerySchema, AlignedTelemetryRequestSchema, LapInsightBackfillSchema } from "./support";
 import { resolveLapCorners } from "../../tracks/corner-resolution";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
+import { requestPinnedPracticeMarkers } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 
 const gzipAsync = promisify(gzip);
@@ -61,6 +62,18 @@ export const resourceRoutes = new Hono()
     if (trackId === "-1" || carId === "-1") return c.json({ error: "Track and car identity are required" }, 400);
     const laps = await getPracticeReferenceLaps(game.data, { trackId, carId });
     return c.json(selectPracticeReferences(laps, game.data, trackId, carId, tolerancePercent));
+  })
+  .post("/api/practice/references/pin", zValidator("json", z.object({
+    trackId: z.string().trim().min(1).max(256),
+    carId: z.string().trim().min(1).max(256),
+    lapId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })), async (c) => {
+    if (!isTrustedLocalRequest(c.req.raw, true)) return c.json({ error: "Pinning a practice lap is available only on the local dashboard." }, 403);
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Missing or invalid X-Game-Id header" }, 400);
+    const { trackId, carId, lapId } = c.req.valid("json");
+    const ready = await requestPinnedPracticeMarkers({ gameId: game.data, trackIdentity: trackId, carIdentity: carId }, lapId);
+    return c.json({ ready });
   })
   .get("/api/laps", zValidator("query", LapsQuerySchema), async (c) => {
     const { gameId, sessionId } = c.req.valid("query");

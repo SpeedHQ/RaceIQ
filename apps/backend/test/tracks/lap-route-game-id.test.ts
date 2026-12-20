@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions, sessionCaptureSplitJobs } from "@raceiq/db/schema";
 import { alignedTelemetryCacheGet, alignedTelemetryCacheSet, cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { beginRequestAuthorization } from "../../src/runtime/http-access";
 import { lapRoutes } from "../../src/routes/laps/index";
 import { initServerGameAdapters } from "../../src/games/init";
 initServerGameAdapters();
@@ -90,6 +91,24 @@ describe("GET /api/laps/:id game context", () => {
     expect(await response.json()).toMatchObject({ scope: "local", personalBest: { id: own }, fastest: { id: own }, nextStep: null, targetSeconds: 89.64 });
     const unmatched = await lapRoutes.request("/api/practice/references?trackId=other&carId=1", { headers: { "X-Game-Id": "iracing" } });
     expect(await unmatched.json()).toMatchObject({ personalBest: null, candidates: [] });
+  });
+
+  test("practice pin rejects an untrusted host and never claims a marker without a live session", async () => {
+    const json = JSON.stringify({ trackId: "1", carId: "1", lapId: 1 });
+    const listener = { port: 3117, requestIP: () => ({ address: "127.0.0.1", family: "IPv4" as const, port: 50000 }) };
+    const request = (origin: string) => {
+      const req = new Request("http://127.0.0.1:3117/api/practice/references/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Game-Id": "iracing", Origin: origin, Host: "127.0.0.1:3117" },
+        body: json,
+      });
+      beginRequestAuthorization(req, listener);
+      return lapRoutes.request(req);
+    };
+    expect((await request("https://outside.example")).status).toBe(403);
+    const local = await request("http://127.0.0.1:3117");
+    expect(local.status).toBe(200);
+    expect(await local.json()).toEqual({ ready: false });
   });
 
   test("rejects game context that does not own the lap", async () => {

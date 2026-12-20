@@ -57,7 +57,7 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { materializeRawFixture } from "@raceiq/test-support/data/materialize-recording-fixtures";
 import { getPracticeReferenceLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
-import { loadAllTimeBestMarkerLap } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
+import { loadAllTimeBestMarkerLap, loadPinnedMarkerLap, loadPracticeMarkerLaps } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { selectPracticeReferences } from "@raceiq/shared/racing/practice/reference";
 initGameAdapters();
 initServerGameAdapters();
@@ -359,8 +359,14 @@ describe("lap export → import round-trip (real capture)", () => {
     expect(catalog.fastest?.id).toBe(importedRow!.id);
     const trackLength = getTrackLengthMeters("f1-2025", trackId);
     expect(trackLength).toBeGreaterThan(0);
-    const liveBest = await loadAllTimeBestMarkerLap({ gameId: "f1-2025", trackIdentity: trackId, carIdentity: carId }, trackLength!);
+    const identity = { gameId: "f1-2025", trackIdentity: trackId, carIdentity: carId } as const;
+    const liveBest = await loadAllTimeBestMarkerLap(identity, trackLength!);
     expect(liveBest?.lapTimeS).toBe(catalog.personalBest?.lapTime);
+    const livePractice = await loadPracticeMarkerLaps(identity, trackLength!);
+    expect(livePractice["fastest-local"]?.lapTimeS).toBe(catalog.fastest?.lapTime);
+    expect(livePractice["next-step"]?.lapTimeS).toBe(catalog.nextStep?.lapTime);
+    expect((await loadPinnedMarkerLap(identity, trackLength!, importedRow!.id))?.lapTimeS).toBe(catalog.fastest?.lapTime);
+    expect(await loadPinnedMarkerLap({ ...identity, carIdentity: "wrong-car" }, trackLength!, importedRow!.id)).toBeNull();
   }, 120000);
 
   for (const gameId of KNOWN_GAME_IDS) {

@@ -66,7 +66,7 @@ const SAMPLE_RACING_LINE_REFERENCE: InputMarkerReferenceState = {
 
 const SAMPLE_INPUT_MARKERS: LiveInputMarkers = {
   available: true,
-  references: { last: SAMPLE_MARKER_REFERENCE, "session-best": SAMPLE_MARKER_REFERENCE, "all-time-best": SAMPLE_MARKER_REFERENCE, "racing-line": SAMPLE_RACING_LINE_REFERENCE },
+  references: { last: SAMPLE_MARKER_REFERENCE, "session-best": SAMPLE_MARKER_REFERENCE, "all-time-best": SAMPLE_MARKER_REFERENCE, "racing-line": SAMPLE_RACING_LINE_REFERENCE, "next-step": null, "fastest-local": null, pinned: null },
 };
 
 const SAMPLE_SEGMENTS: LiveSegmentTiming = {
