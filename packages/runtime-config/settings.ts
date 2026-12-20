@@ -78,7 +78,6 @@ const AppSettingsSchema = z.object({
   radioRaceEngineerEnabled: z.boolean().default(false),
   radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
-  radioProximityBeepEnabled: z.boolean().default(true),
   radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
   radioProximityRadarSensitivity: z.number().min(RADAR_SENSITIVITY_MIN).max(RADAR_SENSITIVITY_MAX).default(DEFAULT_RADAR_SENSITIVITY),
   radioProximityBeepMaxFrequencyHz: z.number().min(BEEP_MAX_FREQUENCY_HZ_MIN).max(BEEP_MAX_FREQUENCY_HZ_MAX).default(DEFAULT_BEEP_MAX_FREQUENCY_HZ),
@@ -145,9 +144,8 @@ export function getTireThresholdOverrides(): TireThresholdOverrides {
 }
 
 /** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
-export function getProximityBeepSettings(): { enabled: boolean; volume: number; sensitivity: number; maxFrequencyHz: number } {
+export function getProximityBeepSettings(): { volume: number; sensitivity: number; maxFrequencyHz: number } {
   return {
-    enabled: cachedSettings.radioProximityBeepEnabled,
     volume: cachedSettings.radioProximityBeepVolume,
     sensitivity: cachedSettings.radioProximityRadarSensitivity,
     maxFrequencyHz: cachedSettings.radioProximityBeepMaxFrequencyHz,

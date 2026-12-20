@@ -72,8 +72,6 @@ export type ZeroArgMessageKey =
   | "settings_radio_static"
   | "settings_radio_static_desc"
   | "settings_radio_volume"
-  | "settings_radio_proximity_beep"
-  | "settings_radio_proximity_beep_desc"
   | "settings_radio_stationary_callouts"
   | "settings_radio_stationary_callouts_desc";
 

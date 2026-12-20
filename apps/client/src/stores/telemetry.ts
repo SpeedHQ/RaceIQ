@@ -37,7 +37,6 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   radioRaceEngineerEnabled: false,
   radioStaticEnabled: true,
   radioVolume: 0.8,
-  radioProximityBeepEnabled: true,
   radioStationaryCalloutsEnabled: true,
   radioProximityBeepVolume: 0.5,
   radioProximityRadarSensitivity: DEFAULT_RADAR_SENSITIVITY,

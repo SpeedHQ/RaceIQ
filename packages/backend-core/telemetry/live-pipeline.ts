@@ -103,8 +103,8 @@ export class LiveTelemetryPipeline {
   private _raceEventDetector = new RaceEventDetector();
   private _proximityRadar = new ProximityRadar();
   private _proximityBeeper = new ProximityBeeper((pan) => {
-    const { enabled, volume } = getProximityBeepSettings();
-    if (enabled && volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
+    const { volume } = getProximityBeepSettings();
+    if (volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
   });
   private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;

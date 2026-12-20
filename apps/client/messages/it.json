@@ -3399,8 +3399,6 @@
   "settings_radio_desc": "Controlla l’audio dello spotter e dell’ingegnere di pista.",
   "settings_radio_spotter": "Spotter",
   "settings_radio_spotter_desc": "Avvisa quando un’auto è affiancata.",
-  "settings_radio_proximity_beep": "Bip di prossimità",
-  "settings_radio_proximity_beep_desc": "Il bip accelera man mano che un'auto di fianco si avvicina.",
   "settings_radio_stationary_callouts": "Avvisi da fermo",
   "settings_radio_stationary_callouts_desc": "Mantieni attivi gli avvisi dell'ingegnere di pista mentre l'auto è ferma.",
   "settings_radio_proximity_beep_volume": "Volume del bip di prossimità",

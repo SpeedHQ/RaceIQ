@@ -48,7 +48,6 @@ export interface DisplaySettings {
   radioRaceEngineerEnabled: boolean;
   radioStaticEnabled: boolean;
   radioVolume: number;
-  radioProximityBeepEnabled: boolean;
   radioProximityBeepVolume: number;
   radioProximityRadarSensitivity: number;
   radioProximityBeepMaxFrequencyHz: number;

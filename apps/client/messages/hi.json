@@ -3399,8 +3399,6 @@
   "settings_radio_desc": "स्पॉटर और रेस इंजीनियर की आवाज़ नियंत्रित करें।",
   "settings_radio_spotter": "स्पॉटर",
   "settings_radio_spotter_desc": "बगल में कार होने पर चेतावनी दें।",
-  "settings_radio_proximity_beep": "निकटता बीप",
-  "settings_radio_proximity_beep_desc": "जैसे-जैसे बगल की कार करीब आती है, बीप तेज़ी से बजती है।",
   "settings_radio_stationary_callouts": "रुके रहने पर कॉलआउट",
   "settings_radio_stationary_callouts_desc": "गाड़ी रुकी होने पर भी रेस इंजीनियर कॉलआउट चलते रहें।",
   "settings_radio_proximity_beep_volume": "निकटता बीप वॉल्यूम",

@@ -16,7 +16,7 @@ export function RadioModal() {
     setSaveError(false);
     saveSettings.mutate(patch, { onError: () => setSaveError(true) });
   };
-  const toggle = (key: "radioSpotterEnabled" | "radioRaceEngineerEnabled" | "radioStaticEnabled" | "radioProximityBeepEnabled" | "radioStationaryCalloutsEnabled") => save({ [key]: !displaySettings[key] });
+  const toggle = (key: "radioSpotterEnabled" | "radioRaceEngineerEnabled" | "radioStaticEnabled" | "radioStationaryCalloutsEnabled") => save({ [key]: !displaySettings[key] });
   const { testRadioVolume } = useLiveEngineerHost();
   const commitVolume = () => {
     const next = clampVolume(volume);
@@ -32,7 +32,6 @@ export function RadioModal() {
     ["radioRaceEngineerEnabled", m.settings_radio_race_engineer(), m.settings_radio_race_engineer_desc()],
     ["radioStationaryCalloutsEnabled", m.settings_radio_stationary_callouts(), m.settings_radio_stationary_callouts_desc()],
     ["radioStaticEnabled", m.settings_radio_static(), m.settings_radio_static_desc()],
-    ["radioProximityBeepEnabled", m.settings_radio_proximity_beep(), m.settings_radio_proximity_beep_desc()],
   ] as const;
   return <div className="space-y-4">
     <p className="text-sm text-app-text-muted">{m.settings_radio_desc()}</p>
