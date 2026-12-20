@@ -6,6 +6,7 @@ const SOUND_ENABLED_KEY = "forza-sound-enabled";
 const SOUND_VOLUME_KEY = "forza-sound-volume";
 const SOUND_TYPE_KEY = "forza-sound-type";
 const SOUND_URL_KEY = "forza-sound-url";
+const COUNTDOWN_VOLUME_KEY = "raceiq-countdown-volume";
 
 export function getSteeringLock(): number {
   const val = localStorage.getItem(STEER_LOCK_KEY);
@@ -34,6 +35,15 @@ export function getSoundVolume(): number {
 
 export function setSoundVolume(volume: number): void {
   localStorage.setItem(SOUND_VOLUME_KEY, String(Math.max(0, Math.min(1, volume))));
+}
+
+export function getCountdownVolume(): number {
+  const val = localStorage.getItem(COUNTDOWN_VOLUME_KEY);
+  return val ? parseFloat(val) : 0.6;
+}
+
+export function setCountdownVolume(volume: number): void {
+  localStorage.setItem(COUNTDOWN_VOLUME_KEY, String(Math.max(0, Math.min(1, volume))));
 }
 
 export const SOUND_PRESETS = [

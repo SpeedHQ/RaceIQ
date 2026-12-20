@@ -21,7 +21,7 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
-import { agentToolRegistry, type DriverCoachToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type DriverCoachToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
 
@@ -81,8 +81,8 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput) {
-  const tools = agentToolRegistry.driverCoach(driverCoachTools);
+export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput, extraTools: ExtraTools = {}) {
+  const tools = agentToolRegistry.driverCoach(driverCoachTools, extraTools);
   const toolNames = Object.keys(tools);
   return new Agent({
     defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber, toolNames) ?? { toolChoice: "auto" } }),

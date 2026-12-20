@@ -10,7 +10,7 @@
  * on every tool call. In Studio the operator supplies the sessionId by hand in
  * the tool-call args, which is exactly how any standalone playground call works.
  */
-import { agentToolRegistry, type SetupEngineerToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type SetupEngineerToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 
 import { aiLanguageInstruction } from "@raceiq/shared/integrations/ai/language";
@@ -94,7 +94,7 @@ HOW TO ANSWER
 LAP DATA — a focused lap review may already be provided inline in this turn's context. For any other laps, comparisons, or detected issues beyond what's inline, call \`list_laps\` to see the full lap pool, \`get_lap_detail\` for one lap's sectors/tyres/corners, \`get_setup_issues\` for detected symptom issues (one lap or a session-wide scan), and \`compare_laps\` for a head-to-head delta between two laps.`;
 
 
-export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput) {
+export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolInput, extraTools: ExtraTools = {}) {
   return new Agent({
     defaultOptions: DEEPSEEK_AGENT_DEFAULTS,
   id: "setup-engineer",
@@ -104,7 +104,7 @@ export function createSetupEngineerAgent(setupEngineerTools: SetupEngineerToolIn
   // All setup tools stay callable. Read tools provide a direct fallback when
   // deterministic prerequisite context is absent or stale; mutation tools
   // retain their own confirmation guards.
-  tools: agentToolRegistry.setupEngineer(setupEngineerTools),
+  tools: agentToolRegistry.setupEngineer(setupEngineerTools, extraTools),
   memory: getChatMemory(),
   });
 }

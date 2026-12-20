@@ -98,7 +98,7 @@ test.describe
       await page.getByRole("button", { name: "Next" }).click();
 
       // Step 6: Live Engineer voice package
-      await expect(page.getByRole("heading", { name: "Optional Live Engineer voice package" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Optional Race Engineer voice package" })).toBeVisible();
       await advanceWizard(page);
 
       // Step 7: Startup (Launch on Login)
@@ -178,7 +178,7 @@ test.describe
       await page.getByRole("group", { name: "Password protection", exact: true }).getByRole("button", { name: "Continue without a password" }).click();
       await expect(page.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
       await page.getByRole("button", { name: "Next", exact: true }).click();
-      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Live Engineer voice package", "Launch on Login"]) {
+      for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login"]) {
         await expect(page.getByRole("heading", { name: heading })).toBeVisible();
         await advanceWizard(page);
       }

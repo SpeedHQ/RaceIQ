@@ -14,7 +14,7 @@ import { processLap } from "@raceiq/analysis-core/racing/analysis/laps/insights/
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import {
   F1_HEADER_SIZE,
@@ -123,7 +123,7 @@ test("F1 damage packet retains player engine failure flags and leaves flags unav
 test("F1 native engine failure reaches component voice through telemetry projection", () => {
   const state = nativeAccumulator();
   const projector = new LiveTelemetryProjector({ engineerEnabled: true });
-  const catalog = new RaceEngineerTriggerCatalog();
+  const catalog = new RaceEventDetector();
   const emitted: unknown[] = [];
   const voice = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
   const damage = Buffer.alloc(22 * 46);
@@ -132,7 +132,7 @@ test("F1 native engine failure reaches component voice through telemetry project
   const consumeNativeDamage = (seconds: number) => {
     const packet = parseNative(state, F1_PACKET_IDS.CAR_DAMAGE, damage, seconds)!;
     const projection = projector.project({ packet, sessionId: 1, receivedAtMs: seconds * 1000 });
-    voice.consume(catalog.consume(projection.semanticFrame));
+    voice.consume(catalog.detect(projection.semanticFrame));
     const segments: string[] = [];
     for (const message of emitted) {
       if (!message || typeof message !== "object" || !("type" in message) || message.type !== "live-engineer-voice-line") continue;

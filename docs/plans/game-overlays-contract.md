@@ -40,6 +40,7 @@ Required semantics per new widget are fixed by backend task B1 and recorded in t
 | `brakepoints` | Countdown to the reference lap's next braking point and braking result | `context.inputMarkers`; see [practice overlays contract](practice-overlays-contract.md) | 420 × 160 |
 | `throttlepoints` | Countdown to the reference lap's next throttle pickup and pickup result | `context.inputMarkers`; see [practice overlays contract](practice-overlays-contract.md) | 420 × 160 |
 | `pit` | Laps until pit stop and the limiting factor | `context.pit`; see [practice overlays contract](practice-overlays-contract.md) | 420 × 200 |
+| `electronics` | TC level, TC cut, ABS level, live TC/ABS intervention, DRS and hybrid battery charge | `electronics.traction-control-level`, `electronics.tc-cut` or `electronics.tc-cut-level`, `electronics.abs-level`, `electronics.tc-active` or `electronics.tc-intervention`, `electronics.abs-active` or `electronics.abs-intervention`, `aero.drs-active`, `fuel.battery-charge-fraction`. Needs one mapped; a missing channel renders a dash. | 420 × 200 |
 | `flags` | Active flag | One channel per game, each interpreted in its own native encoding: `race.flag-status` (ACC, AC Evo), `diagnostics.vehicle-fia-flags` with `race.safety-car-status` (F1 25), `session.session-flags` (iRacing). FM 2023 reports no flags: `unsupported`. | 420 × 120 |
 
 ## 2. Saved layout
@@ -149,6 +150,30 @@ The overlay window loads only `<backend origin>/overlay?monitors=<JSON>` (the pu
 - Editing: the window is always shown, takes focus and captures the mouse, and the page dims the screen. Everything is edited in the page: drag a widget to move it, drag its corner handle to resize it. An in-page panel adds placements from the widget catalog, enables, disables and removes them, and has **Save**, **Discard** and **Done**. Nothing is stored until **Save**, which uses `PUT /api/overlays/layout` and broadcasts as in section 2. **Done** saves a dirty draft, then sets `editing` to `false` with `POST /api/overlays/host/editing`.
 - Alt+F4 on the canvas while editing ends edit mode (the host sends `overlay-editing` `false`); it does not close the window.
 - The edit hotkey is `Ctrl+Shift+O`. If another application already holds it, overlays still run and editing is toggled from the dashboard only.
+
+## 5. Hide hotkey
+
+Lets the driver hide overlays that cover a game menu, then bring them back, without leaving the game.
+
+- Format (`packages/shared/overlays/hotkey.ts`, `isOverlayHideHotkey`): one or more modifiers in the order `Ctrl`, `Alt`, `Shift`, `Super`, then one key `A`–`Z`, `0`–`9` or `F1`–`F24`, joined by `+` (e.g. `Alt+1`, `Ctrl+Shift+H`). It may not equal the edit hotkey `Ctrl+Shift+O`. Default `Alt+1`.
+- Storage: `settings.json` `overlayHideHotkey`; an invalid stored value reads as the default. The generic settings `PUT` strips the field.
+- `OverlayHostStatus` gains `hideHotkey: string` (stored value) and `hideHotkeyRegistered: boolean`, present in every status (`GET /api/overlays/host`, `overlay-host-status` broadcasts, route responses), including `unsupported`.
+- `OverlayHostStatus` also carries `monitors: { id, width, height, primary }[]` from the host's last `overlay-applied` (empty until overlays run, cleared on stop); a changed list is broadcast. The dashboard layout preview draws one panel per monitor and falls back to a single 1920×1080 primary screen when the list is empty.
+- `POST /api/overlays/host/hide-hotkey/suspend` with `{ "suspended": boolean }` → `204`. While suspended and active, `apply` omits `hideHotkey`, so the host releases the shortcut and the dashboard can record a key press that equals the current hotkey. Saving a hotkey or stopping overlays clears the suspension; a host receiving an `apply` with `running: true` and no `hideHotkey` unregisters any registered hide shortcut.
+- `PUT /api/overlays/host/hide-hotkey` with `{ "hotkey": string }`: invalid body or hotkey → `400 { "error": string }`, nothing stored. Valid → stored, `hideHotkeyRegistered` reset to `true`, `overlay-host-status` broadcast, `200` with the status. While `starting` or `running`, the backend sends a fresh `apply`. Accepted in every state.
+- `apply` gains `"hideHotkey": string`. The host registers it as a global shortcut only while `running` is true, re-registers when it changes, and unregisters it when `running` becomes false. A host receiving no `hideHotkey` registers none. Registration uses the shortcut parser of `tauri-plugin-global-shortcut` (which accepts this format).
+- After each registration attempt caused by an `apply` (first `running` apply, or a changed `hideHotkey`), the host sends `{ "type": "overlay-hide-hotkey", "hotkey": string, "registered": boolean }`. The backend sets `hideHotkeyRegistered` from it only when `hotkey` equals the stored value, and broadcasts on change. Stop resets it to `true`.
+- Pressing the hotkey while running cycles shown → hidden → editing → shown. Shown → hidden sets a host-local `hidden` flag. Hidden → editing clears `hidden` and sends `overlay-editing` `true`. Editing → shown sends `overlay-editing` `false`. Shown = `editing` OR (NOT `hidden` AND some placement enabled AND game in front). `hidden` resets to false when `running` becomes false. Edit mode ignores `hidden`. The key press does not reach the game (Windows global hotkey behavior).
+- If another application holds the hotkey, overlays run normally; the dashboard shows that the hotkey is unavailable so the driver can pick another.
+
+Acceptance:
+
+- HK1: fresh install status reports `hideHotkey: "Alt+1"`, `hideHotkeyRegistered: true`.
+- HK2: `PUT` with `Ctrl+Shift+H` persists across backend restart and appears in the next `apply`; `PUT` with `Shift+Alt+1`, `1`, `Alt+Enter` or `Ctrl+Shift+O` returns `400` and leaves the stored value.
+- HK3: in the desktop app with overlays running and the game in front, pressing the hotkey hides the canvas; the second press enters edit mode; the third ends edit mode and shows the canvas. Stopping and restarting overlays shows them again.
+- HK4: while editing, the canvas stays shown regardless of `hidden`.
+- HK5: a host `overlay-hide-hotkey` with `registered: false` for the stored hotkey makes the dashboard show the unavailable warning; a stale hotkey's report is ignored.
+- HK6: the dashboard records a new hotkey from a key press, saves it, and a second tab reflects it without reload.
 
 ## Integration acceptance criteria
 

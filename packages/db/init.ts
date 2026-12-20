@@ -48,6 +48,10 @@ async function runMigrations() {
   // named entries, preserving timestamps and the schema changes already applied.
   const recordingHistory = [
     { name: "persist archival recording frequency caps", oldVersions: [76, 77], version: 81 },
+    { name: "mark failed strategy backfill attempts", oldVersions: [91], version: 95 },
+    { name: "pin race plans by combo", oldVersions: [85, 87, 89, 90], version: 94 },
+    { name: "persist durable stint strategy evidence and ordering", oldVersions: [82, 84, 86, 88, 89], version: 93 },
+    { name: "persist saved race plans", oldVersions: [83, 85, 87, 88], version: 92 },
     { name: "reconcile all AC Evo recordings to discover Tourist layouts", oldVersions: [76], version: 78 },
   ];
   const tx = await client.transaction("write");

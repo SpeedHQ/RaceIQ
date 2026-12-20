@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>RaceIQ</title>
+    <script>
+      // The desktop overlay window sits transparent over the game; mark it before the stylesheet
+      // paints the app background so page load never fills the screen.
+      if (/^\/overlay\/?$/.test(location.pathname)) document.documentElement.classList.add("overlay-source");
+    </script>
   </head>
   <body>
     <div id="root"></div>

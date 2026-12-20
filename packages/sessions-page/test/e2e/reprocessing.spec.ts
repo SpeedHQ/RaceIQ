@@ -4,7 +4,7 @@ async function mockSocket(page: Page) {
   let sendToPage: ((message: string) => void) | null = null;
   const { promise: ready, resolve: markReady } = Promise.withResolvers<void>();
 
-  await page.routeWebSocket("**/ws", (socket) => {
+  await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     sendToPage = (message) => socket.send(message);
     markReady();
   });

@@ -71,7 +71,7 @@ export function ForzaLiveDashboard({ mode = "driver" }: { mode?: DashboardMode }
   if (mode === "driver") {
     return (
       <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
-        {/* Left column: Tire Health + Pit Window */}
+        {/* Left column: Pit Window */}
         <div className="min-w-0 border-r border-app-border overflow-auto">
           <PageHeader dashMode={mode} demo={demo} />
           <LiveTelemetry view={view} mode={mode} />

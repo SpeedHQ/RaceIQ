@@ -1,0 +1,2539 @@
+{
+  "fm-2023": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.race-position"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "timing.lap-number"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "fuel.laps-remaining"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "tire.temperature.surface.representative"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "f1-2025": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.race-position",
+          "identity.player-car-class-id",
+          "race.competitor.car-class-id"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.total-laps"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.safety-car-status",
+          "race.flag-status",
+          "race.pit-status",
+          "motion.speed"
+        ]
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap",
+          "race.pit-status"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.competitor.car-index",
+          "race.competitor.laps-complete"
+        ]
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.penalties"
+        ]
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.pit-status"
+        ]
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.sector.current-index",
+          "tire.temperature.core",
+          "race.pit-status"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "damage.front-left-wing-damage",
+          "damage.front-right-wing-damage",
+          "damage.rear-wing-damage",
+          "damage.floor-damage",
+          "damage.diffuser-damage",
+          "damage.sidepod-damage",
+          "damage.engine-damage",
+          "inputs.gear-box-damage",
+          "damage.tyres-damage",
+          "damage.brakes-damage",
+          "damage.drs-fault",
+          "damage.ers-fault",
+          "engine.engine-blown",
+          "engine.engine-seized"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.flag-status",
+          "race.pit-status"
+        ]
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "weather.weather-type"
+        ]
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.result-status",
+          "session.session-type",
+          "race.race-position"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "acc": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.race-position",
+          "identity.player-car-class-id",
+          "race.competitor.car-class-id"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "session.session-state"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "session.session-state",
+          "race.pit-status",
+          "motion.speed",
+          "identity.player-car-index",
+          "race.competitor.car-index",
+          "race.competitor.driver-id",
+          "race.competitor.position",
+          "race.competitor.pit-status",
+          "race.competitor.connected",
+          "timing.gap-ahead-ms",
+          "timing.gap-behind-ms"
+        ]
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap",
+          "race.pit-status"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.competitor.car-index",
+          "race.competitor.laps-complete"
+        ]
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.penalty-code"
+        ]
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.pit-status"
+        ]
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.is-race-on",
+          "timing.session-time-remain",
+          "timing.last-lap",
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap",
+          "race.pit-status",
+          "race.flag-status"
+        ]
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.session-time-remain",
+          "race.is-race-on",
+          "session.session-type"
+        ]
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.sector.current-index",
+          "tire.temperature.core",
+          "race.pit-status"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "engine.coolant-temperature",
+          "race.pit-status"
+        ]
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "damage.car-damage-front",
+          "damage.car-damage-rear",
+          "damage.car-damage-left",
+          "damage.car-damage-right",
+          "damage.car-damage-centre"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.is-race-on",
+          "timing.session-time-remain",
+          "timing.last-lap",
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap",
+          "race.pit-status",
+          "race.flag-status"
+        ]
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.flag-status",
+          "race.pit-status"
+        ]
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "weather.rain-intensity-code"
+        ]
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "identity.player-car-class-id",
+          "motion.position-x",
+          "motion.position-z",
+          "race.competitor.car-index",
+          "race.competitor.connected",
+          "race.competitor.pit-status",
+          "race.competitor.car-class-id",
+          "motion.competitor.position-x",
+          "motion.competitor.position-z"
+        ]
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.competitor.car-index",
+          "race.competitor.driver-id",
+          "race.competitor.connected"
+        ]
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "session.session-state"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "ac-evo": {
+    "Position": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.pit-status",
+          "session.session-type",
+          "timing.is-last-lap"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.flag-status",
+          "race.pit-status",
+          "motion.speed"
+        ]
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap",
+          "race.pit-status"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.pit-status"
+        ]
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.is-race-on",
+          "race.is-timed-race",
+          "timing.session-time-left-ms",
+          "timing.last-lap",
+          "timing.total-laps",
+          "timing.lap-number",
+          "fuel.laps-remaining",
+          "race.pit-status",
+          "race.flag-status"
+        ]
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.session-time-left-ms",
+          "race.is-timed-race",
+          "race.is-race-on"
+        ]
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.sector.current-index",
+          "tire.temperature.core",
+          "race.pit-status"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "engine.coolant-temperature",
+          "race.pit-status"
+        ]
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "damage.car-damage-front",
+          "damage.car-damage-rear",
+          "damage.car-damage-left",
+          "damage.car-damage-right",
+          "damage.suspension-damage"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.is-race-on",
+          "race.is-timed-race",
+          "timing.session-time-left-ms",
+          "timing.last-lap",
+          "timing.total-laps",
+          "timing.lap-number",
+          "fuel.laps-remaining",
+          "race.pit-status",
+          "race.flag-status"
+        ]
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.flag-status",
+          "race.pit-status"
+        ]
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "aero.drs-active",
+          "race.is-race-on",
+          "session.session-type",
+          "race.pit-status",
+          "race.flag-status"
+        ]
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.flag-status",
+          "timing.lap-number",
+          "session.session-type",
+          "race.race-position"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "iracing": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.race-position",
+          "identity.player-car-class-id",
+          "race.competitor.car-class-id"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "session.session-state"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "session.session-state",
+          "session.session-flags",
+          "race.on-pit-road",
+          "motion.speed"
+        ]
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.competitor.car-index",
+          "race.competitor.laps-complete"
+        ]
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "engine.coolant-temperature"
+        ]
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "engine.engine-warnings",
+          "race.pit-service.mandatory-repair-time-remaining",
+          "race.pit-service.optional-repair-time-remaining"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "session.session-flags"
+        ]
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-flags",
+          "timing.lap-number",
+          "session.session-type",
+          "race.race-position"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "identity.car-left-right"
+        ]
+      }
+    }
+  },
+  "lmu": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.race-position",
+          "race.competitor.position",
+          "race.competitor.class-position"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "timing.lap-number"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "session.session-type",
+          "race.on-pit-road",
+          "motion.speed",
+          "timing.gap.car-ahead",
+          "timing.gap.car-behind"
+        ]
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.competitor.car-index",
+          "race.competitor.laps-complete"
+        ]
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "tire.temperature.surface.representative"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "tires.wheel-flat",
+          "tires.wheel-detached"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.primary-flag",
+          "race.yellow-flag-state"
+        ]
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "weather.rain-intensity"
+        ]
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.finish-status",
+          "session.session-type",
+          "race.race-position"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "ams2": {
+    "Position": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "race.race-position"
+        ]
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "single",
+        "ids": [
+          "timing.lap-number"
+        ]
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "timing.last-lap"
+        ]
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "fuel.remaining-volume",
+          "fuel.fuel-per-lap"
+        ]
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "timing.lap-number",
+          "tire.temperature.surface.representative"
+        ]
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "any",
+        "ids": [
+          "damage.engine-damage",
+          "damage.brakes-damage",
+          "damage.suspension-damage",
+          "damage.aero-damage"
+        ]
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "active",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "all",
+        "ids": [
+          "race.finish-status",
+          "session.session-type",
+          "race.race-position"
+        ]
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  },
+  "gt7": {
+    "Position": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "LapCounter": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Timings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "LapTimes": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Opponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Penalties": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PitStops": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Fuel": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Battery": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "WatchedOpponents": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Strategy": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "RaceTime": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "TyreMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "EngineMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DamageReporting": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "PushNow": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FlagsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "ConditionsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "OvertakingAidsMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "FrozenOrderMonitor": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Ratings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "detector-not-implemented"
+      },
+      "implementationStatus": "detector-not-implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "MulticlassWarnings": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "DriverSwaps": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "SessionEndMessages": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    },
+    "Spotter": {
+      "capability": {
+        "state": "unavailable",
+        "reasonCode": "semantic-not-projected"
+      },
+      "implementationStatus": "implemented",
+      "gate": {
+        "mode": "none",
+        "ids": []
+      }
+    }
+  }
+}

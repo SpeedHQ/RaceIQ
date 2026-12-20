@@ -3,9 +3,10 @@ import { useSettingsHost } from "../../host";
 import { useState } from "react";
 
 export function SoundSection() {
-  const { getSoundEnabled, getSoundVolume, getSoundType, getSoundUrl, m, setSoundEnabled, SOUND_PRESETS, setSoundType, preloadSound, playBlip, setSoundUrl, removeCachedSound, setSoundVolume } = useSettingsHost();
+  const { getSoundEnabled, getSoundVolume, getSoundType, getSoundUrl, m, setSoundEnabled, SOUND_PRESETS, setSoundType, preloadSound, playBlip, setSoundUrl, removeCachedSound, setSoundVolume, getCountdownVolume, setCountdownVolume, previewCountdownTone } = useSettingsHost();
   const [soundEnabled, setSoundEnabledState] = useState(() => getSoundEnabled());
   const [soundVolume, setSoundVolumeState] = useState(() => getSoundVolume());
+  const [countdownVolume, setCountdownVolumeState] = useState(() => getCountdownVolume());
   const [soundType, setSoundTypeState] = useState(() => getSoundType());
   const [soundUrl, setSoundUrlState] = useState(() => getSoundUrl());
   return (
@@ -92,6 +93,30 @@ export function SoundSection() {
         <Button size="sm" variant="outline" onClick={() => playBlip(1.25)}>
           {m.settings_sound_play()}
         </Button>
+      </div>
+      <div className="mt-6 pt-4 border-t border-app-border">
+        <Label htmlFor="countdown-volume" className="text-app-text-secondary mb-2 block">
+          {m.settings_sound_countdown_volume()} — {Math.round(countdownVolume * 100)}%
+        </Label>
+        <div className="flex items-center gap-3">
+          <input
+            id="countdown-volume"
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(countdownVolume * 100)}
+            onChange={(e) => {
+              const v = Number.parseInt(e.target.value, 10) / 100;
+              setCountdownVolumeState(v);
+              setCountdownVolume(v);
+            }}
+            onPointerUp={previewCountdownTone}
+            onKeyUp={previewCountdownTone}
+          />
+          <Button size="sm" variant="outline" onClick={previewCountdownTone}>
+            {m.settings_sound_play()}
+          </Button>
+        </div>
       </div>
     </section>
   );

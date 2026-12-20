@@ -8,7 +8,7 @@ test("Le Mans Ultimate cars preserve search and class filtering through the real
   expect(response.status()).toBe(200);
   const cars: LMUCatalogueCar[] = await response.json();
   await page.goto("/lmu/cars", { waitUntil: "domcontentloaded" });
-  const cards = page.getByRole("article");
+  const cards = page.getByRole("button", { name: /.+/ }).filter({ has: page.locator("h2") });
   const search = page.getByRole("searchbox");
   await expect(search).toBeVisible();
   await expect(cards).toHaveCount(cars.length);

@@ -315,11 +315,8 @@ function addSectorDerivedVariables(
   }
 }
 
-export
-function addCrossSourceProjections(
-  variables: Map<string, CatalogVariable>,
-  groups: Map<string, CatalogGroup>,
-): void {
+function addTireAndSessionProjections
+(variables: Map<string, CatalogVariable>): void {
   const physicalSlipAngle = variables.get("tires.tire-slip-angle");
   const normalizedSlipAngle = variables.get(
     "tires.normalized-tire-slip-angle",
@@ -391,14 +388,11 @@ function addCrossSourceProjections(
       "clamp current-lap distance / track length to 0-1",
       "RaceIQ can derive F1 lap fraction from native lap distance and track length.",
     );
-    lapFraction.games["ac-evo"] = derivedLink(
-      "m and km",
-      ["TelemetryPacket.DistanceTraveled", "acc.acEvo.lapLengthKm"],
-      "(session distance modulo (lap length km * 1000)) / (lap length km * 1000)",
-      "RaceIQ can derive AC Evo lap fraction from integrated distance and lap length.",
-    );
   }
+}
 
+function addCompoundProjection
+(variables: Map<string, CatalogVariable>): void {
   const compound = variables.get("tires.tire-compound");
   if (compound) {
     compound.games.acc = {
@@ -426,7 +420,13 @@ function addCrossSourceProjections(
       description: "iRacing common compound is projected from detailed source code.",
     };
   }
+}
 
+function addFuelProjections
+(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
   addDefinedVariable(variables, groups, "fuel.remaining-volume", {
     "fm-2023": unavailable(
       "source-not-provided",
@@ -506,6 +506,36 @@ function addCrossSourceProjections(
     }
   }
 
+  const fuelPerLap = variables.get("fuel.fuel-per-lap");
+  if (fuelPerLap) {
+    for (const gameId of ["f1-2025", "iracing", "lmu", "ams2"] as const) {
+      fuelPerLap.games[gameId] = derivedLink(
+        "L",
+        gameId === "f1-2025"
+          ? ["TelemetryPacket.Fuel", "TelemetryPacket.FuelCapacity", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"]
+          : ["TelemetryPacket.Fuel", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"],
+        "mean fuel-volume drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+        `RaceIQ derives ${gameId} fuel per lap from remaining fuel volume at each lap crossing; unavailable until one clean lap completes.`,
+      );
+    }
+  }
+
+  const lapsRemaining = variables.get("fuel.laps-remaining");
+  if (lapsRemaining) {
+    lapsRemaining.games["fm-2023"] = derivedLink(
+      "count",
+      ["TelemetryPacket.Fuel", "TelemetryPacket.LapNumber", "TelemetryPacket.CurrentLap"],
+      "fuel percentage / mean fuel-percentage drop across the last five clean lap-number crossings; refuelled laps and laps over twice the typical lap time are excluded",
+      "RaceIQ derives Forza laps of fuel left from its fuel fraction at each lap crossing; unavailable until one clean lap completes.",
+    );
+  }
+}
+
+function addRelativeGapProjection
+(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
   addDefinedVariable(variables, groups, "timing.competitor.relative-gap", {
     "fm-2023": unavailable("source-not-provided", "Forza provides no competitor timing."),
     "f1-2025": unavailable("source-not-provided", "F1 25 reports native competitor gaps; no on-track relative gap is derived."),
@@ -528,4 +558,15 @@ function addCrossSourceProjections(
     lmu: unavailable("source-not-provided", "LMU provides no competitor timing."),
     gt7: unavailable("source-not-provided", "GT7 provides no competitor timing."),
   });
+}
+
+export
+function addCrossSourceProjections(
+  variables: Map<string, CatalogVariable>,
+  groups: Map<string, CatalogGroup>,
+): void {
+  addTireAndSessionProjections(variables);
+  addCompoundProjection(variables);
+  addFuelProjections(variables, groups);
+  addRelativeGapProjection(variables, groups);
 }

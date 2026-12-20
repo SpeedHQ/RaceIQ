@@ -27,7 +27,8 @@
     "./support/seeded/cases": "./src/support/seeded/cases.ts",
     "./support/seeded/laps": "./src/support/seeded/laps.ts",
     "./support/session-fixtures": "./src/support/session-fixtures.ts",
-    "./support/tunes": "./src/support/tunes.ts"
+    "./support/tunes": "./src/support/tunes.ts",
+    "./support/seeded/recordings": "./src/support/seeded/recordings.ts"
   },
   "scripts": {
     "lint": "oxlint .",
