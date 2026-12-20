@@ -5,6 +5,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- Restore more AMS2 track outlines and display AMS2 track lengths to three decimal places.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
@@ -17,8 +18,8 @@
 
 ### Internal
 
+- Upgrade Bun and its type definitions to 1.5.0 across local tooling, containers, and CI, compile the server binary ahead of time with `bun compile`, and replace `fflate` with Bun's native ZIP support.
 - Add an opt-in developer command to preview recorded lap evidence locally and request grounded analysis with the Codex CLI.
-
 - Browser import E2E specs import one-lap capture slices and stub catalogue pagination instead of importing whole sessions.
 - Affected test selection no longer selects every directory-scanning test for root files such as `UNRELEASED.md` or for common basenames, and follows `bun run <script>` calls to the script's entry file; recent commits select about a third fewer integration and unit tests.
 - Isolate the legacy LMU opponent-removal integration test from background indexing.

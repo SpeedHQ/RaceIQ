@@ -11,13 +11,12 @@
  *   <gameId>-<track>-session<id>.motec.zip     — one complete MoTeC source archive per session
  *   iracing-<track>-session<id>.ibt             — one original iRacing IBT per session
  */
-import { zipSync } from "fflate";
 import { readFile, stat } from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { laps as storedLaps } from "@raceiq/db/schema";
-import { LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
+import { createZip, LAPS_ZIP_LIMITS, preflightZip, unzipBounded } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { getLapsRaw } from "@raceiq/backend-core/db/lap-read-queries";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -322,8 +321,8 @@ export interface LapsZipDetection {
 }
 
 /** Inspect archive contents without importing any captures. */
-export function detectLapsZip(zipData: Uint8Array): LapsZipDetection {
-  const files = unzipBounded(zipData, LAPS_ZIP_LIMITS);
+export async function detectLapsZip(zipData: Uint8Array): Promise<LapsZipDetection> {
+  const files = await unzipBounded(zipData, LAPS_ZIP_LIMITS);
   const names = fileNamesForZip(files);
   const manifest = parseManifestFile(files);
   const manifestEntries = new Map((manifest?.entries ?? []).map((entry) => [entry.file, entry]));
@@ -1070,7 +1069,7 @@ export async function buildLapsZip(
     version: LAPS_ZIP_VERSION, exportedAt: new Date().toISOString(), entries,
   };
   files[MANIFEST_FILE_NAME] = encodeManifestFile(manifest);
-  const bytes = zipSync(files, { level: 6 });
+  const bytes = await createZip(files);
   preflightZip(bytes, LAPS_ZIP_LIMITS);
   return { bytes, manifest };
 }
@@ -1098,7 +1097,7 @@ export interface ImportZipResult {
  * Duplicates are not merged; importing the same archive twice creates sessions twice.
  */
 export async function importLapsZip(zipData: Uint8Array, options: { ownership?: SessionOwnership; identityOverrides?: Record<string, { carId: string; trackId: string }> } = {}): Promise<ImportZipResult> {
-  const files = unzipBounded(zipData, LAPS_ZIP_LIMITS);
+  const files = await unzipBounded(zipData, LAPS_ZIP_LIMITS);
   const manifest = parseManifestFile(files);
 
   const manifestEntries = new Map<string, ManifestEntry>();
@@ -1170,7 +1169,7 @@ export async function importLapsZip(zipData: Uint8Array, options: { ownership?: 
         continue;
       }
       try {
-        const extracted = extractMotecArchive(bytes);
+        const extracted = await extractMotecArchive(bytes);
         const override = options.identityOverrides?.[name];
         const carId = override?.carId ?? entry.carId;
         const trackId = override?.trackId ?? entry.trackId;
