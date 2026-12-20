@@ -382,9 +382,10 @@ export function estimateWheelSlipAngles(
   if (steer === null) return unavailable;
   const adapter = getGame("ams2");
   const steering = steeringAngleRadians(steer, adapter);
+  // In the AMS2 world frame, physical right is (-cos(yaw), sin(yaw)).
   const wheelOffsets: [number, number][] = [
-    [model.halfWheelbase, -model.halfFrontTrack], [model.halfWheelbase, model.halfFrontTrack],
-    [-model.halfWheelbase, -model.halfRearTrack], [-model.halfWheelbase, model.halfRearTrack],
+    [model.halfWheelbase, model.halfFrontTrack], [model.halfWheelbase, -model.halfFrontTrack],
+    [-model.halfWheelbase, model.halfRearTrack], [-model.halfWheelbase, -model.halfRearTrack],
   ];
   const wheelVelocity = ([forwardOffset, rightOffset]: [number, number]) => {
     const wheelPosition = (x: number, z: number, yaw: number) => [

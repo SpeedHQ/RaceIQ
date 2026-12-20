@@ -1277,24 +1277,31 @@ test("AC EVO laps opening past the line replay on the game's lap clock from the 
   expect(lap.duration).toBeCloseTo(0.307, 6);
 });
 
-test.each([-1, 1])("AMS2 ideal turn %i produces near-zero wheel slip", direction => {
-  const halfWheelbase = 1.3, radius = 50, speed = 10;
-  const yawRate = direction * speed / radius;
-  const steer = -direction * Math.atan(2 * halfWheelbase / radius) * (127 / 2) / 0.35;
-  const samples = [0, 0.005, 0.01].map((time): SpectateSample => {
-    const yaw = yawRate * time;
-    // Rear axle follows a circle; the car origin is one half-wheelbase ahead.
+test.each([-1, 1])("AMS2 turn %i assigns physical slip to each wheel", direction => {
+  const halfWheelbase = 1.3, halfFrontTrack = 0.8, halfRearTrack = 0.75;
+  const speed = 10, steer = direction * 40, dt = 0.000001;
+  const steeringAngle = 40 / (127 / 2) * 0.35;
+  const radius = 2 * halfWheelbase / Math.tan(steeringAngle);
+  // The rear axle follows the turning circle. Positive direction means right.
+  // World yaw increases leftward, independently of the steering convention.
+  const samples = [0, dt].map((time): SpectateSample => {
+    const theta = speed * time / radius, yaw = -direction * theta;
     return { time, distance: speed * time, run: 0, values: {
-      "motion.position-x": direction * radius * (1 - Math.cos(yaw)) + halfWheelbase * Math.sin(yaw),
-      "motion.position-z": radius * Math.sin(Math.abs(yaw)) + halfWheelbase * Math.cos(yaw),
+      "motion.position-x": -direction * radius * (1 - Math.cos(theta)) + halfWheelbase * Math.sin(yaw),
+      "motion.position-z": radius * Math.sin(theta) + halfWheelbase * Math.cos(yaw),
       "motion.yaw": yaw, "motion.speed": speed, "inputs.steer": steer,
     } };
   });
   const lap = { ...samples[0], samples, maximumGapSeconds: 0.1,
     replay: { envelopes: [{ simulator: "ams2" }] } } as unknown as SpectateLap;
-  const angles = estimateWheelSlipAngles(lap, 0.005, { halfWheelbase, halfFrontTrack: 0.8, halfRearTrack: 0.75 });
-  for (const angle of angles) {
+  const angles = estimateWheelSlipAngles(lap, 0, { halfWheelbase, halfFrontTrack, halfRearTrack });
+  // Each front wheel follows a circle with a different radius. The expected
+  // tangent comes from the rear-axle circle and wheelbase, using physical FL/FR.
+  const expected = [-halfFrontTrack, halfFrontTrack].map(rightOffset =>
+    direction * (steeringAngle - Math.atan(2 * halfWheelbase / (radius - direction * rightOffset))));
+  expected.push(0, 0);
+  for (const [wheel, angle] of angles.entries()) {
     expect(angle).not.toBeNull();
-    expect(Math.abs(angle!)).toBeLessThan(0.002);
+    expect(Math.abs(angle! - expected[wheel]!)).toBeLessThan(0.00001);
   }
 });

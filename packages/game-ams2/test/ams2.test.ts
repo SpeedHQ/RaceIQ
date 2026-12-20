@@ -24,7 +24,7 @@ function fixture(): Buffer {
   b.writeUInt32LE(2,L.mSequenceNumber); return b;
 }
 const packet = (b:Buffer,t=1800000000000) => normalizeAMS2Frame(encodeAMS2Frame(b,t,1))!;
-test.each([[-1, -127], [-0.5, -63], [0, 0], [0.5, 64], [1, 127]])("normalizes native steering %s to right-positive %s", (native, canonical) => {
+test.each([[-1, -127], [-0.25, -32], [0, 0], [0.25, 32], [1, 127]])("normalizes native steering %s to right-positive %s", (native, canonical) => {
   const memory = fixture();
   memory.writeFloatLE(native, L.mUnfilteredSteering);
   const p = packet(memory);
