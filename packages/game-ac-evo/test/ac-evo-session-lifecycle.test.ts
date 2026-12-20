@@ -27,7 +27,7 @@ import {
   restoreAcEvoParserCheckpoint,
 } from "../src/parser";
 import { AcEvoStatusCheckProcessor } from "../src/shared-memory";
-import { ACEVO_STATUS, GRAPHICS_EVO, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
+import { ACEVO_STATUS, GRAPHICS_EVO, SESSION_STATE, STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import { parseAcEvoLapIndex } from "../src/lap-index";
 import { TripletPipeline } from "@raceiq/game-kunos/triplet-pipeline";
@@ -37,6 +37,10 @@ registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
+const TOTAL_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.total_lap;
+const CURRENT_LAP_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.current_lap;
+const TIME_LEFT_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.time_left_ms;
+const PHASE_OFFSET = GRAPHICS_EVO.session_state_base.offset + SESSION_STATE.phase_name;
 const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 
 // Gunzip the 109MB fixture once — re-decompressing it per test starved the
@@ -156,6 +160,7 @@ describe("AC Evo lap detector — session lifecycle", () => {
       t.staticData.writeInt32LE(ordinal, STATIC_EVO.session.offset);
       t.staticData.fill(0, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.offset + STATIC_EVO.session_name.size);
       const graphics = setStatus(t.graphics, ACEVO_STATUS.AC_LIVE);
+      graphics.writeInt32LE(10, TOTAL_LAP_OFFSET);
       const packet = parseAcEvoBuffers(t.physics, graphics, t.staticData, createAcEvoParserCache());
       const db = new CapturingDbAdapter();
       await new LapDetectorAcEvo({ db }).feed(packet!);
@@ -184,6 +189,61 @@ describe("AC Evo lap detector — session lifecycle", () => {
     staticData.write("Practice", nameOffset);
     await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
     expect(db.sessions.map(session => session.sessionType)).toEqual(["practice"]);
+  });
+
+  test("starts a new session when a race weekend moves from qualifying to race", async () => {
+    const { physics, graphics, staticData } = readFirstTriplet();
+    const live = setStatus(graphics, ACEVO_STATUS.AC_LIVE);
+    const cache = createAcEvoParserCache();
+    const db = new CapturingDbAdapter();
+    const detector = new LapDetectorAcEvo({ db });
+    const nameOffset = STATIC_EVO.session_name.offset;
+    const setName = (name: string) => {
+      staticData.fill(0, nameOffset, nameOffset + STATIC_EVO.session_name.size);
+      staticData.write(name, nameOffset);
+    };
+
+    setName("Qualifying");
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+    setName("Race");
+    live.writeInt32LE(10, TOTAL_LAP_OFFSET);
+    await detector.feed(parseAcEvoBuffers(physics, live, staticData, cache)!);
+
+    expect(db.sessions.map(session => session.sessionType)).toEqual(["qualifying", "race"]);
+  });
+
+  test("does not report a race when the static page stays on Race after the server cycles to qualifying", () => {
+    const { physics, graphics, staticData } = readFirstTriplet();
+    const live = setStatus(graphics, ACEVO_STATUS.AC_LIVE);
+    staticData.writeInt32LE(1, STATIC_EVO.session.offset);
+    staticData.fill(0, STATIC_EVO.session_name.offset, STATIC_EVO.session_name.offset + STATIC_EVO.session_name.size);
+    staticData.write("Race", STATIC_EVO.session_name.offset);
+    staticData.writeUInt8(0, STATIC_EVO.is_timed_race.offset);
+    live.writeInt32LE(0, TOTAL_LAP_OFFSET);
+    live.writeInt32LE(0, CURRENT_LAP_OFFSET);
+    staticData.writeUInt8(1, STATIC_EVO.is_online.offset);
+    live.writeInt32LE(300_000, TIME_LEFT_OFFSET);
+    const setPhase = (phase: string) => {
+      live.fill(0, PHASE_OFFSET, PHASE_OFFSET + 33);
+      live.write(phase, PHASE_OFFSET);
+    };
+    const sessionType = () => parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType;
+    setPhase("Waiting_For_Players");
+    expect(sessionType()).toBe("unknown");
+    setPhase("Session");
+    expect(sessionType()).toBe("race");
+    live.writeInt32LE(0, TIME_LEFT_OFFSET);
+    expect(sessionType()).toBe("unknown");
+    staticData.writeUInt8(0, STATIC_EVO.is_online.offset);
+    live.writeInt32LE(300_000, TIME_LEFT_OFFSET);
+    expect(sessionType()).toBe("unknown");
+    setPhase("Waiting_For_Players");
+    live.writeInt32LE(13, CURRENT_LAP_OFFSET);
+    expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("race");
+    live.writeInt32LE(0, CURRENT_LAP_OFFSET);
+    staticData.writeUInt8(1, STATIC_EVO.is_timed_race.offset);
+    expect(parseAcEvoBuffers(physics, live, staticData, createAcEvoParserCache())?.acc?.acEvo?.sessionType).toBe("race");
   });
 });
 

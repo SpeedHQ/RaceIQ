@@ -73,7 +73,7 @@ export async function mockLiveScreenshotTelemetry(page: Page, request: APIReques
   if (!game) throw new Error(`No screenshot game metadata for ${gameId}`);
   const sample = await getSample(request, gameId);
 
-  await page.routeWebSocket("**/ws", (socket) => {
+  await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.send(JSON.stringify({
       type: "status",
       udpPps: 60,

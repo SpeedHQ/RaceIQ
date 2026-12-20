@@ -1,11 +1,15 @@
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES, LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS, resolveCalloutLanguage, type LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostname";
 import { resolveDataDir } from "./data-dir";
 import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
+import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
@@ -71,8 +75,14 @@ const AppSettingsSchema = z.object({
   cacheMaxMB: z.number().int().min(16).max(2048).default(256),
   radioSpotterEnabled: z.boolean().default(false),
   radioRaceEngineerEnabled: z.boolean().default(false),
-  radioTextCalloutsEnabled: z.boolean().default(true),
+  radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
+  radioProximityBeepEnabled: z.boolean().default(true),
+  radioStationaryCalloutsEnabled: z.boolean().default(true),
+  radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
+  pocketTtsPath: z.string().default(""),
+  liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
+  liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
   // Automatic deletion of raw captures is opt-in; session/lap metadata remains.
   recordingDirectory: z.string().nullable().default(null),
   recordingFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(DEFAULT_RECORDING_FREQUENCY_HZ),
@@ -82,6 +92,22 @@ const AppSettingsSchema = z.object({
   sessionDownsampleEnabled: z.boolean().default(false),
   sessionDownsampleAgeDays: z.union([z.literal(30), z.literal(90), z.literal(180), z.literal(365)]).default(30),
   sessionDownsampleFrequencyHz: z.union([z.literal(50), z.literal(60), z.literal(70), z.literal(80), z.literal(90), z.literal(100)]).default(50),
+  pitLaneLossSeconds: z.number().finite().min(0).max(100_000).default(20),
+  pitServiceBaseSeconds: z.number().finite().min(0).max(100_000).default(5),
+  pitFuelSecondsPerUnit: z.number().finite().min(0).max(100_000).default(0),
+  pitTyreChangeSeconds: z.number().finite().min(0).max(100_000).default(0),
+  pitEnergySecondsPerFraction: z.number().finite().min(0).max(100_000).default(0),
+  pitRepairSeconds: z.number().finite().min(0).max(100_000).nullable().default(null),
+  autoRacePlanEnabled: z.boolean().default(true),
+  tireThresholdOverrides: z.partialRecord(
+    GameIdSchema,
+    z.record(z.string(), z.object({
+      cliffPct: z.number().finite().min(0).max(100),
+      deadPct: z.number().finite().min(0).max(100),
+    }).refine((thresholds) => thresholds.deadPct < thresholds.cliffPct, {
+      message: "deadPct must be below cliffPct",
+    })),
+  ).default({}),
   iracingCaptureEnabled: z.boolean().default(false),
   hiddenGames: z.array(z.string()).default([]),
   launchOnLogin: z.boolean().default(false),
@@ -93,19 +119,42 @@ const AppSettingsSchema = z.object({
   // entry resets layouts instead of failing the whole settings file.
   panelLayouts: z.record(PanelLayoutKeySchema, PanelLayoutSchema).catch({}),
   // Game instrument overlays. The layout is stored raw and validated leniently on read
-  // (apps/backend/src/overlays/layout-store.ts), so an unknown value never fails the file.
+  // (packages/overlays/server/layout-store.ts), so an unknown value never fails the file.
   overlayLayout: z.unknown().default(null),
   // Named layout presets, stored raw and validated leniently on read
-  // (apps/backend/src/overlays/preset-store.ts).
+  // (packages/overlays/server/preset-store.ts).
   overlayPresets: z.unknown().default(null),
   // Whether overlay windows were running when the app last closed.
   overlayHostRunning: z.boolean().default(false),
+  // Global hotkey that hides game overlays while they run. Invalid stored values reset to the default.
+  overlayHideHotkey: z.string().refine(isOverlayHideHotkey).catch(DEFAULT_OVERLAY_HIDE_HOTKEY),
 });
 
 const DEFAULTS: AppSettings = AppSettingsSchema.parse({});
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
+let cachedSettings = DEFAULTS;
+
+/** In-memory settings view for live consumers; never performs filesystem I/O. */
+export function getTireThresholdOverrides(): TireThresholdOverrides {
+  return cachedSettings.tireThresholdOverrides;
+}
+
+/** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
+export function getProximityBeepSettings(): { enabled: boolean; volume: number } {
+  return { enabled: cachedSettings.radioProximityBeepEnabled, volume: cachedSettings.radioProximityBeepVolume };
+}
+
+/** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
+export function getStationaryCalloutsEnabled(): boolean {
+  return cachedSettings.radioStationaryCalloutsEnabled;
+}
+
+/** In-memory callout language for the live engineer; never performs filesystem I/O. */
+export function getLiveEngineerCalloutLanguage(): LiveEngineerCalloutLanguage {
+  return resolveCalloutLanguage(cachedSettings.liveEngineerCalloutLanguage, cachedSettings.language);
+}
 
 function ensureSettingsDir(): void {
   if (!existsSync(SETTINGS_DIR)) {
@@ -122,6 +171,7 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
   ensureSettingsDir();
   if (!existsSync(SETTINGS_PATH)) {
     saveSettings(DEFAULTS);
+    cachedSettings = { ...DEFAULTS };
     return { ...DEFAULTS };
   }
   try {
@@ -160,6 +210,13 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     if (parsed.autoTuneModel === undefined && parsed.aiModel !== undefined) {
       parsed.autoTuneModel = parsed.aiModel;
     }
+    if (typeof parsed.liveEngineerVoiceId === "string" && parsed.liveEngineerVoiceId !== "" && parsed.liveEngineerVoiceIds === undefined) {
+      parsed.liveEngineerVoiceIds = { en: parsed.liveEngineerVoiceId };
+    }
+    delete parsed.liveEngineerVoiceId;
+    if (!(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS as readonly unknown[]).includes(parsed.liveEngineerCalloutLanguage)) {
+      delete parsed.liveEngineerCalloutLanguage;
+    }
     // Strip legacy color-threshold fields — now owned by game adapters
     delete parsed.tireTempCelsiusThresholds;
     delete parsed.tireTemperatureThresholds;
@@ -196,10 +253,11 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
     } else if (options.syncLaunchOnLogin !== false) {
       result.launchOnLogin = isLaunchOnLoginEnabled();
     }
+    cachedSettings = result;
     return result;
   } catch (err) {
     console.error(`[Settings] Failed to load ${SETTINGS_PATH}:`, err instanceof Error ? err.message : err);
-    console.warn(`[Settings] Falling back to defaults`);
+    cachedSettings = { ...DEFAULTS };
     return { ...DEFAULTS };
   }
 }
@@ -214,6 +272,7 @@ export function saveSettings(settings: AppSettings): void {
   const tmpPath = `${SETTINGS_PATH}.tmp`;
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
+  cachedSettings = validated;
 }
 
 /** Persisted community-tunes sync state (manifest version + last sync time). */
@@ -238,7 +297,7 @@ export function setCommunityTunesSyncState(version: string): void {
 
 /**
  * Schema for partial updates from the API. Overlay fields are omitted (and so stripped):
- * only /api/overlays/layout, /api/overlays/presets and the overlay stores may write them.
+ * only /api/overlays/layout, /api/overlays/presets, /api/overlays/host/hide-hotkey and the overlay stores may write them.
  */
-export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
+export const PartialSettingsSchema = AppSettingsSchema.omit({ overlayLayout: true, overlayPresets: true, overlayHostRunning: true, overlayHideHotkey: true }).partial().extend({ keepRunningWhenClosed: z.boolean().optional() });
 export type PartialSettings = z.infer<typeof PartialSettingsSchema>;

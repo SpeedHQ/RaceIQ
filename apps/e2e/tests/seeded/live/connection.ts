@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
-import { RECORDING_BY_GAME } from "./fixtures";
+import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings";
 import { assertRecordingChangesLiveChannels } from "./replay";
 
 export async function assertDisconnectReconnect(page: Page, request: APIRequestContext, gameId: keyof typeof RECORDING_BY_GAME): Promise<void> {

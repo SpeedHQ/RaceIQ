@@ -12,10 +12,28 @@ export class DashboardAuthUnavailable extends Error {
 }
 let localeInitialized = false;
 
+// Covers a backend restart (dev hot reload, update) without surfacing an access error.
+const TRANSIENT_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000];
+
+export async function requestAuthStatus() {
+  for (let attempt = 0; ; attempt++) {
+    const delay = TRANSIENT_RETRY_DELAYS_MS[attempt];
+    try {
+      const response = await client.api.auth.status.$get();
+      if (response.status < 500 || delay === undefined) return response;
+    } catch (error) {
+      if (delay === undefined) throw error;
+    }
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, delay);
+    await promise;
+  }
+}
+
 let statusRequest: { generation: number; promise: Promise<AuthStatus> } | null = null;
 async function readDashboardAuth(): Promise<AuthStatus> {
   const generation = getSessionMutationGeneration();
-  const response = await client.api.auth.status.$get();
+  const response = await requestAuthStatus();
   if (generation !== getSessionMutationGeneration()) return loadDashboardAuth();
   if (!response.ok) throw new Error("access_unavailable");
   const status = await response.json();

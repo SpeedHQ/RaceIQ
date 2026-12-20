@@ -137,6 +137,7 @@ const FIXTURES: FixtureSpec[] = [
   { game: "ac-evo", name: "ac-evo-tourist-2026-10-10", source: { streamParts: [`${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part1`, `${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part2`] }, referenceBoundary: "nordschleife" },
   { game: "lmu", name: "lmu-2026-09-22T21-18-23-218Z", source: { streamIndex: `${SESSIONS}/lmu-2026-09-22T21-18-23-218Z/fixture.json` } },
   { game: "lmu", name: "lmu-2026-10-22T21-59-41-929Z", source: { streamIndex: `${SESSIONS}/lmu-2026-10-22T21-59-41-929Z/fixture.json` } },
+  { game: "lmu", name: "lmu-spa-iron-lynx-gte", source: { file: `${SESSIONS}/lmu-spa-iron-lynx-gte.bin.gz` }, unmeasurable: "legacy LMU Spa capture uses an earlier world origin and carries only the ambiguous display name" },
   { game: "lmu", name: "lmu-real-opponents-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz" } },
   { game: "lmu", name: "lmu-real-opponents-grid-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz" }, unmeasurable: "grid-only capture; the player car never moves" },
   { game: "ams2", name: "ams2-legacy-owned-offset", source: { streamParts: [`${SESSIONS}/ams2-legacy-owned-offset.bin.gz`] } },

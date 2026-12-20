@@ -23,6 +23,7 @@ import { Route as LmuRouteImport } from './routes/lmu'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as OverlayRouteImport } from './routes/overlay'
+import { Route as RadioRouteImport } from './routes/radio'
 import { Route as GameidCarsRouteImport } from './routes/$gameid/cars'
 import { Route as GameidChatsRouteImport } from './routes/$gameid/chats'
 import { Route as GameidCompareRouteImport } from './routes/$gameid/compare'
@@ -30,6 +31,7 @@ import { Route as GameidDriverRouteImport } from './routes/$gameid/driver'
 import { Route as GameidExperimentsRouteImport } from './routes/$gameid/experiments'
 import { Route as GameidRawRouteImport } from './routes/$gameid/raw'
 import { Route as GameidSessionsRouteImport } from './routes/$gameid/sessions'
+import { Route as GameidStrategyRouteImport } from './routes/$gameid/strategy'
 import { Route as GameidTracksRouteImport } from './routes/$gameid/tracks'
 import { Route as AcEvoIndexRouteImport } from './routes/ac-evo/index'
 import { Route as AcEvoSetupsRouteImport } from './routes/ac-evo/setups'
@@ -71,6 +73,7 @@ import { Route as AccSetupsIndexRouteImport } from './routes/acc/setups/index'
 import { Route as AccSetupsImportRouteImport } from './routes/acc/setups/import'
 import { Route as AccSetupsNewRouteImport } from './routes/acc/setups/new'
 import { Route as DevSpeechEngineerReplayRouteImport } from './routes/dev/speech/engineer-replay'
+import { Route as DevSpeechEventQueueRouteImport } from './routes/dev/speech/event-queue'
 import { Route as DevSpeechRaceEngineerRouteImport } from './routes/dev/speech/race-engineer'
 import { Route as DevSpeechSpotterRouteImport } from './routes/dev/speech/spotter'
 import { Route as F125SetupsIndexRouteImport } from './routes/f125/setups/index'
@@ -164,6 +167,11 @@ const OverlayRoute = OverlayRouteImport.update({
   path: '/overlay',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RadioRoute = RadioRouteImport.update({
+  id: '/radio',
+  path: '/radio',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GameidCarsRoute = GameidCarsRouteImport.update({
   id: '/cars',
   path: '/cars',
@@ -197,6 +205,11 @@ const GameidRawRoute = GameidRawRouteImport.update({
 const GameidSessionsRoute = GameidSessionsRouteImport.update({
   id: '/sessions',
   path: '/sessions',
+  getParentRoute: () => GameidRoute,
+} as any)
+const GameidStrategyRoute = GameidStrategyRouteImport.update({
+  id: '/strategy',
+  path: '/strategy',
   getParentRoute: () => GameidRoute,
 } as any)
 const GameidTracksRoute = GameidTracksRouteImport.update({
@@ -404,6 +417,11 @@ const DevSpeechEngineerReplayRoute = DevSpeechEngineerReplayRouteImport.update({
   path: '/engineer-replay',
   getParentRoute: () => DevSpeechRoute,
 } as any)
+const DevSpeechEventQueueRoute = DevSpeechEventQueueRouteImport.update({
+  id: '/event-queue',
+  path: '/event-queue',
+  getParentRoute: () => DevSpeechRoute,
+} as any)
 const DevSpeechRaceEngineerRoute = DevSpeechRaceEngineerRouteImport.update({
   id: '/race-engineer',
   path: '/race-engineer',
@@ -539,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
+  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -546,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/$gameid/experiments': typeof GameidExperimentsRouteWithChildren
   '/$gameid/raw': typeof GameidRawRoute
   '/$gameid/sessions': typeof GameidSessionsRouteWithChildren
+  '/$gameid/strategy': typeof GameidStrategyRoute
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
@@ -582,6 +602,7 @@ export interface FileRoutesByFullPath {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
@@ -616,11 +637,13 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
+  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
   '/$gameid/driver': typeof GameidDriverRoute
   '/$gameid/raw': typeof GameidRawRoute
+  '/$gameid/strategy': typeof GameidStrategyRoute
   '/$gameid/tracks': typeof GameidTracksListIndexRoute
   '/dev/e2e': typeof DevE2eRoute
   '/dev/import': typeof DevImportRoute
@@ -652,6 +675,7 @@ export interface FileRoutesByTo {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars/$carId': typeof Fm23CarsCarIdRoute
@@ -694,6 +718,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/overlay': typeof OverlayRoute
+  '/radio': typeof RadioRoute
   '/$gameid/cars': typeof GameidCarsRoute
   '/$gameid/chats': typeof GameidChatsRoute
   '/$gameid/compare': typeof GameidCompareRoute
@@ -701,6 +726,7 @@ export interface FileRoutesById {
   '/$gameid/experiments': typeof GameidExperimentsRouteWithChildren
   '/$gameid/raw': typeof GameidRawRoute
   '/$gameid/sessions': typeof GameidSessionsRouteWithChildren
+  '/$gameid/strategy': typeof GameidStrategyRoute
   '/$gameid/tracks': typeof GameidTracksRouteWithChildren
   '/ac-evo/setups': typeof AcEvoSetupsRouteWithChildren
   '/acc/setups': typeof AccSetupsRouteWithChildren
@@ -738,6 +764,7 @@ export interface FileRoutesById {
   '/acc/setups/import': typeof AccSetupsImportRoute
   '/acc/setups/new': typeof AccSetupsNewRoute
   '/dev/speech/engineer-replay': typeof DevSpeechEngineerReplayRoute
+  '/dev/speech/event-queue': typeof DevSpeechEventQueueRoute
   '/dev/speech/race-engineer': typeof DevSpeechRaceEngineerRoute
   '/dev/speech/spotter': typeof DevSpeechSpotterRoute
   '/fm23/cars_/$carId': typeof Fm23CarsCarIdRoute
@@ -782,6 +809,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
+    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -789,6 +817,7 @@ export interface FileRouteTypes {
     | '/$gameid/experiments'
     | '/$gameid/raw'
     | '/$gameid/sessions'
+    | '/$gameid/strategy'
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
@@ -825,6 +854,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars/$carId'
@@ -859,11 +889,13 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
+    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
     | '/$gameid/driver'
     | '/$gameid/raw'
+    | '/$gameid/strategy'
     | '/$gameid/tracks'
     | '/dev/e2e'
     | '/dev/import'
@@ -895,6 +927,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars/$carId'
@@ -936,6 +969,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/overlay'
+    | '/radio'
     | '/$gameid/cars'
     | '/$gameid/chats'
     | '/$gameid/compare'
@@ -943,6 +977,7 @@ export interface FileRouteTypes {
     | '/$gameid/experiments'
     | '/$gameid/raw'
     | '/$gameid/sessions'
+    | '/$gameid/strategy'
     | '/$gameid/tracks'
     | '/ac-evo/setups'
     | '/acc/setups'
@@ -980,6 +1015,7 @@ export interface FileRouteTypes {
     | '/acc/setups/import'
     | '/acc/setups/new'
     | '/dev/speech/engineer-replay'
+    | '/dev/speech/event-queue'
     | '/dev/speech/race-engineer'
     | '/dev/speech/spotter'
     | '/fm23/cars_/$carId'
@@ -1023,6 +1059,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   OverlayRoute: typeof OverlayRoute
+  RadioRoute: typeof RadioRoute
   OverlaysCombo1Route: typeof OverlaysCombo1Route
   OverlaysCombo2Route: typeof OverlaysCombo2Route
   OverlaysDashboardsRoute: typeof OverlaysDashboardsRoute
@@ -1131,6 +1168,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OverlayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/radio': {
+      id: '/radio'
+      path: '/radio'
+      fullPath: '/radio'
+      preLoaderRoute: typeof RadioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$gameid/cars': {
       id: '/$gameid/cars'
       path: '/cars'
@@ -1178,6 +1222,13 @@ declare module '@tanstack/react-router' {
       path: '/sessions'
       fullPath: '/$gameid/sessions'
       preLoaderRoute: typeof GameidSessionsRouteImport
+      parentRoute: typeof GameidRoute
+    }
+    '/$gameid/strategy': {
+      id: '/$gameid/strategy'
+      path: '/strategy'
+      fullPath: '/$gameid/strategy'
+      preLoaderRoute: typeof GameidStrategyRouteImport
       parentRoute: typeof GameidRoute
     }
     '/$gameid/tracks': {
@@ -1467,6 +1518,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevSpeechEngineerReplayRouteImport
       parentRoute: typeof DevSpeechRoute
     }
+    '/dev/speech/event-queue': {
+      id: '/dev/speech/event-queue'
+      path: '/event-queue'
+      fullPath: '/dev/speech/event-queue'
+      preLoaderRoute: typeof DevSpeechEventQueueRouteImport
+      parentRoute: typeof DevSpeechRoute
+    }
     '/dev/speech/race-engineer': {
       id: '/dev/speech/race-engineer'
       path: '/race-engineer'
@@ -1707,6 +1765,7 @@ interface GameidRouteChildren {
   GameidExperimentsRoute: typeof GameidExperimentsRouteWithChildren
   GameidRawRoute: typeof GameidRawRoute
   GameidSessionsRoute: typeof GameidSessionsRouteWithChildren
+  GameidStrategyRoute: typeof GameidStrategyRoute
   GameidTracksRoute: typeof GameidTracksRouteWithChildren
 }
 
@@ -1718,6 +1777,7 @@ const GameidRouteChildren: GameidRouteChildren = {
   GameidExperimentsRoute: GameidExperimentsRouteWithChildren,
   GameidRawRoute: GameidRawRoute,
   GameidSessionsRoute: GameidSessionsRouteWithChildren,
+  GameidStrategyRoute: GameidStrategyRoute,
   GameidTracksRoute: GameidTracksRouteWithChildren,
 }
 
@@ -1796,12 +1856,14 @@ const Ams2RouteWithChildren = Ams2Route._addFileChildren(Ams2RouteChildren)
 
 interface DevSpeechRouteChildren {
   DevSpeechEngineerReplayRoute: typeof DevSpeechEngineerReplayRoute
+  DevSpeechEventQueueRoute: typeof DevSpeechEventQueueRoute
   DevSpeechRaceEngineerRoute: typeof DevSpeechRaceEngineerRoute
   DevSpeechSpotterRoute: typeof DevSpeechSpotterRoute
 }
 
 const DevSpeechRouteChildren: DevSpeechRouteChildren = {
   DevSpeechEngineerReplayRoute: DevSpeechEngineerReplayRoute,
+  DevSpeechEventQueueRoute: DevSpeechEventQueueRoute,
   DevSpeechRaceEngineerRoute: DevSpeechRaceEngineerRoute,
   DevSpeechSpotterRoute: DevSpeechSpotterRoute,
 }
@@ -1952,6 +2014,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   OverlayRoute: OverlayRoute,
+  RadioRoute: RadioRoute,
   OverlaysCombo1Route: OverlaysCombo1Route,
   OverlaysCombo2Route: OverlaysCombo2Route,
   OverlaysDashboardsRoute: OverlaysDashboardsRoute,

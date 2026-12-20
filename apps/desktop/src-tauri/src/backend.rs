@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Mutex,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_notification::NotificationExt;
@@ -23,7 +23,11 @@ pub struct Backend {
     origin: Mutex<Option<Url>>,
     pub shutdown: crate::shutdown::Shutdown,
     pub keep_running_when_closed: AtomicBool,
+    // `bun --watch` restarts the backend whenever a source file changes, even mid-shutdown.
+    watched: AtomicBool,
 }
+
+const WATCHED_SHUTDOWN_GRACE: Duration = Duration::from_secs(20);
 
 pub fn load_keep_running(app: &AppHandle) -> Result<bool, String> {
     let path = app
@@ -127,19 +131,13 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
 
 pub fn start(app: &AppHandle) -> Result<Url, String> {
     let directory = data_directory(app)?;
-    let resources = app
-        .path()
-        .resource_dir()
-        .map_err(|error| error.to_string())?
-        .join("backend");
-    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
-    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
-    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
-    } else {
-        resources
+    let dev_url = dev_dashboard_url()?;
+    let mut command = match &dev_url {
+        Some(_) => watched_source_backend(),
+        None => compiled_backend(app)?,
     };
     let state = app.state::<Backend>();
+    state.watched.store(dev_url.is_some(), Ordering::SeqCst);
     let mut owned_child = state.child.lock().map_err(|_| "Backend lock poisoned")?;
     if state.shutdown.is_started() {
         return Err("Launch cancelled".into());
@@ -150,9 +148,7 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         .filter(|port| *port != 0);
     let (reserved_port, server_port) = reserve_server_port(preferred_port)?;
     drop(reserved_port);
-    let mut command = Command::new(resources.join(executable));
     command
-        .current_dir(&resources)
         .env("RACEIQ_DESKTOP", "1")
         .env("DATA_DIR", &directory)
         .env("SERVER_PORT", server_port.to_string())
@@ -192,6 +188,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                     protocol_version,
                     url,
                 }) => {
+                    // A watched backend reports readiness again after each restart.
+                    if ready_seen {
+                        send_desktop_prefs(&reader_app);
+                    }
+                    let url = dev_url.as_ref().map_or(url, Url::to_string);
                     // Overlay windows take their origin only from this validated record.
                     if protocol_version == 1 {
                         if let Ok(url) = validate_url(&url) {
@@ -217,7 +218,11 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
                         continue;
                     }
                 }
-                Err(_) => {}
+                Err(_) => {
+                    if cfg!(debug_assertions) {
+                        println!("{line}");
+                    }
+                }
             }
         }
     });
@@ -240,6 +245,46 @@ pub fn start(app: &AppHandle) -> Result<Url, String> {
         return Err("Incompatible backend readiness protocol".into());
     }
     validate_url(&url)
+}
+
+/// `bun run dev:tauri` serves the dashboard from Vite so the debug host gets hot reload.
+fn dev_dashboard_url() -> Result<Option<Url>, String> {
+    if !cfg!(debug_assertions) {
+        return Ok(None);
+    }
+    std::env::var("RACEIQ_DESKTOP_DEV_URL")
+        .ok()
+        .map(|value| validate_url(&value))
+        .transpose()
+}
+
+fn watched_source_backend() -> Command {
+    let mut command = Command::new("bun");
+    command
+        .args(["--env-file=.env.development", "--watch", "run", "apps/backend/src/index.ts"])
+        .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    if let Ok(onboarding) = std::env::var("RACEIQ_DESKTOP_DEV_ONBOARDING") {
+        command.args(["--onboarding", &onboarding]);
+    }
+    command
+}
+
+fn compiled_backend(app: &AppHandle) -> Result<Command, String> {
+    let resources = app
+        .path()
+        .resource_dir()
+        .map_err(|error| error.to_string())?
+        .join("backend");
+    // Tauri dev can use the existing compiled output. Packaged apps use resources only.
+    let executable = if cfg!(windows) { "raceiq.exe" } else { "raceiq" };
+    let resources = if cfg!(debug_assertions) && !resources.join(executable).exists() {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../dist")
+    } else {
+        resources
+    };
+    let mut command = Command::new(resources.join(executable));
+    command.current_dir(&resources);
+    Ok(command)
 }
 
 /// Writes one JSON line to the backend's stdin, the host-to-backend half of the update protocol.
@@ -360,12 +405,41 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
             #[cfg(unix)]
             request_graceful_exit(&child)?;
         }
-        let status = child.wait().map_err(|error| error.to_string())?;
+        let status = if app.state::<Backend>().watched.load(Ordering::SeqCst) {
+            match wait_for_watched_exit(&mut child)? {
+                Some(status) => status,
+                None => return Ok(()),
+            }
+        } else {
+            child.wait().map_err(|error| error.to_string())?
+        };
         if !status.success() {
             return Err(format!("Backend exited with {status}"));
         }
     }
     Ok(())
+}
+
+/// Dev only: edits during the graceful drain make `bun --watch` boot the backend again, so the host
+/// would wait forever and silently ignore overlay records while it does.
+fn wait_for_watched_exit(child: &mut Child) -> Result<Option<std::process::ExitStatus>, String> {
+    let deadline = Instant::now() + WATCHED_SHUTDOWN_GRACE;
+    while Instant::now() < deadline {
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            return Ok(Some(status));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    eprintln!("RaceIQ: watched dev backend still running after {WATCHED_SHUTDOWN_GRACE:?}; terminating it");
+    #[cfg(windows)]
+    let _ = Command::new("taskkill")
+        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+        .creation_flags(0x0800_0000)
+        .status();
+    #[cfg(not(windows))]
+    let _ = child.kill();
+    child.wait().map_err(|error| error.to_string())?;
+    Ok(None)
 }
 
 // The backend's logger writes only to stdout and raceiq.log, so stderr carries what it

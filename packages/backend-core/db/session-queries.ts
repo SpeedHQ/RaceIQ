@@ -11,7 +11,9 @@ import { cacheDelete } from "./telemetry-replay-storage";
 import { eq, desc, and, or, sql, inArray, notInArray, isNull, isNotNull, lt, lte, asc, gt, notExists, exists } from "drizzle-orm";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { db, readDb } from "@raceiq/db";
-import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
+import type { Transaction } from "@libsql/client";
+import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
+import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
 import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -32,6 +34,9 @@ import type { PublishedManifest } from "@raceiq/capture-splitting";
 import { RACE_RESULT_PROCESSOR_ID } from "../race-results/processor";
 import { clearCaptureManifestCache, loadCaptureManifest } from "../session-capture/source-loader";
 import { recoverLiveCaptureStorage } from "../session-capture/live-recovery";
+import { GameIdSchema } from "@raceiq/shared/games/ids";
+import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
+import { raceStrategyRuntime } from "../telemetry/race-strategy-ports";
 import { mergeLapProcessingMetadata } from "@raceiq/db/lap-meta";
 import { canonicalLmuOpponentSourcePath, getLmuOpponentProcessing, revokeLmuOpponentIndex } from "../session-capture/lmu-opponent-index-runtime";
 
@@ -407,8 +412,20 @@ export async function updateSessionCarTrack(
   carId: string,
   trackId: string,
 ): Promise<boolean> {
-  const result = await withDatabaseWrite(() => db.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run());
-  return result.rowsAffected > 0;
+  const result = await withDatabaseWrite(() => db.transaction(async (tx) => {
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+      .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
+    const updated = await tx.update(sessions).set({ carId, trackId }).where(eq(sessions.id, sessionId)).run();
+    const changes: StrategyHistoryUpdatedMessage[] = [];
+    for (const scope of scopes) {
+      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
+        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
+      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
+    }
+    return { changed: updated.rowsAffected > 0, changes };
+  }));
+  if (result.changes.length) raceStrategyRuntime().publishHistory(result.changes);
+  return result.changed;
 }
 
 export async function setSessionFavorite(id: number, favorite: boolean): Promise<boolean> {
@@ -434,14 +451,20 @@ export async function updateSessionRawFile(
   rawFile: string,
   lapDetectorVersion: string,
   versionIdentity?: TelemetryVersionIdentity,
+  transaction?: Transaction,
 ): Promise<void> {
   const captureMetadata = rawFile.endsWith("manifest.json")
     ? { captureLayoutVersion: 1, captureManifestFile: rawFile, captureArchiveFile: null }
     : {};
   const previous = await readDb.select({ rawFile: sessions.rawFile }).from(sessions).where(eq(sessions.id, sessionId)).get();
-  await withDatabaseWrite(() => db.update(sessions)
+  const query = db.update(sessions)
     .set({ rawFile, lapDetectorVersion, ...versionIdentity, ...captureMetadata })
-    .where(eq(sessions.id, sessionId)).run());
+    .where(eq(sessions.id, sessionId));
+  if (transaction) {
+    await executeTransactionStatement(transaction, query);
+    return;
+  }
+  await withDatabaseWrite(() => query.run());
   if (previous?.rawFile && previous.rawFile !== rawFile) {
     await invalidateClassificationMigrationSource(previous.rawFile);
   }
@@ -749,10 +772,19 @@ async function deleteSessionUnlocked(sessionId: number): Promise<{ lapCount: num
       eq(sessionCaptureSplitJobs.status, "queued"),
     )).run();
     const lapRows = await tx.select({ id: laps.id }).from(laps).where(eq(laps.sessionId, sessionId)).all();
+    const scopes = await tx.selectDistinct({ gameId: sessions.gameId, driverKey: strategyStints.driverKey })
+      .from(strategyStints).innerJoin(sessions, eq(sessions.id, strategyStints.sessionId)).where(eq(sessions.id, sessionId)).all();
     await tx.delete(sessions).where(eq(sessions.id, sessionId)).run();
-    return { ...session, lapIds: lapRows.map(({ id }) => id) };
+    const changes: StrategyHistoryUpdatedMessage[] = [];
+    for (const scope of scopes) {
+      const revision = await tx.select({ revision: strategyHistoryRevisions.revision }).from(strategyHistoryRevisions)
+        .where(and(eq(strategyHistoryRevisions.gameId, scope.gameId), eq(strategyHistoryRevisions.driverKey, scope.driverKey))).get();
+      changes.push({ type: "strategy-history-updated", gameId: GameIdSchema.parse(scope.gameId), driverKey: scope.driverKey, historyRevision: revision?.revision ?? 0 });
+    }
+    return { ...session, lapIds: lapRows.map(({ id }) => id), changes };
   }), undefined, "session.delete");
   if (!deleted) return null;
+  if (deleted.changes.length) raceStrategyRuntime().publishHistory(deleted.changes);
   const deletedSourcePath = deleted.manifestFile ?? deleted.rawFile;
   const indexSourcePath = deleted.gameId === "lmu" && deletedSourcePath
     ? await canonicalLmuOpponentSourcePath(deletedSourcePath)
@@ -787,7 +819,9 @@ export async function deleteEmptySessions(options: { activeSessionId?: number; t
       .from(sessions)
       .leftJoin(laps, eq(laps.sessionId, sessions.id))
       .where(and(
-        sql`${sessions.lapDetectorVersion} IS NOT NULL`,
+        sql`${sessions.lapDetectorVersion} IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM ${strategyStints} WHERE ${strategyStints.sessionId}=${sessions.id} AND ${strategyStints.status}='active')
+          AND NOT EXISTS (SELECT 1 FROM ${pitEstimates} WHERE ${pitEstimates.sessionId}=${sessions.id})`,
         options.throughSessionId == null ? undefined : lte(sessions.id, options.throughSessionId),
       ))
       .groupBy(sessions.id)

@@ -16,7 +16,7 @@ const flow = [
 
 export function DevSpotterSpeechPanel() {
   const [state, setState] = useState<(typeof states)[number]>("clear");
-  const audio = useDevSpeechAudio(true);
+  const audio = useDevSpeechAudio(true, { radioStatic: false });
   const preview = async (nextState: (typeof states)[number]) => {
     const response = await fetch("/api/dev/live-engineer/preview", {
       method: "POST",
@@ -117,20 +117,20 @@ function SpeechCatalog({ audio }: { audio: ReturnType<typeof useDevSpeechAudio> 
   return (
     <>
       <p className="mt-3 text-xs text-app-text-muted">
-        {audio.catalog ? `${audio.visibleLines.length} Qwen clips · ${audio.catalog.model ?? "Qwen"} · validation ${audio.catalog.validation ? "passed" : "pending"}` : "Loading Qwen audio catalog…"}
+        {audio.catalog ? `${audio.visibleLines.length} spotter phrases` : "Loading phrase catalog…"}
       </p>
       <div className="mt-6 overflow-hidden rounded border border-app-border">
         <div className="grid grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_8rem] gap-3 border-b border-app-border bg-app-surface-alt px-4 py-2 text-xs font-semibold text-app-text-muted">
           <span>State</span>
-          <span>Clip</span>
+          <span>Phrase</span>
           <span />
         </div>
         {audio.visibleLines.map((clip) => (
           <div key={clip.segmentId} className="grid grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_8rem] items-center gap-3 border-b border-app-border px-4 py-3 text-sm">
             <span>{clip.segmentId.replace("spotter.", "")}</span>
             <span className="truncate">{clip.spokenText}</span>
-            <Button variant="app-outline" size="icon-sm" aria-label={`Play Qwen clip: ${clip.spokenText}`} onClick={() => void audio.playQwenClip(`qwen-spotter-${clip.segmentId}`, clip.segmentId)}>
-              Q
+            <Button variant="app-outline" size="icon-sm" aria-label={`Play phrase: ${clip.spokenText}`} onClick={() => void audio.playClip(`spotter-phrase-${clip.segmentId}`, clip.segmentId)}>
+              Play
             </Button>
           </div>
         ))}

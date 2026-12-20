@@ -1,6 +1,6 @@
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
-import { isPitStatus } from "./race-engineer-triggers/status";
+import { isPitStatus } from "./race-events/status";
 
 export type LiveEngineerLapStateInput = {
   lapNumber: number;

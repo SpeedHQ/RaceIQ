@@ -25,7 +25,8 @@ export interface ChatPanelProps {
   inputDisabled?: boolean;
   emptyState?: React.ReactNode;
   className?: string;
-  extraBody?: Record<string, unknown>;
+  /** A function is read at send time, for bodies that track live editor state. */
+  extraBody?: Record<string, unknown> | (() => Record<string, unknown>);
   compactThreadId?: string;
 }
 

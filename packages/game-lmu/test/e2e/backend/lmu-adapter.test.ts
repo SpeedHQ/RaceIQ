@@ -16,7 +16,7 @@ import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";
 import { compileTelemetryResolver } from "@raceiq/telemetry-core/telemetry/resolver/compile";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { RaceEngineerTriggerCatalog } from "@raceiq/live-engineer-core/race-engineer-triggers/catalog";
+import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 
 import {
@@ -287,9 +287,18 @@ describe("LMU adapter", () => {
   });
 
 
+  test("decodes native body dent severity bytes", () => {
+    const memory = lmuSharedMemoryFixture();
+    memory.writeUInt8(1, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 2);
+    memory.writeUInt8(2, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.dentSeverity + 7);
+    const frame = encodeLMUSourceFrame(memory, 1_800_000_000_000);
+    const packet = frame && lmuServerAdapter.tryParse(frame, null);
+    expect(packet?.lmu?.dentSeverity).toEqual([0, 0, 1, 0, 0, 0, 0, 2]);
+  });
+
   test("native LMU wheel flags reach damage voice clips through live projection", () => {
     const projector = new LiveTelemetryProjector();
-    const catalog = new RaceEngineerTriggerCatalog();
+    const catalog = new RaceEventDetector();
     const emitted: unknown[] = [];
     const engine = new LiveEngineerVoiceEngine({ emit: (message) => emitted.push(message) });
     const consume = (seconds: number, flat: readonly number[], detached: readonly number[]) => {
@@ -310,7 +319,7 @@ describe("LMU adapter", () => {
         receivedAtMs: 1_800_000_000_000 + seconds * 1000,
       });
       expect(projected.semanticFrame.observedAt).toEqual({ domain: "session", milliseconds: (320 + seconds) * 1000 });
-      engine.consume(catalog.consume(projected.semanticFrame));
+      engine.consume(catalog.detect(projected.semanticFrame));
       return emitted
         .filter((message): message is { type: string; segmentIds?: readonly string[] } =>
           typeof message === "object" && message !== null && "type" in message &&

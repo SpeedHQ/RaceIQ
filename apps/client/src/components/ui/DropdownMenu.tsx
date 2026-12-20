@@ -1,3 +1,4 @@
+import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import { CheckIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
@@ -74,6 +75,40 @@ export function DropdownMenu({ trigger, items, align = "right" }: DropdownMenuPr
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+interface ContextMenuProps {
+  trigger: ReactElement;
+  items: DropdownMenuActionItem[];
+  footer?: ReactNode;
+}
+
+/** Right-click menu opened on `trigger`, styled like `DropdownMenu`. */
+export function ContextMenu({ trigger, items, footer }: ContextMenuProps) {
+  return (
+    <ContextMenuPrimitive.Root>
+      <ContextMenuPrimitive.Trigger render={trigger} />
+      <ContextMenuPrimitive.Portal>
+        <ContextMenuPrimitive.Positioner collisionPadding={8} className="z-[60] outline-none">
+          <ContextMenuPrimitive.Popup className={OVERLAY_SURFACE_CLASS}>
+            {items.map((item) => (
+              <ContextMenuPrimitive.Item
+                key={item.key}
+                disabled={item.disabled}
+                onClick={item.onClick}
+                title={item.title}
+                className={`${OVERLAY_ITEM_CLASS} ${item.className ?? ""}`}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </ContextMenuPrimitive.Item>
+            ))}
+            {footer ? <div className="mt-1 border-t border-app-border-input px-3 py-2">{footer}</div> : null}
+          </ContextMenuPrimitive.Popup>
+        </ContextMenuPrimitive.Positioner>
+      </ContextMenuPrimitive.Portal>
+    </ContextMenuPrimitive.Root>
   );
 }
 

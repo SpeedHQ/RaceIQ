@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client/sqlite3";
+import { randomUUID } from "node:crypto";
 import { copyFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,11 +62,8 @@ export async function getAppliedVersions(client: Client): Promise<number[]> {
   return rows.rows.map((r) => Number(r.version));
 }
 
-let clientSequence = 0;
-
 function nextDbPath(label: string): string {
-  clientSequence += 1;
-  return join(tmpdir(), `raceiq-migrations-${label}${process.pid}-${clientSequence}.db`);
+  return join(tmpdir(), `raceiq-migrations-${label}${randomUUID()}.db`);
 }
 
 export function newClient(): Client {

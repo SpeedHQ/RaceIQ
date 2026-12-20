@@ -7,20 +7,20 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `ba206a977fb3b4807a394332acff6e198563ff3d91e41ebb036310981bd41091`
-- Content SHA-256: `920a51f2077cbed33c0c3e5a4355b4e8831c444e83cafa2fd0a2c21f61483621`
+- Generator source SHA-256: `9b9f0b26e7bbaa74b2d8dca4889f054869d8fb99afa5de12a89692c08808c2c1`
+- Content SHA-256: `c13b0661da4b0513c63f12d44eac751d3e81dfca98f2f5bc3e9d1195c9be60d3`
 
 ## Coverage
 
 | Simulator | Sources | Recorded | Packet | Extension | SDK | YAML | Setup |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
-| f1-2025 | 332 | 332 | 119 | 213 | 0 | 0 | 0 |
-| acc | 237 | 204 | 125 | 79 | 0 | 0 | 33 |
-| ac-evo | 293 | 261 | 127 | 134 | 0 | 0 | 32 |
-| iracing | 980 | 730 | 116 | 41 | 328 | 495 | 0 |
-| lmu | 253 | 253 | 127 | 126 | 0 | 0 | 0 |
-| ams2 | 113 | 113 | 109 | 4 | 0 | 0 | 0 |
+| f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
+| acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
+| ac-evo | 301 | 269 | 127 | 142 | 0 | 0 | 32 |
+| iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
+| lmu | 268 | 268 | 127 | 141 | 0 | 0 | 0 |
+| ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
 ## Semantic variables
@@ -45,6 +45,7 @@
 | `control.clutch` | Clutch input (fraction) | number | dimensionless | fraction | scalar |  |  |  |
 | `control.steering` | Steering | number | dimensionless | fraction | scalar |  |  |  |
 | `control.throttle` | Throttle | number | dimensionless | fraction | scalar |  |  |  |
+| `damage.aero-damage` | Aero Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-disc-life` | Brake Disc Life | number | dimensionless | % | scalar |  |  |  |
 | `damage.brake-pad-wear` | Brake Pad Wear | number | length | mm | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.brakes-damage` | Brakes Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
@@ -53,6 +54,7 @@
 | `damage.car-damage-left` | Car Damage left | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-rear` | Car Damage rear | number | unit:unitless | unitless | scalar |  |  |  |
 | `damage.car-damage-right` | Car Damage right | number | unit:unitless | unitless | scalar |  |  |  |
+| `damage.dent-severity` | Body dent severity | number | unit:1 | 1 | variable:0-* | source-order |  |  |
 | `damage.diffuser-damage` | Diffuser Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.drs-fault` | DRS Fault | number | dimensionless | count | scalar |  |  |  |
 | `damage.engine-ce-wear` | Engine CE Wear | number | dimensionless | % | scalar |  |  |  |
@@ -68,6 +70,7 @@
 | `damage.front-right-wing-damage` | Front Right Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.rear-wing-damage` | Rear Wing Damage | number | dimensionless | % | scalar |  |  |  |
 | `damage.sidepod-damage` | Sidepod Damage | number | dimensionless | % | scalar |  |  |  |
+| `damage.suspension-damage` | Suspension Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `damage.tyres-damage` | Tyres Damage | number | dimensionless | % | fixed:4 | FL, FR, RL, RR |  |  |
 | `diagnostics.best-sector1` | Best Sector1 | number | time | s | scalar |  |  |  |
 | `diagnostics.best-sector2` | Best Sector2 | number | time | s | scalar |  |  |  |
@@ -749,6 +752,7 @@
 | `timing.grid-lap-valid-bit-flags` | Grid lap Valid Bit Flags | structured | dimensionless | count | variable:0-* | grid-index:source-order | indices: grid-index (variable:0-*, source-order); fields: value:number |  |
 | `timing.grid-position` | Grid Position | number | dimensionless | count | scalar |  |  |  |
 | `timing.ideal-lap-time` | Ideal lap time | string | time | s | scalar |  |  |  |
+| `timing.is-last-lap` | Is Last Lap | boolean | dimensionless | boolean | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap` | Lap Delta To Best Lap | number | time | s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-rate` | Delta rate to best lap | number | unit:s/s | s/s | scalar |  |  |  |
 | `timing.lap-delta-to-best-lap-valid` | Delta to best lap valid | boolean | dimensionless | boolean | scalar |  |  |  |
@@ -912,6 +916,8 @@
 | `weather.minimum-path-wetness` | Minimum Path Wetness | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity` | Rain intensity | number | dimensionless | fraction | scalar |  |  |  |
 | `weather.rain-intensity-code` | Rain Intensity Code | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, 4, 5 |  |
+| `weather.rain-intensity-in10min` | Rain Intensity In10min | number | dimensionless | count | scalar |  |  |  |
+| `weather.rain-intensity-in30min` | Rain Intensity In30min | number | dimensionless | count | scalar |  |  |  |
 | `weather.rain-percent` | Rain Percent | number | dimensionless | % | scalar |  |  |  |
 | `weather.relative-humidity` | Current relative humidity | number | dimensionless | % | scalar |  |  |  |
 | `weather.skies` | Current skies | enum | unit:enum | enum | scalar |  | domain: 0, 1, 2, 3, clear, partly cloudy, mostly cloudy, overcast |  |
@@ -925,6 +931,17 @@
 | `weather.track-wetness` | Track Wetness | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather` | Weather | number | dimensionless | count | scalar |  |  |  |
 | `weather.weather-declared-wet` | Weather Declared Wet | boolean | dimensionless | boolean | scalar |  |  |  |
+| `weather.weather-forecast-practice` | Weather Forecast practice | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-qualify` | Weather Forecast qualify | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-race` | Weather Forecast race | number | unit:unitless | unitless | scalar |  |  |  |
+| `weather.weather-forecast-samples-air-temperature` | Weather Forecast Samples air Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-air-temperature-change` | Weather Forecast Samples air Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-rain-percentage` | Weather Forecast Samples rain Percentage | structured | dimensionless | % | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-session-type` | Weather Forecast Samples session Type | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-time-offset-minutes` | Weather Forecast Samples time Offset Minutes | structured | time | s | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature` | Weather Forecast Samples track Temperature | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-track-temperature-change` | Weather Forecast Samples track Temperature Change | structured | temperature | °C | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
+| `weather.weather-forecast-samples-weather` | Weather Forecast Samples weather | structured | dimensionless | count | variable:0-* | weather-forecast-sample-index:source-order | indices: weather-forecast-sample-index (variable:0-*, source-order); fields: value:number |  |
 | `weather.weather-type` | Current weather type | string | unit:enum | enum | scalar |  |  |  |
 | `weather.wind` | Wind | structured | length × time^-1 | m/s | variable:0-* | source-path:source-order | indices: source-path (variable:0-*, source-order); fields: value:number |  |
 | `weather.wind-dir` | Wind Dir | number | angle | rad | scalar |  |  |  |

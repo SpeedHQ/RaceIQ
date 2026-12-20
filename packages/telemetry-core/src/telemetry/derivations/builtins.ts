@@ -1,4 +1,5 @@
 import type { DerivationContext, TelemetryDerivation } from "@raceiq/shared/telemetry/derivations/contracts";
+import { isLapTimeOutlier } from "@raceiq/shared/racing/live/clean-lap-average";
 
 const FUEL_PERCENT_DERIVATION_ID = "raceiq.fuel.percent";
 const DERIVATION_VERSION = "1.0.1";
@@ -82,6 +83,111 @@ const LAP_FRACTION_DERIVATION: TelemetryDerivation = {
     );
   },
 };
+
+const FUEL_PER_LAP_ACCEPTED = ["direct", "normalized", "derived"] as const;
+const FUEL_PER_LAP_WINDOW = 5;
+
+function appendCapped(values: number[], value: number, cap: number): void {
+  values.push(value);
+  if (values.length > cap) values.shift();
+}
+
+/**
+ * Litres used per lap: mean of the last five clean laps, measured as the drop
+ * in remaining fuel between lap-number crossings. Laps that gained fuel
+ * (refuelled) or ran over twice the typical lap time (formation, safety car,
+ * pit) are excluded. Unavailable until one clean lap completes.
+ *
+ * Stateful across frames, so every compiled resolver gets its own instance.
+ */
+function createFuelUsageTracker(): (fuel: number, lap: number, currentLap: number | undefined) => number | undefined {
+  const fuelUsed: number[] = [];
+  const lapTimes: number[] = [];
+  let lastLap: number | undefined;
+  let fuelAtLapStart: number | undefined;
+  let lastCurrentLap: number | undefined;
+  const recordCompletedLap = (used: number): void => {
+    const lapTime = lastCurrentLap;
+    const slowLap = lapTime !== undefined && isLapTimeOutlier(lapTimes, lapTime);
+    if (used > 0 && !slowLap) appendCapped(fuelUsed, used, 50);
+    if (lapTime !== undefined && lapTime > 10) appendCapped(lapTimes, lapTime, 20);
+  };
+  return (fuel, lap, currentLap) => {
+    if (lastLap !== undefined && lap < lastLap) {
+      fuelUsed.length = 0;
+      lapTimes.length = 0;
+    }
+    if (lastLap !== undefined && fuelAtLapStart !== undefined && lap === lastLap + 1) recordCompletedLap(fuelAtLapStart - fuel);
+    if (lap !== lastLap) {
+      lastLap = lap;
+      fuelAtLapStart = fuel;
+    }
+    lastCurrentLap = currentLap !== undefined && Number.isFinite(currentLap) ? currentLap : undefined;
+    if (fuelUsed.length === 0) return undefined;
+    const recent = fuelUsed.slice(-FUEL_PER_LAP_WINDOW);
+    return recent.reduce((sum, value) => sum + value, 0) / recent.length;
+  };
+}
+
+function createFuelPerLapDerivation(): TelemetryDerivation {
+  const usagePerLap = createFuelUsageTracker();
+  return {
+    id: "raceiq.fuel.fuel-per-lap",
+    version: "1.0.0",
+    output: { semanticId: "fuel.fuel-per-lap", unit: "L", valueType: "number" },
+    inputs: [
+      { semanticId: "fuel.remaining-volume", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: true },
+      { semanticId: "timing.lap-number", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: true },
+      { semanticId: "timing.current-lap", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: false },
+    ],
+    window: { samples: FUEL_PER_LAP_WINDOW, alignment: "event-time" },
+    missingDataPolicy: "unavailable",
+    deterministic: true,
+    codeHash: "sha256:04dbf9bd0915281c94c9890e3bacfeaa5409c117f2b11b79cbda5a2677f017af",
+    evaluate(context) {
+      const fuel = context.number("fuel.remaining-volume");
+      const lap = context.number("timing.lap-number");
+      if (fuel === undefined || lap === undefined || !Number.isFinite(fuel) || !Number.isFinite(lap)) {
+        return context.unavailable("Fuel volume or lap number unavailable");
+      }
+      const perLap = usagePerLap(fuel, lap, context.number("timing.current-lap"));
+      return perLap === undefined ? context.unavailable("No clean lap completed") : context.value(perLap);
+    },
+  };
+}
+
+/**
+ * Laps of fuel left for sims that report only a fuel fraction: current fuel
+ * percentage divided by the mean percentage used across the last five clean
+ * laps (same lap filtering as fuel per lap). Unavailable until one clean lap
+ * completes.
+ */
+function createFuelLapsRemainingDerivation(): TelemetryDerivation {
+  const usagePerLap = createFuelUsageTracker();
+  return {
+    id: "raceiq.fuel.laps-remaining",
+    version: "1.0.0",
+    output: { semanticId: "fuel.laps-remaining", unit: "count", valueType: "number" },
+    inputs: [
+      { semanticId: "fuel.fuel-percent", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: true },
+      { semanticId: "timing.lap-number", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: true },
+      { semanticId: "timing.current-lap", acceptedMappings: FUEL_PER_LAP_ACCEPTED, required: false },
+    ],
+    window: { samples: FUEL_PER_LAP_WINDOW, alignment: "event-time" },
+    missingDataPolicy: "unavailable",
+    deterministic: true,
+    codeHash: "sha256:3bae6177748e9213c06545168cbfb0f3dff5b8780b0ea5cb8d73830e34584f4f",
+    evaluate(context) {
+      const percent = context.number("fuel.fuel-percent");
+      const lap = context.number("timing.lap-number");
+      if (percent === undefined || lap === undefined || !Number.isFinite(percent) || !Number.isFinite(lap)) {
+        return context.unavailable("Fuel percentage or lap number unavailable");
+      }
+      const perLap = usagePerLap(percent, lap, context.number("timing.current-lap"));
+      return perLap === undefined ? context.unavailable("No clean lap completed") : context.value(Math.max(0, percent) / perLap);
+    },
+  };
+}
 
 export const TELEMETRY_DERIVATION_VERSION = DERIVATION_VERSION;
 
@@ -191,6 +297,8 @@ export function getBuiltinTelemetryDerivation(
   if (semanticId === RELATIVE_GAP_DERIVATION.output.semanticId) {
     return RELATIVE_GAP_DERIVATION;
   }
+  if (semanticId === "fuel.fuel-per-lap") return createFuelPerLapDerivation();
+  if (semanticId === "fuel.laps-remaining") return createFuelLapsRemainingDerivation();
   return semanticId === LAP_FRACTION_DERIVATION.output.semanticId
     ? LAP_FRACTION_DERIVATION
     : undefined;

@@ -78,7 +78,7 @@ export function forzaPitTransitionEvidence(
   };
 }
 
-function pitState(packet: TelemetryPacket): boolean | undefined {
+export function pitLaneState(packet: TelemetryPacket): boolean | undefined {
   if (packet.gameId === "iracing") return packet.iracing?.onPitRoad;
   if (packet.gameId === "lmu") return packet.lmu?.inPits;
   if (packet.gameId === "ams2") return packet.ams2?.inPits;
@@ -96,12 +96,12 @@ function pitState(packet: TelemetryPacket): boolean | undefined {
 export function classifyPitCycleLap(packets: readonly TelemetryPacket[]): PitCycleReason | null {
   if (packets.length === 0) return null;
 
-  const startState = pitState(packets[0]);
-  const endState = pitState(packets[packets.length - 1]);
+  const startState = pitLaneState(packets[0]);
+  const endState = pitLaneState(packets[packets.length - 1]);
   let hasKnownState = startState !== undefined || endState !== undefined;
   let anyInPit = startState === true || endState === true;
   for (let index = 1; index < packets.length - 1 && (!hasKnownState || !anyInPit); index++) {
-    const state = pitState(packets[index]);
+    const state = pitLaneState(packets[index]);
     hasKnownState ||= state !== undefined;
     anyInPit ||= state === true;
   }

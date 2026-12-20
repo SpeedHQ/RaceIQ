@@ -1,25 +1,39 @@
+import type { LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { renderGreeting, renderRadioCheck } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { useEffect, useRef } from "react";
 import { useSettings } from "../bindings";
-import { useLiveEngineerVoicePackStatus } from "../voice-pack";
-import { LiveEngineerAudioPlayer } from "../audio/live-engineer-audio";
-import { LiveEngineerPlaybackSession } from "../audio/playback-session";
+import { useLiveEngineerHost } from "../host";
+import { LiveTtsAudioPlayer } from "../audio/live-tts-player";
+import { LiveTtsPlaybackSession } from "../audio/live-tts-session";
 import { useLiveEngineerStore } from "../store";
-import { isRadioFamilyEnabled, isVoicePackReady } from "./radio-playback-gate";
+
+function isRadioFamilyEnabled(
+  family: LiveEngineerVoiceLineMessageV3["family"] | undefined,
+  settings: { radioSpotterEnabled: boolean; radioRaceEngineerEnabled: boolean },
+): boolean {
+  if (family === undefined) return false;
+  return family === "spotter" ? settings.radioSpotterEnabled : settings.radioRaceEngineerEnabled;
+}
 
 export function RadioPlaybackController() {
   const { displaySettings } = useSettings();
-  const status = useLiveEngineerVoicePackStatus();
-  const ready = isVoicePackReady(status);
-  const sessionRef = useRef<LiveEngineerPlaybackSession | null>(null);
+  const { tts } = useLiveEngineerHost();
+  const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
   const line = useLiveEngineerStore((state) => state.voiceCurrent);
-  const enqueueControl = useLiveEngineerStore((state) => state.enqueueControl);
-  const finishVoiceLine = useLiveEngineerStore((state) => state.finishVoiceLine);
-  const setPlayback = useLiveEngineerStore((state) => state.setPlayback);
+  const queuedNext = useLiveEngineerStore((state) => state.voiceNext !== null);
+  const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
+  const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
   const enabled = isRadioFamilyEnabled(line?.family, displaySettings);
-
-  useEffect(() => {
-    sessionRef.current?.invalidateAssets();
-  }, [status.data?.installedVersion, status.data?.state]);
+  const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
+    new LiveTtsAudioPlayer(),
+    {
+      enqueueControl: useLiveEngineerStore.getState().enqueueControl,
+      finishVoiceLine: useLiveEngineerStore.getState().finishVoiceLine,
+      setPlayback: useLiveEngineerStore.getState().setPlayback,
+    },
+    (text, signal) => tts.synthesize(text, signal),
+  ));
 
   useEffect(() => {
     sessionRef.current?.setVolume(displaySettings.radioVolume);
@@ -27,21 +41,25 @@ export function RadioPlaybackController() {
 
   useEffect(() => {
     if (!line) return;
-    if (!enabled) {
-      enqueueControl({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: line.deliveryId, status: "muted", reason: "radio-disabled" });
-      finishVoiceLine(line.deliveryId);
-      return;
-    }
-    if (!ready) {
-      enqueueControl({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: line.deliveryId, status: "failed", reason: "asset-missing" });
-      finishVoiceLine(line.deliveryId);
-      setPlayback("failed");
-      return;
-    }
-    const session = sessionRef.current ?? (sessionRef.current = new LiveEngineerPlaybackSession(new LiveEngineerAudioPlayer(), { enqueueControl, finishVoiceLine, setPlayback }));
-    session.start(line, true, displaySettings.radioVolume);
+    const session = sessionFor();
+    session.start(line, enabled, displaySettings.radioVolume, displaySettings.radioStaticEnabled);
     return () => session.cancel();
-  }, [line, ready, enabled, status.data?.installedVersion, enqueueControl, finishVoiceLine, setPlayback]);
+  }, [line, enabled]);
+
+  useEffect(() => {
+    if (queuedNext) sessionRef.current?.holdChannelOpen();
+  }, [queuedNext, line]);
+
+  useEffect(() => {
+    if (!testLineRequest) return;
+    const language = resolveCalloutLanguage(displaySettings.liveEngineerCalloutLanguage, displaySettings.language ?? "en");
+    sessionFor().playTestLine(renderRadioCheck({ language }), testLineRequest.volume);
+  }, [testLineRequest]);
+
+  useEffect(() => {
+    if (!greetingRequest || !displaySettings.radioRaceEngineerEnabled) return;
+    sessionFor().playTestLine(renderGreeting({ language: greetingRequest.language, seed: String(greetingRequest.id) }), displaySettings.radioVolume);
+  }, [greetingRequest]);
 
   useEffect(() => () => {
     sessionRef.current?.dispose();
