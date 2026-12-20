@@ -4,8 +4,9 @@ import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 test("local Codex lap analysis requests consent and displays the returned comment", async ({ page, request }) => {
   const target = await getSeededLapMeta(request, "fm-2023");
   const path = `/api/laps/${target.id}/analyse`;
+  expect((await request.get(`${path}/codex-availability`)).ok()).toBe(true);
   let calls = 0;
-  await page.route("**/api/laps/codex-availability", (route) => route.fulfill({ json: { available: true } }));
+  await page.route(`**${path}/codex-availability`, (route) => route.fulfill({ json: { available: true } }));
   await page.route(`**${path}?provider=codex`, (route) => {
     calls++;
     expect(route.request().method()).toBe("POST");

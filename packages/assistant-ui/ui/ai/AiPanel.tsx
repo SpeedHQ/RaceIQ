@@ -308,7 +308,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
   useEffect(() => {
     if (!panelOpen) return;
     const controller = new AbortController();
-    void fetch("/api/laps/codex-availability", { signal: controller.signal })
+    void fetch(`/api/laps/${lapId}/analyse/codex-availability`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) return;
         const data = await res.json() as { available?: boolean };
@@ -316,7 +316,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [panelOpen]);
+  }, [lapId, panelOpen]);
 
   // Load cached analysis on open
   useEffect(() => {

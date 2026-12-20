@@ -22,7 +22,7 @@ const codexUnavailable = "Install Codex CLI 0.164.0 on this computer, then run c
 const analysisRunKey = (lapId: number) => `lap-analysis:${lapId}`;
 
 export const createAnalysisRoutes = (resolveCodex: () => AlternateLapAnalysis | null = createCodexLapAnalysis) => new Hono()
-  .get("/api/laps/codex-availability", (c) => c.json(
+  .get("/api/laps/:id/analyse/codex-availability", zValidator("param", IdParamSchema), (c) => c.json(
     { available: isTrustedLocalRequest(c.req.raw) },
     200,
     { "Cache-Control": "no-store" },

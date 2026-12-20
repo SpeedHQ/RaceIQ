@@ -253,6 +253,12 @@ describe("POST /api/laps/aligned-telemetry", () => {
   });
 
 describe("POST /api/laps/:id/analyse", () => {
+  test("the mounted lap router resolves Codex availability as an analysis route", async () => {
+    const response = await lapRoutes.request("/api/laps/1/analyse/codex-availability");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ available: false });
+  });
+
   test("requires a local opt-in, streams Codex evidence, and preserves the cached report on failed regeneration", async () => {
     const session = await insertSession("10", "20", "fm-2023");
     const lap = await insertLap(session, 1, 61, true, null, 0, null, null, null, null, null);
@@ -276,7 +282,7 @@ describe("POST /api/laps/:id/analyse", () => {
     try {
       saveSettings({ ...originalSettings, aiProvider: "", aiModel: "" });
       cacheSet(lap, [packet("fm-2023", { DistanceTraveled: 987654321, CurrentLap: 0, TimestampMS: 1000 })]);
-      expect(await (await fetch(origin + "/api/laps/codex-availability")).json()).toEqual({ available: true });
+      expect(await (await fetch(path + "/codex-availability")).json()).toEqual({ available: true });
       expect((await post("?provider=codex")).status).toBe(403);
       expect((await post("?provider=codex", { Origin: "https://example.invalid" })).status).toBe(403);
       expect((await post("?provider=codex", { Origin: origin, "x-forwarded-host": "example.invalid" })).status).toBe(403);
