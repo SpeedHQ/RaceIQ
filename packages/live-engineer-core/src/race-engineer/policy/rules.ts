@@ -38,7 +38,7 @@ const RISK_CONTEXT_KEYS = RACE_EVENT_KEYS.filter((key) => key.startsWith("gap-")
 const baseRule = (eventKey: RaceEventKey): CalloutRule => ({
   speak: eventKey !== "opponent-lap-completed" && eventKey !== "spotter-position",
   priority: PRIORITIES[eventKey],
-  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" ? "none" : "default",
+  cooldown: eventKey === "damage-reported" || eventKey === "lap-completed" || eventKey === "lap-pace-neighbour" ? "none" : "default",
   expiresMs: DEFAULT_EXPIRES_MS,
 });
 

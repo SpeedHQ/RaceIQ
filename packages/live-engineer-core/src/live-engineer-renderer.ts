@@ -27,6 +27,7 @@ export type LiveEngineerEventPhraseId =
   | RaceTimePhraseId
   | `battle-ahead.${"two-cars" | "three-cars"}.${"with-gap" | "no-gap"}`
   | `lap-pace-neighbour.${"ahead" | "behind"}.${"faster" | "slower"}.${"timed" | "estimated"}`
+  | `pace-update.${"faster" | "slower"}`
   | `hazard-stopped-ahead.${"many" | "with-distance" | "no-distance"}`
   | `hazard-stopped-ahead.located.${"many-blocked" | "many-gap" | "many-side" | "blocked" | "across" | `${"centre" | "left" | "right"}.${"blocking" | "off-track"}`}.${"with-distance" | "no-distance"}`
   | `hazard-slow-ahead.${"with-distance" | "no-distance"}`
@@ -294,6 +295,13 @@ function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): Even
   const gap = gapSpeech(payload, locale);
   return speech(`battle-ahead.${three ? "three-cars" : "two-cars"}.${gap ? "with-gap" : "no-gap"}`, locale.battleAhead(three, gap));
 }
+function paceUpdateVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
+  const deltaMs = finiteNumber(payload.deltaMs);
+  if (deltaMs === undefined || deltaMs === 0) return undefined;
+  const delta = deltaSpeech(Math.abs(deltaMs), locale) ?? deltaFallback(deltaMs, locale);
+  const faster = deltaMs < 0;
+  return speech(`pace-update.${faster ? "faster" : "slower"}`, locale.paceUpdate(faster, delta));
+}
 function lapPaceNeighbourVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
   const side = payload.side === "ahead" || payload.side === "behind" ? payload.side : undefined;
   const deltaS = finiteNumber(payload.deltaS);
@@ -417,6 +425,7 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "fuel-critical": fuelVariants("critical"),
   "race-finished": raceFinishedVariants,
   "battle-ahead": battleAheadVariants,
+  "pace-update": paceUpdateVariants,
   "lap-pace-neighbour": lapPaceNeighbourVariants,
   "hazard-stopped-ahead": hazardStoppedVariants,
   "hazard-slow-ahead": hazardSlowVariants,

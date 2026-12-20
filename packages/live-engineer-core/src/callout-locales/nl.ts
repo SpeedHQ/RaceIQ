@@ -139,7 +139,6 @@ export const nl: CalloutLocale = {
       "P drie over de streep. Champagne voor jou.",
     ],
     "driver-changed": ["Een tegenstander heeft van coureur gewisseld.", "Coureurwissel bij een tegenstander."],
-    "pace-update": ["Je tempo ziet er goed uit.", "Het tempo is goed, hou vol.", "Goed tempo deze ronde, ga zo door."],
     "push-now": ["Laatste ronden. Brandstof ziet er goed uit. Nu pushen.", "Brandstof is goed. Nu pushen.", "Brandstof is prima, tijd om te pushen."],
     "drs-open": ["DRS is open.", "DRS open."],
     "drs-closed": ["DRS is dicht.", "DRS dicht."],
@@ -210,6 +209,9 @@ export const nl: CalloutLocale = {
   },
   lapPaceNeighbour: (side, faster, delta, estimated) =>
     [`De auto ${side === "ahead" ? "voor" : "achter"} je was die ronde ${estimated ? "ongeveer " : ""}${delta} ${faster ? "sneller" : "langzamer"}.`],
+  paceUpdate: (faster, delta) => faster
+    ? [`Je bent ${delta} sneller dan de vorige ronde.`, `Dat is ${delta} sneller dan de vorige ronde.`, `Je staat ${delta} voor op de vorige ronde.`]
+    : [`Je bent ${delta} langzamer dan de vorige ronde.`, `Dat is ${delta} onder het tempo van de vorige ronde.`, `Je staat ${delta} achter op de vorige ronde.`],
   gapRisk: {
     medium: {
       incidents: "Voorzichtig, hij heeft al een paar incidenten gehad.",

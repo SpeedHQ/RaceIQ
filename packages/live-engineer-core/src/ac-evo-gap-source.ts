@@ -372,11 +372,14 @@ export class AcEvoGapDeriver {
       const ahead = toCar < 0 ? Number.POSITIVE_INFINITY : timeMs - toCar;
       const behind = toPlayer < 0 ? Number.POSITIVE_INFINITY : timeMs - toPlayer;
       const racing = this.onTrack[row] === 1 && this.onRacingSurface(x, z, STOP_SURFACE_CELLS);
-      if (ahead <= MAX_GAP_MS && ahead <= behind) {
-        insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
-        if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) carsCloseAhead += 1;
-      }
-      else if (behind <= MAX_GAP_MS && behind < behindGap) {
+      const corridorAhead = playerAlong ? this.corridorAheadOf(playerAlong, x, z) : null;
+      const preferAhead = corridorAhead === true || (corridorAhead === null && ahead <= behind);
+      if (preferAhead) {
+        if (ahead <= MAX_GAP_MS) {
+          insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
+          if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) carsCloseAhead += 1;
+        }
+      } else if (behind <= MAX_GAP_MS && behind < behindGap) {
         behindGap = behind;
         behindRow = row;
       }
@@ -517,6 +520,14 @@ export class AcEvoGapDeriver {
       }
     }
     return false;
+  }
+
+  private corridorAheadOf(playerAlong: PlayerAlongTrack, x: number, z: number): boolean | null {
+    const along = this.corridor?.fractionAt(x, z, CRASH_RUNOFF_M);
+    if (along === null || along === undefined) return null;
+    const delta = wrapFraction(playerAlong.direction * (along - playerAlong.fraction));
+    if (delta === 0) return null;
+    return delta < 0.5;
   }
 
   private playerAlongTrack(x: number, z: number): PlayerAlongTrack | null {

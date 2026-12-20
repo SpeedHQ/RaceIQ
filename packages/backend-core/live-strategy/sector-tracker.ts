@@ -201,12 +201,12 @@ export class SectorTracker {
           0,
           packet.LastLap - completedTime,
         );
-        // bestTimes only updated from valid laps (via updateRefLap / seeding)
+        // bestTimes only updated from pace laps (via updateRefLap / seeding)
       }
 
       if (packet.LastLap > 0) {
         this.lastLapTime = packet.LastLap;
-        // bestLapTime is only updated from valid laps (via updateRefLap / seeding)
+        // bestLapTime is only updated from pace laps (via updateRefLap / seeding)
       }
 
       // Refine track length from actual completed distance.
@@ -367,7 +367,7 @@ export class SectorTracker {
     this.bestTimes = Array(this.sectorCount).fill(Infinity);
   }
 
-  /** Update reference lap and bests from a just-completed valid live lap. */
+  /** Update reference lap and bests from a just-completed pace lap. */
   updateRefLap(
     packets: TelemetryPacket[],
     lapTime: number,

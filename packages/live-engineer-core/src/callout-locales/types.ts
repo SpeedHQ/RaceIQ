@@ -12,7 +12,7 @@ export const FIXED_EVENT_KEYS = [
   "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
   "water-temperature-clear", "rain-changed", "session-ended", "race-finished-p1", "race-finished-p2", "race-finished-p3", "driver-changed",
-  "pace-update", "push-now", "drs-open", "drs-closed",
+  "push-now", "drs-open", "drs-closed",
 ] as const;
 export type FixedEventKey = (typeof FIXED_EVENT_KEYS)[number];
 
@@ -110,6 +110,7 @@ export interface CalloutLocale {
   gapRate: { gaining(delta: string): string; losing(delta: string): string };
   battleAhead(threeCars: boolean, gap?: string): Variants;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
+  paceUpdate(faster: boolean, delta: string): Variants;
   gapRisk: Readonly<Record<RiskyLevel, Readonly<Record<RiskyDriverReason, string>>>>;
   riskyDriver: { named(name: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants };
   hazards: {

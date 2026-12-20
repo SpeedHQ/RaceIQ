@@ -2241,7 +2241,7 @@
         "fm-2023": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, pit state ignored",
+          "method": "mid-lap pace against last lap, pit state ignored",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2261,7 +2261,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2282,7 +2282,7 @@
         "acc": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2303,7 +2303,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2324,7 +2324,7 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2346,7 +2346,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2368,7 +2368,7 @@
         "ams2": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2389,7 +2389,7 @@
         },
         "gt7": {
           "status": "no-data",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "missing": [
             "race.pit-status"
           ]

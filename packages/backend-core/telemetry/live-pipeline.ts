@@ -744,7 +744,7 @@ export class LiveTelemetryPipeline {
         this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
         this.segmentTracker.onLapComplete(event.lapTime);
-        if (event.isValid && isPaceLap(event.classification)) {
+        if (isPaceLap(event.classification)) {
           this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
         }
         if (event.isValid) {

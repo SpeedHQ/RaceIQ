@@ -145,7 +145,7 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     expect(lapPayload(6, 7, 88)).toEqual([{ lap: 6, time: 88, improvement: "personal-best" }]);
   });
 
-  test("occasionally calls good pace mid-lap against the best lap's halfway split", () => {
+  test("calls mid-lap pace every lap against the last lap's halfway split", () => {
     const catalog = new RaceEventDetector();
     let sequence = 0;
     let lastLap = 0;
@@ -163,10 +163,10 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     paceUpdates({ "timing.lap-number": 1, "timing.lap-fraction": 0, "timing.current-lap": 0 });
     expect(drive(1, 45, 90)).toEqual([]);
     expect(drive(2, 45.3, 90.6)).toEqual([{ lap: 2, deltaMs: 300 }]);
-    expect(drive(3, 45, 90)).toEqual([]);
+    expect(drive(3, 45, 90)).toEqual([{ lap: 3, deltaMs: -300 }]);
     expect(drive(4, 45, 90)).toEqual([]);
-    expect(drive(5, 46, 92)).toEqual([]);
-    expect(drive(6, 45.2, 90.4)).toEqual([{ lap: 6, deltaMs: 200 }]);
+    expect(drive(5, 46, 92)).toEqual([{ lap: 5, deltaMs: 1000 }]);
+    expect(drive(6, 45.2, 90.4)).toEqual([{ lap: 6, deltaMs: -800 }]);
   });
 
   test("emits one opponent lap-completed event per competitor increment, not fresh-array churn", () => {
@@ -773,17 +773,23 @@ describe("source-backed timing and driver changes", () => {
         playerPace: playerPace(lastLapS),
       }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
 
-    test("calls the car ahead at once and the car behind once it has set its own lap", () => {
+    test("reports both neighbours when the player's last lap changes and again when either pace changes", () => {
       const state = createPreviousValueState();
       expect(lapKeys(state, 0, 90, -0.4, 0.5)).toEqual([]);
-      expect(lapKeys(state, 100, 91, -0.4, 0.5).map(event => event.payload)).toEqual([{ side: "ahead", deltaS: -0.4, source: "native" }]);
+      expect(lapKeys(state, 100, 91, -0.4, 0.5).map(event => event.payload)).toEqual([
+        { side: "ahead", deltaS: -0.4, source: "native" },
+        { side: "behind", deltaS: 0.5, source: "native" },
+      ]);
       expect(lapKeys(state, 101, 91, -0.4, 0.5)).toEqual([]);
       expect(lapKeys(state, 103, 91, -0.4, 0.6).map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.6, source: "native" }]);
-      expect(lapKeys(state, 104, 91, -0.4, 0.7)).toEqual([]);
-      expect(lapKeys(state, 190, 92, -0.4, 0.7)).toHaveLength(1);
+      expect(lapKeys(state, 104, 91, -0.4, 0.7).map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.7, source: "native" }]);
+      expect(lapKeys(state, 190, 92, -0.4, 0.7).map(event => event.payload)).toEqual([
+        { side: "ahead", deltaS: -0.4, source: "native" },
+        { side: "behind", deltaS: 0.7, source: "native" },
+      ]);
     });
 
-    test("a pending call for the car behind is dropped when that car changes", () => {
+    test("reports the replacement car when the car behind changes", () => {
       const state = createPreviousValueState();
       lapKeys(state, 0, 90, null, 0.5);
       lapKeys(state, 100, 91, null, 0.5);
@@ -791,14 +797,17 @@ describe("source-backed timing and driver changes", () => {
         ...trend({ behind: { ...neighbour("9", 4, "stable", null), pace: pace(0.8) } }),
         playerPace: playerPace(91),
       }, timingValues()).filter(event => event.eventKey === "lap-pace-neighbour");
-      expect(swapped).toEqual([]);
+      expect(swapped.map(event => event.payload)).toEqual([{ side: "behind", deltaS: 0.8, source: "native" }]);
     });
 
-    test("stays silent below the 0.3 s threshold and for unknown deltas", () => {
+    test("stays silent below the 0.05 s threshold and for unknown deltas", () => {
       const state = createPreviousValueState();
       lapKeys(state, 0, 90, null, null);
-      expect(lapKeys(state, 100, 91, -0.29, null)).toEqual([]);
-      expect(lapKeys(state, 200, 92, 0.1, -0.1)).toEqual([]);
+      expect(lapKeys(state, 100, 91, -0.04, null)).toEqual([]);
+      expect(lapKeys(state, 200, 92, 0.1, -0.1).map(event => event.payload)).toEqual([
+        { side: "ahead", deltaS: 0.1, source: "native" },
+        { side: "behind", deltaS: -0.1, source: "native" },
+      ]);
     });
 
     test("carries the derived label so the wording does not claim official timing", () => {

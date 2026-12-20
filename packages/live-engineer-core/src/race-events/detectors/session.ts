@@ -393,8 +393,7 @@ interface LapSnapshot {
   bestTime?: number;
   lastTime?: number;
   midLapTime?: number;
-  bestMidLapTime?: number;
-  lapsSincePaceUpdate?: number;
+  lastMidLapTime?: number;
   lastSeen?: number;
   pending?: PendingLap;
 }
@@ -409,8 +408,7 @@ type LapOutcome =
   | { kind: "lap-time"; payload: { lap: number; time: number; improvement?: "personal-best" | "faster" }; evidence: TelemetryVariableId[] }
   | { kind: "pace-update"; payload: { lap: number; deltaMs: number }; evidence: TelemetryVariableId[] };
 
-const PACE_UPDATE_INTERVAL_LAPS = 3;
-const GOOD_PACE_TOLERANCE = 1.01;
+const PACE_UPDATE_MIN_DELTA_S = 0.05;
 const MID_LAP_FRACTION = 0.5;
 const LATE_LAST_LAP_WINDOW_S = 10;
 
@@ -426,7 +424,7 @@ const completedLap = (previous: LapSnapshot, current: LapSnapshot, lap: number, 
   const newBest = valid && (previous.bestTime === undefined || time < previous.bestTime);
   current.lastTime = valid ? time : undefined;
   current.bestTime = newBest ? time : previous.bestTime;
-  current.bestMidLapTime = newBest ? previous.midLapTime : previous.bestMidLapTime;
+  if (previous.midLapTime !== undefined) current.lastMidLapTime = previous.midLapTime;
   return { kind: "lap-time", payload: improvement ? { lap, time, improvement } : { lap, time }, evidence };
 };
 
@@ -439,21 +437,16 @@ const midLapElapsed = (frame: Reader, previous: LapSnapshot | undefined, current
 const pitBlocksPace = (mode: PitMode, frame: Reader): boolean =>
   (mode === "pit-road" && frame.ok("race.on-pit-road") === true) || (mode !== "none" && isPitStatus(frame.ok("race.pit-status")));
 
-const paceUpdateDue = (current: LapSnapshot, elapsed: number, best: number): boolean =>
-  !(elapsed > best * GOOD_PACE_TOLERANCE) && (current.lapsSincePaceUpdate === undefined || current.lapsSincePaceUpdate >= PACE_UPDATE_INTERVAL_LAPS);
-
 const midLapPace = (mode: PitMode, frame: Reader, previous: LapSnapshot | undefined, current: LapSnapshot): LapOutcome | null => {
   const elapsed = midLapElapsed(frame, previous, current);
-  if (elapsed === undefined || current.valid === false || pitBlocksPace(mode, frame)) return null;
+  if (elapsed === undefined || pitBlocksPace(mode, frame)) return null;
   current.midLapTime = elapsed;
-  const best = current.bestMidLapTime;
-  if (best === undefined || !paceUpdateDue(current, elapsed, best)) return null;
-  current.lapsSincePaceUpdate = 0;
-  return { kind: "pace-update", payload: { lap: finite(current.lap) ? current.lap : 0, deltaMs: Math.round((elapsed - best) * 1000) }, evidence: ["timing.lap-fraction", "timing.current-lap"] };
+  const lastMidLapTime = current.lastMidLapTime;
+  if (lastMidLapTime === undefined) return null;
+  const deltaS = elapsed - lastMidLapTime;
+  if (Math.abs(deltaS) < PACE_UPDATE_MIN_DELTA_S) return null;
+  return { kind: "pace-update", payload: { lap: finite(current.lap) ? current.lap : 0, deltaMs: Math.round(deltaS * 1000) }, evidence: ["timing.lap-fraction", "timing.current-lap"] };
 };
-
-const lapsSincePace = (count: number | undefined, newLap: boolean): number | undefined =>
-  count === undefined ? undefined : count + (newLap ? 1 : 0);
 
 const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unknown, last: unknown, newLap: boolean): LapSnapshot => {
   const fraction = frame.ok("timing.lap-fraction");
@@ -465,8 +458,7 @@ const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unk
     bestTime: base.bestTime,
     lastTime: base.lastTime,
     midLapTime: newLap ? undefined : base.midLapTime,
-    bestMidLapTime: base.bestMidLapTime,
-    lapsSincePaceUpdate: lapsSincePace(base.lapsSincePaceUpdate, newLap),
+    lastMidLapTime: base.lastMidLapTime,
     lastSeen: finite(last) ? last : undefined,
     pending: newLap ? undefined : base.pending,
   };
@@ -551,7 +543,7 @@ export const lapTimeIgnoringPit = defineHandler({
 });
 
 export const paceUpdateSkippingPitStatus = defineHandler({
-  event: "pace-update", method: "mid-lap pace against best, skipped when pit status is set",
+  event: "pace-update", method: "mid-lap pace against last lap, skipped when pit status is set",
   requires: ["timing.lap-number", "timing.last-lap", "race.pit-status"], readiness: [],
   optional: ["timing.lap-fraction", "timing.current-lap-valid", "timing.current-lap"],
   emits: ["pace-update"],
@@ -560,7 +552,7 @@ export const paceUpdateSkippingPitStatus = defineHandler({
 });
 
 export const paceUpdateSkippingPitRoad = defineHandler({
-  event: "pace-update", method: "mid-lap pace against best, skipped when on pit road",
+  event: "pace-update", method: "mid-lap pace against last lap, skipped when on pit road",
   requires: ["timing.lap-number", "timing.last-lap"], readiness: [],
   optional: ["timing.lap-fraction", "timing.current-lap-valid", "timing.current-lap", "race.on-pit-road", "race.pit-status"],
   emits: ["pace-update"],
@@ -569,7 +561,7 @@ export const paceUpdateSkippingPitRoad = defineHandler({
 });
 
 export const paceUpdateIgnoringPit = defineHandler({
-  event: "pace-update", method: "mid-lap pace against best, pit state ignored",
+  event: "pace-update", method: "mid-lap pace against last lap, pit state ignored",
   requires: ["timing.lap-number", "timing.last-lap"], readiness: [],
   optional: ["timing.lap-fraction", "timing.current-lap-valid", "timing.current-lap"],
   emits: ["pace-update"],

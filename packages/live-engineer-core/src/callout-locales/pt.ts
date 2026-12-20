@@ -135,7 +135,6 @@ export const pt: CalloutLocale = {
       "P três na meta. Champanhe para ti.",
     ],
     "driver-changed": ["Um adversário trocou de piloto.", "Troca de piloto num adversário."],
-    "pace-update": ["O teu ritmo está bom.", "O ritmo está bom, continua assim.", "Bom ritmo nesta volta, continua."],
     "push-now": ["Últimas voltas. O combustível está bom. Ataca agora.", "Combustível bom. Ataca agora.", "Combustível ok, é hora de atacar."],
     "drs-open": ["O DRS está aberto.", "DRS aberto."],
     "drs-closed": ["O DRS está fechado.", "DRS fechado."],
@@ -206,6 +205,9 @@ export const pt: CalloutLocale = {
   },
   lapPaceNeighbour: (side, faster, delta, estimated) =>
     [`O carro ${side === "ahead" ? "da frente" : "de trás"} foi ${estimated ? "cerca de " : ""}${delta} ${faster ? "mais rápido" : "mais lento"} nessa volta.`],
+  paceUpdate: (faster, delta) => faster
+    ? [`Está ${delta} mais rápido que na volta anterior.`, `Isso é ${delta} mais rápido que a volta anterior.`, `Está ${delta} à frente da volta anterior.`]
+    : [`Está ${delta} mais lento que na volta anterior.`, `Isso é ${delta} abaixo do ritmo da volta anterior.`, `Está ${delta} atrás da volta anterior.`],
   gapRisk: {
     medium: {
       incidents: "Cuidado, já se envolveu em alguns incidentes.",

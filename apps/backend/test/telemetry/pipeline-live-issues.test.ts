@@ -257,4 +257,14 @@ describe("completed-lap recording boundary", () => {
       expect.objectContaining({ type: "lap-saved", lapId: 101, lapNumber: 2 }),
     ]);
   });
+
+  test("dirty pace laps still seed the reference lap and best lap", async () => {
+    const { pipeline } = makePipeline();
+    const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: false, classification: null, sectors: null,
+    });
+    const tracker = pipeline as unknown as { sectorTracker: { getDebugState(): Record<string, unknown> } };
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: 90, refLapTime: 90 });
+  });
 });

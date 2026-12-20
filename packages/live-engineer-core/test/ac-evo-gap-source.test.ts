@@ -199,6 +199,20 @@ describe("stopped car against the track corridor", () => {
   });
 });
 
+test("a car the corridor places ahead is not reported behind after the player revisits its cells", () => {
+  const deriver = new AcEvoGapDeriver();
+  deriver.setTrackCorridor(straightCorridor());
+  const at = (playerX: number, carX: number, timeMs: number) => ({
+    playerRow: 0, carIndexes: null, xs: [playerX, carX], zs: [0, 0], skip: () => false, timeMs, playerLapFraction: null,
+  });
+  let reading = deriver.update(at(600, 600, 0));
+  for (let step = 1; step <= 100; step += 1) reading = deriver.update(at(600, 600 + 3 * step, step * 100));
+  for (let step = 1; step <= 100; step += 1) reading = deriver.update(at(600 + 6 * step, 900, 10_000 + step * 100));
+  reading = deriver.update(at(600, 900, 20_400));
+  expect(reading.behind).toBeNull();
+  expect(reading.ahead.map((car) => car.carId)).toContain("1");
+});
+
 describe("track cuts against the track corridor", () => {
   const EXCURSIONS = [50, 150, 250];
   const run = (offZ: number, excursionFrames: number, stopAfter = false, excursions: readonly number[] = EXCURSIONS) => {

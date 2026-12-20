@@ -13,8 +13,12 @@ interface LapTimesProps {
  */
 export function LapTimes({ view, sectors }: LapTimesProps) {
   const { timing } = view;
-  const lastLap = timing.lastLapS;
-  const bestLap = timing.bestLapS;
+  const lastLap = timing.lastLapS !== undefined && timing.lastLapS > 0
+    ? timing.lastLapS
+    : sectors && sectors.lastLapTime > 0 ? sectors.lastLapTime : undefined;
+  const bestLap = timing.bestLapS !== undefined && timing.bestLapS > 0
+    ? timing.bestLapS
+    : sectors && sectors.bestLapTime > 0 ? sectors.bestLapTime : undefined;
   const currentLap = timing.currentLapS;
   const hasLiveProjection = sectors !== null && sectors !== undefined &&
     Number.isFinite(sectors.estimatedLap) && sectors.estimatedLap > 0 &&

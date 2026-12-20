@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { lapPaceColor, SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { formatLapTime } from "@/lib/format";
 import { getSoundEnabled } from "@/lib/settings-storage";
 import { playBlip } from "@/lib/sound";
@@ -61,8 +61,7 @@ export function SectorTimes({ sectors }: { sectors: LiveSectorData | null }) {
 
           let timeColor = "var(--app-text)";
           if (isDone && best > 0) {
-            if (sectors.currentTimes[i] <= best * 1.001) timeColor = lapPaceColor(true, true);
-            else timeColor = lapPaceColor(false, delta <= 0.3);
+            timeColor = sectors.currentTimes[i] <= best + 0.0005 ? "var(--lap-record)" : "var(--delta-loss)";
           }
 
           return (
@@ -78,7 +77,7 @@ export function SectorTimes({ sectors }: { sectors: LiveSectorData | null }) {
                   {current > 0 ? formatLapTime(current) : "--:--.---"}
                 </span>
                 {showDelta && (
-                  <span className="text-xs font-mono font-bold" style={{ color: lapPaceColor(false, delta <= 0) }}>
+                  <span className="text-xs font-mono font-bold" style={{ color: delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)" }}>
                     {delta <= 0 ? "" : "+"}
                     {delta.toFixed(3)}
                   </span>

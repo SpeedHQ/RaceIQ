@@ -695,19 +695,13 @@ interface TimingGate<Req extends TelemetryVariableId> {
 
 type TrafficGate<Req extends TelemetryVariableId> = (frame: OkFrame<Req>, context: GateContext) => boolean;
 
-const LAP_PACE_MIN_DELTA_S = 0.3;
+const LAP_PACE_MIN_DELTA_S = 0.05;
 
-interface PendingBehind { carId: string | null; baselineLastLapS: number | null }
-interface LapPaceNeighbourState { observedAt: number; lastLapS: number | null; pendingBehind: PendingBehind | null }
-const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({ observedAt: Number.NEGATIVE_INFINITY, lastLapS: null, pendingBehind: null });
+interface LapPaceNeighbourState { observedAt: number; armed: boolean; emitted: Record<GapSide, string | null> }
+const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({
+  observedAt: Number.NEGATIVE_INFINITY, armed: false, emitted: { ahead: null, behind: null },
+});
 type LapPaceNeighbourEmit = Emit<"lap-pace-neighbour", "lap-pace-neighbour">;
-
-const emitLapPace = (side: GapSide, neighbour: Neighbour | null, evidence: readonly TelemetryVariableId[], emit: LapPaceNeighbourEmit): void => {
-  const pace = neighbour?.pace;
-  const deltaS = pace?.lastLapDeltaS;
-  if (!pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
-  emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
-};
 
 function runLapPaceNeighbour(
   open: boolean,
@@ -719,31 +713,31 @@ function runLapPaceNeighbour(
 ): void {
   if (!finite(now)) return;
   if (now < state.observedAt) {
-    state.lastLapS = null;
-    state.pendingBehind = null;
+    state.emitted.ahead = null;
+    state.emitted.behind = null;
+    state.armed = false;
   }
   state.observedAt = now;
   const gapTrend = context.gapTrend;
   const lastLapS = gapTrend?.playerPace?.lastLapS ?? null;
-  if (!gapTrend || !open || lastLapS === null) {
-    state.pendingBehind = null;
+  if (!gapTrend || !open || lastLapS === null) return;
+  if (!state.armed) {
+    state.armed = true;
     return;
   }
-  const behind = gapTrend.behind;
-  const pending = state.pendingBehind;
-  if (pending) {
-    const fresh = behind?.pace?.lastLapS ?? null;
-    if (!behind || behind.carId !== pending.carId) state.pendingBehind = null;
-    else if (fresh !== null && fresh !== pending.baselineLastLapS) {
-      state.pendingBehind = null;
-      emitLapPace("behind", behind, evidence, emit);
+  for (const side of GAP_SIDES) {
+    const neighbour = gapTrend[side];
+    const pace = neighbour?.pace;
+    const deltaS = pace?.lastLapDeltaS;
+    if (!neighbour || !pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) {
+      state.emitted[side] = null;
+      continue;
     }
+    const signature = `${neighbour.carId ?? ""}|${pace.lastLapS ?? ""}|${lastLapS}|${deltaS}|${pace.source}`;
+    if (signature === state.emitted[side]) continue;
+    state.emitted[side] = signature;
+    emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
   }
-  const previous = state.lastLapS;
-  state.lastLapS = lastLapS;
-  if (previous === null || previous === lastLapS) return;
-  emitLapPace("ahead", gapTrend.ahead, evidence, emit);
-  state.pendingBehind = behind ? { carId: behind.carId, baselineLastLapS: behind.pace?.lastLapS ?? null } : null;
 }
 
 export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(

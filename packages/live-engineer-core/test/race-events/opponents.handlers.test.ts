@@ -439,16 +439,16 @@ const lapPaceScenarios = (game: GameId): Scenario[] => {
     variant: "lap-pace-neighbour", subjectId: side, evidenceSemanticIds: GAP_EVIDENCE[game]!, payload: { side, deltaS, source: "native" },
   });
   return [{
-    name: "fires for the car ahead at once and for the car behind when its own last lap changes",
+    name: "fires for both cars when the player's last lap changes and again when either neighbour's pace changes",
     steps: [
       gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.4, 0.6)), gapStep(game, 102_000, paced(91, -0.4, 0.7)),
     ],
-    emits: [[], ["lap-pace-neighbour"], ["lap-pace-neighbour"], []],
-    drafts: [[], [draft("ahead", -0.4)], [draft("behind", 0.6)], []],
+    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], ["lap-pace-neighbour"], ["lap-pace-neighbour"]],
+    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [draft("behind", 0.6)], [draft("behind", 0.7)]],
   }, {
-    name: "silent below 0.3 s, for unknown deltas, on the first observation and without a gap trend",
-    steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.29, null)), gapStep(game, 200_000, null)],
+    name: "silent below 0.05 s, for unknown deltas, on the first observation and without a gap trend",
+    steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.04, null)), gapStep(game, 200_000, null)],
     emits: [[], [], []],
   }];
 };
