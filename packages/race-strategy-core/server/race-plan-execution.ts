@@ -177,6 +177,12 @@ async function saveStateRow(sessionId: number, revision: number, lap: number, st
   });
 }
 
+/** Snapshots publish max(1, revision); clients drop same-session snapshots that do not advance it. */
+async function advanceSnapshotRevision(sessionId: number, updatedAt: string, executor: DbExecutor): Promise<void> {
+  const row = await loadStateRow(sessionId, executor);
+  await saveStateRow(sessionId, Math.max(1, row.revision) + 1, row.lap, row.state, updatedAt, executor);
+}
+
 async function loadPitLaneEntries(sessionId: number): Promise<PitLaneEntry[]> {
   const result = await client.execute({
     sql: "SELECT lap, kind, stationary_seconds, loss_seconds, stop_ordinal, penalty_seconds FROM pit_lane_entries WHERE session_id = ? ORDER BY lap ASC",
@@ -1570,10 +1576,13 @@ export async function switchSessionPlanOnActiveChange(scope: { sessionId: number
   const existingPlanId = current.rows[0]?.plan_id == null ? null : String(current.rows[0].plan_id);
   const now = new Date().toISOString();
   if (existingPlanId == null) {
-    await withDatabaseWrite(() => client.execute({
-      sql: `INSERT INTO session_race_plans(session_id, plan_id, driver_key, captured_at, payload) VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET plan_id=excluded.plan_id, driver_key=excluded.driver_key, captured_at=excluded.captured_at, payload=excluded.payload
-        WHERE json_extract(session_race_plans.payload, '$.origin') = 'auto'`,
-      args: [scope.sessionId, plan.id, scope.driverKey, now, JSON.stringify(plan)],
+    await withDatabaseWrite(() => withDatabaseTransaction(async (tx) => {
+      await tx.execute({
+        sql: `INSERT INTO session_race_plans(session_id, plan_id, driver_key, captured_at, payload) VALUES(?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET plan_id=excluded.plan_id, driver_key=excluded.driver_key, captured_at=excluded.captured_at, payload=excluded.payload
+          WHERE json_extract(session_race_plans.payload, '$.origin') = 'auto'`,
+        args: [scope.sessionId, plan.id, scope.driverKey, now, JSON.stringify(plan)],
+      });
+      await advanceSnapshotRevision(scope.sessionId, now, tx);
     }));
     notifySnapshot(scope.sessionId, await getRaceStrategySnapshot(scope.sessionId));
     return true;
@@ -1583,7 +1592,11 @@ export async function switchSessionPlanOnActiveChange(scope: { sessionId: number
   let nextExecution: RacePlanExecution | null = null;
   if (executionRow) {
     if (executionRow.state.planId === plan.id) {
-      await withDatabaseWrite(() => client.execute({ sql: "UPDATE session_race_plans SET payload = ?, captured_at = ? WHERE session_id = ?", args: [JSON.stringify(plan), now, scope.sessionId] }));
+      await withDatabaseWrite(() => withDatabaseTransaction(async (tx) => {
+        await tx.execute({ sql: "UPDATE session_race_plans SET payload = ?, captured_at = ? WHERE session_id = ?", args: [JSON.stringify(plan), now, scope.sessionId] });
+        await advanceSnapshotRevision(scope.sessionId, now, tx);
+      }));
+      notifySnapshot(scope.sessionId, await getRaceStrategySnapshot(scope.sessionId));
       return true;
     }
     nextExecution = await reanchorPlanOnSwitch(plan, executionRow.state);
@@ -1598,7 +1611,7 @@ export async function switchSessionPlanOnActiveChange(scope: { sessionId: number
       await persistExecutionRow(scope.sessionId, nextExecution, now, tx);
       const stateRow = await loadStateRow(scope.sessionId, tx);
       const view = stateRow.state.changeView;
-      await saveStateRow(scope.sessionId, stateRow.revision + 1, stateRow.lap, view ? { ...stateRow.state, changeView: { ...view, planId: nextExecution.planId, active: nextExecution.active, boxLap: null } } : stateRow.state, now, tx);
+      await saveStateRow(scope.sessionId, Math.max(1, stateRow.revision) + 1, stateRow.lap, view ? { ...stateRow.state, changeView: { ...view, planId: nextExecution.planId, active: nextExecution.active, boxLap: null } } : stateRow.state, now, tx);
       switchedEvents = await recordStrategyEvents(scope.sessionId, [{
         lap: stateRow.lap,
         at: now,
@@ -1607,6 +1620,8 @@ export async function switchSessionPlanOnActiveChange(scope: { sessionId: number
         payload: { planId: plan.id },
         dedupeKey: `plan-switched:${plan.id}:${nextExecution.executionRevision}`,
       }], tx);
+    } else {
+      await advanceSnapshotRevision(scope.sessionId, now, tx);
     }
   }));
   publishStrategyEvents(switchedEvents);
