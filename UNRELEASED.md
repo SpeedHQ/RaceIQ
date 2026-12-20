@@ -54,6 +54,7 @@
 ### Fixes
 - The Electronics overlay now shows TC, ABS and intervention for ACC and AC Evo (plus DRS and battery in AC Evo) instead of "Unavailable for this game".
 - The Race Engineer no longer drops a flag call that changes moments after another, such as white then yellow; it follows up straight away ("Now yellow flag"), and calls crashes as incidents.
+- Restore more AMS2 track outlines and display AMS2 track lengths to three decimal places.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 - The Race Engineer no longer calls a battle between the cars ahead while you are sitting still on the grid.
