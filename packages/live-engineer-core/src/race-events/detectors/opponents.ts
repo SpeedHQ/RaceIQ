@@ -159,7 +159,6 @@ const BATTLE_REARM_MS = 20_000;
 const BATTLE_COOLDOWN_MS = 90_000;
 
 interface BattleAheadState {
-  armed: boolean;
   observedAt: number;
   since?: number;
   dissolvedSince?: number;
@@ -167,7 +166,7 @@ interface BattleAheadState {
   announcedAt: number;
 }
 const createBattleAheadState = (): BattleAheadState =>
-  ({ armed: false, observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
+  ({ observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
 
 const resetBattle = (state: BattleAheadState): void => {
   delete state.since;
@@ -237,13 +236,11 @@ function runBattleAhead(
 ): void {
   const gapTrend = context.gapTrend;
   if (!gapTrend || !finite(now) || !open) {
-    state.armed = false;
-    resetBattle(state);
+    delete state.since;
     return;
   }
-  if (!state.armed || now < state.observedAt) resetBattle(state);
+  if (now < state.observedAt) resetBattle(state);
   state.observedAt = now;
-  state.armed = true;
   observeBattle(gapTrend.carsAhead, now, evidence, state, emit);
 }
 
