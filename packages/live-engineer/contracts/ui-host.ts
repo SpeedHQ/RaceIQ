@@ -124,6 +124,6 @@ export interface LiveEngineerHost {
   TabsList: ComponentType<LiveEngineerTabsListProps>;
   TabsTrigger: ComponentType<LiveEngineerTabsTriggerProps>;
   TabsContent: ComponentType<LiveEngineerTabsContentProps>;
-  useSettings: () => { displaySettings: LiveEngineerDisplaySettings };
+  useSettings: (options?: { enabled?: boolean }) => { displaySettings: LiveEngineerDisplaySettings };
   useSaveSettings: () => LiveEngineerSaveSettings;
 }

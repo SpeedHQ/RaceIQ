@@ -21,8 +21,9 @@ export function voiceErrorMessage(m: LiveEngineerMessages, error: unknown): stri
   return m[key]();
 }
 
+// Read cached settings only: the onboarding voice-pack step mounts before the settings API unlocks.
 export function useLiveEngineerCalloutLanguage() {
-  const { displaySettings } = useSettings();
+  const { displaySettings } = useSettings({ enabled: false });
   return resolveCalloutLanguage(displaySettings.liveEngineerCalloutLanguage, displaySettings.language ?? "en");
 }
 

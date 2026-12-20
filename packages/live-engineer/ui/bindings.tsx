@@ -46,8 +46,8 @@ export function DialogDescription(props: ComponentProps<LiveEngineerHost["Dialog
   const HostDialogDescription = useLiveEngineerHost().DialogDescription;
   return <HostDialogDescription {...props} />;
 }
-export function useSettings() {
-  return useLiveEngineerHost().useSettings();
+export function useSettings(options?: { enabled?: boolean }) {
+  return useLiveEngineerHost().useSettings(options);
 }
 export function useSaveSettings() {
   return useLiveEngineerHost().useSaveSettings();

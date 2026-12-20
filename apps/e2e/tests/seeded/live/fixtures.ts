@@ -26,7 +26,7 @@ export const LIVE_CHANNELS_BY_GAME = {
   acc: [
     { kind: "dynamic", label: "Current" },
     { kind: "static", label: "Lap" },
-    { kind: "static", label: "Fuel remaining" },
+    { kind: "static", label: "Fuel" },
   ],
   "ac-evo": [
     { kind: "dynamic", label: "Current" },

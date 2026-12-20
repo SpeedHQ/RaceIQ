@@ -37,6 +37,7 @@ const jsonGetFixtures: Record<string, unknown> = {
 const textGetFixtures: Record<string, string> = {
   "/api/track-name/7": "Spa-Francorchamps",
   "/api/car-name/301": "Huracan GT3",
+  "/api/car-name/42": "F1 2025",
 };
 
 const tuneChatPath = /^\/api\/(?:chats\/tune-session-(?:42|43)\/(?:generations|run)|experiments\/(?:42|43)\/chat)$/;

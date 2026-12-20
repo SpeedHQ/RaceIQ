@@ -7,8 +7,8 @@ export function LiveEngineerPackageStep() {
   const status = useLiveEngineerVoicePackStatus(true);
   const install = useLiveEngineerVoicePackMutation("install");
   const busy = install.isPending || status.data?.installing;
+  const { displaySettings } = useSettings({ enabled: false });
   const language = useLiveEngineerCalloutLanguage();
-  const { displaySettings } = useSettings();
   const languageName = new Intl.DisplayNames([displaySettings.language ?? "en"], { type: "language" }).of(language) ?? language;
   return <div className="space-y-3">
     <h2 className="text-sm font-semibold text-app-text">{m.live_engineer_package_title()}</h2>

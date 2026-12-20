@@ -306,7 +306,7 @@ function AppShell() {
 }
 /** Registers as a radio sink only where AppShell mounts RadioPlaybackController. */
 function DashboardConnection({ appShell }: { appShell: boolean }) {
-  const { displaySettings, settingsLoaded } = useSettings();
+  const { displaySettings, settingsLoaded } = useSettings({ enabled: appShell });
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   if (appShell && !settingsLoaded) return null;
   return <OpenSocket radioSink={appShell && liveSpotterEngineer && displaySettings.launchOnLoginOwner !== "desktop"} />;
