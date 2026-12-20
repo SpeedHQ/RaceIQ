@@ -359,8 +359,8 @@ test("S2 active-plan request failure keeps the live plan and Retry restores the 
     await page.getByRole("dialog").locator("summary").filter({ hasText: "Race plan" }).click();
     const details = page.getByTestId("live-race-strategy");
     await expect(details).toContainText("Manual selected strategy");
-    await expect(details.getByTestId("race-strategy-tire-life").first()).toContainText("Unknown");
-    await expect(details.getByTestId("race-strategy-tire-life").first()).toContainText("Unavailable");
+    await expect(page.getByRole("dialog").getByTestId("race-strategy-summary").getByTestId("race-strategy-tire-life").first()).toContainText("Unknown");
+    await expect(page.getByRole("dialog").getByTestId("race-strategy-summary").getByTestId("race-strategy-tire-life").first()).toContainText("Unavailable");
     await page.keyboard.press("Escape");
     await page.route("**/api/race-plans/active", (route) => route.fulfill({ status: 503, json: { error: "Injected selection transport failure" } }));
     await page.reload({ waitUntil: "domcontentloaded" });

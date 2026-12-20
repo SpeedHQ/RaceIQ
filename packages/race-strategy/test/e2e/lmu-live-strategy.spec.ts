@@ -127,6 +127,10 @@ test("LMU-L1-L4 native live energy independently limits windows and actual servi
     await graph.screenshot({ path: testInfo.outputPath("lmu-live-service-mobile.png") });
     await runtime.nativeInput({ laps: 3, rainIntensity: 0.4 });
     await runtime.nativeInput({ sessionEvent: 3, laps: 0 });
+    await expect(async () => {
+      if (!await dialog.isVisible()) await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click({ timeout: 2_000 });
+      await expect(graph).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(graph).toHaveAttribute("data-adherence-state", "unknown");
     await unchanged();
     const transitioned = await readStints(live.id);

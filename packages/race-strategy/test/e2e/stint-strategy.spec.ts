@@ -517,6 +517,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
       ], true);
     }
     await runtime.restart();
+    await runtime.waitForStrategyBackfill();
     const persisted = await lapMetrics(api, session.id);
     expect((await stints(api, session.id)).map((stint) => stint.compounds)).toEqual([
       ["hard", "hard", "hard", "hard"],
@@ -995,6 +996,10 @@ test.describe("AF9 live fuel band", () => {
       const over = (await lmuSessions()).at(-1)!;
       await expect.poll(async () => (await readStints(over.id))[0]?.fuel.eligibleLaps).toBeGreaterThanOrEqual(3);
       await runtime.nativeInput({ laps: 0, fuelPerLap: 2.5 });
+      await expect(async () => {
+        if (!await dialog.isVisible()) await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click({ timeout: 2_000 });
+        await expect(fuel).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
       await expect(fuel).toHaveAttribute("aria-label", /Over strategy budget/);
       await expect(adherence).toHaveAttribute("data-adherence-state", "over");
     } finally {

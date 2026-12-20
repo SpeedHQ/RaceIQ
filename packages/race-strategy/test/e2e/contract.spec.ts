@@ -255,6 +255,7 @@ test("A2/E11 failed HTTP reprocessing rolls back lap replacement, identity, vers
     await expect.poll(async () => (await summaries(api, source.id)).reduce((sum, item) => sum + item.completedLaps, 0)).toBe(3);
     await ingestNativeRun({ carId: 639, timestampMs: 200_000, laps: [lap] }, runtime.udpPort);
     await runtime.restart();
+    await runtime.waitForStrategyBackfill();
     for (const correctIdentity of [false, true]) {
       // Force the real replacement path to delete/reinsert an existing lap.
       await runtime.databaseStatement("UPDATE laps SET raw_byte_offset=NULL WHERE id=(SELECT MAX(id) FROM laps WHERE session_id=?)", [source.id], true);

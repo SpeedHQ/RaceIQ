@@ -1575,6 +1575,7 @@ export async function switchSessionPlanOnActiveChange(scope: { sessionId: number
         WHERE json_extract(session_race_plans.payload, '$.origin') = 'auto'`,
       args: [scope.sessionId, plan.id, scope.driverKey, now, JSON.stringify(plan)],
     }));
+    notifySnapshot(scope.sessionId, await getRaceStrategySnapshot(scope.sessionId));
     return true;
   }
   if (existingPlanId === plan.id) return false;

@@ -35,7 +35,7 @@ test("live quick plan explains missing data, then plans from the current stint w
     await dialog.getByLabel("Total laps").fill("30");
     await dialog.getByLabel("Total laps").blur();
     await dialog.getByTestId("quick-race-plan-generate").click();
-    await expect(dialog.getByText("Choose the tires you used for these laps.")).toBeVisible();
+    await expect(dialog.getByText("Choose the tires used for these laps.")).toBeVisible();
     await expect(dialog.getByTestId("quick-race-plan-options")).toHaveCount(0);
     await dialog.getByTestId("quick-race-plan-compound").selectOption("sport");
     await dialog.getByTestId("quick-race-plan-generate").click();

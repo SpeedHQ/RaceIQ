@@ -1,5 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
 
 declare global {
   interface Window {
@@ -119,6 +120,19 @@ test("spotter, race-engineer and opponent-pace lines all play through live TTS a
   await installAudioProbe(page, 30);
   await enableLiveEngineer(page, { radioSpotterEnabled: true, radioRaceEngineerEnabled: true, radioStaticEnabled: false, pocketTtsPath: "" });
   const synthesized: unknown[] = [];
+  // Callout languages are selectable only once their voice pack is installed; CI has none downloaded.
+  await page.route("**/api/live-engineer/voice-packs", async (route) => {
+    try {
+      const response = await route.fetch();
+      const collection = await response.json() as { packs: Array<{ language: string; requiredVersion: string; installedVersion: string | null }> };
+      const template = collection.packs[0]!;
+      const packs = LIVE_ENGINEER_CALLOUT_LANGUAGES.map((language) => ({ ...(collection.packs.find((pack) => pack.language === language) ?? template), language, installedVersion: template.requiredVersion }));
+      await route.fulfill({ response, json: { ...collection, packs } });
+    } catch (error) {
+      // A refetch can still be in flight when the test closes the page.
+      if (!page.isClosed()) throw error;
+    }
+  });
   await page.route("**/api/live-engineer/tts", async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: { state: "unavailable", reason: "executable-missing", detail: "pocket-tts not found on PATH" } });
     synthesized.push(route.request().postDataJSON());
