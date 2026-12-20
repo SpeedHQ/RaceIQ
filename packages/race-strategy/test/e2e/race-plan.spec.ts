@@ -177,9 +177,13 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     expect(saved.stints[0]?.evidence).toBeNull();
     expect(saved.gameId).toBe("fm-2023");
     expect(saved.stints[0]?.baseline?.sources.length).toBeGreaterThan(0);
-    expect(saved.stints[0]?.baseline?.fuel.value).toBeCloseTo(readyEvidence.fuel.value!, 6);
+    const weighted = (select: (stint: typeof sealed[number]) => { value: number | null; eligibleLaps: number }) => {
+      const rates = sealed.map(select).filter((rate) => rate.value != null && rate.eligibleLaps > 0);
+      return rates.reduce((total, rate) => total + rate.value! * rate.eligibleLaps, 0) / rates.reduce((total, rate) => total + rate.eligibleLaps, 0);
+    };
+    expect(saved.stints[0]?.baseline?.fuel.value).toBeCloseTo(weighted((stint) => stint.fuel), 6);
     expect(saved.stints[0]?.compounds).toEqual(readyEvidence.compounds);
-    saved.stints[0]?.baseline?.tires.forEach((tire, wheel) => expect(tire.value).toBeCloseTo(readyEvidence.tires[wheel]!.value!, 6));
+    saved.stints[0]?.baseline?.tires.forEach((tire, wheel) => expect(tire.value).toBeCloseTo(weighted((stint) => stint.tires[wheel]!), 6));
     // A newer different combo must not silently borrow the previous car/track's evidence.
     await ingestNativeRun({ ...sourceRun, carId: 642, trackId: 6, timestampMs: 1_000_000, laps: [] }, runtime.udpPort);
     const latestSession = await sessionFor(api, "fm-2023");
