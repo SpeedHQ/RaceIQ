@@ -52,12 +52,12 @@ function RadarWidgetSettings() {
     <label className="block text-xs font-medium">
       <span className="flex justify-between">{m.settings_radio_proximity_radar_sensitivity()}<span className="tabular-nums text-app-text-muted">{Math.round(sensitivity * 100)}%</span></span>
       <input type="range" className="mt-1 w-full accent-app-accent" min={Math.round(RADAR_SENSITIVITY_MIN * 100)} max={Math.round(RADAR_SENSITIVITY_MAX * 100)} step={5} value={Math.round(sensitivity * 100)}
-        onChange={(event) => setSensitivity(Number(event.target.value) / 100)} onPointerUp={commitSensitivity} onKeyUp={commitSensitivity} onBlur={commitSensitivity} />
+        onChange={(event) => setSensitivity(Number(event.target.value) / 100)} onPointerUp={commitSensitivity} onKeyUp={commitSensitivity} />
     </label>
     <label className="block text-xs font-medium">
       <span className="flex justify-between">{m.settings_radio_proximity_beep_max_frequency()}<span className="tabular-nums text-app-text-muted">{maxFrequency} Hz</span></span>
       <input type="range" className="mt-1 w-full accent-app-accent" min={BEEP_MAX_FREQUENCY_HZ_MIN} max={BEEP_MAX_FREQUENCY_HZ_MAX} step={1} value={maxFrequency}
-        onChange={(event) => setMaxFrequency(Number(event.target.value))} onPointerUp={commitMaxFrequency} onKeyUp={commitMaxFrequency} onBlur={commitMaxFrequency} />
+        onChange={(event) => setMaxFrequency(Number(event.target.value))} onPointerUp={commitMaxFrequency} onKeyUp={commitMaxFrequency} />
     </label>
   </div>;
 }
