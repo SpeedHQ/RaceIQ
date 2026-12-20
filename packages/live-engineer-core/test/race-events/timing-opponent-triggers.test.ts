@@ -439,6 +439,19 @@ describe("source-backed timing and driver changes", () => {
       expect(run(36, 50)).toHaveLength(1);
     });
 
+    test("a brief gate closure after announcing does not bypass the 90 s cooldown", () => {
+      const state = createPreviousValueState();
+      const run = (seconds: number, speed: number) =>
+        runTimings(state, seconds, { ...trend({}), carsAhead: ahead(2, 2.5) }, timingValues({ "motion.speed": speed })).filter(event => event.eventKey === "battle-ahead");
+      run(0, 50);
+      expect(run(5, 50)).toHaveLength(1);
+      for (const pause of [20, 40]) {
+        expect(run(pause, 0)).toEqual([]);
+        for (let t = pause + 1; t <= pause + 15; t += 1) expect(run(t, 50)).toEqual([]);
+      }
+      expect(run(95, 50)).toEqual([]);
+    });
+
     test("interrupting the pairing restarts the 5 s sustain", () => {
       const state = createPreviousValueState();
       battleKeys(state, 0, 2, 2.5);

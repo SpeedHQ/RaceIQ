@@ -12,7 +12,7 @@ export function defaultFeatureFlags(release: boolean): ReleaseFeatureFlags {
     f1Experiments: !release,
     gameOverlays: !release,
     gt7: false,
-    liveSpotterEngineer: !release,
+    liveSpotterEngineer: true,
     racePlanner: !release,
   };
 }

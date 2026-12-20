@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { defaultFeatureFlags, isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
 
 describe("release feature flags", () => {
-  test("release defaults are off", () => {
-    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: false, racePlanner: false });
+  test("release defaults are off except Live Spotter and Race Engineer", () => {
+    expect(defaultFeatureFlags(true)).toEqual({ f1Experiments: false, gameOverlays: false, gt7: false, liveSpotterEngineer: true, racePlanner: false });
   });
 
   test("development defaults are on", () => {
