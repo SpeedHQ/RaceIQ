@@ -485,6 +485,9 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
     await ingestNativeRun({ carId: 642, firstLap: 3, timestampMs: 201_250, initialFuel: 0.9, initialWear: [0.02, 0.02, 0.02, 0.02], laps: [measuredLap, measuredLap] }, runtime.udpPort);
     await expect.poll(async () => (await stints(api, session.id)).length).toBe(2);
 
+    // Settle finalization and startup repair first; either would rebuild the stints edited below.
+    await runtime.restart();
+    await runtime.waitForStrategyBackfill();
     await runtime.crash();
     const stintRows = z.array(z.object({ id: z.string(), payload: z.string() })).parse(
       await runtime.databaseStatement("SELECT id,payload FROM strategy_stints WHERE session_id=? ORDER BY json_extract(payload,'$.ordinal')", [session.id]),
