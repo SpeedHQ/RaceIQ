@@ -24,6 +24,16 @@ function fixture(): Buffer {
   b.writeUInt32LE(2,L.mSequenceNumber); return b;
 }
 const packet = (b:Buffer,t=1800000000000) => normalizeAMS2Frame(encodeAMS2Frame(b,t,1))!;
+test.each([[-1, -127], [-0.5, -63], [0, 0], [0.5, 64], [1, 127]])("normalizes native steering %s to right-positive %s", (native, canonical) => {
+  const memory = fixture();
+  memory.writeFloatLE(native, L.mUnfilteredSteering);
+  const p = packet(memory);
+  expect(p.Steer).toBe(canonical);
+  expect(p.nativeInputs).toMatchObject({ steering: native, steeringUnit: "ratio", steeringPositive: "right" });
+  const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ams2", requested: [{ semanticId: "inputs.steer" }] });
+  const view = resolver.createFrameView(p, { timestamp: { domain: "session", milliseconds: 1000 }, updateSequence: 1n });
+  expect(view.resolveValue(resolver.slot("inputs.steer")).value).toBe(canonical);
+});
 describe("AMS2 native capture",()=>{
   test("keeps captured grid starts eligible without losing pit-cycle or partial-start exclusions", () => {
     const start = packet(fixture());

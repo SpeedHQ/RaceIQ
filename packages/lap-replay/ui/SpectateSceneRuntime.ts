@@ -1671,7 +1671,6 @@ export class SpectateSceneRuntime {
       temperatureThresholds: adapter.tireTempThresholds,
       // Forza worlds are mirror images of the real circuits.
       mirroredWorld: this.pair.gameId === "fm-2023",
-      replay: true,
     };
     // World position and heading already account for F1's reflected X axis.
     // Mirroring the car here would place its left wheels on the driver's right.

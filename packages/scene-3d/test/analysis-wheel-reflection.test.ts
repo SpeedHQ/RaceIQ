@@ -64,16 +64,15 @@ for (const adapter of replayAdapters) {
         const frame = { values: { "inputs.steer": steer }, states: {}, freshness: {} };
         const config = { gameId: adapter.id, carModel, temperatureSemanticId: "tire.temperature.core", temperatureThresholds: { cold: 60, warm: 90, hot: 110 }, mirroredWorld } satisfies AnalysisWheelConfig;
         const angle = steeringAngleRadians(steer, adapter);
-        const expected = (mirroredWorld || adapter.id === "ams2") ? -angle : angle;
+        const expected = mirroredWorld ? angle : -angle;
         try {
-          updateAnalysisWheels(wheels, frame, { ...config, replay: true }, 0, 1, false);
-          for (const [index, wheel] of wheels.entries()) {
-            expect(wheel.pivot.rotation.y).toBeCloseTo(index < 2 ? expected : 0);
-          }
-          // Non-replay callers retain their original steering transform.
           updateAnalysisWheels(wheels, frame, config, 0, 1, false);
           for (const [index, wheel] of wheels.entries()) {
-            expect(wheel.pivot.rotation.y).toBeCloseTo(index < 2 ? (mirroredWorld ? -angle : angle) : 0);
+            expect(wheel.pivot.rotation.y).toBeCloseTo(index < 2 ? expected : 0);
+            // Local +X is forward and +Z is the driver's right.
+            const heading = wheel.root.position.clone().set(1, 0, 0).applyQuaternion(wheel.pivot.quaternion);
+            const side = index < 2 ? Math.sign(steer) * (mirroredWorld ? -1 : 1) : 0;
+            expect(Math.sign(heading.z) || 0).toBe(side || 0);
           }
         } finally { wheels.forEach(disposeWheelResource); }
       });

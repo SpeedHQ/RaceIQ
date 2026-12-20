@@ -5,7 +5,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
-- Fixed reversed front-wheel steering direction during AMS2 lap replay.
+- Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 

@@ -397,7 +397,8 @@ export function estimateWheelSlipAngles(
   };
   const result = wheelOffsets.map(([forwardOffset, rightOffset], wheel) => {
     const velocity = wheelVelocity([forwardOffset, rightOffset]);
-    const wheelYaw = currentYaw + (wheel < 2 ? steering : 0);
+    // World heading increases leftward; canonical steering is right-positive.
+    const wheelYaw = currentYaw - (wheel < 2 ? steering : 0);
     const forward = velocity[0]! * Math.sin(wheelYaw) + velocity[1]! * Math.cos(wheelYaw);
     const lateral = velocity[0]! * Math.cos(wheelYaw) - velocity[1]! * Math.sin(wheelYaw);
     return Number.isFinite(forward) && Number.isFinite(lateral) && Math.hypot(forward, lateral) >= 1
