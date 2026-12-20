@@ -119,9 +119,10 @@ export class DurableStrategyTracker implements DurableStrategyPort {
   }
   private createStint(packet: TelemetryPacket): void {
     if (!this.session) return;
-    // AC Evo can start a session before its static page names the car or track; the session row is backfilled later,
-    // so a stint keyed to the blank identity would fail every identity check and be discarded for the whole session.
-    this.identityPending = packet.gameId === "ac-evo" && (!packet.carId || !packet.trackId);
+    // A session can start before the game names its car (AC Evo's static page arrives late); the session row is
+    // backfilled later, so a stint keyed to a blank car would fail every identity check and be discarded.
+    // A track that never resolves still records stints; they just never match historical baselines.
+    this.identityPending = !packet.carId;
     if (this.identityPending) return;
     const context = strategyContext(packet);
     const ordinal = ++this.ordinal;
