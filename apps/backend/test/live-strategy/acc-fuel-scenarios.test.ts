@@ -101,7 +101,7 @@ test("ACC multi-lap scenarios isolate fuel escalation and scheduled pit sequence
   expect(relevantTriggers(runScenario(source, "scheduled-pit-sequence"))).toEqual(["pit-this-lap", "pit-pit-pit", "pit-entry"]);
 });
 
-test("FM recording preserves player fuel without inventing pit advice from missing consumption evidence", async () => {
+test("FM recording preserves player fuel and withholds fuel advice until a completed lap measures consumption", async () => {
   const { rawPackets } = await parseDump(fmRecordingSupport, FM_RECORDING, { capturePackets: true });
   const replay = runLiveEngineerSessionReplay({
     session: { id: 1, gameId: "fm-2023" },
@@ -130,16 +130,16 @@ test("FM recording preserves player fuel without inventing pit advice from missi
   expect(activeFrame.freshness["fuel.fuel-percent"]).toBe("fresh");
 
   const fuelSystem = replay.systems.find((system) => system.systemId === "race-engineer:Fuel");
-  expect(fuelSystem?.lifecycle).toBe("unavailable");
-  expect(fuelSystem?.transitions.every((transition) => transition.lifecycle === "unavailable")).toBe(true);
-  for (const semanticId of ["fuel.remaining-volume", "fuel.fuel-per-lap"]) {
-    const dependency = fuelSystem?.transitions[0]?.dependencies.find((item) => item.semanticId === semanticId);
-    expect(dependency).toBeDefined();
-    expect(dependency?.state).not.toBe("ok");
-  }
+  const initial = fuelSystem?.transitions[0];
+  expect(initial?.lifecycle).toBe("unavailable");
+  expect(initial?.dependencies.find((item) => item.semanticId === "fuel.laps-remaining")?.state).not.toBe("ok");
+  const firstLapCrossing = rawPackets.findIndex((packet, index) => index > 0 && packet.LapNumber !== rawPackets[index - 1]!.LapNumber);
+  expect(firstLapCrossing).toBeGreaterThan(0);
+  const firstAvailable = fuelSystem?.transitions.find((transition) => transition.lifecycle !== "unavailable");
+  expect(firstAvailable?.frameIndex).toBeGreaterThanOrEqual(firstLapCrossing);
+  expect(replay.annotations.filter((annotation) => annotation.family === "Fuel" && annotation.frameIndex < firstLapCrossing)).toEqual([]);
   expect(replay.annotations.filter((annotation) =>
-    annotation.family === "Fuel"
-    || ["pit-this-lap", "pit-pit-pit"].includes(annotation.action)
+    ["pit-this-lap", "pit-pit-pit"].includes(annotation.action)
     || annotation.segmentIds.some((segment) => ["pit-this-lap", "pit-pit-pit"].includes(segment)),
   )).toEqual([]);
 });

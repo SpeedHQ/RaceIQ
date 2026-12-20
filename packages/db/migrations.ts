@@ -2533,6 +2533,21 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       `CREATE INDEX events_session_source_idx ON events(session_id, source, id)`,
     ],
   },
+  {
+    version: 100,
+    name: "clear pit estimates on session identity corrections",
+    sql: [
+      `DROP TRIGGER IF EXISTS strategy_identity_change`,
+      `CREATE TRIGGER strategy_identity_change BEFORE UPDATE OF car_id, track_id, game_id, ownership ON sessions
+        WHEN OLD.car_id IS NOT NEW.car_id OR OLD.track_id IS NOT NEW.track_id OR OLD.game_id IS NOT NEW.game_id OR OLD.ownership IS NOT NEW.ownership BEGIN
+        INSERT INTO strategy_history_revisions(game_id, driver_key, revision)
+          SELECT NEW.game_id, driver_key, 1 FROM strategy_stints WHERE session_id = OLD.id GROUP BY driver_key
+          ON CONFLICT(game_id, driver_key) DO UPDATE SET revision = revision + 1;
+        DELETE FROM strategy_stints WHERE session_id = OLD.id;
+        DELETE FROM pit_estimates WHERE session_id = OLD.id;
+      END`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);
