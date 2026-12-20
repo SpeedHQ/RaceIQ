@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
+import { CapturingDbAdapter, NullSessionRecorderAdapter, NullWsAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import type { LiveTelemetryPublication } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing";
@@ -24,11 +24,10 @@ interface SegmentFrame {
   segments: Extract<LiveSegmentTiming, { status: "live" }>;
 }
 
-class SegmentCapturingWsAdapter extends CapturingWsAdapter {
+class SegmentCapturingWsAdapter extends NullWsAdapter {
   readonly segmentFrames: SegmentFrame[] = [];
 
   override publishTelemetry(publication: LiveTelemetryPublication): void {
-    super.publishTelemetry(publication);
     const segments = publication.projection?.frame?.context.segments;
     if (segments?.status !== "live") return;
     this.segmentFrames.push({
@@ -40,7 +39,14 @@ class SegmentCapturingWsAdapter extends CapturingWsAdapter {
   }
 }
 
-async function replayFixture(): Promise<SegmentFrame[]> {
+let replay: Promise<SegmentFrame[]> | null = null;
+
+function replayFixture(): Promise<SegmentFrame[]> {
+  replay ??= replayFixtureOnce();
+  return replay;
+}
+
+async function replayFixtureOnce(): Promise<SegmentFrame[]> {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   let offset = buf.length >= 8 && buf.readUInt32LE(0) === META_FRAME_MAGIC ? 8 + buf.readUInt32LE(4) : 0;
   const serverGame = getServerGame("f1-2025");
