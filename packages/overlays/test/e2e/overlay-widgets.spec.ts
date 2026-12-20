@@ -24,7 +24,7 @@ const REPLAY_QUERY = "packets=400&intervalMs=40";
 const TREND_REPLAY_QUERY = "packets=600&intervalMs=35";
 const TREND_MARKER = /^(Gaining|Losing)( \d+\.\d s\/lap)?$|^Gap steady$/;
 
-async function expectTrendMarkerDuringReplay(browser: Browser, request: APIRequestContext, game: "f1-2025" | "ac-evo"): Promise<void> {
+async function expectTrendMarkerDuringReplay(browser: Browser, request: APIRequestContext, game: "f1-2025"): Promise<void> {
   await withPages(browser, ["relative"], async (pages) => {
     await expect(notLive(pages.relative)).toBeAttached({ timeout: 30_000 });
     const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME[game]}?${TREND_REPLAY_QUERY}`, { timeout: 60_000 });
@@ -176,8 +176,14 @@ test.describe("game overlay widgets", () => {
     await expectTrendMarkerDuringReplay(browser, request, "f1-2025");
   });
 
-  test("E2 AC Evo replay: relative shows a labelled gap trend marker on a neighbour row", async ({ browser, request }) => {
-    await expectTrendMarkerDuringReplay(browser, request, "ac-evo");
+  // The committed AC Evo recording has no opponents (one position row, neighbour gaps always 0), so there is no gap to trend.
+  test("E2 AC Evo replay without opponents: relative shows no gap trend marker", async ({ browser, request }) => {
+    await withPages(browser, ["relative"], async (pages) => {
+      await expect(notLive(pages.relative)).toBeAttached({ timeout: 30_000 });
+      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["ac-evo"]}?${TREND_REPLAY_QUERY}`, { timeout: 60_000 });
+      await expectReplayDone(await replay, RECORDING_BY_GAME["ac-evo"]);
+      await expect(pages.relative.getByRole("img", { name: TREND_MARKER })).toHaveCount(0);
+    });
   });
 
   test("E3 FM 2023 replay: relative shows no gap trend marker and its text is unchanged", async ({ browser, request }) => {

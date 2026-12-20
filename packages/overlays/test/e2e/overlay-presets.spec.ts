@@ -11,7 +11,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
  */
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
-const PRACTICE_WIDGETS = ["timing", "delta", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"];
+const PRACTICE_WIDGETS = ["timing", "delta", "segments", "sectors", "laps", "pace", "inputs", "brakepoints", "throttlepoints", "trackmap", "tires"];
 
 type StoredPlacement = { id: string; widget: string; x: number; y: number; width: number; height: number };
 type StoredLayout = { version: 1; unit: "metric" | "imperial"; placements: Record<string, unknown>[] };

@@ -39,6 +39,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
+import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-conditions-backfill";
 import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
@@ -290,8 +291,9 @@ async function main(): Promise<void> {
     console.log("[DB Seed] Demo rows ready.");
   }
   markOnboardingComplete();
-  // Seeded databases ship with strategy history so every server start skips the full recording backfill.
+  // Seeded databases ship with strategy history and lap conditions so every server start skips the full recording backfills.
   console.log("[DB Seed] Strategy backfill:", await backfillSessionStrategies());
+  console.log("[DB Seed] Lap conditions backfill:", await backfillLapConditions());
   const indexDurationMs = await index;
   const seedDurationMs = performance.now() - seedStartedAt;
   console.log(`[DB Seed] Durations: seed=${seedDurationMs.toFixed(1)}ms, import=${importDurationMs.toFixed(1)}ms, index=${indexDurationMs.toFixed(1)}ms.`);

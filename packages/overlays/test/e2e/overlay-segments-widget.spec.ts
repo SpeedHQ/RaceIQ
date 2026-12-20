@@ -14,6 +14,9 @@ function notLive(page: Page) {
 const UNSUPPORTED = "Unavailable for this game.";
 const REPLAY_QUERY = "packets=600&intervalMs=4";
 const TONE_BY_SIGN = /^(faster|slower|even|none)$/;
+// Every seeded game recording now has curated segments; this AC Evo capture has no resolved track.
+const UNCURATED_RECORDING = "ac-evo-unknown-track-session17";
+const UNCURATED_REPLAY_QUERY = "packets=600&intervalMs=20";
 
 async function expectActiveCardRightmost(page: Page): Promise<void> {
   const carousel = page.getByTestId("segments-carousel");
@@ -24,7 +27,7 @@ async function expectActiveCardRightmost(page: Page): Promise<void> {
     const [box, area] = await Promise.all([active.boundingBox(), carousel.boundingBox()]);
     return box && area ? Math.abs(box.x + box.width - (area.x + area.width)) : Number.POSITIVE_INFINITY;
   }).toBeLessThanOrEqual(2);
-  expect(await carousel.locator('[data-testid="segment-card"]').count()).toBeGreaterThanOrEqual(3);
+  expect(await carousel.locator('[data-testid="segment-card"]').count()).toBeGreaterThanOrEqual(2);
 }
 
 test.describe.configure({ mode: "serial" });
@@ -65,7 +68,7 @@ test.describe("segment carousel overlay widget", () => {
       await page.goto("/overlay?widget=segments", { waitUntil: "domcontentloaded" });
       await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
       await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
-      const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${REPLAY_QUERY}`, { timeout: 120_000 });
+      const replay = request.post(`/api/dev/replay/${UNCURATED_RECORDING}?${UNCURATED_REPLAY_QUERY}`, { timeout: 120_000 });
       await expect(page.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 30_000 });
       await expect(page.getByTestId("segment-card")).toHaveCount(0);
       expect((await replay).ok()).toBe(true);

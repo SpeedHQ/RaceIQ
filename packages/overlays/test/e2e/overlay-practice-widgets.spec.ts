@@ -140,15 +140,14 @@ test.describe("practice overlay widgets", () => {
     });
   }
 
-  // E4 (PW4, UB3): pit shows laps until the stop and the limiting factor from context.pit.
-  test("E4 F1 25 replay: pit estimate shows pit-in laps and the limiter", async ({ browser, request }) => {
+  // E4 (PW4, UB3): the pit estimate shows fuel and tire laps; pit-in and the limiter appear only once a stop is needed before the finish.
+  test("E4 F1 25 replay: pit estimate shows fuel and tire laps", async ({ browser, request }) => {
     const { context, page } = await openWidget(browser, "widget=pit");
     try {
       await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
-      await expect(page.locator("#root")).toContainText(/Pit estimate[\s\S]*(Fuel|Tire) limited/i, live);
-      await expect(page.locator("#root")).toContainText(/Pit in\s+\d+\.\d\s*laps/i, live);
+      await expect(page.locator("#root")).toContainText(/Pit estimate[\s\S]*Fuel laps\s+\d+\.\d\s*laps[\s\S]*Tire laps\s+\d+\.\d\s*laps/i, live);
       expect((await replay).ok()).toBe(true);
     } finally {
       await context.close();
