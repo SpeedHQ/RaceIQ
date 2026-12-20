@@ -53,6 +53,25 @@ describe("damage policy", () => {
     const second = run("f1-2025", [{ time: 10000, events: [damage(10000, "rear-wing", 1, 10)] }, { time: 13000 }], policy);
     expect(second[1]).toHaveLength(1);
   });
+
+  test("mechanical damage outranks bodywork from the same crash, then bodywork speaks", () => {
+    const out = run("ac-evo", [
+      { time: 0, events: [damage(0, "front-bodywork", 1, 76), damage(0, "front-left-suspension", 1, 6.8)] }, { time: 3000 }, { time: 3500 },
+    ]);
+    expect(out[1]).toEqual([["damage-reported", "front-left-suspension", false, "normal"]]);
+    expect(out[2]).toEqual([["damage-reported", "front-bodywork", false, "normal"]]);
+  });
+
+  test("bodywork speaks again only when its raw reading at least doubles", () => {
+    const out = run("ac-evo", [
+      { time: 0, events: [damage(0, "front-bodywork", 1, 10)] }, { time: 3000 },
+      { time: 5000, events: [damage(5000, "front-bodywork", 1, 15)] }, { time: 9000 },
+      { time: 10000, events: [damage(10000, "front-bodywork", 1, 25)] }, { time: 14000 },
+    ]);
+    expect(out[1]).toEqual([["damage-reported", "front-bodywork", false, "normal"]]);
+    expect(out[3]).toEqual([]);
+    expect(out[5]).toEqual([["damage-reported", "front-bodywork", false, "normal"]]);
+  });
 });
 
 describe("flag policy", () => {
