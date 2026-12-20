@@ -128,3 +128,46 @@ Additional Stage 2 matches
 | Taruma_Internacional | Taruma | 3047.0 | Standard archive after chicane is matched |
 | VeloCittaClubDay | VelocittaCD | 1721.3 | CD suffix; TD already matched separately |
 | Watkins_Glen_GP | Watkins_Glen | 5440.3 | Full GP vs separately catalogued GP inner loop and short layouts; shared guide identifies full course |
+
+
+## Stage 3 stock-cache reconciliation
+
+The local AMS2 Content Manager stock cache (`stock_keys/1.6.9.96.json`)
+provides location/variation keys and their physics archive paths. The 22 direct
+matches below were checked against those paths and the existing bundled SVG
+inventory. The cache predates the installed 1.7 game. It supplies identity
+evidence, not observed telemetry names or replacement track lengths.
+
+| Catalog layout | Existing geometry | Stock cache variation / physics archive |
+|---|---|---|
+| `Brasilia_Full` | `Brasilia` | `Brasilia/Brasilia_Full` / `brasilia_physics.bff` |
+| `Cascais_1988` | `Estoril_1988` | `Cascais/Cascais_1988` / `estoril_1988_physics.bff` |
+| `Cascais_Alternate` | `Estoril_2019_T` | `Cascais/Cascais_Alternate` / `estoril_2019_t_physics.bff` |
+| `Cascavel2` | `Cascavel` | `Cascavel4/Cascavel2` / `cascavel_physics.bff` |
+| `CopaSaoPauloStage2` | `Granja_Viana_CSP2` | `Granja_Viana/CopaSaoPauloStage2` / `granja_viana_csp2_physics.bff` |
+| `CuritibaInternacional` | `Curitiba` | `Curitiba/CuritibaInternacional` / `curitiba_physics.bff` |
+| `Daytona_Road_Course` | `Daytona_Circuit` | `Daytona/Daytona_Road_Course` / `daytona_circuit_physics.bff` |
+| `Daytona_Speedway_Tri_Oval` | `Daytona` | `Daytona/Daytona_Speedway_Tri_Oval` / `daytona_physics.bff` |
+| `GoianiaMixed` | `Goiania` | `Goiania/GoianiaMixed` / `goiania_physics.bff` |
+| `Ibarra2` | `Ibarra` | `Ibarra4/Ibarra2` / `ibarra_physics.bff` |
+| `Imola_GP_2018` | `Imola` | `ImolaAMS2/Imola_GP_2018` / `imola_physics.bff` |
+| `Ortona1` | `Ortona` | `Ortona/Ortona1` / `ortona_physics.bff` |
+| `Road_America_RC` | `Road_America` | `Road_America/Road_America_RC` / `road_america_physics.bff` |
+| `Salvador_Street_Circuit` | `Salvador` | `Salvador/Salvador_Street_Circuit` / `salvador_physics.bff` |
+| `SantaCruzDoSul` | `SantaCruz` | `SantaCruz/SantaCruzDoSul` / `santacruz_physics.bff` |
+| `Silverstone_GP` | `Silverstone_2019` | `Silverstone/Silverstone_GP` / `silverstone_2019_physics.bff` |
+| `Spa_Francorchamps_1970_1000km` | `Spa-Francorchamps_1970_NC` | `SpaFrancorchamps/Spa_Francorchamps_1970_1000km` / `spa-francorchamps_1970_nc_physics.bff` |
+| `Spielberg_Modern` | `Spielberg_GP` | `Spielberg/Spielberg_Modern` / `spielberg_gp_physics.bff` |
+| `VeloCitta1` | `Velocitta` | `VeloCitta/VeloCitta1` / `velocitta_physics.bff` |
+| `Velopark_2010` | `Velopark` | `Velopark/Velopark_2010` / `velopark_physics.bff` |
+| `Velopark_2017` | `Velopark2` | `Velopark/Velopark_2017` / `velopark2_physics.bff` |
+| `Velopark_2017_STT` | `Velopark2_STT` | `Velopark/Velopark_2017_STT` / `velopark2_stt_physics.bff` |
+| `Cascais` | `Estoril_2019` | `Cascais/Cascais_GP` / `estoril_2019_physics.bff` |
+| `CampoGrande1` | `CampoGrande` | `CampoGrande/CampoGrande` / `campogrande_physics.bff` |
+
+The last two rows are historical aliases. Cascais_GP is the current GP
+variation alongside the separate 1988 and Alternate variants. CampoGrande
+is the sole stock-cache variation for the legacy CampoGrande1 row. Its
+historical equivalence is inferred from the single layout and naming.
+Existing recorded IDs remain unchanged. The runtime 1% length check remains
+active and can reject a mismatched recording. No cache is needed at runtime.

@@ -343,3 +343,166 @@ test("reviewed AMS2 historical and configuration matches preserve IDs and native
     expect(ams2TrackGeometry.outline(nativeId)).toEqual(svgGeometry(geometry).centerLine!);
   }
 });
+
+// Stage 3: verified stock-cache variations and historical aliases.
+const stage3Mappings = [
+  [
+    "202837760",
+    "Brasilia_Full",
+    "Brasilia"
+  ],
+  [
+    "-869897529",
+    "Cascais_1988",
+    "Estoril_1988"
+  ],
+  [
+    "-1015082583",
+    "Cascais_Alternate",
+    "Estoril_2019_T"
+  ],
+  [
+    "-916478809",
+    "Cascavel2",
+    "Cascavel"
+  ],
+  [
+    "-939269561",
+    "CopaSaoPauloStage2",
+    "Granja_Viana_CSP2"
+  ],
+  [
+    "844082431",
+    "CuritibaInternacional",
+    "Curitiba"
+  ],
+  [
+    "467707118",
+    "Daytona_Road_Course",
+    "Daytona_Circuit"
+  ],
+  [
+    "2054003546",
+    "Daytona_Speedway_Tri_Oval",
+    "Daytona"
+  ],
+  [
+    "-438882031",
+    "GoianiaMixed",
+    "Goiania"
+  ],
+  [
+    "2111076703",
+    "Ibarra2",
+    "Ibarra"
+  ],
+  [
+    "731129913",
+    "Imola_GP_2018",
+    "Imola"
+  ],
+  [
+    "809214670",
+    "Ortona1",
+    "Ortona"
+  ],
+  [
+    "-398562049",
+    "Road_America_RC",
+    "Road_America"
+  ],
+  [
+    "761562120",
+    "Salvador_Street_Circuit",
+    "Salvador"
+  ],
+  [
+    "1932830334",
+    "SantaCruzDoSul",
+    "SantaCruz"
+  ],
+  [
+    "-931849903",
+    "Silverstone_GP",
+    "Silverstone_2019"
+  ],
+  [
+    "1170932587",
+    "Spa_Francorchamps_1970_1000km",
+    "Spa-Francorchamps_1970_NC"
+  ],
+  [
+    "735562025",
+    "Spielberg_Modern",
+    "Spielberg_GP"
+  ],
+  [
+    "1882187011",
+    "VeloCitta1",
+    "Velocitta"
+  ],
+  [
+    "193535285",
+    "Velopark_2010",
+    "Velopark"
+  ],
+  [
+    "-1642426225",
+    "Velopark_2017",
+    "Velopark2"
+  ],
+  [
+    "-1732031247",
+    "Velopark_2017_STT",
+    "Velopark2_STT"
+  ],
+  [
+    "1650761166",
+    "Cascais",
+    "Estoril_2019"
+  ],
+  [
+    "2135405654",
+    "CampoGrande1",
+    "CampoGrande"
+  ]
+] as const;
+
+test("Stage 3 AMS2 mappings preserve IDs, geometry and runtime length validation", () => {
+  for (const [id, layout, geometry] of stage3Mappings) {
+    const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+    expect(track.id).toBe(id);
+    expect(track.geometryLayout).toBe(geometry);
+    expect(ams2TrackGeometry.outline(id)).toEqual(svgGeometry(geometry).centerLine!);
+    const nativeName = `Test location - ${layout}`;
+    const recordedId = ams2IdentityId(nativeName);
+    registerAMS2Identity(1, "Test car", recordedId, nativeName, track.lengthM!);
+    expect(getAMS2CatalogTrack(recordedId)?.id).toBe(id);
+    expect(ams2TrackGeometry.outline(recordedId)).toEqual(svgGeometry(geometry).centerLine!);
+    registerAMS2Identity(1, "Test car", recordedId, nativeName, track.lengthM! * 2);
+    expect(ams2TrackGeometry.outline(recordedId)).toBeNull();
+  }
+});
+
+test.each([
+  ["Cascais - Cascais_GP", "Cascais", "Estoril_2019"],
+  ["Cascais - Cascais", "Cascais", "Estoril_2019"],
+  ["CampoGrande - CampoGrande", "CampoGrande1", "CampoGrande"],
+  ["CampoGrande - CampoGrande1", "CampoGrande1", "CampoGrande"],
+])("historical and current name %s resolves without changing recording ID", (name, layout, geometry) => {
+  const recordedId = ams2IdentityId(name);
+  const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+  registerAMS2Identity(1, "Test car", recordedId, name, track.lengthM!);
+  expect(getAMS2CatalogTrack(recordedId)?.id).toBe(track.id);
+  expect(ams2TrackGeometry.outline(recordedId)).toEqual(svgGeometry(geometry).centerLine!);
+});
+
+test("AMS2 catalog coverage and CSV mirror remain consistent", () => {
+  const csv = readFileSync(resolve(import.meta.dir, "../../game-ams2-metadata/src/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
+  const fields = ["id", "serverId", "layout", "telemetryName", "name", "variant", "nativeLengthM", "lengthM", "geometryLayout", "commonTrackName", "gridSize"] as const;
+  const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  expect(ams2TrackCatalog).toHaveLength(222);
+  expect(ams2TrackCatalog.filter(track => track.geometryLayout)).toHaveLength(222);
+  expect(csv[0]).toBe(fields.join(","));
+  expect(csv.slice(1)).toEqual(ams2TrackCatalog.map(track => fields.map(field => quote(track[field])).join(",")));
+});
