@@ -267,14 +267,14 @@ test("combo-pinned strategies migrate, remain independent, and restore through l
     await page.goto(`${runtime.baseURL}/live/pit`);
     const selected = page.getByTestId("race-strategy-live");
     await expectPlanInUse(page, a.name);
-    await ingestNativeRun({ carId: 639, trackId: 6, pi: 800, timestampMs: 1_001_000, laps: [] }, runtime.udpPort);
+    await primeNativeRun({ carId: 639, trackId: 6, pi: 800, timestampMs: 1_001_000, laps: [] }, runtime.udpPort, runtime.apiURL);
     await expectPlanInUse(page, b.name);
-    await ingestNativeRun({ carId: 642, trackId: 6, pi: 800, timestampMs: 1_002_000, laps: [] }, runtime.udpPort);
+    await primeNativeRun({ carId: 642, trackId: 6, pi: 800, timestampMs: 1_002_000, laps: [] }, runtime.udpPort, runtime.apiURL);
     await expect(page.getByTestId("pit-estimate-live")).toBeVisible();
     await expect(page.getByTestId("pit-estimate-live")).toContainText("Projection unavailable");
     await expect(selected).not.toBeAttached();
     await expect(page.getByTestId("strategy-adherence")).not.toBeAttached();
-    await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: 1_003_000, laps: [] }, runtime.udpPort);
+    await primeNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: 1_003_000, laps: [] }, runtime.udpPort, runtime.apiURL);
     await expectPlanInUse(page, a.name);
     await runtime.restart();
     expect((await activePlan(api, a))?.id).toBe(a.id);

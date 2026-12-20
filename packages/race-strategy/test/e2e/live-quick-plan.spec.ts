@@ -48,7 +48,7 @@ test("live quick plan explains missing data, then plans from the current stint w
     await expect(page.getByRole("dialog")).not.toBeAttached();
     await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
     await page.getByRole("dialog").locator("summary").filter({ hasText: "Race plan" }).click();
-    await expect(page.getByTestId("live-plan-loaded")).toContainText("Sport");
+    await expect(page.getByRole("dialog").getByTestId("race-strategy-summary")).toContainText("Sport");
     expect(page.url()).toBe(liveUrl);
   } finally {
     await context.close();
