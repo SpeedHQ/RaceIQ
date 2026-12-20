@@ -12,7 +12,7 @@
  * mockable seam. Frames are synthetic: buildLapsZip never parses them.
  */
 import { describe, test, expect, afterEach } from "bun:test";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gunzipSync } from "node:zlib";
 import { mkdirSync, rmSync } from "node:fs";
 import { db } from "@raceiq/db";
@@ -103,8 +103,8 @@ function frameIndices(slice: Buffer, ownedOnly = false): number[] {
   return indices;
 }
 
-function readEntry(bytes: Uint8Array, file: string): Buffer {
-  const unzipped = unzipSync(bytes);
+async function readEntry(bytes: Uint8Array, file: string): Promise<Buffer> {
+  const unzipped = await readZip(bytes);
   expect(Object.keys(unzipped)).toContain(file);
   return Buffer.from(gunzipSync(Buffer.from(unzipped[file])));
 }
@@ -211,7 +211,7 @@ describe("buildLapsZip", () => {
 
     const { bytes, manifest: exported } = await buildLapsZip([lapId]);
 
-    expect(frameIndices(readEntry(bytes, exported.entries[0]!.file))).toEqual([0, 1, 2]);
+    expect(frameIndices(await readEntry(bytes, exported.entries[0]!.file))).toEqual([0, 1, 2]);
     expect(exported.entries[0]!.laps.map(({ lapNumber }) => lapNumber)).toEqual([1]);
   });
 
@@ -222,7 +222,7 @@ describe("buildLapsZip", () => {
     expect(manifest.version).toBe(LAPS_ZIP_VERSION);
     expect(manifest.entries).toHaveLength(1);
 
-    const slice = readEntry(bytes, manifest.entries[0].file);
+    const slice = await readEntry(bytes, manifest.entries[0].file);
     expect(slice.readUInt32LE(0)).toBe(META_FRAME_MAGIC); // meta frame re-prepended
     expect(frameIndices(slice)).toEqual([0, 1, 2]); // lap 1's frames + 1 trigger
   });
@@ -232,7 +232,7 @@ describe("buildLapsZip", () => {
     const { bytes, manifest } = await buildLapsZip([lapIds[0], lapIds[2]]);
     expect(manifest.version).toBe(4);
     expect(manifest.entries[0]!.laps.map((l) => l.lapNumber)).toEqual([1, 3]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     expect(frameIndices(slice)).toEqual([0, 1, 2, 4, 5]);
     expect(frameIndices(slice, true)).toEqual([0, 1, 4]); // Boundary and game-policy finish context never become owned frames.
     expect(slice.indexOf(Buffer.from("SEGM"))).toBeGreaterThanOrEqual(0);
@@ -252,7 +252,7 @@ describe("buildLapsZip", () => {
     const lapId = await insertLap(sid, 1, frameAt(0), 2);
 
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     expect(frameIndices(slice)).toEqual([0, 1]);
   });
 
@@ -266,7 +266,7 @@ describe("buildLapsZip", () => {
     const lapId = await insertLap(sid, 1, META + 30 * (4 + frameBytes), 1);
 
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     const records = [...iterateSessionCaptureRecords(slice)];
     const contextStart = records.findIndex((record) => record.kind === "segment-context");
     const contextEnd = records.findIndex((record) => record.kind === "segment-context-end");
@@ -331,7 +331,7 @@ describe("buildLapsZip", () => {
     const sid = await insertSession(path, "iracing");
     const lapId = await insertLap(sid, 2, offsets[2]!, 1);
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
 
     const exportedFrames = [...iterateSessionCaptureRecords(slice)].flatMap(
       (record) => record.kind === "frame" ? [record.frame] : [],
@@ -363,7 +363,7 @@ describe("buildLapsZip", () => {
     const selectedOffset = META + 2 * (prefix.length + FRAME);
     const lapId = await insertLap(sid, 2, selectedOffset, 1);
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const records = [...iterateSessionCaptureRecords(readEntry(bytes, manifest.entries[0]!.file))];
+    const records = [...iterateSessionCaptureRecords(await readEntry(bytes, manifest.entries[0]!.file))];
     const contextEnd = records.findIndex((record) => record.kind === "segment-context-end");
     expect(records.slice(0, contextEnd).flatMap((record) => record.kind === "frame" ? [record.frame[0]] : [])).toEqual([0, 1]);
     expect(records.slice(contextEnd + 1).flatMap((record) => record.kind === "frame" ? [record.frame[0]] : [])).toEqual([2, 3]);
@@ -408,7 +408,7 @@ describe("buildLapsZip", () => {
     }
     for (const selection of [[1], [0, 1, 2], [0, 2]]) {
       const {bytes, manifest} = await buildLapsZip(selection.map(index => ids[index]!));
-      const records = [...iterateSessionCaptureRecords(readEntry(bytes, manifest.entries[0]!.file))];
+      const records = [...iterateSessionCaptureRecords(await readEntry(bytes, manifest.entries[0]!.file))];
       const exported = records.filter(record => record.kind === "frame");
       const indices = selection.flatMap(index => {
         const window = windows[index]!;

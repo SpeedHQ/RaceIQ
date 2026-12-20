@@ -1,4 +1,6 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from "react";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "../format-track-length";
 import { useTracksCatalogueHost } from "../../host";
 import type { Point, TrackInfo, TrackSectors } from "../../../contracts/types";
 import { InlineTrackMap } from "../InlineTrackMap";
@@ -7,6 +9,7 @@ type Pan = { x: number; z: number };
 type DragState = { startX: number; startY: number; startPanX: number; startPanZ: number };
 interface TrackCanvasPanelProps {
   track: TrackInfo;
+  gameId?: GameId | null;
   outline: Point[] | null;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   dragging: MutableRefObject<DragState | null>;
@@ -140,7 +143,7 @@ export function TrackCanvasPanel(props: TrackCanvasPanelProps) {
       )}
       {/* Track info overlay — bottom left */}
       <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-        {track.lengthKm > 0 && <span>{track.lengthKm} km</span>}
+        {track.lengthKm > 0 && <span>{formatTrackLengthKm(track.lengthKm, props.gameId)} km</span>}
         {corners.length > 0 && (
           <>
             <span className="text-app-text-dim/40">·</span>

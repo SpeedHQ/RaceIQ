@@ -556,20 +556,22 @@ test("F1 Spectate displays recorded string enum modes and keeps locked B motion 
   await page.screenshot({ path: testInfo.outputPath("f1-spectate-desktop.png"), animations: "disabled" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator("[data-mobile-panel-tabs]")).toBeVisible();
-  // Read all edges in one browser frame: the responsive layout updates asynchronously.
-  const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {
-    const input = workspace.querySelector("[data-spectate-inputs]")?.getBoundingClientRect();
-    const overview = workspace.querySelector("[data-spectate-overview]")?.getBoundingClientRect();
-    const playback = workspace.querySelector("[data-spectate-playback]")?.getBoundingClientRect();
-    const hasLayout = (rect: DOMRect | undefined): rect is DOMRect =>
-      rect !== undefined && rect.width > 0 && rect.height > 0;
-    if (!hasLayout(input) || !hasLayout(overview) || !hasLayout(playback)) {
-      throw new Error("F1 responsive controls have no layout");
-    }
-    return { overviewBottom: overview.bottom, inputTop: input.top, inputBottom: input.bottom, playbackTop: playback.top };
-  });
-  expect(layout.overviewBottom).toBeLessThanOrEqual(layout.inputTop);
-  expect(layout.inputBottom).toBeLessThanOrEqual(layout.playbackTop);
+  // Read all edges in one browser frame and retry while the layout settles.
+  await expect(async () => {
+    const layout = await page.locator("[data-spectate-workspace]").evaluate((workspace) => {
+      const input = workspace.querySelector("[data-spectate-inputs]")?.getBoundingClientRect();
+      const overview = workspace.querySelector("[data-spectate-overview]")?.getBoundingClientRect();
+      const playback = workspace.querySelector("[data-spectate-playback]")?.getBoundingClientRect();
+      const hasLayout = (rect: DOMRect | undefined): rect is DOMRect =>
+        rect !== undefined && rect.width > 0 && rect.height > 0;
+      if (!hasLayout(input) || !hasLayout(overview) || !hasLayout(playback)) {
+        throw new Error("F1 responsive controls have no layout");
+      }
+      return { overviewBottom: overview.bottom, inputTop: input.top, inputBottom: input.bottom, playbackTop: playback.top };
+    });
+    expect(layout.overviewBottom).toBeLessThanOrEqual(layout.inputTop);
+    expect(layout.inputBottom).toBeLessThanOrEqual(layout.playbackTop);
+  }).toPass({ timeout: 10_000 });
   await expect(rail).toBeVisible();
   await rail.scrollIntoViewIfNeeded();
   await expect(rail).toBeInViewport();

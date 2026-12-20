@@ -181,6 +181,7 @@ let lapId;
       { headers: { "X-Game-Id": "lmu" } },
     );
     const selectedReplay = await selectedReplayResponse.json();
+    const replayMetrics = instrumentation.getLmuOpponentIndexInstrumentation();
     const comparisonResponse = await replayRoutes.request("/api/laps/" + lapId + "/opponent-comparison", {
       method: "POST",
       headers: { "X-Game-Id": "lmu", "Content-Type": "application/json" },
@@ -194,7 +195,7 @@ let lapId;
       firstPublicationPath: firstStatus.publicationPath,
       secondPublicationPath: secondStatus.publicationPath,
       catalog: { status: firstResponse.status, body: firstCatalog },
-      firstMetrics, secondMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
+      firstMetrics, secondMetrics, replayMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
       comparison: { status: comparisonResponse.status, body: comparison },
       nativeHashBefore, nativeHashAfter, postRequestMetrics: instrumentation.getLmuOpponentIndexInstrumentation(),
     }) + "\n");
@@ -350,6 +351,7 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       catalog: { status: number; body: { indexState: string; sourceRevision: string; sessions: unknown[]; laps: { opponentLapId: string }[] } };
       firstMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number; processCpuUserMicros: number; processCpuSystemMicros: number; peakProcessRssBytes: number };
       secondMetrics: { sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number; blocksWritten: number };
+      replayMetrics: { sourceFramesScanned: number; fullPacketsMaterialized: number };
       selectedReplay: { status: number; body: { envelopes: { sequence: number; values: { semanticId: string; value: unknown }[] }[] } };
       comparison: { status: number; body: { opponent: { opponentLapId: string }; traces: { semanticId: string; opponent: unknown[] }[] } };
       nativeHashBefore: string; nativeHashAfter: string;
@@ -386,7 +388,11 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.comparison.body.traces.length).toBeGreaterThan(0);
     expect(recovered.comparison.body.traces.some((trace) => trace.opponent.length > 0)).toBe(true);
     expect(recovered.nativeHashAfter).toBe(recovered.nativeHashBefore);
-    expect(recovered.postRequestMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
+    expect(recovered.replayMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
+    expect(recovered.replayMetrics.fullPacketsMaterialized).toBe(0);
+    // Comparison streams the player lap's own frames; it must not rescan the whole source like an index rebuild.
+    expect(recovered.postRequestMetrics.sourceFramesScanned - recovered.secondMetrics.sourceFramesScanned)
+      .toBeLessThan(recovered.firstMetrics.sourceFramesScanned);
     expect(recovered.postRequestMetrics).toMatchObject({
       parserStatePrimes: recovered.secondMetrics.parserStatePrimes,
       indexSamplesMaterialized: recovered.secondMetrics.indexSamplesMaterialized,

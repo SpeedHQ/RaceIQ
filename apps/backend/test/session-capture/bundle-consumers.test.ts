@@ -14,7 +14,7 @@ import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { encodeFrameLength, encodeMetaFrame, encodeParserBootstrapFrame, encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, iterateSessionFrames, PARSER_BOOTSTRAP_VERSION, readFramePrefix } from "@raceiq/capture-formats/session/framing";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { iterateSessionCaptureFrames, clearSessionCaptureCache } from "@raceiq/backend-core/session-capture/source-loader";
 import { initServerGameAdapters } from "../../src/games/init";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
@@ -259,7 +259,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   const importedJob = await db.select({ status: sessionCaptureSplitJobs.status })
     .from(sessionCaptureSplitJobs).where(eq(sessionCaptureSplitJobs.sessionId, importedSessionIds[0]!)).get();
   expect(importedJob?.status).toBe("queued");
-  const zippedFiles = unzipSync(archive.bytes);
+  const zippedFiles = await readZip(archive.bytes);
   const exportedEntry = gunzipSync(Buffer.from(zippedFiles[entryName]!));
   const exportedRecords = [...iterateSessionCaptureRecords(exportedEntry)];
   const exportedBootstrap = exportedRecords.find((record) => record.kind === "parser-bootstrap");
@@ -282,7 +282,7 @@ test("bundle-backed archive export imports with real F1 parser bootstrap intact"
   expect(coldReplay?.lapTime).toBe(publishedLap.lapTime);
   expect(coldReplay?.isValid).toBe(publishedLap.isValid);
   const reExport = await buildLapsZip([importedLap.lapId]);
-  const reExportedEntry = gunzipSync(Buffer.from(unzipSync(reExport.bytes)[reExport.manifest.entries[0]!.file]!));
+  const reExportedEntry = gunzipSync(Buffer.from((await readZip(reExport.bytes))[reExport.manifest.entries[0]!.file]!));
   const reExportedRecords = [...iterateSessionCaptureRecords(reExportedEntry)];
   const reExportedBootstrapIndex = reExportedRecords.findIndex((record) => record.kind === "parser-bootstrap");
   const reExportedFrameIndex = reExportedRecords.findIndex((record) => record.kind === "frame");
@@ -318,7 +318,7 @@ test("iRacing checkpoint-dependent archive import cold replay preserves telemetr
   if (!publishedLap?.captureChunkId) throw new Error("iRacing lap bundle was not published");
   const archive = await buildLapsZip([publishedLap.id]);
   const entryName = archive.manifest.entries[0]!.file;
-  const exportedEntry = gunzipSync(Buffer.from(unzipSync(archive.bytes)[entryName]!));
+  const exportedEntry = gunzipSync(Buffer.from((await readZip(archive.bytes))[entryName]!));
   const records = [...iterateSessionCaptureRecords(exportedEntry)];
   expect(records.some((record) => record.kind === "parser-bootstrap" && record.gameId === "iracing")).toBe(true);
   expect(records.findIndex((record) => record.kind === "parser-bootstrap"))
