@@ -150,8 +150,8 @@ test("spotter, race-engineer and opponent-pace lines all play through live TTS a
   expect(await page.evaluate(() => window.radioAudioProbe.started)).toBe(3);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Live Engineer", exact: true }).click();
-  await expect(page.getByLabel("Pocket TTS path")).toBeVisible();
+  await page.getByRole("button", { name: "Race Engineer", exact: true }).click();
+  await page.getByRole("tab", { name: "Language", exact: true }).click();
   await expect(page.getByText("Pocket TTS unavailable: pocket-tts not found on PATH")).toBeVisible();
   const calloutLanguage = page.getByRole("combobox", { name: "Callout language" });
   await expect(calloutLanguage).toHaveValue("Default (English)");
@@ -164,7 +164,8 @@ test("spotter, race-engineer and opponent-pace lines all play through live TTS a
   expect(["Hey, hier ist dein Ingenieur. Ich bin per Funk für dich da. Los geht's auf die Strecke.", "Funk ist live, ich bin bei dir. Auf ein gutes Rennen."]).toContainEqual((synthesized.at(-1) as { text: string }).text);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Live Engineer", exact: true }).click();
+  await page.getByRole("button", { name: "Race Engineer", exact: true }).click();
+  await page.getByRole("tab", { name: "Language", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Callout language" })).toHaveValue("Deutsch");
   expect(browserErrors.errors).toEqual([]);
 });

@@ -136,7 +136,7 @@ test("relative widget shows a coloured risk marker per graded neighbour and none
   await send({ gapTrend: gapTrend({ ahead: neighbour("1", 1.5), behind: neighbour("2", 2.25), riskTracked: false }) }, hasMarkers(0));
   await expect(page.getByText("Ahead")).toBeVisible();
 
-  expect(browserErrors).toEqual([]);
+  expect(browserErrors.errors).toEqual([]);
 });
 
 test("radar draws risk rings for low, medium and high cars only", async ({ page }) => {
@@ -156,5 +156,5 @@ test("radar draws risk rings for low, medium and high cars only", async ({ page 
     await expect(rings).toHaveCount(0, { timeout: 1_000 });
   });
 
-  expect(browserErrors).toEqual([]);
+  expect(browserErrors.errors).toEqual([]);
 });

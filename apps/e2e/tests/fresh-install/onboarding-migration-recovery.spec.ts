@@ -78,7 +78,7 @@ async function reachStorage(page: Page) {
     await expect(page.getByRole("heading", { name: "Access & security" })).toBeVisible();
     await page.getByRole("button", { name: "Next", exact: true }).click();
   }
-  for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Live Engineer voice package", "Launch on Login"]) {
+  for (const heading of ["What's your name?", "Choose the steering wheel displayed during live telemetry.", "Units", "Sound", "Optional Race Engineer voice package", "Launch on Login"]) {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     const advance = page.getByRole("button", { name: /^(Next|Skip for now)$/ });
     await expect(advance).toBeEnabled();
