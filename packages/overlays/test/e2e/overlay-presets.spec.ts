@@ -56,7 +56,7 @@ async function openGameOverlay(page: Page) {
   const editor = page.locator("section").filter({ has: page.getByRole("heading", { name: "Overlay layout", exact: true }) });
   await expect(editor).toBeVisible({ timeout: 30_000 });
   await expect(editor.getByText("Loading overlay layout…")).toBeHidden({ timeout: 15_000 });
-  const controls = editor.getByRole("region", { name: "Layout presets" });
+  const controls = page.getByRole("region", { name: "Layout presets" });
   await expect(controls).toBeVisible();
   await expect(controls.getByText("Loading presets…")).toBeHidden({ timeout: 15_000 });
   return {

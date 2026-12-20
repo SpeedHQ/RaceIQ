@@ -11,9 +11,10 @@ import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings
 
 type WidgetId = "relative" | "delta" | "sectors" | "session" | "fuel" | "tires" | "flags" | "trackmap";
 
-// A page opened after an earlier replay is first re-sent that stream's last frame, so it reads
-// `Telemetry is stale` rather than `Waiting` until the server has nothing newer: both are non-live.
-const NOT_LIVE_YET = /^(Waiting for live telemetry|Telemetry is stale)$/;
+// Widgets render nothing until a frame arrives and `Telemetry is stale` once frames stop: both are non-live.
+function notLive(page: Page) {
+  return page.locator("#root:empty").or(page.getByRole("status").filter({ hasText: /^Telemetry is stale$/ }));
+}
 const TRANSPARENT = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 const UNSUPPORTED = "Unavailable for this game.";
 const STALE = "Telemetry is stale";
@@ -25,7 +26,7 @@ const TREND_MARKER = /^(Gaining|Losing)( \d+\.\d s\/lap)?$|^Gap steady$/;
 
 async function expectTrendMarkerDuringReplay(browser: Browser, request: APIRequestContext, game: "f1-2025" | "ac-evo"): Promise<void> {
   await withPages(browser, ["relative"], async (pages) => {
-    await expect(pages.relative.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+    await expect(notLive(pages.relative)).toBeAttached({ timeout: 30_000 });
     const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME[game]}?${TREND_REPLAY_QUERY}`, { timeout: 60_000 });
     await expect(pages.relative.getByRole("img", { name: TREND_MARKER }).first()).toBeVisible({ timeout: 25_000 });
     await expectReplayDone(await replay, RECORDING_BY_GAME[game]);
@@ -37,7 +38,7 @@ async function openWidget(browser: Browser, widget: WidgetId): Promise<{ context
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const page = await context.newPage();
   await page.goto(`/overlay?widget=${widget}`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#root > *").first()).toBeAttached({ timeout: 60_000 });
+  await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
   return { context, page };
 }
 
@@ -79,7 +80,7 @@ test.describe("game overlay widgets", () => {
   // S1. Games whose replay fixture reports the widget's semantics reach `live` with replayed values.
   test("S1 F1 25 replay: relative, session, fuel, tires, flags and track map are live on a transparent page", async ({ browser, request }) => {
     await withPages(browser, ["relative", "session", "fuel", "tires", "flags", "trackmap"], async (pages) => {
-      for (const page of Object.values(pages)) await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      for (const page of Object.values(pages)) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await Promise.all([
@@ -101,7 +102,7 @@ test.describe("game overlay widgets", () => {
 
   test("S1 AC Evo replay: relative, session, fuel and sectors are live; session clock advances", async ({ browser, request }) => {
     await withPages(browser, ["relative", "session", "fuel", "sectors"], async (pages) => {
-      for (const page of Object.values(pages)) await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      for (const page of Object.values(pages)) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["ac-evo"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await Promise.all([
@@ -128,7 +129,7 @@ test.describe("game overlay widgets", () => {
 
   test("S1 iRacing replay: delta shows the native best lap and sectors are live", async ({ browser, request }) => {
     await withPages(browser, ["delta", "sectors"], async (pages) => {
-      for (const page of Object.values(pages)) await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      for (const page of Object.values(pages)) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME.iracing}?${REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await Promise.all([
@@ -149,8 +150,7 @@ test.describe("game overlay widgets", () => {
     await withPages(browser, ["relative", "session", "flags"], async (pages) => {
       const widgets = Object.values(pages);
       for (const page of widgets) {
-        const status = page.getByRole("status");
-        await expect(status).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+        await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
         expect(await bodyText(page)).not.toMatch(/\d/);
       }
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
@@ -182,7 +182,7 @@ test.describe("game overlay widgets", () => {
 
   test("E3 FM 2023 replay: relative shows no gap trend marker and its text is unchanged", async ({ browser, request }) => {
     await withPages(browser, ["relative"], async (pages) => {
-      await expect(pages.relative.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(pages.relative)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
       await expect(pages.relative.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 20_000 });
       await pages.relative.waitForTimeout(12_000);
@@ -194,7 +194,7 @@ test.describe("game overlay widgets", () => {
 
   test("S2 ACC replay: relative is unsupported while the supported widget is live", async ({ browser, request }) => {
     await withPages(browser, ["relative", "session"], async (pages) => {
-      await expect(pages.relative.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(pages.relative)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME.acc}?${REPLAY_QUERY}`, { timeout: 60_000 });
       await expect(pages.relative.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 20_000 });
       expect(await bodyText(pages.relative)).toBe(UNSUPPORTED);

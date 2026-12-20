@@ -7,7 +7,10 @@ import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings
  * recordings; `context.segments` is produced by the server pipeline.
  */
 
-const NOT_LIVE_YET = /^(Waiting for live telemetry|Telemetry is stale)$/;
+// Widgets render nothing until a frame arrives and `Telemetry is stale` once frames stop: both are non-live.
+function notLive(page: Page) {
+  return page.locator("#root:empty").or(page.getByRole("status").filter({ hasText: /^Telemetry is stale$/ }));
+}
 const UNSUPPORTED = "Unavailable for this game.";
 const REPLAY_QUERY = "packets=600&intervalMs=4";
 const TONE_BY_SIGN = /^(faster|slower|even|none)$/;
@@ -33,8 +36,8 @@ test.describe("segment carousel overlay widget", () => {
     const page = await context.newPage();
     try {
       await page.goto("/overlay?widget=segments", { waitUntil: "domcontentloaded" });
-      await expect(page.locator("#root > *").first()).toBeAttached({ timeout: 60_000 });
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${REPLAY_QUERY}`, { timeout: 120_000 });
       await expectActiveCardCentred(page);
 
@@ -59,8 +62,8 @@ test.describe("segment carousel overlay widget", () => {
     const page = await context.newPage();
     try {
       await page.goto("/overlay?widget=segments", { waitUntil: "domcontentloaded" });
-      await expect(page.locator("#root > *").first()).toBeAttached({ timeout: 60_000 });
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${REPLAY_QUERY}`, { timeout: 120_000 });
       await expect(page.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 30_000 });
       await expect(page.getByTestId("segment-card")).toHaveCount(0);

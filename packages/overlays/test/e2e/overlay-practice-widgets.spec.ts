@@ -13,7 +13,10 @@ import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings
  */
 
 const SETTINGS_PATH = resolve(runtime.seeded.dataDir, "settings.json");
-const NOT_LIVE_YET = /^(Waiting for live telemetry|Telemetry is stale)$/;
+// Widgets render nothing until a frame arrives and `Telemetry is stale` once frames stop: both are non-live.
+function notLive(page: Page) {
+  return page.locator("#root:empty").or(page.getByRole("status").filter({ hasText: /^Telemetry is stale$/ }));
+}
 const UNSUPPORTED = "Unavailable for this game.";
 // The route caps published frames at 600 but feeds every recorded frame to the trackers.
 const LONG_REPLAY_QUERY = "packets=600&intervalMs=4";
@@ -37,7 +40,7 @@ async function openWidget(browser: Browser, query: string): Promise<{ context: B
   const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
   const page = await context.newPage();
   await page.goto(`/overlay?${query}`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#root > *").first()).toBeAttached({ timeout: 60_000 });
+  await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
   return { context, page };
 }
 
@@ -63,7 +66,7 @@ test.describe("practice overlay widgets", () => {
     const { context, page } = await openWidget(browser, "widget=brakepoints&reference=last");
     try {
       const root = page.locator("#root");
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${LONG_REPLAY_QUERY}`, { timeout: 120_000 });
       const live = { timeout: 90_000, useInnerText: true };
       // Titles are uppercased by CSS, and innerText reports the rendered case.
@@ -110,7 +113,7 @@ test.describe("practice overlay widgets", () => {
   test("E3 FM 2023 replay without a completed lap: throttle pickup shows no fabricated values", async ({ browser, request }) => {
     const { context, page } = await openWidget(browser, "widget=throttlepoints");
     try {
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["fm-2023"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
       await expect(page.getByRole("status")).not.toHaveText(UNSUPPORTED, { timeout: 5_000 });
       expect(((await page.locator("#root").innerText()).match(/\d/g) ?? []).length).toBe(0);
@@ -126,7 +129,7 @@ test.describe("practice overlay widgets", () => {
     test(`E6 F1 25 replay without marker support: ${widget} shows unsupported and no values`, async ({ browser, request }) => {
       const { context, page } = await openWidget(browser, `widget=${widget}`);
       try {
-        await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+        await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
         const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${LONG_REPLAY_QUERY}&inputMarkers=unsupported`, { timeout: 120_000 });
         await expect(page.getByRole("status")).toHaveText(UNSUPPORTED, { timeout: 30_000 });
         expect(((await page.locator("#root").innerText()).match(/\d/g) ?? []).length).toBe(0);
@@ -141,7 +144,7 @@ test.describe("practice overlay widgets", () => {
   test("E4 F1 25 replay: pit estimate shows pit-in laps and the limiter", async ({ browser, request }) => {
     const { context, page } = await openWidget(browser, "widget=pit");
     try {
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await expect(page.locator("#root")).toContainText(/Pit estimate[\s\S]*(Fuel|Tire) limited/i, live);
@@ -155,7 +158,7 @@ test.describe("practice overlay widgets", () => {
   test("pit window widget shows the live dashboard pit window card", async ({ browser, request }) => {
     const { context, page } = await openWidget(browser, "widget=pitwindow");
     try {
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await expect(page.getByTestId("pit-countdown-panel")).toBeVisible(live);
@@ -169,7 +172,7 @@ test.describe("practice overlay widgets", () => {
   test("race widget shows the live dashboard race card", async ({ browser, request }) => {
     const { context, page } = await openWidget(browser, "widget=race");
     try {
-      await expect(page.getByRole("status")).toHaveText(NOT_LIVE_YET, { timeout: 30_000 });
+      await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${SHORT_REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await expect(page.locator("#root")).toContainText(/Race[\s\S]*Position\s+P\d+[\s\S]*Lap\s+\d+/i, live);
