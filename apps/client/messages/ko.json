@@ -459,6 +459,8 @@
   "aipanel_may_take": "최대 90초가 걸릴 수 있습니다.",
   "aipanel_no_analysis": "아직 분석이 없습니다.",
   "aipanel_analyse_lap": "랩 분석",
+  "aipanel_analyse_with_codex": "Codex로 분석",
+  "aipanel_codex_confirm": "ChatGPT 계정을 사용해 이 랩의 측정 데이터를 Codex로 보낼까요? 분석에 성공하면 이 랩에 저장된 분석이 대체됩니다.",
   "aipanel_export": "내보내다",
   "aipanel_regenerate_title": "분석 재생성 및 명확한 채팅",
   "aipanel_clear_title": "명확한 분석 및 채팅",

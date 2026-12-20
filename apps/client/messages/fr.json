@@ -540,6 +540,8 @@
   "aipanel_may_take": "Cela peut prendre jusqu’à 90 secondes",
   "aipanel_no_analysis": "Aucune analyse pour le moment",
   "aipanel_analyse_lap": "Analyser le tour",
+  "aipanel_analyse_with_codex": "Analyser avec Codex",
+  "aipanel_codex_confirm": "Envoyer les données mesurées de ce tour à Codex avec votre compte ChatGPT ? Si l’analyse aboutit, elle remplacera l’analyse enregistrée de ce tour.",
   "aipanel_export": "Exporter",
   "aipanel_regenerate_title": "Régénérer l’analyse et effacer la conversation",
   "aipanel_clear_title": "Effacer l’analyse et la conversation",

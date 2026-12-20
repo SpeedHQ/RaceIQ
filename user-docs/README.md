@@ -21,6 +21,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 - [Recordings and disk space](guides/recordings-and-storage.md) — where sessions are saved and how to keep them small.
 - [Stream overlays in OBS](guides/streaming-overlays.md) — add live speed, inputs, timing and standings widgets to your stream.
 - [OpenAI-compatible AI setup](guides/openai-compatible-ai.md) — run AI locally with LM Studio or Ollama, or use OpenRouter.
+- [Codex lap analysis](guides/codex-lap-analysis.md) — analyse recorded laps using a signed-in Codex CLI.
 - [DeepSeek AI setup](guides/deepseek-ai.md) — use DeepSeek for analysis and chat.
 
 ## Troubleshooting

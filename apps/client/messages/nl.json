@@ -461,6 +461,8 @@
   "aipanel_may_take": "Kan tot 90 seconden duren",
   "aipanel_no_analysis": "Nog geen analyse",
   "aipanel_analyse_lap": "Ronde analyseren",
+  "aipanel_analyse_with_codex": "Analyseren met Codex",
+  "aipanel_codex_confirm": "De meetgegevens van deze ronde met je ChatGPT-account naar Codex sturen? Bij succes vervangt het resultaat de opgeslagen analyse van deze ronde.",
   "aipanel_export": "Exporteren",
   "aipanel_regenerate_title": "Analyse opnieuw genereren en chat wissen",
   "aipanel_clear_title": "Analyse en chat wissen",

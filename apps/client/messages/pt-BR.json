@@ -461,6 +461,8 @@
   "aipanel_may_take": "Pode levar até 90 segundos",
   "aipanel_no_analysis": "Nenhuma análise ainda",
   "aipanel_analyse_lap": "Analisar volta",
+  "aipanel_analyse_with_codex": "Analisar com Codex",
+  "aipanel_codex_confirm": "Enviar os dados medidos desta volta ao Codex usando sua conta do ChatGPT? Se a análise for concluída, ela substituirá a análise salva desta volta.",
   "aipanel_export": "Exportar",
   "aipanel_regenerate_title": "Gerar análise novamente e limpar conversa",
   "aipanel_clear_title": "Limpar análise e conversa",

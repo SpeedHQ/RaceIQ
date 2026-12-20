@@ -115,6 +115,11 @@ for await (const chunk of Bun.stdin.stream()) {
         if (scenario === "read-tool-route" && (!message.params.input[0]?.text.includes("Ground answers in selected lap 812.") || !message.params.input[0]?.text.includes("What is my speed?"))) throw new Error("Route lost selected lap context or user question");
         if (scenario === "lap-analysis" && (!message.params.input[0]?.text.includes("F1 lap 7 synthetic context") || !message.params.input[0]?.text.includes("Focus on trail braking") || !message.params.outputSchema?.properties?.verdict)) throw new Error("Lap analysis lost context, instructions or schema");
         const promptText = message.params.input[0]?.text ?? "";
+        if (scenario === "grounded-lap" &&
+          (!promptText.includes("detectorStatus") || !message.params.outputSchema?.properties?.verdict ||
+            exposedTools.length || /987654321|TimestampMS|DistanceTraveled/.test(promptText))) {
+          throw new Error("Expected only summarized lap evidence and no tools");
+        }
         const isExperiment = scenario === "e2e-analysis" && /E2E_(ENGINEER|COACH|DRILL|UNCONFIRMED|CANCEL|SETUP)_MARKER/.test(promptText);
         const isProfile = scenario === "e2e-analysis" && Boolean(message.params.outputSchema?.properties?.headline);
         if (scenario === "e2e-analysis" && !isProfile && !isExperiment && (!/E2E_(BRAKING|FAIL)_MARKER/.test(promptText) || !message.params.outputSchema?.properties?.verdict)) throw new Error("HTTP analysis lost instructions or schema");
@@ -161,7 +166,7 @@ for await (const chunk of Bun.stdin.stream()) {
             params: {
               threadId: "fixture-thread",
               turnId: "fixture-turn",
-              item: { type: "agentMessage", id: "final", phase: scenario === "partial-only" ? "partial_answer" : "final_answer", text: isProfile ? JSON.stringify({ headline: "Synthetic trend", summary: "This fixture summarizes the available F1 lap trend." }) : scenario === "lap-analysis" || (scenario === "e2e-analysis" && !message.params.outputSchema?.properties?.segments) ? JSON.stringify({ verdict: "Synthetic F1 lap", pace: [], handling: [], corners: [], technique: [], setup: [] }) : scenario === "comparison" || scenario === "e2e-analysis" ? JSON.stringify({ verdict: "Lap A is faster", segments: [{ name: "T1", deltaSeconds: -0.2, throttle: "A reaches full throttle 10m earlier", brake: "Similar", steering: "Similar", action: "Reach 100% throttle 10m earlier", severity: "moderate" }], coaching: [{ tip: "Earlier throttle", detail: "At T1", targetLap: "B" }] }) : '{"answer":"fixture analysis"}' },
+              item: { type: "agentMessage", id: "final", phase: scenario === "partial-only" ? "partial_answer" : "final_answer", text: scenario === "grounded-lap" ? JSON.stringify({ verdict: "Recorded 61 seconds with Codex [lap]", pace: [], handling: [], corners: [], technique: [], setup: [] }) : isProfile ? JSON.stringify({ headline: "Synthetic trend", summary: "This fixture summarizes the available F1 lap trend." }) : scenario === "lap-analysis" || (scenario === "e2e-analysis" && !message.params.outputSchema?.properties?.segments) ? JSON.stringify({ verdict: "Synthetic F1 lap", pace: [], handling: [], corners: [], technique: [], setup: [] }) : scenario === "comparison" || scenario === "e2e-analysis" ? JSON.stringify({ verdict: "Lap A is faster", segments: [{ name: "T1", deltaSeconds: -0.2, throttle: "A reaches full throttle 10m earlier", brake: "Similar", steering: "Similar", action: "Reach 100% throttle 10m earlier", severity: "moderate" }], coaching: [{ tip: "Earlier throttle", detail: "At T1", targetLap: "B" }] }) : '{"answer":"fixture analysis"}' },
             },
           },
           {

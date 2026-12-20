@@ -88,13 +88,29 @@ const BASE_OVERRIDES = [
   ...DISABLED_FEATURES.map((name) => `features.${name}=false`),
 ];
 
+// Preserve the CLI's normal profile and system paths without handing it
+// the dashboard server's environment (which can contain other API keys).
+const cliEnvironmentKeys = [
+  "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT", "WINDIR",
+  "HOMEDRIVE", "HOMEPATH", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "CODEX_HOME",
+] as const;
+
+function cliEnvironment(): Record<string, string> {
+  const allowed: Record<string, string> = {};
+  for (const key of cliEnvironmentKeys) {
+    const value = process.env[key];
+    if (value) allowed[key] = value;
+  }
+  return allowed;
+}
+
 function connect(command: readonly string[], cwd: string, overrides = BASE_OVERRIDES, onNotification?: (method: string, params: unknown) => void, onToolCall?: (params: unknown, signal: AbortSignal) => Promise<unknown>): CodexRpcConnection {
   const child = Bun.spawn([...command, ...overrides.flatMap((value) => ["-c", value]), "app-server"], {
     cwd,
     stdin: "pipe",
     stdout: "pipe",
     stderr: "ignore",
-    env: { ...process.env, OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined },
+    env: cliEnvironment(),
   });
   return new CodexRpcConnection(
     {
@@ -242,7 +258,7 @@ async function runCommand(command: readonly string[], args: string[], signal?: A
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",
-      env: { ...process.env, OPENAI_API_KEY: undefined, CODEX_API_KEY: undefined },
+      env: cliEnvironment(),
     });
   } catch {
     throw new CodexRuntimeError("cli-unavailable", "Codex CLI could not be started. Check its installation and selected executable.");
@@ -293,7 +309,13 @@ class CodexTurnEvents {
   readonly completion = new Promise<TurnResult>((resolve) => { this.finish = resolve; });
   readonly acknowledged = new Promise<void>((resolve) => { this.acknowledgeTurn = resolve; });
 
-  constructor(private readonly threadId: string, private readonly onTextDelta?: (delta: string) => void) {}
+  private readonly threadId: string;
+  private readonly onTextDelta?: (delta: string) => void;
+
+  constructor(threadId: string, onTextDelta?: (delta: string) => void) {
+    this.threadId = threadId;
+    this.onTextDelta = onTextDelta;
+  }
 
   acknowledge(id: string): void {
     this.turnId = id;

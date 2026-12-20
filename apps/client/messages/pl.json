@@ -459,6 +459,8 @@
   "aipanel_may_take": "Może potrwać do 90 sekund",
   "aipanel_no_analysis": "Brak analizy",
   "aipanel_analyse_lap": "Analizuj okrążenie",
+  "aipanel_analyse_with_codex": "Analizuj za pomocą Codex",
+  "aipanel_codex_confirm": "Wysłać dane pomiarowe tego okrążenia do Codex za pomocą konta ChatGPT? Jeśli analiza się powiedzie, zastąpi zapisaną analizę tego okrążenia.",
   "aipanel_export": "Eksportuj",
   "aipanel_regenerate_title": "Wygeneruj analizę ponownie i wyczyść czat",
   "aipanel_clear_title": "Wyczyść analizę i czat",

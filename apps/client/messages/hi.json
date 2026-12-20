@@ -461,6 +461,8 @@
   "aipanel_may_take": "90 सेकंड तक का समय लग सकता है",
   "aipanel_no_analysis": "अभी तक कोई विश्लेषण नहीं",
   "aipanel_analyse_lap": "लैप का विश्लेषण करें",
+  "aipanel_analyse_with_codex": "Codex से विश्लेषण करें",
+  "aipanel_codex_confirm": "क्या इस लैप का मापा गया डेटा आपके ChatGPT खाते का उपयोग करके Codex को भेजें? सफल विश्लेषण इस लैप के सहेजे गए विश्लेषण की जगह लेगा।",
   "aipanel_export": "निर्यात",
   "aipanel_regenerate_title": "विश्लेषण और स्पष्ट चैट पुन: उत्पन्न करें",
   "aipanel_clear_title": "स्पष्ट विश्लेषण और बातचीत",

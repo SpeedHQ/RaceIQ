@@ -30,7 +30,7 @@ DATA_DIR=/path/to/raceiq-data bun run codex:lap --preview 42
 DATA_DIR=/path/to/raceiq-data bun run codex:lap --send 42
 ```
 
-`--preview` prints the evidence locally without contacting Codex. Only use `--send` after inspecting the preview: it submits the same evidence using the compatible, signed-in Codex CLI. The CLI rejects unsupported runtime profiles and discards reports without evidence citations that match the supplied lap. This is a developer command, not a dashboard setting or a replacement for the existing analysis provider.
+`--preview` prints the evidence locally without contacting Codex. Only use `--send` after inspecting the preview: it submits the same evidence using the compatible, signed-in Codex CLI. The CLI rejects unsupported runtime profiles and discards reports without evidence citations that match the supplied lap. The developer command is optional; the dashboard also offers a separate Codex action for single-lap analysis. Neither changes the default analysis provider.
 
 ## Seed a disposable database
 
