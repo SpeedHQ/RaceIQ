@@ -1,8 +1,8 @@
 # AMS2 catalog
 
 The catalog supplies choices before live capture: 260 distinct car names from
-262 server vehicle records, 222 layouts, 139 exact geometry matches, and 36
-reviewed common circuit mappings. The other 83 layouts retain unavailable
+262 server vehicle records, 222 layouts, 198 mapped geometry matches, and 36
+reviewed common circuit mappings. The other 24 layouts retain unavailable
 geometry. Existing captured IDs and world coordinates are preserved.
 
 ## Source and coverage
@@ -76,3 +76,55 @@ Expect successful tasks and `dist/raceiq.exe`. Use the existing AMS2 shortcut
 to preserve the AMS2 profile selection. Check Cars and Tracks, then open a
 known AMS2 replay: its identity and matched native edges should resolve.
 Unverified layouts may still lack maps or curated corner segments.
+
+## Stage 2 geometry reconciliation
+
+The following matches use the existing archive/AIW-derived geometry inventory.
+Archive names exist in the installed physics archive list. Lengths below are
+derived from the existing geometry, not independent telemetry measurements.
+Unqualified alternatives and conflicting historical layouts remain unmapped.
+
+| Catalog layout | Native geometry | Geometry length (m) | Evidence |
+|---|---|---:|---|
+| Buenos_Aires_Circuito_12 | Buenos_Aires_12 | 5407.8 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_15 | Buenos_Aires_15 | 6196.9 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_6 | Buenos_Aires_6 | 4381.4 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_6T | Buenos_Aires_6T | 4295.3 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_7 | Buenos_Aires_7 | 2693.4 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_8 | Buenos_Aires_8 | 3503.4 | Circuit number and T suffix |
+| Buenos_Aires_Circuito_9 | Buenos_Aires_9 | 3485.2 | Circuit number and T suffix |
+| Circuit_de_Catalunya_GP | Barcelona_GP | 4674.4 | Barcelona circuit and GP / national / no-chicane / RX configuration |
+| Circuit_de_Catalunya_GP_NC | Barcelona_GP_NC | 4657.5 | Barcelona circuit and GP / national / no-chicane / RX configuration |
+| Circuit_de_Catalunya_NATL_NC | Barcelona_NATL_NC | 2976.1 | Barcelona circuit and GP / national / no-chicane / RX configuration |
+| Circuit_de_Catalunya_RX | Barcelona_RX | 1122.8 | Barcelona circuit and GP / national / no-chicane / RX configuration |
+| Daytona_Nascar_Road_Course | Daytona_Nascar_Road | 5755.4 | NASCAR road configuration |
+| GranjaVianaKart101 | Granja_Viana_KGV101 | 994.2 | Kart configuration number |
+| GranjaVianaKart102 | Granja_Viana_KGV102 | 967.1 | Kart configuration number |
+| GranjaVianaKart121 | Granja_Viana_KGV121 | 789.0 | Kart configuration number |
+| Imola_GP_1972 | Imola_72 | 4952.0 | Historical year (two-digit archive year) |
+| Imola_GP_1988 | Imola_88 | 4965.7 | Historical year (two-digit archive year) |
+| Imola_GP_2001 | Imola_01 | 4912.3 | Historical year (two-digit archive year) |
+| Jerez_GP1988 | Jerez_1988 | 4232.5 | Historical year |
+| Jerez_GP2019 | Jerez_2019 | 4429.0 | Historical year |
+| Le_Mans_Circuit_Bugatti | Le_Mans_Bugatti | 4165.6 | Bugatti circuit designation |
+| Silverstone_1975_No_Chicane | Silverstone_1975nc | 4752.2 | Year and no-chicane / international / national configuration |
+| Silverstone_2001_International | Silverstone_2001_Intl | 3622.1 | Year and no-chicane / international / national configuration |
+| Silverstone_2001_National | Silverstone_2001_Nat | 2636.4 | Year and no-chicane / international / national configuration |
+| Snetterton_100 | Snetterton2019_100 | 1558.8 | 100 / 200 / 300 configuration; sole extracted Snetterton family |
+| Snetterton_200 | Snetterton2019_200 | 3198.7 | 100 / 200 / 300 configuration; sole extracted Snetterton family |
+| Snetterton_300 | Snetterton2019_300 | 4788.2 | 100 / 200 / 300 configuration; sole extracted Snetterton family |
+
+Additional Stage 2 matches
+
+| Catalog layout | Native geometry | Geometry length (m) | Evidence |
+|---|---|---:|---|
+| CurveloLong | Curvelo | 4391.3 | Long vs short pair; native length ordering |
+| CurveloShort | Curvelob | 3282.6 | Short vs long pair; native length ordering |
+| Ibarra_Reverse | Ibarra_R | 3591.1 | Reverse suffix; separate STT asset |
+| Interlagos_GP | Interlagos | 4294.9 | Current GP vs dated, historic, SCB and kart variants; shared GP guide length approximately 4309 m |
+| Londrina_short | Londrina | 3056.2 | Short vs existing long and kart layouts; shorter native length |
+| OultonPark_International | OultonPark | 4316.1 | Remaining full layout after Classic, Fosters and Island are matched |
+| Taruma_Chicane | TarumaC | 3075.0 | C suffix distinguishes chicane from standard archive |
+| Taruma_Internacional | Taruma | 3047.0 | Standard archive after chicane is matched |
+| VeloCittaClubDay | VelocittaCD | 1721.3 | CD suffix; TD already matched separately |
+| Watkins_Glen_GP | Watkins_Glen | 5440.3 | Full GP vs separately catalogued GP inner loop and short layouts; shared guide identifies full course |
