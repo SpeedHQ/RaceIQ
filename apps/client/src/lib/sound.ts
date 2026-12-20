@@ -1,4 +1,4 @@
-import { getSoundType, getSoundUrl, getSoundVolume } from "./settings-storage";
+import { getCountdownVolume, getSoundType, getSoundUrl, getSoundVolume } from "./settings-storage";
 
 /** Shared AudioContext — reused across all blips to avoid browser throttling. */
 let sharedAudioCtx: AudioContext | null = null;
@@ -96,6 +96,26 @@ function playBuffer(buf: AudioBuffer, pitch = 1): void {
   source.connect(gain);
   gain.connect(ctx.destination);
   source.start();
+}
+
+/** Synthesised countdown beep at the user's countdown volume; independent of the blip sample and volume. */
+export function playCountdownTone(frequencyHz: number, durationS: number): void {
+  const volume = getCountdownVolume();
+  if (volume <= 0) return;
+  const ctx = getAudioContext();
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+  const start = ctx.currentTime;
+  oscillator.frequency.value = frequencyHz;
+  gain.gain.setValueAtTime(volume, start);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + durationS);
+  oscillator.connect(gain).connect(ctx.destination);
+  oscillator.start(start);
+  oscillator.stop(start + durationS);
+}
+
+export function previewCountdownTone(): void {
+  playCountdownTone(1320, 0.35);
 }
 
 export function playBlip(pitch = 1): void {

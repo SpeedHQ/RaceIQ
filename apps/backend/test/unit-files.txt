@@ -98,16 +98,14 @@ apps/backend/test/lap-analysis/segments/segment-label.test.ts
 apps/backend/test/lap-analysis/tire-temperature-insights.test.ts
 apps/backend/test/laps/archive-detection.test.ts
 apps/backend/test/live-strategy/input-markers.test.ts
-apps/backend/test/live-strategy/pit-cycle.test.ts
-apps/backend/test/live-strategy/pit-tracker.test.ts
 apps/backend/test/live-strategy/sector-tracker.test.ts
 apps/backend/test/motec/import-staging.test.ts
 apps/backend/test/motec/motec-viz.test.ts
-apps/backend/test/overlays/host-channel.test.ts
 apps/backend/test/race-results/race-results-authority.test.ts
 apps/backend/test/race-results/race-results-derive.test.ts
 apps/backend/test/race-results/race-results-source.test.ts
 apps/backend/test/routes/dashboard-routes.test.ts
+apps/backend/test/fuel-calculator/compute-fuel-calc.test.ts
 apps/backend/test/routes/diagnostics-routes.test.ts
 apps/backend/test/routes/recording-support.test.ts
 apps/backend/test/runtime/chatgpt-subscription-ingress.test.ts
@@ -152,6 +150,7 @@ apps/backend/test/telemetry/game-metric-contracts.test.ts
 apps/backend/test/telemetry/live-contracts.test.ts
 apps/backend/test/telemetry/telemetry-model.test.ts
 apps/backend/test/telemetry/telemetry-storage.test.ts
+apps/backend/test/tracks/ac-evo-corridor-orientation.test.ts
 apps/backend/test/tracks/acc-boundaries.test.ts
 apps/backend/test/tracks/compact-route.test.ts
 apps/backend/test/tracks/geometry-alignment.test.ts
@@ -171,3 +170,5 @@ apps/backend/test/ai/corner-actions-schema.test.ts
 apps/backend/test/live-strategy/live-engineer-contracts.test.ts
 apps/backend/test/telemetry/catalog/race-engineer-callout-coverage.test.ts
 apps/backend/test/runtime/live-engineer-websocket.test.ts
+apps/backend/test/live-strategy/racing-line-markers.test.ts
+apps/backend/test/live-strategy/segment-tracker.test.ts

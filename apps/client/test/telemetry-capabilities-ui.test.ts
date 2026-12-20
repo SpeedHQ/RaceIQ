@@ -5,13 +5,14 @@ import {suspensionTravelBias} from "@raceiq/scene-3d/suspension";
 import { supportsPositionDependentSceneFeature } from "../src/lib/wireframe-capabilities";
 import { describe, expect, test } from "bun:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 
 import { celsiusToFahrenheit } from "@raceiq/frontend-pure/temperature";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
+import { EMPTY_RACE_FINISH } from "@raceiq/shared/racing/live/race-finish";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { ComboDash } from "../src/components/dashes/ComboDash";
 import { buildChartData } from "../src/components/analyse/chart-data";
@@ -26,17 +27,23 @@ import type { SemanticAnalysisFrame } from "@raceiq/scene-3d/semantic-frame";
 import { LiveTelemetry } from "../src/components/LiveTelemetry";
 import { FuelGauge, PowerTorque } from "../src/components/telemetry/Gauges";
 import { LapTimes } from "../src/components/telemetry/LapTimes";
-import { PitEstimate } from "../src/components/telemetry/PitEstimate";
+import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { SurfaceConditions } from "../src/components/telemetry/SurfaceConditions";
 import { TelemetryCharts } from "../src/components/telemetry/TelemetryCharts";
 import { TireDiagram } from "../src/components/telemetry/TireDiagram";
 import { LiveTrackConditions } from "@raceiq/setups/ui";
 import { SetupsHostProvider } from "../src/features/setups-host";
-import type { LiveTelemetryView } from "../src/lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { fakeAccPacket, fakeAccSemanticFixture, fakeF1Packet, fakeF1SemanticFixture, fakeForzaSemanticFixture, fakePit } from "../src/stories/fakeData";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
-import { buildLiveTelemetryView } from "../src/lib/live-telemetry-view";
+import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { DEFAULT_DISPLAY_SETTINGS } from "../src/stores/telemetry";
+import { RaceStrategyHostProvider } from "../src/features/race-strategy-host";
+
+function renderToStaticMarkup(element: ReactNode): string {
+  return renderMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
+    createElement(RaceStrategyHostProvider, { children: element })));
+}
 import { m } from "../src/paraglide/messages";
 
 const semanticFrame = (values: Record<string, unknown>): SemanticAnalysisFrame => ({ values, states: {}, freshness: {} });
@@ -493,10 +500,14 @@ describe("telemetry capability UI", () => {
 
     expect(fakeAccSemanticFixture.view.fuel.capacity).toBe(120);
     expect(accMarkup).not.toContain("Fuel capacity unavailable");
-    expect(accMarkup).toContain(`width:${(fakeAccPacket.Fuel / fakeAccPacket.FuelCapacity) * 100}%`);
+    expect(accMarkup).toContain(`>${fakeAccPacket.Fuel.toFixed(1)}<`);
+    expect(accMarkup).toContain("15.2 laps remaining");
+    expect(accMarkup).not.toContain(">%</span>");
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeGreaterThan(0);
     expect(fakeF1SemanticFixture.view.fuel.amount).toBeLessThanOrEqual(1);
-    expect(f1Markup).toContain("39%");
+    expect(f1Markup).toContain(">39<");
+    expect(f1Markup).toContain("15.2 laps remaining");
+    expect(f1Markup).not.toContain(">%</span>");
     expect(f1Markup).not.toContain("4250%");
   });
 
@@ -670,6 +681,7 @@ describe("telemetry capability UI", () => {
       race: { pitStatus: "pit_lane" },
     });
     const pit: LivePitData = {
+      ...EMPTY_RACE_FINISH,
       fuelPerLap: 2,
       fuelLapsRemaining: 10,
       currentLapFuelUsed: 1,
@@ -711,7 +723,7 @@ describe("telemetry capability UI", () => {
     expect(tireMarkup).not.toContain("0.0°");
     expect(tireMarkup).not.toContain("-100%");
     expect(tireMarkup).not.toContain("LOCK");
-    expect(pitMarkup).toContain("Last pit health");
+    expect(pitMarkup).toContain("Limited by tires");
     expect(pitMarkup).not.toContain("9.9%");
   });
   test("keeps Analyse Data panel main row and section parity", () => {

@@ -7,8 +7,13 @@
     // Playwright loads these by path string (reporter flag, webServer command).
     "apps/e2e/support/receipt-reporter.ts",
     "apps/e2e/support/server/start-servers.ts",
+    // Spawned by path from Playwright specs, so no module imports them.
+    "apps/backend/test/support/lmu-live-entry.ts",
+    "apps/backend/test/support/convert-lmu-fixture.ts",
     // Run as `bun packages/tooling-build/src/build/<script>.ts` from package scripts.
-    "packages/tooling-build/src/build/*.ts"
+    "packages/tooling-build/src/build/*.ts",
+    // Compile-time assertions checked by tsc only; nothing imports or runs them.
+    "**/*.type-test.ts"
   ],
   // Fallow skips **/build/** by default; tooling-build keeps first-party build scripts there.
   "ignorePatterns": ["!packages/tooling-build/src/build/**"],
@@ -33,6 +38,23 @@
     //   "**/__generated__/**", // Relay, GraphQL Code Generator
     //   "**/generated/**"     // OpenAPI, Protobuf codegen
     // ]
+  },
+  "boundaries": {
+    "zones": [
+      { "name": "race-events", "patterns": ["packages/live-engineer-core/src/race-events/**"] },
+      {
+        "name": "race-engineer",
+        "patterns": [
+          "packages/live-engineer-core/src/race-engineer/**",
+          "packages/live-engineer-core/src/live-engineer-voice-engine.ts",
+          "packages/live-engineer-core/src/callout-locales/**",
+          "packages/live-engineer-core/src/live-engineer-renderer.ts",
+          "packages/live-engineer-core/src/live-engineer-runtime.ts"
+        ]
+      }
+    ],
+    // Race event detection is a producer; callout policy lives in race-engineer and must not leak back.
+    "rules": [{ "from": "race-events", "allow": [] }]
   },
   "rules": {
     "unused-dependencies": "warn"

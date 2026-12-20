@@ -42,7 +42,7 @@ test("track lap actions refresh after capture readiness without navigation", asy
   let requests = 0;
   let publish: ((message: string) => void) | undefined;
   let publication: { sessionId: number; lapId: number } | undefined;
-  await page.routeWebSocket("**/ws", (socket) => {
+  await page.routeWebSocket(/\/ws(\?|$)/, (socket) => {
     socket.connectToServer();
     publish = (message) => socket.send(message);
   });

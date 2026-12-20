@@ -127,3 +127,11 @@ Supplementary, not a substitute for the scenarios:
 Windows release check (BA10): build the desktop app in CI, install on a clean Windows machine, enable start at login and reboot, apply an update, uninstall, confirm files and login entry are gone.
 
 Cannot be automated and must be reported as manual evidence, not as passed tests: visibility over each supported sim in borderless mode, and input reaching the sim while widgets are click-through.
+
+## Hide hotkey (contract section 5)
+
+Implements [contract section 5](game-overlays-contract.md#5-hide-hotkey) on the backend and desktop host.
+
+- Backend owns `overlayHideHotkey` persistence (layout store), `PUT /api/overlays/host/hide-hotkey`, the `hideHotkey`/`hideHotkeyRegistered` status fields, `hideHotkey` in `apply`, and the `overlay-hide-hotkey` host message. Covers HK1, HK2, HK5 in `apps/backend/test/overlays/`.
+- Desktop host (`apps/desktop/src-tauri/src/overlay.rs`, `main.rs`) registers the hotkey while running and owns the `hidden` flag. Covers HK3, HK4 with Rust unit tests and `apps/desktop/e2e/overlay-windows.e2e.ts`.
+- Edge cases: hotkey taken by another app (report `registered: false`, overlays keep running); hotkey changed while running (unregister old, register new); stop while hidden (reset); invalid stored value (reads as default).

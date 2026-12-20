@@ -7,7 +7,7 @@ import { groundResponse } from "./evo-scene/ground-tile";
 import { decodeSceneOnPool } from "./scene-engine/scene-decode-pool";
 import { roadChartIndex, roadChartTilePng, type RoadChartIndex } from "./evo-scene/road-chart";
 import { groundDirectory, type GroundField } from "./evo-scene/ground";
-import { evoCarBumpstops, evoCarGlb } from "./evo-scene/car-glb";
+import { evoCarBumpstops, evoCarGlb, installedEvoCarModel } from "./evo-scene/car-glb";
 import { indexFreeRoamRoutes } from "./evo-scene/free-roam";
 import { resolveTrackScene } from "./evo-scene/layouts";
 import { authoredVenueLines, generatedIdealLine, type EvoVenueLines } from "./evo-scene/venue-lines";
@@ -52,10 +52,10 @@ const venues = createSceneVenues<EvoInstall>({
 const noInstalledCar = () => sceneError(404, "No installed EVO car for this recording");
 
 /** The installed car's model for a single `carId` query value, or the error response to return. */
-function requestedCarModel(ids: string[] | undefined): string | Response {
+function requestedCarModel(archive: EvoSceneArchive, ids: string[] | undefined): string | Response {
   const id = ids?.[0];
   if (ids?.length !== 1 || !id?.trim() || id.length > 512) return sceneError(400, "Expected one EVO car ID");
-  const model = getAcEvoCarByDisplayName(id)?.model;
+  const model = installedEvoCarModel(archive, id) ?? getAcEvoCarByDisplayName(id)?.model;
   return model && /^[a-z0-9_]+$/.test(model) ? model : noInstalledCar();
 }
 
@@ -144,11 +144,12 @@ export const evoSceneRoutes = new Hono()
     }
   })
   .get(`${scenePrefix}/car.glb`, c => {
-    const car = requestedCarModel(c.req.queries("carId"));
-    if (car instanceof Response) return car;
     try {
       const install = venues.install();
-      const glb = install && evoCarGlb(install.archive, car);
+      if (!install) return noInstalledCar();
+      const car = requestedCarModel(install.archive, c.req.queries("carId"));
+      if (car instanceof Response) return car;
+      const glb = evoCarGlb(install.archive, car);
       return glb
         ? new Response(glb, { headers: { ...sceneHeaders, "Content-Type": "model/gltf-binary" } })
         : noInstalledCar();
@@ -159,11 +160,12 @@ export const evoSceneRoutes = new Hono()
   // The installed car's default bumpstop range per corner; replay metadata asks for it here so
   // the game archive stays open only in the scene worker.
   .get(`${scenePrefix}/car-bumpstops`, c => {
-    const car = requestedCarModel(c.req.queries("carId"));
-    if (car instanceof Response) return car;
     try {
       const install = venues.install();
-      const bumpstopM = install && evoCarBumpstops(install.archive, car);
+      if (!install) return noInstalledCar();
+      const car = requestedCarModel(install.archive, c.req.queries("carId"));
+      if (car instanceof Response) return car;
+      const bumpstopM = evoCarBumpstops(install.archive, car);
       return bumpstopM ? c.json({ bumpstopM }, 200, sceneHeaders) : noInstalledCar();
     } catch {
       return sceneError(422, "Cannot decode installed EVO car");
