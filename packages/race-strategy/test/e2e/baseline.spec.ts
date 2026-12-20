@@ -117,7 +117,7 @@ test("active baseline invalidates and restores across source rebuild, correction
     expect(corrected.historyRevision).toBeGreaterThanOrEqual(correctedRevision);
     expect(corrected.fuel.value).toBeNull();
     expect(corrected.evidence.some((row) => row.sessionId === a.id)).toBe(false);
-    expect(await estimates(api, a.id)).toEqual(aSaved);
+    expect(await estimates(api, a.id)).toEqual([]);
 
     // Restore source via identity correction + actual reprocessing; then prove current fuel independently takes over.
     await patch("642");

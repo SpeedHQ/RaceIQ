@@ -20,6 +20,9 @@ export class StrategyRuntime {
   private readonly logs: string[] = [];
   private backendLogStart = 0;
   private inputSequence = 0;
+  private inflightInputs = 0;
+  private keepAlive: NodeJS.Timeout | null = null;
+  private heldInput: { scoringLagSeconds?: number; inPits?: boolean } = {};
   private constructor(readonly root: string, readonly dataDir: string, readonly backendPort: number, readonly udpPort: number, private readonly binaryPath?: string, private readonly extraEnv: Record<string, string> = {}) {}
   get baseURL(): string { return this.apiURL; }
   get apiURL(): string { return `http://127.0.0.1:${this.backendPort}`; }
@@ -73,8 +76,17 @@ export class StrategyRuntime {
     this.backend = this.launch([], resolve(binary, ".."), { ...this.env(), NODE_ENV: "production", RACEIQ_APP_ROOT: this.root }, binary, this.binaryPath != null);
     await this.waitReady(`${this.apiURL}/api/status`, this.backend);
   }
-  /** Drive a runner-owned native-source fixture over stdin, not a production HTTP endpoint. */
+  /** Drive a runner-owned native-source fixture over stdin, not a production HTTP endpoint. A native source polls continuously in production, and the backend expires frames after 5s of silence, so idle gaps are filled with no-op polls. */
   async nativeInput(input: unknown): Promise<void> {
+    const { scoringLagSeconds, inPits } = input as { scoringLagSeconds?: number; inPits?: boolean };
+    this.heldInput = { scoringLagSeconds, inPits };
+    this.keepAlive ??= setInterval(() => {
+      if (this.inflightInputs === 0) void this.deliverNativeInput({ laps: 0, ...this.heldInput }).catch(() => undefined);
+    }, 2_000);
+    this.inflightInputs++;
+    try { await this.deliverNativeInput(input); } finally { this.inflightInputs--; }
+  }
+  private async deliverNativeInput(input: unknown): Promise<void> {
     const backend = this.backend;
     if (!backend?.stdin || !backend.stdout) throw new Error("Native fixture runtime is not running");
     const sequence = ++this.inputSequence;
@@ -129,6 +141,8 @@ export class StrategyRuntime {
     return JSON.parse(stdout);
   }
   async stop(): Promise<void> {
+    clearInterval(this.keepAlive ?? undefined);
+    this.keepAlive = null;
     await this.stopChild(this.backend);
     this.backend = null;
     await writeFile(resolve(this.dataDir, "runtime.log"), this.logs.join(""));

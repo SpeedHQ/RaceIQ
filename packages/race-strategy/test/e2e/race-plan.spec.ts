@@ -7,6 +7,14 @@ import { ingestF1Laps } from "./f1-source";
 import { ingestNativeRun, primeNativeRun, type NativeRun } from "./native-source";
 import { StrategyRuntime } from "./runtime";
 
+async function expectPlanInUse(page: Page, name: string) {
+  await page.getByTestId("race-strategy-live").getByRole("button", { name: "Choose race plan", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "In use", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).not.toBeAttached();
+}
+
 async function selectFirstSearchOption(page: Page, generator: Locator, label: "Track" | "Car") {
   const input = generator.getByLabel(label);
   await input.click();
@@ -68,7 +76,7 @@ test("G0 generator without evidence keeps generation unavailable without offerin
     const readiness = generator.getByTestId("generation-readiness");
     await expect(readiness).toHaveAttribute("data-ready", "false");
     await expect(readiness).toContainText("Not enough data to plan this race yet.");
-    await expect(readiness.getByTestId("readiness-laps")).toContainText("Complete at least one full lap in this car at this track.");
+    await expect(readiness.getByTestId("readiness-laps")).toContainText("Complete at least one full lap with this car on this track.");
     await generator.getByRole("button", { name: "Generate race plan", exact: true }).click();
     await expect(generator.getByRole("alert").filter({ hasText: "No suitable recorded evidence." })).toBeVisible();
     await expect(page.getByRole("button", { name: "New plan", exact: true })).toHaveCount(0);
@@ -258,22 +266,22 @@ test("combo-pinned strategies migrate, remain independent, and restore through l
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: 1_000_000, laps: [] }, runtime.udpPort);
     await page.goto(`${runtime.baseURL}/live/pit`);
     const selected = page.getByTestId("race-strategy-live");
-    await expect(selected).toContainText(a.name);
+    await expectPlanInUse(page, a.name);
     await ingestNativeRun({ carId: 639, trackId: 6, pi: 800, timestampMs: 1_001_000, laps: [] }, runtime.udpPort);
-    await expect(selected).toContainText(b.name);
+    await expectPlanInUse(page, b.name);
     await ingestNativeRun({ carId: 642, trackId: 6, pi: 800, timestampMs: 1_002_000, laps: [] }, runtime.udpPort);
     await expect(page.getByTestId("pit-estimate-live")).toBeVisible();
     await expect(page.getByTestId("pit-estimate-live")).toContainText("Projection unavailable");
     await expect(selected).not.toBeAttached();
     await expect(page.getByTestId("strategy-adherence")).not.toBeAttached();
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: 1_003_000, laps: [] }, runtime.udpPort);
-    await expect(selected).toContainText(a.name);
+    await expectPlanInUse(page, a.name);
     await runtime.restart();
     expect((await activePlan(api, a))?.id).toBe(a.id);
     expect((await activePlan(api, b))?.id).toBe(b.id);
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: 1_100_000, laps: [] }, runtime.udpPort);
     await page.reload();
-    await expect(selected).toContainText(a.name);
+    await expectPlanInUse(page, a.name);
     await page.goto(`${runtime.baseURL}/fm23/strategy`);
     const actionsA = page.getByRole("group", { name: a.name, exact: true });
     const actionsB = page.getByRole("group", { name: b.name, exact: true });
@@ -327,7 +335,7 @@ test("F1 shows built-in pit estimates without RaceIQ planning", async ({ browser
 });
 
 
-test("S2 active-plan request failure preserves automatic estimates and Retry restores selection", async ({ browser, playwright }, testInfo) => {
+test("S2 active-plan request failure keeps the live plan and Retry restores the timeline plan details", async ({ browser, playwright }, testInfo) => {
   test.setTimeout(360_000);
   const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-strategy-selection-error"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
@@ -346,23 +354,26 @@ test("S2 active-plan request failure preserves automatic estimates and Retry res
     expect((await api.put("/api/race-plans/active", { data: { gameId: plan.gameId, carId: plan.carId, trackId: plan.trackId, planId: plan.id } })).ok()).toBe(true);
     await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
     const selected = page.getByTestId("race-strategy-live");
-    await expect(selected).toContainText("Manual selected strategy");
-    await expect(selected.getByTestId("race-strategy-tire-life").first()).toContainText("Unknown");
-    await expect(selected.getByTestId("race-strategy-tire-life").first()).toContainText("Unavailable");
-    await page.route("**/api/race-plans/active", (route) => route.fulfill({ status: 503, json: { error: "Injected selection transport failure" } }));
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("pit-estimate-live")).toBeVisible();
-    await expect(selected).not.toBeAttached();
+    await expectPlanInUse(page, "Manual selected strategy");
     await page.getByRole("button", { name: "Open strategy timeline" }).click();
     await page.getByRole("dialog").locator("summary").filter({ hasText: "Race plan" }).click();
     const details = page.getByTestId("live-race-strategy");
+    await expect(details).toContainText("Manual selected strategy");
+    await expect(details.getByTestId("race-strategy-tire-life").first()).toContainText("Unknown");
+    await expect(details.getByTestId("race-strategy-tire-life").first()).toContainText("Unavailable");
+    await page.keyboard.press("Escape");
+    await page.route("**/api/race-plans/active", (route) => route.fulfill({ status: 503, json: { error: "Injected selection transport failure" } }));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(selected).toBeVisible();
+    await expect(page.getByTestId("pit-estimate-live")).not.toBeAttached();
+    await page.getByRole("button", { name: "Open strategy timeline" }).click();
+    await page.getByRole("dialog").locator("summary").filter({ hasText: "Race plan" }).click();
     await expect(details.getByRole("alert")).toContainText("Could not load the active race plan.");
     await page.unroute("**/api/race-plans/active");
     await details.getByRole("button", { name: "Retry", exact: true }).click();
-    await expect(selected).toContainText("Manual selected strategy");
+    await expect(details).toContainText("Manual selected strategy");
     await page.keyboard.press("Escape");
     await expect(selected).toBeVisible();
-    await expect(page.getByTestId("pit-estimate-live")).not.toBeAttached();
     const forza = await api.post("/api/race-plans", { data: {
       name: "Forza identity strategy", gameId: "fm-2023", carId: "639", trackId: "5",
       pi: 800, totalLaps: 20, fuelUnit: "tankFraction", notes: "",
@@ -374,7 +385,7 @@ test("S2 active-plan request failure preserves automatic estimates and Retry res
     let timestamp = 1_500_000;
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: timestamp, laps: [] }, runtime.udpPort);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(selected).toContainText("Forza identity strategy");
+    await expectPlanInUse(page, "Forza identity strategy");
     for (const identity of [
       { carId: 642, trackId: 5, pi: 800 }, { carId: 639, trackId: 6, pi: 800 },
       { carId: 639, trackId: 5, pi: 801 }, { carId: 0, trackId: 5, pi: 800 },
@@ -386,7 +397,7 @@ test("S2 active-plan request failure preserves automatic estimates and Retry res
       await expect(selected).not.toBeAttached();
       timestamp += 1_000;
       await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, timestampMs: timestamp, laps: [] }, runtime.udpPort);
-      await expect(selected).toContainText("Forza identity strategy");
+      await expectPlanInUse(page, "Forza identity strategy");
     }
   } finally {
     await runtime.stop();
@@ -808,7 +819,7 @@ test("AF10 turning tire change off carries wear into the stint", async ({ browse
   }
 });
 
-test("AF11 strategies page issues one summaries request, one plan request, no polling, and refreshes on race-plans-updated", async ({ browser, playwright }, testInfo) => {
+test("AF11 strategies page issues one summaries request, one preview plan request, one fresh request on open, no polling, and refreshes on race-plans-updated", async ({ browser, playwright }, testInfo) => {
   const env = await afSetup(browser, playwright, testInfo.outputPath("test-data-af11"));
   const { runtime, api, page } = env;
   try {
@@ -821,11 +832,11 @@ test("AF11 strategies page issues one summaries request, one plan request, no po
     await expect(afRow(page, "AF11 first")).toBeVisible();
     await page.waitForTimeout(5_000);
     expect(summaries()).toBe(1);
-    expect(planRequests()).toBe(0);
-    await afOpenPlan(page, "AF11 first");
-    await expect.poll(planRequests).toBe(1);
-    await page.waitForTimeout(5_000);
     expect(planRequests()).toBe(1);
+    await afOpenPlan(page, "AF11 first");
+    await expect.poll(planRequests).toBe(2);
+    await page.waitForTimeout(5_000);
+    expect(planRequests()).toBe(2);
     expect(summaries()).toBe(1);
     await page.getByRole("button", { name: "Back to race plans", exact: true }).click();
     await expect(afRow(page, "AF11 first")).toBeVisible();

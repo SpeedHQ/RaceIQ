@@ -13,6 +13,7 @@ test("live quick plan explains missing data, then plans from the current stint w
     await ingestNativeRun({ carId: 639, trackId: 5, pi: 800, laps: [] }, runtime.udpPort);
     await page.goto(`${runtime.baseURL}/live/pit`, { waitUntil: "domcontentloaded" });
     const liveUrl = page.url();
+    await page.getByTestId("pit-estimate-live").getByRole("button", { name: "Choose race plan", exact: true }).click();
     await page.getByTestId("generate-race-plan-trigger").click();
     const dialog = page.getByTestId("generate-race-plan-dialog");
     const readiness = dialog.getByTestId("generation-readiness");
@@ -43,6 +44,10 @@ test("live quick plan explains missing data, then plans from the current stint w
     await expect(dialog).not.toBeAttached({ timeout: 30_000 });
     expect(await runtime.databaseStatement("SELECT plan_id FROM active_race_plans WHERE game_id='fm-2023' AND car_id='639' AND track_id='5'")).toHaveLength(1);
     await expect(page.getByTestId("race-strategy-live")).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).not.toBeAttached();
+    await page.getByRole("button", { name: "Open strategy timeline", exact: true }).click();
+    await page.getByRole("dialog").locator("summary").filter({ hasText: "Race plan" }).click();
     await expect(page.getByTestId("live-plan-loaded")).toContainText("Sport");
     expect(page.url()).toBe(liveUrl);
   } finally {

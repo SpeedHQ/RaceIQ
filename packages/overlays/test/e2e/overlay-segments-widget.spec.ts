@@ -15,14 +15,15 @@ const UNSUPPORTED = "Unavailable for this game.";
 const REPLAY_QUERY = "packets=600&intervalMs=4";
 const TONE_BY_SIGN = /^(faster|slower|even|none)$/;
 
-async function expectActiveCardCentred(page: Page): Promise<void> {
+async function expectActiveCardRightmost(page: Page): Promise<void> {
   const carousel = page.getByTestId("segments-carousel");
   const active = carousel.locator('[data-testid="segment-card"][data-state="active"]');
   await expect(active).toHaveCount(1, { timeout: 90_000 });
   await expect(active).toHaveAttribute("data-offset", "0");
-  const [box, area] = await Promise.all([active.boundingBox(), carousel.boundingBox()]);
-  expect(box && area).toBeTruthy();
-  expect(Math.abs(box!.x + box!.width / 2 - (area!.x + area!.width / 2))).toBeLessThanOrEqual(2);
+  await expect.poll(async () => {
+    const [box, area] = await Promise.all([active.boundingBox(), carousel.boundingBox()]);
+    return box && area ? Math.abs(box.x + box.width - (area.x + area.width)) : Number.POSITIVE_INFINITY;
+  }).toBeLessThanOrEqual(2);
   expect(await carousel.locator('[data-testid="segment-card"]').count()).toBeGreaterThanOrEqual(3);
 }
 
@@ -31,7 +32,7 @@ test.describe.configure({ mode: "serial" });
 test.describe("segment carousel overlay widget", () => {
   test.setTimeout(180_000);
 
-  test("IA3 F1 25 replay: active segment card is centred and its delta tone matches the sign", async ({ browser, request }) => {
+  test("IA3 F1 25 replay: active segment card sits in the rightmost slot and its delta tone matches the sign", async ({ browser, request }) => {
     const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
     const page = await context.newPage();
     try {
@@ -39,14 +40,14 @@ test.describe("segment carousel overlay widget", () => {
       await expect(page.locator("html.overlay-source")).toBeAttached({ timeout: 60_000 });
       await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["f1-2025"]}?${REPLAY_QUERY}`, { timeout: 120_000 });
-      await expectActiveCardCentred(page);
+      await expectActiveCardRightmost(page);
 
       const cards = page.locator('[data-testid="segment-card"]');
       for (let i = 0; i < (await cards.count()); i += 1) {
         const card = cards.nth(i);
         const tone = (await card.getAttribute("data-tone")) ?? "";
         expect(tone).toMatch(TONE_BY_SIGN);
-        const delta = (await card.locator("div").last().innerText()).trim();
+        const delta = (await card.locator(":scope > div > div").nth(2).innerText()).trim();
         if (tone === "faster") expect(delta.startsWith("\u2212")).toBe(true);
         if (tone === "slower") expect(delta.startsWith("+")).toBe(true);
         if (tone === "none") expect(delta).toBe("\u2013");

@@ -68,7 +68,7 @@ export type LiveSegmentTiming =
 | `segments` | Carousel of segments: name, time, delta | `context.segments` | 640 x 120 |
 
 - `waiting` while no frame / no `context.segments`; `unsupported` for `status: "unsupported"`.
-- Active card centred, at least one neighbour each side visible; transition animates horizontally on `activeIndex` change. Wrap from last to first segment scrolls forward, not backward across the whole list.
+- Active card in the rightmost slot, with the segments just driven to its left; transition animates horizontally on `activeIndex` change. Wrap from last to first segment scrolls forward, not backward across the whole list.
 - Upcoming cards behind the active card (previous lap's tail after the line) show `lastTimeS`/`lastDeltaS` instead of the reference.
 - Card: name (or `T<number>`), time (`m:ss.mmm` style via `formatSegmentTime`), delta (`formatSegmentDelta`; green negative, red positive, muted null). Upcoming cards show `referenceS` muted when present.
 
@@ -76,5 +76,5 @@ export type LiveSegmentTiming =
 
 - IA1 Replay of a recorded multi-lap session through the live pipeline yields `context.segments.status === "live"` with `activeIndex` advancing in order and `done` times summing to the lap time within 0.1 s (final frame may be one packet short of the line).
 - IA2 After the first valid lap completes, lap 2 entries carry `referenceS` and `deltaS` for each `done` segment.
-- IA3 Overlay page `/overlay?widget=segments` renders the active segment card centred and its delta tone matches the sign of `deltaS`.
+- IA3 Overlay page `/overlay?widget=segments` renders the active segment card in the rightmost slot and its delta tone matches the sign of `deltaS`.
 - IA4 Track without curated segments renders the `unsupported` state.
