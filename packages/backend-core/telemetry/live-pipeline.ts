@@ -1076,7 +1076,8 @@ export class LiveTelemetryPipeline {
       runRoute: this.liveRunRoute(adapter, packet),
       receivedAtMs: Date.now(),
     });
-    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();
+    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity) : null;
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled());
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
     if ((radarResult?.radar || gapTrend) && projection.frame) {
@@ -1090,7 +1091,7 @@ export class LiveTelemetryPipeline {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }
     }
-    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null);
+    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null, maxFrequencyHz);
 
     if (!this._skipDevState && this.ws.wantsDevState) {
       this.ws.broadcastDevState({

@@ -8,6 +8,7 @@ import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
 import { OPENAI_REASONING_LEVELS } from "@raceiq/shared/integrations/ai/openai-reasoning";
 import { DEFAULT_OVERLAY_HIDE_HOTKEY, isOverlayHideHotkey } from "./overlay-hide-hotkey";
 const SETTINGS_DIR = resolveDataDir();
@@ -78,8 +79,10 @@ const AppSettingsSchema = z.object({
   radioStaticEnabled: z.boolean().default(true),
   radioVolume: z.number().min(0).max(1).default(0.8),
   radioProximityBeepEnabled: z.boolean().default(true),
-  radioStationaryCalloutsEnabled: z.boolean().default(true),
   radioProximityBeepVolume: z.number().min(0).max(1).default(0.5),
+  radioProximityRadarSensitivity: z.number().min(RADAR_SENSITIVITY_MIN).max(RADAR_SENSITIVITY_MAX).default(DEFAULT_RADAR_SENSITIVITY),
+  radioProximityBeepMaxFrequencyHz: z.number().min(BEEP_MAX_FREQUENCY_HZ_MIN).max(BEEP_MAX_FREQUENCY_HZ_MAX).default(DEFAULT_BEEP_MAX_FREQUENCY_HZ),
+  radioStationaryCalloutsEnabled: z.boolean().default(true),
   pocketTtsPath: z.string().default(""),
   liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
   liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
@@ -142,8 +145,13 @@ export function getTireThresholdOverrides(): TireThresholdOverrides {
 }
 
 /** In-memory proximity beep settings for the live beeper; never performs filesystem I/O. */
-export function getProximityBeepSettings(): { enabled: boolean; volume: number } {
-  return { enabled: cachedSettings.radioProximityBeepEnabled, volume: cachedSettings.radioProximityBeepVolume };
+export function getProximityBeepSettings(): { enabled: boolean; volume: number; sensitivity: number; maxFrequencyHz: number } {
+  return {
+    enabled: cachedSettings.radioProximityBeepEnabled,
+    volume: cachedSettings.radioProximityBeepVolume,
+    sensitivity: cachedSettings.radioProximityRadarSensitivity,
+    maxFrequencyHz: cachedSettings.radioProximityBeepMaxFrequencyHz,
+  };
 }
 
 /** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */

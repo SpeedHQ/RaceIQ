@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Annonces à l'arrêt",
   "settings_radio_stationary_callouts_desc": "Gardez les annonces de l'ingénieur de course actives lorsque votre voiture est à l'arrêt.",
   "settings_radio_proximity_beep_volume": "Volume du bip de proximité",
+  "settings_radio_proximity_radar_sensitivity": "Sensibilité du radar de proximité",
+  "settings_radio_proximity_beep_max_frequency": "Fréquence maximale du bip",
   "settings_radio_race_engineer": "Ingénieur de course",
   "settings_radio_race_engineer_desc": "Annoncer le rythme des adversaires après chaque tour terminé.",
   "settings_radio_static": "Grésillement radio",

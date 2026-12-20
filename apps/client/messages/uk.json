@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Оповіщення під час зупинки",
   "settings_radio_stationary_callouts_desc": "Продовжувати оповіщення гоночного інженера, поки ваш автомобіль стоїть на місці.",
   "settings_radio_proximity_beep_volume": "Гучність писку наближення",
+  "settings_radio_proximity_radar_sensitivity": "Чутливість радара наближення",
+  "settings_radio_proximity_beep_max_frequency": "Максимальна частота звукового сигналу",
   "settings_radio_race_engineer": "Гоночний інженер",
   "settings_radio_race_engineer_desc": "Повідомляти про темп суперників після завершення кіл.",
   "settings_radio_static": "Радіоперешкоди",

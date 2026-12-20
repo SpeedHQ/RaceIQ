@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { BEEP_MAX_FREQUENCY_HZ_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY, RADAR_SENSITIVITY_MAX, RADAR_SENSITIVITY_MIN } from "@raceiq/shared/telemetry/live/radar";
 import {
   OVERLAY_MAX_OPACITY,
   OVERLAY_MIN_OPACITY,
@@ -28,7 +29,38 @@ import {
   setPlacementReference,
   updatePlacement,
 } from "../lib/overlay-layout-edit";
-import { Button, Switch, m } from "../host";
+import { Button, Switch, m, useSaveSettings, useSettings } from "../host";
+
+function RadarWidgetSettings() {
+  const { displaySettings } = useSettings();
+  const saveSettings = useSaveSettings();
+  const savedSensitivity = displaySettings.radioProximityRadarSensitivity ?? DEFAULT_RADAR_SENSITIVITY;
+  const savedMaxFrequency = displaySettings.radioProximityBeepMaxFrequencyHz ?? DEFAULT_BEEP_MAX_FREQUENCY_HZ;
+  const [sensitivity, setSensitivity] = useState(savedSensitivity);
+  const [maxFrequency, setMaxFrequency] = useState(savedMaxFrequency);
+  useEffect(() => setSensitivity(savedSensitivity), [savedSensitivity]);
+  useEffect(() => setMaxFrequency(savedMaxFrequency), [savedMaxFrequency]);
+  const commitSensitivity = () => {
+    const next = Math.min(RADAR_SENSITIVITY_MAX, Math.max(RADAR_SENSITIVITY_MIN, sensitivity));
+    if (next !== savedSensitivity) saveSettings.mutate({ radioProximityRadarSensitivity: next });
+  };
+  const commitMaxFrequency = () => {
+    const next = Math.min(BEEP_MAX_FREQUENCY_HZ_MAX, Math.max(BEEP_MAX_FREQUENCY_HZ_MIN, maxFrequency));
+    if (next !== savedMaxFrequency) saveSettings.mutate({ radioProximityBeepMaxFrequencyHz: next });
+  };
+  return <div className="space-y-3 border-t border-app-border pt-3">
+    <label className="block text-xs font-medium">
+      <span className="flex justify-between">{m.settings_radio_proximity_radar_sensitivity()}<span className="tabular-nums text-app-text-muted">{Math.round(sensitivity * 100)}%</span></span>
+      <input type="range" className="mt-1 w-full accent-app-accent" min={Math.round(RADAR_SENSITIVITY_MIN * 100)} max={Math.round(RADAR_SENSITIVITY_MAX * 100)} step={5} value={Math.round(sensitivity * 100)}
+        onChange={(event) => setSensitivity(Number(event.target.value) / 100)} onPointerUp={commitSensitivity} onKeyUp={commitSensitivity} onBlur={commitSensitivity} />
+    </label>
+    <label className="block text-xs font-medium">
+      <span className="flex justify-between">{m.settings_radio_proximity_beep_max_frequency()}<span className="tabular-nums text-app-text-muted">{maxFrequency} Hz</span></span>
+      <input type="range" className="mt-1 w-full accent-app-accent" min={BEEP_MAX_FREQUENCY_HZ_MIN} max={BEEP_MAX_FREQUENCY_HZ_MAX} step={1} value={maxFrequency}
+        onChange={(event) => setMaxFrequency(Number(event.target.value))} onPointerUp={commitMaxFrequency} onKeyUp={commitMaxFrequency} onBlur={commitMaxFrequency} />
+    </label>
+  </div>;
+}
 
 
 function PlacementInspector({ placement, edit }: { placement: OverlayPlacement; edit: (fn: (layout: OverlayLayoutV1) => OverlayLayoutV1) => void }) {
@@ -54,6 +86,7 @@ function PlacementInspector({ placement, edit }: { placement: OverlayPlacement; 
       onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
     {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect widgetTitle={title} value={placement.mapZoom}
       onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
+    {placement.widget === "radar" && <RadarWidgetSettings />}
   </div>;
 }
 

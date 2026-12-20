@@ -179,7 +179,8 @@ export interface OverlaysHost {
   useTelemetryStore: <T>(selector: (state: OverlaysTelemetryState) => T) => T;
   useGameStore: <T>(selector: (state: { gameId: GameId | null }) => T) => T;
   useGameId: () => GameId | null;
-  useSettings: () => { displaySettings: { unit: "metric" | "imperial" } };
+  useSettings: () => { displaySettings: { unit: "metric" | "imperial"; radioProximityRadarSensitivity?: number; radioProximityBeepMaxFrequencyHz?: number } };
+  useSaveSettings: () => { mutate: (patch: Record<string, unknown>) => void };
   useCarName: (carId: string | undefined) => OverlaysQueryResult<string>;
   useTrackName: (trackId: string | undefined) => OverlaysQueryResult<string>;
   useTrackBoundaries: (trackId: string | undefined, gameId?: GameId | null) => OverlaysQueryResult<unknown>;

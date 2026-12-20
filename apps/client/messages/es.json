@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Avisos mientras estás detenido",
   "settings_radio_stationary_callouts_desc": "Mantén los avisos del ingeniero de carrera activos mientras tu coche esté parado.",
   "settings_radio_proximity_beep_volume": "Volumen del pitido de proximidad",
+  "settings_radio_proximity_radar_sensitivity": "Sensibilidad del radar de proximidad",
+  "settings_radio_proximity_beep_max_frequency": "Frecuencia máxima de pitido",
   "settings_radio_race_engineer": "Ingeniero de carrera",
   "settings_radio_race_engineer_desc": "Anunciar el ritmo de los rivales después de cada vuelta completada.",
   "settings_radio_static": "Estática de radio",

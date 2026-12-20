@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Chamadas enquanto parado",
   "settings_radio_stationary_callouts_desc": "Mantenha as chamadas do engenheiro de corrida ativas enquanto o seu carro estiver parado.",
   "settings_radio_proximity_beep_volume": "Volume do bipe de proximidade",
+  "settings_radio_proximity_radar_sensitivity": "Sensibilidade do radar de proximidade",
+  "settings_radio_proximity_beep_max_frequency": "Frequência máxima do bip",
   "settings_radio_race_engineer": "Engenheiro de corrida",
   "settings_radio_race_engineer_desc": "Anunciar o ritmo dos adversários após cada volta concluída.",
   "settings_radio_static": "Ruído do rádio",

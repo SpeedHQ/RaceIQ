@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Komunikaty na postoju",
   "settings_radio_stationary_callouts_desc": "Utrzymuj komunikaty inżyniera wyścigowego, gdy samochód stoi.",
   "settings_radio_proximity_beep_volume": "Głośność piknięcia zbliżeniowego",
+  "settings_radio_proximity_radar_sensitivity": "Czułość radaru zbliżeniowego",
+  "settings_radio_proximity_beep_max_frequency": "Maksymalna częstotliwość sygnału",
   "settings_radio_race_engineer": "Inżynier wyścigowy",
   "settings_radio_race_engineer_desc": "Informuj o tempie rywali po ukończonych okrążeniach.",
   "settings_radio_static": "Szum radiowy",

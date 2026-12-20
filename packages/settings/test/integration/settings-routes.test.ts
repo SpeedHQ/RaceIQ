@@ -615,4 +615,25 @@ describe("recording frequency settings", () => {
     expect(loaded.recordingFrequencyHz).toBe(80);
     expect(loaded.driverName).toBe("Preserved");
   });
+
+  test("proximity radar controls persist and reject out-of-range values", async () => {
+    const defaults = loadSettings();
+    expect(defaults.radioProximityRadarSensitivity).toBe(0.9);
+    expect(defaults.radioProximityBeepMaxFrequencyHz).toBe(14);
+    const response = await settingsRoutes.request("/api/settings", {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 }),
+    });
+    expect(response.status).toBe(200);
+    expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
+    for (const body of [{ radioProximityRadarSensitivity: 1.6 }, { radioProximityBeepMaxFrequencyHz: 21 }]) {
+      expect(PartialSettingsSchema.safeParse(body).success).toBe(false);
+      const invalid = await settingsRoutes.request("/api/settings", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      expect(invalid.status).toBe(400);
+    }
+    expect(loadSettings()).toMatchObject({ radioProximityRadarSensitivity: 1.2, radioProximityBeepMaxFrequencyHz: 10 });
+  });
 });

@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "停车时播报",
   "settings_radio_stationary_callouts_desc": "车辆静止时仍保持赛车工程师播报。",
   "settings_radio_proximity_beep_volume": "接近蜂鸣音量",
+  "settings_radio_proximity_radar_sensitivity": "接近雷达灵敏度",
+  "settings_radio_proximity_beep_max_frequency": "最大蜂鸣频率",
   "settings_radio_race_engineer": "比赛工程师",
   "settings_radio_race_engineer_desc": "完成单圈后播报对手的圈速表现。",
   "settings_radio_static": "无线电杂音",

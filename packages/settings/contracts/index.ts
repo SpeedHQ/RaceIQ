@@ -50,6 +50,8 @@ export interface DisplaySettings {
   radioVolume: number;
   radioProximityBeepEnabled: boolean;
   radioProximityBeepVolume: number;
+  radioProximityRadarSensitivity: number;
+  radioProximityBeepMaxFrequencyHz: number;
   /** Keep race engineer callouts running while the player car is stationary. */
   radioStationaryCalloutsEnabled: boolean;
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
@@ -420,6 +422,7 @@ export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents,
   getSoundUrl: () => string;
   setSoundUrl: (url: string) => void;
   playBlip: (pitch?: number) => void;
+  previewProximityBeep: (volume: number) => void;
   preloadSound: (url: string) => void;
   removeCachedSound: (url: string) => void;
 }

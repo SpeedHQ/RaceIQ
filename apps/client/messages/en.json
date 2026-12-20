@@ -3359,6 +3359,8 @@
   "settings_radio_proximity_beep": "Proximity beep",
   "settings_radio_proximity_beep_desc": "Beep faster as a car alongside gets closer.",
   "settings_radio_proximity_beep_volume": "Proximity beep volume",
+  "settings_radio_proximity_radar_sensitivity": "Proximity radar sensitivity",
+  "settings_radio_proximity_beep_max_frequency": "Maximum beep frequency",
   "settings_radio_stationary_callouts": "Callouts while stopped",
   "settings_radio_stationary_callouts_desc": "Keep race engineer callouts running while your car is stationary.",
   "settings_radio_save_failed": "Failed to save Radio settings.",

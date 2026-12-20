@@ -3404,6 +3404,8 @@
   "settings_radio_stationary_callouts": "Meldingen bij stilstand",
   "settings_radio_stationary_callouts_desc": "Houd de meldingen van de race-ingenieur actief terwijl je auto stilstaat.",
   "settings_radio_proximity_beep_volume": "Volume van naderingspiep",
+  "settings_radio_proximity_radar_sensitivity": "Gevoeligheid van naderingsradar",
+  "settings_radio_proximity_beep_max_frequency": "Maximale piepfrequentie",
   "settings_radio_race_engineer": "Race-ingenieur",
   "settings_radio_race_engineer_desc": "Het tempo van tegenstanders melden na voltooide ronden.",
   "settings_radio_static": "Radioruis",

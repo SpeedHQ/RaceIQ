@@ -13,6 +13,8 @@ export interface LiveEngineerDisplaySettings {
   radioVolume: number;
   radioProximityBeepEnabled: boolean;
   radioProximityBeepVolume: number;
+  radioProximityRadarSensitivity: number;
+  radioProximityBeepMaxFrequencyHz: number;
   radioStationaryCalloutsEnabled: boolean;
   pocketTtsPath: string;
   liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;

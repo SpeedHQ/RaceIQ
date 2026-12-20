@@ -1,8 +1,12 @@
-import { BEEP_NEAR_M, beepGapM, type LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_MAX_FREQUENCY_HZ_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_NEAR_M, DEFAULT_BEEP_MAX_FREQUENCY_HZ, beepGapM, type LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 
 export const BEEP_SLOWEST_MS = 700;
-export const BEEP_FASTEST_MS = 60;
 export const BEEP_NATIVE_SIDE_MS = 120;
+
+export function beepFastestMs(maxFrequencyHz = DEFAULT_BEEP_MAX_FREQUENCY_HZ): number {
+  const hz = Math.min(BEEP_MAX_FREQUENCY_HZ_MAX, Math.max(BEEP_MAX_FREQUENCY_HZ_MIN, maxFrequencyHz));
+  return 1000 / hz;
+}
 
 type BeepRadar = Pick<LiveRadarData, "source" | "state" | "cars" | "left" | "right" | "player" | "beepFarM">;
 
@@ -15,11 +19,12 @@ export interface ProximityBeep {
 }
 
 /** Beep cadence and direction for the nearest car, or null when no car is within range. */
-export function proximityBeep(radar: BeepRadar | null): ProximityBeep | null {
+export function proximityBeep(radar: BeepRadar | null, maxFrequencyHz = DEFAULT_BEEP_MAX_FREQUENCY_HZ): ProximityBeep | null {
   if (!radar || radar.state !== "live") return null;
+  const fastestMs = beepFastestMs(maxFrequencyHz);
   if (radar.source === "native-side") {
     if (radar.left + radar.right === 0) return null;
-    return { intervalMs: BEEP_NATIVE_SIDE_MS, pan: radar.left > 0 && radar.right > 0 ? 0 : radar.left > 0 ? -1 : 1 };
+    return { intervalMs: Math.max(BEEP_NATIVE_SIDE_MS, fastestMs), pan: radar.left > 0 && radar.right > 0 ? 0 : radar.left > 0 ? -1 : 1 };
   }
   let nearest: BeepRadar["cars"][number] | null = null;
   let nearestM = Infinity;
@@ -31,7 +36,7 @@ export function proximityBeep(radar: BeepRadar | null): ProximityBeep | null {
   if (!nearest || nearestM > farM) return null;
   const t = Math.min(1, Math.max(0, (nearestM - BEEP_NEAR_M) / (farM - BEEP_NEAR_M)));
   return {
-    intervalMs: BEEP_FASTEST_MS + t * (BEEP_SLOWEST_MS - BEEP_FASTEST_MS),
+    intervalMs: fastestMs + t * (BEEP_SLOWEST_MS - fastestMs),
     pan: Math.min(1, Math.max(-1, nearest.rightM / BEEP_FULL_PAN_M)),
   };
 }
@@ -55,8 +60,8 @@ export class ProximityBeeper {
     this.now = now;
   }
 
-  update(radar: BeepRadar | null): void {
-    this.target = proximityBeep(radar);
+  update(radar: BeepRadar | null, maxFrequencyHz = DEFAULT_BEEP_MAX_FREQUENCY_HZ): void {
+    this.target = proximityBeep(radar, maxFrequencyHz);
     this.updatedAt = this.now();
     this.schedule();
   }
