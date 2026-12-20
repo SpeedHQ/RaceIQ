@@ -69,7 +69,7 @@ async function stints(api: APIRequestContext, sessionId: number) {
   return StintsResponseSchema.parse(await response.json()).stints;
 }
 async function savedPlans(api: APIRequestContext) {
-  return RacePlansResponseSchema.parse(await (await api.get("/api/race-plans?gameId=fm-2023")).json()).plans;
+  return RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans;
 }
 
 async function sendToStrategist(page: Page, text: string) {

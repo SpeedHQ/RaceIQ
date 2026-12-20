@@ -106,7 +106,9 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   }
 
   async function launch(executable: string, voice: string | null, language: LiveEngineerCalloutLanguage): Promise<void> {
+    const launchKey = lastConfigKey;
     const port = await freePort();
+    if (lastConfigKey !== launchKey) return;
     const args = ["serve", "--host", "127.0.0.1", "--port", String(port), "--language", POCKET_TTS_LANGUAGE[language], ...(voice ? ["--default-voice", voice] : [])];
     const proc = Bun.spawn(buildCommand(executable, args), {
       stdin: "ignore",

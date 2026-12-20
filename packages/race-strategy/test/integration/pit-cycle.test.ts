@@ -78,9 +78,22 @@ describe("strategy boundary state", () => {
     const packet = (pitStatus: "out" | "pit_lane" | "in_pit", fuel: number) => ({ ...forza({ gameId: "acc", Fuel: fuel }), acc: { pitStatus } }) as TelemetryPacket;
 
     expect(tracker.observe(packet("out", 0.05), packet("pit_lane", 0.05))).toBe(0);
-    expect(tracker.observe(packet("pit_lane", 0.05), packet("in_pit", 0.08))).toBe(0);
-    expect(tracker.observe(packet("in_pit", 0.08), packet("out", 0.08)) & StrategyBoundary.Pit).toBeTruthy();
-    expect(tracker.observe(packet("out", 0.08), packet("pit_lane", 0.08))).toBe(0);
+    expect(tracker.observe(packet("pit_lane", 0.05), packet("in_pit", 5))).toBe(0);
+    expect(tracker.observe(packet("in_pit", 5), packet("out", 5)) & StrategyBoundary.Pit).toBeTruthy();
+    expect(tracker.observe(packet("out", 5), packet("pit_lane", 5))).toBe(0);
+  });
+
+  test("pit-lane pass-through without service keeps the stint open", () => {
+    const tracker = new StrategyBoundaryTracker();
+    const packet = (pitStatus: "out" | "pit_lane" | "in_pit") => ({ ...forza({ gameId: "acc", Fuel: 0.05 }), acc: { pitStatus } }) as TelemetryPacket;
+
+    expect(tracker.observe(packet("out"), packet("pit_lane"))).toBe(0);
+    expect(tracker.observe(packet("pit_lane"), packet("out"))).toBe(0);
+    const serviced = (pitStatus: "out" | "pit_lane" | "in_pit", fuel: number) => ({ ...forza({ gameId: "acc", Fuel: fuel }), acc: { pitStatus } }) as TelemetryPacket;
+    tracker.observe(serviced("out", 0.05), serviced("pit_lane", 0.05));
+    tracker.observe(serviced("pit_lane", 0.05), serviced("in_pit", 5));
+    const exit = tracker.observe(serviced("in_pit", 5), serviced("out", 5));
+    expect(strategyBoundarySplits(exit)).toBe(true);
   });
 
   test("pit-signal visit with wheels swapped on separate frames yields one exit boundary", () => {

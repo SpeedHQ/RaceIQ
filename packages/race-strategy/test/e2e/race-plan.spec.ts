@@ -163,7 +163,7 @@ test("G1 Strategies page selects latest combo evidence and generates with locali
     await expect(planner.getByRole("status")).toContainText("Plan saved");
     await page.reload();
     await expect(page.getByTestId("saved-strategies-table")).toContainText("Generated native strategy");
-    const saved = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans?gameId=fm-2023")).json()).plans.find((plan) => plan.name === "Generated native strategy")!;
+    const saved = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans.find((plan) => plan.name === "Generated native strategy")!;
     expect(saved.carId).toBe("639");
     expect(saved.trackId).toBe("5");
     expect(saved.stints[0]?.evidence).toBeNull();
@@ -511,7 +511,7 @@ test("G1-G2/L1 generates measured stops and manages persisted strategies", async
     await page.unroute("**/api/race-plans");
     await planner.getByRole("button", { name: "Retry", exact: true }).click();
     await expect(planner.getByRole("status")).toContainText("Plan saved");
-    const saved = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans?gameId=fm-2023")).json()).plans[0]!;
+    const saved = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans[0]!;
     expect(saved.stints.map((stint) => stint.endLap)).toEqual([4, 8, 12]);
     expect(saved.weather).toBe("dry");
     for (let index = 0; index < saved.stints.length; index++) {
@@ -560,7 +560,7 @@ test("G1-G2/L1 generates measured stops and manages persisted strategies", async
     await runtime.restart();
     await page.reload();
     await expect(table).toContainText(saved.name);
-    const persisted = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans?gameId=fm-2023")).json()).plans.find((plan) => plan.id === saved.id)!;
+    const persisted = RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } })).json()).plans.find((plan) => plan.id === saved.id)!;
     expect(persisted.stints.every((stint) => stint.baseline?.sources.some((item) => item.sessionId === source.id))).toBe(true);
     await table.getByRole("group", { name: saved.name }).getByRole("button", { name: `More actions for ${saved.name}` }).click();
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
@@ -693,7 +693,7 @@ test("AF2 duplicate opens an unsaved copy; list filters and shows updated time",
     await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
     const planner = page.getByTestId("race-strategy-planner");
     await expect(planner.getByLabel("Plan name")).toHaveValue("AF2 Alpha (copy)");
-    expect((RacePlansResponseSchema.parse(await (await api.get(`/api/race-plans?gameId=${AF_GAME}`)).json())).plans.map((plan) => plan.name)).not.toContain("AF2 Alpha (copy)");
+    expect((RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": AF_GAME } })).json())).plans.map((plan) => plan.name)).not.toContain("AF2 Alpha (copy)");
     await planner.getByRole("button", { name: "Save plan", exact: true }).click();
     await expect(planner.getByRole("status")).toContainText("Plan saved");
     await page.getByRole("button", { name: "Back to race plans", exact: true }).click();

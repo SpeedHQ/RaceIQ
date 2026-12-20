@@ -87,11 +87,12 @@ export function CarTireDialog({
           <>
             <p className="text-sm text-app-text-muted">
               {compounds
-                ? `Dry compounds for ${carClass}: ${compounds.join(", ")}. `
-                : `Class-level dry compounds unknown for ${carClass || "Unknown class"}. `}
-              {wetAvailable ? "Wet tires available separately. Track availability may vary." : "Wet tires unavailable."}
+                ? m.tire_guide_dry_compounds({ carClass: carClass || m.lmu_cars_unknown_class(), compounds: compounds.join(", ") })
+                : m.tire_guide_dry_compounds_unknown({ carClass: carClass || m.lmu_cars_unknown_class() })}
+              {" "}
+              {wetAvailable ? m.tire_guide_wet_available() : m.tire_guide_wet_unavailable()}
             </p>
-            <p className="text-xs text-app-text-muted">Temperature rows below use the LMU tire temperature guide.</p>
+            <p className="text-xs text-app-text-muted">{m.tire_guide_lmu_temperature_note()}</p>
           </>
         )}
         <table className="w-full text-left text-sm tabular-nums">

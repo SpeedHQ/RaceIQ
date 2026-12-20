@@ -39,11 +39,11 @@ test("synthesis failure fails tts-unavailable", async () => {
   expect(calls.plays).toBe(0);
 });
 
-test("undecodable audio fails tts-unavailable", async () => {
+test("undecodable audio fails decode-failed", async () => {
   const { session, statuses } = harness({ decode: async () => { throw new LiveTtsAudioError("decode-failed", "bad"); } });
   session.start(line, true, 0.8, false);
   await flush();
-  expect(statuses).toEqual(["failed:tts-unavailable"]);
+  expect(statuses).toEqual(["failed:decode-failed"]);
 });
 
 test("every family synthesizes its line text", async () => {

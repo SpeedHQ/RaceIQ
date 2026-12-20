@@ -109,8 +109,8 @@ const baseHost = {
     getPaceEvidence: async (gameId, query) => rpcJson<unknown>(await client.api["race-strategy"]["pace-evidence"].$get({
       query: { carId: query.carId, trackId: query.trackId, pi: query.pi == null ? undefined : String(query.pi) },
     }, { headers: { "X-Game-Id": gameId } })),
-    listPlans: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].$get({ query: { gameId } }, { init: { signal } })),
-    listPlanSummaries: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].summaries.$get({ query: { gameId } }, { init: { signal } })),
+    listPlans: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].$get({}, { headers: { "X-Game-Id": gameId }, init: { signal } })),
+    listPlanSummaries: async (gameId, signal) => rpcJson<unknown>(await client.api["race-plans"].summaries.$get({}, { headers: { "X-Game-Id": gameId }, init: { signal } })),
     getPlan: async (id, signal) => rpcJson<unknown>(await client.api["race-plans"][":id"].$get({ param: { id } }, { init: { signal } })),
     activePlans: async (signal) => rpcJson<unknown>(await client.api["race-plans"].active.$get({}, { init: { signal } })),
     sessionStrategy: async (gameId, sessionId) => rpcJson<unknown>(await sessionApi["race-strategy"].$get({ param: { id: String(sessionId) } }, { headers: { "X-Game-Id": gameId } })),

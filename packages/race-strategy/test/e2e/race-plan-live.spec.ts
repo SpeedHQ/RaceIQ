@@ -126,7 +126,7 @@ async function readStrategyEvents(api: APIRequestContext, sessionId: number) {
 }
 
 async function listedPlanIds(api: APIRequestContext, gameId = "acc") {
-  const response = await api.get(`/api/race-plans?gameId=${gameId}`);
+  const response = await api.get("/api/race-plans", { headers: { "X-Game-Id": gameId } });
   expect(response.ok(), await response.text()).toBe(true);
   return z.object({ plans: z.array(z.object({ id: z.string() }).passthrough()) }).parse(await response.json()).plans.map((plan) => plan.id);
 }

@@ -394,7 +394,7 @@ describe("durable stint strategy contract", () => {
     expect(await admitStrategyObservation(id, "epoch-a", "0")).toEqual(first);
     expect(await savePitEstimate(record(a.snapshot(), first))).toBe(false);
   });
-  test("C7b deletion and identity corrections change namespace revision while immutable estimates survive rebuild rollback", async () => {
+  test("C7b deletion and identity corrections change namespace revision and clear estimates while estimates survive rebuild rollback", async () => {
     const id = await session();
     const source = await completed(id, 1, 1, 0.02);
     const target = accumulator(id, 2).snapshot();
@@ -410,7 +410,7 @@ describe("durable stint strategy contract", () => {
     await updateSessionCarTrack(id, "639", "5");
     expect(await getStrategyStints(id)).toEqual([]);
     expect(await getStrategyHistoryRevision("fm-2023", "contract-driver")).toBeGreaterThan(baseline.historyRevision);
-    expect((await getPitEstimatePage(id, "fm-2023", undefined, 25)).estimates).toEqual([estimate]);
+    expect((await getPitEstimatePage(id, "fm-2023", undefined, 25)).estimates).toEqual([]);
     await expect(saveStrategyStint(source.snapshot(), source.totals())).rejects.toBeInstanceOf(StaleStrategyIdentityError);
     await expect(closeStrategyStint(source.snapshot())).rejects.toBeInstanceOf(StaleStrategyIdentityError);
     await expect(savePitEstimate(estimate)).rejects.toBeInstanceOf(StaleStrategyIdentityError);

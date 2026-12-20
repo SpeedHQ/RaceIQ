@@ -62,8 +62,9 @@ export class LiveTtsPlaybackSession {
       let buffer: AudioBuffer;
       try {
         buffer = await this.audio.decode(await this.synthesize(text, abort.signal));
-      } catch {
-        if (current()) fail("tts-unavailable");
+      } catch (error) {
+        const code = error && typeof error === "object" && "code" in error ? error.code : null;
+        if (current()) fail(code === "decode-failed" ? "decode-failed" : "tts-unavailable");
         return;
       }
       if (!current()) return;

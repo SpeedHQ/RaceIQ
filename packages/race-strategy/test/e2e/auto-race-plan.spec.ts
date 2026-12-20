@@ -27,7 +27,7 @@ async function snapshot(api: APIRequestContext, sessionId: number) {
 }
 
 async function planLibrary(api: APIRequestContext) {
-  const response = await api.get("/api/race-plans?gameId=ac-evo", { headers });
+  const response = await api.get("/api/race-plans", { headers: { ...headers, "X-Game-Id": "ac-evo" } });
   expect(response.ok(), await response.text()).toBe(true);
   return RacePlansResponseSchema.parse(await response.json()).plans;
 }

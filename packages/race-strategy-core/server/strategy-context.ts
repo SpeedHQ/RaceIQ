@@ -341,11 +341,11 @@ export class StrategyBoundaryTracker {
     }
     this.pending |= deferred;
     if (!exiting) return 0;
-    const result = StrategyBoundary.Pit | this.pending;
+    const serviced = this.pending;
     this.pending = 0;
     this.refueling = false;
     this.energyRefilling = false;
-    return result;
+    return serviced ? StrategyBoundary.Pit | serviced : 0;
   }
 
   private observeTrack(before: TelemetryPacket, after: TelemetryPacket, flags: number): number {

@@ -65,7 +65,7 @@ test("LMU-L1-L4 native live energy independently limits windows and actual servi
     const pinned = await api.put("/api/race-plans/active", { data: { gameId: saved.gameId, carId: saved.carId, trackId: saved.trackId, planId: saved.id } });
     expect(pinned.ok(), await pinned.text()).toBe(true);
     const unchanged = async () => {
-      const response = await api.get("/api/race-plans?gameId=lmu");
+      const response = await api.get("/api/race-plans", { headers: { "X-Game-Id": "lmu" } });
       expect(response.ok(), await response.text()).toBe(true);
       expect(RacePlansResponseSchema.parse(await response.json()).plans.find((plan) => plan.id === saved.id)).toEqual(saved);
     };

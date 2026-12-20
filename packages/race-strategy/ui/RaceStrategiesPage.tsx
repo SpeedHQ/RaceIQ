@@ -106,9 +106,10 @@ export function useResourceValues(defaults: ResourceValues) {
 /** Tank capacity from live telemetry, only when it describes the selected game, car and track. */
 export function useLiveCapacity(gameId: GameId, carId: string, trackId: string, fractional: boolean): string | null {
   const { useTelemetryState } = useRaceStrategyHost();
-  const view = useTelemetryState((state) => state.telemetryView);
-  const capacity = view?.fuel.capacity;
-  if (!view || view.simulator !== gameId || view.identity.carId !== carId || view.identity.trackId !== trackId) return null;
+  const capacity = useTelemetryState((state) => {
+    const view = state.telemetryView;
+    return view && view.simulator === gameId && view.identity.carId === carId && view.identity.trackId === trackId ? view.fuel.capacity : null;
+  });
   if (capacity == null || !Number.isFinite(capacity) || capacity <= 0) return null;
   return fractional ? "100" : String(capacity);
 }

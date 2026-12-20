@@ -139,6 +139,8 @@ function fetchVersionInfo(signal: AbortSignal) {
 
 export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { latestFrameOnly?: boolean; radioSink?: boolean } = {}) {
   const wsRef = useRef<WebSocket | null>(null);
+  const radioSinkRef = useRef(radioSink);
+  radioSinkRef.current = radioSink;
   const packetCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const versionRequestControllerRef = useRef<AbortController | null>(null);
@@ -193,7 +195,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       abortVersionRequest();
       // Close any existing connection before opening a new one
       const devTarget = import.meta.env.DEV ? __RACEIQ_DEV_WS_TARGET__ : undefined;
-      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget, radioSink));
+      const ws = new WebSocket(buildWebSocketUrl(window.location, devTarget, radioSinkRef.current));
       wsRef.current = ws;
 
       // Read store actions via stable references — stable, no dependency issues
@@ -463,5 +465,5 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         wsRef.current = null;
       }
     };
-  }, [latestFrameOnly, radioSink]);
+  }, [latestFrameOnly]);
 }

@@ -135,6 +135,19 @@ describe("PitTracker", () => {
     expect(r.tireLapsToCritical).toBeCloseTo(7.0, 0);
   });
 
+  test("reports the highest per-wheel thresholds, not their mean", () => {
+    const tracker = new PitTracker();
+    const thresholds: [TireThresholds, TireThresholds, TireThresholds, TireThresholds] = [
+      { cliffPct: 70, deadPct: 30 },
+      { cliffPct: 40, deadPct: 20 },
+      { cliffPct: 40, deadPct: 20 },
+      { cliffPct: 40, deadPct: 20 },
+    ];
+    const r = tracker.feed(pkt({ LapNumber: 1, Fuel: 0.9, TireWearFL: 0.1, TireWearFR: 0.1, TireWearRL: 0.1, TireWearRR: 0.1, CurrentLap: 5 }), 5000, 0, thresholds);
+    expect(r.cliffPct).toBe(70);
+    expect(r.deadPct).toBe(30);
+  });
+
   test("returns 0 when already past threshold", () => {
     const tracker = new PitTracker();
     tracker.feed(pkt({ LapNumber: 1, Fuel: 1.0, TireWearFL: 0.5, TireWearFR: 0.5, TireWearRL: 0.5, TireWearRR: 0.5, CurrentLap: 0 }), 5000);

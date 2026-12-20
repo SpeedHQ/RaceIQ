@@ -561,8 +561,8 @@ function applyConfiguredTireThresholds(packet: TelemetryPacket, pit: LivePitData
   const overrides = getTireThresholdOverrides();
   const thresholds = [0, 1, 2, 3].map((wheel) => getTireThresholds(overrides, packet.gameId, getPacketTireCompound(packet, wheel)));
   pit.tireThresholds = thresholds as NonNullable<LivePitData["tireThresholds"]>;
-  pit.cliffPct = thresholds.reduce((sum, value) => sum + value.cliffPct, 0) / 4;
-  pit.deadPct = thresholds.reduce((sum, value) => sum + value.deadPct, 0) / 4;
+  pit.cliffPct = Math.max(...thresholds.map((value) => value.cliffPct));
+  pit.deadPct = Math.max(...thresholds.map((value) => value.deadPct));
 }
 
 function fuelLapsRemaining(packet: TelemetryPacket, fuelRate: number | null, reserve: number): number | null {

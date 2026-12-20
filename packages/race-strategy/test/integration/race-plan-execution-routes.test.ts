@@ -138,11 +138,19 @@ describe("M2 live execution routes", () => {
     await insertPlan(original);
     const replacement = makePlan(`plan-${randomUUID()}`, { planId: original.id, sessionId, lap: 14, reason: "early-stop" });
     await insertPlan(replacement);
-    const response = await racePlanRoutes.request("/api/race-plans/summaries?gameId=acc");
+    const response = await racePlanRoutes.request("/api/race-plans/summaries", { headers: { "X-Game-Id": "acc" } });
     expect(response.status).toBe(200);
     const summaries = await response.json() as { plans: { id: string; derivedFrom?: unknown }[] };
     const found = summaries.plans.find((plan) => plan.id === replacement.id);
     expect(found?.derivedFrom).toEqual({ planId: original.id, sessionId, lap: 14, reason: "early-stop" });
     expect(summaries.plans.find((plan) => plan.id === original.id)?.derivedFrom).toBeNull();
+  });
+
+  test("plan library reads require a valid X-Game-Id header", async () => {
+    for (const path of ["/api/race-plans", "/api/race-plans/summaries"]) {
+      expect((await racePlanRoutes.request(`${path}?gameId=acc`)).status).toBe(400);
+      expect((await racePlanRoutes.request(path, { headers: { "X-Game-Id": "nope" } })).status).toBe(400);
+      expect((await racePlanRoutes.request(path, { headers: { "X-Game-Id": "acc" } })).status).toBe(200);
+    }
   });
 });

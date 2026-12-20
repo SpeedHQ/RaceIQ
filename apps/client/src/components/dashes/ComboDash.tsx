@@ -1,5 +1,6 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { formatGear } from "@raceiq/frontend-pure/gear";
 import { SectorTimes } from "../SectorTimes";
 import { TireGrid } from "../telemetry/TireGrid";
 import { DashShell } from "./dash-shell";
@@ -16,13 +17,6 @@ interface ComboDashProps {
   tireHealthThresholds?: { green: number; yellow: number };
 }
 
-function gearLabel(gear: number | undefined, simulator?: LiveTelemetryView["simulator"]): string {
-  if (gear === undefined) return "N";
-  if (gear <= 0) return "R";
-  if (simulator === "ams2") return gear === 11 ? "N" : String(gear);
-  if (gear === 1) return "N";
-  return String(gear - 1);
-}
 export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds }: ComboDashProps) {
   const fuelLaps = pit?.fuelLapsRemaining ?? null;
   const tireCliffs = pit?.tireEstimates?.toCliff ?? [];
@@ -83,7 +77,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
         <div className="grid grid-cols-3 gap-3 min-h-0">
           <div className="min-w-0 min-h-0">
             <Tile label="GEAR">
-              <div className="text-app-instrument-primary font-black leading-none">{gearLabel(view?.inputs.gear, view?.simulator)}</div>
+              <div className="text-app-instrument-primary font-black leading-none">{formatGear(view?.inputs.gear) ?? "N"}</div>
             </Tile>
           </div>
           <div className="min-w-0 min-h-0">

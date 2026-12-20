@@ -28,6 +28,43 @@ const settingsRoutes = createSettingsRoutes({
 const SETTINGS_DIR = process.env.DATA_DIR ?? "./data";
 const SETTINGS_PATH = `${SETTINGS_DIR}/settings.json`;
 
+describe("pocketTtsPath changes", () => {
+  const untrusted = createSettingsRoutes({
+    udpListener,
+    chatGptAccounts: null,
+    isTrustedLocalRequest: () => false,
+    hasDirectLocalAiAccess: () => true,
+    checkAutomaticLiveEngineerVoicePackUpdate: async () => undefined,
+  });
+  let originalContent: string | null;
+  beforeEach(() => {
+    mkdirSync(SETTINGS_DIR, { recursive: true });
+    originalContent = existsSync(SETTINGS_PATH) ? readFileSync(SETTINGS_PATH, "utf-8") : null;
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ udpPort: udpListener.port, pocketTtsPath: "pocket-tts" }));
+  });
+  afterEach(() => {
+    rmSync(`${SETTINGS_PATH}.tmp`, { force: true });
+    if (originalContent === null) rmSync(SETTINGS_PATH, { force: true });
+    else writeFileSync(SETTINGS_PATH, originalContent);
+  });
+  const put = (routes: typeof settingsRoutes, body: object) => routes.request("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  test("untrusted requests cannot change the path but may resend the current value", async () => {
+    expect((await put(untrusted, { pocketTtsPath: "\\\\evil\\share\\tts.exe" })).status).toBe(403);
+    expect(loadSettings().pocketTtsPath).toBe("pocket-tts");
+    expect((await put(untrusted, { pocketTtsPath: "pocket-tts" })).status).toBe(200);
+  });
+
+  test("trusted requests can change the path", async () => {
+    expect((await put(settingsRoutes, { pocketTtsPath: "C:\\tools\\pocket-tts.exe" })).status).toBe(200);
+    expect(loadSettings().pocketTtsPath).toBe("C:\\tools\\pocket-tts.exe");
+  });
+});
+
 describe("desktop startup ownership", () => {
   let originalContent: string | null;
   let originalDesktop: string | undefined;

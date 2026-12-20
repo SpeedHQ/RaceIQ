@@ -19,3 +19,4 @@ packages/live-engineer-core/test/ac-evo-lap-timer.test.ts
 packages/live-engineer-core/test/lap-pace-pipeline.test.ts
 packages/live-engineer-core/test/lap-pace.test.ts
 packages/live-engineer-core/test/risk-level.test.ts
+packages/live-engineer-core/test/race-events/dispatch.test.ts

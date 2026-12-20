@@ -26,9 +26,10 @@ type Combo = { gameId: GameId; carId: string; trackId: string };
 
 function useLiveTotalLaps({ gameId, carId, trackId }: Combo): number | null {
   const { useTelemetryState } = useRaceStrategyHost();
-  const view = useTelemetryState((state) => state.telemetryView);
-  if (!view || view.simulator !== gameId || view.identity.carId !== carId || view.identity.trackId !== trackId) return null;
-  const total = view.timing.totalLaps;
+  const total = useTelemetryState((state) => {
+    const view = state.telemetryView;
+    return view && view.simulator === gameId && view.identity.carId === carId && view.identity.trackId === trackId ? view.timing.totalLaps : null;
+  });
   return total != null && Number.isInteger(total) && total > 0 ? total : null;
 }
 

@@ -290,7 +290,7 @@ describe("source-backed timing and driver changes", () => {
   test("gap callout carries the risk reason of a risky neighbour", () => {
     const riskyCars = [{ carId: "7", level: "high" as const, incidentCount: 2, trackCutCount: 3, driverName: null, carNumber: null }];
     const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5), behind: neighbour("9", 2, "closing", 0.8) }), riskyCars }, timingValues());
-    expect(events.map((event) => [event.eventKey, event.payload.riskReason, event.payload.riskLevel])).toEqual([["gap-ahead-closing", "both", "high"], ["gap-behind-closing", null, null]]);
+    expect(events.map((event) => [event.eventKey, event.payload.riskReason ?? null, event.payload.riskLevel ?? null])).toEqual([["gap-ahead-closing", "both", "high"], ["gap-behind-closing", null, null], ["risky-driver-ahead", null, null]]);
   });
 
   test("gap callout ignores a low-risk neighbour", () => {

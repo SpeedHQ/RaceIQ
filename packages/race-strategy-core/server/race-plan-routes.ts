@@ -46,8 +46,6 @@ const GenerationEvidenceQuery = z.object({
   sessionId: z.coerce.number().int().positive().optional(),
 }).strict();
 
-const GameQuery = z.object({ gameId: GameIdSchema }).strict();
-
 const PaceEvidenceQuery = z.object({
   carId: z.string().trim().min(1).max(200),
   trackId: z.string().trim().min(1).max(200),
@@ -174,9 +172,11 @@ export const racePlanRoutes = new Hono()
     return c.json({ plans, forecastSource });
   })
   .get("/api/race-plans/active", async (c): Promise<Response> => c.json({ plans: await getActiveRacePlans() }))
-  .get("/api/race-plans/summaries", zValidator("query", GameQuery, validationHook), async (c) => {
+  .get("/api/race-plans/summaries", async (c) => {
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Valid X-Game-Id is required", code: "INVALID_STRATEGY_REQUEST" }, 400);
     try {
-      return c.json(RacePlanSummariesResponseSchema.parse({ plans: await listRacePlanSummaries(c.req.valid("query").gameId) }));
+      return c.json(RacePlanSummariesResponseSchema.parse({ plans: await listRacePlanSummaries(game.data) }));
     } catch (error) {
       return failure(error, c);
     }
@@ -191,9 +191,11 @@ export const racePlanRoutes = new Hono()
       return failure(error, c);
     }
   })
-  .get("/api/race-plans", zValidator("query", GameQuery, validationHook), async (c) => {
+  .get("/api/race-plans", async (c) => {
+    const game = GameIdSchema.safeParse(c.req.header("X-Game-Id"));
+    if (!game.success) return c.json({ error: "Valid X-Game-Id is required", code: "INVALID_STRATEGY_REQUEST" }, 400);
     try {
-      return c.json({ plans: await listRacePlans(c.req.valid("query").gameId) });
+      return c.json({ plans: await listRacePlans(game.data) });
     } catch (error) {
       return failure(error, c);
     }
@@ -266,8 +268,12 @@ export const racePlanRoutes = new Hono()
     }
   })
   .delete("/api/race-plans/:id", zValidator("param", PlanIdParam, validationHook), async (c) => {
-    const result = await deleteRacePlan(c.req.valid("param").id);
-    if (!result) return c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
-    announceChange(result.gameId);
-    return c.json({ deleted: true });
+    try {
+      const result = await deleteRacePlan(c.req.valid("param").id);
+      if (!result) return c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
+      announceChange(result.gameId);
+      return c.json({ deleted: true });
+    } catch (error) {
+      return failure(error, c);
+    }
   });

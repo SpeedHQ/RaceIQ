@@ -10,7 +10,6 @@
     "./contracts/time-text": "./contracts/time-text.ts",
     "./contracts/full-lines.json": "./contracts/full-lines.json",
     "./contracts/damage-callouts.json": "./contracts/damage-callouts.json",
-    "./contracts/audio-catalog-version.json": "./contracts/audio-catalog-version.json",
     "./race-events/contracts": "./src/race-events/contracts.ts",
     "./race-events/detector": "./src/race-events/detector.ts",
     "./race-events/common": "./src/race-events/common.ts",

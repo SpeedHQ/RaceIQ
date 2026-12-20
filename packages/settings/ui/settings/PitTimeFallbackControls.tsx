@@ -14,7 +14,8 @@ function parsedFallbacks(values: PitFallbackValues): Partial<Record<PitFallbackK
   for (const key of Object.keys(values) as PitFallbackKey[]) {
     const text = values[key].trim();
     if (text === "") {
-      if (key === "pitRepairSeconds") result[key] = null;
+      if (key !== "pitRepairSeconds") return null;
+      result[key] = null;
       continue;
     }
     if (!/^\d+(?:\.\d+)?$/.test(text)) return null;

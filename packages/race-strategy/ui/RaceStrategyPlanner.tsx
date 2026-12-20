@@ -9,7 +9,6 @@ import type { RankedPlan, WetnessBucket } from "@raceiq/race-strategy-core/contr
 import { compoundFeasibleForWetness, defaultMinPitStops } from "@raceiq/race-strategy-core/contracts/race-rules";
 import type { StintSummary, StrategyFuelUnit } from "@raceiq/shared/racing/live/strategy";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { StintsResponseSchema } from "@raceiq/race-strategy-core/contracts/strategy-schemas";
 import { useSaveRacePlan, useSetActiveRacePlan, usePaceEvidence, OptimizeRacePlansResponseSchema } from "./race-plans";
 import { strategyKeys } from "./stint-strategy";
@@ -249,9 +248,9 @@ function usablePace(source: StintSummary | null, draft: PlannerDraft): source is
   return source.paceLaps > 0 && source.averageLapSeconds != null && Number.isFinite(source.averageLapSeconds) && source.averageLapSeconds > 0;
 }
 
-function liveMatchesDraft(liveView: LiveTelemetryView | null, draft: PlannerDraft) {
-  if (liveView?.simulator !== draft.gameId || liveView.identity.carId !== draft.carId || liveView.identity.trackId !== draft.trackId) return false;
-  return draft.gameId !== "fm-2023" || liveView.identity.performanceIndex === draft.pi;
+function liveMatchesDraft(live: { simulator: string; carId: string | null; trackId: string | null; performanceIndex: number | null }, draft: PlannerDraft) {
+  if (live.simulator !== draft.gameId || live.carId !== draft.carId || live.trackId !== draft.trackId) return false;
+  return draft.gameId !== "fm-2023" || live.performanceIndex === draft.pi;
 }
 
 function livePaceSeconds(liveLaps: LapMeta[], sessionId: number | null | undefined): number | null {
@@ -756,9 +755,12 @@ function usePlannerMessages() {
 
 function useLivePace(sessionId: number | null | undefined) {
   const { useTelemetryState } = useRaceStrategyHost();
-  const liveView = useTelemetryState((state) => state.telemetryView);
+  const simulator = useTelemetryState((state) => state.telemetryView?.simulator ?? null);
+  const carId = useTelemetryState((state) => state.telemetryView?.identity.carId ?? null);
+  const trackId = useTelemetryState((state) => state.telemetryView?.identity.trackId ?? null);
+  const performanceIndex = useTelemetryState((state) => state.telemetryView?.identity.performanceIndex ?? null);
   const liveLaps = useTelemetryState((state) => state.sessionLaps);
-  return (draft: PlannerDraft) => liveMatchesDraft(liveView, draft) && sessionId != null ? livePaceSeconds(liveLaps, sessionId) : null;
+  return (draft: PlannerDraft) => simulator != null && liveMatchesDraft({ simulator, carId, trackId, performanceIndex }, draft) && sessionId != null ? livePaceSeconds(liveLaps, sessionId) : null;
 }
 
 function usePlanMutation(onSavingChange: ((pending: boolean) => void) | undefined) {

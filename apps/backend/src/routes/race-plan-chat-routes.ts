@@ -69,7 +69,7 @@ async function history(c: Context, base: string) {
     const memory = getChatMemory();
     const threadId = await resolveActiveThread(base);
     if (!await memory.getThreadById({ threadId })) return c.json({ messages: [] });
-    const result = await memory.recall({ threadId });
+    const result = await memory.recall({ threadId, perPage: false });
     return c.json({ messages: chatMemoryMessagesToUiMessages(result.messages ?? []) });
   } catch (error) {
     console.error("[Strategist] Failed to load messages:", error instanceof Error ? error.message : "Unknown memory error");
@@ -108,9 +108,9 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
     if (!chatProvider) return c.json({ error: "No AI provider selected. Choose one in Settings → AI Chat." }, 400);
     const chatModelLabel = settings.chatModel || defaultModelFor(chatProvider);
     const draft = body.draft as RacePlanInput;
-    await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
-    const threadId = await resolveActiveThread(base);
     try {
+      await configureAiProviderEnvironment(chatProvider, settings.localEndpoint || "http://localhost:1234/v1");
+      const threadId = await resolveActiveThread(base);
       const baseline = await loadEvidence(draft);
       const systemPrompt = strategistContext(draft, body.draftRevision, baseline);
       await ensureSystemPrompt(threadId, systemPrompt);
@@ -169,15 +169,28 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
       if (!await planExists(id)) return c.json({ error: "Race plan not found", code: "RACE_PLAN_NOT_FOUND" }, 404);
       const memory = getChatMemory();
       const target = racePlanChatThreadId(id);
-      if (await memory.getThreadById({ threadId: target })) return c.json({ error: "Race plan already has a chat", code: "CHAT_THREAD_EXISTS" }, 409);
-      const source = await resolveActiveThread(racePlanDraftChatThreadId(c.req.valid("json").draftId));
-      const thread = await memory.getThreadById({ threadId: source });
-      if (!thread) return c.json({ adopted: false });
-      const { messages } = await memory.recall({ threadId: source });
-      await memory.createThread({ threadId: target, resourceId: CHAT_RESOURCE_ID, metadata: thread.metadata });
-      await memory.saveMessages({ messages: messages.map((message) => ({ ...message, id: crypto.randomUUID(), threadId: target })) });
-      await deleteThreads(racePlanDraftChatThreadId(c.req.valid("json").draftId));
-      return c.json({ adopted: true });
+      const draftBase = racePlanDraftChatThreadId(c.req.valid("json").draftId);
+      let targetCreated = false;
+      try {
+        if (await memory.getThreadById({ threadId: target })) return c.json({ error: "Race plan already has a chat", code: "CHAT_THREAD_EXISTS" }, 409);
+        const generations = await listThreadGenerations(draftBase);
+        const active = await resolveActiveThread(draftBase);
+        const thread = await memory.getThreadById({ threadId: active });
+        if (!thread) return c.json({ adopted: false });
+        await memory.createThread({ threadId: target, resourceId: CHAT_RESOURCE_ID, metadata: thread.metadata });
+        targetCreated = true;
+        for (const { threadId: source } of generations) {
+          const { messages } = await memory.recall({ threadId: source, perPage: false });
+          if (messages.length === 0) continue;
+          await memory.saveMessages({ messages: messages.map((message) => ({ ...message, id: crypto.randomUUID(), threadId: target })) });
+        }
+        await deleteThreads(draftBase);
+        return c.json({ adopted: true });
+      } catch (error) {
+        console.error("[Strategist] Failed to adopt draft chat:", error instanceof Error ? error.message : "Unknown memory error");
+        if (targetCreated) await memory.deleteThread(target).catch(() => undefined);
+        return c.json({ error: "Could not move the draft chat to the plan. Retry." }, 500);
+      }
     });
 }
 

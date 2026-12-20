@@ -308,7 +308,12 @@ function AppShell() {
 function DashboardConnection({ appShell }: { appShell: boolean }) {
   const { displaySettings, settingsLoaded } = useSettings();
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
-  useWebSocket({ radioSink: appShell && settingsLoaded && liveSpotterEngineer && displaySettings.launchOnLoginOwner !== "desktop" });
+  if (appShell && !settingsLoaded) return null;
+  return <OpenSocket radioSink={appShell && liveSpotterEngineer && displaySettings.launchOnLoginOwner !== "desktop"} />;
+}
+
+function OpenSocket({ radioSink }: { radioSink: boolean }) {
+  useWebSocket({ radioSink });
   return null;
 }
 

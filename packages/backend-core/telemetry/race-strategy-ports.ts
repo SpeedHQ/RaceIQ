@@ -5,13 +5,11 @@ import type { LivePitData } from "@raceiq/shared/racing/live/types";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import type { TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { LapCompleteEvent, LapSavedEvent, SessionState } from "@raceiq/game-sdk/lap-detection/types";
-import type { ServerGameRuntimePolicy } from "@raceiq/game-sdk/games/types";
 import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 
 export interface PitTrackerPort {
   reset(): void;
   setTireWearAvailable(available: boolean): void;
-  seedFromHistory(trackId: string, carId: string, pi: number, gameId: GameId, policy: ServerGameRuntimePolicy["pit"]): Promise<void>;
   updateWearCurves(packets: TelemetryPacket[], lapDistStart: number): void;
   feed(packet: TelemetryPacket, trackLength: number, lapDistStart?: number, thresholds?: [TireThresholds, TireThresholds, TireThresholds, TireThresholds]): LivePitData;
   getDebugState(): Record<string, unknown>;

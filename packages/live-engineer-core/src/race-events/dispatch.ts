@@ -19,8 +19,11 @@ const EVENTS_BY_FAMILY: Partial<Record<RaceEngineerEventFamily, readonly Callout
   return grouped;
 })();
 
-const eventsFor = (game: GameId, family: RaceEngineerEventFamily): readonly CalloutEventId[] =>
-  GAME_EVENT_ORDER[game]?.[family] ?? FAMILY_ORDER[family] ?? EVENTS_BY_FAMILY[family] ?? [];
+const eventsFor = (game: GameId, family: RaceEngineerEventFamily): readonly CalloutEventId[] => {
+  const registered = EVENTS_BY_FAMILY[family] ?? [];
+  const priority = GAME_EVENT_ORDER[game]?.[family] ?? FAMILY_ORDER[family] ?? [];
+  return [...priority, ...registered.filter((event) => !priority.includes(event))];
+};
 
 interface SupportedHandlers { frame: readonly FrameHandler[]; radar: readonly RadarEventHandler[] }
 const supportedCache = new Map<string, SupportedHandlers>();

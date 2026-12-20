@@ -38,8 +38,12 @@ export interface AcEvoParserCache {
   lastTrack: string;
   lastTrackConfiguration: string;
   playerSlotState: PlayerSlotState;
+  framesUntilSlotRecheck: number;
+  slotCheckActiveCars: number;
   distanceState: AcEvoDistanceState;
 }
+
+const LOCKED_SLOT_RECHECK_FRAMES = 30;
 
 export function createAcEvoParserCache(): AcEvoParserCache {
   return {
@@ -49,6 +53,8 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     lastTrack: "",
     lastTrackConfiguration: "",
     playerSlotState: createPlayerSlotState(),
+    framesUntilSlotRecheck: 0,
+    slotCheckActiveCars: -1,
     distanceState: createAcEvoDistanceState(),
   };
 }
@@ -119,6 +125,8 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
   }
   return {
     ...cache,
+    framesUntilSlotRecheck: 0,
+    slotCheckActiveCars: -1,
     playerSlotState: {
       slot: player.slot,
       scores: Float32Array.from(player.scores),
@@ -345,7 +353,11 @@ export function parseAcEvoBuffers(
   const fuelPerLap = graphicsBuf.readFloatLE(GRAPHICS_EVO.fuel_per_lap.offset);
 
   // Player slot calibration (same velocity-correlation technique)
-  calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
+  if (cache.playerSlotState.slot === -1 || activeCars !== cache.slotCheckActiveCars || --cache.framesUntilSlotRecheck <= 0) {
+    calibratePlayerSlot(physicsBuf, graphicsBuf, cache.playerSlotState, activeCars);
+    cache.slotCheckActiveCars = activeCars;
+    cache.framesUntilSlotRecheck = LOCKED_SLOT_RECHECK_FRAMES;
+  }
   const playerSlot = cache.playerSlotState.slot === -1 ? 0 : cache.playerSlotState.slot;
   const coordBase = GRAPHICS_EVO.car_coordinates_base.offset;
   const carX = graphicsBuf.readFloatLE(coordBase + playerSlot * 12);

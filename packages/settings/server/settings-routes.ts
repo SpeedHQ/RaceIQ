@@ -390,6 +390,9 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
     if (Object.hasOwn(rawBody, "recordingDirectory") && rawBody.recordingDirectory !== current.recordingDirectory) {
       return c.json({ error: "Use recording folder relocation", code: "RELOCATION_REQUIRED" }, 409);
     }
+    if (Object.hasOwn(rawBody, "pocketTtsPath") && rawBody.pocketTtsPath !== current.pocketTtsPath && !isTrustedLocalRequest(c.req.raw)) {
+      return c.json({ code: "forbidden", error: "Use the local RaceIQ desktop session." }, 403);
+    }
     // Only merge keys explicitly sent in the request body (Zod partial applies defaults for missing fields)
     const provided: Record<string, unknown> = {};
     for (const key of Object.keys(rawBody)) {

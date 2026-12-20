@@ -96,7 +96,7 @@ test("Add pit stop splits eligible stints and disables after every stint reaches
     expect(await boundaries()).toEqual([1, 2, 3, 4]);
     await planner.getByRole("button", { name: "Save changes" }).click();
     await expect(planner.getByRole("status")).toContainText("Plan saved");
-    const saved = (await api.get("/api/race-plans?gameId=fm-2023").then((response) => response.json())).plans.find((plan: { name: string }) => plan.name === "Split boundaries");
+    const saved = (await api.get("/api/race-plans", { headers: { "X-Game-Id": "fm-2023" } }).then((response) => response.json())).plans.find((plan: { name: string }) => plan.name === "Split boundaries");
     expect(saved.stints.map((stint: { endLap: number }) => stint.endLap)).toEqual([1, 2, 3, 4]);
   } finally {
     await runtime.stop();

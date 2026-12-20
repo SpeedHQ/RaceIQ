@@ -264,6 +264,18 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   absLevel: "ABSLevel",
 };
 
+type LMUContextCompetitor = NonNullable<NonNullable<LMUSourceFrame["lmuContext"]>["competitors"]>[number];
+
+function competitorNumberChannel(competitor: LMUContextCompetitor, id: string): number | null {
+  const resolved = competitor.channels[id];
+  return resolved?.state === "ok" && typeof resolved.value === "number" && Number.isFinite(resolved.value) ? resolved.value : null;
+}
+
+function competitorTextChannel(competitor: LMUContextCompetitor, id: string): string {
+  const resolved = competitor.channels[id];
+  return resolved?.state === "ok" && typeof resolved.value === "string" ? resolved.value : "";
+}
+
 function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ" | "competitorDriverName" | "competitorCarClassId" | "competitorLastLapTime" | "competitorBestLapTime"> {
   if (!context?.competitors?.length) return {};
   const carIndex: number[] = [];
@@ -276,28 +288,20 @@ function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExt
   const lastLap: number[] = [];
   const bestLap: number[] = [];
   for (const competitor of context.competitors) {
-    const channel = (id: string) => {
-      const resolved = competitor.channels[id];
-      return resolved?.state === "ok" && typeof resolved.value === "number" && Number.isFinite(resolved.value) ? resolved.value : null;
-    };
-    const place = channel("race.competitor.position");
-    const totalLaps = channel("race.competitor.total-laps");
-    const posX = channel("motion.competitor.position.x");
-    const posZ = channel("motion.competitor.position.z");
+    const place = competitorNumberChannel(competitor, "race.competitor.position");
+    const totalLaps = competitorNumberChannel(competitor, "race.competitor.total-laps");
+    const posX = competitorNumberChannel(competitor, "motion.competitor.position.x");
+    const posZ = competitorNumberChannel(competitor, "motion.competitor.position.z");
     if (place === null || totalLaps === null || posX === null || posZ === null) continue;
     carIndex.push(competitor.vehicleId);
     position.push(place);
     laps.push(totalLaps);
     x.push(posX);
     z.push(0 - posZ);
-    const text = (id: string): string => {
-      const resolved = competitor.channels[id];
-      return resolved?.state === "ok" && typeof resolved.value === "string" ? resolved.value : "";
-    };
-    driverName.push(text("identity.competitor.driver-name"));
-    classId.push(text("identity.competitor.vehicle-class"));
-    lastLap.push(channel("race.competitor.last-lap-time") ?? 0);
-    bestLap.push(channel("race.competitor.best-lap-time") ?? 0);
+    driverName.push(competitorTextChannel(competitor, "identity.competitor.driver-name"));
+    classId.push(competitorTextChannel(competitor, "identity.competitor.vehicle-class"));
+    lastLap.push(competitorNumberChannel(competitor, "race.competitor.last-lap-time") ?? 0);
+    bestLap.push(competitorNumberChannel(competitor, "race.competitor.best-lap-time") ?? 0);
   }
   if (carIndex.length === 0) return {};
   const player = context.playerVehicleId;

@@ -26,6 +26,7 @@ function invalidateVoicePacks(queryClient: ReturnType<typeof useQueryClient>) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: liveEngineerVoicePackCollectionQueryKey }),
     queryClient.invalidateQueries({ queryKey: liveEngineerVoicePackQueryKey }),
+    queryClient.invalidateQueries({ queryKey: ["live-engineer-voices"] }),
   ]);
 }
 

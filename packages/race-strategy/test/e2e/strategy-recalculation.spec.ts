@@ -25,7 +25,7 @@ async function summaries(api: APIRequestContext, sessionId: number, gameId = "f1
   return StintsResponseSchema.parse(await response.json()).stints;
 }
 async function plans(api: APIRequestContext, gameId = "f1-2025") {
-  return RacePlansResponseSchema.parse(await (await api.get(`/api/race-plans?gameId=${gameId}`)).json()).plans;
+  return RacePlansResponseSchema.parse(await (await api.get("/api/race-plans", { headers: { "X-Game-Id": gameId } })).json()).plans;
 }
 async function active(api: APIRequestContext, combo: RacePlanCombo) {
   const response = await api.get("/api/race-plans/active");

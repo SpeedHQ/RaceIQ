@@ -87,21 +87,21 @@ export function LMUCars() {
                 <h2 className="text-sm font-semibold leading-tight text-app-text">{car.name}</h2>
                 {car.series && car.series.length > 0 && <p className="mt-1 text-xs text-app-text-muted">{car.series.join(" · ")}</p>}
                 {car.class === "PACECAR" ? (
-                  <p className="mt-2 text-xs text-app-text-muted" aria-label="Wet tires unavailable">Wet tires unavailable</p>
+                  <p className="mt-2 text-xs text-app-text-muted" aria-label={m.lmu_cars_wet_unavailable()}>{m.lmu_cars_wet_unavailable()}</p>
                 ) : LMU_DRY_COMPOUNDS[car.class ?? ""] ? (
-                  <div className="mt-2 flex items-center gap-1" aria-label={`${car.class} dry compounds and wet tires available`}>
+                  <div className="mt-2 flex items-center gap-1" aria-label={m.lmu_cars_dry_wet_available({ carClass: car.class ?? "" })}>
                     {LMU_DRY_COMPOUNDS[car.class ?? ""].map((compound) => <CompoundCircle key={compound} compound={compound} />)}
                     <CompoundCircle compound="wet" />
                   </div>
                 ) : (
                   <>
-                    <div className="mt-2 flex items-center gap-1" aria-label="Dry compounds unknown; wet tires available">
+                    <div className="mt-2 flex items-center gap-1" aria-label={m.lmu_cars_dry_unknown_wet_available()}>
                       <CompoundCircle compound="wet" />
                     </div>
-                    <p className="text-xs text-app-text-muted">Class-level dry compounds unknown</p>
+                    <p className="text-xs text-app-text-muted">{m.lmu_cars_class_dry_unknown()}</p>
                   </>
                 )}
-                <p className="mt-2 text-xs text-app-text-muted">Track options vary.</p>
+                <p className="mt-2 text-xs text-app-text-muted">{m.lmu_cars_track_options_vary()}</p>
               </div>
             </button>
           ))}
@@ -112,7 +112,7 @@ export function LMUCars() {
         <CarTireDialog
           gameId="lmu"
           carName={tireCar.name}
-          carClass={tireCar.class ?? "Unknown class"}
+          carClass={tireCar.class ?? m.lmu_cars_unknown_class()}
           open
           onOpenChange={(open) => { if (!open) setTireCar(null); }}
         />

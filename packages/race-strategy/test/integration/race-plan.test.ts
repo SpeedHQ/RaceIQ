@@ -300,7 +300,7 @@ describe("saved race plan persistence", () => {
     plans.push(older.id, newer.id);
     await client.execute({ sql: "UPDATE race_plans SET payload = json_remove(payload, '$.weather') WHERE id = ?", args: [older.id] });
 
-    const summaries = await racePlanRoutes.request("/api/race-plans/summaries?gameId=fm-2023");
+    const summaries = await racePlanRoutes.request("/api/race-plans/summaries", { headers: { "X-Game-Id": "fm-2023" } });
     expect(summaries.status).toBe(200);
     const body = await summaries.json() as { plans: { id: string; name: string; stintCount: number; totalLaps: number; weather: string }[] };
     const ours = body.plans.filter(({ id }) => id === older.id || id === newer.id);

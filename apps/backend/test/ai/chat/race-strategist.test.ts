@@ -4,6 +4,7 @@ import { createRacePlan, deleteRacePlan, racePlanRoutes } from "@raceiq/race-str
 import type { RacePlanBaseline } from "@raceiq/race-strategy-core/contracts/race-plan";
 import * as settingsModule from "@raceiq/runtime-config/settings";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
+import { generationThreadId, saveChatMessages } from "@raceiq/assistant/ai/chat-agent";
 import { createRacePlanChatRoutes } from "../../../src/routes/race-plan-chat-routes";
 
 initGameAdapters();
@@ -102,6 +103,19 @@ describe("race strategist chat", () => {
     expect((await app.request(`/api/race-plans/${plan.id}`, { method: "DELETE" })).ok).toBe(true);
     plans.length = 0;
     expect(await (await app.request(`/api/race-plans/${plan.id}/chat`)).json()).toEqual({ messages: [] });
+  });
+
+  test("adopting a draft chat carries every message across all generations, not just the latest page", async () => {
+    const draftId = crypto.randomUUID();
+    const base = `race-plan-draft-${draftId}`;
+    const entries = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => ({ role: i % 2 === 0 ? "user" as const : "assistant" as const, markdown: `${prefix}-${i}` }));
+    await saveChatMessages(base, entries("old", 60));
+    await saveChatMessages(generationThreadId(base, 2), entries("new", 4));
+    const plan = await createRacePlan({ ...draft } as never);
+    plans.push(plan.id);
+    expect(await (await post(`/api/race-plans/${plan.id}/chat/adopt`, { draftId })).json()).toEqual({ adopted: true });
+    const planHistory = await (await app.request(`/api/race-plans/${plan.id}/chat`)).json() as { messages: unknown[] };
+    expect(planHistory.messages).toHaveLength(64);
   });
 
   test("rejects edits the engine cannot back and leaves the draft untouched", async () => {
