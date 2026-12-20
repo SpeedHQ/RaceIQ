@@ -7,8 +7,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 
 const child = Bun.spawn([
   "bun",
-  "build",
-  "--compile",
+  "compile",
   "--root",
   ".",
   "--target=bun-windows-x64",

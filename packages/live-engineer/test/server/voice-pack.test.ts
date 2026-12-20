@@ -3,7 +3,6 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
 import { LIVE_ENGINEER_AUDIO_PACKAGE } from "@raceiq/live-engineer-core/audio-package";
 import { createLiveEngineerVoicePackService } from "../../server/voice-pack-service";
 import { createLiveEngineerVoicePackRoutes } from "../../server/voice-pack-routes";
@@ -139,7 +138,7 @@ test("real HTTP release mirror discovers and atomically installs compatible pack
     "live-engineer/qwen-v3/chunks/clip.flac": new Uint8Array([2]),
     "live-engineer/qwen-v3/chunks/full-line.flac": new Uint8Array([3]),
   };
-  const archive = zipSync(entries);
+  const archive = await new Bun.Archive(entries, { format: "zip" }).bytes();
   const digest = createHash("sha256").update(archive).digest("hex");
   const tag = "voice-pack-en-v2.0.0";
   const metadata = { ...LIVE_ENGINEER_AUDIO_PACKAGE, packageVersion: version, sha256: digest };

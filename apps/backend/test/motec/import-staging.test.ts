@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync } from "fflate";
+import { createZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import {
   cleanupExpiredStagedMotec,
   stageMotecArchive,
@@ -11,7 +11,7 @@ import {
 const MINUTE_MS = 60 * 1000;
 
 test("maintenance removes expired MoTeC staging directories", async () => {
-  const staged = await stageMotecArchive(zipSync({
+  const staged = await stageMotecArchive(await createZip({
     "session.ld": new Uint8Array([1]),
     "session.ldx": new Uint8Array([2]),
   }));
