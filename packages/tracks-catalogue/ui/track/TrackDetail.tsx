@@ -309,6 +309,7 @@ export function TrackDetail({
                 : `flex shrink-0 flex-col gap-3 @3xl/workspace:flex-row ${isF125 ? "@3xl/workspace:h-[min(160px,35%)]" : "@3xl/workspace:h-[min(320px,45%)]"}`}>
                 <TrackCanvasPanel
                   track={track}
+                  gameId={gameId}
                   outline={outline}
                   canvasRef={canvasRef}
                   dragging={dragging}

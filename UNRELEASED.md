@@ -5,6 +5,7 @@
 - Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
 
 ### Fixes
+- Restore more AMS2 track outlines and display AMS2 track lengths to three decimal places.
 - Forza replay uses the bundled car without a server error when the game is not installed.
 - Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
