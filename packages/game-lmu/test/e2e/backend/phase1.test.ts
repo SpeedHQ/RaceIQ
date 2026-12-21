@@ -405,11 +405,13 @@ describe("LMU scoring competitor snapshots", () => {
     const memory = playerMemory();
     const projector = new LiveTelemetryProjector();
     const projected: LiveProjection[] = [];
+    const contexts: NonNullable<NonNullable<ReturnType<typeof normalizeLMUSourceFrame>>["lmuContext"]>[] = [];
     const source = new LMUTelemetrySource({
       rest: false,
       reader: { start() {}, async stop() {}, readLatest: () => memory },
       dispatchRawFrame: async (rawFrame) => {
         const packet = normalizeLMUSourceFrame(decodeLMUSourceFrame(rawFrame)!)!;
+        if (packet.lmuContext) contexts.push(packet.lmuContext);
         projected.push(projector.project({ packet, receivedAtMs: 1000 + projected.length }));
       },
       publishUnavailable() {},
@@ -419,7 +421,8 @@ describe("LMU scoring competitor snapshots", () => {
       expect(await source.pollOnce()).toBe(true);
       const first = projected[0]!;
       expect(isLiveTelemetryFrameMessageV1(JSON.parse(JSON.stringify(first.frame)), first.schema!)).toBe(true);
-      const context = decodeLmuContext(JSON.parse(JSON.stringify(first.frame!.lmu)))!;
+      expect("lmu" in first.frame!).toBe(false);
+      const context = decodeLmuContext(JSON.parse(JSON.stringify(encodeLmuContext(contexts[0]!))))!;
       expect(context.competitors?.[0]).toMatchObject({
         vehicleId: 42,
         channels: { "race.competitor.position": { value: 3, state: "ok", unit: "count" } },
@@ -430,7 +433,7 @@ describe("LMU scoring competitor snapshots", () => {
       expect(await source.pollOnce()).toBe(true);
       const next = projected[1]!.frame!;
       expect(isLiveTelemetryFrameMessageV1(JSON.parse(JSON.stringify(next)), first.schema!)).toBe(true);
-      const invalid = decodeLmuContext(JSON.parse(JSON.stringify(next.lmu)))!;
+      const invalid = decodeLmuContext(JSON.parse(JSON.stringify(encodeLmuContext(contexts[1]!))))!;
       expect(invalid.competitors?.[0]?.channels["race.competitor.position"]).toMatchObject({
         value: null, state: "invalid", unit: "count",
       });

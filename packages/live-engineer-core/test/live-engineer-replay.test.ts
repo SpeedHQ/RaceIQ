@@ -46,7 +46,7 @@ test("captured ACC replay preserves wall clock deltas and source loss evidence",
 });
 
 test("LMU replay speaks multi-sector yellow and the sector that clears", () => {
-  const sectorFlags = [[0, 0, 0], [1, 1, 0], [1, 1, 0], [0, 1, 0], [0, 1, 0]];
+  const sectorFlags = [[11, 11, 11], [1, 1, 11], [1, 1, 11], [11, 1, 11], [11, 1, 11]];
   const packets = sectorFlags.map((flags, index) => ({
     gameId: "lmu", TimestampMS: index * 1000, LapNumber: 1, Speed: 20,
     lmu: {

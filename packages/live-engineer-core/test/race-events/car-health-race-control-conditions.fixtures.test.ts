@@ -356,41 +356,42 @@ describe("flags monitor", () => {
   describe("lmu", () => {
     const armedGreen = () => { const s = createPreviousValueState(); expect(run(triggerFlagsMonitor, s, "lmu", { "race.primary-flag": 0 }, 0)).toBeNull(); return s; };
 
-    test("lmu flag-change: yellow-flag-state 1 to 5 read as yellow", () => {
-      for (const state of [1, 2, 3, 4, 5]) {
-        expectFiresExactly(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.yellow-flag-state": state, "race.primary-flag": 0 }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
+    test("lmu flag-change: string yellow-flag-state 1 to 5 read as yellow", () => {
+      for (const state of ["1", "2", "3", "4", "5"]) {
+        expectFiresExactly(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.yellow-flag-state": state, "race.primary-flag": "0" }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
       }
     });
     test("lmu flag-change: yellow-flag-state 7 reads as red; state 0 and 6 are not yellow or red", () => {
-      expectFiresExactly(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.yellow-flag-state": 7 }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "red" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
-      for (const state of [0, 6, 8]) {
+      expectFiresExactly(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.yellow-flag-state": "7" }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "red" }, evidenceSemanticIds: ["race.yellow-flag-state"] });
+      for (const state of ["0", "6", "8"]) {
         const s = armedGreen();
-        expect(run(triggerFlagsMonitor, s, "lmu", { "race.yellow-flag-state": state, "race.primary-flag": 0 }, 1000)).toBeNull();
-        expect(run(triggerFlagsMonitor, s, "lmu", { "race.yellow-flag-state": state, "race.primary-flag": 0 }, 5000)).toBeNull();
+        expect(run(triggerFlagsMonitor, s, "lmu", { "race.yellow-flag-state": state, "race.primary-flag": "0" }, 1000)).toBeNull();
+        expect(run(triggerFlagsMonitor, s, "lmu", { "race.yellow-flag-state": state, "race.primary-flag": "0" }, 5000)).toBeNull();
       }
     });
-    test("lmu flag-change: any sector flag above 0 reads as yellow, all zero does not", () => {
-      expectFires(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }, 1000), "lmu", "flags", { payload: { current: "yellow", sector: 1 }, evidenceSemanticIds: ["race.sector-flags"] });
-      expectFires(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [0, 1, 0], "race.primary-flag": 6 }, 1000), "lmu", "flags", { payload: { current: "yellow", sector: 2 }, evidenceSemanticIds: ["race.sector-flags"] });
-      expect(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [0, 0, 0], "race.primary-flag": 0 }, 1000)).toBeNull();
+    test("lmu flag-change: sector flag 1 reads as yellow, clear sentinel 11 and 0 do not", () => {
+      expectFires(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [1, 11, 11], "race.primary-flag": "6" }, 1000), "lmu", "flags", { payload: { current: "yellow", sector: 1 }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFires(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [11, 1, 11], "race.primary-flag": "6" }, 1000), "lmu", "flags", { payload: { current: "yellow", sector: 2 }, evidenceSemanticIds: ["race.sector-flags"] });
+      expect(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [11, 11, 11], "race.primary-flag": "0" }, 1000)).toBeNull();
+      expect(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.sector-flags": [0, 0, 0], "race.primary-flag": "0" }, 1000)).toBeNull();
     });
     test("lmu flag-change: reports the active sector and announces a sector change", () => {
       const s = armedGreen();
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [0, 0, 1], "race.primary-flag": 6 }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sector: 3 }, evidenceSemanticIds: ["race.sector-flags"] });
-      expect(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [0, 0, 1], "race.primary-flag": 6 }, 2000)).toBeNull();
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [0, 1, 0], "race.primary-flag": 6 }, 3000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSector: 3 }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [11, 11, 1], "race.primary-flag": "6" }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sector: 3 }, evidenceSemanticIds: ["race.sector-flags"] });
+      expect(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [11, 11, 1], "race.primary-flag": "6" }, 2000)).toBeNull();
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [11, 1, 11], "race.primary-flag": "6" }, 3000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSector: 3 }, evidenceSemanticIds: ["race.sector-flags"] });
     });
     test("lmu flag-change: reports every active sector and announces set changes", () => {
       const s = armedGreen();
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 0], "race.primary-flag": 6 }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sectors: [1, 2] }, evidenceSemanticIds: ["race.sector-flags"] });
-      expect(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 0], "race.primary-flag": 6 }, 2000)).toBeNull();
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 1], "race.primary-flag": 6 }, 3000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sectors: [1, 2, 3] }, evidenceSemanticIds: ["race.sector-flags"] });
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [0, 1, 0], "race.primary-flag": 6 }, 4000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSectors: [1, 3] }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 11], "race.primary-flag": "6" }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sectors: [1, 2] }, evidenceSemanticIds: ["race.sector-flags"] });
+      expect(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 11], "race.primary-flag": "6" }, 2000)).toBeNull();
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 1], "race.primary-flag": "6" }, 3000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sectors: [1, 2, 3] }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [11, 1, 11], "race.primary-flag": "6" }, 4000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSectors: [1, 3] }, evidenceSemanticIds: ["race.sector-flags"] });
     });
     test("lmu flag-change: reports the cleared sector when one of two sectors clears", () => {
       const s = armedGreen();
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 0], "race.primary-flag": 6 }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sectors: [1, 2] }, evidenceSemanticIds: ["race.sector-flags"] });
-      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [0, 1, 0], "race.primary-flag": 6 }, 2000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [1, 1, 11], "race.primary-flag": "6" }, 1000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "green", current: "yellow", sectors: [1, 2] }, evidenceSemanticIds: ["race.sector-flags"] });
+      expectFiresExactly(run(triggerFlagsMonitor, s, "lmu", { "race.sector-flags": [11, 1, 11], "race.primary-flag": "6" }, 2000), "lmu", "flags", { eventKey: "flag-change", payload: { previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }, evidenceSemanticIds: ["race.sector-flags"] });
     });
     test("lmu flag-change: primary flag 6 reads as blue", () => {
       expectFires(run(triggerFlagsMonitor, armedGreen(), "lmu", { "race.primary-flag": 6 }, 1000), "lmu", "flags", { payload: { previous: "green", current: "blue" }, evidenceSemanticIds: ["race.primary-flag"] });

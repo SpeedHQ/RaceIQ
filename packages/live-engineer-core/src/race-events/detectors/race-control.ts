@@ -71,11 +71,20 @@ type FlagEmit = Emit<"flag-change", "flag-change">;
 
 const createFlagState = (): FlagState => ({ armed: false });
 
+const lmuEnumNumber = (value: unknown): number | undefined => {
+  if (finite(value)) return value;
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
+  return undefined;
+};
+
+// LMU writes 1 for an active local yellow and 11 (plus 0 in older captures) when clear.
+const LMU_LOCAL_YELLOW = 1;
+
 const lmuActiveSectors = (sectors: unknown): readonly number[] => {
   if (!Array.isArray(sectors)) return [];
   const active: number[] = [];
   for (const [index, value] of sectors.entries()) {
-    if (finite(value) && value > 0) active.push(index + 1);
+    if (lmuEnumNumber(value) === LMU_LOCAL_YELLOW) active.push(index + 1);
   }
   return active;
 };
@@ -83,13 +92,13 @@ const lmuActiveSectors = (sectors: unknown): readonly number[] => {
 const lmuReading = (frame: FlagFrame): FlagReading => {
   const active = lmuActiveSectors(frame.ok("race.sector-flags"));
   const sectorFields = active.length === 0 ? {} : active.length === 1 ? { sector: active[0]! } : { sectors: active };
-  const state = frame.ok("race.yellow-flag-state");
+  const state = lmuEnumNumber(frame.ok("race.yellow-flag-state"));
   if (state === LMU_RACE_HALT_STATE) return { flag: "red", evidence: ["race.yellow-flag-state"] };
-  if (finite(state) && Object.hasOwn(LMU_YELLOW_STATES, state)) {
+  if (state !== undefined && Object.hasOwn(LMU_YELLOW_STATES, state)) {
     return { flag: "yellow", evidence: ["race.yellow-flag-state"], ...sectorFields };
   }
   if (active.length > 0) return { flag: "yellow", evidence: ["race.sector-flags"], ...sectorFields };
-  const primary = frame.ok("race.primary-flag");
+  const primary = lmuEnumNumber(frame.ok("race.primary-flag"));
   if (primary === LMU_PRIMARY_BLUE) return { flag: "blue", evidence: ["race.primary-flag"] };
   if (primary === LMU_PRIMARY_GREEN) return { flag: "green", evidence: ["race.primary-flag"] };
   return { flag: undefined, evidence: ["race.primary-flag"] };
