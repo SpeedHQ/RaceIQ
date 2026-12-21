@@ -499,8 +499,10 @@
 [2958,"DamageReporting","damage-reported",{"component":"optional-repairs","level":1,"value":0.12799306213855743,"critical":false}],
 [2959,"DamageReporting","damage-reported",{"component":"optional-repairs","level":1,"value":0.02799302525818348,"critical":false}],
 [2960,"DamageReporting","damage-reported",{"component":"optional-repairs","level":0,"value":0,"critical":false}],
+[3723,"LapTimes","pace-update",{"lap":415,"deltaMs":-19550}],
 [4186,"LapTimes","lap-completed",{"lap":415,"time":194.29049682617188}],
+[4803,"LapTimes","pace-update",{"lap":416,"deltaMs":-86283}],
 [5253,"LapTimes","lap-completed",{"lap":416,"time":107.2864990234375,"improvement":"faster"}],
-[5870,"LapTimes","pace-update",{"lap":417,"deltaMs":-106450}],
+[5870,"LapTimes","pace-update",{"lap":417,"deltaMs":-617}],
 [6322,"LapTimes","lap-completed",{"lap":417,"time":106.66819763183594,"improvement":"personal-best"}]
 ]}

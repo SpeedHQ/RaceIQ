@@ -2,6 +2,5 @@
 [7340,"LapTimes","lap-completed",{"lap":1,"time":132.18}],
 [13108,"LapTimes","lap-completed",{"lap":2,"time":90.572,"improvement":"personal-best"}],
 [20609,"LapTimes","lap-completed",{"lap":3,"time":118.382}],
-[21305,"Fuel","fuel-critical",{"remainingLaps":0,"remainingVolume":0,"fuelPerLap":2.6500000953674316}],
 [21306,"PitStops","pit-entry",{"status":"in-pit"}]
 ]}
