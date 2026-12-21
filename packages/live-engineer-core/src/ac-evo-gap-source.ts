@@ -602,24 +602,37 @@ export class AcEvoGapDeriver {
     const fix = this.corridor?.locate(x, z);
     if (fix === undefined) return false;
     const beyondM = fix === null ? Number.POSITIVE_INFINITY : Math.max(-fix.t, fix.t - 1) * fix.widthM;
-    const previousBeyond = this.offTrackBeyond[row]!;
-    this.offTrackBeyond[row] = beyondM > 0 ? beyondM : 0;
-    const returning = beyondM > STOP_BOUNDARY_MARGIN_M && previousBeyond > beyondM && this.speed[row]! >= STOPPED_MPS;
+    const returning = this.updateOffTrackBeyond(row, beyondM);
     const state = this.cutState[row];
     if (beyondM <= 0) {
-      if (state === CUT_ACTIVE) this.countTrackCut(carIdOf(input, row));
-      this.cutState[row] = CUT_INSIDE;
+      this.closeTrackCut(row, state, input);
       return false;
     }
-    const racing = this.speed[row]! >= CUT_MIN_MPS && this.stopped[row] === 0 && fix !== null;
+    this.advanceTrackCut(row, state, beyondM, this.speed[row]! >= CUT_MIN_MPS && this.stopped[row] === 0 && fix !== null, timeMs);
+    return returning;
+  }
+
+  private updateOffTrackBeyond(row: number, beyondM: number): boolean {
+    const previousBeyond = this.offTrackBeyond[row]!;
+    this.offTrackBeyond[row] = beyondM > 0 ? beyondM : 0;
+    return beyondM > STOP_BOUNDARY_MARGIN_M && previousBeyond > beyondM && this.speed[row]! >= STOPPED_MPS;
+  }
+
+  private closeTrackCut(row: number, state: number, input: AcEvoGapInputs): void {
+    if (state === CUT_ACTIVE) this.countTrackCut(carIdOf(input, row));
+    this.cutState[row] = CUT_INSIDE;
+  }
+
+  private advanceTrackCut(row: number, state: number, beyondM: number, racing: boolean, timeMs: number): void {
     if (state === CUT_INSIDE) {
-      if (beyondM < CUT_MARGIN_M) return returning;
+      if (beyondM < CUT_MARGIN_M) return;
       this.cutState[row] = racing ? CUT_ACTIVE : CUT_SPOILED;
       this.cutStartMs[row] = timeMs;
-    } else if (state === CUT_ACTIVE && (!racing || timeMs - this.cutStartMs[row]! > CUT_MAX_MS)) {
+      return;
+    }
+    if (state === CUT_ACTIVE && (!racing || timeMs - this.cutStartMs[row]! > CUT_MAX_MS)) {
       this.cutState[row] = CUT_SPOILED;
     }
-    return returning;
   }
 
   private countTrackCut(carId: string): void {
