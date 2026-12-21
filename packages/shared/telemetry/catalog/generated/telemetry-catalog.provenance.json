@@ -1,8 +1,8 @@
 {
-  "generatorSourceHash": "9cf194a7e955c61b3a469c7497d2cbd1ed87afc5581f19019af9eceaae5a12d2",
+  "generatorSourceHash": "2a89532a776a29c3b4c4d29036c90b4918ac00eb7185e39f3395a1e437df78ab",
   "sourceHashes": {
     "packages/backend-core/session-capture/frame-time.ts": "55c44a6cede5e2c5fb1e1c45568fe44b4a9a8b156f260f69bb5d89f9c24935a2",
-    "packages/capture-formats/src/lmu/opponent-snapshot.ts": "b5b75f40087307a625306f2c8bae6e9635a552235efc64166701e4b76355a4df",
+    "packages/capture-formats/src/lmu/opponent-snapshot.ts": "5607950dee577af9dc7bd19c12e03bfc38ba043398c99ad6bc67614c8559ce9f",
     "packages/game-ac-evo/src/parser.ts": "cf082a9d1fe10e1f8ca0a7b5801861288a70656c034512a9dc46f9b25998e203",
     "packages/game-acc/src/parser.ts": "a197d7e3bf618563fade511035861b0e15fb41aeb15f8e41a2b0827b5c26e1be",
     "packages/game-ams2/src/normalizer.ts": "6b71424b6e63d3c11b084722b0b64e126c0addc456be00cc0bf54f19c55747f9",
@@ -11,7 +11,7 @@
     "packages/game-gt7/src/parser.ts": "86992cd8c498689041feda7f63390f19ebfc0785c989596f96f28cd7ac917b5c",
     "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
     "packages/game-iracing/src/normalizer.ts": "2fd86b08bed8cd3a9f7dde1083af59900d69bfea40076767007749f78f07f108",
-    "packages/game-lmu/src/normalizer.ts": "e6b625ac925983c24fb7bc852bffdd68cbbdd80d3bf4e3b3c32839761e9f0b4d",
+    "packages/game-lmu/src/normalizer.ts": "537afe2b9308a2a36c6f55c1707de70cbea852511ae3f15967c32153c5c158b5",
     "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
     "packages/tooling-catalog/src/catalog/derived-projections.ts": "babbe67833edce66b20fec90bf7a9f072eb2786d8214f04e3f20269bf08bee32"
   }

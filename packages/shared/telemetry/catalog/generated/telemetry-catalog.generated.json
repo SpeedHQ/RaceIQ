@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "facd9982c4093f11e9ab9ccfca1b8663baff37df9f8430cfbc3d56dff47067d7"
+    "contentHash": "b9fd3520d0ff103515fe57b703584053ccf154d9105ab7d53cf8919eda2ba8ce"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -29077,7 +29077,7 @@
       "description": "Magnitude of native scoring local velocity.",
       "parentId": "motion",
       "canonicalUnit": "m/s",
-      "shape": "scalar",
+      "shape": "structured",
       "games": {
         "fm-2023": {
           "kind": "unavailable",
@@ -29126,6 +29126,7 @@
           "kind": "derived",
           "nativeUnit": "m/s",
           "sources": [
+            "lmu.competitorSpeed",
             "LMU.ScoringSnapshot.motion.competitor.speed"
           ],
           "freshness": "continuous",
@@ -29142,10 +29143,11 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
+              "lmu.competitorSpeed",
               "LMU.ScoringSnapshot.motion.competitor.speed"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f4eaf6ae962e7654d4756e995c6e463cd3a8d95f82cc74c4a6f234754f02f9aa"
+            "codeHash": "68571d190ae1befe965d76d889e7c8d5d205b5086217a420f8ac43b54e1cc8be"
           }
         },
         "ams2": {
@@ -29159,13 +29161,41 @@
           "description": "This parser does not expose an equivalent source value."
         }
       },
-      "valueType": "number",
+      "valueType": "structured",
       "dimensions": [
         "length",
         "time^-1"
       ],
       "cardinality": {
-        "kind": "scalar"
+        "kind": "variable",
+        "min": 0,
+        "max": 64
+      },
+      "ordering": [
+        "competitor-index:numeric-ascending"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "competitor-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0,
+              "max": 64
+            },
+            "ordering": "numeric-ascending"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "number",
+            "dimensions": [
+              "length",
+              "time^-1"
+            ]
+          }
+        ]
       },
       "limitations": []
     },
@@ -29545,9 +29575,32 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "derived",
+          "nativeUnit": "rad",
+          "sources": [
+            "lmu.competitorYaw",
+            "LMU.ScoringSnapshot.motion.competitor.yaw"
+          ],
+          "freshness": "continuous",
+          "normalization": "atan2(-orientation[2], orientation[8]) when finite and nonzero",
+          "description": "Derived from native LMU scoring data: orientation.",
+          "provenance": {
+            "origin": "derivation",
+            "artifact": "packages/capture-formats/src/lmu/opponent-snapshot.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "derivation",
+            "id": "lmu:motion.competitor.yaw:derived",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorYaw",
+              "LMU.ScoringSnapshot.motion.competitor.yaw"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "00785971194827300398e307a8e21566a71ca578b554a5e37d501629d5d7c2b2"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -34679,6 +34732,7 @@
           "kind": "derived",
           "nativeUnit": "count",
           "sources": [
+            "lmu.competitorClassPosition",
             "LMU.ScoringSnapshot.race.competitor.class-position"
           ],
           "freshness": "continuous",
@@ -34695,10 +34749,11 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
+              "lmu.competitorClassPosition",
               "LMU.ScoringSnapshot.race.competitor.class-position"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "f01ad2c85f3301e194d8a161366246feaf1483cf3bb35f25bb72572ef351e93d"
+            "codeHash": "b6c14a7c410e1451302077266d07fa06c1c097c3e76e61d409e68333bb35cc56"
           }
         },
         "ams2": {
@@ -106305,6 +106360,18 @@
         "retention": "exact"
       },
       {
+        "path": "LMU.ScoringSnapshot.motion.competitor.yaw",
+        "label": "Competitor yaw",
+        "unit": "rad",
+        "dataType": "number",
+        "count": 1,
+        "description": "World yaw for each competitor. Per-competitor scoring snapshot.",
+        "semanticId": "motion.competitor.yaw",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "LMU.ScoringSnapshot.race.competitor.best-lap-time",
         "label": "Scoring snapshot competitor best lap time",
         "unit": "s",
@@ -108354,6 +108421,17 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorClassPosition",
+        "label": "Competitor Class Position",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring class place per competitor, aligned with competitorCarIndex.",
+        "semanticId": "race.competitor.class-position",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.competitorDriverName",
         "label": "Competitor Driver Name",
         "unit": "text",
@@ -108415,6 +108493,28 @@
         "dataType": "readonly number[]",
         "description": "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.",
         "semanticId": "motion.competitor.position-z",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorSpeed",
+        "label": "Competitor Speed",
+        "unit": "m/s",
+        "dataType": "readonly number[]",
+        "description": "LMU scoring local-velocity magnitude per competitor, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.speed",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "lmu.competitorYaw",
+        "label": "Competitor Yaw",
+        "unit": "rad",
+        "dataType": "readonly number[]",
+        "description": "LMU competitor world yaw in the canonical frame derived from scoring orientation, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.yaw",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -111992,13 +112092,13 @@
         "recorded": 731
       },
       "lmu": {
-        "total": 268,
+        "total": 272,
         "packet": 127,
-        "extension": 141,
+        "extension": 145,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 268
+        "recorded": 272
       },
       "ams2": {
         "total": 118,

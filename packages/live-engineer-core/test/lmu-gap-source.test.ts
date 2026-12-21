@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
-import { GapTrendTracker } from "../src/gap-trend";
+ import { GapTrendTracker } from "../src/gap-trend";
+import { RaceEventDetector } from "../src/race-events/detector";
 
 const resolved = (semanticId: string, value: unknown): ResolvedValue<unknown> => ({
   semanticId, value, unit: null, mappingStatus: "direct", state: "ok", confidence: 1, freshness: "fresh",
@@ -17,6 +18,35 @@ const frame = (seconds: number, ahead: number, behind: number, onPitRoad: boolea
   return {
     simulator: "lmu", sessionId: 1, streamId: "s", sequence: Math.round(seconds * 10),
     observedAt: { domain: "session", milliseconds: seconds * 1000 },
+    ids: entries.map(([id]) => id), values: entries.map(([id, value]) => resolved(id, value)),
+  };
+};
+
+const lmuTrafficFrame = (sessionType: string, sequence: number): LiveResolvedSemanticFrame => {
+  const entries: [string, unknown][] = [
+    ["session.session-type", sessionType],
+    ["race.on-pit-road", false],
+    ["motion.speed", 40],
+    ["motion.position-x", 0],
+    ["motion.position-z", 0],
+    ["motion.yaw", 0],
+    ["identity.player-car-index", 1],
+    ["race.competitor.car-index", [1, 2]],
+    ["motion.competitor.position-x", [0, 0]],
+    ["motion.competitor.position-z", [0, 50]],
+    ["motion.competitor.speed", [40, 0]],
+    ["timing.last-lap", 90],
+    ["timing.gap.car-ahead", 2],
+    ["timing.gap.car-behind", 0],
+    ["race.competitor.position", [1, 2]],
+    ["race.competitor.driver-name", ["Player", "Stopped"]],
+    ["race.competitor.car-class-id", ["GT3", "GT3"]],
+    ["timing.competitor.last-lap-time", [90, 0]],
+    ["timing.competitor.best-lap-time", [90, 0]],
+  ];
+  return {
+    simulator: "lmu", sessionId: 1, streamId: `lmu-${sessionType}`, sequence,
+    observedAt: { domain: "session", milliseconds: sequence * 1000 },
     ids: entries.map(([id]) => id), values: entries.map(([id, value]) => resolved(id, value)),
   };
 };
@@ -52,5 +82,26 @@ describe("LMU native gap trend", () => {
 
   test("player in the pit lane blocks the trend", () => {
     expect(run((t) => [3 - 0.02 * t, 2], true)?.ahead?.direction).toBeNull();
+  });
+
+  test("derives stopped cars ahead from LMU positions for hazard callouts", () => {
+    const result = new GapTrendTracker().feed(lmuTrafficFrame("practice-1", 1), 1000);
+    expect(result?.trafficAhead).toMatchObject([{ carId: "2", kind: "stopped", speedMps: 0 }]);
+    expect(result?.trafficAhead[0]?.distanceM).toBeCloseTo(50, 6);
+    expect(result?.carsCloseAhead).toBe(1);
+  });
+
+  test("hazards emit for LMU practice, qualifying and race sessions", () => {
+    for (const sessionType of ["practice-1", "practice-2", "qualifying", "race"]) {
+      const tracker = new GapTrendTracker();
+      const detector = new RaceEventDetector({ allowUnsupportedGame: true });
+      const firstFrame = lmuTrafficFrame(sessionType, 1);
+      const firstGap = tracker.feed(firstFrame, 1000);
+      detector.detect(firstFrame, undefined, firstGap);
+      const secondFrame = lmuTrafficFrame(sessionType, 40);
+      const secondGap = tracker.feed(secondFrame, 40000);
+      const batch = detector.detect(secondFrame, undefined, secondGap);
+      expect(batch.events.some((event) => event.family === "Timings" && event.eventKey === "hazard-stopped-ahead"), sessionType).toBe(true);
+    }
   });
 });

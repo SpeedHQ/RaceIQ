@@ -637,7 +637,7 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
   "motion.competitor.local-velocity.x": semanticDefinition("Competitor local velocity X", "Native scoring local velocity X.", "motion", "m/s", "scalar"),
   "motion.competitor.local-velocity.y": semanticDefinition("Competitor local velocity Y", "Native scoring local velocity Y.", "motion", "m/s", "scalar"),
   "motion.competitor.local-velocity.z": semanticDefinition("Competitor local velocity Z", "Native scoring local velocity Z.", "motion", "m/s", "scalar"),
-  "motion.competitor.speed": semanticDefinition("Competitor derived speed", "Magnitude of native scoring local velocity.", "motion", "m/s", "scalar"),
+  "motion.competitor.speed": semanticDefinition("Competitor derived speed", "Magnitude of native scoring local velocity.", "motion", "m/s", "structured"),
   "race.competitor.total-laps": semanticDefinition("Competitor total laps", "Native scoring completed laps count.", "race.competitor.results", "count", "scalar"),
   "race.competitor.scoring-time": semanticDefinition("Competitor scoring observation time", "Native shared scoring elapsed time for this snapshot.", "race.competitor.timing", "s", "scalar"),
   "race.competitor.count-lap-flag": semanticDefinition("Competitor count-lap flag", "Native lap counting and timing eligibility code.", "race.competitor.results", "index", "scalar"),

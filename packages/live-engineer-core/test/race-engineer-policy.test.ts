@@ -9,7 +9,16 @@ interface Step { time: number; events?: RaceEventV1[]; pit?: boolean; formation?
 const raceEvent = (family: Family, eventKey: RaceEventV1["eventKey"], time: number, payload: Record<string, unknown>): RaceEventV1 =>
   ({ eventKey, family, eventId: `s/1/${time}/${family}/${eventKey}/0`, sessionId: "s", timelineEpoch: 1, sourceSequence: time, sessionTimeMs: time, source: raceEventSource(family), payload, evidenceSemanticIds: [] }) as RaceEventV1;
 const damage = (time: number, component: string, level: number | null, value = 1) => raceEvent("DamageReporting", "damage-reported", time, { component, level, value, critical: false });
-const flag = (time: number, previous: string, current: string | null) => raceEvent("FlagsMonitor", "flag-change", time, { previous, current });
+const flag = (
+  time: number, previous: string, current: string | null,
+  sector?: number, sectors?: readonly number[], clearedSector?: number, clearedSectors?: readonly number[],
+) => raceEvent("FlagsMonitor", "flag-change", time, {
+  previous, current,
+  ...(sector === undefined ? {} : { sector }),
+  ...(sectors === undefined ? {} : { sectors }),
+  ...(clearedSector === undefined ? {} : { clearedSector }),
+  ...(clearedSectors === undefined ? {} : { clearedSectors }),
+});
 
 const batchOf = (game: string, step: Step): RaceEventBatchV1 => ({
   streamId: "s", sessionId: "s", timelineEpoch: 1, sourceSequence: step.time, sessionTimeMs: step.time,
@@ -94,6 +103,24 @@ describe("flag policy", () => {
   test("red and black flags are spoken immediately", () => {
     expect(run("acc", [{ time: 0, events: [flag(0, "green", "red")] }])[0]).toHaveLength(1);
     expect(run("acc", [{ time: 0, events: [flag(0, "green", "black")] }])[0]).toHaveLength(1);
+  });
+
+  test("preserves the active sector through settlement and speaks a sector change again", () => {
+    const policy = new RaceEnginePolicy("lmu");
+    const evaluate = (step: Step) => policy.evaluate(batchOf("lmu", step), () => 0).submissions.map(({ event }) => event.payload);
+    expect(evaluate({ time: 0, events: [flag(0, "green", "yellow", 1)] })).toEqual([]);
+    expect(evaluate({ time: 500 })).toEqual([{ previous: "green", current: "yellow", sector: 1 }]);
+    expect(evaluate({ time: 1000, events: [flag(1000, "yellow", "yellow", 2)] })).toEqual([]);
+    expect(evaluate({ time: 1500 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2 }]);
+    expect(evaluate({ time: 2000, events: [flag(2000, "yellow", "yellow", undefined, [1, 2])] })).toEqual([]);
+    expect(evaluate({ time: 2500 })).toEqual([{ previous: "yellow", current: "yellow", sectors: [1, 2] }]);
+    expect(evaluate({ time: 3000, events: [flag(3000, "yellow", "yellow", undefined, [1, 2])] })).toEqual([]);
+    expect(evaluate({ time: 3500, events: [flag(3500, "yellow", "yellow", undefined, [1, 2, 3])] })).toEqual([]);
+    expect(evaluate({ time: 4000 })).toEqual([{ previous: "yellow", current: "yellow", sectors: [1, 2, 3] }]);
+    expect(evaluate({ time: 4500, events: [flag(4500, "yellow", "yellow", 2, undefined, undefined, [1, 3])] })).toEqual([]);
+    expect(evaluate({ time: 5000 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSectors: [1, 3] }]);
+    expect(evaluate({ time: 5500, events: [flag(5500, "yellow", "yellow", 2, undefined, 4)] })).toEqual([]);
+    expect(evaluate({ time: 6000 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSector: 4 }]);
   });
 
   test("pit lane and formation block a pending flag until they clear", () => {

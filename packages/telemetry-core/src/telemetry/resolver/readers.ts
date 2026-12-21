@@ -68,7 +68,66 @@ const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.total-laps": true,
 };
 
+function lmuSnapshotCompetitorArray(frame: NativeObject, semanticId: string): unknown[] | undefined {
+  const rawContext = "lmuContext" in frame
+    ? frame.lmuContext
+    : frame.packet !== null && typeof frame.packet === "object" && "lmuContext" in frame.packet
+      ? frame.packet.lmuContext
+      : undefined;
+  if (rawContext === null || typeof rawContext !== "object" || !("competitors" in rawContext)) return undefined;
+  const competitors = rawContext.competitors;
+  if (!Array.isArray(competitors) || competitors.length === 0) return undefined;
+  const values: unknown[] = [];
+  let available = false;
+  for (const competitor of competitors) {
+    if (competitor === null || typeof competitor !== "object" || !("channels" in competitor)) {
+      values.push(null);
+      continue;
+    }
+    const channels = competitor.channels;
+    if (channels === null || typeof channels !== "object" || Array.isArray(channels)) {
+      values.push(null);
+      continue;
+    }
+    const channel = channels[semanticId];
+    if (channel === null || typeof channel !== "object") {
+      values.push(null);
+      continue;
+    }
+    const state = "state" in channel ? channel.state : undefined;
+    const channelValue = "value" in channel ? channel.value : undefined;
+    if (state === "ok" && channelValue !== undefined && channelValue !== null) {
+      values.push(channelValue);
+      available = true;
+    } else {
+      values.push(null);
+    }
+  }
+  return available ? values : undefined;
+}
+
+function lmuOpponentArrayExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  if (variable.shape !== "structured") return undefined;
+  const sourcePaths = sources(mapping);
+  if (!sourcePaths.some((source) => source.startsWith("lmu.competitor") || source.startsWith("LMU.ScoringSnapshot."))) return undefined;
+  const reading = {} as SourceReading;
+  return (frame, context) => {
+    for (const source of sourcePaths) {
+      if (source.startsWith("lmu.competitor")) {
+        const value = sourceValue(frame, source);
+        if (Array.isArray(value)) return setReading(reading, context, mapping, source, value);
+      } else if (source.startsWith("LMU.ScoringSnapshot.")) {
+        const value = lmuSnapshotCompetitorArray(frame, source.slice("LMU.ScoringSnapshot.".length));
+        if (value !== undefined) return setReading(reading, context, mapping, source, value);
+      }
+    }
+    return undefined;
+  };
+}
+
 export function trustedNativeExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  const lmuOpponent = lmuOpponentArrayExecutor(variable, mapping);
+  if (lmuOpponent) return lmuOpponent;
   if (mapping.kind !== "normalized" || mapping.execution?.kind !== "conversion") {
     return undefined;
   }

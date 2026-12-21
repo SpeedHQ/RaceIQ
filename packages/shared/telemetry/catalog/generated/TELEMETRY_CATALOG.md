@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `9cf194a7e955c61b3a469c7497d2cbd1ed87afc5581f19019af9eceaae5a12d2`
-- Content SHA-256: `facd9982c4093f11e9ab9ccfca1b8663baff37df9f8430cfbc3d56dff47067d7`
+- Generator source SHA-256: `2a89532a776a29c3b4c4d29036c90b4918ac00eb7185e39f3395a1e437df78ab`
+- Content SHA-256: `b9fd3520d0ff103515fe57b703584053ccf154d9105ab7d53cf8919eda2ba8ce`
 
 ## Coverage
 
@@ -19,7 +19,7 @@
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 304 | 272 | 127 | 145 | 0 | 0 | 32 |
 | iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
-| lmu | 268 | 268 | 127 | 141 | 0 | 0 | 0 |
+| lmu | 272 | 272 | 127 | 145 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
@@ -357,7 +357,7 @@
 | `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
-| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.speed` | Competitor derived speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |

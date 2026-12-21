@@ -83,6 +83,10 @@ export function liveEngineerPaceRequiredSemanticIds(gameId: GameId): readonly st
 const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["identity.player-car-index", "session.session-state", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.pit-status", "race.competitor.car-index", "race.competitor.connected", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed", "race.competitor.pit-status"],
   "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x", "motion.competitor.position-z"],
+  lmu: [
+    "identity.player-car-index", "motion.position-x", "motion.position-z", "motion.yaw", "motion.speed", "race.on-pit-road",
+    "race.competitor.car-index", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+  ],
   iracing: ["identity.car-left-right"],
 };
 
@@ -106,7 +110,10 @@ const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   "ac-evo": ["timing.last-lap", "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.car-number", "race.competitor.position", "race.competitor.pit-status"],
   "f1-2025": ["timing.last-lap", "race.race-position", "race.competitor.position", "timing.competitor.gap-to-ahead", ...GAP_TREND_PACE_SEMANTIC_IDS],
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status", ...GAP_TREND_PACE_SEMANTIC_IDS],
-  lmu: ["timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position", ...GAP_TREND_PACE_SEMANTIC_IDS],
+  lmu: [
+    "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
+    "motion.position-x", "motion.position-z", "motion.yaw", ...GAP_TREND_PACE_SEMANTIC_IDS,
+  ],
 };
 const withGapTrendIds = (gameId: GameId, ids: readonly string[]): readonly string[] => [...new Set([...ids, ...(GAP_TREND_SEMANTIC_IDS[gameId] ?? [])])];
 const LIVE_RADAR_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {

@@ -17,6 +17,7 @@ import {
 } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
+import { toVehicleOffset } from "@raceiq/shared/telemetry/world-frame";
 import { TrackCorridorIndex } from "./track-corridor";
 import { AcEvoGapDeriver, type AcEvoGapReading } from "./ac-evo-gap-source";
 import { AcEvoLapTimer } from "./ac-evo-lap-timer";
@@ -33,6 +34,13 @@ const NO_INCIDENTS: readonly LiveTrackIncident[] = [];
 const NO_RISKY: readonly LiveRiskyCar[] = [];
 const NO_TRAFFIC: readonly LiveTrafficHazard[] = [];
 const CAR_IDS: readonly string[] = Array.from({ length: MAX_CARS }, (_, index) => String(index));
+const LMU_TRAFFIC_RANGE_M = 400;
+const LMU_TRAFFIC_LATERAL_M = 30;
+const LMU_TRAFFIC_STOPPED_MPS = 3;
+const LMU_TRAFFIC_SLOW_MIN_MPS = 20;
+const LMU_TRAFFIC_SLOW_DELTA_MPS = 15;
+const LMU_TRAFFIC_SLOW_RATIO = 0.6;
+const LMU_TRAFFIC_MAX = 3;
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -159,6 +167,9 @@ export class GapTrendTracker {
   private riskyCars: readonly LiveRiskyCar[] = NO_RISKY;
   private mappedFrom: readonly unknown[] | null = null;
   private trackCorners: readonly LabelledCorner[] | null = null;
+  private lmuPlayerX = Number.NaN;
+  private lmuPlayerZ = Number.NaN;
+  private lmuHeading: { x: number; z: number } | null = null;
 
   setStationaryCallouts(enabled: boolean): void {
     this.acEvoGaps.setStationaryCallouts(enabled);
@@ -188,6 +199,9 @@ export class GapTrendTracker {
     this.ahead.clear();
     this.behind.clear();
     this.lastTimeMs = Number.NEGATIVE_INFINITY;
+    this.lmuPlayerX = Number.NaN;
+    this.lmuPlayerZ = Number.NaN;
+    this.lmuHeading = null;
   }
 
   feed(frame: LiveResolvedSemanticFrame, sessionTimeMs: number): LiveGapTrendData | null {
@@ -209,7 +223,7 @@ export class GapTrendTracker {
     else if (this.source === "neighbour-ms") this.readNeighbourMs(frame);
     else if (this.source === "lmu-native") this.readLmuNative(frame);
     else this.readGapToAhead(frame);
-    if (this.source !== "ac-evo-derived" && this.hasAcEvoPositionInputs()) this.carsCloseAhead = this.acEvoReading(frame, sessionTimeMs)?.carsCloseAhead ?? 0;
+    if (this.source !== "ac-evo-derived" && this.source !== "lmu-native" && this.hasAcEvoPositionInputs()) this.carsCloseAhead = this.acEvoReading(frame, sessionTimeMs)?.carsCloseAhead ?? 0;
     const lastLap = this.fresh(frame, "timing.last-lap");
     const referenceLapS = finite(lastLap) && lastLap > 0 ? lastLap : null;
     const ahead = this.ahead.update(this.aheadId, this.aheadGap, sessionTimeMs, playerPit || this.aheadBlocked, referenceLapS);
@@ -494,6 +508,7 @@ export class GapTrendTracker {
       this.carsAhead = [{ carId: null, gapS: ahead }];
     }
     if (finite(behind) && behind > 0) this.behindGap = behind;
+    this.readLmuTraffic(frame);
     const cars = this.array(frame, "race.competitor.car-index");
     const positions = this.array(frame, "race.competitor.position");
     const player = this.fresh(frame, "identity.player-car-index");
@@ -504,6 +519,62 @@ export class GapTrendTracker {
     const behindRow = uniqueRow(positions, position + 1);
     if (aheadRow >= 0 && finite(cars[aheadRow])) this.aheadPaceId = carIdOf(cars[aheadRow] as number);
     if (behindRow >= 0 && finite(cars[behindRow])) this.behindPaceId = carIdOf(cars[behindRow] as number);
+  }
+
+  private readLmuTraffic(frame: LiveResolvedSemanticFrame): void {
+    const player = this.fresh(frame, "identity.player-car-index");
+    if (!finite(player)) return;
+    const cars = this.array(frame, "race.competitor.car-index");
+    const xs = this.array(frame, "motion.competitor.position-x");
+    const zs = this.array(frame, "motion.competitor.position-z");
+    const speeds = this.array(frame, "motion.competitor.speed");
+    if (!cars || !xs || !zs || !speeds || xs.length === 0 || cars.length !== xs.length || zs.length !== xs.length || speeds.length !== xs.length) return;
+    const playerX = this.fresh(frame, "motion.position-x");
+    const playerZ = this.fresh(frame, "motion.position-z");
+    const playerSpeed = this.fresh(frame, "motion.speed");
+    if (!finite(playerX) || !finite(playerZ) || !finite(playerSpeed)) return;
+    const yaw = this.fresh(frame, "motion.yaw");
+    if (finite(yaw)) {
+      this.lmuHeading = { x: Math.sin(yaw), z: Math.cos(yaw) };
+    } else {
+      if (finite(this.lmuPlayerX) && finite(this.lmuPlayerZ)) {
+        const dx = playerX - this.lmuPlayerX;
+        const dz = playerZ - this.lmuPlayerZ;
+        const distance = Math.hypot(dx, dz);
+        if (distance >= 0.5 && distance <= 150) this.lmuHeading = { x: dx / distance, z: dz / distance };
+      }
+      this.lmuPlayerX = playerX;
+      this.lmuPlayerZ = playerZ;
+    }
+    const heading = this.lmuHeading;
+    if (!heading) return;
+    const hazards: LiveTrafficHazard[] = [];
+    let carsCloseAhead = 0;
+    const closeRange = Math.max(20, playerSpeed * 2);
+    for (let row = 0; row < cars.length; row += 1) {
+      const car = cars[row];
+      if (!finite(car) || car === player) continue;
+      const x = xs[row];
+      const z = zs[row];
+      const speed = speeds[row];
+      if (!finite(x) || !finite(z) || !finite(speed)) continue;
+      const offset = toVehicleOffset(x - playerX, z - playerZ, heading);
+      if (offset.forwardM <= 0 || Math.abs(offset.rightM) > LMU_TRAFFIC_LATERAL_M) continue;
+      if (offset.forwardM <= closeRange) carsCloseAhead += 1;
+      if (offset.forwardM > LMU_TRAFFIC_RANGE_M) continue;
+      const stopped = speed < LMU_TRAFFIC_STOPPED_MPS;
+      const slow = playerSpeed > LMU_TRAFFIC_SLOW_MIN_MPS &&
+        playerSpeed - speed >= LMU_TRAFFIC_SLOW_DELTA_MPS &&
+        speed < LMU_TRAFFIC_SLOW_RATIO * playerSpeed;
+      if (!stopped && !slow) continue;
+      hazards.push({
+        carId: String(car), distanceM: offset.forwardM, speedMps: speed, kind: stopped ? "stopped" : "slow",
+        side: null, blocking: null, coverage: null, clearSide: null,
+      });
+    }
+    hazards.sort((left, right) => left.distanceM - right.distanceM);
+    this.trafficAhead = hazards.length > 0 ? hazards.slice(0, LMU_TRAFFIC_MAX) : NO_TRAFFIC;
+    this.carsCloseAhead = carsCloseAhead;
   }
 
   private readNeighbourMs(frame: LiveResolvedSemanticFrame): void {
