@@ -272,6 +272,13 @@ describe("ACC opponent normalization", () => {
     };
   }
 
+  it("projects AC Evo opponent car numbers alongside stable car indexes", () => {
+    const ids = ["race.competitor.car-index", "race.competitor.car-number", "motion.competitor.position-x", "motion.competitor.position-z"];
+    const definition = schema(ids, "ac-evo");
+    const live = buildLiveTelemetryView(definition, frame([[123], ["7"], [10], [20]], { schemaId: definition.schemaId }))!;
+    expect(live.competitors).toEqual([{ carIndex: 123, carNumber: "7", worldX: 10, worldZ: 20 }]);
+  });
+
   it("normalizes live and retained replay evidence identically without inferring player from position", () => {
     const captured = capturedGrid();
     const ids = Object.keys(captured.values);

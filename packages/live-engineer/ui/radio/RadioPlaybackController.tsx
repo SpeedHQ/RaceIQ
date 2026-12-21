@@ -21,7 +21,7 @@ export function RadioPlaybackController() {
   const { tts } = useLiveEngineerHost();
   const sessionRef = useRef<LiveTtsPlaybackSession | null>(null);
   const line = useLiveEngineerStore((state) => state.voiceCurrent);
-  const queuedNext = useLiveEngineerStore((state) => state.voiceNext !== null);
+  const queuedNext = useLiveEngineerStore((state) => state.voiceQueue.length > 0);
   const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
   const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
   const enabled = isRadioFamilyEnabled(line?.family, displaySettings);

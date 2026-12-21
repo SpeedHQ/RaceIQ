@@ -163,6 +163,8 @@ export type OverlaysMessageKey =
   | "overlays_streaming_editor_title"
   | "overlays_streaming_editor_unit"
   | "overlays_streaming_editor_unsaved"
+  | "settings_radio_proximity_radar_sensitivity"
+  | "settings_radio_proximity_beep_max_frequency"
   | "overlays_streaming_widget_brakepoints_description"
   | "overlays_streaming_widget_brakepoints_title"
   | "overlays_streaming_widget_delta_description"

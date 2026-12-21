@@ -1,5 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import { pointAtLapFraction } from "@raceiq/shared/racing/tracks/path";
+import { carRiskLevel, type LiveGapTrendData, type LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 export interface LiveTrackPoint {
@@ -9,8 +10,10 @@ export interface LiveTrackPoint {
 
 export interface LiveTrackCompetitor {
   carIndex: number;
+  carNumber?: string;
   position: LiveTrackPoint;
   racePosition?: number;
+  riskLevel?: LiveRiskLevel;
 }
 
 export interface LiveTrackSample {
@@ -28,7 +31,10 @@ export interface LiveTrackSample {
   speedMps?: number;
 }
 
-export function liveTrackSampleFromView(view: LiveTelemetryView): LiveTrackSample {
+export function liveTrackSampleFromView(
+  view: LiveTelemetryView,
+  gapTrend?: LiveGapTrendData | null,
+): LiveTrackSample {
   return {
     simulator: view.simulator,
     observedAtMs: view.observedAtMs,
@@ -39,10 +45,18 @@ export function liveTrackSampleFromView(view: LiveTelemetryView): LiveTrackSampl
     positionM: view.motion.position,
     playerCarIndex: view.identity.playerCarIndex,
     racePosition: view.timing.racePosition,
-    competitors: view.competitors.flatMap((competitor, index) =>
-      competitor.worldX !== undefined && competitor.worldZ !== undefined
-        ? [{ carIndex: competitor.carIndex ?? index, position: { x: competitor.worldX, z: competitor.worldZ }, racePosition: competitor.position }]
-        : []),
+    competitors: view.competitors.flatMap((competitor, index) => {
+      if (competitor.worldX === undefined || competitor.worldZ === undefined) return [];
+      const carIndex = competitor.carIndex ?? index;
+      const riskLevel = carRiskLevel(gapTrend, carIndex);
+      return [{
+        carIndex,
+        ...(competitor.carNumber !== undefined ? { carNumber: competitor.carNumber } : {}),
+        position: { x: competitor.worldX, z: competitor.worldZ },
+        racePosition: competitor.position,
+        ...(riskLevel !== null ? { riskLevel } : {}),
+      }];
+    }),
     yawRad: view.motion.attitude?.yaw,
     speedMps: view.motion.speedMps,
   };

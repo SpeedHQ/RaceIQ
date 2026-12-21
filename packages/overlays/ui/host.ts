@@ -67,6 +67,7 @@ export const useTelemetryStore: OverlaysHost["useTelemetryStore"] = (selector) =
 export const useGameStore: OverlaysHost["useGameStore"] = (selector) => overlaysHost().useGameStore(selector);
 export const useGameId: OverlaysHost["useGameId"] = () => overlaysHost().useGameId();
 export const useSettings: OverlaysHost["useSettings"] = () => overlaysHost().useSettings();
+export const useSaveSettings: OverlaysHost["useSaveSettings"] = () => overlaysHost().useSaveSettings();
 export const useCarName: OverlaysHost["useCarName"] = (carId) => overlaysHost().useCarName(carId);
 export const useTrackName: OverlaysHost["useTrackName"] = (trackId) => overlaysHost().useTrackName(trackId);
 export const useTrackBoundaries: OverlaysHost["useTrackBoundaries"] = (trackId, gameId) => overlaysHost().useTrackBoundaries(trackId, gameId);

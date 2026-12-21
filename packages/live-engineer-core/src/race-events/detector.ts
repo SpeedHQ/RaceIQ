@@ -199,7 +199,7 @@ const capabilityMap = (gameId: GameId, observed?: ReadonlyMap<string, boolean>, 
     if (!required.length && !radar) return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
     if (observed) {
       const gatePasses = required.length > 0 && (anyOf ? required.some((id) => observed.get(id) === true) : required.every((id) => observed.get(id) === true));
-      const radarPasses = radar !== null && radar.every((id) => observed.get(id) === true);
+      const radarPasses = radar !== null && radar.some((id) => observed.get(id) === true);
       if (!gatePasses && !radarPasses) return [item.family, { state: "unavailable", reasonCode: "semantic-not-projected" }];
     }
     return [item.family, { state: "active", reasonCode: observed ? undefined : "semantic-not-projected" }];

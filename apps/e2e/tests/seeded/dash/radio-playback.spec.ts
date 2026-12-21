@@ -4,7 +4,7 @@ import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/ca
 
 declare global {
   interface Window {
-    radioAudioProbe: { contexts: number; started: number; stopped: number; closed: number };
+    radioAudioProbe: { contexts: number; started: number; stopped: number; closed: number; oscillators: number };
   }
 }
 
@@ -20,7 +20,7 @@ function silentWav(): Buffer {
 
 async function installAudioProbe(page: Page, playbackMs: number) {
   await page.addInitScript((durationMs) => {
-    const probe = { contexts: 0, started: 0, stopped: 0, closed: 0 };
+    const probe = { contexts: 0, started: 0, stopped: 0, closed: 0, oscillators: 0 };
     class TestAudioContext {
       state = "running";
       currentTime = 0;
@@ -28,7 +28,13 @@ async function installAudioProbe(page: Page, playbackMs: number) {
       constructor() { probe.contexts += 1; }
       async resume() { this.state = "running"; }
       async close() { this.state = "closed"; probe.closed += 1; }
-      createGain() { return { gain: { value: 1 }, connect() {} }; }
+      createGain() { return { gain: { value: 1, setValueAtTime() {} }, connect() {} }; }
+      createStereoPanner() { return { pan: { value: 0 }, connect() {} }; }
+      createOscillator() {
+        probe.oscillators += 1;
+        const chain = { connect() { return chain; } };
+        return { type: "", frequency: { value: 0 }, connect() { return chain; }, start() {}, stop() {} };
+      }
       createBiquadFilter() { return { frequency: { value: 0 }, connect() {} }; }
       createDynamicsCompressor() { return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect() {} }; }
       createWaveShaper() { return { connect() {} }; }
@@ -53,14 +59,20 @@ async function enableLiveEngineer(page: Page, settingsPatch: Record<string, unkn
     await route.fulfill({ response, json: { ...body, features: { ...body.features, liveSpotterEngineer: true } } });
   });
   let settings: Record<string, unknown> | null = null;
+  const puts: Record<string, unknown>[] = [];
   await page.route("**/api/settings", async (route) => {
     if (!settings) {
       const response = await route.fetch({ method: "GET" });
       settings = { ...await response.json() as Record<string, unknown>, ...settingsPatch };
     }
-    if (route.request().method() === "PUT") settings = { ...settings, ...route.request().postDataJSON() as Record<string, unknown> };
+    if (route.request().method() === "PUT") {
+      const patch = route.request().postDataJSON() as Record<string, unknown>;
+      puts.push(patch);
+      settings = { ...settings, ...patch };
+    }
     await route.fulfill({ json: settings });
   });
+  return puts;
 }
 
 function voiceLine(overrides: Record<string, unknown>) {
@@ -77,6 +89,21 @@ function voiceLine(overrides: Record<string, unknown>) {
     ...overrides,
   });
 }
+
+test("proximity beep volume setting previews a blip and persists", async ({ page }) => {
+  const puts = await enableLiveEngineer(page, { radioProximityBeepVolume: 0.5 });
+  await installAudioProbe(page, 30);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Sound", exact: true }).click();
+  const volume = page.getByLabel(/^Proximity beep volume/);
+  await expect(volume).toHaveValue("50");
+  await volume.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(volume).toHaveValue("49");
+  await expect.poll(() => puts.filter((patch) => "radioProximityBeepVolume" in patch)).toEqual([{ radioProximityBeepVolume: 0.49 }]);
+  await expect.poll(() => page.evaluate(() => window.radioAudioProbe.oscillators)).toBeGreaterThan(0);
+});
 
 test("radio keeps a playing spotter line alive across unrelated toggles", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
@@ -111,7 +138,7 @@ test("radio keeps a playing spotter line alive across unrelated toggles", async 
   await raceEngineer.click();
   await expect(raceEngineer).toHaveAttribute("aria-checked", "true");
 
-  await expect.poll(() => page.evaluate(() => ({ ...window.radioAudioProbe }))).toEqual({ contexts: 1, started: 1, stopped: 0, closed: 0 });
+  await expect.poll(() => page.evaluate(() => ({ ...window.radioAudioProbe }))).toEqual({ contexts: 1, started: 1, stopped: 0, closed: 0, oscillators: 0 });
   expect(browserErrors.errors).toEqual([]);
 });
 

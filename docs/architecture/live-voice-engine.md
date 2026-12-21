@@ -3,7 +3,7 @@
 ## Scope
 See [Session Engineer Replay and Semantic Availability](decisions/session-engineer-replay-and-semantic-availability.md) for debugger replay boundaries and fail-closed semantic lifecycle.
 
-This document describes **voice-line triggers**, not the full reference parity inventory.
+This document describes **voice-line triggers**, not the full semantic coverage inventory.
 
 Current production voice output includes:
 
@@ -11,7 +11,7 @@ Current production voice output includes:
 - **Spotter** — detects a car alongside the player and announces occupancy transitions.
 - **Race Engineer events** — source-backed session, strategy, car-health, and condition changes, with per-game availability. Damage/fault announcements follow the contract below.
 
-The reference event catalog contains 24 automatic event names plus `Spotter`. That catalog is a source-coverage contract and semantic-input inventory; it is not a claim that all 25 event families currently emit RaceIQ voice lines.
+The event catalog contains 24 automatic event names plus `Spotter`. That catalog is a source-coverage contract and semantic-input inventory; it is not a claim that all 25 event families currently emit RaceIQ voice lines.
 
 ## End-to-end trigger path
 
@@ -159,8 +159,6 @@ A server voice line does not guarantee audible output. The browser applies these
 
 ## Race Engineer trigger inventory
 
-The pinned source reference is `mr_belowski/CrewChiefV4` at commit `147d31f8a5db26d238b59c7d9837b99c0ac78dab`.
-
 The semantic coverage contract currently names these automatic events:
 
 `Position`, `LapCounter`, `Timings`, `LapTimes`, `Opponents`, `Penalties`, `PitStops`, `Fuel`, `Battery`, `WatchedOpponents`, `Strategy`, `RaceTime`, `TyreMonitor`, `EngineMonitor`, `DamageReporting`, `PushNow`, `FlagsMonitor`, `ConditionsMonitor`, `OvertakingAidsMonitor`, `FrozenOrderMonitor`, `Ratings`, `MulticlassWarnings`, `DriverSwaps`, and `SessionEndMessages`.
@@ -176,7 +174,7 @@ The inventory distinguishes implemented detectors from unavailable families and 
 | Game | Supported damage/fault announcements | Interpretation |
 | --- | --- | --- |
 | F1 25 | Individual front wings, rear wing, floor, diffuser, sidepod, engine, gearbox, each tyre and brake; DRS/ERS faults; engine blown/seized | Named native damage percentages and explicit fault flags. Wear is excluded. |
-| ACC / AC Evo | Front, rear, left, right bodywork; ACC only: unspecified bodywork for the centre source region; AC Evo only: suspension at each corner (light/heavy/severe) | Raw bodywork readings only: source scale is undocumented, so no percentages or calibrated severity. Bodywork lines are reassurances, so they stay silent while any mechanical damage is present. AC Evo's centre reading is the sum of the four regions, so it has no callout of its own. AC Evo `suspensionDamage` is a 0–1 fraction projected to percent; ACC leaves it unpopulated ("not used in ACC"), so ACC has no suspension callouts. |
+| ACC / AC Evo | Front, rear, left, right bodywork; ACC only: unspecified bodywork for the centre source region; AC Evo only: suspension at each corner (light/heavy/severe) | Raw bodywork readings only: source scale is undocumented, so no percentages or calibrated severity. Mechanical damage outranks bodywork from the same crash so it speaks first, and bodywork follows once it settles. Bodywork reports once per zone, then speaks again when its raw reading at least doubles since the last report. AC Evo's centre reading is the sum of the four regions, so it has no callout of its own. AC Evo `suspensionDamage` is a 0–1 fraction projected to percent; ACC leaves it unpopulated ("not used in ACC"), so ACC has no suspension callouts. |
 | AMS2 | Aero, engine, suspension and brake at each corner (light/heavy/severe) | Native 0–1 damage fractions projected to percent, same 5%/30%/60% bands as F1. Only damage reporting is enabled. |
 | iRacing | Coolant/oil temperature, fuel/oil pressure warnings, engine stalled; mandatory/optional repairs | Captures `EngineWarnings`, `PitRepairLeft`, and `PitOptRepairLeft`. Warning bits are not engine-damage measurements. Limiter and unknown bits are ignored. |
 | LMU | Flat tyre and detached wheel at each corner | Explicit native wheel flags, ordered FL/FR/RL/RR. Unsupported markers remain unknown per corner without suppressing valid neighboring corners. Only damage reporting is enabled. |
@@ -215,7 +213,7 @@ Do not add a line by reading raw game packets in the renderer or by making the b
 - `docs/reference/race-engineer-coverage.html` — generated per-game coverage matrix (`bun run race-engineer:catalog`)
 - `packages/live-engineer-core/contracts/engineer-contracts.ts` — WebSocket message contracts
 - `packages/telemetry-core/src/telemetry/live/semantics.ts` — per-game semantic requirements
-- `packages/shared/telemetry/live/race-engineer-coverage.ts` — reference event/group coverage matrix
+- `packages/shared/telemetry/live/race-engineer-coverage.ts` — event/group semantic coverage matrix
 - `packages/capture-formats/src/acc/broadcast-protocol.ts` — ACC Broadcasting Network Protocol v4 binary parser/encoder
 - `packages/game-acc/src/broadcast-client.ts` — ACC UDP registration and receive lifecycle
 - `packages/capture-formats/src/acc/broadcast-state.ts` — ACC entry-list/realtime join and semantic snapshot

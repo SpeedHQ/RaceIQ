@@ -3,10 +3,10 @@ import { RADAR_RING_RADII_M, beepZonePath, projectRadar, type RadarDrawableCar, 
 import type { WidgetStatus } from "../../lib/overlay-widgets/timing-common";
 import { useWidgetFeed } from "../../lib/overlay-widgets/timing-feed";
 import { useOverlayEditing, useOverlaySample } from "../../lib/overlay-widgets/sample";
-import { BEEP_NEAR_M } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_NEAR_M, DEFAULT_RADAR_SENSITIVITY, RADAR_MAX_RANGE_M } from "@raceiq/shared/telemetry/live/radar";
 import { TimingWidgetFrame } from "./TimingWidgetFrame";
 import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
-import { m } from "../../host";
+import { m, useSettings } from "../../host";
 
 const HIDE_DELAY_MS = 2_000;
 
@@ -81,8 +81,16 @@ export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
   const feed = useWidgetFeed(unit);
   const editing = useOverlayEditing();
   const sample = useOverlaySample();
+  const { displaySettings } = useSettings();
   const showBeepZones = editing || sample !== null;
-  const projection = useMemo(() => projectRadar(feed.frame), [feed.frame]);
+  const sampleSensitivity = sample === null ? undefined : displaySettings.radioProximityRadarSensitivity ?? DEFAULT_RADAR_SENSITIVITY;
+  const projection = useMemo(() => {
+    const projected = projectRadar(feed.frame);
+    if (sampleSensitivity === undefined || projected.state !== "live") return projected;
+    const scale = sampleSensitivity / DEFAULT_RADAR_SENSITIVITY;
+    return { ...projected, rangeM: projected.rangeM * scale, beepFarM: projected.beepFarM * scale };
+  }, [feed.frame, sampleSensitivity]);
+  const rangeRings = projection.state === "live" ? [...RADAR_RING_RADII_M.filter((radius) => radius < projection.rangeM), projection.rangeM] : [];
   const status: WidgetStatus = feed.status !== "live" ? feed.status : projection.state;
   const occupied = status === "live" && projection.state === "live" && (projection.cars.length > 0 || projection.left > 0 || projection.right > 0);
   const [visible, setVisible] = useState(occupied);
@@ -102,13 +110,16 @@ export function RadarWidget({ unit }: { unit: "metric" | "imperial" }) {
         <div className="relative h-full w-full">
           <svg
             className="h-full w-full"
-            viewBox={`${-projection.rangeM} ${-projection.rangeM} ${projection.rangeM * 2} ${projection.rangeM * 2}`}
+            viewBox={`${-RADAR_MAX_RANGE_M} ${-RADAR_MAX_RANGE_M} ${RADAR_MAX_RANGE_M * 2} ${RADAR_MAX_RANGE_M * 2}`}
             preserveAspectRatio="xMidYMid meet"
             aria-hidden="true"
           >
-            {RADAR_RING_RADII_M.filter((radius) => radius <= projection.rangeM).map((radius) => (
-              <circle key={radius} r={radius} fill="none" stroke="currentColor" strokeOpacity={0.18} strokeWidth={0.1} />
-            ))}
+            {rangeRings.map((radius) => {
+              const boundary = radius === projection.rangeM;
+              return (
+                <circle key={radius} r={radius} fill="none" stroke="currentColor" strokeOpacity={boundary ? 0.32 : 0.18} strokeWidth={0.1} data-testid={boundary ? "radar-range-ring" : undefined} />
+              );
+            })}
             {showBeepZones && projection.source === "positions" && (
               <g fill="none" strokeWidth={0.12} strokeDasharray="0.5 0.35">
                 <path d={beepZonePath(projection.beepFarM, projection.lengthM, projection.widthM)} stroke={TONE_FILL.caution} />

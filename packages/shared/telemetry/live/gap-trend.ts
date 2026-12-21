@@ -84,6 +84,8 @@ export interface LiveTrackIncident {
   afterCorner: boolean;
   /** Lap fraction (0..1) of the incident location; null when the location cannot be placed on the lap. */
   lapFraction: number | null;
+  /** Signed distance along the track from the player, metres; positive ahead, negative behind; null when unknown. */
+  distanceM: number | null;
   /** Session time the incident was first detected, ms. */
   startedAtMs: number;
   /** True when any involved car sits inside the track edges; null without a track corridor. */
@@ -96,6 +98,18 @@ export interface LiveTrackIncident {
 export const LIVE_RISK_LEVELS = ["clean", "low", "medium", "high"] as const;
 export type LiveRiskLevel = (typeof LIVE_RISK_LEVELS)[number];
 export type LiveFlaggedRiskLevel = Exclude<LiveRiskLevel, "clean">;
+
+/** Clean only when the source grades risk and the car is not flagged; null when risk is unknown. */
+export function carRiskLevel(
+  gapTrend: LiveGapTrendData | null | undefined,
+  carId: string | number | null | undefined,
+): LiveRiskLevel | null {
+  if (!gapTrend || carId === null || carId === undefined) return null;
+  const id = String(carId);
+  const flagged = gapTrend.riskyCars.find((car) => car.carId === id);
+  if (flagged) return flagged.level;
+  return gapTrend.riskTracked ? "clean" : null;
+}
 
 const RISK_INCIDENT_WEIGHT = 2;
 const RISK_LOW_SCORE = 1;

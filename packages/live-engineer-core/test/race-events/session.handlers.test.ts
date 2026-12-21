@@ -614,18 +614,18 @@ const paceFrames = (final: Values, options: { mid?: boolean; previousFraction?: 
 const crossing = (current: unknown, extra: Values = {}): Values => ({ "timing.lap-fraction": 0.6, "timing.current-lap": current, ...extra });
 
 matrix("LapTimes mid-lap pace update", triggerLapTimes, [
-  { name: "mid-lap 45.25s vs best 45s (0.25s slower, inside 1%) reports deltaMs 250", steps: paceFrames(crossing(45.25)), expect: () => paceDraft(2, 250) },
-  { name: "mid-lap 44.5s vs best 45s reports deltaMs -500", steps: paceFrames(crossing(44.5)), expect: () => paceDraft(2, -500) },
-  { name: "mid-lap 45.44s (just inside the 1% tolerance of 45.45s)", steps: paceFrames(crossing(45.44)), expect: () => paceDraft(2, 440) },
-  { name: "mid-lap 45.46s (just outside the 1% tolerance of 45.45s)", steps: paceFrames(crossing(45.46)), expect: nobody },
+  { name: "mid-lap 45.25s vs last lap's 45s midpoint reports deltaMs 250", steps: paceFrames(crossing(45.25)), expect: () => paceDraft(2, 250) },
+  { name: "mid-lap 44.5s vs last lap's 45s midpoint reports deltaMs -500", steps: paceFrames(crossing(44.5)), expect: () => paceDraft(2, -500) },
+  { name: "mid-lap 45.44s vs last lap's 45s midpoint reports deltaMs 440", steps: paceFrames(crossing(45.44)), expect: () => paceDraft(2, 440) },
+  { name: "mid-lap 45.46s vs last lap's 45s midpoint reports deltaMs 460", steps: paceFrames(crossing(45.46)), expect: () => paceDraft(2, 460) },
   { name: "lap fraction reaches exactly 0.5 from 0.3", steps: paceFrames(crossing(45.25, { "timing.lap-fraction": 0.5 })), expect: () => paceDraft(2, 250) },
   { name: "lap fraction reaches 0.49 from 0.3", steps: paceFrames(crossing(45.25, { "timing.lap-fraction": 0.49 })), expect: nobody },
   { name: "lap fraction already 0.5 on the previous frame", steps: paceFrames(crossing(45.25), { previousFraction: 0.5 }), expect: nobody },
   { name: "lap fraction missing on the crossing frame", steps: paceFrames({ "timing.current-lap": 45.25 }), expect: nobody },
   { name: "current lap time 0", steps: paceFrames(crossing(0)), expect: nobody },
   { name: "current lap time missing", steps: paceFrames({ "timing.lap-fraction": 0.6 }), expect: nobody },
-  { name: "no best mid-lap time recorded yet (first lap had no mid-lap sample)", steps: paceFrames(crossing(45.25), { mid: false }), expect: nobody },
-  { name: "current lap invalid at the mid-lap mark", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: nobody },
+  { name: "no last-lap mid sample recorded yet (first lap had no mid-lap sample)", steps: paceFrames(crossing(45.25), { mid: false }), expect: nobody },
+  { name: "dirty current lap still reports mid-lap pace", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: () => paceDraft(2, 250) },
   { name: "pit-status in_pit at the mid-lap mark: every game except fm-2023 is silent", steps: paceFrames(crossing(45.25, { "race.pit-status": "in_pit" })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status true at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": true })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status out at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": "out" })), expect: () => paceDraft(2, 250) },
@@ -667,27 +667,16 @@ describe("LapTimes multi-step", () => {
     expect(results[3]).toEqual(game === "fm-2023" ? lapDone(3, 89)(game) : lapDone(3, 89, "personal-best")(game));
   });
 
-  eachGame("lap times: pace update throttle, first update immediate then only every 3 laps (laps 2 and 5, not 3 or 4)", (game) => {
-    const lapCycle = (n: number): Values[] => [
+  eachGame("lap times: pace update compares every lap against the previous lap's midpoint", (game) => {
+    const lapCycle = (n: number, mid: number): Values[] => [
       lt(n, { "timing.last-lap": 90, "timing.lap-fraction": 0.05, "timing.current-lap": 2 }),
       lt(n, { "timing.lap-fraction": 0.3, "timing.current-lap": 27 }),
-      lt(n, { "timing.lap-fraction": 0.6, "timing.current-lap": 45.25 }),
+      lt(n, { "timing.lap-fraction": 0.6, "timing.current-lap": mid }),
     ];
-    const prelude = paceFrames(crossing(45.25));
     const detect = detector(triggerLapTimes, game);
-    const outcomes = prelude.map((values) => detect(values));
-    expect(outcomes.at(-1)).toEqual(paceDraft(2, 250));
-    const midResults = [3, 4, 5, 6].map((n) => lapCycle(n).map((values) => detect(values))[2]);
-    expect(midResults).toEqual([null, null, paceDraft(5, 250), null]);
-  });
-
-  eachGame("lap times: a slower-than-tolerance mid-lap sample does not reset the throttle, next in-tolerance mid-lap fires", (game) => {
-    const detect = detector(triggerLapTimes, game);
-    paceFrames(crossing(45.25)).forEach((values) => detect(values));
-    detect(lt(3, { "timing.last-lap": 90, "timing.lap-fraction": 0.05, "timing.current-lap": 2 }));
-    detect(lt(3, { "timing.lap-fraction": 0.3, "timing.current-lap": 27 }));
-    expect(detect(lt(3, crossing(60)))).toBeNull();
-    expect(detect(lt(3, { "timing.lap-fraction": 0.9, "timing.current-lap": 80 }))).toBeNull();
+    expect(paceFrames(crossing(45.25)).map((values) => detect(values)).at(-1)).toEqual(paceDraft(2, 250));
+    expect([lapCycle(3, 44.75), lapCycle(4, 45.25), lapCycle(5, 45.25)].map((frames) => frames.map((values) => detect(values))[2]))
+      .toEqual([paceDraft(3, -500), paceDraft(4, 500), null]);
   });
 
   eachGame("lap times: first frame arms silently even when the lap and last lap time are present", (game) => {

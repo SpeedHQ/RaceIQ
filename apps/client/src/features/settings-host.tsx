@@ -34,6 +34,7 @@ import { previewRecordingDirectories } from "@/lib/recording-storage-paths";
 import { applyLocale } from "@/lib/locale";
 import { getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY, getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl } from "@/lib/settings-storage";
 import { playBlip, preloadSound, previewCountdownTone, removeCachedSound } from "@/lib/sound";
+import { playProximityBeep } from "@raceiq/live-engineer/ui";
 import { telemetryStore, useTelemetryStore } from "@/stores/telemetry";
 import { uiStore } from "@/stores/ui";
 import { m } from "@/paraglide/messages";
@@ -59,6 +60,7 @@ const settingsHost: SettingsHost = {
   getSteeringLock, getWheelStyle, STEER_LOCK_KEY, WHEEL_STYLE_KEY,
   getSoundEnabled, setSoundEnabled, getSoundVolume, setSoundVolume, getCountdownVolume, setCountdownVolume, SOUND_PRESETS, getSoundType, setSoundType, getSoundUrl, setSoundUrl,
   playBlip, preloadSound, removeCachedSound, previewCountdownTone,
+  previewProximityBeep: (volume) => playProximityBeep(0, volume),
 };
 
 export function SettingsHostProvider({ children }: { children: ReactNode }) {

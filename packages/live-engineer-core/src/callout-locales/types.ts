@@ -1,5 +1,4 @@
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
-import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 
 export type RiskyLevel = "medium" | "high";
 
@@ -12,7 +11,7 @@ export const FIXED_EVENT_KEYS = [
   "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
   "water-temperature-clear", "rain-changed", "session-ended", "race-finished-p1", "race-finished-p2", "race-finished-p3", "driver-changed",
-  "pace-update", "push-now", "drs-open", "drs-closed",
+  "push-now", "drs-open", "drs-closed",
 ] as const;
 export type FixedEventKey = (typeof FIXED_EVENT_KEYS)[number];
 
@@ -70,6 +69,7 @@ export interface CalloutLocale {
   };
   laps: { lessThanOne: string; about(count: number): string };
   lapTime: { spoken(minutes: number, seconds: number, tenth: number): string; variants(spoken: string): Variants };
+  gapTime(minutes: number, seconds: number): string;
   pace: {
     fastest: Readonly<Record<CalloutScope, Variants>>;
     setting: Variants;
@@ -106,12 +106,14 @@ export interface CalloutLocale {
     summary(stops: number, nextStopLap?: number): string;
   };
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
-  gaps: Readonly<Record<GapEventKey, GapLine>>;
   gapRate: { gaining(delta: string): string; losing(delta: string): string };
+  gapRepeat(gap: string): string;
+  gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
-  gapRisk: Readonly<Record<RiskyLevel, Readonly<Record<RiskyDriverReason, string>>>>;
-  riskyDriver: { named(name: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, reason: RiskyDriverReason, level: RiskyLevel): Variants };
+  paceUpdate(faster: boolean, delta: string): Variants;
+  gapRisk: Readonly<Record<RiskyLevel, string>>;
+  riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {
     stoppedMany: Variants;
     stopped(distance?: string): Variants;
@@ -129,7 +131,7 @@ export interface CalloutLocale {
     track: { blocked: string; gap(clear: TrackSide): string; offTrack: string };
     crash(ahead: boolean, corner: string, after: boolean): Variants;
     pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants;
-    crashUnlocated: Variants;
+    crashUnlocated(): Variants;
     pileupUnlocated(involved: string): Variants;
   };
   flags: Readonly<Record<FlagKey, Variants>>;

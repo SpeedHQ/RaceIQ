@@ -32,9 +32,10 @@ export const SOURCE_IDS = {
       "timing.competitor.best-lap-time", "timing.competitor.last-lap-valid",
     ],
     "ac-evo": [
-      "identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x",
-      "motion.competitor.position-z", "race.flag-status", "timing.last-lap", "timing.best-lap", "timing.lap-fraction",
-      "timing.gap-ahead-ms", "timing.gap-behind-ms",
+      "identity.player-car-index", "motion.speed", "race.pit-status", "race.competitor.car-index",
+      "motion.competitor.position-x", "motion.competitor.position-z", "race.flag-status", "timing.last-lap",
+      "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms",
+      "race.competitor.car-number",
     ],
     iracing: [
       "identity.car-left-right", "session.session-state", "motion.speed", "race.on-pit-road", "session.session-flags",

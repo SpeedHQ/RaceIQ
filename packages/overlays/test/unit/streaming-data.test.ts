@@ -88,6 +88,14 @@ describe("streaming data", () => {
     expect(project(schema, frame)).toMatchObject({ speed: undefined, gear: "3" });
   });
 
+  it("falls back to sector lap times when timing channels are absent", () => {
+    const schema = makeSchema(["motion.speed"], "ac-evo");
+    const frame = makeFrame(schema, [50], {
+      sectors: { sectorCount: 3, currentSector: 1, currentTimes: [30.1, 0], lastTimes: [0, 0, 0], bestTimes: [0, 0, 0], lastLapTime: 97.729, bestLapTime: 94.023, estimatedLap: 93.5, deltaToBest: -0.523 } as never,
+    });
+    expect(project(schema, frame)).toMatchObject({ lastLapS: 97.729, bestLapS: 94.023, deltaToBestS: -0.523 });
+  });
+
   it("requires a valid sector projection reference for delta, including zero", () => {
     const schema = makeSchema(["inputs.accel"]);
     const invalid = makeFrame(schema, [0], { sectors: { estimatedLap: 0, bestLapTime: 90, deltaToBest: 0 } as never });

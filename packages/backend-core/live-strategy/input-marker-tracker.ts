@@ -39,6 +39,7 @@ export interface MarkerSessionIdentity {
   gameId: GameId;
   trackIdentity: string;
   carIdentity: string;
+  routeId?: string | null;
 }
 
 export interface MarkerLapEvent {
@@ -103,6 +104,7 @@ export class InputMarkerTracker {
   private epoch = 0;
   private slots: Record<InputMarkerReference, ReferenceSlot | null> = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
   private racingLine: LiveRacingLine | null = null;
+  private racingLinePending = false;
   private extractor = new MarkerExtractor();
   private previousLapDistanceM: number | null = null;
   private currentLapDistanceM = 0;
@@ -128,6 +130,7 @@ export class InputMarkerTracker {
     this.identity = identity;
     this.slots = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
     this.racingLine = null;
+    this.racingLinePending = false;
     this.extractor = new MarkerExtractor();
     this.previousLapDistanceM = null;
     this.currentLapDistanceM = 0;
@@ -147,22 +150,46 @@ export class InputMarkerTracker {
   }
 
   private requestRacingLine(identity: MarkerSessionIdentity, epoch: number): void {
-    if (!this.loadRacingLine) return;
-    void this.loadRacingLine(identity.gameId, String(identity.trackIdentity), String(identity.carIdentity)).then(
+    if (!this.loadRacingLine || this.racingLinePending) return;
+    this.racingLinePending = true;
+    void this.loadRacingLine(identity.gameId, String(identity.trackIdentity), String(identity.carIdentity), identity.routeId ?? null).then(
       (reference) => {
-        if (epoch === this.epoch && reference && !this.racingLine) this.racingLine = new LiveRacingLine(reference);
+        if (epoch !== this.epoch) return;
+        this.racingLinePending = false;
+        if (reference && !this.racingLine) this.racingLine = new LiveRacingLine(reference);
       },
-      (error) => console.warn("[InputMarkers] Failed to load racing line:", error),
+      (error) => {
+        if (epoch === this.epoch) this.racingLinePending = false;
+        console.warn("[InputMarkers] Failed to load racing line:", error);
+      },
     );
+  }
+
+  /** Switches the racing-line reference to the free-roam route now being driven. */
+  setRoute(routeId: string | null): void {
+    if (!this.identity || (this.identity.routeId ?? null) === routeId) return;
+    const epoch = ++this.epoch;
+    this.identity = { ...this.identity, routeId };
+    this.slots = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+    this.racingLine = null;
+    this.racingLinePending = false;
+    this.extractor = new MarkerExtractor();
+    this.previousLapDistanceM = null;
+    this.currentLapDistanceM = 0;
+    if (this.supported) this.requestRacingLine(this.identity, epoch);
   }
 
   onLapComplete(event: MarkerLapEvent, trackLengthM: number): void {
     if (!this.identity || !this.supported) return;
-    // A session without a built line yet gains one once enough laps exist; each lap retries the load.
-    if (!this.racingLine) this.requestRacingLine(this.identity, this.epoch);
     if (trackLengthM <= 0 || event.lapTime <= 0) return;
     const lap = referenceLapFromEvent(event, trackLengthM);
     if (lap) this.installFromLap(event, lap);
+  }
+
+  /** Retries the racing line after the lap has been persisted, so the build sees the new lap. */
+  onLapSaved(): void {
+    if (!this.identity || !this.supported || this.racingLine) return;
+    this.requestRacingLine(this.identity, this.epoch);
   }
 
   private installFromLap(event: MarkerLapEvent, lap: MarkerReferenceLap): void {
@@ -177,7 +204,12 @@ export class InputMarkerTracker {
   feed(packet: TelemetryPacket, lapDistanceM: number | null, trackLengthM: number): LiveInputMarkers | null {
     if (!this.identity) return null;
     if (!this.supported) return { available: false, references: emptyReferences() };
-    if (!hasLapPosition(lapDistanceM, trackLengthM)) return { available: true, references: emptyReferences() };
+    if (!hasLapPosition(lapDistanceM, trackLengthM)) {
+      this.racingLine?.feed(packet);
+      const references = emptyReferences();
+      if (this.racingLine) references["racing-line"] = this.racingLine.state();
+      return { available: true, references };
+    }
     this.advance(packet, lapDistanceM);
     return { available: true, references: this.referenceStates(lapDistanceM, trackLengthM) };
   }

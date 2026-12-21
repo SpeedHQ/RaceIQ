@@ -154,15 +154,31 @@ describe("racing-line markers", () => {
     expect(references["racing-line"]).toBeNull();
   });
 
-  test("a line built mid-session becomes the reference after the next completed lap", async () => {
+  test("a line built mid-session becomes the reference once its lap is saved", async () => {
     let available: RacingLineReference | null = null;
     const tracker = new InputMarkerTracker(null, () => true, async () => available);
     tracker.reset(IDENTITY, LENGTH);
     for (let tick = 0; tick < 5; tick++) await Promise.resolve();
     expect(feedAll(tracker, drive({ from: 100, to: 300 }), 100)!.references["racing-line"]).toBeNull();
 
+    const lap = { packets: drive({ from: 0, to: LENGTH - 1 }), lapDistStart: 0, lapTime: 42, isValid: true, classification: "pace" as const };
+    tracker.onLapComplete(lap, LENGTH);
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(feedAll(tracker, drive({ from: 100, to: 200 }), 100)!.references["racing-line"]).toBeNull();
+
     available = reference();
-    tracker.onLapComplete({ packets: drive({ from: 0, to: LENGTH - 1 }), lapDistStart: 0, lapTime: 42, isValid: true, classification: "pace" }, LENGTH);
+    tracker.onLapSaved();
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(feedAll(tracker, drive({ from: 100, to: 200 }), 100)!.references["racing-line"]).not.toBeNull();
+  });
+
+  test("a racing line whose build resolves mid-lap installs without another lap boundary", async () => {
+    const { promise, resolve } = Promise.withResolvers<RacingLineReference | null>();
+    const tracker = new InputMarkerTracker(null, () => true, () => promise);
+    tracker.reset(IDENTITY, LENGTH);
+    expect(feedAll(tracker, drive({ from: 100, to: 300 }), 100)!.references["racing-line"]).toBeNull();
+
+    resolve(reference());
     for (let tick = 0; tick < 5; tick++) await Promise.resolve();
     expect(feedAll(tracker, drive({ from: 100, to: 200 }), 100)!.references["racing-line"]).not.toBeNull();
   });
@@ -175,5 +191,23 @@ describe("racing-line markers", () => {
     expect(references.last).not.toBeNull();
     for (const key of ["last", "session-best", "all-time-best"] as const) expect(references[key]?.lastSegment ?? null).toBeNull();
     expect(references["racing-line"]!.lastSegment).not.toBeNull();
+  });
+
+  test("a free-roam route line installs and projects without lap position or track length", async () => {
+    const routeCalls: (string | null | undefined)[] = [];
+    const tracker = new InputMarkerTracker(null, () => true, async (_gameId, _trackId, _carId, routeId) => {
+      routeCalls.push(routeId);
+      return routeId === "ta_verborgene_strecke" ? reference() : null;
+    });
+    tracker.reset({ ...IDENTITY, trackIdentity: "[\"Eifel\",\"Freeroam\"]" }, 0);
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    expect(tracker.feed(drive({ from: 100, to: 100 })[0]!, null, 0)!.references["racing-line"]).toBeNull();
+
+    tracker.setRoute("ta_verborgene_strecke");
+    for (let tick = 0; tick < 5; tick++) await Promise.resolve();
+    const state = tracker.feed({ ...drive({ from: 100, to: 100 })[0]!, CurrentLap: 1 }, null, 0)!.references["racing-line"];
+    expect(routeCalls).toContain("ta_verborgene_strecke");
+    expect(state).not.toBeNull();
+    expect(state!.nextBrake!.marker.lapDistanceM).toBe(500);
   });
 });

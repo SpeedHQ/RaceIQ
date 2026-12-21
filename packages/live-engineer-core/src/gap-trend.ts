@@ -25,7 +25,7 @@ import { isPitStatus } from "./race-events/status";
 
 const SAMPLE_SPACING_MS = 250;
 const CAPACITY = Math.ceil(GAP_TREND_WINDOW_MS / SAMPLE_SPACING_MS) + 8;
-const MAX_GAP_S = 120;
+const MAX_GAP_S = 1800;
 const MAX_CARS = 64;
 const MAX_CARS_AHEAD = 3;
 const NO_CARS: readonly LiveGapTrendCarAhead[] = [];
@@ -170,6 +170,7 @@ export class GapTrendTracker {
 
   setTrackSegments(segments: readonly NamedSegment[] | null): void {
     this.trackCorners = segments && labelCorners(segments);
+    this.acEvoGaps.setTrackSegments(segments);
     this.mappedFrom = null;
   }
 
@@ -463,6 +464,7 @@ export class GapTrendTracker {
       carCount: incident.carCount,
       ...cornerLocationAt(this.trackCorners, incident.fraction),
       lapFraction: incident.fraction,
+      distanceM: incident.distanceM,
       startedAtMs: incident.startedAtMs,
       onTrack: incident.onTrack,
       side: incident.side,

@@ -167,6 +167,14 @@ describe("fuel warning: baseline and invalid input", () => {
       expect(d.consume(fuelInputs(game, 1.5))).toEqual([]);
       expect(d.consume(fuelInputs(game, 0.5))).toEqual(fired(game, fuelDraft(game, "fuel-critical", 0.5)));
     });
+    test(`${game} fuel baseline: zero volume on load silences and re-baselines on the next positive reading`, () => {
+      const d = fuel(game);
+      d.consume(fuelInputs(game, 3));
+      expect(d.consume({ "fuel.remaining-volume": 0, "fuel.fuel-per-lap": 10 })).toEqual([]);
+      expect(d.consume({ "fuel.remaining-volume": 0, "fuel.fuel-per-lap": 10 })).toEqual([]);
+      expect(d.consume(fuelInputs(game, 3))).toEqual([]);
+      expect(d.consume(fuelInputs(game, 1.5))).toEqual(fired(game, fuelDraft(game, "fuel-low", 1.5)));
+    });
   }
 });
 

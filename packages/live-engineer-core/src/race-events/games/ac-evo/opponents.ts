@@ -7,15 +7,15 @@ import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
 
 const GAP_EVIDENCE: readonly TelemetryVariableId[] = ["timing.gap-ahead-ms", "timing.gap-behind-ms"];
 
-const timingOpen = (frame: OkFrame<"session.session-type" | "race.flag-status" | "race.pit-status">, context: GateContext): boolean =>
-  !context.spectating && frame.ok("session.session-type") === "race" && frame.ok("race.flag-status") !== undefined && outOfPits(frame.ok("race.pit-status")) && !context.caution;
+const timingOpen = (frame: OkFrame<"race.flag-status" | "race.pit-status">, context: GateContext): boolean =>
+  !context.spectating && frame.ok("race.flag-status") !== undefined && outOfPits(frame.ok("race.pit-status")) && !context.caution;
 
 const trafficOpen = (frame: OkFrame<"race.flag-status" | "race.pit-status">, context: GateContext): boolean =>
   !context.spectating && !context.pit && frame.ok("race.flag-status") !== undefined && outOfPits(frame.ok("race.pit-status"));
 
 const timing = { evidence: GAP_EVIDENCE, open: timingOpen };
 const TIMING_IDS = {
-  requires: ["session.session-type", "race.flag-status", "race.pit-status"],
+  requires: ["race.flag-status", "race.pit-status"],
   readiness: ["motion.speed"],
 } as const;
 

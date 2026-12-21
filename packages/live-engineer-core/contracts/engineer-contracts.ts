@@ -1,5 +1,5 @@
 import { isSpotterRenderParametersV1, type SpotterRenderParametersV1 } from "./spotter-contracts";
-import { RACE_ENGINEER_AUTOMATIC_EVENTS, RACE_ENGINEER_REFERENCE, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import { RACE_ENGINEER_AUTOMATIC_EVENTS, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 export const LIVE_ENGINEER_PROTOCOL_VERSION = 3 as const;
 export const LIVE_ENGINEER_RENDERING_VERSION = "opponent-pace-v1" as const;
 export const SPOTTER_RENDERING_VERSION = "spotter-v1" as const;
@@ -55,6 +55,7 @@ export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-lin
 export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
 export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
 export const LAP_TIME_LEAD_SEGMENT = "lap.lead.your-lap-was";
+export const isRaceEngineerDamageSegment = (id: string): boolean => id.startsWith("race-engineer.damage-");
 export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired" | "tts-unavailable"; }
 const record = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === "object" ? v as Record<string, unknown> : undefined;
 const nonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -67,9 +68,6 @@ const wirePayload = (v: unknown): boolean => {
 const raceEngineerSource = (v: unknown): boolean => {
   const source = record(v);
   return !!source &&
-    source.host === RACE_ENGINEER_REFERENCE.host &&
-    source.project === RACE_ENGINEER_REFERENCE.project &&
-    source.commit === RACE_ENGINEER_REFERENCE.commit &&
     typeof source.path === "string" && source.path.length > 0 &&
     Array.isArray(source.symbols) && source.symbols.length > 0 && source.symbols.every((symbol) => typeof symbol === "string" && symbol.length > 0);
 };

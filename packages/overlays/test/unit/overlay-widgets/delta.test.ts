@@ -20,6 +20,13 @@ describe("delta projection", () => {
     expect(even).toMatchObject({ deltaS: 0, tone: "even", barFraction: 0 });
   });
 
+  it("projects the previous lap as the reference until a clean lap exists", () => {
+    const last = projectDelta(schema, makeFrame(schema, [10], {
+      sectors: sectors({ deltaReference: "last", estimatedLap: 100, bestLapTime: 100, deltaToBest: -0.5 } as never),
+    }));
+    expect(last).toMatchObject({ state: "live", reference: "last", deltaS: -0.5, estimatedLapS: 100, bestLapS: 100 });
+  });
+
   it("clamps the bar and shows no delta without a valid reference lap", () => {
     expect(deltaBarFraction(DELTA_BAR_RANGE_S * 10)).toBe(1);
     expect(deltaBarFraction(-DELTA_BAR_RANGE_S * 10)).toBe(-1);
