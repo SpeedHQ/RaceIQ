@@ -546,6 +546,20 @@ describe("opponents area: handlers fire and stay silent on the characterization 
   }
 });
 
+test("repeated spotter resets emit one reset event", () => {
+  const cell = AREAS["f1-2025"]["proximity-spotter"];
+  const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+  if (!handler) throw new Error("f1-2025 proximity-spotter handler is missing");
+  const reset = { kind: "none" as const, left: [], right: [], reset: true };
+  const steps = [1_000, 2_000, 3_000].map((sessionTimeMs) => ({
+    values: raceValues("f1-2025"),
+    sessionTimeMs,
+    context: { spotter: reset },
+  }));
+  const { emitted } = runHandlerSteps("f1-2025", handler, steps);
+  expect(emitted.map((drafts) => drafts.map((draft) => draft.variant))).toEqual([[], ["spotter-overlap"], []]);
+});
+
 describe("opponents area: declared variants, ids and speech", () => {
   const byHandler = new Map<FrameHandler, { game: GameId; event: CalloutEventId }[]>();
   for (const { game, event, handler } of supportedFrameCells) {

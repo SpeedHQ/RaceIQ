@@ -631,7 +631,7 @@ function stepOverlap(observation: SpotterObservationV1 | null | undefined, state
   const primed = state.polls > 0;
   state.polls += 1;
   const last = state.last;
-  if (!primed || (!observation.reset && observation.kind === last.kind && sameIds(observation.left, last.left) && sameIds(observation.right, last.right))) return;
+  if (!primed || (observation.kind === last.kind && observation.reset === last.reset && sameIds(observation.left, last.left) && sameIds(observation.right, last.right))) return;
   state.last = observation;
   emit("spotter-overlap", { kind: observation.kind, left: observation.left, right: observation.right, reset: observation.reset }, []);
 }

@@ -67,8 +67,16 @@ const frameEvidence = (frame: LiveResolvedSemanticFrame): Pick<LiveEngineerRepla
 };
 
 const findFrameIndex = (frames: readonly LiveEngineerReplayFrameV1[], sequence: number): number => {
-  const exact = frames.findIndex((frame) => frame.sourceSequence === sequence);
-  return exact >= 0 ? exact : Math.max(0, frames.length - 1);
+  let low = 0;
+  let high = frames.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const current = frames[middle]!;
+    if (current.sourceSequence === sequence) return middle;
+    if (current.sourceSequence < sequence) low = middle + 1;
+    else high = middle - 1;
+  }
+  return Math.max(0, frames.length - 1);
 };
 interface ReplayScenarioPlan {
   warningIndex: number;
@@ -113,6 +121,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   const projector = new LiveTelemetryProjector({ engineerSemanticIds: semanticIds, allowUnsupportedGame: true, engineerEnabled: true });
   const detector = new RaceEventDetector({ allowUnsupportedGame: true });
   const annotations: LiveEngineerReplayAnnotationV1[] = [];
+  const annotationCounts = new Map<string, number>();
   const frames: LiveEngineerReplayFrameV1[] = [];
   const observers: Array<(frame: LiveResolvedSemanticFrame, index: number, newSession: boolean) => boolean> = [];
   const messages: Array<{ message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3; frame: LiveResolvedSemanticFrame }> = [];
@@ -123,7 +132,10 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     const replayFrame = frames[index];
     const lapValue = frame.ids.indexOf("timing.lap-number");
     const frameLap = lapValue >= 0 && typeof frame.values[lapValue]?.value === "number" ? frame.values[lapValue].value as number : undefined;
-    annotations.push({ id: `${stage}/${frame.sequence}/${annotations.filter((item) => item.frameIndex === index && item.stage === stage).length}`, frameIndex: index, timelineMs: replayFrame?.timelineMs ?? lastTimelineMs, lapNumber: details.lapNumber ?? frameLap ?? (typeof replayFrame?.values["timing.lap-number"] === "number" ? replayFrame.values["timing.lap-number"] as number : null), position: null, stage, family: details.family ?? "live-spotter", action, candidateId: details.candidateId ?? null, decisionId: details.decisionId ?? null, priority: details.priority ?? null, reason: details.reason ?? null, payload: details.payload ?? null, evidence: details.evidence ?? [], renderedText: details.renderedText ?? null, segmentIds: details.segmentIds ?? [], ...(details.audioLineId ? { audioLineId: details.audioLineId } : {}) });
+    const countKey = `${index}/${stage}`;
+    const count = annotationCounts.get(countKey) ?? 0;
+    annotationCounts.set(countKey, count + 1);
+    annotations.push({ id: `${stage}/${frame.sequence}/${count}`, frameIndex: index, timelineMs: replayFrame?.timelineMs ?? lastTimelineMs, lapNumber: details.lapNumber ?? frameLap ?? (typeof replayFrame?.values["timing.lap-number"] === "number" ? replayFrame.values["timing.lap-number"] as number : null), position: null, stage, family: details.family ?? "live-spotter", action, candidateId: details.candidateId ?? null, decisionId: details.decisionId ?? null, priority: details.priority ?? null, reason: details.reason ?? null, payload: details.payload ?? null, evidence: details.evidence ?? [], renderedText: details.renderedText ?? null, segmentIds: details.segmentIds ?? [], ...(details.audioLineId ? { audioLineId: details.audioLineId } : {}) });
   };
   const engine = new LiveEngineerVoiceEngine({
     allowUnsupportedGame: true,
