@@ -55,7 +55,10 @@ const CANONICAL_PASS_THROUGH: Readonly<Record<string, true>> = {
   "race.competitor.track-location": true,
   "race.competitor.connected": true,
   "timing.competitor.last-lap-time": true,
+  "timing.competitor.best-lap-time": true,
 };
+
+const DAMAGE_FRACTION_IDS: ReadonlySet<string> = new Set(["damage.aero-damage", "damage.engine-damage", "damage.suspension-damage", "damage.brakes-damage"]);
 
 const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.competitor.lap-fraction": true,
@@ -127,6 +130,23 @@ export function trustedNativeExecutor(variable: TelemetryVariableDefinition, map
         const value = sourceValue(frame, source);
         if (typeof value === "string" && value.length > 0) {
           return setReading(reading, context, mapping, source, value);
+        }
+      }
+      return undefined;
+    };
+  }
+  if (DAMAGE_FRACTION_IDS.has(variable.id) && nativeUnit === "fraction" && canonicalUnit === "%") {
+    const values = new Array<unknown>(4);
+    return (frame, context) => {
+      for (const source of sourcePaths) {
+        const raw = sourceValue(frame, source);
+        if (typeof raw === "number" && Number.isFinite(raw)) return setReading(reading, context, mapping, source, raw, raw * 100);
+        if (Array.isArray(raw) && raw.length === values.length) {
+          for (let index = 0; index < values.length; index += 1) {
+            const value = raw[index];
+            values[index] = typeof value === "number" && Number.isFinite(value) ? value * 100 : value;
+          }
+          return setReading(reading, context, mapping, source, raw, values);
         }
       }
       return undefined;

@@ -7,8 +7,8 @@ import {
 } from "@raceiq/test-support/db/migrations";
 
 describe("migration regressions", () => {
-  test("v92 separates stored F1 grid positions from qualifying results", async () => {
-    const client = await newMigratedClient(91);
+  test("v101 separates stored F1 grid positions from qualifying results", async () => {
+    const client = await newMigratedClient(100);
     try {
       await client.execute(`INSERT INTO sessions (id,car_id,track_id,game_id) VALUES
         (1,'1','1','f1-2025'), (2,'1','1','f1-2025'), (3,'1','1','lmu')`);

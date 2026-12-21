@@ -1,6 +1,6 @@
 import { setFeatureFlags } from "@raceiq/runtime-config/feature-flags";
 import type { ReleaseFeatureFlags } from "@raceiq/shared/platform/runtime/release-feature-flags";
-import { client } from "./rpc";
+import { requestAuthStatus } from "./dashboard-auth";
 
 function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
   if (!value || typeof value !== "object") return false;
@@ -10,13 +10,12 @@ function isReleaseFeatureFlags(value: unknown): value is ReleaseFeatureFlags {
     typeof flags.gameOverlays === "boolean" &&
     typeof flags.gt7 === "boolean" &&
     typeof flags.liveSpotterEngineer === "boolean" &&
-    Array.isArray(flags.liveSpotterEngineerGameIds) &&
-    flags.liveSpotterEngineerGameIds.every((gameId) => typeof gameId === "string")
+    typeof flags.racePlanner === "boolean"
   );
 }
 
 export async function loadClientReleaseFeatures(
-  requestStatus: () => Promise<Pick<Response, "ok" | "status" | "json">> = () => client.api.auth.status.$get(),
+  requestStatus: () => Promise<Pick<Response, "ok" | "status" | "json">> = requestAuthStatus,
 ): Promise<ReleaseFeatureFlags> {
   const response = await requestStatus();
   if (!response.ok) throw new Error(`Failed to load runtime feature flags (${response.status})`);
@@ -28,7 +27,7 @@ export async function loadClientReleaseFeatures(
     gameOverlays: value.gameOverlays,
     gt7: value.gt7,
     liveSpotterEngineer: value.liveSpotterEngineer,
-    liveSpotterEngineerGameIds: [...value.liveSpotterEngineerGameIds],
+    racePlanner: value.racePlanner,
   };
   setFeatureFlags(flags);
   return flags;

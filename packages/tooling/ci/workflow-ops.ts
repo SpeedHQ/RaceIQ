@@ -157,8 +157,8 @@ switch (operation) {
       const body: unknown = await status.json();
       if (!body || typeof body !== "object" || !("features" in body) ||
           !body.features || typeof body.features !== "object" ||
-          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== false) {
-        throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer disabled");
+          !("liveSpotterEngineer" in body.features) || body.features.liveSpotterEngineer !== true) {
+        throw new Error("Packaged RaceIQ must ship with Live Spotter and Race Engineer enabled");
       }
     } finally {
       server.kill();

@@ -167,7 +167,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
    * stopped before this runs so no process still owns the canonical capture.
    */
   async rollback(): Promise<string[]> {
-    const indexSourcePaths = new Set<string>(this.rawFiles);
+    const indexSourcePaths = new Set<string>();
     for (const sessionId of this.sessionIds) {
       try {
         const deleted = await deleteSessionForImportRollback(sessionId);
@@ -282,7 +282,7 @@ async function importTelemetrySource<T>(
   let releaseImportOpponentSource: (() => void) | null = null;
   let releaseStorageImport: (() => void) | null = null;
   try {
-  releaseStorageImport = await beginRecordingStorageImportAfterIndexBuild();
+    releaseStorageImport = await beginRecordingStorageImportAfterIndexBuild();
   const db = new ImportCaptureAdapter({
     notifyDriverProfile: options.notifyDriverProfile,
     ownership: options.ownership,
@@ -299,6 +299,7 @@ async function importTelemetrySource<T>(
   const pipeline = new LiveTelemetryPipeline(db, new NullWsAdapter(), {
     bypassPacketRateFilter: true,
     enqueueSessionCaptureSplits: false,
+    racingLineMarkers: false,
     recorder,
   });
 
@@ -348,7 +349,13 @@ async function importTelemetrySource<T>(
   if (options.enqueueCaptureSplits !== false) {
     for (const sessionId of db.sessionIds) await enqueueSessionCaptureSplit(sessionId);
   }
-  if (finalizedOpponentSourcePath) enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
+  if (finalizedOpponentSourcePath) {
+    releaseImportOpponentSource?.();
+    releaseImportOpponentSource = null;
+    releaseStorageImport?.();
+    releaseStorageImport = null;
+    enqueueLmuOpponentIndex(finalizedOpponentSourcePath);
+  }
 
   return {
     packetCount,

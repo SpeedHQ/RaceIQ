@@ -4,7 +4,8 @@ import {
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LMUExtendedData } from "@raceiq/shared/telemetry/lmu";
+import type { LMUExtendedData, LmuLiveContext, LmuWeatherForecast } from "@raceiq/shared/telemetry/lmu";
+import { isLmuRestValue, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
 import {
   LMU_SCORING_INFO,
   LMU_SCORING_VEHICLE,
@@ -180,6 +181,23 @@ function weatherType(raining: number, cloudCoverage: number): number {
   return 0;
 }
 
+function lmuWeatherForecast(context: LmuLiveContext | undefined): LmuWeatherForecast | undefined {
+  if (!context?.supplemental.length) return undefined;
+  const forecast: LmuWeatherForecast = {};
+  for (const entry of context.supplemental) {
+    if (entry.observation.state !== "ok" || entry.observation.value === null) continue;
+    if (entry.semanticId !== "lmu.rest.forecast.practice"
+      && entry.semanticId !== "lmu.rest.forecast.qualify"
+      && entry.semanticId !== "lmu.rest.forecast.race") continue;
+    if (!isLmuRestValue(entry.semanticId, entry.observation.value)) continue;
+    const value = entry.observation.value as LmuForecast;
+    if (entry.semanticId === "lmu.rest.forecast.practice") forecast.practice = value;
+    else if (entry.semanticId === "lmu.rest.forecast.qualify") forecast.qualify = value;
+    else forecast.race = value;
+  }
+  return forecast.practice || forecast.qualify || forecast.race ? forecast : undefined;
+}
+
 export function identityFromLMUSourceFrame(
   frame: Pick<LMUSourceFrame, "telemetry" | "scoringInfo">,
 ): LMUIdentityRecord {
@@ -233,6 +251,7 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   lastSector1: "Last Sector 1",
   lastSector2: "Last Sector 2",
   lapDistanceM: "Lap Dist",
+  lapDistancePct: "Lap Dist",
   rearFlapActivated: "RearFlapActivated",
   rearTireCompound: "TyresCompound",
   regenKw: "Regen Rate",
@@ -244,6 +263,54 @@ const syntheticExtensionChannels: Partial<Record<keyof LMUExtendedData, string>>
   virtualEnergy: "Virtual Energy",
   absLevel: "ABSLevel",
 };
+
+type LMUContextCompetitor = NonNullable<NonNullable<LMUSourceFrame["lmuContext"]>["competitors"]>[number];
+
+function competitorNumberChannel(competitor: LMUContextCompetitor, id: string): number | null {
+  const resolved = competitor.channels[id];
+  return resolved?.state === "ok" && typeof resolved.value === "number" && Number.isFinite(resolved.value) ? resolved.value : null;
+}
+
+function competitorTextChannel(competitor: LMUContextCompetitor, id: string): string {
+  const resolved = competitor.channels[id];
+  return resolved?.state === "ok" && typeof resolved.value === "string" ? resolved.value : "";
+}
+
+function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ" | "competitorDriverName" | "competitorCarClassId" | "competitorLastLapTime" | "competitorBestLapTime"> {
+  if (!context?.competitors?.length) return {};
+  const carIndex: number[] = [];
+  const position: number[] = [];
+  const laps: number[] = [];
+  const x: number[] = [];
+  const z: number[] = [];
+  const driverName: string[] = [];
+  const classId: string[] = [];
+  const lastLap: number[] = [];
+  const bestLap: number[] = [];
+  for (const competitor of context.competitors) {
+    const place = competitorNumberChannel(competitor, "race.competitor.position");
+    const totalLaps = competitorNumberChannel(competitor, "race.competitor.total-laps");
+    const posX = competitorNumberChannel(competitor, "motion.competitor.position.x");
+    const posZ = competitorNumberChannel(competitor, "motion.competitor.position.z");
+    if (place === null || totalLaps === null || posX === null || posZ === null) continue;
+    carIndex.push(competitor.vehicleId);
+    position.push(place);
+    laps.push(totalLaps);
+    x.push(posX);
+    z.push(0 - posZ);
+    driverName.push(competitorTextChannel(competitor, "identity.competitor.driver-name"));
+    classId.push(competitorTextChannel(competitor, "identity.competitor.vehicle-class"));
+    lastLap.push(competitorNumberChannel(competitor, "race.competitor.last-lap-time") ?? 0);
+    bestLap.push(competitorNumberChannel(competitor, "race.competitor.best-lap-time") ?? 0);
+  }
+  if (carIndex.length === 0) return {};
+  const player = context.playerVehicleId;
+  return {
+    ...(player !== null && carIndex.includes(player) ? { playerCarIndex: player } : {}),
+    competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z,
+    competitorDriverName: driverName, competitorCarClassId: classId, competitorLastLapTime: lastLap, competitorBestLapTime: bestLap,
+  };
+}
 
 export function normalizeLMUSourceFrame(
   frame: LMUSourceFrame,
@@ -289,9 +356,10 @@ export function normalizeLMUSourceFrame(
     0,
     finiteDouble(scoringInfo, LMU_SCORING_INFO.lapDistance),
   );
-  const lapDistanceM = scoring
-    ? Math.max(0, finiteDouble(scoring, LMU_SCORING_VEHICLE.lapDistance))
-    : 0;
+  const nativeLapDistanceM = scoring ? scoring.readDoubleLE(LMU_SCORING_VEHICLE.lapDistance) : NaN;
+  const lapDistanceM = Number.isFinite(nativeLapDistanceM) ? Math.max(0, nativeLapDistanceM) : 0;
+  const lapDistancePct = trackLengthM > 0 && Number.isFinite(nativeLapDistanceM) && nativeLapDistanceM >= 0 && nativeLapDistanceM <= trackLengthM
+    ? nativeLapDistanceM / trackLengthM : undefined;
   const completedLaps = scoring
     ? Math.max(0, scoring.readInt16LE(LMU_SCORING_VEHICLE.totalLaps))
     : Math.max(0, telemetry.readInt32LE(LMU_TELEMETRY.lapNumber) - 1);
@@ -355,7 +423,9 @@ export function normalizeLMUSourceFrame(
   };
   const telemetryElapsedTime = telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime);
   const scoringElapsedTime = scoringInfo.readDoubleLE(LMU_SCORING_INFO.currentElapsedTime);
+  const weatherForecast = lmuWeatherForecast(frame.lmuContext);
   const lmu: LMUExtendedData = {
+    ...(weatherForecast ? { weatherForecast } : {}),
     carId: identity.carId,
     trackId: identity.trackId,
     gameVersion: frame.gameVersion,
@@ -374,8 +444,10 @@ export function normalizeLMUSourceFrame(
     ...(frame.schemaVersion !== 4 ? {
       wheelFlat: [wheels.FL.flat, wheels.FR.flat, wheels.RL.flat, wheels.RR.flat],
       wheelDetached: [wheels.FL.detached, wheels.FR.detached, wheels.RL.detached, wheels.RR.detached],
+      dentSeverity: Array.from({ length: 8 }, (_, i) => telemetry.readUInt8(LMU_TELEMETRY.dentSeverity + i)),
     } : {}),
     ...(extensionAvailable("lapDistanceM") ? { lapDistanceM } : {}),
+    ...(extensionAvailable("lapDistancePct") && lapDistancePct != null ? { lapDistancePct } : {}),
     ...(extensionAvailable("currentSectorIndex") ? { currentSectorIndex } : {}),
     ...(extensionAvailable("bestSector1") ? { bestSector1: positiveScoringTime(LMU_SCORING_VEHICLE.bestSector1) } : {}),
     ...(extensionAvailable("bestSector2") ? { bestSector2: positiveScoringTime(LMU_SCORING_VEHICLE.bestSector2) } : {}),
@@ -508,6 +580,7 @@ export function normalizeLMUSourceFrame(
     ...(extensionAvailable("sectorFlags") ? {
       sectorFlags: [scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags), scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags + 1), scoringInfo.readUInt8(LMU_SCORING_INFO.sectorFlags + 2)],
     } : {}),
+    ...lmuCompetitorArrays(frame.lmuContext),
     ...(extensionAvailable("gamePhase") ? {
       gamePhase: scoringInfo.readUInt8(LMU_SCORING_INFO.gamePhase),
     } : {}),

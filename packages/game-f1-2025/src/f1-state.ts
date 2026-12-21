@@ -319,10 +319,22 @@ function validCarDamageEngineFlags(record: Record<string, unknown>): boolean {
     && (record.engineSeized === undefined || typeof record.engineSeized === "boolean");
 }
 
+function validSessionCollection(record: Record<string, unknown>): boolean {
+  const samples = record.weatherForecastSamples;
+  return samples === undefined || (
+    Array.isArray(samples) && samples.every((sample) =>
+      hasFiniteFields(sample, [
+        "sessionType", "timeOffsetMinutes", "weather", "trackTemperature", "trackTemperatureChange",
+        "airTemperature", "airTemperatureChange", "rainPercentage",
+      ]))
+  );
+}
+
 const F1_STATE_COLLECTION_CHECKS: Record<string, (record: Record<string, unknown>) => boolean> = {
   lapData: validLapDataCars,
   carStatus: validCarStatusCars,
   carDamage: validCarDamageEngineFlags,
+  session: validSessionCollection,
 };
 
 function validF1StateObject(key: string, value: unknown): boolean {
@@ -819,6 +831,7 @@ export class F1StateAccumulator {
       sector3LapDistanceStart: sess?.sector3LapDistanceStart,
       pitStopWindowIdealLap: sess?.pitStopWindowIdealLap,
       pitStopWindowLatestLap: sess?.pitStopWindowLatestLap,
+      weatherForecastSamples: sess?.weatherForecastSamples,
       sessionTimeLeftMs: sessionTimeLeftMs(sess),
       grid,
       setup: this.carSetup ?? undefined,
@@ -986,7 +999,7 @@ export class F1StateAccumulator {
       Brake: Math.round(ct.brake * 255),
       Clutch: Math.round(ct.clutch * 2.55), // 0-100 to 0-255
       HandBrake: 0,
-      Gear: ct.gear + 1, // F1: -1=reverse, 0=neutral → offset by 1
+      Gear: ct.gear < 0 ? 0 : ct.gear === 0 ? 11 : ct.gear,
       Steer: Math.round(ct.steer * 127), // F1: +1 right, same sign as Forza raw int8
 
       NormDrivingLine: 0,

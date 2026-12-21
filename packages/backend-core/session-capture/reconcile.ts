@@ -65,7 +65,7 @@ async function replayStaleSession(
       result.deferred++;
       return;
     }
-    const reprocessed = await reprocessSession(id);
+    const reprocessed = await reprocessSession(id, { preserveCurrentStrategy: true });
     result.reprocessed++;
     onReprocessed?.(reprocessed);
   } catch (error) {

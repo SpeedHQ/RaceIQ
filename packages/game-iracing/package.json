@@ -47,7 +47,8 @@
     "@raceiq/db": "workspace:*",
     "@raceiq/live-engineer-core": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*",
-    "@raceiq/test-support": "workspace:*"
+    "@raceiq/test-support": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   },
   "raceiq": {
     "testPreloads": {
@@ -55,7 +56,8 @@
         "@raceiq/test-support/data/preload-recording-fixtures"
       ],
       "nonUnit": [
-        "@raceiq/backend-core/runtime/test-preload"
+        "@raceiq/backend-core/runtime/test-preload",
+        "@raceiq/race-strategy-core/test-preload"
       ]
     }
   }

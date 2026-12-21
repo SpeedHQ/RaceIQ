@@ -38,6 +38,7 @@ async function currentHash(): Promise<string> {
 interface DevCache {
   hash?: string;
   declarationsHash?: string;
+  entryDigest?: string;
 }
 
 async function markersExist(markers: string[]): Promise<boolean> {
@@ -52,8 +53,15 @@ async function readCache(): Promise<DevCache> {
   }
 }
 
+// Production builds write message-modules into the same outdir; one module per message floods the dev webview.
+async function entryDigest(): Promise<string> {
+  return Bun.hash(await readFile(resolve(OUTDIR, "messages/_index.js"))).toString(16);
+}
+
 async function isJsFresh(hash: string): Promise<boolean> {
-  return (await markersExist(JS_MARKERS)) && (await readCache()).hash === hash;
+  if (!(await markersExist(JS_MARKERS))) return false;
+  const cache = await readCache();
+  return cache.hash === hash && cache.entryDigest === await entryDigest();
 }
 
 async function areDeclarationsFresh(hash: string): Promise<boolean> {
@@ -122,7 +130,7 @@ async function compileJs(hash: string): Promise<void> {
     if (shuttingDown) return;
     console.log("[Paraglide] Installing generated output...");
     await syncGeneratedFiles(stagedOutdir, OUTDIR);
-    await writeFile(CACHE_PATH, JSON.stringify({ hash } satisfies DevCache, null, 2) + "\n");
+    await writeFile(CACHE_PATH, JSON.stringify({ hash, entryDigest: await entryDigest() } satisfies DevCache, null, 2) + "\n");
   } finally {
     await rm(stagedOutdir, { recursive: true, force: true });
   }
@@ -145,7 +153,7 @@ async function emitDeclarations(hash: string): Promise<void> {
     await syncGeneratedFiles(stagedOutdir, OUTDIR);
     // Messages edited meanwhile: the queued recompile redoes declarations.
     if (shuttingDown || (await currentHash()) !== hash) return;
-    await writeFile(CACHE_PATH, JSON.stringify({ hash, declarationsHash: hash } satisfies DevCache, null, 2) + "\n");
+    await writeFile(CACHE_PATH, JSON.stringify({ hash, declarationsHash: hash, entryDigest: await entryDigest() } satisfies DevCache, null, 2) + "\n");
   } finally {
     await rm(stagedOutdir, { recursive: true, force: true });
   }

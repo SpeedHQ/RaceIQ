@@ -1,3 +1,5 @@
+import type { F1WeatherForecastSample } from "@raceiq/shared/telemetry/f1-2025";
+
 interface F1MotionCarData {
   carIndex: number; posX: number; posY: number; posZ: number;
   velX: number; velY: number; velZ: number; yaw: number;
@@ -14,6 +16,7 @@ export interface F1SessionData {
   /** Native Session.sessionTimeLeft, whole seconds. */
   sessionTimeLeft: number;
   pitStopWindowIdealLap: number; pitStopWindowLatestLap: number;
+  weatherForecastSamples: F1WeatherForecastSample[];
 }
 interface F1LapCarData {
   currentLapTime: number; lastLapTime: number; bestLapTime: number;
@@ -119,12 +122,29 @@ export function decodeF1Motion(data: Buffer, playerCarIndex: number): F1MotionDa
 // Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf
 // - PacketSessionData: sessionType u8 @6, trackId i8 @7, formula u8 @8, sessionTimeLeft u16 @9 (seconds),
-//   sessionDuration u16 @11, pitSpeedLimit u8 @13.
+//   sessionDuration u16 @11, pitSpeedLimit u8 @13, numWeatherForecastSamples u8 @126,
+//   WeatherForecastSample[64] (8 bytes each) @127, forecastAccuracy @639, aiDifficulty @640,
+//   season/weekend/sessionLinkIdentifier u32 @641/645/649, pitStopWindowIdealLap u8 @653, pitStopWindowLatestLap u8 @654.
 export function decodeF1Session(data: Buffer): F1SessionData | null {
   if (data.length < 9) return null;
-  const samples = data.length >= 127 ? data.readUInt8(126) : 0;
-  const rainPercentage = samples > 0 && data.length >= 135 ? data.readUInt8(134) : 0;
-  return { weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), trackId: data.readInt8(7), formula: data.readUInt8(8), isSpectating: data.length > 15 && data.readUInt8(15) !== 0, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 646 ? data.readUInt8(645) : 0, pitStopWindowLatestLap: data.length >= 647 ? data.readUInt8(646) : 0 };
+  const sampleCount = data.length >= 127 ? Math.min(data.readUInt8(126), 64) : 0;
+  const available = data.length >= 127 ? Math.min(sampleCount, Math.floor((data.length - 127) / 8)) : 0;
+  const weatherForecastSamples: F1WeatherForecastSample[] = [];
+  for (let index = 0; index < available; index++) {
+    const offset = 127 + index * 8;
+    weatherForecastSamples.push({
+      sessionType: data.readUInt8(offset),
+      timeOffsetMinutes: data.readUInt8(offset + 1),
+      weather: data.readUInt8(offset + 2),
+      trackTemperature: data.readInt8(offset + 3),
+      trackTemperatureChange: data.readInt8(offset + 4),
+      airTemperature: data.readInt8(offset + 5),
+      airTemperatureChange: data.readInt8(offset + 6),
+      rainPercentage: data.readUInt8(offset + 7),
+    });
+  }
+  const rainPercentage = available > 0 ? weatherForecastSamples[0]!.rainPercentage : 0;
+  return { weatherForecastSamples, weather: data.readUInt8(0), trackTemp: data.readInt8(1), airTemp: data.readInt8(2), totalLaps: data.readUInt8(3), trackLength: data.readUInt16LE(4), sessionType: data.readUInt8(6), trackId: data.readInt8(7), formula: data.readUInt8(8), isSpectating: data.length > 15 && data.readUInt8(15) !== 0, sessionTimeLeft: data.length >= 11 ? data.readUInt16LE(9) : 0, pitSpeedLimit: data.length >= 14 ? data.readUInt8(13) : 0, safetyCarStatus: data.length >= 125 ? data.readUInt8(124) : 0, rainPercentage, sector2LapDistanceStart: 0, sector3LapDistanceStart: 0, pitStopWindowIdealLap: data.length >= 654 ? data.readUInt8(653) : 0, pitStopWindowLatestLap: data.length >= 655 ? data.readUInt8(654) : 0 };
 }
 // Offsets (bytes after the 29-byte header) from EA's official "Data Output from F1 25" UDP
 // specification (v3): https://forums.ea.com/t5/s/tghpe58374/attachments/tghpe58374/f1-games-game-info-hub-en/61/4/Data%20Output%20from%20F1%2025%20v3.pdf
