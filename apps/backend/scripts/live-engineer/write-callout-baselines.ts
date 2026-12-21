@@ -5,6 +5,7 @@ import { ENGINEER_REPLAY_PRESETS, type LiveEngineerSessionReplayV1 } from "@race
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
+import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
 import { RACE_EVENT_DETECTORS, capabilities, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "@raceiq/live-engineer-core/race-events/detector";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
@@ -53,6 +54,10 @@ async function replayRecording(preset: (typeof ENGINEER_REPLAY_PRESETS)[number])
   const routes = createLiveEngineerReplayRoutes({
     readRecording: readRecordedTelemetry,
     loadSession: () => Promise.reject(new Error("persisted sessions are not used by baselines")),
+    trackCorridor: (gameId, trackId) => {
+      const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackId) : null;
+      return boundary?.source === "track-data" ? boundary.corridor : null;
+    },
   });
   const query = new URLSearchParams({ gameId: preset.recordingGameId, scenario: preset.backendScenario });
   const response = await routes.request(`/api/dev/live-engineer/session-replay?${query}`);

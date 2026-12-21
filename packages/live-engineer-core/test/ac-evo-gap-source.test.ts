@@ -152,6 +152,24 @@ describe("stopped car against the track corridor", () => {
     expect([hazard.side, hazard.blocking, hazard.coverage]).toEqual([driverSide(-9), false, 0]);
   });
 
+  test("a moving car coming back from run-off is reported as a slow hazard ahead", () => {
+    const deriver = new AcEvoGapDeriver();
+    deriver.setTrackCorridor(straightCorridor());
+    let reading: AcEvoGapReading = deriver.update(frame(0, 0, 0));
+    for (let step = 1; step <= 9; step += 1) {
+      const timeMs = step * 100;
+      reading = deriver.update({
+        playerRow: 0, carIndexes: null,
+        xs: [step * 4, 150 + step * 3],
+        zs: [0, 18 - step * 0.8],
+        skip: () => false, timeMs, playerLapFraction: null,
+      });
+    }
+    expect(reading.traffic).toHaveLength(1);
+    expect(reading.traffic[0]!.kind).toBe("slow");
+    expect(reading.traffic[0]!.distanceM).toBeGreaterThan(0);
+  });
+
   test("driving against the corridor's index direction swaps the sides", () => {
     const hazard = nearestHazard(observe(playerPath(-1), [stoppedCar(4, -1)], straightCorridor()));
     expect(driverSide(4, -1)).toBe("left");
@@ -161,6 +179,12 @@ describe("stopped car against the track corridor", () => {
   test("without a corridor the hazard carries no location", () => {
     const hazard = nearestHazard(observe(playerPath(1), [stoppedCar(4)], null));
     expect([hazard.side, hazard.blocking, hazard.coverage, hazard.clearSide]).toEqual([null, null, null, null]);
+  });
+
+  test("a stopped car on the racing surface remains the next car ahead and a hazard", () => {
+    const reading = observe(playerPath(1), [stoppedCar(0)], straightCorridor());
+    expect(reading.ahead.map((car) => car.carId)).toEqual(["1"]);
+    expect(nearestHazard(reading)).toMatchObject({ carId: "1", kind: "stopped" });
   });
 
   test("a car sitting on track from the start is reported stopped before anyone drives past it", () => {
@@ -195,6 +219,28 @@ describe("stopped car against the track corridor", () => {
       });
     }
     expect(reading.traffic).toEqual([]);
+  });
+
+  test("a car that leaves the racing surface drops out of the gap neighbours", () => {
+    const deriver = new AcEvoGapDeriver();
+    deriver.setTrackCorridor(straightCorridor());
+    let reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [0, 300], zs: [0, 0],
+      skip: () => false, timeMs: 0, playerLapFraction: null,
+    });
+    reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [4, 304], zs: [0, 0],
+      skip: () => false, timeMs: 100, playerLapFraction: null,
+    });
+    expect(reading.ahead.map((car) => car.carId)).toEqual(["1"]);
+    for (let step = 2; step <= 12; step += 1) {
+      reading = deriver.update({
+        playerRow: 0, carIndexes: null, xs: [4 * step, 300 + 4 * step], zs: [0, -(HALF_WIDTH_M + 8)],
+        skip: () => false, timeMs: step * 100, playerLapFraction: null,
+      });
+    }
+    expect(reading.ahead).toEqual([]);
+    expect(reading.behind).toBeNull();
   });
 
   test("a sideways car covers more of the track than an aligned one", () => {
@@ -326,7 +372,9 @@ describe("slow car against a slow corner", () => {
   });
 
   test("the same speed on a straight is a slow car", () => {
-    expect(run(null).traffic.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["1", "slow"]]);
+    const reading = run(null);
+    expect(reading.traffic.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["1", "slow"]]);
+    expect(reading.ahead.map((car) => car.carId)).toContain("1");
   });
 });
 

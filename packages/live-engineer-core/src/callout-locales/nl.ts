@@ -22,6 +22,7 @@ function words(value: number): string {
   return remainder ? `${base} ${remainder === 1 ? "een" : words(remainder)}` : base;
 }
 const minutes = (count: number): string => count === 1 ? "één minuut" : `${words(count)} minuten`;
+const seconds = (count: number): string => count === 1 ? "één seconde" : `${words(count)} seconden`;
 const lapWords = { words, minutes, digits: DIGITS, point: "komma", flat: "precies" };
 const pace = (scope: "class" | "overall"): string => scope === "class" ? "klassetempo" : "algemene tempo";
 
@@ -39,6 +40,7 @@ export const nl: CalloutLocale = {
     fallback: (seconds) => `${seconds} seconden`,
   },
   laps: { lessThanOne: "minder dan een ronde", about: (count) => count === 1 ? "ongeveer één ronde" : `ongeveer ${words(count)} ronden` },
+  gapTime: (m, s) => s === 0 ? minutes(m) : `${minutes(m)} ${seconds(s)}`,
   lapTime: {
     spoken: (m, s, t) => spokenLapTime(lapWords, m, s, t),
     variants: (spoken) => [`Rondetijd, ${spoken}.`, `Je ronde was ${spoken}.`, `Die was ${spoken}.`],
@@ -174,6 +176,7 @@ export const nl: CalloutLocale = {
     gaining: (delta) => `Verschil kleiner met ${delta}.`,
     losing: (delta) => `Verschil met de auto voor groeit met ${delta}.`,
   },
+  gapRepeat: (gap) => `Nu ${gap} gat.`,
   gaps: {
     "gap-ahead-closing": gapLine("Je komt dichter bij de auto voor je, op {gap}.", "Je verkleint het gat naar de auto voor je.", "Je komt dichter bij de auto voor je."),
     "gap-ahead-growing": gapLine("De auto voor je rijdt weg, op {gap}.", "De auto voor je rijdt weg.", "De auto voor je loopt uit."),

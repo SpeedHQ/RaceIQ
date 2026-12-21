@@ -19,6 +19,7 @@ function words(value: number): string {
   return `${hundreds === 1 ? "ein" : ONES[hundreds]}hundert${remainder ? words(remainder) : ""}`;
 }
 const minutes = (count: number): string => count === 1 ? "eine Minute" : `${words(count)} Minuten`;
+const seconds = (count: number): string => count === 1 ? "eine Sekunde" : `${words(count)} Sekunden`;
 const lapWords = { words, minutes, digits: DIGITS, point: "Komma", flat: "genau" };
 
 export const de: CalloutLocale = {
@@ -35,6 +36,7 @@ export const de: CalloutLocale = {
     fallback: (seconds) => `${seconds} Sekunden`,
   },
   laps: { lessThanOne: "weniger als eine Runde", about: (count) => count === 1 ? "etwa eine Runde" : `etwa ${words(count)} Runden` },
+  gapTime: (m, s) => s === 0 ? minutes(m) : `${minutes(m)} ${seconds(s)}`,
   lapTime: {
     spoken: (m, s, t) => spokenLapTime(lapWords, m, s, t),
     variants: (spoken) => [`Rundenzeit, ${spoken}.`, `Deine Runde war ${spoken}.`, `Das war ${spoken}.`],
@@ -179,6 +181,7 @@ export const de: CalloutLocale = {
     gaining: (delta) => `Abstand schrumpft um ${delta}.`,
     losing: (delta) => `Abstand zum Vordermann wächst um ${delta}.`,
   },
+  gapRepeat: (gap) => `Jetzt ${gap} Abstand.`,
   gaps: {
     "gap-ahead-closing": gapLine("Du kommst an das Auto vor dir heran, {gap} Abstand.", "Du holst auf das Auto vor dir auf.", "Du kommst näher ans Auto vor dir."),
     "gap-ahead-growing": gapLine("Das Auto vor dir fährt weg, {gap} Abstand.", "Das Auto vor dir fährt weg.", "Das Auto vor dir setzt sich ab."),

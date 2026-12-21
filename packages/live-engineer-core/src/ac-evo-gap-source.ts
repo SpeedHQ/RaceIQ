@@ -22,7 +22,8 @@ const MOVED_M = 2;
 const HEADING_STEP_M = 3;
 const HEADING_SMOOTHING = 0.4;
 const MIN_RECOMPUTE_MS = 100;
-const TRAFFIC_RANGE_M = 400;
+const TRAFFIC_LOOKAHEAD_S = 8;
+const TRAFFIC_RANGE_M = MAX_SPEED_MPS * TRAFFIC_LOOKAHEAD_S;
 const TRAFFIC_LATERAL_M = 30;
 const STOPPED_MPS = 3;
 const STOPPED_CONFIRM_MS = 500;
@@ -185,6 +186,7 @@ export class AcEvoGapDeriver {
   private readonly trackCutCounts = new Map<string, number>();
   private readonly cutState = new Uint8Array(MAX_CARS);
   private readonly cutStartMs = new Float64Array(MAX_CARS);
+  private readonly offTrackBeyond = new Float64Array(MAX_CARS);
   private riskySnapshot: readonly string[] = NO_RISKY;
   private headingX = 0;
   private headingZ = 0;
@@ -227,6 +229,7 @@ export class AcEvoGapDeriver {
     this.incidentCounts.clear();
     this.trackCutCounts.clear();
     this.cutState.fill(CUT_INSIDE);
+    this.offTrackBeyond.fill(0);
     this.riskySnapshot = NO_RISKY;
     this.lastFastMs.fill(Number.NEGATIVE_INFINITY);
     this.stopped.fill(0);
@@ -449,7 +452,7 @@ export class AcEvoGapDeriver {
   }
 
   private recordMovingRow(row: number, x: number, z: number, timeMs: number, player: PlayerContext, racing: boolean, accumulator: GapAccumulator): void {
-    if (this.moved[row] === 0) return;
+    if ((this.corridor !== null && !racing) || this.moved[row] === 0) return;
     const gaps = this.rowGaps(player, row, x, z, timeMs);
     const preferAhead = gaps.corridorAhead === true || (gaps.corridorAhead === null && gaps.ahead <= gaps.behind);
     if (preferAhead) {
@@ -470,9 +473,10 @@ export class AcEvoGapDeriver {
     z: number,
     player: PlayerContext,
     input: AcEvoGapInputs,
+    returning: boolean,
   ): void {
     const before = traffic.length;
-    this.classifyTraffic(traffic, row, x, z, x - player.playerX, z - player.playerZ, player.playerAlong, player.playerSpeed, input);
+    this.classifyTraffic(traffic, row, x, z, x - player.playerX, z - player.playerZ, player.playerAlong, player.playerSpeed, input, returning);
     const hazard = traffic[before];
     if (traffic.length > before && hazard!.kind === "stopped") stoppedCars.push({ hazard: hazard!, car: this.stoppedCar(row, x, z) });
   }
@@ -495,11 +499,11 @@ export class AcEvoGapDeriver {
     const x = input.xs[row];
     const z = input.zs[row];
     if (!finite(x) || !finite(z)) return;
-    this.trackCut(row, x, z, input.timeMs, input);
+    const returning = this.trackCut(row, x, z, input.timeMs, input);
     this.updateOnTrackFlag(row, x, z);
     const racing = this.isOnRacingSurface(row, x, z);
     this.recordMovingRow(row, x, z, input.timeMs, player, racing, accumulator);
-    if (player.hasHeading && racing) this.recordTrafficRow(traffic, stoppedCars, row, x, z, player, input);
+    if (player.hasHeading && (racing || returning)) this.recordTrafficRow(traffic, stoppedCars, row, x, z, player, input, returning);
   }
 
   private compute(input: AcEvoGapInputs, count: number): AcEvoGapReading {
@@ -594,24 +598,28 @@ export class AcEvoGapDeriver {
   }
 
   // A cut is an excursion fully past a track edge that keeps racing speed and rejoins; a stop out there is an incident instead.
-  private trackCut(row: number, x: number, z: number, timeMs: number, input: AcEvoGapInputs): void {
+  private trackCut(row: number, x: number, z: number, timeMs: number, input: AcEvoGapInputs): boolean {
     const fix = this.corridor?.locate(x, z);
-    if (fix === undefined) return;
+    if (fix === undefined) return false;
     const beyondM = fix === null ? Number.POSITIVE_INFINITY : Math.max(-fix.t, fix.t - 1) * fix.widthM;
+    const previousBeyond = this.offTrackBeyond[row]!;
+    this.offTrackBeyond[row] = beyondM > 0 ? beyondM : 0;
+    const returning = beyondM > STOP_BOUNDARY_MARGIN_M && previousBeyond > beyondM && this.speed[row]! >= STOPPED_MPS;
     const state = this.cutState[row];
     if (beyondM <= 0) {
       if (state === CUT_ACTIVE) this.countTrackCut(carIdOf(input, row));
       this.cutState[row] = CUT_INSIDE;
-      return;
+      return false;
     }
     const racing = this.speed[row]! >= CUT_MIN_MPS && this.stopped[row] === 0 && fix !== null;
     if (state === CUT_INSIDE) {
-      if (beyondM < CUT_MARGIN_M) return;
+      if (beyondM < CUT_MARGIN_M) return returning;
       this.cutState[row] = racing ? CUT_ACTIVE : CUT_SPOILED;
       this.cutStartMs[row] = timeMs;
     } else if (state === CUT_ACTIVE && (!racing || timeMs - this.cutStartMs[row]! > CUT_MAX_MS)) {
       this.cutState[row] = CUT_SPOILED;
     }
+    return returning;
   }
 
   private countTrackCut(carId: string): void {
@@ -705,13 +713,14 @@ export class AcEvoGapDeriver {
     playerAlong: PlayerAlongTrack | null,
     playerSpeed: number,
     input: AcEvoGapInputs,
+    returning: boolean,
   ): void {
     const distance = this.distanceAhead(x, z, dx, dz, playerAlong);
     if (distance === null) return;
     const speed = this.speed[row]!;
     let kind: LiveTrafficHazard["kind"] | null = null;
     if (speed < STOPPED_MPS && this.stillMs[row]! >= STOPPED_CONFIRM_MS) kind = "stopped";
-    else if (this.isSlowHazard(speed, distance, playerAlong, playerSpeed, input)) kind = "slow";
+    else if (returning || this.isSlowHazard(speed, distance, playerAlong, playerSpeed, input)) kind = "slow";
     if (kind) traffic.push({ carId: carIdOf(input, row), distanceM: distance, speedMps: speed, kind, side: null, blocking: null, coverage: null, clearSide: null });
   }
 

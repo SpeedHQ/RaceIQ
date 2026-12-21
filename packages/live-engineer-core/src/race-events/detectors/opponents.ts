@@ -59,15 +59,16 @@ const GAP_TREND_VARIANTS = [
 
 const GAP_SIDES = ["ahead", "behind"] as const;
 const MIN_CLOSING_S_PER_LAP = 0.3;
-const MIN_CLOSING_S_PER_S = 0.005;
+const MIN_CLOSING_S_PER_S = 0.02;
 const MAX_ANNOUNCED_GAP_AHEAD_S = 600;
 const MAX_ANNOUNCED_GAP_BEHIND_S = 5;
 const MAX_RISK_CALLOUT_GAP_S = 5;
 const FOLLOW_UP_MS = 45_000;
 const REVERSAL_MS = 15_000;
+const GAP_PROGRESS_MIN_S = 0.25;
 const FORGET_NEIGHBOUR_MS = 60_000;
 
-interface SideState { announced: GapDirection | null; announcedAt: number; seenAt: number }
+interface SideState { announced: GapDirection | null; announcedAt: number; announcedGap: number; seenAt: number }
 interface GapTrendState { observedAt: number; samples: Map<string, SideState> }
 const createGapTrendState = (): GapTrendState => ({ observedAt: Number.NEGATIVE_INFINITY, samples: new Map() });
 
@@ -75,16 +76,23 @@ type GapTrendEmit = Emit<"gap-trend", Variant<"gap-trend">>;
 type Neighbour = NonNullable<LiveGapTrendData[GapSide]>;
 
 const trendFromRates = (perSecond: number | null, perLap: number | null): GapDirection | null => {
-  if (perSecond !== null && perSecond >= MIN_CLOSING_S_PER_S) return "closing";
-  if (perSecond !== null && perSecond <= -MIN_CLOSING_S_PER_S) return "growing";
+  if (perSecond !== null) {
+    if (perSecond >= MIN_CLOSING_S_PER_S) return "closing";
+    if (perSecond <= -MIN_CLOSING_S_PER_S) return "growing";
+    return null;
+  }
   if (perLap === null) return null;
   if (perLap >= MIN_CLOSING_S_PER_LAP) return "closing";
   return perLap <= -MIN_CLOSING_S_PER_LAP ? "growing" : null;
 };
 
-const nextStage = (sample: SideState, trend: GapDirection, elapsed: number): GapStage | null => {
+const nextStage = (sample: SideState, trend: GapDirection, elapsed: number, gap: number): GapStage | null => {
   if (sample.announced === null) return "first";
-  if (sample.announced === trend) return elapsed < FOLLOW_UP_MS ? null : "still";
+  if (sample.announced === trend) {
+    if (elapsed < FOLLOW_UP_MS) return null;
+    if (trend === "closing") return sample.announcedGap - gap >= GAP_PROGRESS_MIN_S ? "still" : null;
+    return gap - sample.announcedGap >= GAP_PROGRESS_MIN_S ? "still" : null;
+  }
   return elapsed < REVERSAL_MS ? null : "reversed";
 };
 
@@ -99,7 +107,7 @@ const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null
     existing.seenAt = now;
     return existing;
   }
-  const sample: SideState = { announced: null, announcedAt: Number.NEGATIVE_INFINITY, seenAt: now };
+  const sample: SideState = { announced: null, announcedAt: Number.NEGATIVE_INFINITY, announcedGap: 0, seenAt: now };
   state.samples.set(key, sample);
   return sample;
 };
@@ -118,10 +126,11 @@ const announceSide = (
   const perLap = neighbour.closingSPerLap;
   const trend = trendFromRates(perSecond, perLap);
   if (!trend) return;
-  const stage = nextStage(sample, trend, now - sample.announcedAt);
+  const stage = nextStage(sample, trend, now - sample.announcedAt, neighbour.gapS);
   if (!stage) return;
   sample.announced = trend;
   sample.announcedAt = now;
+  sample.announcedGap = neighbour.gapS;
   const car = neighbour.carId === null ? Number.NaN : Number(neighbour.carId);
   const found = neighbour.carId === null ? undefined : riskyCars.find((candidate) => candidate.carId === neighbour.carId);
   const risky = found && isCalloutRiskLevel(found.level) && neighbour.gapS <= MAX_RISK_CALLOUT_GAP_S ? { ...found, level: found.level } : undefined;
@@ -363,8 +372,7 @@ const createHazardState = (): HazardState =>
   ({ observedAt: Number.NEGATIVE_INFINITY, calls: new Map(), lastSlowCallAt: Number.NEGATIVE_INFINITY });
 
 const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
-const HAZARD_STOPPED_RANGE_M = 400;
-const HAZARD_SLOW_RANGE_M = 300;
+const HAZARD_LOOKAHEAD_S = 8;
 const HAZARD_LOCATED_RANGE_M = 250;
 const HAZARD_COOLDOWN_MS = 30_000;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
@@ -373,10 +381,16 @@ type HazardEmit = Emit<"hazard", Variant<"hazard">>;
 
 type TrafficAhead = LiveGapTrendData["trafficAhead"];
 
-const nearbyHazards = (traffic: TrafficAhead): { kind: HazardKind; cars: TrafficAhead } => {
-  const stopped = traffic.filter(car => car.kind === "stopped" && car.distanceM <= HAZARD_STOPPED_RANGE_M);
+const hazardWithinLookahead = (speedMps: number, car: TrafficAhead[number]): boolean => {
+  const closingMps = speedMps - (car.kind === "slow" ? car.speedMps : 0);
+  return closingMps > 0 && car.distanceM / closingMps <= HAZARD_LOOKAHEAD_S;
+};
+
+const nearbyHazards = (traffic: TrafficAhead, speedMps: number): { kind: HazardKind; cars: TrafficAhead } => {
+  const nearby = traffic.filter(car => hazardWithinLookahead(speedMps, car));
+  const stopped = nearby.filter(car => car.kind === "stopped");
   if (stopped.length) return { kind: "stopped", cars: stopped };
-  return { kind: "slow", cars: traffic.filter(car => car.kind === "slow" && car.distanceM <= HAZARD_SLOW_RANGE_M) };
+  return { kind: "slow", cars: nearby.filter(car => car.kind === "slow") };
 };
 
 const hazardDue = (state: HazardState, cars: TrafficAhead, kind: HazardKind, now: number): boolean =>
@@ -409,9 +423,9 @@ function runHazards(
   emit: HazardEmit,
 ): void {
   const gapTrend = hazardGapTrend(speed, open, now, context);
-  if (!gapTrend) return;
+  if (!gapTrend || !finite(speed)) return;
   syncHazardClock(state, now);
-  const { kind, cars } = nearbyHazards(gapTrend.trafficAhead);
+  const { kind, cars } = nearbyHazards(gapTrend.trafficAhead, speed);
   const nearest = cars[0];
   if (!nearest || !hazardDue(state, cars, kind, now)) return;
   for (const car of cars) state.calls.set(car.carId ?? "unknown", { kind, at: now });
@@ -805,7 +819,7 @@ export const hazardHandler = <const Req extends TelemetryVariableId, const Ready
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"hazard", Req | "motion.speed", Ready, never, Variant<"hazard">, HazardState>({
-  event: "hazard", method: "stopped or slow car within range ahead",
+  event: "hazard", method: "stopped or slow car within eight seconds ahead",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["hazard-stopped-ahead", "hazard-slow-ahead"],
   createState: createHazardState,
@@ -838,8 +852,7 @@ export const heavyTrafficHandler = <const Req extends TelemetryVariableId, const
   },
 });
 
-const RISKY_DRIVER_AHEAD_GAP_S = 8;
-const RISKY_DRIVER_BEHIND_GAP_S = 3;
+const RISKY_DRIVER_GAP_S = 3;
 const RISKY_DRIVER_REPEAT_MS = 120_000;
 
 interface RiskyCarState { inside: boolean; lastAt: number }
@@ -849,7 +862,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"risky-driver-near", Req | "motion.speed", Ready, never, Variant<"risky-driver-near">, RiskyDriverState>({
-  event: "risky-driver-near", method: "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+  event: "risky-driver-near", method: "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["risky-driver-ahead", "risky-driver-behind"],
   createState: (): RiskyDriverState => ({ cars: new Map(), observedAt: Number.NEGATIVE_INFINITY }),
@@ -861,9 +874,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
     const near = new Set<string>();
     for (const side of GAP_SIDES) {
       const neighbour = gapTrend[side];
-      const limit = side === "ahead" ? RISKY_DRIVER_AHEAD_GAP_S : RISKY_DRIVER_BEHIND_GAP_S;
-      if (!neighbour || neighbour.carId === null || neighbour.gapS > limit) continue;
-      if (side === "behind" && neighbour.direction === "opening") continue;
+      if (!neighbour || neighbour.carId === null || neighbour.gapS > RISKY_DRIVER_GAP_S) continue;
       const risky = gapTrend.riskyCars.find((car) => car.carId === neighbour.carId);
       if (!risky || !isCalloutRiskLevel(risky.level)) continue;
       near.add(risky.carId);

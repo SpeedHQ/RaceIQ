@@ -69,6 +69,7 @@ export interface CalloutLocale {
   };
   laps: { lessThanOne: string; about(count: number): string };
   lapTime: { spoken(minutes: number, seconds: number, tenth: number): string; variants(spoken: string): Variants };
+  gapTime(minutes: number, seconds: number): string;
   pace: {
     fastest: Readonly<Record<CalloutScope, Variants>>;
     setting: Variants;
@@ -105,8 +106,9 @@ export interface CalloutLocale {
     summary(stops: number, nextStopLap?: number): string;
   };
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
-  gaps: Readonly<Record<GapEventKey, GapLine>>;
   gapRate: { gaining(delta: string): string; losing(delta: string): string };
+  gapRepeat(gap: string): string;
+  gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
   paceUpdate(faster: boolean, delta: string): Variants;

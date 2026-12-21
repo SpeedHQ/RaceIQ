@@ -108,9 +108,9 @@ const expectedAhead = (game: GameId, key: string, gap: number, perLap: number | 
 
 describe("gap trend callouts: closing and growing", () => {
   for (const game of GAP_GAMES) {
-    test(`${game} gap-ahead-closing: fires when the car ahead is within 5 s and closing at 0.005 s/s or more`, () => {
-      const out = timingAt(createPreviousValueState(), 1_000, { game, gapTrend: aheadOnly(game, 2, 0.5, 0.01) });
-      expect(out).toEqual([expectedAhead(game, "gap-ahead-closing", 2, 0.5, 0.01)]);
+    test(`${game} gap-ahead-closing: fires when the car ahead is within 5 s and closing at 0.02 s/s or more`, () => {
+      const out = timingAt(createPreviousValueState(), 1_000, { game, gapTrend: aheadOnly(game, 2, 0.5, 0.15) });
+      expect(out).toEqual([expectedAhead(game, "gap-ahead-closing", 2, 0.5, 0.15)]);
     });
 
     test(`${game} gap-behind-growing: fires when the car behind is within 5 s and drops back at 0.3 s per lap or more`, () => {
@@ -119,50 +119,53 @@ describe("gap trend callouts: closing and growing", () => {
       expect(out).toEqual([gapDraft(game, "gap-behind-growing", `behind:${id ?? "unknown"}`, { index: id === null ? null : Number(id), gap: 3.5, perLap: -0.4, perS: null })]);
     });
 
-    test(`${game} gap trend: silent just under 0.005 s/s, under 0.3 s per lap, with a flat gap, or with no trend data`, () => {
+    test(`${game} gap trend: silent just under 0.02 s/s, under 0.3 s per lap, with a flat gap, or with no trend data`, () => {
       const run = (gapTrend: LiveGapTrendData | null) => timingAt(createPreviousValueState(), 1_000, { game, gapTrend });
-      expect(run(aheadOnly(game, 2, null, 0.0049))).toEqual([]);
+      expect(run(aheadOnly(game, 2, null, 0.0199))).toEqual([]);
       expect(run(aheadOnly(game, 2, 0.29, null))).toEqual([]);
       expect(run(aheadOnly(game, 2, -0.29, null))).toEqual([]);
-      expect(run(aheadOnly(game, 2, null, -0.0049))).toEqual([]);
+      expect(run(aheadOnly(game, 2, null, -0.0199))).toEqual([]);
       expect(run(aheadOnly(game, 2, null, null))).toEqual([]);
       expect(run(null)).toEqual([]);
       expect(run(trend({ state: "waiting" }))).toEqual([]);
     });
   }
 
-  test("closing thresholds: exactly 0.005 s/s, 0.3 s/lap and a 600 s ahead gap fire; 600.01 s does not (acc)", () => {
+  test("closing thresholds: exactly 0.02 s/s, 0.3 s/lap and a 600 s ahead gap fire; 600.01 s does not (acc)", () => {
     const run = (gap: number, perLap: number | null, perS: number | null) => timingAt(createPreviousValueState(), 1_000, { game: "acc", gapTrend: aheadOnly("acc", gap, perLap, perS) }).map(event => event.eventKey);
-    expect(run(2, null, 0.005)).toEqual(["gap-ahead-closing"]);
-    expect(run(2, null, -0.005)).toEqual(["gap-ahead-growing"]);
+    expect(run(2, null, 0.02)).toEqual(["gap-ahead-closing"]);
+    expect(run(2, null, -0.02)).toEqual(["gap-ahead-growing"]);
     expect(run(2, 0.3, null)).toEqual(["gap-ahead-closing"]);
     expect(run(2, -0.3, null)).toEqual(["gap-ahead-growing"]);
-    expect(run(600, null, 0.01)).toEqual(["gap-ahead-closing"]);
-    expect(run(600.01, null, 0.01)).toEqual([]);
+    expect(run(600, null, 0.15)).toEqual(["gap-ahead-closing"]);
+    expect(run(600.01, null, 0.15)).toEqual([]);
   });
 
   test("gap behind fires through 5 s and stays silent above 5 s (acc)", () => {
     const run = (gap: number) => timingAt(createPreviousValueState(), 1_000, {
       game: "acc",
-      gapTrend: trend({ behind: neighbour("9", gap, -0.5, -0.01) }),
+      gapTrend: trend({ behind: neighbour("9", gap, -0.5, -0.15) }),
     }).map(event => event.eventKey);
     expect(run(5)).toEqual(["gap-behind-growing"]);
     expect(run(5.01)).toEqual([]);
   });
 
-  test("closing rate per second wins over the per-lap rate; a flat per-second rate falls back to per-lap (acc)", () => {
+  test("closing rate per second wins over the per-lap rate; a sub-threshold rate stays silent", () => {
     const run = (perLap: number | null, perS: number | null) => timingAt(createPreviousValueState(), 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, perLap, perS) }).map(event => event.eventKey);
-    expect(run(-0.5, 0.01)).toEqual(["gap-ahead-closing"]);
-    expect(run(0.5, -0.01)).toEqual(["gap-ahead-growing"]);
-    expect(run(0.5, 0.001)).toEqual(["gap-ahead-closing"]);
-    expect(run(-0.5, 0.001)).toEqual(["gap-ahead-growing"]);
-    expect(run(0.1, 0.001)).toEqual([]);
+    expect(run(-0.5, 0.15)).toEqual(["gap-ahead-closing"]);
+    expect(run(0.5, -0.15)).toEqual(["gap-ahead-growing"]);
+    expect(run(0.5, 0.0199)).toEqual([]);
+    expect(run(-0.5, -0.0199)).toEqual([]);
+    expect(run(0.5, 0.05)).toEqual(["gap-ahead-closing"]);
+    expect(run(-0.5, -0.05)).toEqual(["gap-ahead-growing"]);
+    expect(run(0.5, null)).toEqual(["gap-ahead-closing"]);
+    expect(run(-0.5, null)).toEqual(["gap-ahead-growing"]);
   });
 
   test("both sides announce in one call, ahead first (iracing)", () => {
     const out = timingAt(createPreviousValueState(), 1_000, {
       game: "iracing",
-      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.01), behind: neighbour("9", 1.5, -0.5, -0.01) }),
+      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), behind: neighbour("9", 1.5, -0.5, -0.15) }),
     });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "gap-behind-growing"]);
     expect(out.map(event => event.subjectId)).toEqual(["ahead:6", "behind:9"]);
@@ -170,19 +173,19 @@ describe("gap trend callouts: closing and growing", () => {
 
   test("acc gap-ahead: announces once, repeats as still-closing after 45 s, not at 44.999 s", () => {
     const state = createPreviousValueState();
-    const step = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey);
-    expect(step(1_000)).toEqual(["gap-ahead-closing"]);
-    expect(step(20_000)).toEqual([]);
-    expect(step(45_999)).toEqual([]);
-    expect(step(46_000)).toEqual(["gap-ahead-still-closing"]);
-    expect(step(60_000)).toEqual([]);
-    expect(step(91_000)).toEqual(["gap-ahead-still-closing"]);
+    const step = (ms: number, gap: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", gap, 0.5, 0.15) }).map(event => event.eventKey);
+    expect(step(1_000, 2)).toEqual(["gap-ahead-closing"]);
+    expect(step(20_000, 1.7)).toEqual([]);
+    expect(step(45_999, 1.7)).toEqual([]);
+    expect(step(46_000, 1.7)).toEqual(["gap-ahead-still-closing"]);
+    expect(step(60_000, 1.7)).toEqual([]);
+    expect(step(91_000, 1.4)).toEqual(["gap-ahead-still-closing"]);
   });
 
   test("acc gap-ahead: reverses to growing only after 15 s, then back to closing after another 15 s", () => {
     const state = createPreviousValueState();
-    const closing = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey);
-    const growing = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, -0.5, -0.01) }).map(event => event.eventKey);
+    const closing = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) }).map(event => event.eventKey);
+    const growing = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, -0.5, -0.15) }).map(event => event.eventKey);
     expect(closing(1_000)).toEqual(["gap-ahead-closing"]);
     expect(growing(15_999)).toEqual([]);
     expect(growing(16_000)).toEqual(["gap-ahead-reversed-growing"]);
@@ -192,48 +195,48 @@ describe("gap trend callouts: closing and growing", () => {
 
   test("acc gap-ahead: a different car ahead is announced fresh at once, as a first call", () => {
     const state = createPreviousValueState();
-    expect(timingAt(state, 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01, "6") }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
-    const swapped = timingAt(state, 2_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01, "8") });
+    expect(timingAt(state, 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15, "6") }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    const swapped = timingAt(state, 2_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15, "8") });
     expect(swapped.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     expect(swapped[0]!.subjectId).toBe("ahead:8");
   });
 
   test("acc gap-ahead: stays quiet when the car leaves the 5 s window or the trend vanishes, and re-arms after 60 s away", () => {
     const state = createPreviousValueState();
-    expect(timingAt(state, 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toHaveLength(1);
-    expect(timingAt(state, 2_000, { game: "acc", gapTrend: aheadOnly("acc", 6, 0.5, 0.01) })).toEqual([]);
-    expect(timingAt(state, 3_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
+    expect(timingAt(state, 1_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) })).toHaveLength(1);
+    expect(timingAt(state, 2_000, { game: "acc", gapTrend: aheadOnly("acc", 6, 0.5, 0.15) })).toEqual([]);
+    expect(timingAt(state, 3_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) })).toEqual([]);
     expect(timingAt(state, 4_000, { game: "acc", gapTrend: trend() })).toEqual([]);
-    expect(timingAt(state, 5_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
-    expect(timingAt(state, 65_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+    expect(timingAt(state, 5_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) })).toEqual([]);
+    expect(timingAt(state, 65_000, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
   test("acc gap-ahead: a closed gate keeps announcements; a clock that runs backwards forgets them", () => {
     const state = createPreviousValueState();
-    const open = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) }).map(event => event.eventKey);
+    const open = (ms: number) => timingAt(state, ms, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) }).map(event => event.eventKey);
     expect(open(10_000)).toEqual(["gap-ahead-closing"]);
-    expect(timingAt(state, 11_000, { game: "acc", values: { "session.session-state": 3 }, gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
+    expect(timingAt(state, 11_000, { game: "acc", values: { "session.session-state": 3 }, gapTrend: aheadOnly("acc", 2, 0.5, 0.15) })).toEqual([]);
     expect(open(12_000)).toEqual([]);
     expect(open(5_000)).toEqual(["gap-ahead-closing"]);
   });
 
   test("a non-finite session time never announces (acc)", () => {
-    expect(timingAt(createPreviousValueState(), Number.NaN, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.01) })).toEqual([]);
+    expect(timingAt(createPreviousValueState(), Number.NaN, { game: "acc", gapTrend: aheadOnly("acc", 2, 0.5, 0.15) })).toEqual([]);
   });
 
   test("lmu gap-ahead: no car identity, so the event carries competitorIndex null and subject ahead:unknown", () => {
-    const out = timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.02, null) });
-    expect(out).toEqual([gapDraft("lmu", "gap-ahead-closing", "ahead:unknown", { index: null, gap: 1.25, perLap: null, perS: 0.02 })]);
+    const out = timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.15, null) });
+    expect(out).toEqual([gapDraft("lmu", "gap-ahead-closing", "ahead:unknown", { index: null, gap: 1.25, perLap: null, perS: 0.15 })]);
   });
 
-  test("lmu gap-ahead: per-lap closing is null without a reference lap, so only 0.005 s/s counts", () => {
-    expect(timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.0049, null) })).toEqual([]);
-    expect(timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.005, null) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+  test("lmu gap-ahead: per-lap closing is null without a reference lap, so only 0.02 s/s counts", () => {
+    expect(timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.0199, null) })).toEqual([]);
+    expect(timingAt(createPreviousValueState(), 1_000, { game: "lmu", gapTrend: aheadOnly("lmu", 1.25, null, 0.02, null) }).map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
   for (const game of NO_GAP_GAMES) {
     test(`${game} gap trend: silent even with a closing neighbour and every gate value present (no gap gate for this game)`, () => {
-      const out = timingAt(createPreviousValueState(), 1_000, { game, gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.01), behind: neighbour("7", 2, -0.5, -0.01), carsAhead: [{ carId: "6", gapS: 1 }, { carId: "5", gapS: 1.5 }] }) });
+      const out = timingAt(createPreviousValueState(), 1_000, { game, gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), behind: neighbour("7", 2, -0.5, -0.15), carsAhead: [{ carId: "6", gapS: 1 }, { carId: "5", gapS: 1.5 }] }) });
       expect(out).toEqual([]);
     });
   }
@@ -285,28 +288,28 @@ describe("gap trend gates per game", () => {
   for (const game of GAP_GAMES) {
     for (const closer of [...COMMON_CLOSERS, ...(game === "ac-evo" ? [] : NON_AC_EVO_CLOSERS), ...CLOSERS[game]!]) {
       test(`${game} gap-ahead-closing: silent when ${closer.name}`, () => {
-        const out = timingAt(createPreviousValueState(), 1_000, { game, values: closer.values, context: closer.context, gapTrend: aheadOnly(game, 2, 0.5, 0.01) });
+        const out = timingAt(createPreviousValueState(), 1_000, { game, values: closer.values, context: closer.context, gapTrend: aheadOnly(game, 2, 0.5, 0.15) });
         expect(out).toEqual([]);
       });
     }
   }
 
   test("ac-evo gap-ahead-closing fires outside a race session", () => {
-    const out = timingAt(createPreviousValueState(), 1_000, { game: "ac-evo", values: { "session.session-type": "practice" }, gapTrend: aheadOnly("ac-evo", 2, 0.5, 0.01) });
+    const out = timingAt(createPreviousValueState(), 1_000, { game: "ac-evo", values: { "session.session-type": "practice" }, gapTrend: aheadOnly("ac-evo", 2, 0.5, 0.15) });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
   test("iracing gap-ahead-closing: still fires under context.caution because its gate reads session flags, not the caution context", () => {
-    const out = timingAt(createPreviousValueState(), 1_000, { game: "iracing", context: { caution: true }, gapTrend: aheadOnly("iracing", 2, 0.5, 0.01) });
+    const out = timingAt(createPreviousValueState(), 1_000, { game: "iracing", context: { caution: true }, gapTrend: aheadOnly("iracing", 2, 0.5, 0.15) });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
   test("iracing gap-ahead-closing: a clear flags word of just 0x4 fires, extra harmless bits (0x1) still fire", () => {
-    expect(timingAt(createPreviousValueState(), 1_000, { game: "iracing", values: { "session.session-flags": 0x4 | 0x1 }, gapTrend: aheadOnly("iracing", 2, 0.5, 0.01) })).toHaveLength(1);
+    expect(timingAt(createPreviousValueState(), 1_000, { game: "iracing", values: { "session.session-flags": 0x4 | 0x1 }, gapTrend: aheadOnly("iracing", 2, 0.5, 0.15) })).toHaveLength(1);
   });
 
   test("f1-2025 gap-ahead-closing: pit status 'in_pit' in frame alone does not close the gate, only context.pit does", () => {
-    const out = timingAt(createPreviousValueState(), 1_000, { game: "f1-2025", values: { "race.pit-status": "in_pit" }, gapTrend: aheadOnly("f1-2025", 2, 0.5, 0.01) });
+    const out = timingAt(createPreviousValueState(), 1_000, { game: "f1-2025", values: { "race.pit-status": "in_pit" }, gapTrend: aheadOnly("f1-2025", 2, 0.5, 0.15) });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
 
@@ -314,7 +317,7 @@ describe("gap trend gates per game", () => {
     const out = timingAt(createPreviousValueState(), 1_000, {
       game: "lmu",
       values: { "session.session-state": undefined, "race.flag-status": undefined, "race.pit-status": undefined, "race.safety-car-status": undefined },
-      gapTrend: aheadOnly("lmu", 2, 0.5, 0.01, null),
+      gapTrend: aheadOnly("lmu", 2, 0.5, 0.15, null),
     });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
   });
@@ -446,17 +449,17 @@ describe("real gap tracker feeding the gap callouts", () => {
   };
   const playerState: Values = { "race.pit-status": "out", "race.on-pit-road": false, "timing.last-lap": 90 };
 
-  test("lmu native gap shrinking 0.1 s per second for 12 s: tracker reports a closing neighbour without a car id and the engineer calls it", () => {
+  test("lmu native gap shrinking 0.2 s per second for 12 s: tracker reports a closing neighbour without a car id and the engineer calls it", () => {
     const tracker = new GapTrendTracker();
     let latest: LiveGapTrendData | null = null;
-    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("lmu", second, { ...playerState, "timing.gap.car-ahead": 3 - second * 0.1, "timing.gap.car-behind": 4 }), second * 1_000);
+    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("lmu", second, { ...playerState, "timing.gap.car-ahead": 3 - second * 0.2, "timing.gap.car-behind": 4 }), second * 1_000);
     expect(latest!.ahead!.carId).toBeNull();
-    expect(latest!.carsAhead).toEqual([{ carId: null, gapS: 3 - 12 * 0.1 }]);
+    expect(latest!.carsAhead).toEqual([{ carId: null, gapS: 3 - 12 * 0.2 }]);
     const out = timingAt(createPreviousValueState(), 12_000, { game: "lmu", gapTrend: latest });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     expect(out[0]!.subjectId).toBe("ahead:unknown");
     expect(out[0]!.payload.competitorIndex).toBeNull();
-    expect(out[0]!.payload.gapSeconds).toBe(3 - 12 * 0.1);
+    expect(out[0]!.payload.gapSeconds).toBe(3 - 12 * 0.2);
     expect(out[0]!.payload.closingSPerS as number).toBeGreaterThan(0.09);
   });
 
@@ -465,10 +468,10 @@ describe("real gap tracker feeding the gap callouts", () => {
     expect(tracker.feed(trackerFrame("lmu", 0, playerState), 0)).toBeNull();
   });
 
-  test("acc neighbour-ms gaps growing 0.1 s per second for 12 s: the engineer calls gap-behind-growing", () => {
+  test("acc neighbour-ms gaps growing 0.2 s per second for 12 s: the engineer calls gap-behind-growing", () => {
     const tracker = new GapTrendTracker();
     let latest: LiveGapTrendData | null = null;
-    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("acc", second, { ...playerState, "timing.gap-ahead-ms": 9_000, "timing.gap-behind-ms": 2_000 + second * 100 }), second * 1_000);
+    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("acc", second, { ...playerState, "timing.gap-ahead-ms": 9_000, "timing.gap-behind-ms": 2_000 + second * 200 }), second * 1_000);
     const out = timingAt(createPreviousValueState(), 12_000, { game: "acc", gapTrend: latest });
     expect(out.map(event => event.eventKey)).toEqual(["gap-behind-growing"]);
   });
@@ -508,14 +511,14 @@ const hazardAt = (state: PreviousValueState, ms: number, game: GameId, trafficAh
 
 describe("hazard-ahead callout", () => {
   for (const game of GAP_GAMES) {
-    test(`${game} hazard-stopped-ahead: fires for a stopped car within 400 m with the player above 20 m/s`, () => {
+    test(`${game} hazard-stopped-ahead: fires for a stopped car within 8 seconds with the player above 20 m/s`, () => {
       expect(hazardAt(hazardState(), 1_000, game, [hazard("12", 400, "stopped")])).toEqual({
         eventKey: "hazard-stopped-ahead", subjectId: "hazard:12",
         payload: { carCount: 1, distanceM: 400 }, evidenceSemanticIds: HAZARD_EVIDENCE,
       });
     });
 
-    test(`${game} hazard-slow-ahead: fires for a slow car within 300 m`, () => {
+    test(`${game} hazard-slow-ahead: fires for a slow car within 8 seconds`, () => {
       expect(hazardAt(hazardState(), 1_000, game, [hazard("12", 300, "slow")])).toEqual({
         eventKey: "hazard-slow-ahead", subjectId: "hazard:12",
         payload: { carCount: 1, distanceM: 300 }, evidenceSemanticIds: HAZARD_EVIDENCE,
@@ -535,9 +538,9 @@ describe("hazard-ahead callout", () => {
     });
   }
 
-  test("hazard ranges: stopped car at 400.01 m and slow car at 300.01 m are silent (acc)", () => {
+  test("hazard ranges: stopped car at 400.01 m and slow car at 320.01 m are silent (acc)", () => {
     expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 400.01, "stopped")])).toBeNull();
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 300.01, "slow")])).toBeNull();
+    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 320.01, "slow")])).toBeNull();
     expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 350, "slow")])).toBeNull();
   });
 
@@ -721,7 +724,7 @@ describe("incident callouts", () => {
   test("acc triggerTimings forwards hazard and incident calls after gap calls in one batch", () => {
     const out = timingAt(createPreviousValueState(), 4_000, {
       game: "acc",
-      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.01), trafficAhead: [hazard("12", 100, "stopped")], incidents: [crash("c1", 1_000)] }),
+      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), trafficAhead: [hazard("12", 100, "stopped")], incidents: [crash("c1", 1_000)] }),
     });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "hazard-stopped-ahead", "incident-crash"]);
   });
@@ -738,7 +741,7 @@ describe("incident callouts", () => {
     const out = timingAt(createPreviousValueState(), 4_000, {
       game: "acc",
       values: { "session.session-type": "practice" },
-      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.01), trafficAhead: [hazard("12", 100, "stopped")] }),
+      gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), trafficAhead: [hazard("12", 100, "stopped")] }),
     });
     expect(out.map(event => event.eventKey)).toEqual(["hazard-stopped-ahead"]);
   });
@@ -1005,7 +1008,7 @@ describe("unsourced callouts", () => {
 describe("gap trend variants for every gap game", () => {
   type Side = "ahead" | "behind";
   type Dir = "closing" | "growing";
-  const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.01 } : { perLap: -0.5, perS: -0.01 };
+  const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.15 } : { perLap: -0.5, perS: -0.15 };
   const sideId = (game: GameId, side: Side): string | null => anonymousNeighbourGames.includes(game) ? null : side === "ahead" ? "6" : "9";
   const sideTrend = (game: GameId, side: Side, dir: Dir, gap = 2): LiveGapTrendData =>
     trend({ [side]: neighbour(sideId(game, side), gap, rate(dir).perLap, rate(dir).perS) });
@@ -1018,16 +1021,17 @@ describe("gap trend variants for every gap game", () => {
   for (const game of GAP_GAMES) {
     for (const side of ["ahead", "behind"] as const) {
       for (const dir of ["closing", "growing"] as const) {
-        test(`${game} gap-${side}-${dir}: first call fires with full payload at a 2 s gap and 0.01 s/s ${dir}`, () => {
+        test(`${game} gap-${side}-${dir}: first call fires with full payload at a 2 s gap and 0.15 s/s ${dir}`, () => {
           expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, dir) })).toEqual([expectedSide(game, side, dir, `gap-${side}-${dir}`)]);
         });
 
         test(`${game} gap-${side}-still-${dir}: repeats after 45 s of the same trend, silent at 44.999 s`, () => {
           const state = createPreviousValueState();
-          const step = (ms: number) => timingAt(state, ms, { game, gapTrend: sideTrend(game, side, dir, 2.5) });
-          expect(step(1_000)).toEqual([expectedSide(game, side, dir, `gap-${side}-${dir}`, 2.5)]);
-          expect(step(45_999)).toEqual([]);
-          expect(step(46_000)).toEqual([expectedSide(game, side, dir, `gap-${side}-still-${dir}`, 2.5)]);
+          const progressed = dir === "closing" ? 2.25 : 2.75;
+          const step = (ms: number, gap: number) => timingAt(state, ms, { game, gapTrend: sideTrend(game, side, dir, gap) });
+          expect(step(1_000, 2.5)).toEqual([expectedSide(game, side, dir, `gap-${side}-${dir}`, 2.5)]);
+          expect(step(45_999, progressed)).toEqual([]);
+          expect(step(46_000, progressed)).toEqual([expectedSide(game, side, dir, `gap-${side}-still-${dir}`, progressed)]);
         });
 
         test(`${game} gap-${side}-reversed-${other(dir)}: fires after 15 s of the opposite trend, silent at 14.999 s`, () => {
@@ -1038,13 +1042,13 @@ describe("gap trend variants for every gap game", () => {
         });
       }
 
-      test(`${game} gap-${side}: silent at a 600.01 s gap, fires at 600 s, silent below 0.005 s/s (0.0049) with no per-lap rate`, () => {
+      test(`${game} gap-${side}: silent at a 600.01 s gap, fires at 600 s, silent below 0.02 s/s (0.0199) with no per-lap rate`, () => {
         expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, "closing", 600.01) })).toEqual([]);
         expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, "closing", 5) })).toHaveLength(1);
         const slow = (perS: number) => trend({ [side]: neighbour(sideId(game, side), 2, null, perS) });
-        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(0.0049) })).toEqual([]);
-        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(-0.0049) })).toEqual([]);
-        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(0.005) }).map(event => event.eventKey)).toEqual([`gap-${side}-closing`]);
+        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(0.0199) })).toEqual([]);
+        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(-0.0199) })).toEqual([]);
+        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(0.02) }).map(event => event.eventKey)).toEqual([`gap-${side}-closing`]);
       });
     }
   }

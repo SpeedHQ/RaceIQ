@@ -78,7 +78,7 @@ const gapStep = (game: GameId, ms: number, gapTrend: LiveGapTrendData | null, va
 
 type Side = "ahead" | "behind";
 type Dir = "closing" | "growing";
-const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.01 } : { perLap: -0.5, perS: -0.01 };
+const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.15 } : { perLap: -0.5, perS: -0.15 };
 const sideId = (game: GameId, side: Side): string | null => anonymousNeighbourGames.includes(game) ? null : side === "ahead" ? "6" : "9";
 const sideTrend = (game: GameId, side: Side, dir: Dir, gap = 2): LiveGapTrendData =>
   trend({ [side]: neighbour(sideId(game, side), gap, rate(dir).perLap, rate(dir).perS) });
@@ -158,11 +158,13 @@ const gapTrendScenarios = (game: GameId): Scenario[] => {
         name: `${first}: first call at a 2 s gap`, steps: [gapStep(game, 1_000, sideTrend(game, side, dir))], emits: [[first]],
         drafts: [[gapDraft(game, side, dir, first)]],
       });
+      const progressed = dir === "closing" ? 2.25 : 2.75;
+      const stillGap = side === "behind" ? Math.min(progressed, 5) : progressed;
       scenarios.push({
         name: `gap-${side}-still-${dir}: repeats after 45 s, silent at 44.999 s`,
-        steps: [1_000, 45_999, 46_000].map((ms) => gapStep(game, ms, sideTrend(game, side, dir, 2.5))),
+        steps: [gapStep(game, 1_000, sideTrend(game, side, dir, 2.5)), gapStep(game, 45_999, sideTrend(game, side, dir, stillGap)), gapStep(game, 46_000, sideTrend(game, side, dir, stillGap))],
         emits: [[first], [], [`gap-${side}-still-${dir}`]],
-        drafts: [[gapDraft(game, side, dir, first, 2.5)], [], [gapDraft(game, side, dir, `gap-${side}-still-${dir}`, 2.5)]],
+        drafts: [[gapDraft(game, side, dir, first, 2.5)], [], [gapDraft(game, side, dir, `gap-${side}-still-${dir}`, stillGap)]],
       });
       scenarios.push({
         name: `gap-${side}-reversed-${other(dir)}: fires after 15 s of the opposite trend`,
@@ -175,10 +177,10 @@ const gapTrendScenarios = (game: GameId): Scenario[] => {
   const id = sideId(game, "ahead");
   scenarios.push({
     name: "both sides announce in one call, ahead first",
-    steps: [gapStep(game, 1_000, trend({ ahead: neighbour(id, 2, 0.5, 0.01), behind: neighbour(sideId(game, "behind"), 1.5, -0.5, -0.01) }))],
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour(id, 2, 0.5, 0.15), behind: neighbour(sideId(game, "behind"), 1.5, -0.5, -0.15) }))],
     emits: [["gap-ahead-closing", "gap-behind-growing"]],
   });
-  scenarios.push(silentGap("silent just under 0.005 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0049) })));
+  scenarios.push(silentGap("silent just under 0.02 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0199) })));
   scenarios.push(silentGap("silent under 0.3 s per lap", game, trend({ ahead: neighbour(id, 2, 0.29, null) })));
   scenarios.push(silentGap("silent at a 600.01 s gap", game, sideTrend(game, "ahead", "closing", 601)));
   scenarios.push(silentGap("silent at a 5.01 s gap behind", game, sideTrend(game, "behind", "closing", 5.01)));
@@ -276,19 +278,23 @@ const hazardScenarios = (game: GameId): Scenario[] => {
     variant, subjectId: "hazard:12", evidenceSemanticIds: HAZARD_EVIDENCE, payload: { carCount: 1, distanceM },
   });
   const scenarios: Scenario[] = [{
-    name: "hazard-stopped-ahead: a stopped car within 400 m with the player above 20 m/s",
+    name: "hazard-stopped-ahead: a stopped car within 8 seconds with the player above 20 m/s",
     steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400, "stopped")] }))], emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 400)]],
+  }, {
+    name: "hazard-stopped-ahead: a stopped car within 8 seconds at higher speed",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 800, "stopped")] }), { "motion.speed": 100 })],
+    emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 800)]],
   }, {
     name: "hazard-stopped-ahead: carries an off-track location beyond 250 m",
     steps: [gapStep(game, 1_000, trend({ trafficAhead: [{ ...hazard("12", 300, "stopped"), side: "right", blocking: false, coverage: 0, clearSide: "left" }] }))],
     emits: [["hazard-stopped-ahead"]],
     drafts: [[{ ...draft("hazard-stopped-ahead", 300), payload: { carCount: 1, distanceM: 300, side: "right", blocking: false, coverage: 0, clearSide: "left" } }]],
   }, {
-    name: "hazard-slow-ahead: a slow car within 300 m",
-    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 300, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 300)]],
+    name: "hazard-slow-ahead: a slow car within 8 seconds",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 320, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 320)]],
   }, {
-    name: "silent past the stopped and slow ranges",
-    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400.01, "stopped")] })), gapStep(game, 2_000, trend({ trafficAhead: [hazard("12", 300.01, "slow")] }))],
+    name: "silent beyond 8 seconds to a stopped or slow car",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400.01, "stopped")] })), gapStep(game, 2_000, trend({ trafficAhead: [hazard("12", 320.01, "slow")] }))],
     emits: [[], []],
   }, {
     name: "silent below 20 m/s", steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 100, "stopped")] }), { "motion.speed": 19.99 })], emits: [[]],
@@ -364,17 +370,12 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
     gapStep(game, ms, trend({ [side]: neighbour("6", gapS, null, null), riskyCars: incidentCount >= 1 ? [riskyCar("6", incidentCount)] : [] }), values, over);
   const fired = (variant: string, reason = "incidents", level = "medium") => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7", reason, level }, evidenceSemanticIds: ["motion.speed"] });
   const scenarios: Scenario[] = [{
-    name: "emits once on approach of a risky car ahead within 8 s and holds while it stays within 8 s",
-    steps: [near(1_000, "ahead", 7.5), near(2_000, "ahead", 1)],
+    name: "emits once on approach of a risky car ahead and holds while it stays within 3 s",
+    steps: [near(1_000, "ahead", 2.5), near(2_000, "ahead", 1)],
     emits: [["risky-driver-ahead"], []], drafts: [[fired("risky-driver-ahead")], []],
   }, {
-    name: "uses the behind variant for a risky car behind that is closing",
-    steps: [gapStep(game, 1_000, trend({ behind: { ...neighbour("6", 3, 0.5, 0.01), direction: "closing" }, riskyCars: [riskyCar("6", 2)] }))],
-    emits: [["risky-driver-behind"]], drafts: [[fired("risky-driver-behind")]],
-  }, {
-    name: "silent for a risky car behind that is opening the gap",
-    steps: [gapStep(game, 1_000, trend({ behind: { ...neighbour("6", 2, -0.5, -0.01), direction: "opening" }, riskyCars: [riskyCar("6", 2)] }))],
-    emits: [[]],
+    name: "uses the behind variant for a risky car behind",
+    steps: [near(1_000, "behind", 3)], emits: [["risky-driver-behind"]], drafts: [[fired("risky-driver-behind")]],
   }, {
     name: "names track cutting as the reason for a car flagged by cuts",
     steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 0, 3)] }))],
@@ -392,10 +393,10 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
   }, {
     name: "silent for a car with one incident", steps: [near(1_000, "ahead", 1, 1)], emits: [[]],
   }, {
-    name: "silent beyond 8 s ahead or 3 s behind", steps: [near(1_000, "ahead", 8.01), near(2_000, "behind", 3.01)], emits: [[], []],
+    name: "silent beyond 3 s", steps: [near(1_000, "ahead", 3.01), near(2_000, "behind", 8)], emits: [[], []],
   }, {
-    name: "re-arms after leaving 8 s but repeats only after 120 s",
-    steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 9), near(3_000, "ahead", 2), near(100_000, "ahead", 9), near(110_000, "ahead", 2), near(120_000, "ahead", 9), near(121_000, "ahead", 2)],
+    name: "re-arms after leaving 3 s but repeats only after 120 s",
+    steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 5), near(3_000, "ahead", 2), near(100_000, "ahead", 5), near(110_000, "ahead", 2), near(120_000, "ahead", 5), near(121_000, "ahead", 2)],
     emits: [["risky-driver-ahead"], [], [], [], [], [], ["risky-driver-ahead"]],
   }, {
     name: "silent below 20 m/s", steps: [near(1_000, "ahead", 2, 2, { "motion.speed": 19.99 })], emits: [[]],

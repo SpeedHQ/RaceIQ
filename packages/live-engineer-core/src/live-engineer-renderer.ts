@@ -240,9 +240,16 @@ const positionWords = (value: unknown, locale: CalloutLocale): string | undefine
   const position = finiteNumber(value);
   return position !== undefined && Number.isInteger(position) && position >= 1 && position <= 999 ? locale.position(position) : undefined;
 };
+const gapDurationSpeech = (seconds: number, locale: CalloutLocale): string | undefined => {
+  if (seconds >= 60) {
+    const whole = Math.round(seconds);
+    return locale.gapTime(Math.floor(whole / 60), whole % 60);
+  }
+  return deltaSpeech(seconds * 1000, locale) ?? undefined;
+};
 const gapSpeech = (payload: EventPayload, locale: CalloutLocale): string | undefined => {
   const gap = finiteNumber(payload.gapSeconds);
-  return gap !== undefined && gap > 0 ? deltaSpeech(gap * 1000, locale) ?? undefined : undefined;
+  return gap !== undefined && gap > 0 ? gapDurationSpeech(gap, locale) : undefined;
 };
 
 function positionVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
@@ -276,11 +283,15 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
   if (minutes === undefined || !Number.isInteger(minutes) || minutes < 1 || minutes > 999) return speech(phraseId, []);
   return speech(phraseId, locale.raceTime(minutes));
 }
-const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)$/;
+const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)(?:-explicit)?$/;
+const REPEAT_GAP_KEY = /^gap-(ahead|behind)-still-(closing|growing)$/;
 const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
   if (key.startsWith("gap-behind-")) return undefined;
   const perLap = finiteNumber(payload.closingSPerLap);
-  const rate = perLap !== undefined && perLap !== 0 ? deltaSpeech(Math.abs(perLap) * 1000, locale) : null;
+  const gap = finiteNumber(payload.gapSeconds);
+  const rate = perLap !== undefined && perLap !== 0 && (gap === undefined || Math.abs(perLap) < gap)
+    ? gapDurationSpeech(Math.abs(perLap), locale)
+    : null;
   if (!rate) return undefined;
   const driverGaining = key.startsWith("gap-ahead-") === /-closing(?:-explicit)?$/.test(key);
   return driverGaining ? locale.gapRate.gaining(rate) : locale.gapRate.losing(rate);
@@ -288,10 +299,12 @@ const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutL
 const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const line = locale.gaps[key];
   const gap = gapSpeech(payload, locale);
+  const detail = gap ? "with-gap" : "generic";
+  if (gap && REPEAT_GAP_KEY.test(key)) return speech(`${key}.${detail}`, [locale.gapRepeat(gap)]);
   const rate = gapRateSpeech(key, payload, locale);
   const withRate = (text: string) => rate ? `${text} ${rate}` : text;
-  const variants = (gap ? [line.withGap(gap), ...line.generic] : line.generic).map(withRate);
-  const detail = gap ? "with-gap" : "generic";
+  const choices = gap ? (CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic]) : line.generic;
+  const variants = choices.map(withRate);
   if (!RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return speech(`${key}.${detail}`, variants);
   const level = payload.riskLevel === "high" ? "high" : "medium";
   return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level]}`));

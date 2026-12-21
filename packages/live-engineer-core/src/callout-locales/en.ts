@@ -46,6 +46,10 @@ export const en: CalloutLocale = {
     fallback: (seconds) => `${seconds} seconds`,
   },
   laps: { lessThanOne: "less than a lap", about: (count) => count === 1 ? "about one lap" : `about ${integerWords(count)} laps` },
+  gapTime: (minutes, seconds) => {
+    const minuteText = `${integerWords(minutes)} minute${minutes === 1 ? "" : "s"}`;
+    return seconds === 0 ? minuteText : `${minuteText} ${integerWords(seconds)} second${seconds === 1 ? "" : "s"}`;
+  },
   lapTime: {
     spoken: (minutes, seconds, tenth) => {
       const unit = `minute${minutes === 1 ? "" : "s"}`;
@@ -183,6 +187,7 @@ export const en: CalloutLocale = {
     gaining: (delta) => `Reducing the gap by ${delta}.`,
     losing: (delta) => `Gap to the car ahead is growing by ${delta}.`,
   },
+  gapRepeat: (gap) => `Now ${gap} gap.`,
   gaps: {
     "gap-ahead-closing": gapLine("You're closing on the car ahead, {gap} gap.", "You're closing the gap to the car ahead.", "Closing on the car ahead."),
     "gap-ahead-growing": gapLine("The car ahead is pulling away, {gap} gap.", "The car ahead is pulling away.", "Car ahead is getting away."),

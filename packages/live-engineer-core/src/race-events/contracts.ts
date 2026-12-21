@@ -1,6 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { RACE_ENGINEER_REFERENCE, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import { RACE_ENGINEER_EVENT_SOURCES, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
@@ -16,7 +16,7 @@ export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelin
 export type RaceEventResultV1 = RaceEventDraftV1 | readonly RaceEventDraftV1[] | null;
 export interface RaceEventInputV1 { frame: RaceEventFrame; context: RaceEventContextV1; sessionTimeMs: number; }
 export type RaceEventDetectFunction<S> = (input: RaceEventInputV1, state: S) => RaceEventResultV1;
-export const raceEventSource = (family: RaceEngineerEventFamily): RaceEngineerSourceRef => ({ ...(RACE_ENGINEER_REFERENCE), path: `CrewChiefV4/Events/${family}.cs`, symbols: [family === "Spotter" || family === "SessionEndMessages" ? "trigger" : "triggerInternal"] });
+export const raceEventSource = (family: RaceEngineerEventFamily): RaceEngineerSourceRef => RACE_ENGINEER_EVENT_SOURCES[family]![0]!;
 
 export const RACE_EVENTS_SOURCE = "race-events" as const;
 export const RACE_EVENT_BATCH_TYPE = "batch" as const;

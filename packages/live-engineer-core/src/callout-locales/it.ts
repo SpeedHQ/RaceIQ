@@ -24,6 +24,7 @@ function words(value: number): string {
   return `${remainder >= 80 && remainder < 90 ? base.slice(0, -1) : base}${words(remainder)}`;
 }
 const minutes = (count: number): string => count === 1 ? "un minuto" : `${words(count)} minuti`;
+const seconds = (count: number): string => count === 1 ? "un secondo" : `${words(count)} secondi`;
 const lapWords = { words, minutes, digits: DIGITS, point: "virgola", flat: "precisi" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "della classe" : "assoluto"}`;
 
@@ -41,6 +42,7 @@ export const it: CalloutLocale = {
     fallback: (seconds) => `${seconds} secondi`,
   },
   laps: { lessThanOne: "meno di un giro", about: (count) => count === 1 ? "circa un giro" : `circa ${words(count)} giri` },
+  gapTime: (m, s) => s === 0 ? minutes(m) : `${minutes(m)} ${seconds(s)}`,
   lapTime: {
     spoken: (m, s, t) => spokenLapTime(lapWords, m, s, t),
     variants: (spoken) => [`Tempo sul giro, ${spoken}.`, `Il tuo giro è stato ${spoken}.`, `Questo giro, ${spoken}.`],
@@ -176,6 +178,7 @@ export const it: CalloutLocale = {
     gaining: (delta) => `Riducendo il gap di ${delta}.`,
     losing: (delta) => `Il gap con l'auto davanti cresce di ${delta}.`,
   },
+  gapRepeat: (gap) => `Ora ${gap} di distacco.`,
   gaps: {
     "gap-ahead-closing": gapLine("Stai recuperando sull'auto davanti, a {gap}.", "Stai riducendo il distacco dall'auto davanti.", "Stai recuperando sull'auto davanti."),
     "gap-ahead-growing": gapLine("L'auto davanti si sta allontanando, a {gap}.", "L'auto davanti si sta allontanando.", "L'auto davanti sta scappando."),

@@ -18,6 +18,7 @@ function words(value: number): string {
 }
 const feminine = (spoken: string): string => spoken.replace(/\bum$/, "uma").replace(/\bdois\b/g, "duas").replace(/entos\b/g, "entas");
 const minutes = (count: number): string => count === 1 ? "um minuto" : `${words(count)} minutos`;
+const seconds = (count: number): string => count === 1 ? "um segundo" : `${words(count)} segundos`;
 const lapWords = { words, minutes, digits: DIGITS, point: "vírgula", flat: "certos" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "da classe" : "geral"}`;
 
@@ -35,6 +36,7 @@ export const pt: CalloutLocale = {
     fallback: (seconds) => `${seconds} segundos`,
   },
   laps: { lessThanOne: "menos de uma volta", about: (count) => count === 1 ? "cerca de uma volta" : `cerca de ${feminine(words(count))} voltas` },
+  gapTime: (m, s) => s === 0 ? minutes(m) : `${minutes(m)} ${seconds(s)}`,
   lapTime: {
     spoken: (m, s, t) => spokenLapTime(lapWords, m, s, t),
     variants: (spoken) => [`Tempo de volta, ${spoken}.`, `A tua volta foi ${spoken}.`, `Essa foi ${spoken}.`],
@@ -170,6 +172,7 @@ export const pt: CalloutLocale = {
     gaining: (delta) => `Reduzindo a diferença em ${delta}.`,
     losing: (delta) => `A diferença para o carro da frente aumenta em ${delta}.`,
   },
+  gapRepeat: (gap) => `Agora ${gap} de diferença.`,
   gaps: {
     "gap-ahead-closing": gapLine("Estás a aproximar-te do carro da frente, a {gap}.", "Estás a reduzir a distância para o carro da frente.", "Estás a aproximar-te do carro da frente."),
     "gap-ahead-growing": gapLine("O carro da frente está a fugir, a {gap}.", "O carro da frente está a fugir.", "O carro da frente está a afastar-se."),

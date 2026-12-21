@@ -1218,7 +1218,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.competitor.position",
@@ -1243,7 +1243,7 @@
         "acc": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.pit-status",
@@ -1275,7 +1275,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
@@ -1300,7 +1300,7 @@
         "iracing": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -1324,7 +1324,7 @@
         "lmu": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -3383,7 +3383,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.competitor.position",
@@ -3408,7 +3408,7 @@
         "acc": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.pit-status",
@@ -3440,7 +3440,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
@@ -3465,7 +3465,7 @@
         "iracing": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -3489,7 +3489,7 @@
         "lmu": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
+          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
           "requires": [
             "motion.speed",
             "race.on-pit-road",

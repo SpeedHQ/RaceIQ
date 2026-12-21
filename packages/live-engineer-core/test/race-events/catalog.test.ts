@@ -13,11 +13,11 @@ const frame = (sequence: number, streamId = "stream", values: readonly [string, 
 ]): LiveResolvedSemanticFrame => ({ simulator: "acc", sessionId: 1, streamId, sequence, observedAt: { domain: "wall-clock", milliseconds: sequence * 1000 }, ids: values.map(([id]) => id), values: values.map(([id, current]) => value(id, current)) });
 
 describe("Race Engineer ACC trigger catalog", () => {
-  test("keeps exact 25-family catalog and pinned source", () => {
+  test("keeps exact 25-family catalog with RaceIQ sources", () => {
     expect(RACE_EVENT_DETECTORS.map((item) => item.family)).toEqual([...RACE_ENGINEER_AUTOMATIC_EVENTS, "Spotter"]);
     expect(RACE_EVENT_DETECTORS).toHaveLength(25);
-    expect(RACE_EVENT_DETECTORS.every((item) => item.source.commit === "97dc39c219b94de1099242fb8a5958869083603c")).toBe(true);
-    expect(RACE_ENGINEER_EVENT_SOURCES.Spotter?.[0]?.symbols).toEqual(["trigger"]);
+    expect(RACE_EVENT_DETECTORS.every((item) => item.source.path.startsWith("packages/live-engineer-core/") && item.source.symbols.length > 0)).toBe(true);
+    expect(RACE_ENGINEER_EVENT_SOURCES.Spotter?.[0]?.symbols).toEqual(["Spotter"]);
   });
 
   test("derives capabilities from each descriptor required semantic IDs", () => {
