@@ -1,0 +1,12 @@
+import { fuelFromVolume } from "../../detectors/strategy";
+import { notBuilt, supported, type AreaCallouts } from "../../types";
+
+export const lmuStrategy: AreaCallouts<"lmu", "strategy"> = {
+  "fuel-warning": supported(fuelFromVolume, {
+    "pit-this-lap": notBuilt("no-game-branch", "no pit window model"),
+    "pit-pit-pit": notBuilt("no-game-branch", "no pit window model"),
+  }),
+  "fuel-to-finish": notBuilt("no-game-branch", "no timed-finish fuel projection for this game"),
+  "push-now": notBuilt("no-game-branch", "no timed-finish fuel projection for this game"),
+  "pit-lane": notBuilt("no-game-branch", "no pit-status mapping is projected for this game"),
+};

@@ -208,3 +208,23 @@ test("attachment replaces source status and clears old arrays without touching p
   expect(packet.TimestampMS).toBe(123);
   expect(packet.Speed).toBe(45);
 });
+
+test("per-car last and best laps are attached in seconds, with null laps as the 0 sentinel", () => {
+  const state = new AccBroadcastState();
+  register(state);
+  state.apply(session());
+  state.apply({ type: "entry-list", connectionId: 1, carIndexes: [7, 8] });
+  state.apply(entry());
+  state.apply({ ...entry(), carIndex: 8 } as never);
+  state.apply(car(7, 0));
+  state.apply({ ...car(8, 0), bestLapTimeMs: null, lastLapTimeMs: null });
+  const packet = { acc: {}, TimestampMS: 1, Speed: 1 } as unknown as TelemetryPacket;
+  attachAccBroadcastSnapshot(packet, 7, state.snapshot());
+  const indexes = packet.acc?.broadcastCarIndex ?? [];
+  expect(packet.acc?.broadcastLastLapTime?.[indexes.indexOf(7)]).toBe(91);
+  expect(packet.acc?.broadcastBestLapTime?.[indexes.indexOf(7)]).toBe(90);
+  if (indexes.includes(8)) {
+    expect(packet.acc?.broadcastBestLapTime?.[indexes.indexOf(8)]).toBe(0);
+    expect(packet.acc?.broadcastLastLapTime?.[indexes.indexOf(8)]).toBe(0);
+  }
+});

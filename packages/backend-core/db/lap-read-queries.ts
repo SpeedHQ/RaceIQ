@@ -195,10 +195,11 @@ export async function getSessionLaps(gameId: GameId, sessionId: number): Promise
  * decode), so the scan is cheap; the expensive per-lap frame decode is bounded
  * separately by MAX_PROFILE_LAPS in driver-profile-aggregate.ts.
  */
-export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string): Promise<LapMeta[]> {
+export async function getLapMetaForProfileScope(gameId: GameId, carId?: string, trackId?: string, routeId?: string): Promise<LapMeta[]> {
   const filters = [eq(sessions.gameId, gameId), sql`COALESCE(${sessions.ownership}, 'mine') != 'others'`];
   if (carId != null) filters.push(eq(sessions.carId, carId));
   if (trackId != null) filters.push(eq(sessions.trackId, trackId));
+  if (routeId != null) filters.push(sql`EXISTS (SELECT 1 FROM time_attack_runs tar WHERE tar.lap_id = ${laps.id} AND tar.route_id = ${routeId})`);
 
   const rows = await db
     .select({

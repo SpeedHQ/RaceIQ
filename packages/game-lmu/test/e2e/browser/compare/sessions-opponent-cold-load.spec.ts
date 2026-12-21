@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import Database from "libsql";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -171,9 +171,11 @@ opponentColdLoadTest("[E9] session and lap opening stays blocked through queued,
     const sessionId = sessionIds[0]!;
     const lapId = importedLaps[0]!.lapId;
     const comparisonLapId = importedLaps[1]!.lapId;
-    const sourcePath = await server.getLmuOpponentSessionSourcePath(sessionId);
-    expect(sourcePath, "controlled import retains its capture source").not.toBeNull();
-    if (!sourcePath) throw new Error("Controlled LMU import has no capture source");
+    const storedSourcePath = await server.getLmuOpponentSessionSourcePath(sessionId);
+    expect(storedSourcePath, "controlled import retains its capture source").not.toBeNull();
+    if (!storedSourcePath) throw new Error("Controlled LMU import has no capture source");
+    // Discovery barriers are keyed by real paths, not the spelling stored in SQLite.
+    const sourcePath = await realpath(storedSourcePath);
     await server.holdAt("admission-granted", { sourcePath });
     await server.holdAt("before-publication-fence", { sourcePath });
     await server.holdAt("source-discovery-complete", { sourcePath });

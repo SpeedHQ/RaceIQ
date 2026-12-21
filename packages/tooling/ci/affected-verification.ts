@@ -38,6 +38,7 @@ const utilities = {
   locales: "ci:check-locales",
   dbUpgrade: "ci:check-db-upgrade",
   telemetry: "ci:check-telemetry",
+  raceEngineer: "ci:check-race-engineer",
 } as const;
 const browserTask = (name: string) => `raceiq-e2e#${name}`;
 const jobs = {
@@ -55,6 +56,7 @@ const projectTasks = new Map<string, string>([
   ].map(([project, task]) => [project, browserTask(task)] as const),
 ]);
 const benchmarkTask = "@raceiq/backend#bench:replay";
+const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
@@ -254,7 +256,8 @@ function revisionInventory(cwd: string, base: string, head: string | undefined, 
       throw new Error(`unknown Turbo task: ${item?.fullName}`);
     }
     seen.add(item.fullName);
-    if (mapped.has(item.fullName)) selected.add(item.fullName);
+    if (item.fullName === strategyImpact) selected.add(projectTasks.get("race-strategy")!);
+    else if (mapped.has(item.fullName)) selected.add(item.fullName);
     else if (taskNames.includes(item.name) && inventory.get(item.fullName)?.executable) {
       throw new Error(`unknown impact task owner: ${item.fullName}`);
     }

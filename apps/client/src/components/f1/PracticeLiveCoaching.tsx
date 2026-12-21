@@ -4,7 +4,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { PracticeCornerPlan } from "@raceiq/shared/racing/practice/coaching";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { client } from "@/lib/rpc";
 import { getSoundVolume } from "@/lib/settings-storage";
 import { getLocale } from "@/paraglide/runtime";
@@ -46,7 +46,7 @@ function usePracticePlan(reference: LapMeta | null, laps: LapMeta[], view: LiveT
     queryKey: ["practice-corner-plan", view.sessionId, trackId, carId, reference?.id, lapIds],
     enabled: !!reference && view.sessionId !== null && recent.length >= 2 && !!trackId && !!carId,
     staleTime: Infinity,
-    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === view.sessionId && previousQuery.queryKey[2] === trackId && previousQuery.queryKey[3] === carId ? previous : undefined,
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === view.sessionId && previousQuery?.queryKey[2] === trackId && previousQuery?.queryKey[3] === carId ? previous : undefined,
     retry: 2,
     retryDelay: 1000,
     queryFn: async () => {

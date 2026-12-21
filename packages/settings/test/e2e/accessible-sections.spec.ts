@@ -86,13 +86,13 @@ test("settings sections expose accessible controls and state changes", async ({ 
     await expect(sectorBlip).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-enabled"))).toBe("true");
     await page.getByRole("button", { name: "Beep Short", exact: true }).click();
-    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).first().click();
     await page.getByRole("button", { name: "Custom URL", exact: true }).click();
     const soundUrl = page.getByLabel("Sound URL");
     await soundUrl.fill("/sounds/beep-2.mp3");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-url"))).toBe("/sounds/beep-2.mp3");
-    await page.getByLabel("Volume").fill("25");
+    await page.getByLabel(/^Volume/).fill("25");
     await expect.poll(() => page.evaluate(() => localStorage.getItem("forza-sound-volume"))).toBe("0.25");
 
     await page.getByRole("button", { name: "Recording" }).click();

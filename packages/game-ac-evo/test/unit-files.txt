@@ -1,5 +1,7 @@
 packages/game-ac-evo/test/ac-evo-distance-integration.test.ts
 packages/game-ac-evo/test/ac-evo-parser-fallback.test.ts
 packages/game-ac-evo/test/ac-evo-live-run-route.test.ts
+packages/game-ac-evo/test/ac-evo-player-identity.test.ts
 packages/game-ac-evo/test/ac-evo-registry-ports.test.ts
 packages/game-ac-evo/test/ac-evo-advanced-insight-timing.test.ts
+packages/game-ac-evo/test/ac-evo-player-slot.test.ts

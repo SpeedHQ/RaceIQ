@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { severityColor, severityRangeColor } from "@raceiq/scene-3d/colors";
-import type { CarDamage, ClosedWheelDamage, OpenWheelDamage } from "@/lib/car-damage";
+import type { CarDamage, ClosedWheelDamage, OpenWheelDamage } from "@raceiq/frontend-pure/car-damage";
 import { cn } from "@raceiq/frontend-pure/class-names";
 import { m } from "@/paraglide/messages";
 

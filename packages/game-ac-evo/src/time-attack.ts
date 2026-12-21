@@ -44,7 +44,7 @@ export function createLiveRunRouteTracker(): (packet: TelemetryPacket) => LiveRu
     if (!route && packet.CurrentLap > 0 && packet.CurrentLap <= LIVE_ROUTE_MATCH_WINDOW_S) {
       path.push({ x: packet.PositionX, z: packet.PositionZ, timeMs: Math.round(packet.CurrentLap * 1000) });
       const match = matchTimeAttackRun(getAllAcEvoFreeRoamRoutes(map), path);
-      if (match) route = { mapName: map.name, routeName: match.route.name };
+      if (match) route = { mapName: map.name, routeName: match.route.name, routeId: match.route.id };
     }
     return route;
   };

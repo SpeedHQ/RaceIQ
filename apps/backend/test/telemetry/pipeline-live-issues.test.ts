@@ -246,7 +246,7 @@ describe("completed-lap recording boundary", () => {
     const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
     const callbacks = detectorPort._buildCallbacks();
     callbacks.onLapComplete!({
-      packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: true, classification: null, sectors: null,
+      lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: true, classification: null, sectors: null,
     });
     callbacks.onLapSaved!({
       sessionId: 1, lapId: 101, lapNumber: 2, lapTime: 90, isValid: true, classification: null,
@@ -256,5 +256,19 @@ describe("completed-lap recording boundary", () => {
     expect(ws.broadcastedNotifications).toEqual([
       expect.objectContaining({ type: "lap-saved", lapId: 101, lapNumber: 2 }),
     ]);
+  });
+
+  test("dirty laps seed the last-lap reference until a clean lap becomes the best reference", async () => {
+    const { pipeline } = makePipeline();
+    const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: false, classification: null, sectors: null,
+    });
+    const tracker = pipeline as unknown as { sectorTracker: { getDebugState(): Record<string, unknown> } };
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: Infinity, refLapTime: null, lastRefLapTime: 90 });
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 3, packets: completedPackets(), lapDistStart: 0, lapTime: 88, isValid: true, classification: null, sectors: null,
+    });
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: 88, refLapTime: 88, lastRefLapTime: 88 });
   });
 });

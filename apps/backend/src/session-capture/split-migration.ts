@@ -5,6 +5,7 @@ import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { liveCaptures, sessionCaptureSplitJobs, sessions } from "@raceiq/db/schema";
 import { enqueueSessionCaptureSplit, getQueuedSessionCaptureSplitJobs, type SessionCaptureSplitWork } from "@raceiq/backend-core/db/session-queries";
 import { isSparseCaptureFile } from "@raceiq/backend-core/session-capture/source-loader";
+import { getRecordingStorageActivity, waitForOpponentIndexStorageOperation } from "@raceiq/backend-core/session-capture/storage-activity";
 
 type SplitMigrationStatus = "idle" | "running" | "success" | "partial" | "error";
 interface SplitMigrationProgress {
@@ -117,10 +118,31 @@ export async function getStartupSplitMigrationStatus(): Promise<{
   };
 }
 
+function recordingStorageBusyCode(): "IMPORT_ACTIVE" | "MOVE_ACTIVE" | null {
+  const activity = getRecordingStorageActivity();
+  if (activity.imports > 0) return "IMPORT_ACTIVE";
+  return activity.relocating ? "MOVE_ACTIVE" : null;
+}
+
+function recordingStorageBusy(code: string) {
+  return Object.assign(new Error("Recording storage is busy"), { code });
+}
+
+/** Imports fail fast; a relocation is awaited once because it finishes on its own. */
+async function assertRecordingStorageIdle(): Promise<void> {
+  const initial = recordingStorageBusyCode();
+  if (initial === "IMPORT_ACTIVE") throw recordingStorageBusy(initial);
+  if (initial == null) return;
+  await waitForOpponentIndexStorageOperation();
+  const after = recordingStorageBusyCode();
+  if (after) throw recordingStorageBusy(after);
+}
+
 export async function consentToStartupSplitMigration(): Promise<{
   sessionCount: number;
   progress: SplitMigrationProgress;
 }> {
+  await assertRecordingStorageIdle();
   const current = await getStartupSplitMigrationStatus();
   if (!consented || current.progress.status !== "running") {
     // Folder organization can move a queued source or replace its inode before consent.

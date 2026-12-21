@@ -1,25 +1,18 @@
 ### Features
-- Get observational F1 practice feedback and opt-in audio cues for repeated corner losses against a reference lap.
-- Choose a local practice reference lap on the F1 live dashboard and import or export shared lap archives.
-- Keep experimental Gran Turismo 7 support disabled unless explicitly enabled.
 
-- In Settings, automatic iRacing capture now lives on the iRacing entry under Games.
-- Replay spectate shows the installed Forza Motorsport track scenery, with textured road, kerbs, grass and billboards, and the lap's own car model, like AC EVO and F1 25.
+- Choose a local practice reference lap on the F1 live dashboard and import or export shared lap archives.
+- Get observational F1 practice feedback and opt-in audio cues for repeated corner losses against a reference lap.
+- Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
+- Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
-- Starting a new session no longer creates a speculative lap boundary in the preceding recording.
 
-- Startup cleanup skips sessions created while RaceIQ is opening, protecting new recordings.
-- Recordings save, close and replay correctly on Windows.
-- Recording storage upgrades on Windows no longer fail while showing progress.
-- Keep ACC laps readable and exportable when recordings include opponent data.
-- In Settings, the Connection page now explains that Forza Motorsport and F1 25 share the same UDP port.
-- Going back to Home from a game page no longer shows an error screen.
+- AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
+- AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
+- Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.
+- Race Engineer: incident callouts now warn only about incidents ahead within 500 m and name the clear gap instead of the incident side.
+- Race Engineer: stopped cars sitting on track are now called out even when they never moved, and stopped-car warnings have the highest priority.
+- Race Engineer: stopped or slow cars ahead are now called out up to eight seconds ahead, including cars moving back onto the track from the run-off.
+- Race Engineer: gap callouts ignore off-track and pit cars, repeat only when the gap keeps changing in the announced direction, read repeated gaps briefly as "Now ... gap" with minutes and seconds, and omit gap-change rates that exceed the current gap.
 
 ### Internal
-
-- `bun run dev` runs the crash-handling bootstrap, so fatal dev-server errors land in `data/crash.log` beside the dev database and `raceiq.log`.
-- Live Spotter and Race Engineer radio (voice packs, damage, pace and opponent callouts, Engineer Replay) and F1 25 experiments are on in development and CI builds and off in release binaries, which hide their UI, routes and voice-pack checks. The radio's server routes, UI and generated voice-pack source audio live in the `@raceiq/live-engineer` feature package (unused `qwen-v1` clips removed), and the callout engine and wire contracts in `@raceiq/live-engineer-core`.
-- Local dev worktrees share one Turbo cache in the OS temp directory (CI unchanged); `bun run turbo:clean` deletes it.
-- Faster CI: every workflow restores one Bun package cache saved once per platform, browser E2E shards skip full-history checkout and upload smaller artifacts; API-only and pure-logic E2E checks moved to Bun unit/integration tests, and recording suites parse each recording once.
-- The Windows desktop app copies backend crash output into `raceiq.log`, so native crashes such as shutdown exit code 3 leave a readable cause; the log also records memory use at startup and on main-thread stalls.

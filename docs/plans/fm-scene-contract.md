@@ -19,7 +19,7 @@ All responses use `sceneHeaders` (`packages/lap-replay/server/scene-engine/packe
 |---|---|---|---|
 | GET | `/api/replay/fm-scene/venue?trackId=<ordinal>` | `Venue` manifest JSON + `resourceBase` (same shape as F1, served by `createSceneVenues().serve`) | `400` trackId missing, repeated, or not `^(0\|[1-9]\d{0,4})$`; `404` ordinal has no installed layout; `503` no install / install changed; `422` venue index cannot be decoded |
 | GET | `/api/replay/fm-scene/resources/:token/:kind/:id` | `cell`, `mesh`, `material` resources (shapes below) | `400` bad token/kind/id; `404` unknown or retired token, unknown id; `503` install changed; `422` asset decode failure |
-| GET | `/api/replay/fm-scene/car.glb?carId=<ordinal>` | `model/gltf-binary` car body | `400` carId missing, repeated, or not `^[1-9]\d{0,5}$`; `404` car not installed; `503` no install; `422` decode failure |
+| GET | `/api/replay/fm-scene/car.glb?carId=<ordinal>` | `model/gltf-binary` car body | `400` carId missing, repeated, or not `^[1-9]\d{0,5}$`; `404` car not installed; `204` no game installation (use bundled car); `503` installation cannot be opened or changed; `422` decode failure |
 | GET/PUT | `/api/replay/game-installs/fm-2023` | existing generic install-location contract | existing |
 
 `trackId` and `carId` are the values on `LapMeta` (`packages/shared/racing/sessions/types.ts`) written by the FM parser: track ordinal (`readInt32LE(327)`) and car ordinal (`readInt32LE(212)`), as decimal strings.

@@ -19,12 +19,12 @@ test("scenario voice text exposes fuel thresholds and pit urgency lines", () => 
   });
   expect(scenarioVoiceText(["pit-this-lap"])).toEqual({
     state: "pit-this-lap",
-    text: "Pit this lap.",
+    text: "Box this lap.",
     lineId: "pit-this-lap",
   });
   expect(scenarioVoiceText(["pit-pit-pit"])).toEqual({
     state: "pit-pit-pit",
-    text: "Pit pit pit.",
+    text: "Box box box.",
     lineId: "pit-pit-pit",
   });
 });

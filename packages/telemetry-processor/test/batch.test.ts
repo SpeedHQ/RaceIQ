@@ -159,12 +159,12 @@ describe("processTelemetryBatch", () => {
     const result = await processTelemetryBatch("ac-evo", kunosFixtureFrames(path, true, ACEVO_PACKED_MAGIC));
     expect(result.sessions).toHaveLength(1);
     expect(result.sessions[0]).toMatchObject({ gameId: "ac-evo", carId: "Porsche 992 GT3 R Rennsport" });
-    expect(result.laps.map(({ lapNumber, lapTime, complete, invalidReason, byteOffset, frameCount }) => ({
-      lapNumber, lapTime, complete, invalidReason, byteOffset, frameCount,
+    expect(result.laps.map(({ lapNumber, lapTime, complete, valid, invalidReason, byteOffset, frameCount }) => ({
+      lapNumber, lapTime, complete, valid, invalidReason, byteOffset, frameCount,
     }))).toEqual([
-      { lapNumber: 1, lapTime: 92.421, complete: true, invalidReason: "track limits", byteOffset: 17_100, frameCount: 6_864 },
-      { lapNumber: 2, lapTime: 101.358, complete: true, invalidReason: "track limits", byteOffset: 703_400, frameCount: 6_434 },
-      { lapNumber: 3, lapTime: 109.441, complete: false, invalidReason: "incomplete at end of input", byteOffset: 1_346_700, frameCount: 6_940 },
+      { lapNumber: 1, lapTime: 92.421, complete: true, valid: false, invalidReason: "track limits", byteOffset: 17_100, frameCount: 6_864 },
+      { lapNumber: 2, lapTime: 101.358, complete: true, valid: false, invalidReason: "track limits", byteOffset: 703_400, frameCount: 6_434 },
+      { lapNumber: 3, lapTime: 109.441, complete: false, valid: false, invalidReason: "incomplete at end of input", byteOffset: 1_346_700, frameCount: 6_940 },
     ]);
     expect(result.laps[0]).toMatchObject({ classification: "out_lap", valid: false, invalidReason: "track limits" });
   });

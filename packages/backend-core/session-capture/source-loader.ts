@@ -296,7 +296,8 @@ async function* iterateStandaloneManifest(
       while (!companionPending) {
         companionIterator ??= iterateSessionCaptureRecordsFromSource(
           companionSource,
-          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0 },
+          // Companion records are the other half of a primary frame already counted, not extra source frames.
+          { strict: true, allowLegacyFullFrames: true, admission: options.admission, skipFrames: companionSeek ? companionSkip : 0, countScannedFrames: false },
         );
         const next = await companionIterator.next();
         if (next.done) {
@@ -409,6 +410,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
     fromOffset?: number;
     /** Drop this many leading frame records; their sparse deltas are decoded only to continue a chain. */
     skipFrames?: number;
+    countScannedFrames?: boolean;
   } = {},
 ): AsyncGenerator<SessionCaptureRecord> {
   await checkSessionCaptureAdmission(options.admission);
@@ -590,7 +592,7 @@ export async function* iterateSessionCaptureRecordsFromSource(
           prefixOffset = undefined;
           continue;
         }
-        countSourceFrameScanned();
+        if (options.countScannedFrames !== false) countSourceFrameScanned();
         const record: Extract<SessionCaptureRecord, { kind: "frame" }> = { kind: "frame", offset: frameOffset, endOffset: offset, frame };
         if (prefixOffset !== undefined) record.prefixOffset = prefixOffset;
         if (prefix.frameTimeMs !== undefined) record.frameTimeMs = prefix.frameTimeMs;
@@ -671,7 +673,7 @@ export async function loadSessionSource(source: SessionCaptureSource): Promise<L
   let loaded: LoadedSessionSource;
   if (source.rawFile.endsWith(".motec.zip")) {
     if (source.source !== MOTEC_SESSION_SOURCE) throw new Error("Session source archive requires source 'motec'");
-    const archive = decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
+    const archive = await decodeMotecSourceArchive(bytes); const log = parseLd(archive.ldBytes);
     const beacons = archive.ldxBytes ? parseLdxBeacons(archive.ldxBytes.toString("utf8")) : [];
     const target = resolveMotecTarget(source.gameId);
     const carTrack = target.resolveCarTrack(log, { carId: source.carId, trackId: source.trackId });

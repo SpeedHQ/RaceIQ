@@ -69,4 +69,26 @@ describe("BufferedKunosMemoryReader", () => {
     expect(counts().staticReads).toBe(2);
     expect(reader.getLatestBuffers().staticData).not.toBeNull();
   });
+
+  test("copies only the mapped region and zero-fills the rest of an older, smaller section", () => {
+    const reader = new BufferedKunosMemoryReader({
+      physicsSize: 8, graphicsSize: 8, staticSize: 8,
+      physicsName: "p", graphicsName: "g", staticName: "s",
+      sessionIdOffset: null, logPrefix: "Test",
+    });
+    const copied: number[] = [];
+    const internals = reader as unknown as ReaderInternals & { _kernel32: unknown; _ffiPtr: unknown };
+    internals._kernel32 = {
+      symbols: {
+        RtlCopyMemory: (dest: Buffer, _view: number, bytes: number) => {
+          copied.push(bytes);
+          dest.fill(0xff, 0, bytes);
+        },
+      },
+    };
+    internals._ffiPtr = (buf: Buffer) => buf;
+    const page = internals._readMapped({ view: 1, size: 8, readableBytes: 5 } as never);
+    expect(copied).toEqual([5]);
+    expect([...page]).toEqual([255, 255, 255, 255, 255, 0, 0, 0]);
+  });
 });

@@ -7,7 +7,7 @@ import { m } from "@/paraglide/messages";
 import { practiceAlerts, practiceSummary, selectPracticeFinding, type PracticeFinding } from "./practice-coach-data";
 import { PracticeReferences } from "./PracticeReferences";
 import { PracticeLiveCoaching } from "./PracticeLiveCoaching";
-import type { LiveTelemetryView } from "@/lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 function usePracticeObservations(laps: LapMeta[], sessionId: number | null) {
   const summary = practiceSummary(laps, sessionId);
