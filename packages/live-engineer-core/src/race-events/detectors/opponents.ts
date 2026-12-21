@@ -365,6 +365,7 @@ const createHazardState = (): HazardState =>
 const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
 const HAZARD_STOPPED_RANGE_M = 400;
 const HAZARD_SLOW_RANGE_M = 300;
+const HAZARD_LOCATED_RANGE_M = 250;
 const HAZARD_COOLDOWN_MS = 30_000;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
 
@@ -419,7 +420,7 @@ function runHazards(
     kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
     {
       carCount: cars.length, distanceM: nearest.distanceM,
-      ...(kind === "stopped" && nearest.side !== null
+      ...(kind === "stopped" && nearest.side !== null && (nearest.distanceM <= HAZARD_LOCATED_RANGE_M || nearest.blocking === false)
         ? { side: nearest.side, blocking: nearest.blocking, coverage: nearest.coverage, clearSide: nearest.clearSide }
         : {}),
     },
