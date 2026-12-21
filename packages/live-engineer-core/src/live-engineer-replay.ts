@@ -13,6 +13,7 @@ import { renderOpponentPace } from "./live-engineer-renderer";
 import type { LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { LiveEngineerCalloutMessageV3, LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import type { Point } from "@raceiq/shared/racing/tracks/geometry/types";
 
 import { isLiveEngineerSubsystemSupported } from "@raceiq/shared/platform/runtime/release-feature-flags";
 export type LiveEngineerReplayScenario = "fuel-warning-escalation" | "critical-fuel-pit-sequence" | "sufficient-fuel-control" | "scheduled-pit-sequence" | "f1-opponent-lap-pace";
@@ -24,6 +25,7 @@ export interface LiveEngineerSessionReplayInput {
   scenario?: LiveEngineerReplayScenario;
   compactTimeline?: boolean;
   policyFactory?: ConstructorParameters<typeof LiveEngineerVoiceEngine>[0]["policyFactory"];
+  trackCorridor?: { leftEdge: readonly Point[]; rightEdge: readonly Point[] } | null;
 }
 
 const REPLAY_VALUE_IDS = new Set([
@@ -135,6 +137,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
   });
   const radar = new ProximityRadar();
   const gapTrends = new GapTrendTracker();
+  gapTrends.setTrackCorridor(input.trackCorridor ?? null);
   let latestFrame: LiveResolvedSemanticFrame | null = null;
   const candidateDetails = (candidate: LiveEngineerRuntimeCandidate): Partial<LiveEngineerReplayAnnotationV1> => ({ candidateId: candidate.candidateId, priority: candidate.priority, payload: candidate.renderParameters, evidence: candidate.sourceFactIds, family: "relation" in candidate.renderParameters ? "opponent-pace" : candidate.renderParameters.triggerFamily });
   const pitScenario = input.scenario === "critical-fuel-pit-sequence" || input.scenario === "scheduled-pit-sequence";

@@ -670,12 +670,12 @@ describe("gap conversation context follows what was actually spoken", () => {
     return { engine, texts, spotter };
   };
 
-  test("a continuation right after the same car's call keeps the pronoun wording", () => {
+  test("a continuation right after the same car's call keeps the short repeat wording", () => {
     const { engine, texts } = harness();
     consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
     consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
     expect(texts()).toHaveLength(2);
-    expect(texts()[1]).toMatch(/^He's still (gaining on|closing on) you/);
+    expect(texts()[1]).toBe("Now eight tenths gap.");
   });
 
   test("a spotter call in between makes the continuation name the car", () => {

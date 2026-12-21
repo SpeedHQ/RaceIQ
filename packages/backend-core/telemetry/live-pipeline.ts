@@ -75,6 +75,9 @@ function inputMarkerTrackerFor(skipHistorySeeding: boolean, racingLineMarkers: b
 export class LiveTelemetryPipeline {
   private sectorTracker = new SectorTracker();
   private segmentTracker = new SegmentTracker();
+  private _trackerSessionId: number | null = null;
+  private _trackerTrackId = "";
+  private _trackerCarId = "";
   private pitTracker = raceStrategyRuntime().createPitTracker();
   private inputMarkerTracker: InputMarkerTracker;
   private _lapDetector: ILapDetector | null = null;
@@ -100,11 +103,12 @@ export class LiveTelemetryPipeline {
   private _raceEventDetector = new RaceEventDetector();
   private _proximityRadar = new ProximityRadar();
   private _proximityBeeper = new ProximityBeeper((pan) => {
-    const { enabled, volume } = getProximityBeepSettings();
-    if (enabled && volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
+    const { volume } = getProximityBeepSettings();
+    if (volume > 0) this.ws.broadcastNotification({ type: "proximity-beep", pan, volume } satisfies ProximityBeepMessageV1);
   });
   private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
+  private _markerRouteId: string | null = null;
 
   private liveRunRoute(adapter: ServerGameAdapter, packet: TelemetryPacket): LiveRunRoute | null {
     if (this._runRouteTracker?.gameId !== packet.gameId) {
@@ -666,12 +670,8 @@ export class LiveTelemetryPipeline {
   }
 
   private async _resetSessionTrackers(session: SessionState): Promise<void> {
-    const trackIdentity = session.trackId;
-    const carIdentity = session.carId;
     const adapter = getServerGame(session.gameId);
 
-    await this.sectorTracker.reset(trackIdentity, session.gameId, carIdentity);
-    await this.segmentTracker.reset(session.gameId, trackIdentity);
     this.strategy?.bindCaptureEpoch(String(this.recorder.epoch));
     loadSettings();
     this.pitTracker.reset();
@@ -684,14 +684,26 @@ export class LiveTelemetryPipeline {
     this._proximityRadar.reset();
     this._proximityBeeper.reset();
     this._gapTrend.reset();
-    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
-    const boundary = session.gameId === "ac-evo" ? resolveTrackBoundaryReference(session.gameId, trackIdentity) : null;
-    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
-    this.inputMarkerTracker.reset({ gameId: session.gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
+    await this._resetTrackTrackers(session);
     this.pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(adapter).tireWearRate.source !== "unavailable");
     if (this._skipHistorySeeding) this._sessionLaps = [];
     else await this._seedSessionLaps(session.sessionId, session.gameId);
     this._broadcastSessionLaps();
+  }
+
+  /** Trackers keyed by track and car; rerun when the detector backfills an identity the session started without. */
+  private async _resetTrackTrackers(session: SessionState): Promise<void> {
+    const { gameId, trackId: trackIdentity, carId: carIdentity } = session;
+    this._trackerSessionId = session.sessionId;
+    this._trackerTrackId = trackIdentity;
+    this._trackerCarId = carIdentity;
+    this._markerRouteId = null;
+    await this.sectorTracker.reset(trackIdentity, gameId, carIdentity);
+    await this.segmentTracker.reset(gameId, trackIdentity);
+    this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
+    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackIdentity) : null;
+    this._gapTrend.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
+    this.inputMarkerTracker.reset({ gameId, trackIdentity, carIdentity }, this.sectorTracker.getTrackLength());
   }
 
   private _isEngineerEnabled(gameId: GameId): boolean {
@@ -734,9 +746,12 @@ export class LiveTelemetryPipeline {
         this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
         this.segmentTracker.onLapComplete(event.lapTime);
-        if (event.isValid && isPaceLap(event.classification)) {
-          this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
-        }
+        this.sectorTracker.recordLap(
+          event.packets,
+          event.lapTime,
+          event.sectors,
+          event.isValid && isPaceLap(event.classification),
+        );
         if (event.isValid) {
           // Update distance-based wear curves when enabled by the adapter.
           const session = this._lapDetector?.session ?? null;
@@ -748,6 +763,7 @@ export class LiveTelemetryPipeline {
 
       onLapSaved: (event) => {
         this.strategy?.savedLap(event);
+        this.inputMarkerTracker.onLapSaved();
         this.ws.broadcastNotification({ type: "lap-saved", ...event });
 
         // Only populate the active session snapshot with laps owned by that session.
@@ -1012,6 +1028,13 @@ export class LiveTelemetryPipeline {
     }
     this._drainOwnership();
     const currentSession = detector.session;
+    if (
+      currentSession &&
+      currentSession.sessionId === this._trackerSessionId &&
+      (currentSession.trackId !== this._trackerTrackId || currentSession.carId !== this._trackerCarId)
+    ) {
+      await this._resetTrackTrackers(currentSession);
+    }
     const strategyIdentityMatches = !this.strategy || currentSession != null &&
       currentSession.gameId === packet.gameId && currentSession.carId === packet.carId && currentSession.trackId === packet.trackId;
     if (strategyIdentityMatches) this.strategy?.observe(packet);
@@ -1022,6 +1045,11 @@ export class LiveTelemetryPipeline {
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
 
     this._observeDashboardPacket(detector.session?.sessionId, packet, source, frameTimeMs);
+    const runRoute = this.liveRunRoute(adapter, packet);
+    if (runRoute?.routeId && runRoute.routeId !== this._markerRouteId) {
+      this._markerRouteId = runRoute.routeId;
+      this.inputMarkerTracker.setRoute(runRoute.routeId);
+    }
     const sectors = this.sectorTracker.feed(packet);
 
     // Prefer detector state when the adapter marks native best-lap data weak.
@@ -1056,10 +1084,11 @@ export class LiveTelemetryPipeline {
       liveIssues,
       inputMarkers,
       segments,
-      runRoute: this.liveRunRoute(adapter, packet),
+      runRoute,
       receivedAtMs: Date.now(),
     });
-    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+    const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();
+    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity) : null;
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled());
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
     if ((radarResult?.radar || gapTrend) && projection.frame) {
@@ -1073,7 +1102,7 @@ export class LiveTelemetryPipeline {
         logger.error({ err: error }, "Live engineer voice engine failed");
       }
     }
-    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null);
+    if (projection.radarFrame && this._isEngineerEnabled(packet.gameId as GameId)) this._proximityBeeper.update(radarResult?.radar ?? null, maxFrequencyHz);
 
     if (!this._skipDevState && this.ws.wantsDevState) {
       this.ws.broadcastDevState({

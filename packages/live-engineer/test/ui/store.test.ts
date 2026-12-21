@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { useLiveEngineerStore } from "../../ui/store";
 
 const voiceBase = { protocolVersion: 3, mode: "automatic", priority: "normal", sourceSequence: 1, text: "Pace line", segmentIds: ["pace.one"], sessionId: "s", timelineEpoch: 1, createdSessionTimeMs: 0, expiresSessionTimeMs: 1000 } as const;
-const resetStore = () => { useLiveEngineerStore.setState({ voiceCurrent: null, voiceNext: null, playback: "idle", outbound: [] }); return useLiveEngineerStore.getState(); };
+const resetStore = () => { useLiveEngineerStore.setState({ voiceCurrent: null, voiceQueue: [], playback: "idle", outbound: [] }); return useLiveEngineerStore.getState(); };
 const flagLine = (deliveryId: string, flag: string) => ({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId, decisionId: deliveryId, ...voiceBase, segmentIds: [`race-engineer.${flag}-flag`] }) as never;
 
 test("a flag line arriving mid-playback plays right after, keeping only the latest flag", () => {
@@ -24,6 +24,43 @@ test("a lap time arriving while a gap call plays is spoken right after it", () =
   expect(store.takeOutbound()).toBeUndefined();
   store.finishVoiceLine("gap");
   expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("lap");
+});
+
+const damageLine = (deliveryId: string) => ({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId, decisionId: deliveryId, ...voiceBase, segmentIds: [`race-engineer.damage-front-wing`] }) as never;
+const lapLine = (deliveryId: string) => ({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId, decisionId: deliveryId, ...voiceBase, segmentIds: ["lap.lead.your-lap-was"] }) as never;
+
+test("damage arriving while another line plays is spoken right after it", () => {
+  const store = resetStore();
+  store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "gap", decisionId: "gap", ...voiceBase }, 500);
+  store.receiveVoiceLine(damageLine("damage"), 500);
+  expect(store.takeOutbound()).toBeUndefined();
+  store.finishVoiceLine("gap");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("damage");
+});
+
+test("queued damage is never superseded by a later lap time or flag", () => {
+  const store = resetStore();
+  store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "gap", decisionId: "gap", ...voiceBase }, 500);
+  store.receiveVoiceLine(damageLine("damage"), 500);
+  store.receiveVoiceLine(lapLine("lap"), 500);
+  expect(store.takeOutbound()).toBeUndefined();
+  store.finishVoiceLine("gap");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("damage");
+  store.finishVoiceLine("damage");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("lap");
+});
+
+test("damage supersedes a queued lap time and keeps later damage callouts", () => {
+  const store = resetStore();
+  store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "gap", decisionId: "gap", ...voiceBase }, 500);
+  store.receiveVoiceLine(lapLine("lap"), 500);
+  store.receiveVoiceLine(damageLine("damage-1"), 500);
+  store.receiveVoiceLine(damageLine("damage-2"), 500);
+  expect(store.takeOutbound()).toMatchObject({ deliveryId: "lap", status: "failed", reason: "superseded" });
+  store.finishVoiceLine("gap");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("damage-1");
+  store.finishVoiceLine("damage-1");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("damage-2");
 });
 
 test("rejects expired voice lines with terminal expired status", () => { const store = resetStore(); store.receiveVoiceLine({ type: "live-engineer-voice-line", deliveryId: "expired", decisionId: "expired-decision", family: "opponent-pace", ...voiceBase, createdSessionTimeMs: 100, expiresSessionTimeMs: 200 } as never, 300); expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull(); expect(store.takeOutbound()).toMatchObject({ deliveryId: "expired", status: "failed", reason: "expired" }); });

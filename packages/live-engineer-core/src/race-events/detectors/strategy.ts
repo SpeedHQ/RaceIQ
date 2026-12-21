@@ -52,7 +52,7 @@ export const fuelFromVolume = defineHandler({
     const volume = frame.ok<number>("fuel.remaining-volume");
     const perLap = frame.ok<number>("fuel.fuel-per-lap");
     const laps = fuelLapsFromVolume(volume, perLap);
-    if (!finite(laps)) {
+    if (!finite(laps) || (volume as number) <= 0) {
       state.armed = false;
       clearLatches(state);
       return;

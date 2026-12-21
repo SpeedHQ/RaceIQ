@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCarName } from "@/hooks/catalog-queries";
 import { useSessionRecap, useSessions } from "@/hooks/session-queries";
-import { useSettings } from "@/hooks/settings";
+import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { useTrackBoundaries, useTrackName, useTrackOutline } from "@/hooks/track-queries";
 import { formatLapTime } from "@/lib/format";
 import { client } from "@/lib/rpc";
@@ -34,7 +34,7 @@ const overlaysHost: OverlaysHost = {
   Button, Input, Switch, Tabs, TabsContent, TabsList, TabsTrigger,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ContextMenu,
   RaceInfo, CarDamageDiagram, WheelCard, LiveTrackMap, LapTimeChart, WeatherIcon,
-  useTelemetryStore, useGameStore, useGameId, useSettings,
+  useTelemetryStore, useGameStore, useGameId, useSettings, useSaveSettings,
   useCarName, useTrackName, useTrackBoundaries, useTrackOutline, useSessions, useSessionRecap,
 };
 

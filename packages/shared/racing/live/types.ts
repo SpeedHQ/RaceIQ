@@ -13,6 +13,8 @@ export interface LiveSectorData {
   estimatedLap: number;
   deltaToBest: number;
   deltaToLast: number;
+  /** Which lap produced the active delta reference. */
+  deltaReference?: "best" | "last";
 }
 
 export type LiveSegmentState = "done" | "active" | "upcoming";

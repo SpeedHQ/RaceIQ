@@ -232,8 +232,8 @@ describe("GapTrendTracker resets", () => {
     expect(result?.behind?.direction).toBeNull();
   });
 
-  test("R5: a negative, over-120 s or missing gap drops that side and its window", () => {
-    for (const bad of [-1, 121]) {
+  test("R5: a negative, over-1800 s or missing gap drops that side and its window", () => {
+    for (const bad of [-1, 1801]) {
       const tracker = warmed("ac-evo");
       const invalid = feedAt(tracker, "ac-evo", { aheadS: bad, behindS: 4 - 0.125 }, 12.5);
       expect(invalid?.ahead).toBeNull();
@@ -244,6 +244,12 @@ describe("GapTrendTracker resets", () => {
     const tracker = warmed("ac-evo");
     expect(feedAt(tracker, "ac-evo", { aheadS: null, behindS: 4 - 0.125 }, 12.5)?.ahead).toBeNull();
     expect(feedAt(tracker, "ac-evo", both(13), 13)?.ahead?.direction).toBeNull();
+  });
+
+  test("R5b: a far neighbour beyond 120 s stays available", () => {
+    const result = feedAt(new GapTrendTracker(), "ac-evo", { aheadS: 300, behindS: 500 }, 0);
+    expect(result?.ahead).toMatchObject({ gapS: 300 });
+    expect(result?.behind).toMatchObject({ gapS: 500 });
   });
 
   test("R6: session time going backwards clears both sides", () => {
@@ -329,13 +335,14 @@ describe("GapTrendTracker AC Evo derived gaps", () => {
     expect(result?.behind?.gapS).toBeCloseTo(3, 0);
   });
 
-  test("flags a stopped car that was seen moving and a much slower car, nearest first, never a car parked from the start", () => {
+  test("flags stopped cars, including one parked on track from the start, and a much slower car nearest first", () => {
     const result = drive(new GapTrendTracker(), 0, 20);
-    expect(result?.trafficAhead.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["8", "slow"], ["7", "stopped"]]);
+    expect(result?.trafficAhead.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["8", "slow"], ["6", "stopped"], ["7", "stopped"]]);
     expect(result?.trafficAhead[0]?.distanceM).toBeCloseTo(200, -1);
     expect(result?.trafficAhead[0]?.speedMps).toBeCloseTo(10, 0);
-    expect(result?.trafficAhead[1]?.distanceM).toBeCloseTo(300, -1);
-    expect(result?.trafficAhead[1]?.speedMps).toBeLessThan(3);
+    expect(result?.trafficAhead[1]?.distanceM).toBeCloseTo(250, -1);
+    expect(result?.trafficAhead[2]?.distanceM).toBeCloseTo(300, -1);
+    expect(result?.trafficAhead[2]?.speedMps).toBeLessThan(3);
   });
 
   test("reads a closing trend on the car that is being caught", () => {
@@ -346,11 +353,56 @@ describe("GapTrendTracker AC Evo derived gaps", () => {
     expect(result?.ahead?.closingSPerLap).toBeGreaterThan(5);
   });
 
+  test("uses corridor gaps to spot a slowly closing car behind", () => {
+    const tracker = new GapTrendTracker();
+    tracker.setTrackCorridor({
+      leftEdge: [{ x: -1000, z: 6 }, { x: 10000, z: 6 }],
+      rightEdge: [{ x: -1000, z: -6 }, { x: 10000, z: -6 }],
+    });
+    const at = (seconds: number): LiveResolvedSemanticFrame => {
+      const base = frameAt(seconds);
+      const xIndex = base.ids.indexOf("motion.competitor.position-x");
+      const xs = [...(base.values[xIndex]!.value as number[])];
+      xs.fill(5000);
+      xs[ROWS.player] = PLAYER_MPS * seconds;
+      xs[ROWS.behind] = 50.5 * seconds - 100;
+      const values = base.values.map((value, index) => index === xIndex ? resolved("motion.competitor.position-x", xs) : value);
+      return { ...base, values };
+    };
+    let last: LiveGapTrendData | null = null;
+    for (let seconds = 0; seconds <= 30; seconds += 0.25) last = tracker.feed(at(seconds), seconds * 1000);
+    expect(last?.behind?.direction).toBe("closing");
+    expect(last?.behind?.gapS).toBeCloseTo((100 - 0.5 * 30) / 50.5, 1);
+  });
+
   test("a new stream drops the learned timing grid", () => {
     const tracker = new GapTrendTracker();
     drive(tracker, 0, 20);
     const other = { ...frameAt(20.25), streamId: "evo-stream-2" };
     expect(tracker.feed(other, 20_250)).toMatchObject({ version: 1, state: "waiting", ahead: null, behind: null, carsAhead: [], trafficAhead: [], carsCloseAhead: 0, incidents: [], riskyCars: [] });
+  });
+
+  test("a car in a known corner is not reported as a slow car ahead", () => {
+    const edge = (z: number) => Array.from({ length: 151 }, (_, index) => ({ x: -200 + index * 10, z }));
+    const corridor = { leftEdge: edge(6), rightEdge: edge(-6) };
+    const withLapFraction = (seconds: number): LiveResolvedSemanticFrame => {
+      const base = frameAt(seconds);
+      return {
+        ...base,
+        ids: [...base.ids, "timing.lap-fraction"],
+        values: [...base.values, resolved("timing.lap-fraction", (50 * seconds + 200) / 1500)],
+      };
+    };
+    const run = (segments: NamedSegment[] | null): LiveGapTrendData | null => {
+      const tracker = new GapTrendTracker();
+      tracker.setTrackCorridor(corridor);
+      if (segments) tracker.setTrackSegments(segments);
+      let last: LiveGapTrendData | null = null;
+      for (let seconds = 0; seconds <= 20 + 1e-9; seconds += 0.25) last = tracker.feed(withLapFraction(seconds), seconds * 1000);
+      return last;
+    };
+    expect(run(null)?.trafficAhead.some((hazard) => hazard.kind === "slow")).toBe(true);
+    expect(run([{ type: "corner", name: "T1", startFrac: 0.8, endFrac: 0.98 }])?.trafficAhead.some((hazard) => hazard.kind === "slow")).toBe(false);
   });
 });
 

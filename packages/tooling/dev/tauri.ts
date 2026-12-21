@@ -66,7 +66,13 @@ watch(join(process.cwd(), "apps", "desktop", "src-tauri"), { recursive: true }, 
 while (true) {
   rmSync(quitFile, { force: true });
   restartRequested = false;
-  const exitCode = await spawn(["bun", "run", "--cwd", "apps/desktop", "native:dev", "--no-watch"], process.cwd(), nativeEnvironment).exited;
+  // Dev runs the backend from source, so the compiled backend resource may not exist yet.
+  const devConfig = JSON.stringify({ bundle: { resources: [] } });
+  const exitCode = await spawn(
+    ["bun", "run", "--cwd", "apps/desktop", "native:dev", "--no-watch", "--config", devConfig],
+    process.cwd(),
+    nativeEnvironment,
+  ).exited;
   if (restartRequested) continue;
   if (exitCode === 0) process.exit(0);
   console.log(`[Dev] Desktop host exited with code ${exitCode}; waiting for native source changes`);
