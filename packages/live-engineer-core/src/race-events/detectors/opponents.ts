@@ -838,7 +838,8 @@ export const heavyTrafficHandler = <const Req extends TelemetryVariableId, const
   },
 });
 
-const RISKY_DRIVER_GAP_S = 5;
+const RISKY_DRIVER_AHEAD_GAP_S = 8;
+const RISKY_DRIVER_BEHIND_GAP_S = 3;
 const RISKY_DRIVER_REPEAT_MS = 120_000;
 
 interface RiskyCarState { inside: boolean; lastAt: number }
@@ -848,7 +849,7 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"risky-driver-near", Req | "motion.speed", Ready, never, Variant<"risky-driver-near">, RiskyDriverState>({
-  event: "risky-driver-near", method: "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
+  event: "risky-driver-near", method: "car graded medium or high risk (score of three or more) within eight seconds ahead or three seconds behind, ignoring a car behind that is opening the gap",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["risky-driver-ahead", "risky-driver-behind"],
   createState: (): RiskyDriverState => ({ cars: new Map(), observedAt: Number.NEGATIVE_INFINITY }),
@@ -860,7 +861,8 @@ export const riskyDriverHandler = <const Req extends TelemetryVariableId, const 
     const near = new Set<string>();
     for (const side of GAP_SIDES) {
       const neighbour = gapTrend[side];
-      if (!neighbour || neighbour.carId === null || neighbour.gapS > RISKY_DRIVER_GAP_S) continue;
+      const limit = side === "ahead" ? RISKY_DRIVER_AHEAD_GAP_S : RISKY_DRIVER_BEHIND_GAP_S;
+      if (!neighbour || neighbour.carId === null || neighbour.gapS > limit) continue;
       if (side === "behind" && neighbour.direction === "opening") continue;
       const risky = gapTrend.riskyCars.find((car) => car.carId === neighbour.carId);
       if (!risky || !isCalloutRiskLevel(risky.level)) continue;
