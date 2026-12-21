@@ -3,6 +3,7 @@ import { dashboardName } from "./dashboard-name";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { resolve } from "node:path";
 import { availableHttpPort } from "./available-port";
+import { normalizeDevOnboardingArgs } from "./onboarding-args";
 
 async function run(command: string[]): Promise<void> {
   const process = Bun.spawn(command, {
@@ -16,7 +17,7 @@ async function run(command: string[]): Promise<void> {
   }
 }
 
-const onboarding = parseOnboardingOverride(process.argv.slice(2));
+const onboarding = parseOnboardingOverride(normalizeDevOnboardingArgs(process.argv.slice(2)));
 
 await run(["bun", "run", "dev:proxy"]);
 const serverPort = process.env.SERVER_PORT ?? String(await availableHttpPort());

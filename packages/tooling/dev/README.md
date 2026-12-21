@@ -34,3 +34,8 @@ Paraglide generates JavaScript without its in-process TypeScript declaration pas
 Boundary: development orchestration and generated translation preparation. Release packaging remains under `packages/tooling-build/src/build/`; scripts here do not modify application service configuration.
 
 Focused verification: run each command from repository root and confirm child process startup, inherited output, and non-zero propagation on failure.
+
+Use `bun dev --show-onboarding` or `bun dev --skip-onboarding` to exercise
+either UI state in a local web development run. These are launcher aliases
+for the existing `--onboarding true|false` argument. They do not change
+dashboard authentication, listener settings, or saved configuration.
