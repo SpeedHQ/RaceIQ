@@ -1,5 +1,6 @@
 import { m } from "@/paraglide/messages";
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { LiveRiskLevel } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { MutableRefObject, RefObject } from "react";
 import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-sample";
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
@@ -19,6 +20,12 @@ export interface TrackBoundaryData {
   coordSystem: string;
 }
 const ISSUE_COLORS: Record<TuneIssue["severity"], string> = { info: "var(--status-info)", warn: "var(--status-warning)", critical: "var(--status-danger)" };
+const RISK_COLORS: Record<LiveRiskLevel, string> = {
+  clean: "var(--risk-clean)",
+  low: "var(--risk-low)",
+  medium: "var(--risk-medium)",
+  high: "var(--risk-high)",
+};
 
 function drawCarMarker(ctx: CanvasRenderingContext2D, x: number, y: number, racePosition: number | undefined, fallbackLabel: string | undefined, fill: string, text: string): void {
   ctx.beginPath();
@@ -320,13 +327,14 @@ export function drawLiveTrack({
       for (const competitor of sample.competitors) {
         if (competitor.carIndex === sample.playerCarIndex) continue;
         const [ox, oy] = toCanvas(competitor.position.x, competitor.position.z);
-        drawCarMarker(ctx, ox, oy, competitor.racePosition, String(competitor.carIndex), "var(--track-competitor)", "var(--track-competitor-text)");
+        const fill = competitor.riskLevel ? RISK_COLORS[competitor.riskLevel] : "var(--track-competitor)";
+        drawCarMarker(ctx, ox, oy, competitor.racePosition, competitor.carNumber ?? String(competitor.carIndex), fill, "var(--track-competitor-text)");
       }
     }
 
     if (point) {
       const [cx, cy] = toCanvas(point.x, point.z);
-      drawCarMarker(ctx, cx, cy, sample.racePosition, undefined, "var(--track-position)", "var(--track-position-text)");
+      drawCarMarker(ctx, cx, cy, undefined, undefined, "var(--track-position)", "var(--track-position-text)");
     } else if (!isLiveTrace) {
       ctx.fillStyle = "var(--app-text-dim)";
       ctx.font = "var(--text-app-caption) var(--font-sans)";

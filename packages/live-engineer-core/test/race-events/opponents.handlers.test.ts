@@ -69,9 +69,9 @@ const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
 const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard =>
   ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind, side: null, blocking: null, coverage: null, clearSide: null });
 const crash = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 const pileup = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 
 const gapStep = (game: GameId, ms: number, gapTrend: LiveGapTrendData | null, values: Values = {}, over: StepContext = {}): HandlerStep =>
   ({ values: raceValues(game, values), sessionTimeMs: ms, context: context(gapTrend, over) });
@@ -94,8 +94,13 @@ const gapDraft = (game: GameId, side: Side, dir: Dir, variant: string, gap = 2):
 type Closer = { name: string; values?: Values; context?: StepContext };
 const TIMING_COMMON: Closer[] = [
   { name: "the player is spectating", context: { spectating: true } },
-  { name: "the session is not a race", values: { "session.session-type": "qualifying" } },
-  { name: "session type is unknown", values: { "session.session-type": undefined } },
+];
+const TIMING_UNKNOWN_SESSION: Closer = { name: "session type is unknown", values: { "session.session-type": undefined } };
+const TIMING_NOT_RACE: Closer = { name: "the session is not a race", values: { "session.session-type": "qualifying" } };
+const timingClosers = (game: GameId): Closer[] => [
+  ...TIMING_COMMON,
+  ...(game === "ac-evo" ? [] : [TIMING_UNKNOWN_SESSION, TIMING_NOT_RACE]),
+  ...TIMING_CLOSERS[game]!,
 ];
 const TIMING_CLOSERS: Record<string, Closer[]> = {
   acc: [
@@ -175,10 +180,22 @@ const gapTrendScenarios = (game: GameId): Scenario[] => {
   });
   scenarios.push(silentGap("silent just under 0.005 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0049) })));
   scenarios.push(silentGap("silent under 0.3 s per lap", game, trend({ ahead: neighbour(id, 2, 0.29, null) })));
-  scenarios.push(silentGap("silent at a 5.01 s gap", game, sideTrend(game, "ahead", "closing", 5.01)));
+  scenarios.push(silentGap("silent at a 600.01 s gap", game, sideTrend(game, "ahead", "closing", 601)));
+  scenarios.push(silentGap("silent at a 5.01 s gap behind", game, sideTrend(game, "behind", "closing", 5.01)));
   scenarios.push(silentGap("silent with no trend data", game, null));
   scenarios.push(silentGap("silent while the tracker is waiting", game, trend({ state: "waiting" })));
-  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+  if (game === "ac-evo") {
+    scenarios.push({
+      name: "ac-evo fires when session type is unknown or a practice session",
+      steps: [
+        gapStep(game, 1_000, sideTrend(game, "ahead", "closing"), { "session.session-type": undefined }),
+        gapStep(game, 90_000, sideTrend(game, "ahead", "closing"), { "session.session-type": "practice" }),
+      ],
+      emits: [["gap-ahead-closing"], ["gap-ahead-closing"]],
+      drafts: [[gapDraft(game, "ahead", "closing", "gap-ahead-closing")], [gapDraft(game, "ahead", "closing", "gap-ahead-closing")]],
+    });
+  }
+  for (const closer of timingClosers(game)) {
     scenarios.push(silentGap(`silent when ${closer.name}`, game, sideTrend(game, "ahead", "closing"), closer));
   }
   return scenarios;
@@ -210,7 +227,7 @@ const battleScenarios = (game: GameId): Scenario[] => {
     name: "silent for a single car ahead",
     steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2) }))), emits: [[], []],
   }];
-  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+  for (const closer of timingClosers(game)) {
     scenarios.push({
       name: `silent when ${closer.name}`,
       steps: [1_000, 10_000].map((ms) => gapStep(game, ms, close, closer.values, closer.context)), emits: [[], []],
@@ -222,7 +239,7 @@ const battleScenarios = (game: GameId): Scenario[] => {
 const incidentScenarios = (game: GameId): Scenario[] => {
   const draft = (variant: string, id: string, carCount: number): EmittedDraft => ({
     variant, subjectId: `incident:${id}`, evidenceSemanticIds: INCIDENT_EVIDENCE,
-    payload: { carCount, corner: "turn 10", afterCorner: false, ahead: false },
+    payload: { carCount, corner: "turn 10", afterCorner: false, ahead: true },
   });
   const scenarios: Scenario[] = [{
     name: "incident-crash: a lone crash is announced once it has been stopped 3 s",
@@ -239,6 +256,11 @@ const incidentScenarios = (game: GameId): Scenario[] => {
       steps: [gapStep(game, 1_000, trend({ incidents: [pileup("p1", 1_000)] }))], emits: [["incident-pileup"]], drafts: [[draft("incident-pileup", "p1", 3)]],
     });
   }
+  scenarios.push({
+    name: "incident-crash: an incident behind or past 500 m is not announced",
+    steps: [gapStep(game, 4_000, trend({ incidents: [{ ...crash("c2", 0), distanceM: -10 }, { ...pileup("p2", 0), distanceM: 500.01 }] }))],
+    emits: [[]],
+  });
   scenarios.push({ name: "silent without incidents", steps: [gapStep(game, 4_000, trend())], emits: [[]] });
   for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {
     scenarios.push({
@@ -256,6 +278,11 @@ const hazardScenarios = (game: GameId): Scenario[] => {
   const scenarios: Scenario[] = [{
     name: "hazard-stopped-ahead: a stopped car within 400 m with the player above 20 m/s",
     steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400, "stopped")] }))], emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 400)]],
+  }, {
+    name: "hazard-stopped-ahead: carries an off-track location beyond 250 m",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [{ ...hazard("12", 300, "stopped"), side: "right", blocking: false, coverage: 0, clearSide: "left" }] }))],
+    emits: [["hazard-stopped-ahead"]],
+    drafts: [[{ ...draft("hazard-stopped-ahead", 300), payload: { carCount: 1, distanceM: 300, side: "right", blocking: false, coverage: 0, clearSide: "left" } }]],
   }, {
     name: "hazard-slow-ahead: a slow car within 300 m",
     steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 300, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 300)]],
@@ -439,6 +466,14 @@ const lapPaceScenarios = (game: GameId): Scenario[] => {
     variant: "lap-pace-neighbour", subjectId: side, evidenceSemanticIds: GAP_EVIDENCE[game]!, payload: { side, deltaS, source: "native" },
   });
   return [{
+    name: "a transient missing or below-threshold reading does not repeat the same pace",
+    steps: [
+      gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
+      gapStep(game, 101_000, paced(91, -0.04, null)), gapStep(game, 102_000, paced(91, -0.4, 0.5)),
+    ],
+    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], [], []],
+    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [], []],
+  }, {
     name: "fires for both cars when the player's last lap changes and again when either neighbour's pace changes",
     steps: [
       gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),

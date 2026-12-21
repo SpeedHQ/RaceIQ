@@ -131,14 +131,23 @@ describe("gap trend callouts: closing and growing", () => {
     });
   }
 
-  test("closing thresholds: exactly 0.005 s/s, 0.3 s/lap and a 5 s gap fire; 5.01 s does not (acc)", () => {
+  test("closing thresholds: exactly 0.005 s/s, 0.3 s/lap and a 600 s ahead gap fire; 600.01 s does not (acc)", () => {
     const run = (gap: number, perLap: number | null, perS: number | null) => timingAt(createPreviousValueState(), 1_000, { game: "acc", gapTrend: aheadOnly("acc", gap, perLap, perS) }).map(event => event.eventKey);
     expect(run(2, null, 0.005)).toEqual(["gap-ahead-closing"]);
     expect(run(2, null, -0.005)).toEqual(["gap-ahead-growing"]);
     expect(run(2, 0.3, null)).toEqual(["gap-ahead-closing"]);
     expect(run(2, -0.3, null)).toEqual(["gap-ahead-growing"]);
-    expect(run(5, null, 0.01)).toEqual(["gap-ahead-closing"]);
-    expect(run(5.01, null, 0.01)).toEqual([]);
+    expect(run(600, null, 0.01)).toEqual(["gap-ahead-closing"]);
+    expect(run(600.01, null, 0.01)).toEqual([]);
+  });
+
+  test("gap behind fires through 5 s and stays silent above 5 s (acc)", () => {
+    const run = (gap: number) => timingAt(createPreviousValueState(), 1_000, {
+      game: "acc",
+      gapTrend: trend({ behind: neighbour("9", gap, -0.5, -0.01) }),
+    }).map(event => event.eventKey);
+    expect(run(5)).toEqual(["gap-behind-growing"]);
+    expect(run(5.01)).toEqual([]);
   });
 
   test("closing rate per second wins over the per-lap rate; a flat per-second rate falls back to per-lap (acc)", () => {
@@ -234,6 +243,8 @@ describe("gap trend gates per game", () => {
   type Closer = { name: string; values?: Values; context?: Partial<RaceEventContextV1> };
   const COMMON_CLOSERS: Closer[] = [
     { name: "the player is spectating", context: { spectating: true } },
+  ];
+  const NON_AC_EVO_CLOSERS: Closer[] = [
     { name: "the session is not a race", values: { "session.session-type": "qualifying" } },
     { name: "session type is unknown", values: { "session.session-type": undefined } },
   ];
@@ -272,13 +283,18 @@ describe("gap trend gates per game", () => {
     ],
   };
   for (const game of GAP_GAMES) {
-    for (const closer of [...COMMON_CLOSERS, ...CLOSERS[game]!]) {
+    for (const closer of [...COMMON_CLOSERS, ...(game === "ac-evo" ? [] : NON_AC_EVO_CLOSERS), ...CLOSERS[game]!]) {
       test(`${game} gap-ahead-closing: silent when ${closer.name}`, () => {
         const out = timingAt(createPreviousValueState(), 1_000, { game, values: closer.values, context: closer.context, gapTrend: aheadOnly(game, 2, 0.5, 0.01) });
         expect(out).toEqual([]);
       });
     }
   }
+
+  test("ac-evo gap-ahead-closing fires outside a race session", () => {
+    const out = timingAt(createPreviousValueState(), 1_000, { game: "ac-evo", values: { "session.session-type": "practice" }, gapTrend: aheadOnly("ac-evo", 2, 0.5, 0.01) });
+    expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
+  });
 
   test("iracing gap-ahead-closing: still fires under context.caution because its gate reads session flags, not the caution context", () => {
     const out = timingAt(createPreviousValueState(), 1_000, { game: "iracing", context: { caution: true }, gapTrend: aheadOnly("iracing", 2, 0.5, 0.01) });
@@ -591,9 +607,9 @@ describe("hazard-ahead callout", () => {
 });
 
 const crash = (id: string, startedAtMs: number, over: Partial<LiveTrackIncident> = {}): LiveTrackIncident =>
-  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
 const pileup = (id: string, startedAtMs: number, over: Partial<LiveTrackIncident> = {}): LiveTrackIncident =>
-  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null, ...over });
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"];
 const incidentDraft = (key: "incident-crash" | "incident-pileup", id: string, carCount: number, corner: string, afterCorner: boolean, ahead: boolean): Draft =>
   ({ eventKey: key, subjectId: `incident:${id}`, payload: { carCount, corner, afterCorner, ahead }, evidenceSemanticIds: INCIDENT_EVIDENCE as Draft["evidenceSemanticIds"] });
@@ -604,11 +620,11 @@ const incidentAt = (state: PreviousValueState, ms: number, game: GameId, inciden
 describe("incident callouts", () => {
   for (const game of GAP_GAMES) {
     test(`${game} incident-crash: fires for a lone crash once it has been stopped 3 s`, () => {
-      expect(incidentAt(incidentState(), 4_000, game, [crash("c1", 1_000)])).toEqual(incidentDraft("incident-crash", "c1", 1, "turn 10", false, false));
+      expect(incidentAt(incidentState(), 4_000, game, [crash("c1", 1_000)])).toEqual(incidentDraft("incident-crash", "c1", 1, "turn 10", false, true));
     });
 
     test(`${game} incident-pileup: fires at once for a group of 3 stopped cars`, () => {
-      expect(incidentAt(incidentState(), 1_000, game, [pileup("p1", 1_000)])).toEqual(game === "lmu" ? null : incidentDraft("incident-pileup", "p1", 3, "turn 10", false, false));
+      expect(incidentAt(incidentState(), 1_000, game, [pileup("p1", 1_000)])).toEqual(game === "lmu" ? null : incidentDraft("incident-pileup", "p1", 3, "turn 10", false, true));
     });
 
     for (const closer of [...TRAFFIC_COMMON_CLOSERS, ...TRAFFIC_CLOSERS[game]!]) {
@@ -632,15 +648,11 @@ describe("incident callouts", () => {
     expect(incidentAt(incidentState(), 11_001, "acc", [crash("c1", 1_000)])).toBeNull();
   });
 
-  test("incident ahead flag: within 0.15 of a lap ahead is ahead:true, 0.16 is false, behind the player wraps around (acc)", () => {
-    const at = (incidentLap: number | null, playerLap: number | undefined) =>
-      incidentAt(incidentState(), 4_000, "acc", [crash("c1", 1_000, { lapFraction: incidentLap })], { "timing.lap-fraction": playerLap })!.payload.ahead;
-    expect(at(0.15, 0)).toBe(true);
-    expect(at(0.16, 0)).toBe(false);
-    expect(at(0.05, 0.95)).toBe(true);
-    expect(at(0.9, 0.95)).toBe(false);
-    expect(at(null, 0)).toBe(false);
-    expect(at(0.1, undefined)).toBe(false);
+  test("incidents behind, beyond 500 m, or without a distance are not called (acc)", () => {
+    expect(incidentAt(incidentState(), 4_000, "acc", [crash("behind", 1_000, { distanceM: -10 })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "acc", [crash("far", 1_000, { distanceM: 500.01 })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "acc", [crash("unknown", 1_000, { distanceM: null })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "acc", [crash("limit", 1_000, { distanceM: 500 })])).not.toBeNull();
   });
 
   test("incident payload carries afterCorner and car count from the incident (acc)", () => {
@@ -656,45 +668,27 @@ describe("incident callouts", () => {
     expect(incidentAt(state, 12_000, "acc", [crash("c1", 1_000)])).toBeNull();
   });
 
-  test("acc incident calls keep 8 s apart; a second crash inside 45 s of the last far crash is swallowed, not queued", () => {
-    const state = incidentState();
-    expect(incidentAt(state, 4_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 })])).not.toBeNull();
-    expect(incidentAt(state, 6_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 }), crash("c2", 3_000, { lapFraction: 0.6 })])).toBeNull();
-    expect(incidentAt(state, 12_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 }), crash("c2", 5_000, { lapFraction: 0.6 })])).toBeNull();
-    expect(incidentAt(state, 13_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 }), crash("c2", 5_000, { lapFraction: 0.6 })])).toBeNull();
-  });
-
-  test("acc incident-crash: a near crash (within 0.15 lap ahead) skips the 45 s crash cooldown", () => {
-    const state = incidentState();
-    expect(incidentAt(state, 4_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 })])).not.toBeNull();
-    expect(incidentAt(state, 13_000, "acc", [crash("c1", 1_000, { lapFraction: 0.5 }), crash("c3", 10_000, { lapFraction: 0.1 })])).toEqual(
-      incidentDraft("incident-crash", "c3", 1, "turn 10", false, true),
-    );
-  });
-
-  test("acc incident-crash: a far crash is called again once 45 s have passed since the last crash call", () => {
+  test("acc incident calls keep 8 s apart; a second crash is called after the spacing", () => {
     const state = incidentState();
     expect(incidentAt(state, 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(state, 48_999, "acc", [crash("c2", 46_000)])).toBeNull();
-    const state2 = incidentState();
-    expect(incidentAt(state2, 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(state2, 49_000, "acc", [crash("c2", 46_000)])).toEqual(incidentDraft("incident-crash", "c2", 1, "turn 10", false, false));
+    expect(incidentAt(state, 6_000, "acc", [crash("c1", 1_000), crash("c2", 3_000)])).toBeNull();
+    expect(incidentAt(state, 12_000, "acc", [crash("c1", 1_000), crash("c2", 5_000)])).toEqual(incidentDraft("incident-crash", "c2", 1, "turn 10", false, true));
   });
 
   test("acc incident: the incident nearest ahead of the player is called first", () => {
-    const out = incidentAt(incidentState(), 4_000, "acc", [crash("far", 1_000, { lapFraction: 0.7 }), crash("near", 1_000, { lapFraction: 0.2 })]);
+    const out = incidentAt(incidentState(), 4_000, "acc", [crash("far", 1_000, { distanceM: 400 }), crash("near", 1_000, { distanceM: 100 })]);
     expect(out!.subjectId).toBe("incident:near");
   });
 
   test("acc incident: at equal distance a pileup is called before a crash", () => {
-    const out = incidentAt(incidentState(), 4_000, "acc", [crash("c", 1_000, { lapFraction: 0.3 }), pileup("p", 3_500, { lapFraction: 0.3 })]);
+    const out = incidentAt(incidentState(), 4_000, "acc", [crash("c", 1_000, { distanceM: 100 }), pileup("p", 3_500, { distanceM: 100 })]);
     expect(out!.eventKey).toBe("incident-pileup");
   });
 
   test("acc incident: a crash that grows into a pileup is called again as a pileup and counted as fresh news", () => {
     const state = incidentState();
     expect(incidentAt(state, 4_000, "acc", [crash("g", 1_000)])!.eventKey).toBe("incident-crash");
-    expect(incidentAt(state, 13_000, "acc", [pileup("g", 1_000, { carCount: 2 })])).toEqual(incidentDraft("incident-pileup", "g", 2, "turn 10", false, false));
+    expect(incidentAt(state, 13_000, "acc", [pileup("g", 1_000, { carCount: 2 })])).toEqual(incidentDraft("incident-pileup", "g", 2, "turn 10", false, true));
     expect(incidentAt(state, 22_000, "acc", [pileup("g", 1_000, { carCount: 2 })])).toBeNull();
   });
 
@@ -1044,8 +1038,8 @@ describe("gap trend variants for every gap game", () => {
         });
       }
 
-      test(`${game} gap-${side}: silent at a 5.01 s gap, fires at 5 s, silent below 0.005 s/s (0.0049) with no per-lap rate`, () => {
-        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, "closing", 5.01) })).toEqual([]);
+      test(`${game} gap-${side}: silent at a 600.01 s gap, fires at 600 s, silent below 0.005 s/s (0.0049) with no per-lap rate`, () => {
+        expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, "closing", 600.01) })).toEqual([]);
         expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: sideTrend(game, side, "closing", 5) })).toHaveLength(1);
         const slow = (perS: number) => trend({ [side]: neighbour(sideId(game, side), 2, null, perS) });
         expect(timingAt(createPreviousValueState(), 1_000, { game, gapTrend: slow(0.0049) })).toEqual([]);

@@ -258,13 +258,17 @@ describe("completed-lap recording boundary", () => {
     ]);
   });
 
-  test("dirty pace laps still seed the reference lap and best lap", async () => {
+  test("dirty laps seed the last-lap reference until a clean lap becomes the best reference", async () => {
     const { pipeline } = makePipeline();
     const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
     detectorPort._buildCallbacks().onLapComplete!({
       lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: false, classification: null, sectors: null,
     });
     const tracker = pipeline as unknown as { sectorTracker: { getDebugState(): Record<string, unknown> } };
-    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: 90, refLapTime: 90 });
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: Infinity, refLapTime: null, lastRefLapTime: 90 });
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 3, packets: completedPackets(), lapDistStart: 0, lapTime: 88, isValid: true, classification: null, sectors: null,
+    });
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: 88, refLapTime: 88, lastRefLapTime: 88 });
   });
 });

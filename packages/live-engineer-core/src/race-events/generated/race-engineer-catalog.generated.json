@@ -72,8 +72,7 @@
             "motion.competitor.position-z",
             "motion.speed",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [],
           "optional": [],
@@ -1039,8 +1038,7 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [
             "motion.speed"
@@ -1525,9 +1523,7 @@
             "race.flag-status",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1559,9 +1555,7 @@
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1586,9 +1580,7 @@
             "motion.speed",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1612,9 +1604,7 @@
             "session.session-state",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1639,9 +1629,7 @@
             "timing.gap.car-ahead",
             "timing.gap.car-behind"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1814,8 +1802,7 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [
             "motion.speed"
@@ -2101,7 +2088,6 @@
           "missing": [
             "identity.player-car-class-id",
             "race.competitor.car-class-id",
-            "race.competitor.car-index",
             "race.competitor.connected",
             "race.competitor.pit-status"
           ]
@@ -2184,7 +2170,6 @@
           "status": "no-data",
           "method": "competitor lap count rises",
           "missing": [
-            "race.competitor.car-index",
             "race.competitor.laps-complete"
           ]
         },
@@ -2784,6 +2769,8 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.car-number",
             "race.flag-status",
             "race.pit-status",
             "timing.best-lap",

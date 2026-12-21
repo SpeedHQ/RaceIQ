@@ -4,6 +4,7 @@ import { cornerKey } from "@raceiq/shared/racing/tracks/keys";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { resolveLapSegments } from "../lap-analysis/insights";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import {
   BRAKE_ON,
   LineStationWalker,
@@ -15,6 +16,7 @@ import {
   type ReadyRacingLine,
 } from "../racing-line/compare";
 import { getPersonalRacingLine, loadCachedReadyRacingLine } from "../racing-line/service";
+import { waitForRacingLineBuild } from "../racing-line/worker";
 
 export interface RacingLineReference {
   line: ReadyRacingLine;
@@ -22,7 +24,7 @@ export interface RacingLineReference {
   segmentNames: ReadonlyMap<string, string>;
 }
 
-export type RacingLineLoader = (gameId: GameId, trackId: string, carId: string) => Promise<RacingLineReference | null>;
+export type RacingLineLoader = (gameId: GameId, trackId: string, carId: string, routeId?: string | null) => Promise<RacingLineReference | null>;
 
 export function segmentNamesByCornerKey(segments: readonly NamedSegment[]): Map<string, string> {
   const names = new Map<string, string>();
@@ -34,17 +36,21 @@ export function segmentNamesByCornerKey(segments: readonly NamedSegment[]): Map<
 }
 
 /** Ready line for the current lap set, or null while it is missing or still building; a miss enqueues the build. */
-async function buildableRacingLine(gameId: GameId, trackId: string, carId: string): Promise<ReadyRacingLine | null> {
-  const line = await getPersonalRacingLine(gameId, trackId, carId);
-  return line.status === "ready" ? line : null;
+async function buildableRacingLine(gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<ReadyRacingLine | null> {
+  const line = await getPersonalRacingLine(gameId, trackId, carId, routeId);
+  if (line.status === "ready") return line;
+  if (line.status !== "computing") return null;
+  await waitForRacingLineBuild(gameId, trackId, carId, routeId);
+  return loadCachedReadyRacingLine(gameId, trackId, carId, routeId);
 }
 
 /** Prefers the cached ready line, even one built from an older lap set; otherwise builds for the current laps. */
-export const loadRacingLineReference: RacingLineLoader = async (gameId, trackId, carId) => {
-  const cached = await loadCachedReadyRacingLine(gameId, trackId, carId);
-  const line = cached ?? await buildableRacingLine(gameId, trackId, carId);
+export const loadRacingLineReference: RacingLineLoader = async (gameId, trackId, carId, routeId) => {
+  const cached = await loadCachedReadyRacingLine(gameId, trackId, carId, routeId);
+  const line = cached ?? await buildableRacingLine(gameId, trackId, carId, routeId);
   if (!line) return null;
-  return { line, segmentNames: segmentNamesByCornerKey(resolveLapSegments(gameId, trackId)) };
+  const segments = routeId ? tryGetServerGame(gameId)?.trackGeometry?.routeSegments?.(trackId, routeId)?.segments : undefined;
+  return { line, segmentNames: segmentNamesByCornerKey(segments ?? resolveLapSegments(gameId, trackId)) };
 };
 
 interface CornerLive {
@@ -107,7 +113,10 @@ export class LiveRacingLine {
   /** `CurrentLap` restarts at the line; corners spanning it need time that keeps counting. */
   private advanceClock(lapTimeS: number): void {
     if (!Number.isFinite(lapTimeS)) return;
-    if (this.previousLapTimeS !== null) this.clockS += lapTimeS >= this.previousLapTimeS ? lapTimeS - this.previousLapTimeS : lapTimeS;
+    if (this.previousLapTimeS !== null) {
+      if (lapTimeS < this.previousLapTimeS) this.startLap();
+      this.clockS += lapTimeS >= this.previousLapTimeS ? lapTimeS - this.previousLapTimeS : lapTimeS;
+    }
     this.previousLapTimeS = lapTimeS;
   }
 

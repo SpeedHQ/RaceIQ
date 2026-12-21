@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "c13b0661da4b0513c63f12d44eac751d3e81dfca98f2f5bc3e9d1195c9be60d3"
+    "contentHash": "6c91b187a7db96732310b171dbc2fa2492cdf773ebb521a1c82d517ae4688a25"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -21929,6 +21929,7 @@
           "kind": "normalized",
           "nativeUnit": "count",
           "sources": [
+            "acc.acEvo.playerCarIndex",
             "acc.acEvo.playerSlot"
           ],
           "freshness": "continuous",
@@ -21945,10 +21946,11 @@
             "version": "1",
             "deterministic": true,
             "declaredInputs": [
+              "acc.acEvo.playerCarIndex",
               "acc.acEvo.playerSlot"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "4d7cb94b5b2db2ed806ca84d174b5b324c8b1e4ee5243c7d154ee129fe754faa"
+            "codeHash": "5c5ce345cf3d27a1b3b32aeb88d9ffab633018d398cd8b410ef9a3f12936c07a"
           }
         },
         "iracing": {
@@ -33800,9 +33802,30 @@
           }
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
+          "kind": "normalized",
+          "nativeUnit": "count",
+          "sources": [
+            "acc.acEvo.competitorCarIndexes"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "normalization": "convert count to index",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "ac-evo:race.competitor.car-index:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "acc.acEvo.competitorCarIndexes"
+            ],
+            "missingDataPolicy": "require-all",
+            "codeHash": "dd099cd45be841d645c185c3d973df9796c9d268cfba06877f2dc2f0ac2d8c65"
+          }
         },
         "iracing": {
           "kind": "normalized",
@@ -34017,22 +34040,31 @@
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "kind": "direct",
+          "nativeUnit": "text",
+          "sources": [
+            "acc.acEvo.competitorCarNumbers"
+          ],
+          "freshness": "continuous",
+          "description": "ac-evo parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-ac-evo/src/parser.ts"
+          },
+          "limitations": []
         },
         "iracing": {
           "kind": "direct",
@@ -34051,17 +34083,17 @@
         "lmu": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         },
         "gt7": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent source value is currently identified for this parser."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
       "valueType": "structured",
@@ -92889,6 +92921,28 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.competitorCarIndexes",
+        "label": "Competitor Car Indexes",
+        "unit": "count",
+        "dataType": "readonly number[]",
+        "description": "Stable per-slot car identities derived from the shared-memory car-ID table.",
+        "semanticId": "race.competitor.car-index",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.competitorCarNumbers",
+        "label": "Competitor Car Numbers",
+        "unit": "text",
+        "dataType": "readonly string[]",
+        "description": "Stable compact display numbers assigned per player car ID.",
+        "semanticId": "race.competitor.car-number",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.currentBhp",
         "label": "Current Bhp",
         "unit": "bhp",
@@ -93285,12 +93339,24 @@
         "retention": "exact"
       },
       {
+        "path": "acc.acEvo.playerCarIndex",
+        "label": "Player Car Index",
+        "unit": "count",
+        "dataType": "number",
+        "count": 1,
+        "description": "Stable player car identity derived from the shared-memory car-ID table.",
+        "semanticId": "identity.player-car-index",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "acc.acEvo.playerSlot",
         "label": "Player Slot",
         "unit": "count",
         "dataType": "number",
         "count": 1,
-        "description": "Calibrated shared-memory slot of the player car; absent until calibration locks.",
+        "description": "Legacy calibrated shared-memory slot; present only when per-player IDs are unavailable.",
         "semanticId": "identity.player-car-index",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -111908,13 +111974,13 @@
         "recorded": 208
       },
       "ac-evo": {
-        "total": 301,
+        "total": 304,
         "packet": 127,
-        "extension": 142,
+        "extension": 145,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 269
+        "recorded": 272
       },
       "iracing": {
         "total": 981,

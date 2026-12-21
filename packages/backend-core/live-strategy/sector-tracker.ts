@@ -61,6 +61,7 @@ export class SectorTracker {
   private initialized = false;
   private prevCurrentLap = 0;
   private refLap: ReferenceLap | null = null;
+  private lastRefLap: ReferenceLap | null = null;
   private lapTouchedPitLane = false;
   private currentTrackIdentity: string | null = null;
   private currentCarIdentity: string | null = null;
@@ -82,6 +83,7 @@ export class SectorTracker {
     this.initialized = false;
     this.prevCurrentLap = 0;
     this.refLap = null;
+    this.lastRefLap = null;
     this.currentTrackIdentity = trackIdentity;
     this.currentCarIdentity = carIdentity;
     this.currentGameId = gameId;
@@ -201,12 +203,12 @@ export class SectorTracker {
           0,
           packet.LastLap - completedTime,
         );
-        // bestTimes only updated from pace laps (via updateRefLap / seeding)
+        // bestTimes only updated from clean pace laps (via recordLap / updateRefLap / seeding)
       }
 
       if (packet.LastLap > 0) {
         this.lastLapTime = packet.LastLap;
-        // bestLapTime is only updated from pace laps (via updateRefLap / seeding)
+        // bestLapTime is only updated from clean pace laps (via recordLap / updateRefLap / seeding)
       }
 
       // Refine track length from actual completed distance.
@@ -257,18 +259,19 @@ export class SectorTracker {
     // delta = liveTime - refTimeAtSameDistance; estimated = bestLapTime + delta
     let estimatedLap = 0;
     let deltaToBest = 0;
+    const reference = this.refLap ?? this.lastRefLap;
     if (pitLaneState(packet) === true) this.lapTouchedPitLane = true;
-    if (this.refLap && !this.lapTouchedPitLane && packet.CurrentLap > 0) {
+    if (reference && !this.lapTouchedPitLane && packet.CurrentLap > 0) {
       const lapDist = packet.DistanceTraveled - this.lapDistStart;
       if (lapDist > 0) {
         const refTime = interpolateMonotonic(
-          this.refLap.times,
-          this.refLap.distances,
+          reference.times,
+          reference.distances,
           lapDist,
         );
         if (refTime !== null && refTime >= 0) {
           deltaToBest = packet.CurrentLap - refTime;
-          estimatedLap = this.refLap.lapTime + deltaToBest;
+          estimatedLap = reference.lapTime + deltaToBest;
         }
       }
     }
@@ -276,6 +279,9 @@ export class SectorTracker {
     const deltaToLast = estimatedLap > 0 && this.lastLapTime > 0
       ? estimatedLap - this.lastLapTime
       : 0;
+    const referenceLapTime = this.refLap
+      ? this.bestLapTime
+      : this.lastRefLap?.lapTime ?? this.bestLapTime;
 
     return {
       sectorCount: this.sectorCount,
@@ -285,10 +291,11 @@ export class SectorTracker {
       lastTimes: [...this.lastTimes],
       bestTimes: this.bestTimes.map(t => t === Infinity ? 0 : t),
       lastLapTime: this.lastLapTime,
-      bestLapTime: this.bestLapTime === Infinity ? 0 : this.bestLapTime,
+      bestLapTime: referenceLapTime === Infinity ? 0 : referenceLapTime,
       estimatedLap,
       deltaToBest,
       deltaToLast,
+      deltaReference: this.refLap ? "best" : this.lastRefLap ? "last" : "best",
     };
   }
 
@@ -367,7 +374,7 @@ export class SectorTracker {
     this.bestTimes = Array(this.sectorCount).fill(Infinity);
   }
 
-  /** Update reference lap and bests from a just-completed pace lap. */
+  /** Update the clean best reference lap and bests from a just-completed pace lap. */
   updateRefLap(
     packets: TelemetryPacket[],
     lapTime: number,
@@ -388,6 +395,21 @@ export class SectorTracker {
     }
     if (this.refLap && lapTime >= this.refLap.lapTime) return;
     this.refLap = this.buildRefLapFromPackets(packets, lapTime);
+  }
+
+  /** Record every completed lap; only a clean pace lap replaces the best clean reference. */
+  recordLap(
+    packets: TelemetryPacket[],
+    lapTime: number,
+    sectors?: number[] | null,
+    clean = false,
+  ): void {
+    if (lapTime <= 0) return;
+    this.lastLapTime = lapTime;
+    if (packets.length > 0) this.lastRefLap = this.buildRefLapFromPackets(packets, lapTime);
+    if (sectors && this.currentGame?.nativeSectors) this.lastTimes = [...sectors];
+    if (!clean) return;
+    this.updateRefLap(packets, lapTime, sectors);
   }
 
   /** Initialize tracker state for testing (bypasses async reset/DB). */
@@ -428,6 +450,7 @@ export class SectorTracker {
       prevCurrentLap: this.prevCurrentLap,
       refLapLength: this.refLap?.distances.length ?? 0,
       refLapTime: this.refLap?.lapTime ?? null,
+      lastRefLapTime: this.lastRefLap?.lapTime ?? null,
       currentTrackId: this.currentTrackIdentity,
       currentCarId: this.currentCarIdentity,
     };

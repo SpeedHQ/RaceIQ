@@ -196,6 +196,7 @@ describe("stopped car against the track corridor", () => {
       reading = deriver.update({ playerRow: 0, carIndexes: null, xs: [-50, x], zs: [0, z], skip: () => false, timeMs: index * 100, playerLapFraction: 0.3 });
     }
     expect(reading.incidents[0]?.fraction).toBeCloseTo(0.3 + 350 / 1500, 3);
+    expect(reading.incidents[0]?.distanceM).toBeCloseTo(350, 1);
   });
 });
 
@@ -211,6 +212,19 @@ test("a car the corridor places ahead is not reported behind after the player re
   reading = deriver.update(at(600, 900, 20_400));
   expect(reading.behind).toBeNull();
   expect(reading.ahead.map((car) => car.carId)).toContain("1");
+});
+
+test("a car ahead beyond 90 s remains the next car ahead", () => {
+  const deriver = new AcEvoGapDeriver();
+  const at = (playerX: number, carX: number, timeMs: number) => ({
+    playerRow: 0, carIndexes: null, xs: [playerX, carX], zs: [0, 0], skip: () => false, timeMs, playerLapFraction: null,
+  });
+  deriver.update(at(0, -10, 0));
+  deriver.update(at(0, 0, 100));
+  deriver.update(at(0, 100, 200));
+  const reading = deriver.update(at(0, 100, 100_000));
+  expect(reading.ahead.map((car) => car.carId)).toEqual(["1"]);
+  expect(reading.ahead[0]!.gapS).toBeGreaterThan(90);
 });
 
 describe("track cuts against the track corridor", () => {
@@ -248,4 +262,56 @@ describe("track cuts against the track corridor", () => {
   test("a car that stops past the edge has not cut the track", () => {
     expect(run(HALF_WIDTH_M + 3, 8, true).cuts).toBe(0);
   });
+});
+
+describe("slow car against a slow corner", () => {
+  const TRACK_START_X = -200;
+  const TRACK_LENGTH_M = 1500;
+  const fractionAtX = (x: number): number => (x - TRACK_START_X) / TRACK_LENGTH_M;
+
+  const run = (corner: { startFrac: number; endFrac: number } | null): AcEvoGapReading => {
+    const deriver = new AcEvoGapDeriver();
+    deriver.setTrackCorridor(straightCorridor());
+    if (corner) deriver.setTrackSegments([{ type: "corner", name: "T1", ...corner }]);
+    let reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [0, 150, 100], zs: [0, 0, 0],
+      skip: () => false, timeMs: 0, playerLapFraction: fractionAtX(0),
+    });
+    for (let step = 1; step <= 25; step += 1) {
+      const playerX = 5 * step;
+      reading = deriver.update({
+        playerRow: 0, carIndexes: null, xs: [playerX, 150 + 2 * step, 100 + 4.5 * step], zs: [0, 0, 0],
+        skip: () => false, timeMs: step * 100, playerLapFraction: fractionAtX(playerX),
+      });
+    }
+    return reading;
+  };
+
+  test("a car taking a known slow corner at normal speed is not called slow", () => {
+    expect(run({ startFrac: 0.24, endFrac: 0.3 }).traffic.filter((hazard) => hazard.kind === "slow")).toEqual([]);
+  });
+
+  test("the same speed on a straight is a slow car", () => {
+    expect(run(null).traffic.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["1", "slow"]]);
+  });
+});
+
+test("uses corridor distance and speed for continuous car gaps", () => {
+  const deriver = new AcEvoGapDeriver();
+  deriver.setTrackCorridor(TrackCorridorIndex.build(
+    [{ x: -1000, z: 6 }, { x: 10000, z: 6 }],
+    [{ x: -1000, z: -6 }, { x: 10000, z: -6 }],
+  )!);
+  const update = (seconds: number): AcEvoGapReading => deriver.update({
+    playerRow: 0, carIndexes: [1001, 1002, 1003],
+    xs: [50 * seconds, 300 + 49.5 * seconds, 50.5 * seconds - 100],
+    zs: [0, 0, 0], skip: () => false, timeMs: seconds * 1000, playerLapFraction: null,
+  });
+  update(0);
+  let reading = update(0);
+  for (let seconds = 1; seconds <= 30; seconds += 1) reading = update(seconds);
+  expect(reading.ahead[0]?.carId).toBe("1002");
+  expect(reading.ahead[0]?.gapS).toBeCloseTo((300 - 0.5 * 30) / 50, 1);
+  expect(reading.behind?.carId).toBe("1003");
+  expect(reading.behind?.gapS).toBeCloseTo((100 - 0.5 * 30) / 50.5, 1);
 });

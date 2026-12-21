@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `9b9f0b26e7bbaa74b2d8dca4889f054869d8fb99afa5de12a89692c08808c2c1`
-- Content SHA-256: `c13b0661da4b0513c63f12d44eac751d3e81dfca98f2f5bc3e9d1195c9be60d3`
+- Generator source SHA-256: `f03cb33f37e0296f0a5e1705f09fbd702f3afa3765a78766b9f844b7629f0437`
+- Content SHA-256: `6c91b187a7db96732310b171dbc2fa2492cdf773ebb521a1c82d517ae4688a25`
 
 ## Coverage
 
@@ -17,7 +17,7 @@
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
 | f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
-| ac-evo | 301 | 269 | 127 | 142 | 0 | 0 | 32 |
+| ac-evo | 304 | 272 | 127 | 145 | 0 | 0 | 32 |
 | iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
 | lmu | 268 | 268 | 127 | 141 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView, pointForLiveTrackSample } from "../src/components/live-track/live-track-sample";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 
@@ -46,6 +47,9 @@ describe("canonical live track samples", () => {
         distanceM: 500,
         lapFraction: 0.25,
         positionM: { x: 10, z: 20 },
+        playerCarIndex: undefined,
+        racePosition: undefined,
+        competitors: [],
         yawRad: 0.5,
         speedMps: 20,
       });
@@ -69,6 +73,29 @@ describe("canonical live track samples", () => {
     ];
     expect(pointForLiveTrackSample(sample("acc"), outline, { useWorldPosition: true })).toBeNull();
     expect(pointForLiveTrackSample(sample("acc", { positionM: { x: 0, z: 0 } }), outline, { useWorldPosition: true })).toEqual({ x: 0, z: 0 });
+  });
+
+  test("maps stable competitor numbers and risk levels onto track competitors", () => {
+    const base = view("ac-evo");
+    const withCompetitors: LiveTelemetryView = {
+      ...base,
+      competitors: [
+        { carIndex: 123, carNumber: "7", worldX: 1, worldZ: 2 },
+        { carIndex: 456, carNumber: "8", worldX: 3, worldZ: 4 },
+        { carIndex: 789, carNumber: "9", worldX: 5, worldZ: 6 },
+      ],
+    };
+    const gapTrend = {
+      riskTracked: true,
+      riskyCars: [{ carId: "123", level: "high", incidentCount: 3, trackCutCount: 0, driverName: null, carNumber: "7" }],
+    } as LiveGapTrendData;
+    const mapped = liveTrackSampleFromView(withCompetitors, gapTrend).competitors!;
+    expect(mapped).toEqual([
+      { carIndex: 123, carNumber: "7", position: { x: 1, z: 2 }, racePosition: undefined, riskLevel: "high" },
+      { carIndex: 456, carNumber: "8", position: { x: 3, z: 4 }, racePosition: undefined, riskLevel: "clean" },
+      { carIndex: 789, carNumber: "9", position: { x: 5, z: 6 }, racePosition: undefined, riskLevel: "clean" },
+    ]);
+    expect(liveTrackSampleFromView(withCompetitors).competitors![0]!.riskLevel).toBeUndefined();
   });
 
   test("dead-reckons from canonical speed and yaw without simulator branches", () => {

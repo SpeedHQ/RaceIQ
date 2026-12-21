@@ -108,6 +108,7 @@ export class LiveTelemetryPipeline {
   });
   private _gapTrend = new GapTrendTracker();
   private _runRouteTracker: { gameId: string; track: ((packet: TelemetryPacket) => LiveRunRoute | null) | undefined } | null = null;
+  private _markerRouteId: string | null = null;
 
   private liveRunRoute(adapter: ServerGameAdapter, packet: TelemetryPacket): LiveRunRoute | null {
     if (this._runRouteTracker?.gameId !== packet.gameId) {
@@ -696,6 +697,7 @@ export class LiveTelemetryPipeline {
     this._trackerSessionId = session.sessionId;
     this._trackerTrackId = trackIdentity;
     this._trackerCarId = carIdentity;
+    this._markerRouteId = null;
     await this.sectorTracker.reset(trackIdentity, gameId, carIdentity);
     await this.segmentTracker.reset(gameId, trackIdentity);
     this._gapTrend.setTrackSegments(this.segmentTracker.trackSegments);
@@ -744,9 +746,12 @@ export class LiveTelemetryPipeline {
         this.strategy?.prepareLap(event);
         this.inputMarkerTracker.onLapComplete(event, this.sectorTracker.getTrackLength());
         this.segmentTracker.onLapComplete(event.lapTime);
-        if (isPaceLap(event.classification)) {
-          this.sectorTracker.updateRefLap(event.packets, event.lapTime, event.sectors);
-        }
+        this.sectorTracker.recordLap(
+          event.packets,
+          event.lapTime,
+          event.sectors,
+          event.isValid && isPaceLap(event.classification),
+        );
         if (event.isValid) {
           // Update distance-based wear curves when enabled by the adapter.
           const session = this._lapDetector?.session ?? null;
@@ -758,6 +763,7 @@ export class LiveTelemetryPipeline {
 
       onLapSaved: (event) => {
         this.strategy?.savedLap(event);
+        this.inputMarkerTracker.onLapSaved();
         this.ws.broadcastNotification({ type: "lap-saved", ...event });
 
         // Only populate the active session snapshot with laps owned by that session.
@@ -1039,6 +1045,11 @@ export class LiveTelemetryPipeline {
     if (this._processingCaptureRecorded) this._processingCaptureSource?.acknowledgeRecorded();
 
     this._observeDashboardPacket(detector.session?.sessionId, packet, source, frameTimeMs);
+    const runRoute = this.liveRunRoute(adapter, packet);
+    if (runRoute?.routeId && runRoute.routeId !== this._markerRouteId) {
+      this._markerRouteId = runRoute.routeId;
+      this.inputMarkerTracker.setRoute(runRoute.routeId);
+    }
     const sectors = this.sectorTracker.feed(packet);
 
     // Prefer detector state when the adapter marks native best-lap data weak.
@@ -1073,7 +1084,7 @@ export class LiveTelemetryPipeline {
       liveIssues,
       inputMarkers,
       segments,
-      runRoute: this.liveRunRoute(adapter, packet),
+      runRoute,
       receivedAtMs: Date.now(),
     });
     const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();

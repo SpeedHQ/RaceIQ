@@ -64,6 +64,21 @@ describe("live telemetry semantics", () => {
     expect(frame.resolveNumber(resolver.slot("identity.player-car-index"))).toMatchObject({ state: "ok", value: 2 });
   });
 
+  test("prefers AC Evo stable player identity and resolves competitor numbers", () => {
+    const ids = ["identity.player-car-index", "race.competitor.car-index", "race.competitor.car-number"];
+    for (const id of ids) expect(liveSemanticIds("ac-evo")).toContain(id);
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ac-evo", requested: ids.map((semanticId) => ({ semanticId })) });
+    const frame = resolver.createFrameView(packet("ac-evo", { acc: { acEvo: {
+      playerCarIndex: 123,
+      playerSlot: 7,
+      competitorCarIndexes: [4321, 123],
+      competitorCarNumbers: ["1", "2"],
+    } } } as unknown as Partial<TelemetryPacket>), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: BigInt(1) });
+    expect(frame.resolveNumber(resolver.slot("identity.player-car-index"))).toMatchObject({ state: "ok", value: 123 });
+    expect(frame.resolveValue(resolver.slot("race.competitor.car-index"))).toMatchObject({ state: "ok", value: [4321, 123] });
+    expect(frame.resolveValue(resolver.slot("race.competitor.car-number"))).toMatchObject({ state: "ok", value: ["1", "2"] });
+  });
+
   test("resolves LMU session type for live frames", () => {
     const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
       simulator: "lmu",

@@ -12,6 +12,7 @@ export type LiveEngineerTextKey = `live_engineer_${string}` | "";
 
 type Ahead = "ahead" | "not-ahead";
 type IncidentPlace = "at-corner" | "after-corner" | "unlocated";
+type IncidentTrackSuffix = "" | ".track-blocked" | ".track-gap" | ".off-track";
 type WithOrGeneric<Detail extends string> = Detail | "generic";
 type RaceTimePhraseId = "race-time-1-minute" | `race-time-${2 | 5 | 10 | 15}-minutes`;
 export type LiveEngineerEventPhraseId =
@@ -31,8 +32,8 @@ export type LiveEngineerEventPhraseId =
   | `hazard-stopped-ahead.${"many" | "with-distance" | "no-distance"}`
   | `hazard-stopped-ahead.located.${"many-blocked" | "many-gap" | "many-side" | "blocked" | "across" | `${"centre" | "left" | "right"}.${"blocking" | "off-track"}`}.${"with-distance" | "no-distance"}`
   | `hazard-slow-ahead.${"with-distance" | "no-distance"}`
-  | `incident-crash.${Ahead}.${IncidentPlace}`
-  | `incident-pileup.${Ahead}.${IncidentPlace}.${"involved" | "unspecified"}${"" | ".track-blocked" | ".track-gap" | ".off-track"}`
+  | `incident-crash.${Ahead}.${IncidentPlace}${IncidentTrackSuffix}`
+  | `incident-pileup.${Ahead}.${IncidentPlace}.${"involved" | "unspecified"}${IncidentTrackSuffix}`
   | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
@@ -110,6 +111,11 @@ function pickVariant<T>(variants: readonly T[], seed: string | undefined, salt: 
 function deltaSpeech(deltaMs: number, locale: CalloutLocale): string | null {
   if (!Number.isFinite(deltaMs) || deltaMs < 0 || deltaMs > 999_000) return null;
   const tenths = Math.floor((deltaMs + 50) / 100);
+  if (tenths >= 600) {
+    const minutes = Math.floor(tenths / 600);
+    const remainder = tenths % 600;
+    return locale.lapTime.spoken(minutes, Math.floor(remainder / 10), remainder % 10);
+  }
   if (tenths === 0) return locale.delta.underTenth;
   if (tenths === 1) return locale.delta.oneTenth;
   if (tenths === 5) return locale.delta.half;
@@ -272,6 +278,7 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
 }
 const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)$/;
 const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
+  if (key.startsWith("gap-behind-")) return undefined;
   const perLap = finiteNumber(payload.closingSPerLap);
   const rate = perLap !== undefined && perLap !== 0 ? deltaSpeech(Math.abs(perLap) * 1000, locale) : null;
   if (!rate) return undefined;
@@ -285,10 +292,9 @@ const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const withRate = (text: string) => rate ? `${text} ${rate}` : text;
   const variants = (gap ? [line.withGap(gap), ...line.generic] : line.generic).map(withRate);
   const detail = gap ? "with-gap" : "generic";
-  const reason = RISKY_DRIVER_REASONS.find((value) => value === payload.riskReason);
-  if (!reason) return speech(`${key}.${detail}`, variants);
+  if (!RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return speech(`${key}.${detail}`, variants);
   const level = payload.riskLevel === "high" ? "high" : "medium";
-  return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level][reason]}`));
+  return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level]}`));
 };
 function battleAheadVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech {
   const three = finiteNumber(payload.carCount) === 3;
@@ -319,14 +325,19 @@ const hazardDistance = (payload: EventPayload, locale: CalloutLocale): string | 
 };
 const incidentCorner = (payload: EventPayload): string | undefined =>
   typeof payload.corner === "string" && payload.corner.trim() ? payload.corner.trim() : undefined;
+const TRACK_SIDES: readonly TrackSide[] = ["left", "centre", "right"];
+const trackSide = (value: unknown): TrackSide | undefined => TRACK_SIDES.find((side) => side === value);
 function incidentCrashVariants(payload: EventPayload, locale: CalloutLocale): EventSpeech | undefined {
   const ahead = payload.ahead === true;
   const corner = incidentCorner(payload);
   const after = payload.afterCorner === true;
-  if (!corner) return speech("incident-crash.not-ahead.unlocated", locale.incident.crashUnlocated);
-  return speech(`incident-crash.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}`, locale.incident.crash(ahead, corner, after));
+  const note = incidentTrackNote(payload, locale);
+  const track = !corner && note?.id === ".off-track" ? undefined : note;
+  const suffix = (variants: readonly string[]): readonly string[] => (track ? variants.map((variant) => `${variant} ${track.text}`) : variants);
+  if (!corner) return speech(`incident-crash.not-ahead.unlocated${track?.id ?? ""}`, suffix(locale.incident.crashUnlocated()));
+  return speech(`incident-crash.${ahead ? "ahead" : "not-ahead"}.${after ? "after-corner" : "at-corner"}${track?.id ?? ""}`, suffix(locale.incident.crash(ahead, corner, after)));
 }
-function pileupTrackNote(payload: EventPayload, locale: CalloutLocale): { id: ".track-blocked" | ".track-gap" | ".off-track"; text: string } | undefined {
+function incidentTrackNote(payload: EventPayload, locale: CalloutLocale): { id: ".track-blocked" | ".track-gap" | ".off-track"; text: string } | undefined {
   if (payload.onTrack === false) return { id: ".off-track", text: locale.incident.track.offTrack };
   if (payload.onTrack !== true) return undefined;
   if (payload.clearSide === "none") return { id: ".track-blocked", text: locale.incident.track.blocked };
@@ -340,7 +351,7 @@ function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): E
   const corner = incidentCorner(payload);
   const after = payload.afterCorner === true;
   const tail = involved ? "involved" : "unspecified";
-  const note = pileupTrackNote(payload, locale);
+  const note = incidentTrackNote(payload, locale);
   const track = !corner && note?.id === ".off-track" ? undefined : note;
   const suffix = (variants: readonly string[]): readonly string[] => (track ? variants.map((variant) => `${variant} ${track.text}`) : variants);
   const id = (place: string) => `incident-pileup.${place}.${tail}${track?.id ?? ""}` as LiveEngineerEventPhraseId;
@@ -350,14 +361,11 @@ function incidentPileupVariants(payload: EventPayload, locale: CalloutLocale): E
 const riskyDriverVariants = (ahead: boolean): EventVariants => (payload, locale) => {
   const side = ahead ? "ahead" : "behind";
   const name = typeof payload.driverName === "string" ? payload.driverName.trim() : "";
-  const reason = RISKY_DRIVER_REASONS.find((value) => value === payload.reason) ?? "incidents";
   const level = payload.level === "high" ? "high" : "medium";
-  if (name) return speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, reason, level));
+  if (name) return speech(`risky-driver-${side}.named.${level}`, locale.riskyDriver.named(name, ahead, level));
   const number = typeof payload.carNumber === "string" || typeof payload.carNumber === "number" ? String(payload.carNumber).trim() : "";
-  return speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, reason, level));
+  return speech(`risky-driver-${side}.numbered.${level}`, locale.riskyDriver.numbered(number || String(payload.carId), ahead, level));
 };
-const TRACK_SIDES: readonly TrackSide[] = ["left", "centre", "right"];
-const trackSide = (value: unknown): TrackSide | undefined => TRACK_SIDES.find((side) => side === value);
 const HAZARD_ACROSS_COVERAGE = 0.5;
 function hazardStoppedLocated(payload: EventPayload, locale: CalloutLocale, side: TrackSide): EventSpeech {
   const { located } = locale.hazards;

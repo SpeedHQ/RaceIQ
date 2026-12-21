@@ -465,7 +465,7 @@
     },
     {
       "segmentId": "race-engineer.hazard-slow-ahead",
-      "spokenText": "Slow car ahead, careful.",
+      "spokenText": "Slow car ahead.",
       "role": "fixed"
     },
     {
@@ -5660,7 +5660,7 @@
     },
     {
       "lineId": "tires-cold",
-      "spokenText": "Tires are cold. Be careful."
+      "spokenText": "Tires are cold."
     },
     {
       "lineId": "tires-optimal",
@@ -5762,7 +5762,7 @@
     },
     {
       "oracleId": "oracle.tires-cold",
-      "text": "Tires are cold. Be careful.",
+      "text": "Tires are cold.",
       "recipeSegmentIds": []
     },
     {

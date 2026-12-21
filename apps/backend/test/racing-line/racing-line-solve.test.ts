@@ -103,8 +103,19 @@ describe("personal racing line solve (AC Evo capture)", () => {
     expect(ready.basis.lapIds.length).toBeGreaterThanOrEqual(2);
   });
 
-  test("too few laps or a track without boundaries cannot be built", () => {
-    expect(racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, basis.slice(0, 1), "fixture", input.basisScope)).toMatchObject({ status: "insufficient-data" });
+  test("a single clean lap builds a ready racing line", () => {
+    const single = basis.slice(0, 1);
+    const built = racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, single, "fixture-one-lap", input.basisScope);
+    expect("lapIds" in built).toBe(true);
+    if (!("lapIds" in built)) return;
+    const line = solveRacingLine(built);
+    expect(line.status).toBe("ready");
+    if (line.status !== "ready") return;
+    expect(line.basis.lapIds).toEqual([single[0]!.id]);
+  });
+
+  test("no laps or a track without boundaries cannot be built", () => {
+    expect(racingLineBuildInputFromLaps(fixture.gameId, fixture.trackId, [], "fixture", input.basisScope)).toMatchObject({ status: "insufficient-data" });
     expect(racingLineBuildInputFromLaps(fixture.gameId, "no-such-track", basis, "fixture", input.basisScope)).toEqual({ status: "unavailable", reason: "no-track-boundaries" });
   });
 

@@ -1,12 +1,5 @@
 import { capitalize, fillPart, gapLine, present, spokenLapTime } from "./shared";
-import type { RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { CalloutLocale, TrackSide } from "./types";
-
-const DE_RISKY_HIGH_REASONS: Record<RiskyDriverReason, string> = {
-  incidents: "hatte schon viele Zwischenfälle",
-  "track-cuts": "schneidet ständig die Strecke",
-  both: "hatte schon viele Zwischenfälle und schneidet ständig die Strecke",
-};
 
 const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in der Mitte";
 
@@ -73,7 +66,7 @@ export const de: CalloutLocale = {
   radioCheck: "Funkcheck.",
   greeting: ["Hey, hier ist dein Ingenieur. Ich bin per Funk für dich da. Los geht's auf die Strecke.", "Funk ist live, ich bin bei dir. Auf ein gutes Rennen."],
   previewLines: {
-    "tires-cold": "Die Reifen sind kalt. Sei vorsichtig.",
+    "tires-cold": "Die Reifen sind kalt.",
     "tires-optimal": "Die Reifen sind im optimalen Bereich.",
     "pit-this-lap": "Box diese Runde.",
     "pit-pit-pit": "Box, Box, Box.",
@@ -108,7 +101,7 @@ export const de: CalloutLocale = {
     "flag-change": ["Flagge gewechselt.", "Flaggenwechsel."],
     "pit-this-lap": ["Box diese Runde.", "Diese Runde reinkommen."],
     "pit-pit-pit": ["Box, Box, Box."],
-    "tyres-cold": ["Die Reifen sind kalt.", "Die Reifen sind noch kalt, sei vorsichtig.", "Reifen sind kalt, bring Temperatur rein."],
+    "tyres-cold": ["Die Reifen sind kalt.", "Die Reifen sind noch kalt.", "Reifen sind kalt, bring Temperatur rein."],
     "tyres-hot": ["Die Reifen sind heiß.", "Die Reifen laufen heiß.", "Vorsicht, die Reifen sind heiß."],
     "tyres-cooking": ["Die Reifen überhitzen.", "Die Reifen kochen.", "Du überhitzt die Reifen."],
     "water-temperature-hot": ["Wassertemperatur ist hoch.", "Wassertemperatur steigt.", "Achte auf die Wassertemperatur, sie ist hoch."],
@@ -183,8 +176,8 @@ export const de: CalloutLocale = {
     withPosition: (position) => [`Zielflagge. Du kommst als ${position} ins Ziel.`, `Das ist die Flagge, ${position}.`, `Rennen vorbei, du bist ${position}. Gute Leistung.`, `${position} im Ziel. Beim nächsten Mal wieder.`, `Zielflagge, ${position}. Bring es nach Hause.`],
   },
   gapRate: {
-    gaining: (delta) => `Du machst ${delta} pro Runde gut.`,
-    losing: (delta) => `Du verlierst ${delta} pro Runde.`,
+    gaining: (delta) => `Abstand schrumpft um ${delta}.`,
+    losing: (delta) => `Abstand zum Vordermann wächst um ${delta}.`,
   },
   gaps: {
     "gap-ahead-closing": gapLine("Du kommst an das Auto vor dir heran, {gap} Abstand.", "Du holst auf das Auto vor dir auf.", "Du kommst näher ans Auto vor dir."),
@@ -218,34 +211,22 @@ export const de: CalloutLocale = {
     ? [`Du bist ${delta} schneller als in der letzten Runde.`, `Das ist ${delta} schneller als letzte Runde.`, `Du liegst ${delta} vor der letzten Runde.`]
     : [`Du bist ${delta} langsamer als in der letzten Runde.`, `Das ist ${delta} langsamer als das Tempo der letzten Runde.`, `Du liegst ${delta} hinter der letzten Runde.`],
   gapRisk: {
-    medium: {
-      incidents: "Vorsicht, er hatte schon ein paar Vorfälle.",
-      "track-cuts": "Vorsicht, er schneidet ständig die Strecke.",
-      both: "Vorsicht, er hatte schon ein paar Vorfälle und schneidet ständig die Strecke.",
-    },
-    high: {
-      incidents: "Gib ihm viel Platz, er hatte schon viele Zwischenfälle.",
-      "track-cuts": "Gib ihm viel Platz, er schneidet ständig die Strecke.",
-      both: "Gib ihm viel Platz, er hatte schon viele Zwischenfälle und schneidet ständig die Strecke.",
-    },
+    medium: "Oranges Risiko.",
+    high: "Rotes Risiko.",
   },
   riskyDriver: {
-    named: (name, ahead, reason, level) => {
-      const where = ahead ? "voraus" : "hinter dir";
-      if (level === "high") return [`Pass auf, ${name} ${where} ${DE_RISKY_HIGH_REASONS[reason]}. Gib ihm Platz.`];
-      return [reason === "incidents" ? `Vorsicht, ${name} ${where} hatte schon ein paar Vorfälle.` : reason === "track-cuts" ? `Vorsicht, ${name} ${where} schneidet ständig die Strecke.` : `Vorsicht, ${name} ${where} war in einigen Zwischenfällen verwickelt und schneidet ständig die Strecke.`];
-    },
-    numbered: (number, ahead, reason, level) => {
-      const where = ahead ? "voraus" : "hinter dir";
-      if (level === "high") return [`Pass auf, Auto ${number} ${where} ${DE_RISKY_HIGH_REASONS[reason]}. Gib ihm Platz.`];
-      return [reason === "incidents" ? `Vorsicht, Auto ${number} ${where} hatte schon ein paar Vorfälle.` : reason === "track-cuts" ? `Vorsicht, Auto ${number} ${where} schneidet ständig die Strecke.` : `Vorsicht, Auto ${number} ${where} war in einigen Zwischenfällen verwickelt und schneidet ständig die Strecke.`];
-    },
+    named: (name, ahead, level) => level === "high"
+      ? [`Rotes Risiko, ${name} ${ahead ? "voraus" : "hinter dir"}.`]
+      : [`Oranges Risiko, ${name} ${ahead ? "voraus" : "hinter dir"}.`],
+    numbered: (number, ahead, level) => level === "high"
+      ? [`Rotes Risiko, Auto ${number} ${ahead ? "voraus" : "hinter dir"}.`]
+      : [`Oranges Risiko, Auto ${number} ${ahead ? "voraus" : "hinter dir"}.`],
   },
   hazards: {
     located: {
       stoppedSide: (side, blocking, distance) => {
         if (side === "centre") return [distance ? `Auto steht mitten auf der Strecke, ${distance} Meter voraus. Seite wählen.` : "Auto steht mitten auf der Strecke voraus. Seite wählen."];
-        if (!blocking) return [distance ? `Auto steht neben der Strecke ${sideWhere(side)}, ${distance} Meter voraus. Vorsicht.` : `Auto steht neben der Strecke ${sideWhere(side)} voraus. Vorsicht.`];
+        if (!blocking) return [distance ? `Auto steht neben der Strecke ${sideWhere(side)}, ${distance} Meter voraus.` : `Auto steht neben der Strecke ${sideWhere(side)} voraus.`];
         if (side === "left") return [distance ? `Auto steht links, ${distance} Meter voraus. Rechts vorbei.` : "Auto steht links voraus. Rechts vorbei."];
         return [distance ? `Auto steht rechts, ${distance} Meter voraus. Links vorbei.` : "Auto steht rechts voraus. Links vorbei."];
       },
@@ -257,7 +238,7 @@ export const de: CalloutLocale = {
     },
     stoppedMany: ["Autos stehen auf der Strecke voraus, möglicher Unfall. Vorsicht."],
     stopped: (distance) => present(distance ? `Auto steht ${distance} Meter voraus auf der Strecke, könnte ein Unfall sein. Vorsicht.` : undefined, "Auto steht voraus auf der Strecke, könnte ein Unfall sein. Vorsicht."),
-    slow: (distance) => present(distance ? `Langsames Auto voraus, ${distance} Meter.` : undefined, "Langsames Auto voraus, Vorsicht."),
+    slow: (distance) => present(distance ? `Langsames Auto voraus, ${distance} Meter.` : undefined, "Langsames Auto voraus."),
   },
   incident: {
     track: {
@@ -267,20 +248,20 @@ export const de: CalloutLocale = {
     },
     crash: (ahead, corner, after) => [`Vorfall ${ahead ? "voraus " : ""}${after ? "nach" : "bei"} ${corner}.`],
     pileup: (ahead, corner, after, involved) => [`${involved ? `Unfall mit ${involved} Autos` : "Mehrfahrzeugvorfall"} ${ahead ? "voraus " : ""}${after ? "nach" : "bei"} ${corner}${ahead ? ". Achtung." : "."}`],
-    crashUnlocated: ["Vorfall auf der Strecke. Achtung."],
+    crashUnlocated: () => ["Vorfall auf der Strecke. Achtung."],
     pileupUnlocated: (involved) => [`${involved ? `Unfall mit ${involved} Autos` : "Mehrfahrzeugvorfall"} auf der Strecke. Achtung.`],
   },
   flags: {
     black: ["Schwarze Flagge. Schwarze Flagge."],
     blue: ["Blaue Flagge.", "Blaue Flagge, schnelleres Auto hinter dir."],
     green: ["Grüne Flagge.", "Wir sind grün."],
-    yellow: ["Gelbe Flagge.", "Gelbe Flagge, Vorsicht."],
+    yellow: ["Gelbe Flagge."],
     red: ["Rote Flagge."],
-    white: ["Weiße Flagge.", "Weiße Flagge, Vorsicht.", "Weiße Flagge, langsames Auto voraus.", "Langsames Auto voraus, weiße Flagge."],
+    white: ["Weiße Flagge.", "Weiße Flagge, langsames Auto voraus.", "Langsames Auto voraus, weiße Flagge."],
     checkered: ["Zielflagge."],
     penalty: ["Strafflagge gezeigt.", "Strafflagge."],
     black_white: ["Schwarz-weiße Flagge. Das ist eine Verwarnung, fahr sauber.", "Schwarz-weiße Flagge, du wurdest verwarnt. Achte auf die Streckenbegrenzung.", "Verwarnungsflagge, schwarz-weiß. Fahr sauberer."],
-    red_yellow_stripes: ["Rutschige Strecke voraus, rot-gelbe Flagge.", "Rot-gelbe Flagge, die Oberfläche ist rutschig. Vorsicht.", "Pass auf, rutschige Oberfläche voraus."],
+    red_yellow_stripes: ["Rutschige Strecke voraus, rot-gelbe Flagge.", "Rot-gelbe Flagge, die Oberfläche ist rutschig.", "Pass auf, rutschige Oberfläche voraus."],
     mechanical: ["Mechanische Flagge. Box diese Runde zur Reparatur."],
     none: ["Flaggen aufgehoben.", "Die Strecke ist frei.", "Keine Flaggen mehr."],
   },

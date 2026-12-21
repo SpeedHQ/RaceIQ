@@ -172,7 +172,7 @@ export interface OverlaysHost {
   RaceInfo: ComponentType<OverlaysRaceInfoProps>;
   CarDamageDiagram: ComponentType<{ damage: CarDamage; className?: string }>;
   WheelCard: ComponentType<OverlaysWheelCardProps>;
-  LiveTrackMap: ComponentType<{ view: LiveTelemetryView | null; embedded?: boolean; zoom?: TrackMapZoom }>;
+  LiveTrackMap: ComponentType<{ view: LiveTelemetryView | null; gapTrend?: LiveGapTrendData | null; embedded?: boolean; zoom?: TrackMapZoom }>;
   LapTimeChart: ComponentType<{ sessionLaps: LapMeta[]; height?: number; yTicks?: number; maxLaps?: number }>;
   WeatherIcon: ComponentType<{ weather: number | undefined }>;
 

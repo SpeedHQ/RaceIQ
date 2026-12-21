@@ -15,6 +15,11 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { createAcEvoDistanceState, integrateDistance, type AcEvoDistanceState } from "./distance";
 import { calibratePlayerSlot, createPlayerSlotState, type PlayerSlotState } from "./player-slot";
 import {
+  createAcEvoPlayerIdentityState,
+  readAcEvoPlayerIdentities,
+  type AcEvoPlayerIdentityState,
+} from "./player-identity";
+import {
   PHYSICS,
   GRAPHICS_EVO,
   TYRE_STATE,
@@ -38,6 +43,7 @@ export interface AcEvoParserCache {
   lastTrack: string;
   lastTrackConfiguration: string;
   playerSlotState: PlayerSlotState;
+  playerIdentityState: AcEvoPlayerIdentityState;
   framesUntilSlotRecheck: number;
   slotCheckActiveCars: number;
   distanceState: AcEvoDistanceState;
@@ -53,6 +59,7 @@ export function createAcEvoParserCache(): AcEvoParserCache {
     lastTrack: "",
     lastTrackConfiguration: "",
     playerSlotState: createPlayerSlotState(),
+    playerIdentityState: createAcEvoPlayerIdentityState(),
     framesUntilSlotRecheck: 0,
     slotCheckActiveCars: -1,
     distanceState: createAcEvoDistanceState(),
@@ -70,6 +77,7 @@ interface AcEvoParserCheckpointV1 {
     lastTrack: string;
     lastTrackConfiguration: string;
     playerSlotState: { slot: number; scores: number[]; scoredFrames: number; previousCoordinates: number[] };
+    playerIdentityState?: { numbers: Record<string, number>; nextNumber: number };
     distanceState: AcEvoDistanceState;
   };
 }
@@ -90,6 +98,10 @@ export function captureAcEvoParserCheckpoint(cache: AcEvoParserCache): Uint8Arra
         scoredFrames: cache.playerSlotState.scoredFrames,
         previousCoordinates: Array.from(cache.playerSlotState.previousCoordinates),
       },
+      playerIdentityState: {
+        numbers: Object.fromEntries(cache.playerIdentityState.numbers),
+        nextNumber: cache.playerIdentityState.nextNumber,
+      },
       distanceState: { ...cache.distanceState },
     },
   };
@@ -105,6 +117,7 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
   }
   const cache = checkpoint?.cache;
   const player = cache?.playerSlotState;
+  const identity = cache?.playerIdentityState;
   const distance = cache?.distanceState;
   const distanceFields: (keyof AcEvoDistanceState)[] = [
     "previousPacketId", "previousSpeedMps", "previousCurrentKm", "anchorM", "integralUnit",
@@ -119,6 +132,13 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
       !Array.isArray(player.previousCoordinates) || player.previousCoordinates.length !== 180 ||
       !player.scores.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
       !player.previousCoordinates.every((value) => Number.isFinite(value) && Math.abs(value) <= 3.402823466e38) ||
+      (identity !== undefined && (
+        typeof identity !== "object" || identity === null || Array.isArray(identity) ||
+        !Number.isInteger(identity.nextNumber) || identity.nextNumber < 1 ||
+        typeof identity.numbers !== "object" || identity.numbers === null || Array.isArray(identity.numbers) ||
+        !Object.entries(identity.numbers).every(([key, value]) =>
+          key.length > 0 && Number.isInteger(value) && value >= 1 && value < identity.nextNumber)
+      )) ||
       !distance || typeof distance !== "object" || Array.isArray(distance) ||
       !distanceFields.every((key) => Number.isFinite(distance[key]))) {
     throw new Error("Invalid or unsupported AC Evo parser checkpoint");
@@ -127,6 +147,9 @@ export function restoreAcEvoParserCheckpoint(bytes: Uint8Array): AcEvoParserCach
     ...cache,
     framesUntilSlotRecheck: 0,
     slotCheckActiveCars: -1,
+    playerIdentityState: identity
+      ? { numbers: new Map(Object.entries(identity.numbers)), nextNumber: identity.nextNumber }
+      : createAcEvoPlayerIdentityState(),
     playerSlotState: {
       slot: player.slot,
       scores: Float32Array.from(player.scores),
@@ -370,6 +393,7 @@ export function parseAcEvoBuffers(
     carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
     carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
   }
+  const playerIdentities = readAcEvoPlayerIdentities(graphicsBuf, lobbyCarCount, cache.playerIdentityState);
 
   // --- Static (v0.6) ---
   const startingAmbient = staticBuf.readFloatLE(STATIC_EVO.starting_ambient_temperature_c.offset);
@@ -417,7 +441,14 @@ export function parseAcEvoBuffers(
     lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
     carPositionX,
     carPositionZ,
-    ...(cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount ? { playerSlot: cache.playerSlotState.slot } : {}),
+    ...(playerIdentities?.playerCarIndex !== undefined ? { playerCarIndex: playerIdentities.playerCarIndex } : {}),
+    ...(playerIdentities ? {
+      competitorCarIndexes: playerIdentities.competitorCarIndexes,
+      competitorCarNumbers: playerIdentities.competitorCarNumbers,
+    } : {}),
+    ...(playerIdentities?.playerCarIndex === undefined && cache.playerSlotState.slot >= 0 && cache.playerSlotState.slot < lobbyCarCount
+      ? { playerSlot: cache.playerSlotState.slot }
+      : {}),
 
     escLevel: graphicsBuf.readInt8(elecBase + ELECTRONICS.esc_level),
     engineMapLevel,
