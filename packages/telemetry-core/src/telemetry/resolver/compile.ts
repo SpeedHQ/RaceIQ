@@ -46,7 +46,12 @@ class Resolver<NativeFrame> implements CompiledTelemetryResolver<NativeFrame> {
     );
     const visiting = new Set<string>();
     const ordered = new Set<string>();
-    const derivationFor = (id: string, mapping: Mapping): TelemetryDerivation | undefined => (mapping.kind === "derived" ? (custom.get(id) ?? getBuiltinTelemetryDerivation(id)) : undefined);
+    const builtins = new Map<string, TelemetryDerivation | undefined>();
+    const builtinFor = (id: string): TelemetryDerivation | undefined => {
+      if (!builtins.has(id)) builtins.set(id, getBuiltinTelemetryDerivation(id));
+      return builtins.get(id);
+    };
+    const derivationFor = (id: string, mapping: Mapping): TelemetryDerivation | undefined => (mapping.kind === "derived" ? (custom.get(id) ?? builtinFor(id)) : undefined);
     const visit = (id: string): void => {
       if (ordered.has(id)) return;
       if (visiting.has(id)) {

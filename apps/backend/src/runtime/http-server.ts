@@ -3,8 +3,6 @@ import { resolve, sep } from "node:path";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { MAX_IBT_BYTES } from "../imports/iracing-ibt";
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
-import { isLiveEngineerAudioPath, serveLiveEngineerAudio } from "@raceiq/live-engineer/server";
-import { featureFlags } from "@raceiq/runtime-config/feature-flags";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
 import { beginRequestAuthorization, httpAccess, withDirectLocalAiAccess, type HttpAccess } from "./http-access";
 
@@ -63,16 +61,12 @@ export function startHttpServer({ app, port, staticDir, devPublicDir, access = {
       const url = new URL(req.url);
       if (url.pathname === "/ws") {
         // `/ws` is a public overlay read (PUBLIC_OVERLAY_READS), so open sockets need no session recheck.
-        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false } });
+        const upgraded = server.upgrade(req, { data: { createdAt: Date.now(), devTelemetrySubscribed: false, radioSink: url.searchParams.get("radio") === "1" } });
         if (upgraded) return undefined as unknown as Response;
       }
 
       if (url.pathname.startsWith("/api") || url.pathname.startsWith("/studio-api")) {
         return withDirectLocalAiAccess(req, () => app.fetch(req));
-      }
-
-      if (isLiveEngineerAudioPath(url.pathname)) {
-        return featureFlags().liveSpotterEngineer ? serveLiveEngineerAudio(url.pathname) : new Response("Not Found", { status: 404 });
       }
 
       if (staticDir) {

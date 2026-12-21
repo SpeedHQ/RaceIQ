@@ -60,9 +60,13 @@ an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
 installs this release's signed archive through `POST /api/update/apply`, then
 waits for the relaunched app to report the new version.
 
-After a backend build, `bun run dev:tauri` runs the native
-debug host. Backend sources are compiled by `bun run build`; the host
-does not depend on an externally installed Bun at runtime.
+`bun run dev:tauri [--onboarding <value>]` runs the native debug host against
+the development servers: Vite serves the dashboard and overlays with hot
+reload, and the host supervises `bun --watch` on the backend sources. Native
+source changes make the script ask the host to quit gracefully, then rerun
+`tauri dev --no-watch`, so restarts leave no stale tray icon or backend. Packaged
+and plain `tauri dev` builds use the compiled `bun run build` backend instead
+and do not depend on an externally installed Bun at runtime.
 
 ## Navigation
 

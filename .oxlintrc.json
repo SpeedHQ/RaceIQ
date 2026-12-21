@@ -1,7 +1,11 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
-  "jsPlugins": ["@shadcn/lint", { "name": "raceiq", "specifier": "./packages/tooling/quality/sqlite-lint-plugin.js" }],
+  "jsPlugins": [
+    "@shadcn/lint",
+    { "name": "raceiq", "specifier": "./packages/tooling/quality/sqlite-lint-plugin.js" },
+    { "name": "raceiq-overlays", "specifier": "./packages/tooling/quality/overlay-lint-plugin.js" }
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -28,6 +32,19 @@
     "eslint/no-useless-concat": "off",
     "eslint/preserve-caught-error": "off"
   },
+  "overrides": [
+    {
+      "files": [
+        "packages/overlays/ui/components/StreamOverlay.tsx",
+        "packages/overlays/ui/components/overlay-ui.tsx",
+        "packages/overlays/ui/components/InputGraph.tsx",
+        "packages/overlays/ui/components/widgets/**"
+      ],
+      "rules": {
+        "raceiq-overlays/no-card-radius": "error"
+      }
+    }
+  ],
   "env": {
     "builtin": true
   }

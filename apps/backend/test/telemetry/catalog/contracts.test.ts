@@ -224,7 +224,10 @@ describe("semantic telemetry catalog contracts", () => {
     const lapFraction = getTelemetryVariable("timing.lap-fraction");
     expect(lapFraction.canonicalUnit).toBe("fraction");
     expect(lapFraction.games["f1-2025"].kind).toBe("derived");
-    expect(lapFraction.games["ac-evo"].kind).toBe("derived");
+    expect(lapFraction.games["ac-evo"]).toMatchObject({
+      kind: "direct",
+      sources: ["acc.acEvo.normalizedCarPosition"],
+    });
     expect(lapFraction.games.iracing).toMatchObject({
       kind: "normalized",
       sources: ["iracing.lapDistancePct", "iRacing.LapDistPct"],

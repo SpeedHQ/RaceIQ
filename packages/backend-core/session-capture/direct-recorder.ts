@@ -255,7 +255,7 @@ export class DirectCaptureRecording {
             this.current.records -= suffix.reduce((count, frame, index) => count + 1 + (index === 0 ? 0 : frame.prefixRecordCount ?? 0), 0);
             if (this.recordsTrailingContext) this.current.trailingContextFrameCount = suffix.length;
             if (this.current.owner) {
-              this.current.owner.trailing = Math.max(this.current.owner.trailing, 1);
+              this.current.owner.trailing = Math.max(this.current.owner.trailing, suffix.length);
               if (!this.current.owner.finalized) this.current.owner.count = Math.max(0, this.current.owner.count - suffix.length);
             }
             this.current.sourceEnd = window.startOffset;

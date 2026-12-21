@@ -1,0 +1,10 @@
+{"preset":"lmu-multi-lap","game":"lmu","scenario":"recorded-multi-lap","events":[
+[1,"Spotter","spotter-overlap",{"kind":"none","left":[],"right":[],"reset":true}],
+[3,"LapCounter","lap-completed",{"lap":4}],
+[11770,"LapCounter","lap-completed",{"lap":5}],
+[20471,"LapCounter","lap-completed",{"lap":6}],
+[28219,"LapCounter","lap-completed",{"lap":7}],
+[28224,"LapTimes","lap-completed",{"lap":6,"time":85.161865234375}],
+[32195,"LapTimes","pace-update",{"lap":7,"deltaMs":638}],
+[36194,"LapCounter","lap-completed",{"lap":8}]
+]}

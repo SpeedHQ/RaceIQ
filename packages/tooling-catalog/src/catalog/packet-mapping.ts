@@ -650,7 +650,7 @@ function isPacketRepresentationNormalization(
     return true;
   }
   return expressions.some((expression) =>
-    /input255|canonicalGear|clamp|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
+    /input255|canonicalGear|clamp|positiveOrUndefined|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
       expression,
     ),
   );

@@ -47,13 +47,13 @@
     "@types/react-dom": "^19.3.0",
     "client": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.4",
     "libsql": "^0.5.29",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "@raceiq/game-sdk": "workspace:*",
     "@raceiq/db": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
-    "@raceiq/live-engineer-core": "workspace:*"
+    "@raceiq/live-engineer-core": "workspace:*",
+    "@raceiq/race-strategy-core": "workspace:*"
   }
 }

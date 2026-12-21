@@ -22,7 +22,7 @@ bun run build        # Vite production build (no typecheck)
 bun run typecheck    # TypeScript project build plus Storybook typecheck
 bun run lint         # Oxc lint
 bun run test         # Explicitly runs ./test; root bunfig otherwise discovers root test/
-bun run storybook    # Storybook development server on port 6006
+bun run storybook    # Storybook development server on port 6006, or a free port when taken
 bun run snapshot:test       # Render ignored snapshots; no visual comparison
 bun run snapshot:compare    # Compare current stories against origin/main
 bun run snapshot:test:docker

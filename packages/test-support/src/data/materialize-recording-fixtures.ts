@@ -17,7 +17,7 @@ export async function materializeRawFixture(relativeIndex: string): Promise<stri
   const temporary = `${destination}.${randomUUID()}`;
   try {
     await restoreRawRecordingFixture(indexPath, temporary);
-    await rename(temporary, destination);
+    await link(temporary, destination);
   } catch (error) {
     // A parallel owner may have materialized the same content-addressed file first.
     if (!existsSync(destination)) throw error;
@@ -27,24 +27,29 @@ export async function materializeRawFixture(relativeIndex: string): Promise<stri
   return destination;
 }
 
+export async function publishSessionTestFixture(cached: string, sessionDir: string): Promise<void> {
+  const target = join(sessionDir, basename(cached));
+  if ((await stat(target).catch(() => null))?.ino === (await stat(cached)).ino) return;
+  await mkdir(sessionDir, { recursive: true });
+  const temporary = `${target}.${randomUUID()}`;
+  await link(cached, temporary);
+  try {
+    await rename(temporary, target);
+  } catch (error) {
+    // Parallel owners preload the same fixtures; losing the race to an identical link is fine.
+    if ((await stat(target).catch(() => null))?.ino !== (await stat(cached)).ino) throw error;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
 export async function prepareSessionTestFixtures(): Promise<void> {
+  const sessionDir = join(root, "packages/test-fixtures/artifacts/sessions");
   for (const [game, indexes] of Object.entries(FIXTURES)) {
     if (game === "lmu") continue;
     for (const index of indexes) {
       if (basename(index) !== "fixture.json") continue;
-      const cached = await materializeRawFixture(index);
-      const target = join(root, "packages/test-fixtures/artifacts/sessions", basename(cached));
-      if ((await stat(target).catch(() => null))?.ino === (await stat(cached)).ino) continue;
-      const temporary = `${target}.${randomUUID()}`;
-      await link(cached, temporary);
-      try {
-        await rename(temporary, target);
-      } catch (error) {
-        // Parallel owners preload the same fixtures; losing the race to an identical link is fine.
-        if ((await stat(target).catch(() => null))?.ino !== (await stat(cached)).ino) throw error;
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      await publishSessionTestFixture(await materializeRawFixture(index), sessionDir);
     }
   }
 }

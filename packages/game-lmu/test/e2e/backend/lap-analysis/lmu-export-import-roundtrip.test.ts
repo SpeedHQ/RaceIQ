@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq, inArray } from "drizzle-orm";
-import { unzipSync, zipSync } from "fflate";
+import { createZip, readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { sessions, laps } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
@@ -148,7 +148,7 @@ describe("LMU lap export/import round-trip", () => {
     expect(ordinaryImport.laps).toHaveLength(1);
     createdSessions.push(ordinaryImport.laps[0]!.sessionId);
     const selected = await buildLapsZip([player.lapId], { opponentLap: opponent.opponentLapId, opponentRevision: retention.sourceRevision });
-    const selectedArchive = unzipSync(selected.bytes);
+    const selectedArchive = await readZip(selected.bytes);
     const selectedEntry = selected.manifest.entries[0]!;
     const primaryKeys = new Set<string>();
     let previousPrimary: Buffer | null = null;
@@ -175,14 +175,14 @@ describe("LMU lap export/import round-trip", () => {
     delete manifest.entries[0].opponentCompanionFile;
     delete withoutPairing[selected.manifest.entries[0]!.opponentCompanionFile!];
     withoutPairing["manifest.json"] = new TextEncoder().encode(JSON.stringify(manifest));
-    const unpaired = await importLapsZip(zipSync(withoutPairing));
+    const unpaired = await importLapsZip(await createZip(withoutPairing));
     expect(unpaired.imported).toBe(0);
     expect(unpaired.skipped).toBe(1);
-    await expect(importLapsZip(zipSync({ ...selectedArchive, "unowned.opponents.bin.gz": gzipSync(Buffer.from("not a companion")) }))).rejects.toThrow(/unassociated opponent companion/i);
+    await expect(importLapsZip(await createZip({ ...selectedArchive, "unowned.opponents.bin.gz": gzipSync(Buffer.from("not a companion")) }))).rejects.toThrow(/unassociated opponent companion/i);
     for (const opponentRetention of ["removed", "not-recorded"] as const) {
       manifest.entries[0].opponentRetention = opponentRetention;
       withoutPairing["manifest.json"] = new TextEncoder().encode(JSON.stringify(manifest));
-      const playerOnly = await importLapsZip(zipSync(withoutPairing));
+      const playerOnly = await importLapsZip(await createZip(withoutPairing));
       await reconcileLmuOpponentIndexes({ awaitPreparation: true });
       expect(playerOnly.errors).toEqual([]);
       expect(playerOnly.laps).toHaveLength(1);
@@ -202,7 +202,7 @@ describe("LMU lap export/import round-trip", () => {
       expect(restoredFrames.every((frame) => frame.lmuContext?.competitors?.every((competitor) => competitor.isPlayer) ?? true)).toBe(true);
       const contradictory = JSON.parse(new TextDecoder().decode(selectedArchive["manifest.json"]!));
       contradictory.entries[0].opponentRetention = opponentRetention;
-      await expect(importLapsZip(zipSync({ ...selectedArchive, "manifest.json": new TextEncoder().encode(JSON.stringify(contradictory)) }))).rejects.toThrow(/cannot include an opponent companion/i);
+      await expect(importLapsZip(await createZip({ ...selectedArchive, "manifest.json": new TextEncoder().encode(JSON.stringify(contradictory)) }))).rejects.toThrow(/cannot include an opponent companion/i);
     }
     const result = await importLapsZip(selected.bytes);
     await reconcileLmuOpponentIndexes({ awaitPreparation: true });
@@ -421,7 +421,7 @@ describe("LMU lap export/import round-trip", () => {
       [...new Set(expectedEnvelopes.flatMap((envelope) => envelope.values.map((value) => value.semanticId)))].sort(),
     );
     const exported = await buildLapsZip([originalRow.id]);
-    const archive = unzipSync(exported.bytes);
+    const archive = await readZip(exported.bytes);
     const entry = exported.manifest.entries.find(({ file }) => file.endsWith(".bin.gz"))!;
     expect(entry.opponentRetention).toBe("retained");
     expect(entry.opponentCompanionFile).toBeDefined();
@@ -430,12 +430,12 @@ describe("LMU lap export/import round-trip", () => {
     expect(sparseCapture.length).toBeLessThan(original.length * LMU_SHARED_MEMORY_SIZE * 0.75);
     const withoutCompanion = { ...archive };
     delete withoutCompanion[entry.opponentCompanionFile!];
-    const missing = await importLapsZip(zipSync(withoutCompanion));
+    const missing = await importLapsZip(await createZip(withoutCompanion));
     expect(missing.imported).toBe(0);
     expect(missing.skipped).toBe(1);
     const corruptCompanion = Buffer.from(archive[entry.opponentCompanionFile!]!);
     corruptCompanion[corruptCompanion.length - 1] ^= 0xff;
-    const corrupt = await importLapsZip(zipSync({ ...archive, [entry.opponentCompanionFile!]: corruptCompanion }));
+    const corrupt = await importLapsZip(await createZip({ ...archive, [entry.opponentCompanionFile!]: corruptCompanion }));
     expect(corrupt.imported).toBe(0);
     expect(corrupt.skipped).toBe(1);
     const imported = await importLapsZip(exported.bytes);
