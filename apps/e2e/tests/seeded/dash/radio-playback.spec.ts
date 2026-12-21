@@ -138,7 +138,7 @@ test("radio keeps a playing spotter line alive across unrelated toggles", async 
   await raceEngineer.click();
   await expect(raceEngineer).toHaveAttribute("aria-checked", "true");
 
-  await expect.poll(() => page.evaluate(() => ({ ...window.radioAudioProbe }))).toEqual({ contexts: 1, started: 1, stopped: 0, closed: 0 });
+  await expect.poll(() => page.evaluate(() => ({ ...window.radioAudioProbe }))).toEqual({ contexts: 1, started: 1, stopped: 0, closed: 0, oscillators: 0 });
   expect(browserErrors.errors).toEqual([]);
 });
 
