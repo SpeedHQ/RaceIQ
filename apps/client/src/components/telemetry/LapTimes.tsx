@@ -8,50 +8,61 @@ interface LapTimesProps {
   sectors?: LiveSectorData | null;
 }
 
+const firstPositive = (...values: Array<number | undefined>): number | undefined =>
+  values.find((value): value is number => value !== undefined && value > 0);
+
+const liveProjectionLap = (sectors: LiveSectorData | null | undefined): number | undefined => {
+  if (!sectors || !Number.isFinite(sectors.estimatedLap) || sectors.estimatedLap <= 0 || !Number.isFinite(sectors.deltaToBest)) return undefined;
+  return sectors.estimatedLap;
+};
+
+const deltaColorClass = (delta: number | undefined): string => {
+  if (delta === undefined || delta <= 0) return "text-(--delta-gain)";
+  return delta < 1 ? "text-(--delta-focus)" : "text-(--delta-loss)";
+};
+
+const formatLapOrDash = (seconds: number | undefined): string => seconds === undefined ? "--:--.---" : formatLapTime(seconds);
+const formatDelta = (delta: number | undefined): string => delta === undefined ? "--:--.---" : `${delta <= 0 ? "" : "+"}${delta.toFixed(3)}`;
+
 /**
  * LapTimes — Reusable canonical lap timing display showing current, last, best, and delta.
  */
 export function LapTimes({ view, sectors }: LapTimesProps) {
   const { timing } = view;
-  const lastLap = timing.lastLapS !== undefined && timing.lastLapS > 0
-    ? timing.lastLapS
-    : sectors && sectors.lastLapTime > 0 ? sectors.lastLapTime : undefined;
-  const bestLap = timing.bestLapS !== undefined && timing.bestLapS > 0
-    ? timing.bestLapS
-    : sectors && sectors.bestLapTime > 0 ? sectors.bestLapTime : undefined;
+  const lastLap = firstPositive(timing.lastLapS, sectors?.lastLapTime);
+  const bestLap = firstPositive(timing.bestLapS, sectors?.bestLapTime);
   const currentLap = timing.currentLapS;
-  const hasLiveProjection = sectors !== null && sectors !== undefined &&
-    Number.isFinite(sectors.estimatedLap) && sectors.estimatedLap > 0 &&
-    Number.isFinite(sectors.deltaToBest);
-  const deltaToBest = hasLiveProjection ? sectors.deltaToBest : undefined;
-  const deltaColor = deltaToBest === undefined || deltaToBest <= 0 ? "text-(--delta-gain)" : deltaToBest < 1 ? "text-(--delta-focus)" : "text-(--delta-loss)";
+  const estimatedLap = liveProjectionLap(sectors);
+  const hasLiveProjection = estimatedLap !== undefined;
+  const deltaToBest = hasLiveProjection ? sectors!.deltaToBest : undefined;
+  const deltaColor = deltaColorClass(deltaToBest);
 
   return (
     <div className="space-y-1">
       <div className="flex gap-3">
         <div className="w-fit">
           <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_current()}</div>
-          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{currentLap === undefined ? "--:--.---" : formatLapTime(currentLap)}</div>
+          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(currentLap)}</div>
         </div>
         <div className="w-fit">
           <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_est_lap()}</div>
-          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{hasLiveProjection ? formatLapTime(sectors.estimatedLap) : "--:--.---"}</div>
+          <div className="text-3xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(estimatedLap)}</div>
         </div>
         <div className="w-fit">
           <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_delta()}</div>
           <div className={`text-3xl font-mono font-bold tabular-nums leading-none ${deltaToBest === undefined ? "text-app-text-dim" : deltaColor}`}>
-            {deltaToBest === undefined ? "--:--.---" : `${deltaToBest <= 0 ? "" : "+"}${deltaToBest.toFixed(3)}`}
+            {formatDelta(deltaToBest)}
           </div>
         </div>
       </div>
       <div className="flex gap-3">
         <div className="w-fit">
           <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.telemetry_last()}</div>
-          <div className="text-xl font-mono font-bold text-app-text tabular-nums leading-none">{lastLap === undefined ? "--:--.---" : formatLapTime(lastLap)}</div>
+          <div className="text-xl font-mono font-bold text-app-text tabular-nums leading-none">{formatLapOrDash(lastLap)}</div>
         </div>
         <div className="w-fit">
           <div className="text-app-caption text-app-text-muted uppercase tracking-wider">{m.label_best()}</div>
-          <div className="text-xl font-mono font-bold text-(--lap-pace-best) tabular-nums leading-none">{bestLap === undefined ? "--:--.---" : formatLapTime(bestLap)}</div>
+          <div className="text-xl font-mono font-bold text-(--lap-pace-best) tabular-nums leading-none">{formatLapOrDash(bestLap)}</div>
         </div>
       </div>
     </div>

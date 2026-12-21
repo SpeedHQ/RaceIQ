@@ -28,7 +28,7 @@ function carIdKey(idA: bigint, idB: bigint): string {
   return `${idA}:${idB}`;
 }
 
-export interface AcEvoPlayerIdentities {
+interface AcEvoPlayerIdentities {
   playerCarIndex?: number;
   competitorCarIndexes: number[];
   competitorCarNumbers: string[];

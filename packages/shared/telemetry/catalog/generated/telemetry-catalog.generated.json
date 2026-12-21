@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "6c91b187a7db96732310b171dbc2fa2492cdf773ebb521a1c82d517ae4688a25"
+    "contentHash": "facd9982c4093f11e9ab9ccfca1b8663baff37df9f8430cfbc3d56dff47067d7"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -42655,7 +42655,7 @@
             "AC-Evo.Graphics.status"
           ],
           "freshness": "continuous",
-          "normalization": "isRaceOn => status === ACEVO_STATUS.AC_LIVE ? 1 : 0",
+          "normalization": "isRaceOn => Number(status === ACEVO_STATUS.AC_LIVE)",
           "description": "ac-evo maps 1 native source channel into this value.",
           "provenance": {
             "origin": "parser",
@@ -42671,7 +42671,7 @@
               "AC-Evo.Graphics.status"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "710917c76e244114062371e0e138bfd6af10f99e1a1c447a7745360480c3abc5"
+            "codeHash": "ead16c1cd7c92d3551850b239d1460927cb178ce09a2aa6b0a279f4150ba12e8"
           }
         },
         "iracing": {
@@ -71927,7 +71927,7 @@
             ]
           },
           "freshness": "continuous",
-          "normalization": "innerFL > 0 ? innerFL : undefined | innerFR > 0 ? innerFR : undefined | innerRL > 0 ? innerRL : undefined | innerRR > 0 ? innerRR : undefined",
+          "normalization": "positiveOrUndefined(innerFL) | positiveOrUndefined(innerFR) | positiveOrUndefined(innerRL) | positiveOrUndefined(innerRR)",
           "description": "ac-evo maps 4 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -71946,7 +71946,7 @@
               "AC-Evo.Graphics.tyre_rr.tyre_temperature_left"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "cc6b560b73d054a123f22acb22a7c4e1fc253ea58c2dda77ddcf628b32c57733"
+            "codeHash": "48990be752d77f5b789589adde9d0f2b3ef8e15657e13e23dc6411c9b4e1d564"
           }
         },
         "iracing": {
@@ -72053,7 +72053,7 @@
             ]
           },
           "freshness": "continuous",
-          "normalization": "middleFL > 0 ? middleFL : undefined | middleFR > 0 ? middleFR : undefined | middleRL > 0 ? middleRL : undefined | middleRR > 0 ? middleRR : undefined",
+          "normalization": "positiveOrUndefined(middleFL) | positiveOrUndefined(middleFR) | positiveOrUndefined(middleRL) | positiveOrUndefined(middleRR)",
           "description": "ac-evo maps 4 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -72072,7 +72072,7 @@
               "AC-Evo.Graphics.tyre_rr.tyre_temperature_center"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "4c20c47a9eca9bc9a2d050a70af4015aed041a045deb5178759cc0f48df51f9d"
+            "codeHash": "dff960279e86782e67e2ae8ca9c1ca14ed63d0037bd170b5c0a174ab9f1bf5d8"
           }
         },
         "iracing": {
@@ -72179,7 +72179,7 @@
             ]
           },
           "freshness": "continuous",
-          "normalization": "outerFL > 0 ? outerFL : undefined | outerFR > 0 ? outerFR : undefined | outerRL > 0 ? outerRL : undefined | outerRR > 0 ? outerRR : undefined",
+          "normalization": "positiveOrUndefined(outerFL) | positiveOrUndefined(outerFR) | positiveOrUndefined(outerRL) | positiveOrUndefined(outerRR)",
           "description": "ac-evo maps 4 native source channels into this value.",
           "provenance": {
             "origin": "parser",
@@ -72198,7 +72198,7 @@
               "AC-Evo.Graphics.tyre_rr.tyre_temperature_right"
             ],
             "missingDataPolicy": "require-all",
-            "codeHash": "aaf8f0b3f71094b7df2dbd13ef39a9a0749a58c09ccc7d40d10e7950a032499f"
+            "codeHash": "2ccdd093de106627125bdeec139bc5baebd0dcc2f9cc8589cbc00515ae0e193c"
           }
         },
         "iracing": {

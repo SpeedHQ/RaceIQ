@@ -694,6 +694,31 @@ const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({
 });
 type LapPaceNeighbourEmit = Emit<"lap-pace-neighbour", "lap-pace-neighbour">;
 
+function resetLapPaceNeighbour(state: LapPaceNeighbourState): void {
+  state.emitted.ahead = null;
+  state.emitted.behind = null;
+  state.armed = false;
+}
+
+function emitLapPaceSide(
+  state: LapPaceNeighbourState,
+  side: GapSide,
+  gapTrend: NonNullable<HandlerContext<"lap-pace-neighbour">["gapTrend"]>,
+  lastLapS: number,
+  evidence: readonly TelemetryVariableId[],
+  emit: LapPaceNeighbourEmit,
+): void {
+  const neighbour = gapTrend[side];
+  const pace = neighbour?.pace;
+  const deltaS = pace?.lastLapDeltaS;
+  if (!neighbour || !pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
+  if (side === "behind" && neighbour.gapS > MAX_ANNOUNCED_GAP_BEHIND_S) return;
+  const signature = `${neighbour.carId ?? ""}|${pace.lastLapS === null ? "" : pace.lastLapS.toFixed(3)}|${lastLapS.toFixed(3)}|${deltaS.toFixed(3)}|${pace.source}`;
+  if (signature === state.emitted[side]) return;
+  state.emitted[side] = signature;
+  emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
+}
+
 function runLapPaceNeighbour(
   open: boolean,
   now: number,
@@ -703,11 +728,7 @@ function runLapPaceNeighbour(
   emit: LapPaceNeighbourEmit,
 ): void {
   if (!finite(now)) return;
-  if (now < state.observedAt) {
-    state.emitted.ahead = null;
-    state.emitted.behind = null;
-    state.armed = false;
-  }
+  if (now < state.observedAt) resetLapPaceNeighbour(state);
   state.observedAt = now;
   const gapTrend = context.gapTrend;
   const lastLapS = gapTrend?.playerPace?.lastLapS ?? null;
@@ -716,16 +737,7 @@ function runLapPaceNeighbour(
     state.armed = true;
     return;
   }
-  for (const side of GAP_SIDES) {
-    const neighbour = gapTrend[side];
-    const pace = neighbour?.pace;
-    const deltaS = pace?.lastLapDeltaS;
-    if (!neighbour || !pace || (side === "behind" && neighbour.gapS > MAX_ANNOUNCED_GAP_BEHIND_S) || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) continue;
-    const signature = `${neighbour.carId ?? ""}|${pace.lastLapS === null ? "" : pace.lastLapS.toFixed(3)}|${lastLapS.toFixed(3)}|${deltaS.toFixed(3)}|${pace.source}`;
-    if (signature === state.emitted[side]) continue;
-    state.emitted[side] = signature;
-    emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
-  }
+  for (const side of GAP_SIDES) emitLapPaceSide(state, side, gapTrend, lastLapS, evidence, emit);
 }
 
 export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(

@@ -7,33 +7,58 @@ const appended = (outbound: Outbound[], message: Outbound): Outbound[] => [...ou
 type ScheduledVoiceLine = LiveEngineerVoiceLineMessageV3 & { playbackDeadlineMs: number; chained?: boolean };
 const failed = (deliveryId: string, reason: "superseded" | "expired"): Outbound => ({ type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId, status: "failed", reason });
 interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceQueue: ScheduledVoiceLine[]; playback: "idle" | "playing" | "failed"; outbound: Outbound[]; testLineRequest: { id: number; volume: number } | null; requestTestLine: (volume: number) => void; greetingRequest: { id: number; language: LiveEngineerCalloutLanguage } | null; requestGreeting: (language: LiveEngineerCalloutLanguage) => void; receiveVoiceLine: (line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number) => void; finishVoiceLine: (deliveryId: string) => void; enqueueControl: (message: Outbound) => void; takeOutbound: () => Outbound | undefined; requeueOutbound: (message: Outbound) => void; resetVoice: () => void; setPlayback: (playback: LiveEngineerState["playback"]) => void; }
-export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ voiceCurrent: null, voiceQueue: [], playback: "idle", outbound: [], testLineRequest: null, greetingRequest: null,
- requestTestLine: (volume) => set((state) => ({ testLineRequest: { id: (state.testLineRequest?.id ?? 0) + 1, volume } })),
- requestGreeting: (language) => set((state) => ({ greetingRequest: { id: (state.greetingRequest?.id ?? 0) + 1, language } })),
- receiveVoiceLine: (line, now = (line.issuedSessionTimeMs ?? line.createdSessionTimeMs) + (line.sentAtUnixMs === undefined ? 0 : Math.max(0, Date.now() - line.sentAtUnixMs))) => set((state) => {
+type VoiceLine = LiveEngineerVoiceLineMessageV3;
+const hasDamageSegment = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerDamageSegment);
+const holdableSegment = (id: string): boolean => id === LAP_TIME_LEAD_SEGMENT || isRaceEngineerFlagSegment(id) || isRaceEngineerDamageSegment(id);
+const isHoldableLine = (line: VoiceLine): boolean => line.family === "race-engineer" && line.segmentIds.some(holdableSegment);
+
+function voiceLineNow(line: VoiceLine, explicit?: number): number {
+  if (explicit !== undefined) return explicit;
+  const sentDelta = line.sentAtUnixMs === undefined ? 0 : Math.max(0, Date.now() - line.sentAtUnixMs);
+  return (line.issuedSessionTimeMs ?? line.createdSessionTimeMs) + sentDelta;
+}
+
+function holdDamageLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine): Partial<LiveEngineerState> {
+  const dropped = state.voiceQueue.filter((pending) => !hasDamageSegment(pending));
+  const queue = state.voiceQueue.filter(hasDamageSegment);
+  const outbound = dropped.reduce((acc, pending) => appended(acc, failed(pending.deliveryId, "superseded")), state.outbound);
+  return { ...state, voiceQueue: [...queue, scheduled], outbound };
+}
+
+function holdVoiceLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine, line: VoiceLine): Partial<LiveEngineerState> {
+  if (hasDamageSegment(line)) return holdDamageLine(state, scheduled);
+  const last = state.voiceQueue[state.voiceQueue.length - 1];
+  if (last && !hasDamageSegment(last)) {
+    return {
+      ...state,
+      voiceQueue: [...state.voiceQueue.slice(0, -1), scheduled],
+      outbound: appended(state.outbound, failed(last.deliveryId, "superseded")),
+    };
+  }
+  return { ...state, voiceQueue: [...state.voiceQueue, scheduled] };
+}
+
+function updateVoiceLine(state: LiveEngineerState, line: VoiceLine, now: number): Partial<LiveEngineerState> {
   if (state.voiceCurrent?.deliveryId === line.deliveryId || state.voiceQueue.some((queued) => queued.deliveryId === line.deliveryId)) return state;
   if (line.expiresSessionTimeMs <= now) return { ...state, outbound: appended(state.outbound, failed(line.deliveryId, "expired")) };
   const scheduled = { ...line, playbackDeadlineMs: performance.now() + (line.expiresSessionTimeMs - now) };
   const current = state.voiceCurrent;
   if (!current) return { ...state, voiceCurrent: scheduled };
-  if (line.family === "spotter") return { ...state, voiceCurrent: scheduled, outbound: appended(state.outbound, { type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: current.deliveryId, status: "preempted", reason: "superseded" }) };
-  const holdable = line.family === "race-engineer" && line.segmentIds.some((id) => id === LAP_TIME_LEAD_SEGMENT || isRaceEngineerFlagSegment(id) || isRaceEngineerDamageSegment(id));
-  if (holdable) {
-    let queue = state.voiceQueue;
-    let outbound = state.outbound;
-    if (line.segmentIds.some(isRaceEngineerDamageSegment)) {
-      // Never drop a damage callout; drop queued non-damage lines that would delay it.
-      for (const pending of queue) if (!pending.segmentIds.some(isRaceEngineerDamageSegment)) outbound = appended(outbound, failed(pending.deliveryId, "superseded"));
-      queue = queue.filter((pending) => pending.segmentIds.some(isRaceEngineerDamageSegment));
-      return { ...state, voiceQueue: [...queue, scheduled], outbound };
-    }
-    // A flag change or lap time while another line plays is still news to the driver; hold only the latest one so it follows straight after.
-    const last = queue[queue.length - 1];
-    if (last && !last.segmentIds.some(isRaceEngineerDamageSegment)) return { ...state, voiceQueue: [...queue.slice(0, -1), scheduled], outbound: appended(outbound, failed(last.deliveryId, "superseded")) };
-    return { ...state, voiceQueue: [...queue, scheduled] };
+  if (line.family === "spotter") {
+    return {
+      ...state,
+      voiceCurrent: scheduled,
+      outbound: appended(state.outbound, { type: "live-engineer-delivery-status", protocolVersion: 3, deliveryId: current.deliveryId, status: "preempted", reason: "superseded" }),
+    };
   }
+  if (isHoldableLine(line)) return holdVoiceLine(state, scheduled, line);
   return { ...state, outbound: appended(state.outbound, failed(line.deliveryId, "superseded")) };
- }),
+}
+
+export const useLiveEngineerStore = create<LiveEngineerState>((set, get) => ({ voiceCurrent: null, voiceQueue: [], playback: "idle", outbound: [], testLineRequest: null, greetingRequest: null,
+ requestTestLine: (volume) => set((state) => ({ testLineRequest: { id: (state.testLineRequest?.id ?? 0) + 1, volume } })),
+ requestGreeting: (language) => set((state) => ({ greetingRequest: { id: (state.greetingRequest?.id ?? 0) + 1, language } })),
+ receiveVoiceLine: (line, currentSessionTimeMs) => set((state) => updateVoiceLine(state, line, voiceLineNow(line, currentSessionTimeMs))),
  finishVoiceLine: (deliveryId) => set((state) => {
   if (state.voiceCurrent?.deliveryId !== deliveryId) return state;
   const now = performance.now();
