@@ -19,13 +19,15 @@ const MIN_SAMPLE_MS = 50;
 const SPEED_SMOOTHING = 0.25;
 const MAX_SPEED_MPS = 150;
 const MOVED_M = 2;
-const SEEN_MOVING_MPS = 8;
 const HEADING_STEP_M = 3;
 const HEADING_SMOOTHING = 0.4;
 const MIN_RECOMPUTE_MS = 100;
 const TRAFFIC_RANGE_M = 400;
 const TRAFFIC_LATERAL_M = 30;
 const STOPPED_MPS = 3;
+const STOPPED_CONFIRM_MS = 500;
+// Pit lanes run alongside the track; only cars right at the boundary count as on track.
+const STOP_BOUNDARY_MARGIN_M = 4;
 const SLOW_PLAYER_MIN_MPS = 20;
 const SLOW_DELTA_MPS = 15;
 const SLOW_RATIO = 0.6;
@@ -139,7 +141,7 @@ export class AcEvoGapDeriver {
   private readonly firstZ = new Float64Array(MAX_CARS);
   private readonly seen = new Uint8Array(MAX_CARS);
   private readonly moved = new Uint8Array(MAX_CARS);
-  private readonly seenMoving = new Uint8Array(MAX_CARS);
+  private readonly stillMs = new Float64Array(MAX_CARS);
   private readonly cellTopSpeed = new Map<number, number>();
   private readonly pitCells = new Set<number>();
   private readonly lastFastX = new Float64Array(MAX_CARS);
@@ -208,7 +210,7 @@ export class AcEvoGapDeriver {
     this.onTrack.fill(0);
     this.seen.fill(0);
     this.moved.fill(0);
-    this.seenMoving.fill(0);
+    this.stillMs.fill(0);
     this.speed.fill(0);
     this.headingX = 0;
     this.headingZ = 0;
@@ -248,6 +250,7 @@ export class AcEvoGapDeriver {
       this.prevZ[row] = z;
       this.prevMs[row] = timeMs;
       this.speed[row] = 0;
+      this.stillMs[row] = 0;
       if (!skipped) this.stamp(row, x, z, timeMs);
       return;
     }
@@ -259,7 +262,7 @@ export class AcEvoGapDeriver {
     if (distance <= MAX_JUMP_M && distance / (dtMs / 1000) <= MAX_SPEED_MPS) {
       const instant = distance / (dtMs / 1000);
       this.speed[row] = this.speed[row]! + (instant - this.speed[row]!) * SPEED_SMOOTHING;
-      if (this.speed[row]! >= SEEN_MOVING_MPS) this.seenMoving[row] = 1;
+      this.stillMs[row] = this.speed[row]! < STOPPED_MPS ? this.stillMs[row]! + dtMs : 0;
       if (this.speed[row]! >= CRASH_FAST_MPS && this.onRacingSurface(x, z, PATH_SURFACE_CELLS)) {
         this.lastFastMs[row] = timeMs;
         this.lastFastX[row] = x;
@@ -269,7 +272,7 @@ export class AcEvoGapDeriver {
     } else {
       this.speed[row] = 0;
       this.lastFastMs[row] = Number.NEGATIVE_INFINITY;
-      this.seenMoving[row] = 0;
+      this.stillMs[row] = 0;
       this.stopped[row] = 0;
       if (!skipped) this.stamp(row, x, z, timeMs);
     }
@@ -403,7 +406,7 @@ export class AcEvoGapDeriver {
       this.recordPlayerSpeed(wrapFraction(input.playerLapFraction), playerSpeed);
     }
     for (let row = 0; row < count; row += 1) {
-      if (row === playerRow || this.moved[row] === 0 || input.skip(row)) continue;
+      if (row === playerRow || input.skip(row)) continue;
       const x = xs[row];
       const z = zs[row];
       if (!finite(x) || !finite(z)) continue;
@@ -411,37 +414,39 @@ export class AcEvoGapDeriver {
       const ix = Math.floor(x / CELL_M);
       const iz = Math.floor(z / CELL_M);
       if (this.onTrack[row] === 0 && this.onFieldPath(row, ix, iz)) this.onTrack[row] = 1;
-      const relative = playerAlong ? this.corridorRelative(playerAlong, x, z) : null;
-      const corridorAhead = relative ? relative.ahead : null;
-      let ahead = Number.POSITIVE_INFINITY;
-      let behind = Number.POSITIVE_INFINITY;
-      if (relative) {
-        const gapMs = this.corridorGapMs(relative, row, playerAlong!, playerSpeed);
-        if (gapMs !== null) {
-          if (relative.ahead) ahead = gapMs;
-          else behind = gapMs;
+      const racing = this.isOnRacingSurface(row, x, z);
+      if (this.moved[row] !== 0) {
+        const relative = playerAlong ? this.corridorRelative(playerAlong, x, z) : null;
+        const corridorAhead = relative ? relative.ahead : null;
+        let ahead = Number.POSITIVE_INFINITY;
+        let behind = Number.POSITIVE_INFINITY;
+        if (relative) {
+          const gapMs = this.corridorGapMs(relative, row, playerAlong!, playerSpeed);
+          if (gapMs !== null) {
+            if (relative.ahead) ahead = gapMs;
+            else behind = gapMs;
+          } else {
+            const toCar = this.latestPass(playerX, playerZ, row, timeMs);
+            const toPlayer = this.latestPass(x, z, playerRow, timeMs);
+            ahead = toCar < 0 ? Number.POSITIVE_INFINITY : timeMs - toCar;
+            behind = toPlayer < 0 ? Number.POSITIVE_INFINITY : timeMs - toPlayer;
+          }
         } else {
           const toCar = this.latestPass(playerX, playerZ, row, timeMs);
           const toPlayer = this.latestPass(x, z, playerRow, timeMs);
           ahead = toCar < 0 ? Number.POSITIVE_INFINITY : timeMs - toCar;
           behind = toPlayer < 0 ? Number.POSITIVE_INFINITY : timeMs - toPlayer;
         }
-      } else {
-        const toCar = this.latestPass(playerX, playerZ, row, timeMs);
-        const toPlayer = this.latestPass(x, z, playerRow, timeMs);
-        ahead = toCar < 0 ? Number.POSITIVE_INFINITY : timeMs - toCar;
-        behind = toPlayer < 0 ? Number.POSITIVE_INFINITY : timeMs - toPlayer;
-      }
-      const racing = this.onTrack[row] === 1 && this.onRacingSurface(x, z, STOP_SURFACE_CELLS);
-      const preferAhead = corridorAhead === true || (corridorAhead === null && ahead <= behind);
-      if (preferAhead) {
-        if (ahead <= MAX_GAP_MS) {
-          insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
-          if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) carsCloseAhead += 1;
+        const preferAhead = corridorAhead === true || (corridorAhead === null && ahead <= behind);
+        if (preferAhead) {
+          if (ahead <= MAX_GAP_MS) {
+            insertNearest(aheadRows, aheadGaps, row, Math.max(ahead / 1000, MIN_GAP_S));
+            if (racing && ahead <= HEAVY_TRAFFIC_GAP_MS) carsCloseAhead += 1;
+          }
+        } else if (behind <= MAX_GAP_MS && behind < behindGap) {
+          behindGap = behind;
+          behindRow = row;
         }
-      } else if (behind <= MAX_GAP_MS && behind < behindGap) {
-        behindGap = behind;
-        behindRow = row;
       }
       if (hasHeading && racing) {
         const before = traffic.length;
@@ -572,6 +577,14 @@ export class AcEvoGapDeriver {
     this.incidents.push(created);
   }
 
+  private isOnRacingSurface(row: number, x: number, z: number): boolean {
+    if (this.corridor) {
+      const fix = this.corridor.locate(x, z);
+      if (fix) return Math.max(-fix.t, fix.t - 1) * fix.widthM <= STOP_BOUNDARY_MARGIN_M;
+    }
+    return this.onTrack[row] === 1 && this.onRacingSurface(x, z, STOP_SURFACE_CELLS);
+  }
+
   private onRacingSurface(x: number, z: number, radius: number): boolean {
     const ix = Math.floor(x / CELL_M);
     const iz = Math.floor(z / CELL_M);
@@ -635,7 +648,7 @@ export class AcEvoGapDeriver {
     if (distance === null) return;
     const speed = this.speed[row]!;
     let kind: LiveTrafficHazard["kind"] | null = null;
-    if (speed < STOPPED_MPS && this.seenMoving[row] === 1) kind = "stopped";
+    if (speed < STOPPED_MPS && this.stillMs[row]! >= STOPPED_CONFIRM_MS) kind = "stopped";
     else if (this.isSlowHazard(speed, distance, playerAlong, playerSpeed, input)) kind = "slow";
     if (kind) traffic.push({ carId: carIdOf(input, row), distanceM: distance, speedMps: speed, kind, side: null, blocking: null, coverage: null, clearSide: null });
   }

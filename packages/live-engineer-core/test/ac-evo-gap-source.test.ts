@@ -163,6 +163,40 @@ describe("stopped car against the track corridor", () => {
     expect([hazard.side, hazard.blocking, hazard.coverage, hazard.clearSide]).toEqual([null, null, null, null]);
   });
 
+  test("a car sitting on track from the start is reported stopped before anyone drives past it", () => {
+    const deriver = new AcEvoGapDeriver();
+    deriver.setTrackCorridor(straightCorridor());
+    let reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [0, 180], zs: [0, 0],
+      skip: () => false, timeMs: 0, playerLapFraction: null,
+    });
+    for (let step = 1; step <= 20; step += 1) {
+      reading = deriver.update({
+        playerRow: 0, carIndexes: null, xs: [4 * step, 180], zs: [0, 0],
+        skip: () => false, timeMs: step * 100, playerLapFraction: null,
+      });
+    }
+    expect(reading.traffic).toHaveLength(1);
+    expect(reading.traffic[0]).toMatchObject({ carId: "1", kind: "stopped", side: "centre", blocking: true, clearSide: "left" });
+    expect(reading.traffic[0]!.distanceM).toBeCloseTo(100, 1);
+  });
+
+  test("a stationary car well outside the boundary, such as in the pit lane, is not reported", () => {
+    const deriver = new AcEvoGapDeriver();
+    deriver.setTrackCorridor(straightCorridor());
+    let reading = deriver.update({
+      playerRow: 0, carIndexes: null, xs: [0, 180], zs: [0, -(HALF_WIDTH_M + 8)],
+      skip: () => false, timeMs: 0, playerLapFraction: null,
+    });
+    for (let step = 1; step <= 20; step += 1) {
+      reading = deriver.update({
+        playerRow: 0, carIndexes: null, xs: [4 * step, 180], zs: [0, -(HALF_WIDTH_M + 8)],
+        skip: () => false, timeMs: step * 100, playerLapFraction: null,
+      });
+    }
+    expect(reading.traffic).toEqual([]);
+  });
+
   test("a sideways car covers more of the track than an aligned one", () => {
     const aligned = nearestHazard(observe(playerPath(1), [stoppedCar(0)], straightCorridor()));
     const sideways = nearestHazard(observe(playerPath(1), [stoppedCar(0, 1, "sideways")], straightCorridor()));

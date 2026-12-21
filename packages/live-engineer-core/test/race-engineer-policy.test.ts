@@ -74,6 +74,12 @@ describe("damage policy", () => {
   });
 });
 
+describe("hazard policy", () => {
+  test("a stopped car on track is the highest priority callout", () => {
+    expect(new RaceEnginePolicy("ac-evo").rules["hazard-stopped-ahead"].priority).toBe("high");
+  });
+});
+
 describe("flag policy", () => {
   test("a flag is spoken after the 500 ms settle", () => {
     const out = run("acc", [{ time: 0, events: [flag(0, "green", "yellow")] }, { time: 499 }, { time: 500 }]);

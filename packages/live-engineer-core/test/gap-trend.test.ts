@@ -335,13 +335,14 @@ describe("GapTrendTracker AC Evo derived gaps", () => {
     expect(result?.behind?.gapS).toBeCloseTo(3, 0);
   });
 
-  test("flags a stopped car that was seen moving and a much slower car, nearest first, never a car parked from the start", () => {
+  test("flags stopped cars, including one parked on track from the start, and a much slower car nearest first", () => {
     const result = drive(new GapTrendTracker(), 0, 20);
-    expect(result?.trafficAhead.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["8", "slow"], ["7", "stopped"]]);
+    expect(result?.trafficAhead.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["8", "slow"], ["6", "stopped"], ["7", "stopped"]]);
     expect(result?.trafficAhead[0]?.distanceM).toBeCloseTo(200, -1);
     expect(result?.trafficAhead[0]?.speedMps).toBeCloseTo(10, 0);
-    expect(result?.trafficAhead[1]?.distanceM).toBeCloseTo(300, -1);
-    expect(result?.trafficAhead[1]?.speedMps).toBeLessThan(3);
+    expect(result?.trafficAhead[1]?.distanceM).toBeCloseTo(250, -1);
+    expect(result?.trafficAhead[2]?.distanceM).toBeCloseTo(300, -1);
+    expect(result?.trafficAhead[2]?.speedMps).toBeLessThan(3);
   });
 
   test("reads a closing trend on the car that is being caught", () => {

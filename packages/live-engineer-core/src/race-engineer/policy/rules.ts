@@ -27,7 +27,7 @@ const PRIORITIES = {
   "gap-ahead-reversed-closing": "low", "gap-ahead-reversed-growing": "low", "gap-behind-reversed-closing": "low", "gap-behind-reversed-growing": "low",
   "battle-ahead": "low",
   "lap-pace-neighbour": "low",
-  "incident-crash": "normal", "incident-pileup": "normal", "hazard-stopped-ahead": "normal", "hazard-slow-ahead": "normal",
+  "incident-crash": "normal", "incident-pileup": "normal", "hazard-stopped-ahead": "high", "hazard-slow-ahead": "normal",
   "opponent-lap-completed": "low", "multiclass-traffic": "low", "heavy-traffic-ahead": "low", "risky-driver-ahead": "low", "risky-driver-behind": "low", "driver-changed": "low",
   "spotter-position": "low", "spotter-overlap": "high",
 } as const satisfies Record<RaceEventKey, CalloutPriority>;

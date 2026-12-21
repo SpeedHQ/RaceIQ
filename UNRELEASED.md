@@ -9,5 +9,6 @@
 - AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
 - Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.
 - Race Engineer: incident callouts now warn only about incidents ahead within 500 m and name the clear gap instead of the incident side.
+- Race Engineer: stopped cars sitting on track are now called out even when they never moved, and stopped-car warnings have the highest priority.
 
 ### Internal
