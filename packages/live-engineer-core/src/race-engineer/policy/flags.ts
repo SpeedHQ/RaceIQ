@@ -12,36 +12,57 @@ const lapOf = (batch: RaceEventBatchV1): number | undefined => {
   return value?.state === "ok" && typeof value.value === "number" && Number.isFinite(value.value) ? value.value : undefined;
 };
 
-const observe = (state: FlagState, events: readonly RaceEventV1[], nowMs: number): void => {
-  for (const event of events) {
-    state.template = event;
-    state.baseline ??= String(event.payload.previous);
-    state.baselineKey ??= `${state.baseline}||`;
-    const current = event.payload.current;
-    const sector = typeof event.payload.sector === "number" && Number.isFinite(event.payload.sector) ? event.payload.sector : undefined;
-    const sectors = Array.isArray(event.payload.sectors)
-      ? event.payload.sectors.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
-      : undefined;
-    const clearedSector = typeof event.payload.clearedSector === "number" && Number.isFinite(event.payload.clearedSector) ? event.payload.clearedSector : undefined;
-    const clearedSectors = Array.isArray(event.payload.clearedSectors)
-      ? event.payload.clearedSectors.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
-      : undefined;
-    const observed = current === null || current === undefined ? null : String(current);
-    state.observed = observed;
-    if (observed === null) {
-      state.observedKey = null;
-      state.pending = undefined;
-      continue;
-    }
-    const clearedKey = clearedSector !== undefined ? `c:${clearedSector}` : clearedSectors !== undefined ? `cs:${clearedSectors.join(",")}` : "";
-    const observedKey = `${observed}|${sectors?.join(",") ?? sector ?? ""}|${clearedKey}`;
-    state.observedKey = observedKey;
-    if (observedKey === state.baselineKey) {
-      state.pending = undefined;
-      continue;
-    }
-    if (state.pending?.key !== observedKey) state.pending = { current: observed, key: observedKey, sector, sectors, clearedSector, clearedSectors, since: nowMs, event };
+interface FlagPayloadFields {
+  current: unknown;
+  sector?: number;
+  sectors?: readonly number[];
+  clearedSector?: number;
+  clearedSectors?: readonly number[];
+}
+
+const parseFlagPayload = (payload: Readonly<Record<string, unknown>>): FlagPayloadFields => {
+  const sector = typeof payload.sector === "number" && Number.isFinite(payload.sector) ? payload.sector : undefined;
+  const sectors = Array.isArray(payload.sectors)
+    ? payload.sectors.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+    : undefined;
+  const clearedSector = typeof payload.clearedSector === "number" && Number.isFinite(payload.clearedSector) ? payload.clearedSector : undefined;
+  const clearedSectors = Array.isArray(payload.clearedSectors)
+    ? payload.clearedSectors.filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+    : undefined;
+  return { current: payload.current, sector, sectors, clearedSector, clearedSectors };
+};
+
+const observedKeyOf = (
+  observed: string, sector: number | undefined, sectors: readonly number[] | undefined,
+  clearedSector: number | undefined, clearedSectors: readonly number[] | undefined,
+): string => {
+  const clearedKey = clearedSector !== undefined ? `c:${clearedSector}` : clearedSectors !== undefined ? `cs:${clearedSectors.join(",")}` : "";
+  return `${observed}|${sectors?.join(",") ?? sector ?? ""}|${clearedKey}`;
+};
+
+const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void => {
+  state.template = event;
+  state.baseline ??= String(event.payload.previous);
+  state.baselineKey ??= `${state.baseline}||`;
+  const { current, sector, sectors, clearedSector, clearedSectors } = parseFlagPayload(event.payload);
+  const observed = current === null || current === undefined ? null : String(current);
+  state.observed = observed;
+  if (observed === null) {
+    state.observedKey = null;
+    state.pending = undefined;
+    return;
   }
+  const observedKey = observedKeyOf(observed, sector, sectors, clearedSector, clearedSectors);
+  state.observedKey = observedKey;
+  if (observedKey === state.baselineKey) {
+    state.pending = undefined;
+    return;
+  }
+  if (state.pending?.key !== observedKey) state.pending = { current: observed, key: observedKey, sector, sectors, clearedSector, clearedSectors, since: nowMs, event };
+};
+
+const observe = (state: FlagState, events: readonly RaceEventV1[], nowMs: number): void => {
+  for (const event of events) observeEvent(state, event, nowMs);
 };
 
 const eventIdOf = (batch: RaceEventBatchV1): string => settledEventId(batch, "FlagsMonitor", "flag-change");

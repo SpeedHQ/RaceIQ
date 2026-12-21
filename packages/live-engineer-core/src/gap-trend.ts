@@ -42,6 +42,39 @@ const LMU_TRAFFIC_SLOW_DELTA_MPS = 15;
 const LMU_TRAFFIC_SLOW_RATIO = 0.6;
 const LMU_TRAFFIC_MAX = 3;
 
+interface LmuTrafficInputs {
+  player: number;
+  cars: readonly unknown[];
+  xs: readonly unknown[];
+  zs: readonly unknown[];
+  speeds: readonly unknown[];
+  playerX: number;
+  playerZ: number;
+  playerSpeed: number;
+}
+
+const lmuTrafficArrays = (
+  cars: readonly unknown[] | undefined, xs: readonly unknown[] | undefined,
+  zs: readonly unknown[] | undefined, speeds: readonly unknown[] | undefined,
+): readonly [readonly unknown[], readonly unknown[], readonly unknown[], readonly unknown[]] | undefined => {
+  if (!cars || !xs || !zs || !speeds || cars.length === 0) return undefined;
+  const lengthsMatch = xs.length === cars.length && zs.length === cars.length && speeds.length === cars.length;
+  return lengthsMatch ? [cars, xs, zs, speeds] : undefined;
+};
+
+const lmuTrafficHazard = (car: number, distanceM: number, speedMps: number, playerSpeed: number): LiveTrafficHazard | undefined => {
+  if (distanceM > LMU_TRAFFIC_RANGE_M) return undefined;
+  const stopped = speedMps < LMU_TRAFFIC_STOPPED_MPS;
+  const slow = playerSpeed > LMU_TRAFFIC_SLOW_MIN_MPS &&
+    playerSpeed - speedMps >= LMU_TRAFFIC_SLOW_DELTA_MPS &&
+    speedMps < LMU_TRAFFIC_SLOW_RATIO * playerSpeed;
+  if (!stopped && !slow) return undefined;
+  return {
+    carId: String(car), distanceM, speedMps, kind: stopped ? "stopped" : "slow",
+    side: null, blocking: null, coverage: null, clearSide: null,
+  };
+};
+
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 function labelOf(value: unknown): string | null {
@@ -521,56 +554,69 @@ export class GapTrendTracker {
     if (behindRow >= 0 && finite(cars[behindRow])) this.behindPaceId = carIdOf(cars[behindRow] as number);
   }
 
-  private readLmuTraffic(frame: LiveResolvedSemanticFrame): void {
+  private lmuTrafficInputs(frame: LiveResolvedSemanticFrame): LmuTrafficInputs | undefined {
     const player = this.fresh(frame, "identity.player-car-index");
-    if (!finite(player)) return;
-    const cars = this.array(frame, "race.competitor.car-index");
-    const xs = this.array(frame, "motion.competitor.position-x");
-    const zs = this.array(frame, "motion.competitor.position-z");
-    const speeds = this.array(frame, "motion.competitor.speed");
-    if (!cars || !xs || !zs || !speeds || xs.length === 0 || cars.length !== xs.length || zs.length !== xs.length || speeds.length !== xs.length) return;
+    const arrays = lmuTrafficArrays(
+      this.array(frame, "race.competitor.car-index"),
+      this.array(frame, "motion.competitor.position-x"),
+      this.array(frame, "motion.competitor.position-z"),
+      this.array(frame, "motion.competitor.speed"),
+    );
+    if (!finite(player) || !arrays) return undefined;
     const playerX = this.fresh(frame, "motion.position-x");
     const playerZ = this.fresh(frame, "motion.position-z");
     const playerSpeed = this.fresh(frame, "motion.speed");
-    if (!finite(playerX) || !finite(playerZ) || !finite(playerSpeed)) return;
+    if (!finite(playerX) || !finite(playerZ) || !finite(playerSpeed)) return undefined;
+    const [cars, xs, zs, speeds] = arrays;
+    return { player, cars, xs, zs, speeds, playerX, playerZ, playerSpeed };
+  }
+
+  private lmuHeadingFromMovement(playerX: number, playerZ: number): { x: number; z: number } | undefined {
+    if (!finite(this.lmuPlayerX) || !finite(this.lmuPlayerZ)) return undefined;
+    const dx = playerX - this.lmuPlayerX;
+    const dz = playerZ - this.lmuPlayerZ;
+    const distance = Math.hypot(dx, dz);
+    return distance >= 0.5 && distance <= 150 ? { x: dx / distance, z: dz / distance } : undefined;
+  }
+
+  private updateLmuHeading(frame: LiveResolvedSemanticFrame, playerX: number, playerZ: number): { x: number; z: number } | null {
     const yaw = this.fresh(frame, "motion.yaw");
     if (finite(yaw)) {
       this.lmuHeading = { x: Math.sin(yaw), z: Math.cos(yaw) };
-    } else {
-      if (finite(this.lmuPlayerX) && finite(this.lmuPlayerZ)) {
-        const dx = playerX - this.lmuPlayerX;
-        const dz = playerZ - this.lmuPlayerZ;
-        const distance = Math.hypot(dx, dz);
-        if (distance >= 0.5 && distance <= 150) this.lmuHeading = { x: dx / distance, z: dz / distance };
-      }
-      this.lmuPlayerX = playerX;
-      this.lmuPlayerZ = playerZ;
+      return this.lmuHeading;
     }
-    const heading = this.lmuHeading;
+    this.lmuHeading = this.lmuHeadingFromMovement(playerX, playerZ) ?? this.lmuHeading;
+    this.lmuPlayerX = playerX;
+    this.lmuPlayerZ = playerZ;
+    return this.lmuHeading;
+  }
+
+  private lmuTrafficRow(
+    row: number, inputs: LmuTrafficInputs, heading: { x: number; z: number }, closeRange: number,
+  ): { hazard?: LiveTrafficHazard; close: boolean } {
+    const car = inputs.cars[row];
+    if (!finite(car) || car === inputs.player) return { close: false };
+    const x = inputs.xs[row];
+    const z = inputs.zs[row];
+    const speed = inputs.speeds[row];
+    if (!finite(x) || !finite(z) || !finite(speed)) return { close: false };
+    const offset = toVehicleOffset(x - inputs.playerX, z - inputs.playerZ, heading);
+    if (offset.forwardM <= 0 || Math.abs(offset.rightM) > LMU_TRAFFIC_LATERAL_M) return { close: false };
+    return { close: offset.forwardM <= closeRange, hazard: lmuTrafficHazard(car, offset.forwardM, speed, inputs.playerSpeed) };
+  }
+
+  private readLmuTraffic(frame: LiveResolvedSemanticFrame): void {
+    const inputs = this.lmuTrafficInputs(frame);
+    if (!inputs) return;
+    const heading = this.updateLmuHeading(frame, inputs.playerX, inputs.playerZ);
     if (!heading) return;
     const hazards: LiveTrafficHazard[] = [];
     let carsCloseAhead = 0;
-    const closeRange = Math.max(20, playerSpeed * 2);
-    for (let row = 0; row < cars.length; row += 1) {
-      const car = cars[row];
-      if (!finite(car) || car === player) continue;
-      const x = xs[row];
-      const z = zs[row];
-      const speed = speeds[row];
-      if (!finite(x) || !finite(z) || !finite(speed)) continue;
-      const offset = toVehicleOffset(x - playerX, z - playerZ, heading);
-      if (offset.forwardM <= 0 || Math.abs(offset.rightM) > LMU_TRAFFIC_LATERAL_M) continue;
-      if (offset.forwardM <= closeRange) carsCloseAhead += 1;
-      if (offset.forwardM > LMU_TRAFFIC_RANGE_M) continue;
-      const stopped = speed < LMU_TRAFFIC_STOPPED_MPS;
-      const slow = playerSpeed > LMU_TRAFFIC_SLOW_MIN_MPS &&
-        playerSpeed - speed >= LMU_TRAFFIC_SLOW_DELTA_MPS &&
-        speed < LMU_TRAFFIC_SLOW_RATIO * playerSpeed;
-      if (!stopped && !slow) continue;
-      hazards.push({
-        carId: String(car), distanceM: offset.forwardM, speedMps: speed, kind: stopped ? "stopped" : "slow",
-        side: null, blocking: null, coverage: null, clearSide: null,
-      });
+    const closeRange = Math.max(20, inputs.playerSpeed * 2);
+    for (let row = 0; row < inputs.cars.length; row += 1) {
+      const { hazard, close } = this.lmuTrafficRow(row, inputs, heading, closeRange);
+      if (close) carsCloseAhead += 1;
+      if (hazard) hazards.push(hazard);
     }
     hazards.sort((left, right) => left.distanceM - right.distanceM);
     this.trafficAhead = hazards.length > 0 ? hazards.slice(0, LMU_TRAFFIC_MAX) : NO_TRAFFIC;

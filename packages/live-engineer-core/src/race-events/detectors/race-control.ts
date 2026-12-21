@@ -1,5 +1,5 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { defineHandler, type Emit, type HandlerContext, type HandlerFrame } from "../types";
+import { defineHandler, type Emit, type HandlerContext, type HandlerFrame, type Payload } from "../types";
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -106,36 +106,45 @@ const statusReading = (frame: FlagFrame): FlagReading => {
 };
 
 
+const flagActiveSectors = (sector: number | undefined, sectors: readonly number[] | undefined): readonly number[] =>
+  sectors ?? (sector === undefined ? [] : [sector]);
+
+const clearedYellowSectors = (
+  current: unknown, previous: unknown, previousSectors: readonly number[], activeSectors: readonly number[],
+): readonly number[] =>
+  current === "yellow" && previous === "yellow" ? previousSectors.filter((value) => !activeSectors.includes(value)) : [];
+
+const flagChangePayload = (
+  previous: unknown, current: unknown, sector: number | undefined, sectors: readonly number[] | undefined, clearedSectors: readonly number[],
+): Payload<"flag-change", "flag-change"> => ({
+  previous: String(previous), current: String(current),
+  ...(sector === undefined ? {} : { sector }),
+  ...(sectors === undefined ? {} : { sectors }),
+  ...(clearedSectors.length === 1 ? { clearedSector: clearedSectors[0]! } : clearedSectors.length > 1 ? { clearedSectors } : {}),
+});
+
+const emitLostFlag = (state: FlagState, emit: FlagEmit, evidence: readonly TelemetryVariableId[]): void => {
+  if (state.observed === undefined || state.lost) return;
+  state.lost = true;
+  state.observedSectorKey = undefined;
+  state.observedSectors = undefined;
+  emit("flag-change", { previous: String(state.observed), current: null }, evidence);
+};
+
 function stepFlagChange(input: FlagStepInput, state: FlagState, emit: FlagEmit, read: (frame: FlagFrame) => FlagReading): void {
   const { flag: current, evidence, sector, sectors } = read(input.frame);
-  const activeSectors = sectors ?? (sector === undefined ? [] : [sector]);
+  const activeSectors = flagActiveSectors(sector, sectors);
   const sectorKey = activeSectors.join(",");
   if (!state.armed) { state.armed = true; state.observed = current; state.observedSectorKey = sectorKey; state.observedSectors = activeSectors; return; }
-  if (current === undefined) {
-    if (state.observed !== undefined && !state.lost) {
-      state.lost = true;
-      state.observedSectorKey = undefined;
-      state.observedSectors = undefined;
-      emit("flag-change", { previous: String(state.observed), current: null }, evidence);
-    }
-    return;
-  }
+  if (current === undefined) { emitLostFlag(state, emit, evidence); return; }
   if (Object.is(current, state.observed) && state.observedSectorKey === sectorKey && !state.lost) return;
   const previous = state.observed;
-  const previousSectors = state.observedSectors ?? [];
-  const clearedSectors = current === "yellow" && previous === "yellow"
-    ? previousSectors.filter((value) => !activeSectors.includes(value))
-    : [];
+  const clearedSectors = clearedYellowSectors(current, previous, state.observedSectors ?? [], activeSectors);
   state.observed = current;
   state.observedSectorKey = sectorKey;
   state.observedSectors = activeSectors;
   state.lost = false;
-  emit("flag-change", {
-    previous: String(previous), current: String(current),
-    ...(sector === undefined ? {} : { sector }),
-    ...(sectors === undefined ? {} : { sectors }),
-    ...(clearedSectors.length === 1 ? { clearedSector: clearedSectors[0]! } : clearedSectors.length > 1 ? { clearedSectors } : {}),
-  }, evidence);
+  emit("flag-change", flagChangePayload(previous, current, sector, sectors, clearedSectors), evidence);
 }
 
 export const flagChangeFromFlagStatus = defineHandler({

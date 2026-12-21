@@ -68,42 +68,34 @@ const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.total-laps": true,
 };
 
-function lmuSnapshotCompetitorArray(frame: NativeObject, semanticId: string): unknown[] | undefined {
-  const rawContext = "lmuContext" in frame
-    ? frame.lmuContext
-    : frame.packet !== null && typeof frame.packet === "object" && "lmuContext" in frame.packet
-      ? frame.packet.lmuContext
-      : undefined;
-  if (rawContext === null || typeof rawContext !== "object" || !("competitors" in rawContext)) return undefined;
-  const competitors = rawContext.competitors;
-  if (!Array.isArray(competitors) || competitors.length === 0) return undefined;
-  const values: unknown[] = [];
-  let available = false;
-  for (const competitor of competitors) {
-    if (competitor === null || typeof competitor !== "object" || !("channels" in competitor)) {
-      values.push(null);
-      continue;
-    }
-    const channels = competitor.channels;
-    if (channels === null || typeof channels !== "object" || Array.isArray(channels)) {
-      values.push(null);
-      continue;
-    }
-    const channel = channels[semanticId];
-    if (channel === null || typeof channel !== "object") {
-      values.push(null);
-      continue;
-    }
-    const state = "state" in channel ? channel.state : undefined;
-    const channelValue = "value" in channel ? channel.value : undefined;
-    if (state === "ok" && channelValue !== undefined && channelValue !== null) {
-      values.push(channelValue);
-      available = true;
-    } else {
-      values.push(null);
-    }
+function lmuSnapshotContext(frame: NativeObject): unknown {
+  if ("lmuContext" in frame) return frame.lmuContext;
+  const packet = frame.packet;
+  if (packet === null || typeof packet !== "object" || Array.isArray(packet) || !("lmuContext" in packet)) return undefined;
+  return packet.lmuContext;
+}
+
+function lmuCompetitorChannel(competitor: unknown, semanticId: string): { available: boolean; value: unknown } {
+  if (competitor === null || typeof competitor !== "object" || Array.isArray(competitor) || !("channels" in competitor)) {
+    return { available: false, value: null };
   }
-  return available ? values : undefined;
+  const channels = competitor.channels;
+  if (channels === null || typeof channels !== "object" || Array.isArray(channels)) return { available: false, value: null };
+  const channel: unknown = Reflect.get(channels, semanticId);
+  if (channel === null || typeof channel !== "object" || Array.isArray(channel)) return { available: false, value: null };
+  const state = "state" in channel ? channel.state : undefined;
+  const channelValue = "value" in channel ? channel.value : undefined;
+  if (state !== "ok" || channelValue === undefined || channelValue === null) return { available: false, value: null };
+  return { available: true, value: channelValue };
+}
+
+function lmuSnapshotCompetitorArray(frame: NativeObject, semanticId: string): unknown[] | undefined {
+  const context = lmuSnapshotContext(frame);
+  if (context === null || typeof context !== "object" || !("competitors" in context)) return undefined;
+  const competitors = context.competitors;
+  if (!Array.isArray(competitors) || competitors.length === 0) return undefined;
+  const entries = competitors.map((competitor) => lmuCompetitorChannel(competitor, semanticId));
+  return entries.some((entry) => entry.available) ? entries.map((entry) => entry.value) : undefined;
 }
 
 function lmuOpponentArrayExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
