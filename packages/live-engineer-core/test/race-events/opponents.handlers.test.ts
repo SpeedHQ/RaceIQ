@@ -364,12 +364,17 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
     gapStep(game, ms, trend({ [side]: neighbour("6", gapS, null, null), riskyCars: incidentCount >= 1 ? [riskyCar("6", incidentCount)] : [] }), values, over);
   const fired = (variant: string, reason = "incidents", level = "medium") => ({ variant, payload: { carId: "6", driverName: "Ann", carNumber: "7", reason, level }, evidenceSemanticIds: ["motion.speed"] });
   const scenarios: Scenario[] = [{
-    name: "emits once on approach of a risky car ahead and holds while it stays within 3 s",
-    steps: [near(1_000, "ahead", 2.5), near(2_000, "ahead", 1)],
+    name: "emits once on approach of a risky car ahead within 5 s and holds while it stays within 5 s",
+    steps: [near(1_000, "ahead", 4.5), near(2_000, "ahead", 1)],
     emits: [["risky-driver-ahead"], []], drafts: [[fired("risky-driver-ahead")], []],
   }, {
-    name: "uses the behind variant for a risky car behind",
-    steps: [near(1_000, "behind", 3)], emits: [["risky-driver-behind"]], drafts: [[fired("risky-driver-behind")]],
+    name: "uses the behind variant for a risky car behind that is closing",
+    steps: [gapStep(game, 1_000, trend({ behind: { ...neighbour("6", 3, 0.5, 0.01), direction: "closing" }, riskyCars: [riskyCar("6", 2)] }))],
+    emits: [["risky-driver-behind"]], drafts: [[fired("risky-driver-behind")]],
+  }, {
+    name: "silent for a risky car behind that is opening the gap",
+    steps: [gapStep(game, 1_000, trend({ behind: { ...neighbour("6", 2, -0.5, -0.01), direction: "opening" }, riskyCars: [riskyCar("6", 2)] }))],
+    emits: [[]],
   }, {
     name: "names track cutting as the reason for a car flagged by cuts",
     steps: [gapStep(game, 1_000, trend({ ahead: neighbour("6", 2, null, null), riskyCars: [riskyCar("6", 0, 3)] }))],
@@ -387,10 +392,10 @@ const riskyDriverScenarios = (game: GameId): Scenario[] => {
   }, {
     name: "silent for a car with one incident", steps: [near(1_000, "ahead", 1, 1)], emits: [[]],
   }, {
-    name: "silent beyond 3 s", steps: [near(1_000, "ahead", 3.01), near(2_000, "behind", 8)], emits: [[], []],
+    name: "silent beyond 5 s", steps: [near(1_000, "ahead", 5.01), near(2_000, "behind", 8)], emits: [[], []],
   }, {
-    name: "re-arms after leaving 3 s but repeats only after 120 s",
-    steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 5), near(3_000, "ahead", 2), near(100_000, "ahead", 5), near(110_000, "ahead", 2), near(120_000, "ahead", 5), near(121_000, "ahead", 2)],
+    name: "re-arms after leaving 5 s but repeats only after 120 s",
+    steps: [near(1_000, "ahead", 2), near(2_000, "ahead", 6), near(3_000, "ahead", 2), near(100_000, "ahead", 6), near(110_000, "ahead", 2), near(120_000, "ahead", 6), near(121_000, "ahead", 2)],
     emits: [["risky-driver-ahead"], [], [], [], [], [], ["risky-driver-ahead"]],
   }, {
     name: "silent below 20 m/s", steps: [near(1_000, "ahead", 2, 2, { "motion.speed": 19.99 })], emits: [[]],

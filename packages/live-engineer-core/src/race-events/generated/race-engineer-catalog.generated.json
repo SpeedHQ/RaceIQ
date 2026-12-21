@@ -3383,7 +3383,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
           "requires": [
             "motion.speed",
             "race.competitor.position",
@@ -3408,7 +3408,7 @@
         "acc": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
           "requires": [
             "motion.speed",
             "race.pit-status",
@@ -3440,7 +3440,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
@@ -3465,7 +3465,7 @@
         "iracing": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -3489,7 +3489,7 @@
         "lmu": {
           "status": "supported",
           "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
+          "method": "car graded medium or high risk (score of three or more) within five seconds ahead or behind, ignoring a car behind that is opening the gap",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
