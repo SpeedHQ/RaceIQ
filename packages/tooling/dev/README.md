@@ -34,3 +34,10 @@ Paraglide generates JavaScript without its in-process TypeScript declaration pas
 Boundary: development orchestration and generated translation preparation. Release packaging remains under `packages/tooling-build/src/build/`; scripts here do not modify application service configuration.
 
 Focused verification: run each command from repository root and confirm child process startup, inherited output, and non-zero propagation on failure.
+
+Before considering a fork database for local development, check a standalone,
+consistent SQLite backup (not the live database):
+`bun packages/tooling/dev/check-db-history.ts /absolute/snapshot.db`.
+This preflight reads migration identities only. It rejects mismatches and
+does not migrate data or certify the schema. For conflicts, use the matching
+fork build or a verified export/import instead of rewriting the migration ledger.
