@@ -72,8 +72,7 @@
             "motion.competitor.position-z",
             "motion.speed",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [],
           "optional": [],
@@ -1039,8 +1038,7 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [
             "motion.speed"
@@ -1220,7 +1218,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.competitor.position",
@@ -1245,7 +1243,7 @@
         "acc": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.pit-status",
@@ -1277,7 +1275,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
@@ -1302,7 +1300,7 @@
         "iracing": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -1326,7 +1324,7 @@
         "lmu": {
           "status": "supported",
           "source": "trigger",
-          "method": "stopped or slow car within range ahead",
+          "method": "stopped or slow car within eight seconds ahead",
           "requires": [
             "motion.speed",
             "race.on-pit-road",
@@ -1525,9 +1523,7 @@
             "race.flag-status",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1559,9 +1555,7 @@
             "timing.gap-ahead-ms",
             "timing.gap-behind-ms"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1586,9 +1580,7 @@
             "motion.speed",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1612,9 +1604,7 @@
             "session.session-state",
             "session.session-type"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1639,9 +1629,7 @@
             "timing.gap.car-ahead",
             "timing.gap.car-behind"
           ],
-          "optional": [
-            "timing.lap-fraction"
-          ],
+          "optional": [],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1814,8 +1802,7 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "race.flag-status",
-            "race.pit-status",
-            "session.session-type"
+            "race.pit-status"
           ],
           "readiness": [
             "motion.speed"
@@ -2101,7 +2088,6 @@
           "missing": [
             "identity.player-car-class-id",
             "race.competitor.car-class-id",
-            "race.competitor.car-index",
             "race.competitor.connected",
             "race.competitor.pit-status"
           ]
@@ -2184,7 +2170,6 @@
           "status": "no-data",
           "method": "competitor lap count rises",
           "missing": [
-            "race.competitor.car-index",
             "race.competitor.laps-complete"
           ]
         },
@@ -2241,7 +2226,7 @@
         "fm-2023": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, pit state ignored",
+          "method": "mid-lap pace against last lap, pit state ignored",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2261,7 +2246,7 @@
         "f1-2025": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2282,7 +2267,7 @@
         "acc": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2303,7 +2288,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -2324,7 +2309,7 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2346,7 +2331,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2368,7 +2353,7 @@
         "ams2": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against best, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2389,7 +2374,7 @@
         },
         "gt7": {
           "status": "no-data",
-          "method": "mid-lap pace against best, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when pit status is set",
           "missing": [
             "race.pit-status"
           ]
@@ -2784,6 +2769,8 @@
             "motion.competitor.position-x",
             "motion.competitor.position-z",
             "motion.speed",
+            "race.competitor.car-index",
+            "race.competitor.car-number",
             "race.flag-status",
             "race.pit-status",
             "timing.best-lap",

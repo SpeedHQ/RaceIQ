@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
+import { BEEP_FAR_M, BEEP_FULL_RANGE_SPEED_MPS, beepFarM, radarRangeM } from "@raceiq/shared/telemetry/live/radar";
 import { ProximityRadar, semanticFrameTimeMs } from "../src/proximity-radar";
 
 const ok = (semanticId: string, value: unknown): ResolvedValue<unknown> => ({
@@ -91,6 +92,25 @@ test("B-2 keeps the nearest 16 cars", () => {
 test("B-2 excludes opponents whose speed differs by more than 20 m/s", () => {
   const { result } = movingRadar({ x: 1, z: 0 }, (p) => [{ x: p.x + 5, z: p.z + 3, speed: 60 }, { x: p.x + 6, z: p.z + 3 }]);
   expect(result.radar!.cars.map((car) => car.id)).toEqual(["2"]);
+});
+
+test("radar range, beep range and car filter follow sensitivity", () => {
+  const run = (sensitivity?: number) => {
+    const radar = new ProximityRadar();
+    const player = { x: 100, z: 90 };
+    const others = [{ x: 100, z: 80.5 }, { x: 100, z: 79.5 }];
+    feed(radar, makeFrame(0, { x: 100, z: 100 }, []));
+    const frame = makeFrame(1, player, others);
+    return (sensitivity === undefined ? radar.feed(frame, semanticFrameTimeMs(frame)) : radar.feed(frame, semanticFrameTimeMs(frame), sensitivity)).radar!;
+  };
+  const defaults = run();
+  expect(defaults.rangeM).toBeCloseTo(radarRangeM(), 6);
+  expect(defaults.beepFarM).toBeCloseTo(beepFarM(BEEP_FULL_RANGE_SPEED_MPS), 6);
+  expect(defaults.cars.map((car) => car.id)).toEqual(["1", "2"]);
+  const half = run(0.5);
+  expect(half.rangeM).toBe(10);
+  expect(half.beepFarM).toBeCloseTo(BEEP_FAR_M * 0.5, 6);
+  expect(half.cars.map((car) => car.id)).toEqual(["1"]);
 });
 
 test("B-3 waits until the player has moved", () => {

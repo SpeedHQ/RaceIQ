@@ -83,6 +83,32 @@ describe("SectorTracker estimated lap & delta", () => {
     expect(pushLap!.deltaToBest).toBeCloseTo(1.0, 1);
   });
 
+  test("delta falls back to the last completed lap until a clean lap is recorded", () => {
+    const tracker = new SectorTracker();
+    tracker._initForTest({ s1End: 0.33, s2End: 0.66, trackLength: 5000 });
+    tracker.recordLap(makeRefPackets(5000, 100, 200), 100, null, false);
+
+    tracker.feed(pkt({ DistanceTraveled: 5000, CurrentLap: 0, LapNumber: 2 }));
+    const live = tracker.feed(pkt({ DistanceTraveled: 7500, CurrentLap: 52, LapNumber: 2 }));
+    expect(live).toMatchObject({ deltaReference: "last", bestLapTime: 100, lastLapTime: 100 });
+    expect(live!.deltaToBest).toBeCloseTo(2, 1);
+    expect(live!.estimatedLap).toBeCloseTo(102, 1);
+  });
+
+  test("a clean lap replaces the last-lap fallback and dirty laps do not replace it", () => {
+    const tracker = new SectorTracker();
+    tracker._initForTest({ s1End: 0.33, s2End: 0.66, trackLength: 5000 });
+    tracker.recordLap(makeRefPackets(5000, 100, 200), 100, null, false);
+    tracker.recordLap(makeRefPackets(5000, 92, 200), 92, null, true);
+    tracker.recordLap(makeRefPackets(5000, 80, 200), 80, null, false);
+
+    tracker.feed(pkt({ DistanceTraveled: 15000, CurrentLap: 0, LapNumber: 4 }));
+    const live = tracker.feed(pkt({ DistanceTraveled: 17500, CurrentLap: 48, LapNumber: 4 }));
+    expect(live).toMatchObject({ deltaReference: "best", bestLapTime: 92, lastLapTime: 80 });
+    expect(live!.deltaToBest).toBeCloseTo(2, 1);
+    expect(live!.estimatedLap).toBeCloseTo(94, 1);
+  });
+
   test("faster than reference shows negative delta", () => {
     const tracker = new SectorTracker();
     tracker._initForTest({ s1End: 0.33, s2End: 0.66, trackLength: 5000 });

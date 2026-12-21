@@ -61,9 +61,9 @@ const radar = {
   version: 1,
   source: "positions",
   state: "live",
-  rangeM: 20,
+  rangeM: 18,
   player: { lengthM: 4.6, widthM: 1.9 },
-  beepFarM: 15,
+  beepFarM: 13.5,
   cars: [
     { id: "1", forwardM: 8, rightM: -3, headingRad: 0, alongside: "none" },
     { id: "2", forwardM: -6, rightM: 3, headingRad: 0, alongside: "none" },
@@ -147,14 +147,16 @@ test("radar draws risk rings for low, medium and high cars only", async ({ page 
   await send({ radar, gapTrend: gapTrend({ riskyCars: [riskyCar("1", "high"), riskyCar("2", "medium"), riskyCar("3", "low")] }) }, async () => {
     await expect(rings).toHaveCount(3, { timeout: 1_000 });
   });
+  await expect(page.getByTestId("radar-range-ring")).toHaveAttribute("r", "18");
   for (const level of ["high", "medium", "low"] as const) {
     const stroke = await page.locator(`[data-testid="radar-risk-ring"][data-risk="${level}"]`).evaluate((element) => getComputedStyle(element).stroke);
     expect(stroke).toBe(RGB[level]);
   }
 
-  await send({ radar, gapTrend: gapTrend({ riskTracked: false }) }, async () => {
+  await send({ radar: { ...radar, rangeM: 27, beepFarM: 20.25 }, gapTrend: gapTrend({ riskTracked: false }) }, async () => {
     await expect(rings).toHaveCount(0, { timeout: 1_000 });
   });
+  await expect(page.getByTestId("radar-range-ring")).toHaveAttribute("r", "27");
 
   expect(browserErrors.errors).toEqual([]);
 });

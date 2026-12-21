@@ -9,8 +9,8 @@ Contract: [driver-risk-contract.md](driver-risk-contract.md).
 ## Tasks
 
 1. AC Evo source exposes every car with an incident or cut (not only threshold crossings); gap-trend fills `riskyCars` with `level`, and `riskTracked` (true only when the AC Evo source is active).
-2. Risky-driver handler and gap-call risk context use `isCalloutRiskLevel`; payload adds `riskLevel`.
-3. Renderer and locales: `high` wording for gap-call context and standalone warning, all 7 locales.
+2. Risky-driver handler and gap-call risk context use `isCalloutRiskLevel`; payload adds `riskLevel`. Gap-call risk context only applies within 5 seconds.
+3. Renderer and locales: colour-only wording (orange for medium, red for high) for gap-call context and standalone warning, all 7 locales.
 
 ## Acceptance
 

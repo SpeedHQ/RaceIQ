@@ -7,6 +7,7 @@ import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { DEFAULT_RECORDING_FREQUENCY_HZ } from "@raceiq/shared/platform/runtime/recording-frequency";
+import { DEFAULT_BEEP_MAX_FREQUENCY_HZ, DEFAULT_RADAR_SENSITIVITY } from "@raceiq/shared/telemetry/live/radar";
 import type { LmuLiveContextWire } from "@raceiq/shared/telemetry/lmu-context";
 import type { DisplaySettings, VersionInfo } from "@raceiq/settings/contracts";
 import type { RaceStrategySnapshot } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
@@ -36,9 +37,10 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   radioRaceEngineerEnabled: false,
   radioStaticEnabled: true,
   radioVolume: 0.8,
-  radioProximityBeepEnabled: true,
   radioStationaryCalloutsEnabled: true,
   radioProximityBeepVolume: 0.5,
+  radioProximityRadarSensitivity: DEFAULT_RADAR_SENSITIVITY,
+  radioProximityBeepMaxFrequencyHz: DEFAULT_BEEP_MAX_FREQUENCY_HZ,
   pocketTtsPath: "",
   liveEngineerVoiceIds: {},
   liveEngineerCalloutLanguage: "default",

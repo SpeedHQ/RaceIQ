@@ -63,7 +63,7 @@ export function TrackMapWidget({ data, zoom = "full" }: { data: OverlayData; zoo
   const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
   const content = !view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
     : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
-      : source === "position" ? <LiveTrackMap view={view} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />;
+      : source === "position" ? <LiveTrackMap view={view} gapTrend={sample?.frame.context.gapTrend} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />;
   if (zoom === "proximity") {
     return (
       <section aria-label={m.streaming_trackmap_title()} className="flex size-full items-center justify-center text-app-text" style={{ containerType: "size" }}>

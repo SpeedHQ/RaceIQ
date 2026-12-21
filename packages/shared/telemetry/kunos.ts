@@ -210,7 +210,13 @@ export interface AcEvoExtendedData {
   carPositionX: readonly number[];
   /** World Z of every active lobby car; index is the shared-memory car slot. */
   carPositionZ: readonly number[];
-  /** Calibrated shared-memory slot of the player car; absent until calibration locks. */
+  /** Stable player car identity derived from the shared-memory car-ID table. */
+  playerCarIndex?: number;
+  /** Stable per-slot car identities derived from the shared-memory car-ID table. */
+  competitorCarIndexes?: readonly number[];
+  /** Stable compact display numbers assigned per player car ID. */
+  competitorCarNumbers?: readonly string[];
+  /** Legacy calibrated shared-memory slot; present only when per-player IDs are unavailable. */
   playerSlot?: number;
 
   // Engine health (GRAPHICS_EVO)

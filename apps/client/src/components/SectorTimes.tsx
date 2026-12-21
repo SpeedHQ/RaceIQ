@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { lapPaceColor, SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
+import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
 import { formatLapTime } from "@/lib/format";
 import { getSoundEnabled } from "@/lib/settings-storage";
 import { playBlip } from "@/lib/sound";
@@ -49,56 +49,57 @@ export function SectorTimes({ sectors }: { sectors: LiveSectorData | null }) {
           gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
         }}
       >
-        {sectorNames.map((name, i) => {
-          const current = i === sectors.currentSector ? sectors.currentSectorTime : sectors.currentTimes[i];
-          const best = sectors.bestTimes[i];
-          const last = sectors.lastTimes[i];
-          const isActive = i === sectors.currentSector;
+        {sectorNames.map((name, i) => <SectorCell key={name} name={name} index={i} sectors={sectors} />)}
+      </div>
+    </div>
+  );
+}
 
-          const isDone = i < sectors.currentSector && sectors.currentTimes[i] > 0;
-          const showDelta = isDone && best > 0;
-          const delta = showDelta ? sectors.currentTimes[i] - best : 0;
+const formatPositiveLap = (seconds: number): string => seconds > 0 ? formatLapTime(seconds) : "-";
 
-          let timeColor = "var(--app-text)";
-          if (isDone && best > 0) {
-            if (sectors.currentTimes[i] <= best * 1.001) timeColor = lapPaceColor(true, true);
-            else timeColor = lapPaceColor(false, delta <= 0.3);
-          }
+function sectorTimeColor(current: number, best: number, isDone: boolean): string {
+  if (!isDone || best <= 0) return "var(--app-text)";
+  return current <= best + 0.0005 ? "var(--lap-record)" : "var(--delta-loss)";
+}
 
-          return (
-            <div
-              key={name}
-              className={`rounded p-2.5 ${isActive ? "ring-1" : ""}`}
-              style={isActive ? ({ "--tw-ring-color": SECTOR_COLOR_VARS[i % SECTOR_COLOR_VARS.length] } as React.CSSProperties) : {}}
-            >
-              <div className="flex items-center gap-1.5 mb-1.5">
-                <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: SECTOR_COLOR_VARS[i % SECTOR_COLOR_VARS.length] }} />
-                <span className="text-xs font-bold text-app-text-secondary">{name}</span>
-                <span className="text-xl font-mono font-bold tabular-nums leading-none ml-auto" style={{ color: timeColor }}>
-                  {current > 0 ? formatLapTime(current) : "--:--.---"}
-                </span>
-                {showDelta && (
-                  <span className="text-xs font-mono font-bold" style={{ color: lapPaceColor(false, delta <= 0) }}>
-                    {delta <= 0 ? "" : "+"}
-                    {delta.toFixed(3)}
-                  </span>
-                )}
-              </div>
-              <div className="flex justify-between mt-1">
-                <span className="text-app-caption text-app-text-muted">{m.label_last()}</span>
-                <span className="text-sm font-mono font-bold text-app-text-secondary tabular-nums">{last > 0 ? formatLapTime(last) : "-"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-app-caption" style={{ color: "var(--lap-record)" }}>
-                  {m.label_best()}
-                </span>
-                <span className="text-sm font-mono font-bold tabular-nums" style={{ color: "var(--lap-record)" }}>
-                  {best > 0 ? formatLapTime(best) : "-"}
-                </span>
-              </div>
-            </div>
-          );
-        })}
+function SectorCell({ name, index, sectors }: { name: string; index: number; sectors: LiveSectorData }) {
+  const current = index === sectors.currentSector ? sectors.currentSectorTime : sectors.currentTimes[index];
+  const best = sectors.bestTimes[index];
+  const last = sectors.lastTimes[index];
+  const isActive = index === sectors.currentSector;
+  const isDone = index < sectors.currentSector && sectors.currentTimes[index] > 0;
+  const showDelta = isDone && best > 0;
+  const delta = showDelta ? sectors.currentTimes[index] - best : 0;
+  const color = SECTOR_COLOR_VARS[index % SECTOR_COLOR_VARS.length];
+  return (
+    <div
+      className={`rounded p-2.5 ${isActive ? "ring-1" : ""}`}
+      style={isActive ? ({ "--tw-ring-color": color } as React.CSSProperties) : {}}
+    >
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: color }} />
+        <span className="text-xs font-bold text-app-text-secondary">{name}</span>
+        <span className="text-xl font-mono font-bold tabular-nums leading-none ml-auto" style={{ color: sectorTimeColor(sectors.currentTimes[index], best, isDone) }}>
+          {current > 0 ? formatLapTime(current) : "--:--.---"}
+        </span>
+        {showDelta && (
+          <span className="text-xs font-mono font-bold" style={{ color: delta <= 0 ? "var(--lap-record)" : "var(--delta-loss)" }}>
+            {delta <= 0 ? "" : "+"}
+            {delta.toFixed(3)}
+          </span>
+        )}
+      </div>
+      <div className="flex justify-between mt-1">
+        <span className="text-app-caption text-app-text-muted">{m.label_last()}</span>
+        <span className="text-sm font-mono font-bold text-app-text-secondary tabular-nums">{formatPositiveLap(last)}</span>
+      </div>
+      <div className="flex justify-between">
+        <span className="text-app-caption" style={{ color: "var(--lap-record)" }}>
+          {m.label_best()}
+        </span>
+        <span className="text-sm font-mono font-bold tabular-nums" style={{ color: "var(--lap-record)" }}>
+          {formatPositiveLap(best)}
+        </span>
       </div>
     </div>
   );

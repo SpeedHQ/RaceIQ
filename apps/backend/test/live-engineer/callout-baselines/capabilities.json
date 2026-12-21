@@ -1021,10 +1021,10 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "session.session-type",
           "race.flag-status",
           "race.pit-status",
-          "motion.speed"
+          "motion.speed",
+          "session.session-type"
         ]
       }
     },

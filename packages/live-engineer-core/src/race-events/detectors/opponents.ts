@@ -59,13 +59,16 @@ const GAP_TREND_VARIANTS = [
 
 const GAP_SIDES = ["ahead", "behind"] as const;
 const MIN_CLOSING_S_PER_LAP = 0.3;
-const MIN_CLOSING_S_PER_S = 0.005;
-const MAX_ANNOUNCED_GAP_S = 5;
+const MIN_CLOSING_S_PER_S = 0.02;
+const MAX_ANNOUNCED_GAP_AHEAD_S = 600;
+const MAX_ANNOUNCED_GAP_BEHIND_S = 5;
+const MAX_RISK_CALLOUT_GAP_S = 5;
 const FOLLOW_UP_MS = 45_000;
 const REVERSAL_MS = 15_000;
+const GAP_PROGRESS_MIN_S = 0.25;
 const FORGET_NEIGHBOUR_MS = 60_000;
 
-interface SideState { announced: GapDirection | null; announcedAt: number; seenAt: number }
+interface SideState { announced: GapDirection | null; announcedAt: number; announcedGap: number; seenAt: number }
 interface GapTrendState { observedAt: number; samples: Map<string, SideState> }
 const createGapTrendState = (): GapTrendState => ({ observedAt: Number.NEGATIVE_INFINITY, samples: new Map() });
 
@@ -73,21 +76,29 @@ type GapTrendEmit = Emit<"gap-trend", Variant<"gap-trend">>;
 type Neighbour = NonNullable<LiveGapTrendData[GapSide]>;
 
 const trendFromRates = (perSecond: number | null, perLap: number | null): GapDirection | null => {
-  if (perSecond !== null && perSecond >= MIN_CLOSING_S_PER_S) return "closing";
-  if (perSecond !== null && perSecond <= -MIN_CLOSING_S_PER_S) return "growing";
+  if (perSecond !== null) {
+    if (perSecond >= MIN_CLOSING_S_PER_S) return "closing";
+    if (perSecond <= -MIN_CLOSING_S_PER_S) return "growing";
+    return null;
+  }
   if (perLap === null) return null;
   if (perLap >= MIN_CLOSING_S_PER_LAP) return "closing";
   return perLap <= -MIN_CLOSING_S_PER_LAP ? "growing" : null;
 };
 
-const nextStage = (sample: SideState, trend: GapDirection, elapsed: number): GapStage | null => {
+const nextStage = (sample: SideState, trend: GapDirection, elapsed: number, gap: number): GapStage | null => {
   if (sample.announced === null) return "first";
-  if (sample.announced === trend) return elapsed < FOLLOW_UP_MS ? null : "still";
+  if (sample.announced === trend) {
+    if (elapsed < FOLLOW_UP_MS) return null;
+    if (trend === "closing") return sample.announcedGap - gap >= GAP_PROGRESS_MIN_S ? "still" : null;
+    return gap - sample.announcedGap >= GAP_PROGRESS_MIN_S ? "still" : null;
+  }
   return elapsed < REVERSAL_MS ? null : "reversed";
 };
 
-const isAnnounceable = (neighbour: Neighbour): boolean =>
-  (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) && !(neighbour.gapS > MAX_ANNOUNCED_GAP_S);
+const isAnnounceable = (side: GapSide, neighbour: Neighbour): boolean =>
+  (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) &&
+  !(neighbour.gapS > (side === "behind" ? MAX_ANNOUNCED_GAP_BEHIND_S : MAX_ANNOUNCED_GAP_AHEAD_S));
 
 const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null, now: number): SideState => {
   const key = `${side}:${carId ?? "unknown"}`;
@@ -96,7 +107,7 @@ const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null
     existing.seenAt = now;
     return existing;
   }
-  const sample: SideState = { announced: null, announcedAt: Number.NEGATIVE_INFINITY, seenAt: now };
+  const sample: SideState = { announced: null, announcedAt: Number.NEGATIVE_INFINITY, announcedGap: 0, seenAt: now };
   state.samples.set(key, sample);
   return sample;
 };
@@ -115,13 +126,14 @@ const announceSide = (
   const perLap = neighbour.closingSPerLap;
   const trend = trendFromRates(perSecond, perLap);
   if (!trend) return;
-  const stage = nextStage(sample, trend, now - sample.announcedAt);
+  const stage = nextStage(sample, trend, now - sample.announcedAt, neighbour.gapS);
   if (!stage) return;
   sample.announced = trend;
   sample.announcedAt = now;
+  sample.announcedGap = neighbour.gapS;
   const car = neighbour.carId === null ? Number.NaN : Number(neighbour.carId);
   const found = neighbour.carId === null ? undefined : riskyCars.find((candidate) => candidate.carId === neighbour.carId);
-  const risky = found && isCalloutRiskLevel(found.level) ? { ...found, level: found.level } : undefined;
+  const risky = found && isCalloutRiskLevel(found.level) && neighbour.gapS <= MAX_RISK_CALLOUT_GAP_S ? { ...found, level: found.level } : undefined;
   emit(
     GAP_VARIANTS[side][stage][trend],
     { competitorIndex: Number.isFinite(car) ? car : null, gapSeconds: neighbour.gapS, closingSPerLap: perLap, closingSPerS: perSecond, riskReason: risky ? riskyDriverReason(risky) : null, riskLevel: risky ? risky.level : null },
@@ -146,7 +158,7 @@ function runGapTrend(
   for (const side of GAP_SIDES) {
     const neighbour = gapTrend[side];
     if (!neighbour) continue;
-    if (isAnnounceable(neighbour)) announceSide(side, neighbour, gapTrend.riskyCars, now, evidence, state, emit);
+    if (isAnnounceable(side, neighbour)) announceSide(side, neighbour, gapTrend.riskyCars, now, evidence, state, emit);
     else trackedSample(state, side, neighbour.carId, now);
   }
 }
@@ -251,18 +263,16 @@ interface IncidentState {
   lastKind: Map<string, IncidentKind>;
   groupSince: Map<string, number>;
   lastCallAt: number;
-  lastCrashCallAt: number;
 }
 const createIncidentState = (): IncidentState => ({
   observedAt: Number.NEGATIVE_INFINITY, announced: new Map(), lastKind: new Map(), groupSince: new Map(),
-  lastCallAt: Number.NEGATIVE_INFINITY, lastCrashCallAt: Number.NEGATIVE_INFINITY,
+  lastCallAt: Number.NEGATIVE_INFINITY,
 });
 
 const INCIDENT_MAX_AGE_MS = 10_000;
 const INCIDENT_MIN_SPACING_MS = 8_000;
+const INCIDENT_CALLOUT_MAX_DISTANCE_M = 500;
 const CRASH_SETTLE_MS = 3_000;
-const CRASH_COOLDOWN_MS = 45_000;
-const INCIDENT_NEAR_LAP_FRACTION = 0.15;
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"] as const;
 const INCIDENT_VARIANTS = { crash: "incident-crash", pileup: "incident-pileup" } as const;
 
@@ -271,14 +281,13 @@ export const INCIDENT_CRASH_AND_PILEUP = ["incident-crash", "incident-pileup"] a
 
 type IncidentEmit = Emit<"incident", Variant<"incident">>;
 
-interface IncidentCandidate { incident: LiveTrackIncident; ahead: number }
+interface IncidentCandidate { incident: LiveTrackIncident; distanceM: number }
 
 const resetIncidentState = (state: IncidentState): void => {
   state.announced.clear();
   state.lastKind.clear();
   state.groupSince.clear();
   state.lastCallAt = Number.NEGATIVE_INFINITY;
-  state.lastCrashCallAt = Number.NEGATIVE_INFINITY;
 };
 
 const pruneIncidents = (state: IncidentState, incidents: readonly LiveTrackIncident[]): void => {
@@ -294,9 +303,6 @@ const trackGroups = (state: IncidentState, incidents: readonly LiveTrackIncident
   }
 };
 
-const lapsAhead = (incident: LiveTrackIncident, playerFraction: unknown): number =>
-  incident.lapFraction === null || !finite(playerFraction) ? Number.POSITIVE_INFINITY : (((incident.lapFraction - playerFraction) % 1) + 1) % 1;
-
 const callable = (state: IncidentState, incident: LiveTrackIncident, now: number): boolean => {
   const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
   if (age > INCIDENT_MAX_AGE_MS) return false;
@@ -304,37 +310,32 @@ const callable = (state: IncidentState, incident: LiveTrackIncident, now: number
   return state.announced.get(incident.id) !== "pileup";
 };
 
-const closer = (candidate: IncidentCandidate | undefined, incident: LiveTrackIncident, ahead: number): boolean =>
-  !candidate || ahead < candidate.ahead || (ahead === candidate.ahead && incident.kind === "pileup" && candidate.incident.kind === "crash");
+const closer = (candidate: IncidentCandidate | undefined, incident: LiveTrackIncident, distanceM: number): boolean =>
+  !candidate || distanceM < candidate.distanceM || (distanceM === candidate.distanceM && incident.kind === "pileup" && candidate.incident.kind === "crash");
 
 const nextIncident = (
   state: IncidentState,
   incidents: readonly LiveTrackIncident[],
   pileups: boolean,
   now: number,
-  playerFraction: unknown,
 ): IncidentCandidate | undefined => {
   let best: IncidentCandidate | undefined;
   for (const incident of incidents) {
     if ((incident.kind === "pileup" && !pileups) || !callable(state, incident, now)) continue;
-    const ahead = lapsAhead(incident, playerFraction);
-    if (closer(best, incident, ahead)) best = { incident, ahead };
+    const distanceM = incident.distanceM;
+    if (distanceM === null || distanceM <= 0 || distanceM > INCIDENT_CALLOUT_MAX_DISTANCE_M) continue;
+    if (closer(best, incident, distanceM)) best = { incident, distanceM };
   }
   return best;
 };
 
-const announceIncident = ({ incident, ahead }: IncidentCandidate, state: IncidentState, now: number, emit: IncidentEmit): void => {
-  const near = ahead <= INCIDENT_NEAR_LAP_FRACTION;
+const announceIncident = ({ incident }: IncidentCandidate, state: IncidentState, now: number, emit: IncidentEmit): void => {
   state.announced.set(incident.id, incident.kind);
-  if (incident.kind === "crash") {
-    if (!near && now - state.lastCrashCallAt < CRASH_COOLDOWN_MS) return;
-    state.lastCrashCallAt = now;
-  }
   state.lastCallAt = now;
   emit(
     INCIDENT_VARIANTS[incident.kind],
     {
-      carCount: incident.carCount, corner: incident.cornerLabel, afterCorner: incident.afterCorner, ahead: near,
+      carCount: incident.carCount, corner: incident.cornerLabel, afterCorner: incident.afterCorner, ahead: true,
       ...(incident.onTrack === null ? {} : { onTrack: incident.onTrack, clearSide: incident.clearSide }),
     },
     INCIDENT_EVIDENCE,
@@ -343,7 +344,6 @@ const announceIncident = ({ incident, ahead }: IncidentCandidate, state: Inciden
 };
 
 function runIncidents(
-  frame: OkFrame<"timing.lap-fraction">,
   open: boolean,
   now: number,
   context: HandlerContext<"incident">,
@@ -358,7 +358,7 @@ function runIncidents(
   pruneIncidents(state, incidents);
   trackGroups(state, incidents, pileups, now);
   if (now - state.lastCallAt < INCIDENT_MIN_SPACING_MS) return;
-  const next = nextIncident(state, incidents, pileups, now, frame.ok("timing.lap-fraction"));
+  const next = nextIncident(state, incidents, pileups, now);
   if (next) announceIncident(next, state, now, emit);
 }
 
@@ -372,20 +372,25 @@ const createHazardState = (): HazardState =>
   ({ observedAt: Number.NEGATIVE_INFINITY, calls: new Map(), lastSlowCallAt: Number.NEGATIVE_INFINITY });
 
 const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
-const HAZARD_STOPPED_RANGE_M = 400;
-const HAZARD_SLOW_RANGE_M = 300;
-const HAZARD_COOLDOWN_MS = 30_000;
+const HAZARD_LOOKAHEAD_S = 8;
 const HAZARD_LOCATED_RANGE_M = 250;
+const HAZARD_COOLDOWN_MS = 30_000;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
 
 type HazardEmit = Emit<"hazard", Variant<"hazard">>;
 
 type TrafficAhead = LiveGapTrendData["trafficAhead"];
 
-const nearbyHazards = (traffic: TrafficAhead): { kind: HazardKind; cars: TrafficAhead } => {
-  const stopped = traffic.filter(car => car.kind === "stopped" && car.distanceM <= HAZARD_STOPPED_RANGE_M);
+const hazardWithinLookahead = (speedMps: number, car: TrafficAhead[number]): boolean => {
+  const closingMps = speedMps - (car.kind === "slow" ? car.speedMps : 0);
+  return closingMps > 0 && car.distanceM / closingMps <= HAZARD_LOOKAHEAD_S;
+};
+
+const nearbyHazards = (traffic: TrafficAhead, speedMps: number): { kind: HazardKind; cars: TrafficAhead } => {
+  const nearby = traffic.filter(car => hazardWithinLookahead(speedMps, car));
+  const stopped = nearby.filter(car => car.kind === "stopped");
   if (stopped.length) return { kind: "stopped", cars: stopped };
-  return { kind: "slow", cars: traffic.filter(car => car.kind === "slow" && car.distanceM <= HAZARD_SLOW_RANGE_M) };
+  return { kind: "slow", cars: nearby.filter(car => car.kind === "slow") };
 };
 
 const hazardDue = (state: HazardState, cars: TrafficAhead, kind: HazardKind, now: number): boolean =>
@@ -418,9 +423,9 @@ function runHazards(
   emit: HazardEmit,
 ): void {
   const gapTrend = hazardGapTrend(speed, open, now, context);
-  if (!gapTrend) return;
+  if (!gapTrend || !finite(speed)) return;
   syncHazardClock(state, now);
-  const { kind, cars } = nearbyHazards(gapTrend.trafficAhead);
+  const { kind, cars } = nearbyHazards(gapTrend.trafficAhead, speed);
   const nearest = cars[0];
   if (!nearest || !hazardDue(state, cars, kind, now)) return;
   for (const car of cars) state.calls.set(car.carId ?? "unknown", { kind, at: now });
@@ -429,7 +434,7 @@ function runHazards(
     kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
     {
       carCount: cars.length, distanceM: nearest.distanceM,
-      ...(kind === "stopped" && nearest.side !== null && nearest.distanceM <= HAZARD_LOCATED_RANGE_M
+      ...(kind === "stopped" && nearest.side !== null && (nearest.distanceM <= HAZARD_LOCATED_RANGE_M || nearest.blocking === false)
         ? { side: nearest.side, blocking: nearest.blocking, coverage: nearest.coverage, clearSide: nearest.clearSide }
         : {}),
     },
@@ -626,7 +631,7 @@ function stepOverlap(observation: SpotterObservationV1 | null | undefined, state
   const primed = state.polls > 0;
   state.polls += 1;
   const last = state.last;
-  if (!primed || (!observation.reset && observation.kind === last.kind && sameIds(observation.left, last.left) && sameIds(observation.right, last.right))) return;
+  if (!primed || (observation.kind === last.kind && observation.reset === last.reset && sameIds(observation.left, last.left) && sameIds(observation.right, last.right))) return;
   state.last = observation;
   emit("spotter-overlap", { kind: observation.kind, left: observation.left, right: observation.right, reset: observation.reset }, []);
 }
@@ -695,19 +700,38 @@ interface TimingGate<Req extends TelemetryVariableId> {
 
 type TrafficGate<Req extends TelemetryVariableId> = (frame: OkFrame<Req>, context: GateContext) => boolean;
 
-const LAP_PACE_MIN_DELTA_S = 0.3;
+const LAP_PACE_MIN_DELTA_S = 0.05;
 
-interface PendingBehind { carId: string | null; baselineLastLapS: number | null }
-interface LapPaceNeighbourState { observedAt: number; lastLapS: number | null; pendingBehind: PendingBehind | null }
-const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({ observedAt: Number.NEGATIVE_INFINITY, lastLapS: null, pendingBehind: null });
+interface LapPaceNeighbourState { observedAt: number; armed: boolean; emitted: Record<GapSide, string | null> }
+const createLapPaceNeighbourState = (): LapPaceNeighbourState => ({
+  observedAt: Number.NEGATIVE_INFINITY, armed: false, emitted: { ahead: null, behind: null },
+});
 type LapPaceNeighbourEmit = Emit<"lap-pace-neighbour", "lap-pace-neighbour">;
 
-const emitLapPace = (side: GapSide, neighbour: Neighbour | null, evidence: readonly TelemetryVariableId[], emit: LapPaceNeighbourEmit): void => {
+function resetLapPaceNeighbour(state: LapPaceNeighbourState): void {
+  state.emitted.ahead = null;
+  state.emitted.behind = null;
+  state.armed = false;
+}
+
+function emitLapPaceSide(
+  state: LapPaceNeighbourState,
+  side: GapSide,
+  gapTrend: NonNullable<HandlerContext<"lap-pace-neighbour">["gapTrend"]>,
+  lastLapS: number,
+  evidence: readonly TelemetryVariableId[],
+  emit: LapPaceNeighbourEmit,
+): void {
+  const neighbour = gapTrend[side];
   const pace = neighbour?.pace;
   const deltaS = pace?.lastLapDeltaS;
-  if (!pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
+  if (!neighbour || !pace || !finite(deltaS) || Math.abs(deltaS) < LAP_PACE_MIN_DELTA_S) return;
+  if (side === "behind" && neighbour.gapS > MAX_ANNOUNCED_GAP_BEHIND_S) return;
+  const signature = `${neighbour.carId ?? ""}|${pace.lastLapS === null ? "" : pace.lastLapS.toFixed(3)}|${lastLapS.toFixed(3)}|${deltaS.toFixed(3)}|${pace.source}`;
+  if (signature === state.emitted[side]) return;
+  state.emitted[side] = signature;
   emit("lap-pace-neighbour", { side, deltaS, source: pace.source }, evidence, side);
-};
+}
 
 function runLapPaceNeighbour(
   open: boolean,
@@ -718,32 +742,16 @@ function runLapPaceNeighbour(
   emit: LapPaceNeighbourEmit,
 ): void {
   if (!finite(now)) return;
-  if (now < state.observedAt) {
-    state.lastLapS = null;
-    state.pendingBehind = null;
-  }
+  if (now < state.observedAt) resetLapPaceNeighbour(state);
   state.observedAt = now;
   const gapTrend = context.gapTrend;
   const lastLapS = gapTrend?.playerPace?.lastLapS ?? null;
-  if (!gapTrend || !open || lastLapS === null) {
-    state.pendingBehind = null;
+  if (!gapTrend || !open || lastLapS === null) return;
+  if (!state.armed) {
+    state.armed = true;
     return;
   }
-  const behind = gapTrend.behind;
-  const pending = state.pendingBehind;
-  if (pending) {
-    const fresh = behind?.pace?.lastLapS ?? null;
-    if (!behind || behind.carId !== pending.carId) state.pendingBehind = null;
-    else if (fresh !== null && fresh !== pending.baselineLastLapS) {
-      state.pendingBehind = null;
-      emitLapPace("behind", behind, evidence, emit);
-    }
-  }
-  const previous = state.lastLapS;
-  state.lastLapS = lastLapS;
-  if (previous === null || previous === lastLapS) return;
-  emitLapPace("ahead", gapTrend.ahead, evidence, emit);
-  state.pendingBehind = behind ? { carId: behind.carId, baselineLastLapS: behind.pace?.lastLapS ?? null } : null;
+  for (const side of GAP_SIDES) emitLapPaceSide(state, side, gapTrend, lastLapS, evidence, emit);
 }
 
 export const lapPaceNeighbourHandler = <const Req extends TelemetryVariableId, const Ready extends TelemetryVariableId>(
@@ -799,11 +807,11 @@ export const incidentHandler = <
   emits: readonly V[],
 ) => defineHandler({
   event: "incident", method: "stopped car or group on track ahead",
-  requires: ids.requires, readiness: ids.readiness, optional: ["timing.lap-fraction"],
+  requires: ids.requires, readiness: ids.readiness, optional: [],
   emits,
   createState: createIncidentState,
   run({ frame, context, sessionTimeMs }, state, emit) {
-    runIncidents(frame, traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
+    runIncidents(traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
   },
 });
 
@@ -811,7 +819,7 @@ export const hazardHandler = <const Req extends TelemetryVariableId, const Ready
   ids: GateIds<Req, Ready>,
   traffic: TrafficGate<Req>,
 ) => defineHandler<"hazard", Req | "motion.speed", Ready, never, Variant<"hazard">, HazardState>({
-  event: "hazard", method: "stopped or slow car within range ahead",
+  event: "hazard", method: "stopped or slow car within eight seconds ahead",
   requires: ids.requires, readiness: ids.readiness, optional: [],
   emits: ["hazard-stopped-ahead", "hazard-slow-ahead"],
   createState: createHazardState,

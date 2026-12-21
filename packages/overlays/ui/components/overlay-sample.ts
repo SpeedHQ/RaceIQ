@@ -3,7 +3,7 @@ import type { LiveSegmentTiming } from "@raceiq/shared/racing/live/types";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { buildLiveTelemetryView, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import type { LiveRiskyCar } from "@raceiq/shared/telemetry/live/gap-trend";
-import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+import { BEEP_FULL_RANGE_SPEED_MPS, beepFarM, radarRangeM, type LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
 import type { OverlaySampleTelemetry } from "../lib/overlay-widgets/sample";
 import type { OverlayConfig } from "../lib/streaming-config";
 import { KPA_PER_PSI, type OverlayData, type OverlayPressure } from "../lib/streaming-data";
@@ -89,9 +89,9 @@ const SAMPLE_RADAR: LiveRadarData = {
   version: 1,
   source: "positions",
   state: "live",
-  rangeM: 20,
+  rangeM: radarRangeM(),
   player: { lengthM: 4.6, widthM: 1.9 },
-  beepFarM: 15,
+  beepFarM: beepFarM(BEEP_FULL_RANGE_SPEED_MPS),
   cars: [
     { id: "1", forwardM: 0.8, rightM: -3.2, headingRad: 0.05, alongside: "near" },
     { id: "2", forwardM: 11, rightM: 1.5, headingRad: -0.08, alongside: "none" },

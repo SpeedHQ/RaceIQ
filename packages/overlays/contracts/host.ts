@@ -172,14 +172,15 @@ export interface OverlaysHost {
   RaceInfo: ComponentType<OverlaysRaceInfoProps>;
   CarDamageDiagram: ComponentType<{ damage: CarDamage; className?: string }>;
   WheelCard: ComponentType<OverlaysWheelCardProps>;
-  LiveTrackMap: ComponentType<{ view: LiveTelemetryView | null; embedded?: boolean; zoom?: TrackMapZoom }>;
+  LiveTrackMap: ComponentType<{ view: LiveTelemetryView | null; gapTrend?: LiveGapTrendData | null; embedded?: boolean; zoom?: TrackMapZoom }>;
   LapTimeChart: ComponentType<{ sessionLaps: LapMeta[]; height?: number; yTicks?: number; maxLaps?: number }>;
   WeatherIcon: ComponentType<{ weather: number | undefined }>;
 
   useTelemetryStore: <T>(selector: (state: OverlaysTelemetryState) => T) => T;
   useGameStore: <T>(selector: (state: { gameId: GameId | null }) => T) => T;
   useGameId: () => GameId | null;
-  useSettings: () => { displaySettings: { unit: "metric" | "imperial" } };
+  useSettings: () => { displaySettings: { unit: "metric" | "imperial"; radioProximityRadarSensitivity?: number; radioProximityBeepMaxFrequencyHz?: number } };
+  useSaveSettings: () => { mutate: (patch: Record<string, unknown>) => void };
   useCarName: (carId: string | undefined) => OverlaysQueryResult<string>;
   useTrackName: (trackId: string | undefined) => OverlaysQueryResult<string>;
   useTrackBoundaries: (trackId: string | undefined, gameId?: GameId | null) => OverlaysQueryResult<unknown>;

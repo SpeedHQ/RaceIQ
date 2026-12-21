@@ -299,6 +299,52 @@ function projectRace(view: LiveTelemetryView, racePosition: number | undefined):
   return { standings, nearby, raceDataStatus: standings.length ? "available" : "waiting" };
 }
 
+function resolveOverlaySource(
+  schema: LiveTelemetrySchemaMessageV1 | null,
+  frame: LiveTelemetryFrameMessageV1 | null,
+  view: LiveTelemetryView | null,
+): { schema: LiveTelemetrySchemaMessageV1; frame: LiveTelemetryFrameMessageV1; view: LiveTelemetryView } | null {
+  if (!schema || !frame || !view) return null;
+  if (schema.schemaId !== frame.schemaId || view.streamId !== frame.streamId || view.sessionId !== frame.sessionId || view.sequence !== frame.sequence) return null;
+  return { schema, frame, view };
+}
+
+function overlayTiresStatus(schema: LiveTelemetrySchemaMessageV1, tires: OverlayData["tires"]): "available" | "waiting" | "unsupported" {
+  if (!TIRES_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return "unsupported";
+  return tires ? "available" : "waiting";
+}
+
+function overlayFuelStatus(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, fuel: OverlayData["fuel"]): "available" | "waiting" | "unsupported" {
+  if (!tryGetGame(view.simulator)?.telemetry.fuel) return "unsupported";
+  if (!FUEL_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return "unsupported";
+  return fuel ? "available" : "waiting";
+}
+
+function overlaySpeed(view: LiveTelemetryView, unit: OverlayConfig["unit"]): { speed: number | undefined; speedUnit: "km/h" | "mph" } {
+  const speedUnit = speedLabel(unit === "metric" ? "kmh" : "mph") as "km/h" | "mph";
+  if (!finite(view.motion.speedMps)) return { speed: undefined, speedUnit };
+  return { speed: Math.round(convertSpeed(view.motion.speedMps, unit === "metric" ? "kmh" : "mph")), speedUnit };
+}
+
+function overlayRpm(view: LiveTelemetryView): { rpm: number | undefined; rpmFraction: number | undefined } {
+  if (!finite(view.engine.rpm)) return { rpm: undefined, rpmFraction: undefined };
+  const maxRpm = view.engine.maxRpm;
+  const rpmFraction = finite(maxRpm) && maxRpm > 0 ? Math.max(0, Math.min(1, view.engine.rpm / maxRpm)) : undefined;
+  return { rpm: view.engine.rpm, rpmFraction };
+}
+
+function overlaySectorFields(frame: LiveTelemetryFrameMessageV1): { sectors: LiveTelemetryFrameMessageV1["context"]["sectors"]; estimatedLapS: number | undefined; deltaToBestS: number | undefined } {
+  const sectors = frame.context.sectors;
+  const hasProjectionReference = sectors !== undefined && finite(sectors.estimatedLap) && sectors.estimatedLap > 0 && finite(sectors.bestLapTime) && sectors.bestLapTime > 0;
+  if (!hasProjectionReference) return { sectors, estimatedLapS: undefined, deltaToBestS: undefined };
+  const deltaToBestS = finite(sectors.deltaToBest) ? sectors.deltaToBest : undefined;
+  return { sectors, estimatedLapS: sectors.estimatedLap, deltaToBestS };
+}
+
+function overlayGForce(value: number | undefined): number | undefined {
+  return finite(value) ? -value / STANDARD_GRAVITY : undefined;
+}
+
 export function projectOverlayData(
   schema: LiveTelemetrySchemaMessageV1 | null,
   frame: LiveTelemetryFrameMessageV1 | null,
@@ -308,51 +354,52 @@ export function projectOverlayData(
   config: OverlayConfig,
 ): OverlayData {
   if (!connected) return empty("disconnected", config);
-  if (!schema || !frame || !view || schema.schemaId !== frame.schemaId ||
-    view.streamId !== frame.streamId || view.sessionId !== frame.sessionId || view.sequence !== frame.sequence) return empty("waiting", config);
+  const source = resolveOverlaySource(schema, frame, view);
+  if (!source) return empty("waiting", config);
   if (ageMs > 2000) return empty("stale", config);
-  const indexed = indexTelemetrySchema(schema);
-  const damage = carDamageFromView(view);
+  const activeSchema = source.schema;
+  const activeFrame = source.frame;
+  const activeView = source.view;
+  const indexed = indexTelemetrySchema(activeSchema);
+  const damage = carDamageFromView(activeView);
   const damageDataStatus: OverlayData["damageDataStatus"] = !damage ? "unsupported" : hasDamageReading(damage) ? "available" : "waiting";
-  const speedUnit = speedLabel(config.unit === "metric" ? "kmh" : "mph") as "km/h" | "mph";
-  const speed = finite(view.motion.speedMps) ? Math.round(convertSpeed(view.motion.speedMps, config.unit === "metric" ? "kmh" : "mph")) : undefined;
-  const gear = formatGear(view.inputs.gear);
-  const rpm = finite(view.engine.rpm) ? view.engine.rpm : undefined;
-  const rpmFraction = rpm !== undefined && finite(view.engine.maxRpm) && view.engine.maxRpm > 0 ? Math.max(0, Math.min(1, rpm / view.engine.maxRpm)) : undefined;
-  const pedal = (semanticId: string, value: number | undefined) => projectPedal(schema, semanticId, value);
-  const racePosition = positiveInteger(view.timing.racePosition) ? view.timing.racePosition : undefined;
-  const sectors = frame.context.sectors;
-  const hasProjectionReference = sectors && finite(sectors.estimatedLap) && sectors.estimatedLap > 0 && finite(sectors.bestLapTime) && sectors.bestLapTime > 0;
-  const deltaToBestS = hasProjectionReference && finite(sectors.deltaToBest) ? sectors.deltaToBest : undefined;
-  const acceleration = view.motion.acceleration;
-  const tires = projectTires(view, schema.definitions.find((item) => item.semanticId === "tires.tire-pressure")?.unit, config.unit);
-  const fuel = projectFuel(view, frame.context.pit, schema.definitions.find((item) => item.semanticId === "fuel.fuel-capacity")?.unit);
+  const { speed, speedUnit } = overlaySpeed(activeView, config.unit);
+  const gear = formatGear(activeView.inputs.gear);
+  const { rpm, rpmFraction } = overlayRpm(activeView);
+  const pedal = (semanticId: string, value: number | undefined) => projectPedal(activeSchema, semanticId, value);
+  const racePosition = positiveInteger(activeView.timing.racePosition) ? activeView.timing.racePosition : undefined;
+  const { sectors, estimatedLapS, deltaToBestS } = overlaySectorFields(activeFrame);
+  const acceleration = activeView.motion.acceleration;
+  const tires = projectTires(activeView, activeSchema.definitions.find((item) => item.semanticId === "tires.tire-pressure")?.unit, config.unit);
+  const fuel = projectFuel(activeView, activeFrame.context.pit, activeSchema.definitions.find((item) => item.semanticId === "fuel.fuel-capacity")?.unit);
+  const tiresDataStatus = overlayTiresStatus(activeSchema, tires);
+  const fuelDataStatus = overlayFuelStatus(activeSchema, activeView, fuel);
 
-  const { standings, nearby, raceDataStatus } = projectRace(view, racePosition);
+  const { standings, nearby, raceDataStatus } = projectRace(activeView, racePosition);
   return {
-    inputFrame: { streamId: frame.streamId, sessionId: frame.sessionId, sequence: frame.sequence },
-    status: "live", simulator: view.simulator, speed, speedUnit, gear, rpm, rpmFraction,
-    throttlePct: pedal("inputs.accel", view.inputs.throttle),
-    brakePct: pedal("inputs.brake", view.inputs.brake),
-    steerPct: projectSteer(view),
-    clutchPct: pedal("inputs.clutch", view.inputs.clutch),
-    lapNumber: positiveInteger(view.timing.lapNumber) ? view.timing.lapNumber : undefined,
-    totalLaps: positiveInteger(view.timing.totalLaps) ? view.timing.totalLaps : undefined,
-    currentLapS: finite(view.timing.currentLapS) ? view.timing.currentLapS : undefined,
-    lastLapS: positive(view.timing.lastLapS),
-    bestLapS: positive(view.timing.bestLapS),
-    estimatedLapS: hasProjectionReference ? sectors.estimatedLap : undefined,
+    inputFrame: { streamId: activeFrame.streamId, sessionId: activeFrame.sessionId, sequence: activeFrame.sequence },
+    status: "live", simulator: activeView.simulator, speed, speedUnit, gear, rpm, rpmFraction,
+    throttlePct: pedal("inputs.accel", activeView.inputs.throttle),
+    brakePct: pedal("inputs.brake", activeView.inputs.brake),
+    steerPct: projectSteer(activeView),
+    clutchPct: pedal("inputs.clutch", activeView.inputs.clutch),
+    lapNumber: positiveInteger(activeView.timing.lapNumber) ? activeView.timing.lapNumber : undefined,
+    totalLaps: positiveInteger(activeView.timing.totalLaps) ? activeView.timing.totalLaps : undefined,
+    currentLapS: finite(activeView.timing.currentLapS) ? activeView.timing.currentLapS : undefined,
+    lastLapS: positive(activeView.timing.lastLapS) ?? positive(sectors?.lastLapTime),
+    bestLapS: positive(activeView.timing.bestLapS) ?? positive(sectors?.bestLapTime),
+    estimatedLapS,
     sectors: projectSectors(sectors),
     sectorsDataStatus: sectorsAvailability(sectors),
     tires,
-    tiresDataStatus: !TIRES_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id)) ? "unsupported" : tires ? "available" : "waiting",
+    tiresDataStatus,
     fuel,
-    fuelDataStatus: !FUEL_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id)) || !tryGetGame(view.simulator)?.telemetry.fuel ? "unsupported" : fuel ? "available" : "waiting",
-    gLat: finite(acceleration?.x) ? -acceleration.x / STANDARD_GRAVITY : undefined,
-    gLon: finite(acceleration?.z) ? -acceleration.z / STANDARD_GRAVITY : undefined,
-    weather: projectWeather(view),
-    ers: projectErs(view, readIndexedValue(indexed, frame, "identity.telemetry-wire-format")),
-    electronics: projectElectronics(view),
+    fuelDataStatus,
+    gLat: overlayGForce(acceleration?.x),
+    gLon: overlayGForce(acceleration?.z),
+    weather: projectWeather(activeView),
+    ers: projectErs(activeView, readIndexedValue(indexed, activeFrame, "identity.telemetry-wire-format")),
+    electronics: projectElectronics(activeView),
     racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
   };
 }
