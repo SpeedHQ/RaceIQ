@@ -32,7 +32,8 @@
     "@raceiq/backend-core": "workspace:*",
     "@raceiq/frontend-pure": "workspace:*",
     "@raceiq/scene-3d": "workspace:*",
-    "@raceiq/db": "workspace:*"
+    "@raceiq/db": "workspace:*",
+    "@raceiq/race-strategy": "workspace:*"
   },
   "devDependencies": {
     "@raceiq/e2e-support": "workspace:*",

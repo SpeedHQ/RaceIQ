@@ -103,6 +103,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.carDamage.left": "damage.car-damage-left",
   "acc.carDamage.right": "damage.car-damage-right",
   "acc.carDamage.centre": "damage.car-damage-centre",
+  "acc.suspensionDamage": "damage.suspension-damage",
   "acc.tireRadius": "tires.tire-radius",
   "acc.tireCamber": "tires.tire-camber",
   "acc.tireCoreTemp": "tire.temperature.core",
@@ -162,6 +163,12 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.acEvo.normalizedCarPosition": "timing.lap-fraction",
   "acc.acEvo.windSpeed": "weather.wind-speed",
   "acc.acEvo.windDirection": "weather.wind-direction",
+  "acc.acEvo.carPositionX": "motion.competitor.position-x",
+  "acc.acEvo.carPositionZ": "motion.competitor.position-z",
+  "acc.acEvo.playerCarIndex": "identity.player-car-index",
+  "acc.acEvo.competitorCarIndexes": "race.competitor.car-index",
+  "acc.acEvo.competitorCarNumbers": "race.competitor.car-number",
+  "acc.acEvo.playerSlot": "identity.player-car-index",
   "acc.broadcastPlayerCarIndex": "identity.player-car-index",
   "acc.broadcastPlayerCarClassId": "identity.player-car-class-id",
   "acc.broadcastSessionType": "session.session-type",
@@ -181,6 +188,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.broadcastSpeed": "motion.competitor.speed",
   "acc.broadcastYaw": "motion.competitor.yaw",
   "acc.broadcastLastLapTime": "timing.competitor.last-lap-time",
+  "acc.broadcastBestLapTime": "timing.competitor.best-lap-time",
   "acc.broadcastLastLapValid": "timing.competitor.last-lap-valid",
   "acc.broadcastConnected": "race.competitor.connected",
   "iracing.playerCarClassId": "identity.player-car-class-id",
@@ -194,6 +202,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "iracing.competitorTrackLocationName": "race.competitor.track-location",
   "iracing.competitorLapsComplete": "race.competitor.laps-complete",
   "iracing.competitorLastLapTime": "timing.competitor.last-lap-time",
+  "iracing.competitorBestLapTime": "timing.competitor.best-lap-time",
   "iracing.trackLengthM": "timing.track-length",
   "iracing.lapDistanceM": "timing.distance-traveled",
   "iracing.driverCarIdx": "identity.player-car-index",
@@ -236,6 +245,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "lmu.absLevel": "electronics.abs-level",
   "lmu.wheelFlat": "tires.wheel-flat",
   "lmu.wheelDetached": "tires.wheel-detached",
+  "lmu.dentSeverity": "damage.dent-severity",
   "lmu.engineRpm": "engine.rpm",
   "lmu.engineWaterTemp": "engine.water-temperature",
   "lmu.engineOilTemp": "engine.oil-temperature",
@@ -285,6 +295,16 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "lmu.yellowFlagState": "race.yellow-flag-state",
   "lmu.sectorFlags": "race.sector-flags",
   "lmu.gamePhase": "session.game-phase",
+  "lmu.playerCarIndex": "identity.player-car-index",
+  "lmu.competitorCarIndex": "race.competitor.car-index",
+  "lmu.competitorPosition": "race.competitor.position",
+  "lmu.competitorLapsComplete": "race.competitor.laps-complete",
+  "lmu.competitorPositionX": "motion.competitor.position-x",
+  "lmu.competitorPositionZ": "motion.competitor.position-z",
+  "lmu.competitorDriverName": "race.competitor.driver-name",
+  "lmu.competitorCarClassId": "race.competitor.car-class-id",
+  "lmu.competitorLastLapTime": "timing.competitor.last-lap-time",
+  "lmu.competitorBestLapTime": "timing.competitor.best-lap-time",
 };
 
 const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> = {
@@ -292,6 +312,7 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "iracing.pitRepairLeft": { unit: "s", description: "Native mandatory pit-repair time remaining." },
   "iracing.pitOptRepairLeft": { unit: "s", description: "Native optional pit-repair time remaining." },
   "lmu.wheelFlat": { unit: "1", description: "Native flat-tyre bytes in FL/FR/RL/RR order; only 0/1 are known flag states." },
+  "lmu.dentSeverity": { unit: "1", description: "Native body dent severity bytes for the eight body locations; 0 none, 1 some, 2 a lot." },
   "lmu.wheelDetached": { unit: "1", description: "Native detached-wheel bytes in FL/FR/RL/RR order; only 0/1 are known flag states." },
   "acc.sessionTimeRemainingSeconds": { unit: "s", description: "ACC session countdown in seconds." },
   "acc.penaltyCode": { unit: "enum", description: "ACC native penalty type, zero means no penalty." },
@@ -332,6 +353,12 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     unit: "unitless",
     description: `Native Kunos carDamage ${zone} magnitude. Scale is undocumented and exceeds 100, so it is not a percentage.`,
   }])),
+  "acc.suspensionDamage": {
+    unit: "fraction",
+    description: "Native physics suspensionDamage per wheel, FL/FR/RL/RR, as a 0-1 fraction.",
+    kind: "normalized",
+    normalization: "fraction * 100",
+  },
   "acc.tireRadius": {
     unit: "m",
     description: "Tire radius in metres, FL/FR/RL/RR.",
@@ -600,7 +627,8 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "iracing.competitorPitStatus": { unit: "enum", description: "iRacing canonical competitor pit statuses.", kind: "normalized", normalization: "pass through canonical pit statuses" },
   "iracing.competitorTrackLocationName": { unit: "enum", description: "iRacing canonical competitor track locations.", kind: "normalized", normalization: "pass through canonical track locations" },
   "iracing.competitorLapsComplete": { unit: "count", description: "iRacing completed laps aligned to joined competitor identities.", kind: "normalized", normalization: "pass through joined competitor completed laps" },
-  "iracing.competitorLastLapTime": { unit: "s", description: "iRacing last lap seconds aligned to joined competitor identities.", kind: "normalized", normalization: "pass through joined competitor last lap times" },
+  "iracing.competitorLastLapTime": { unit: "s", description: "iRacing last lap seconds aligned to joined competitor identities; 0 when the car has no completed lap.", kind: "normalized", normalization: "pass through joined competitor last lap times, native no-lap sentinel as 0" },
+  "iracing.competitorBestLapTime": { unit: "s", description: "iRacing best lap seconds aligned to joined competitor identities; 0 when the car has no best lap.", kind: "normalized", normalization: "pass through joined competitor best lap times, native no-lap sentinel as 0" },
   "iracing.trackLengthM": {
     unit: "m",
     description: "iRacing track length retained from session metadata.",
@@ -631,6 +659,10 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "lmu.lapDistancePct": {
     unit: "fraction",
     description: "LMU player lap distance normalized to 0-1.",
+  },
+  "acc.acEvo.normalizedCarPosition": {
+    unit: "fraction",
+    description: "AC Evo player lap position normalized to 0-1.",
   },
   "lmu.currentSectorIndex": {
     unit: "count",
@@ -707,6 +739,16 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "lmu.finishStatus": { unit: "enum", description: "Native finish status: none, finished, DNF or disqualified." },
   "lmu.control": { unit: "enum", description: "Native player vehicle control source." },
   "lmu.yellowFlagState": { unit: "enum", description: "Native full-course yellow state; -1 means invalid." },
+  "lmu.playerCarIndex": { unit: "index", description: "LMU scoring vehicle mID of the player car; matches one entry of competitorCarIndex.", kind: "normalized", normalization: "scoring mID of the vehicle flagged isPlayer, only when it is present in competitorCarIndex" },
+  "lmu.competitorCarIndex": { unit: "index", description: "LMU scoring vehicle mID per competitor; stable per-car slot id aligned with the other LMU competitor arrays.", kind: "normalized", normalization: "scoring mID of each vehicle whose id, place, laps and position are all valid" },
+  "lmu.competitorPosition": { unit: "count", description: "LMU scoring place per competitor, aligned with competitorCarIndex.", kind: "normalized", normalization: "native place of each vehicle, aligned by scoring mID" },
+  "lmu.competitorLapsComplete": { unit: "count", description: "LMU scoring mTotalLaps (completed laps) per competitor, aligned with competitorCarIndex.", kind: "normalized", normalization: "native total laps of each vehicle, aligned by scoring mID" },
+  "lmu.competitorPositionX": { unit: "m", description: "LMU competitor world X in the canonical frame shared with player motion.position-x, aligned with competitorCarIndex.", kind: "normalized", normalization: "native scoring position.x aligned by scoring mID" },
+  "lmu.competitorDriverName": { unit: "text", description: "LMU scoring driver name per competitor, aligned with competitorCarIndex; empty when unknown.", kind: "normalized", normalization: "native scoring driver name of each vehicle, aligned by scoring mID" },
+  "lmu.competitorCarClassId": { unit: "id", description: "LMU scoring vehicle class per competitor, aligned with competitorCarIndex; empty when unknown.", kind: "normalized", normalization: "native scoring vehicle class of each vehicle, aligned by scoring mID" },
+  "lmu.competitorLastLapTime": { unit: "s", description: "LMU scoring last lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.", kind: "normalized", normalization: "native scoring last lap time of each vehicle, aligned by scoring mID" },
+  "lmu.competitorBestLapTime": { unit: "s", description: "LMU scoring best lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.", kind: "normalized", normalization: "native scoring best lap time of each vehicle, aligned by scoring mID" },
+  "lmu.competitorPositionZ": { unit: "m", description: "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.", kind: "normalized", normalization: "negated native scoring position.z (LMU world frame is a half turn from canonical), aligned by scoring mID" },
   "lmu.sectorFlags": { unit: "code", description: "Native local sector flag reports; source sector order is unverified." },
   "lmu.gamePhase": { unit: "enum", description: "Native session phase; code 9 is paused." },
 };
@@ -716,10 +758,14 @@ const AC_EVO_BROADCAST_UNAVAILABLE: Record<string, UnavailableExtensionSource> =
   "acc.broadcastCarIndex", "acc.broadcastDriverId", "acc.broadcastDriverName", "acc.broadcastCarClassId",
   "acc.broadcastCarClassName", "acc.broadcastLapsComplete", "acc.broadcastPitStatus", "acc.broadcastTrackLocation",
   "acc.broadcastPositionX", "acc.broadcastPositionY", "acc.broadcastPositionZ", "acc.broadcastSpeed",
-  "acc.broadcastYaw", "acc.broadcastLastLapTime", "acc.broadcastLastLapValid", "acc.broadcastConnected",
+  "acc.broadcastYaw", "acc.broadcastLastLapTime", "acc.broadcastBestLapTime", "acc.broadcastLastLapValid", "acc.broadcastConnected",
 ].map((path) => [path, { reason: "source-not-provided", description: "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state." }]));
 const UNAVAILABLE_EXTENSION_SOURCES: Partial<Record<GameId, Record<string, UnavailableExtensionSource>>> = {
   acc: {
+    "acc.suspensionDamage": {
+      reason: "source-not-populated",
+      description: "Kunos documents physics suspensionDamage as not used in ACC.",
+    },
     "acc.tireInnerTemp": {
       reason: "source-not-populated",
       description: "ACC reserves inner surface temperatures but does not populate them.",

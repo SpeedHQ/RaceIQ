@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, getAMS2DiscoveredTrackName, injectDiscoveredAMS2Identity, registerAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { matchAMS2Layout, parseAMS2TrackSvg } from "@raceiq/game-ams2-metadata/track-boundaries";
-import { ams2TrackGeometry } from "../src/track-geometry";
+import { ams2TrackGeometry } from "@raceiq/game-ams2/track-geometry";
 
 const assets = resolve(import.meta.dir, "../assets");
 const catalog = JSON.parse(readFileSync(resolve(assets, "tracks.json"), "utf8")) as {

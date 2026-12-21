@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { severityColor } from "@raceiq/scene-3d/colors";
 import { m } from "@/paraglide/messages";
-import type { LiveTelemetryView } from "../../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { getF1ErsDeployModeName } from "@raceiq/shared/telemetry/f1-2025";
 import { useCarName } from "../../hooks/catalog-queries";
 import { useTrackName } from "../../hooks/track-queries";
@@ -12,11 +12,11 @@ import { LapTimeChart } from "../LapTimeChart";
 import { NoDataView } from "../NoDataView";
 import { RaceInfo } from "../RaceInfo";
 import { RecordedLaps } from "../RecordedLaps";
-import { PitEstimate } from "../telemetry/PitEstimate";
-import { TireGrid } from "../telemetry/TireGrid";
+import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { useUnits } from "../../hooks/useUnits";
 import { Button } from "../ui/button";
-import { F1CarDamageSection, type F1CarDamageLabels } from "./F1CarDamageSection";
+import { F1CarDamageSection } from "./F1CarDamageSection";
+import type { CarDamageLabels } from "../telemetry/CarDamageSection";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ const DEPLOY_MODES: Record<number, { label: string; color: string }> = {
   3: { label: m.f1live_ers_mode_overtake(), color: "var(--telemetry-ers-mode-overtake)" },
 };
 
-const DAMAGE_LABELS: F1CarDamageLabels = {
+const DAMAGE_LABELS: CarDamageLabels = {
   title: m.f1live_section_damage(),
   allClear: m.f1live_damage_all_clear(),
 };
@@ -70,18 +70,13 @@ export function F1LiveDashboard() {
       </div>
     );
   }
-  const wheelData = (corner: "fl" | "fr" | "rl" | "rr") => ({
-    tempC: view.tires.surfaceTemperatureC?.[corner].representative,
-    ...(view.tires.coreTemperatureC ? { coreTempC: view.tires.coreTemperatureC[corner] } : {}),
-    wear: view.tires.wear?.[corner],
-    ...(view.tires.brakeTemperatureC ? { brakeTemp: view.tires.brakeTemperatureC[corner] } : {}),
-    ...(view.tires.pressurePsi ? { pressure: view.tires.pressurePsi[corner] } : {}),
-  });
-
   return (
     <div data-live-dashboard-layout className="grid h-auto flex-1 grid-cols-1 gap-0 @5xl/workspace:h-full @5xl/workspace:grid-cols-2">
       {/* Left column: Core telemetry + pit info */}
       <div className="border-r border-app-border overflow-auto">
+        <div className="border-b border-app-border">
+          <PitEstimate view={view} pit={pit} />
+        </div>
         {/* Weather | Electronics side-by-side */}
         <div className="border-b border-app-border grid grid-cols-2">
           <div className="border-r border-app-border">
@@ -100,27 +95,8 @@ export function F1LiveDashboard() {
             />
           </div>
         </div>
-        {/* Damage | Tyres */}
-        <div className="border-b border-app-border grid grid-cols-2">
-          <div className="border-r border-app-border">
-            <F1CarDamageSection damage={view.damage} labels={DAMAGE_LABELS} />
-          </div>
-          <div>
-            <TireGrid
-              fl={wheelData("fl")}
-              fr={wheelData("fr")}
-              rl={wheelData("rl")}
-              rr={wheelData("rr")}
-              healthThresholds={{ green: 0.7, yellow: 0.5 }}
-              tempThresholds={{ blue: 80, orange: 105, red: 115 }}
-              compound={typeof view.tires.compound === "string" ? view.tires.compound : undefined}
-              temperatureAvailable={view.tires.surfaceTemperatureC !== undefined}
-              healthAvailable={view.tires.wear !== undefined}
-            />
-          </div>
-          <div className="p-3">
-            <PitEstimate view={view} pit={pit} />
-          </div>
+        <div className="border-b border-app-border">
+          <F1CarDamageSection damage={view.damage} labels={DAMAGE_LABELS} />
         </div>
         <GridSection competitors={view.competitors} playerPosition={view.timing.racePosition} />
       </div>
@@ -170,8 +146,6 @@ function DrsIndicator({ aero }: { aero: LiveTelemetryView["aero"] }) {
   );
 }
 
-
-// ── Pit Estimate Section (Fuel + Tyres + Lap Estimates) ──────────────────────
 
 // ── ERS Section ──────────────────────────────────────────────────────────────
 

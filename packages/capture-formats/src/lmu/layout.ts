@@ -45,6 +45,7 @@ export const LMU_TELEMETRY = {
   engineMaxRpm: 532,
   scheduledStops: 540,
   overheating: 541,
+  dentSeverity: 544,
   engineTorque: 592,
   currentSector: 600,
   fuelCapacity: 608,

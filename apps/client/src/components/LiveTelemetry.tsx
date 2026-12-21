@@ -4,18 +4,16 @@ import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemet
 import { m } from "@/paraglide/messages";
 import { useCarName } from "../hooks/catalog-queries";
 import { useUnits } from "../hooks/useUnits";
-import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "../lib/live-telemetry-view";
+import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { controlInputPercent } from "@raceiq/scene-3d/vehicle-dynamics";
 import { useTelemetryStore } from "../stores/telemetry";
 import { SteeringWheel } from "./SteeringWheel";
 import { ArcGauge, FuelGauge, PowerTorque } from "./telemetry/Gauges";
 import { GForceCircle } from "./telemetry/GForceCircle";
 import { GripHistory } from "./telemetry/GripHistory";
-import { PitEstimate } from "./telemetry/PitEstimate";
+import { PitEstimate } from "@raceiq/race-strategy/ui";
 import { SurfaceConditions } from "./telemetry/SurfaceConditions";
 import { TelemetryCharts } from "./telemetry/TelemetryCharts";
-import { TireDiagram } from "./telemetry/TireDiagram";
-import { TireGrid } from "./telemetry/TireGrid";
 
 // Re-export for backward compatibility
 export { formatLapTime } from "../lib/format";
@@ -49,28 +47,6 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
   const adapter = getGame(view.simulator);
   const telemetryModel = adapter.telemetry;
   const analysis = resolveAnalysisTelemetry(adapter);
-  const showTires = view.simulator !== "iracing";
-  const pitTemperature = analysis.tireTemperature.source === "direct" && analysis.tireTemperature.freshness === "pit-snapshot";
-  const pitHealth = analysis.tireHealth.source === "direct" && analysis.tireHealth.freshness === "pit-snapshot";
-  const temperatureAvailable = primaryTireTemperaturesC(view.tires) !== undefined;
-  const healthAvailable = view.tires.wear !== undefined;
-  const tireFreshnessNote = pitTemperature && pitHealth ? `${m.analyse_wheels_pit_temp()} · ${m.analyse_wheels_pit_health()}` : pitTemperature ? m.analyse_wheels_pit_temp() : pitHealth ? m.analyse_wheels_pit_health() : undefined;
-  const wheelData = (corner: "fl" | "fr" | "rl" | "rr") => {
-    const surface = view.tires.surfaceTemperatureC?.[corner];
-    const carcass = view.tires.carcassTemperatureC?.[corner];
-    const isLeft = corner.endsWith("l");
-    const hasSurfaceBands = surface?.inner !== undefined && surface.middle !== undefined && surface.outer !== undefined && Number.isFinite(surface.inner) && Number.isFinite(surface.middle) && Number.isFinite(surface.outer);
-    const hasCarcassBands = carcass?.left !== undefined && carcass.middle !== undefined && carcass.right !== undefined && Number.isFinite(carcass.left) && Number.isFinite(carcass.middle) && Number.isFinite(carcass.right);
-    return {
-      tempC: primaryTireTemperatureC(view.tires, corner) ?? 0,
-      wear: view.tires.wear?.[corner] ?? 0,
-      ...(view.tires.pressurePsi?.[corner] != null ? { pressure: view.tires.pressurePsi[corner] } : {}),
-      ...(view.tires.coreTemperatureC?.[corner] != null ? { coreTempC: view.tires.coreTemperatureC[corner] } : {}),
-      ...(view.tires.carcassAverageTemperatureC?.[corner] != null ? { carcassTempC: view.tires.carcassAverageTemperatureC[corner] } : {}),
-      ...(hasSurfaceBands ? { temperatureBandsC: { inner: surface.inner, middle: surface.middle, outer: surface.outer } } : {}),
-      ...(hasCarcassBands ? { carcassBandsC: { inner: isLeft ? carcass.right : carcass.left, middle: carcass.middle, outer: isLeft ? carcass.left : carcass.right } } : {}),
-    };
-  };
   const showPerWheelSurface = analysis.surface.source !== "unavailable" && analysis.surface.display !== "vehicle";
   const hp = view.engine.powerW === undefined ? undefined : view.engine.powerW / WATTS_PER_HORSEPOWER;
   const boostVal = view.engine.boost;
@@ -118,33 +94,19 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
     </div>
   );
 
+  const pitSection = (
+    <div className="border-b border-app-border">
+      <div>
+        <PitEstimate view={view} pit={pit} />
+      </div>
+    </div>
+  );
+
   // ── DRIVER MODE ──────────────────────────────────────────────
   if (mode === "driver") {
     return (
       <div className="grid gap-0 p-0">
-        {showTires && (
-          <div className="border-b border-app-border">
-            <TireGrid
-              fl={wheelData("fl")}
-              fr={wheelData("fr")}
-              rl={wheelData("rl")}
-              rr={wheelData("rr")}
-              healthThresholds={(tryGetGame(view.simulator)?.tireHealthThresholds) ?? { green: 0.7, yellow: 0.4 }}
-              tempThresholds={{ blue: 60, orange: 85, red: 100 }}
-              freshnessNote={tireFreshnessNote}
-              temperatureAvailable={temperatureAvailable}
-              healthAvailable={healthAvailable}
-            />
-          </div>
-        )}
-        <div className="border-b border-app-border">
-          <div className="p-2 border-b border-app-border">
-            <h2 className="text-xs font-semibold text-app-text-muted uppercase tracking-wider">{m.live_pit_window()}</h2>
-          </div>
-          <div className="p-3">
-            <PitEstimate view={view} pit={pit} />
-          </div>
-        </div>
+        {pitSection}
       </div>
     );
   }
@@ -152,6 +114,7 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
   // ── PIT CREW MODE ────────────────────────────────────────────
   return (
     <div className="grid gap-0 p-0">
+      {pitSection}
       {heroSection}
 
       {/* Inputs: Throttle/Brake + Power/Boost */}
@@ -206,14 +169,6 @@ export function LiveTelemetry({ view, mode = "driver" }: Props) {
           </div>
         </div>
       </div>
-
-      {/* Full tire diagram with suspension */}
-      {showTires && (
-        <div className="px-3 py-2 border-b border-app-border/50">
-          <div className="text-app-caption text-app-text-muted uppercase tracking-wider font-semibold mb-2">{m.label_tires()}</div>
-          <TireDiagram view={view} />
-        </div>
-      )}
 
       {/* Surface conditions */}
       {showPerWheelSurface && (

@@ -107,3 +107,19 @@ test("iRacing joined rows never fabricate missing driver identity or location", 
   invalidLocation.values.CarIdxTrackSurface = [3, -1, -1, -1, -1, -1, -1, 99];
   expect(normalizeIRacingFrame(invalidLocation).iracing?.competitors?.map((row) => row.carIndex)).toEqual([0]);
 });
+
+test("iRacing per-car last and best laps reach the live frame aligned to the joined competitors", () => {
+  const state = createIRacingParserState();
+  const source = sparsePaceFrame(2);
+  Object.assign(source.values, { CarIdxLastLapTime: [90, 0, 0, 0, 0, 0, 0, -1], CarIdxBestLapTime: [89.5, 0, 0, 0, 0, 0, 0, 88] });
+  const packet = normalizeIRacingFrame(source, state);
+  const { radarFrame } = new LiveTelemetryProjector().project({ packet, sessionId: 1, receivedAtMs: 2000 });
+  const value = (id: string) => radarFrame?.values[radarFrame.ids.indexOf(id as never)]?.value;
+  const keys = value("race.competitor.car-index") as number[];
+  const best = value("timing.competitor.best-lap-time") as number[];
+  const last = value("timing.competitor.last-lap-time") as number[];
+  expect(best[keys.indexOf(0)]).toBe(89.5);
+  expect(best[keys.indexOf(7)]).toBe(88);
+  expect(last[keys.indexOf(0)]).toBe(90);
+  expect(last[keys.indexOf(7)]).toBe(0);
+});

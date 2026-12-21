@@ -137,6 +137,15 @@ function renderCatalogTypes(catalog: BuiltTelemetryCatalog): string {
       ].sort(),
     ]),
   ) as Record<(typeof GAME_IDS)[number], string[]>;
+  const availableIds = Object.fromEntries(
+    GAME_IDS.map((gameId) => [
+      gameId,
+      catalog.variables
+        .filter((variable) => variable.games[gameId].kind !== "unavailable")
+        .map((variable) => variable.id)
+        .sort(),
+    ]),
+  ) as Record<(typeof GAME_IDS)[number], string[]>;
   const renderPathMap = (paths: Record<(typeof GAME_IDS)[number], string[]>) =>
     GAME_IDS.map(
       (gameId) => `  ${JSON.stringify(gameId)}: ${renderTypeUnion(paths[gameId])};`,
@@ -157,8 +166,13 @@ function renderCatalogTypes(catalog: BuiltTelemetryCatalog): string {
     renderPathMap(mappingSourcePaths),
     "};",
     "",
+    "export type TelemetryAvailableIdByGame = {",
+    renderPathMap(availableIds),
+    "};",
+    "",
     "export type TelemetrySourcePath<G extends GameId> = TelemetrySourcePathByGame[G];",
     "export type TelemetryMappingSourcePath<G extends GameId> = TelemetryMappingSourcePathByGame[G];",
+    "export type TelemetryAvailableId<G extends GameId> = TelemetryAvailableIdByGame[G];",
     "",
   ].join("\n");
 }

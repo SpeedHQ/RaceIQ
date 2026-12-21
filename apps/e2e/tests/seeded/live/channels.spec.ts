@@ -5,7 +5,7 @@ import { runtime } from "@raceiq/e2e-support/config/runtime";
 import { SEEDED_GAME_CASES } from "@raceiq/e2e-support/support/seeded/cases";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 import { assertDisconnectReconnect } from "./connection";
-import { RECORDING_BY_GAME } from "./fixtures";
+import { RECORDING_BY_GAME } from "@raceiq/e2e-support/support/seeded/recordings";
 import { assertRecordingChangesLiveChannels, assertRecordingChangesRawValue } from "./replay";
 
 // Live replay drives the server's single pipeline; games run in parallel only when each worker owns a server.

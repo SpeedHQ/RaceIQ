@@ -26,11 +26,14 @@ graph LR
 - Six `packages/game-<id>-metadata/` workspaces own browser-safe adapters, static metadata, and separate Node car/track catalog leaves.
 - `packages/game-catalogs/` owns cross-game adapter registration, name/geometry composition, and assembled setup catalogs.
 - `packages/tracks-catalogue/` and `packages/cars-catalogue/` own catalogue UI, server routes, browser-safe contracts and feature E2Es, with explicit public subpaths.
+- `packages/race-strategy-core/` owns the server engine and domain contracts for stint analysis/comparison, race planning, pit estimates/history, strategy persistence and recording-backed backfill. It carries no UI or game dependencies, so game packages can depend on it and register it in tests through `@raceiq/race-strategy-core/test-preload`. Backend-core retains source replay and exposes neutral registered strategy ports that this package implements.
+- `packages/race-strategy/` owns the race-strategy UI and its host contract, plus the unit, integration and browser tests for the whole feature.
+- `packages/frontend-pure/` owns browser-safe presentation helpers shared across features, including the authoritative live-telemetry view and its focused tests.
 - `apps/backend/` composes adapters, API routes, boot orchestration, imports, MoTeC targets, and AI workflows.
 - `apps/client/` owns navigation, presentation state, live telemetry rendering, and historical-data queries.
 - HTTP and WebSocket traffic uses port `3117` by default. Forza and F1 telemetry use UDP port `5301` by default.
 
-For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks and cars implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.
+For new or extracted product features, follow the [feature package pattern](feature-packages.md): one workspace owns top-level `ui/`, `server/`, `contracts/` and feature tests. Tracks, cars and race strategy implement this convention; dashboard and unrelated features have not been automatically migrated. The app supplies typed host bindings to existing shared controls, hooks, routing and authenticated RPC.
 
 ## Current game adapters
 

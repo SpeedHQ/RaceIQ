@@ -1,6 +1,12 @@
 import type { ResolvedValue } from "./resolver/contracts";
 import type { TelemetryTimestamp } from "./resolver/contracts";
 import type { LmuSupplementalObservation } from "./lmu-supplemental";
+import type { LmuForecast } from "./lmu-rest-channels";
+export interface LmuWeatherForecast {
+  practice?: LmuForecast;
+  qualify?: LmuForecast;
+  race?: LmuForecast;
+}
 export interface LmuFrameKey {
   sessionKey: string;
   captureSequence: string;
@@ -40,6 +46,7 @@ export interface LMUExtendedData {
   trackName: string;
   trackLengthM: number;
   lapDistanceM?: number;
+  lapDistancePct?: number;
   currentSectorIndex?: number;
   bestSector1?: number;
   bestSector2?: number;
@@ -105,10 +112,22 @@ export interface LMUExtendedData {
   yellowFlagState?: number;
   sectorFlags?: readonly number[];
   gamePhase?: number;
+  playerCarIndex?: number;
+  competitorCarIndex?: readonly number[];
+  competitorPosition?: readonly number[];
+  competitorLapsComplete?: readonly number[];
+  competitorDriverName?: readonly string[];
+  competitorCarClassId?: readonly string[];
+  competitorLastLapTime?: readonly number[];
+  competitorBestLapTime?: readonly number[];
+  competitorPositionX?: readonly number[];
+  competitorPositionZ?: readonly number[];
   scheduledStops?: number;
   primaryFlag?: number;
   underYellow?: boolean;
   countLapFlag?: number;
   wheelFlat?: readonly [number, number, number, number];
   wheelDetached?: readonly [number, number, number, number];
+  dentSeverity?: readonly number[];
+  weatherForecast?: LmuWeatherForecast;
 }
