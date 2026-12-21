@@ -24,8 +24,8 @@ describe(recordingFile, () => {
     expect(laps[0].sectors).toBeNull();
 
     // Lap 1: outlap with valid sectors
-    expect(laps[1].isValid).toBe(false);
-    expect(laps[1].invalidReason).toBe("outlap");
+    expect(laps[1].isValid).toBe(true);
+    expect(laps[1].invalidReason).toBeNull();
     expect(laps[1].classification).toBe("out_lap");
     assertBrandHatchSectorBounds(laps[1]);
 

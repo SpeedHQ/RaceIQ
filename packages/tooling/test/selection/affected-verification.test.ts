@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -77,7 +77,7 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(3);
+    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(4);
     const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
     const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
     const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);

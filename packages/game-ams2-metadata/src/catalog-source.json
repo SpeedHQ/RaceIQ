@@ -25,7 +25,7 @@
     "serverVehicles": 262,
     "cars": 264,
     "tracks": 223,
-    "geometryMatches": 140,
+    "geometryMatches": 223,
     "commonMappings": 36
   },
   "supplement": "catalog-supplement-1-7.json"

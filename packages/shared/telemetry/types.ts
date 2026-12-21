@@ -35,7 +35,7 @@ export interface TelemetryPacket {
   acc?: KunosExtendedData;
   iracing?: IRacingExtendedData;
   lmu?: LMUExtendedData;
-  ams2?: { carName: string; carClassName?: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; currentSectorTimes?: [number, number, number] };
+  ams2?: { carName: string; carClassName?: string; trackName: string; trackLengthM: number; lapDistanceM: number; sessionType: string; lapInvalidated: boolean; inPits: boolean; finished?: boolean; finishStatus?: number; currentSectorTimes?: [number, number, number]; aeroDamage?: number; engineDamage?: number; suspensionDamage?: [number, number, number, number]; brakeDamage?: [number, number, number, number] };
   gt7?: GT7ExtendedData;
   lmuContext?: LmuLiveContext;
   extendedRaceIQ?: RaceIQExtendedData;

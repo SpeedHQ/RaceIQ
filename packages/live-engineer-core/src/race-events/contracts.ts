@@ -1,0 +1,26 @@
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import { RACE_ENGINEER_REFERENCE, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
+import type { LiveRadarData } from "@raceiq/shared/telemetry/live/radar";
+import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
+import type { RaceEventFrame } from "./frame";
+
+export type RaceEventScalarV1 = string | number | boolean | null;
+export type RaceEventValueV1 = RaceEventScalarV1 | readonly RaceEventScalarV1[];
+export interface RaceEventDraftV1 { eventKey: string; subjectId?: string; payload: Readonly<Record<string, RaceEventValueV1>>; evidenceSemanticIds: readonly TelemetryVariableId[]; }
+export interface RaceEventV1 extends RaceEventDraftV1 { eventId: string; family: RaceEngineerEventFamily; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; source: RaceEngineerSourceRef; }
+export interface RaceEventContextV1 { simulator: GameId; sessionActive: boolean; formation: boolean; caution: boolean; pit: boolean; spectating: boolean; distanceToPitEntryM?: number; gapTrend?: LiveGapTrendData | null; radar?: LiveRadarData | null; spotter?: SpotterObservationV1 | null; }
+export interface RaceEventLifecycleV1 { rearmed: readonly RaceEngineerEventFamily[]; stale: readonly RaceEngineerEventFamily[]; }
+export interface RaceEventBatchV1 { streamId: string; sessionId: string; timelineEpoch: number; sourceSequence: number; sessionTimeMs: number; context: RaceEventContextV1; events: readonly RaceEventV1[]; semanticFrame: LiveResolvedSemanticFrame; lifecycle?: RaceEventLifecycleV1; }
+export type RaceEventResultV1 = RaceEventDraftV1 | readonly RaceEventDraftV1[] | null;
+export interface RaceEventInputV1 { frame: RaceEventFrame; context: RaceEventContextV1; sessionTimeMs: number; }
+export type RaceEventDetectFunction<S> = (input: RaceEventInputV1, state: S) => RaceEventResultV1;
+export const raceEventSource = (family: RaceEngineerEventFamily): RaceEngineerSourceRef => ({ ...(RACE_ENGINEER_REFERENCE), path: `CrewChiefV4/Events/${family}.cs`, symbols: [family === "Spotter" || family === "SessionEndMessages" ? "trigger" : "triggerInternal"] });
+
+export const RACE_EVENTS_SOURCE = "race-events" as const;
+export const RACE_EVENT_BATCH_TYPE = "batch" as const;
+
+/** One frame of the cars beside the player as seen by the spotter geometry; the Race Engineer policy decides when that becomes a call. */
+export type SpotterObservationKind = "sides" | "suppressed" | "none";
+export interface SpotterObservationV1 { kind: SpotterObservationKind; left: readonly string[]; right: readonly string[]; reset: boolean; }

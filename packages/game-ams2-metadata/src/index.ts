@@ -42,6 +42,15 @@ export const ams2Adapter: GameAdapter = {
   id: "ams2", displayName: "Automobilista 2", shortName: "AMS2", routePrefix: "ams2",
   carClassNames: ams2CarClassNames,
   coordSystem: "ams2-world", nativeSectors: false, appendsDelayedFinishFrame: false,
+  // The sector being driven keeps counting, so only splits before the running one are complete.
+  getNativeSectorSplits: packet => {
+    const times = packet.ams2?.currentSectorTimes;
+    if (!times) return undefined;
+    const running = times.findLastIndex(time => time > 0);
+    const elapsed = times.reduce((sum, time) => time > 0 ? sum + time : sum, 0);
+    if (Math.abs(elapsed - packet.CurrentLap) > 0.05) return undefined;
+    return times.map((time, index) => index < running && time > 0 ? time : undefined);
+  },
   authoritativeTrackLength: true, steeringCenter: 0, steeringRange: 127,
   carForwardOffset: yaw => [Math.sin(yaw), Math.cos(yaw)],
   followViewRotation: yaw => Math.PI - yaw,

@@ -19,7 +19,7 @@ import { iterateSessionCaptureRecords, readFramePrefix } from "@raceiq/capture-f
 import { applyFrameTime } from "../session-capture/frame-time";
 import { legacyMotecOffsetToPacketIndex } from "../motec/source-archive";
 import { cloneSessionPacket, iterateImportedPackets } from "../session-capture/source-loader";
-import { countFullPacketMaterialized, countParserStatePrime, countSourceFrameScanned } from "../session-capture/test-instrumentation";
+import { countFullPacketMaterialized, countParserStatePrime } from "../session-capture/test-instrumentation";
 import { runningStartPacketIndex } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { rebaseLegacyTimestamps } from "@raceiq/analysis-core/racing/laps/lap-clock";
 
@@ -933,7 +933,6 @@ for await (const record of iterateSessionCaptureRecordsFromSource(source, { stri
     }
     if (record.kind !== "frame") continue;
     const { offset, prefixOffset, frame, frameTimeMs } = record;
-    countSourceFrameScanned();
     while (nextMeta < metas.length &&
       metas[nextMeta]!.rawByteOffset < offset &&
       metas[nextMeta]!.rawByteOffset !== prefixOffset) nextMeta++;

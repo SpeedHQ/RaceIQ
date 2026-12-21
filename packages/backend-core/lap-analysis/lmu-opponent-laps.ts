@@ -8,7 +8,6 @@ import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts"
 import type { TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
 import { getLapReplaySource, type LapReplaySource } from "../db/telemetry-replay-storage";
 import { LmuOpponentAdmissionError, readLmuOpponentRetention } from "../session-capture/lmu-companion";
-import { countSourceFrameScanned } from "../session-capture/test-instrumentation";
 export { LmuOpponentAdmissionError };
 
 
@@ -66,7 +65,6 @@ export async function* iterateLmuOpponentCaptureFrames(
       continue;
     }
     if (record.kind !== "frame") continue;
-    countSourceFrameScanned();
     admissionFrames++;
     if (admissionFrames === 256) {
       admissionFrames = 0;

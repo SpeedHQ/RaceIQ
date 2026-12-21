@@ -193,6 +193,7 @@
     "ci:check-locales": { "cache": false },
     "ci:check-db-upgrade": { "cache": false },
     "ci:check-telemetry": { "cache": false },
+    "ci:check-race-engineer": { "cache": false },
     "transit": {
       "dependsOn": [
         "^transit"
@@ -360,7 +361,7 @@
       "cache": false
     },
     "lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/packages/tooling/quality/sqlite-lint-plugin.js", "$TURBO_ROOT$/packages/tooling/quality/overlay-lint-plugin.js"],
       "outputs": [],
       "cache": true
     },

@@ -36,8 +36,18 @@ const BASE: Phase[] = [
 ];
 
 describe("extractInputMarkers", () => {
+  test("anchors markers on the game's track position, unwrapped across the start/finish line", () => {
+    const packets = packetsFor(BASE, 20, 7000).map((packet) => {
+      const positionM = (packet.DistanceTraveled - 7000) * 0.9 - 0.4;
+      return { ...packet, acc: { acEvo: { normalizedCarPosition: ((positionM + TRACK_M) % TRACK_M) / TRACK_M } } } as TelemetryPacket;
+    });
+    const { brakes } = extractInputMarkers(packets, 7000, TRACK_M);
+    expect(brakes).toHaveLength(1);
+    expect(brakes[0]!.lapDistanceM).toBeCloseTo(500 * 0.9 - 0.4, 1);
+  });
+
   test("finds brake onset and throttle pickup with speeds", () => {
-    const { brakes, throttles } = extractInputMarkers(packetsFor(BASE, 20), 0);
+    const { brakes, throttles } = extractInputMarkers(packetsFor(BASE, 20), 0, 0);
     expect(brakes).toHaveLength(1);
     expect(brakes[0]!.lapDistanceM).toBeCloseTo(500, 0);
     expect(brakes[0]!.entrySpeedMps).toBe(30);
@@ -58,13 +68,13 @@ describe("extractInputMarkers", () => {
       ],
       15,
     );
-    expect(extractInputMarkers(quickRepress, 0).brakes).toHaveLength(1);
+    expect(extractInputMarkers(quickRepress, 0, 0).brakes).toHaveLength(1);
     const slow = packetsFor([{ until: 5, brake: 0, accel: 1, speed: 5 }, { until: 6, brake: 0.9, accel: 0, speed: 8 }, { until: 20, brake: 0, accel: 1, speed: 5 }], 10);
-    expect(extractInputMarkers(slow, 0).brakes).toHaveLength(0);
+    expect(extractInputMarkers(slow, 0, 0).brakes).toHaveLength(0);
   });
 
   test("brake of exactly 0.10 starts a zone, 0.099 does not", () => {
-    const at = (brake: number) => extractInputMarkers(packetsFor([{ until: 3, brake: 0, accel: 1, speed: 50 }, { until: 4, brake, accel: 0, speed: 40 }, { until: 10, brake: 0, accel: 1, speed: 40 }], 8), 0).brakes.length;
+    const at = (brake: number) => extractInputMarkers(packetsFor([{ until: 3, brake: 0, accel: 1, speed: 50 }, { until: 4, brake, accel: 0, speed: 40 }, { until: 10, brake: 0, accel: 1, speed: 40 }], 8), 0, 0).brakes.length;
     expect(at(26 / 255)).toBe(1);
     expect(at(25 / 255)).toBe(0);
   });
@@ -77,7 +87,7 @@ describe("extractInputMarkers", () => {
       { until: 7, brake: 0.8, accel: 0, speed: 50 },
       { until: 20, brake: 0, accel: 1, speed: 50 },
     ];
-    const { brakes, throttles } = extractInputMarkers(packetsFor(phases, 12), 0);
+    const { brakes, throttles } = extractInputMarkers(packetsFor(phases, 12), 0, 0);
     expect(brakes).toHaveLength(2);
     expect(throttles).toHaveLength(1);
     expect(throttles[0]!.lapDistanceM).toBeGreaterThan(brakes[1]!.lapDistanceM);
@@ -91,7 +101,7 @@ describe("extractInputMarkers", () => {
       { until: 6, brake: 0.8, accel: 0, speed: 15 },
       { until: 12, brake: 0, accel: 1, speed: 15 },
     ];
-    expect(extractInputMarkers(packetsFor(phases, 10), 0).brakes).toHaveLength(1);
+    expect(extractInputMarkers(packetsFor(phases, 10), 0, 0).brakes).toHaveLength(1);
   });
 });
 
@@ -199,7 +209,7 @@ describe("InputMarkerTracker", () => {
   });
 
   test("all-time best loads in the background, is replaced by a faster live lap, and ignores stale resets", async () => {
-    const loaded = extractInputMarkers(referencePackets(), 0);
+    const loaded = extractInputMarkers(referencePackets(), 0, 0);
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
     const tracker = new InputMarkerTracker(async () => {
       await gate;

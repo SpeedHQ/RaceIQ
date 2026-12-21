@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../host";
 import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "./format-track-length";
 import type { TrackInfo } from "../../contracts/types";
 import { InlineTrackMap } from "./InlineTrackMap";
 import { NO_TRACK_OUTLINE, parseTrackOutline, type ParsedTrackOutline } from "./outline-state";
@@ -74,10 +75,10 @@ function LapCountBadge({ track, countLabel }: { track: TrackInfo; countLabel?: s
 }
 
 /** `countLabel` replaces the "N laps" badge; `null` hides it. */
-export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel, countLabel }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string; countLabel?: string | null }) {
+export function TrackCardVisual({ track, map, setupCount, guideCount, gameLabel, countLabel, gameId }: { track: TrackInfo; map?: ReactNode; setupCount?: number; guideCount?: number; gameLabel?: string; countLabel?: string | null; gameId?: GameId | null }) {
   const { countryName, m } = useTracksCatalogueHost();
   const place = [track.location, countryName(track.country)].filter(Boolean).join(", ");
-  const metadata = [track.variant, place, track.lengthKm > 0 ? `${track.lengthKm} km` : ""].filter(Boolean).join(" · ");
+  const metadata = [track.variant, place, track.lengthKm > 0 ? `${formatTrackLengthKm(track.lengthKm, gameId)} km` : ""].filter(Boolean).join(" · ");
   return (
     <>
       <div className="p-3">
@@ -157,7 +158,7 @@ export function TrackCard({
       className={`${TRACK_CARD_SHELL_CLASS} text-left cursor-pointer transition-all hover:border-app-border-hover hover:bg-app-surface-hover/50`}
       onClick={() => onSelect(track)}
     >
-      <TrackCardVisual track={track} map={map} setupCount={setupCount} guideCount={guideCount} />
+      <TrackCardVisual track={track} map={map} setupCount={setupCount} guideCount={guideCount} gameId={gameId} />
     </Button>
   );
 }

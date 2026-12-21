@@ -10,6 +10,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
 import { getGame } from "@raceiq/shared/games/registry";
 import type { GameAdapter } from "@raceiq/shared/games/types";
+import { pitLaneState } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { resolveTrack } from "../tracks/info";
 import {
   interpolateMonotonic,
@@ -60,6 +61,7 @@ export class SectorTracker {
   private initialized = false;
   private prevCurrentLap = 0;
   private refLap: ReferenceLap | null = null;
+  private lapTouchedPitLane = false;
   private currentTrackIdentity: string | null = null;
   private currentCarIdentity: string | null = null;
   private currentGameId: GameId | null = null;
@@ -245,6 +247,9 @@ export class SectorTracker {
       this.advanceSector(expectedSector, packet.CurrentLap);
     }
 
+    const nativeSplits = this.currentGame?.getNativeSectorSplits?.(packet);
+    if (nativeSplits) this.applyNativeSplits(nativeSplits, packet.CurrentLap);
+
     // Current sector running time
     const currentSectorTime = this.joinedDuringSector ? 0 : packet.CurrentLap - this.sectorStartTime;
 
@@ -252,7 +257,8 @@ export class SectorTracker {
     // delta = liveTime - refTimeAtSameDistance; estimated = bestLapTime + delta
     let estimatedLap = 0;
     let deltaToBest = 0;
-    if (this.refLap && packet.CurrentLap > 0) {
+    if (pitLaneState(packet) === true) this.lapTouchedPitLane = true;
+    if (this.refLap && !this.lapTouchedPitLane && packet.CurrentLap > 0) {
       const lapDist = packet.DistanceTraveled - this.lapDistStart;
       if (lapDist > 0) {
         const refTime = interpolateMonotonic(
@@ -307,6 +313,7 @@ export class SectorTracker {
     this.joinedDuringSector = false;
     this.sectorStartTime = sectorStartTime;
     this.currentTimes = Array(this.sectorCount).fill(0);
+    this.lapTouchedPitLane = false;
   }
 
   private advanceSector(nextSector: number, currentLapTime: number): void {
@@ -316,6 +323,29 @@ export class SectorTracker {
     this.joinedDuringSector = false;
     this.sectorStartTime = currentLapTime;
     this.currentSector = nextSector;
+  }
+
+  /** Game-reported splits replace clock-derived ones; a split must fit inside the running lap so stale values from the previous lap are ignored. */
+  private applyNativeSplits(splits: readonly (number | undefined)[], currentLapTime: number): void {
+    let elapsed = 0;
+    for (let index = 0; index < this.sectorCount - 1; index++) {
+      const split = splits[index];
+      if (split === undefined || !Number.isFinite(split) || split <= 0) {
+        if (index < this.currentSector && this.currentTimes[index] > 0) {
+          elapsed += this.currentTimes[index];
+          continue;
+        }
+        return;
+      }
+      if (elapsed + split > currentLapTime) return;
+      elapsed += split;
+      this.currentTimes[index] = split;
+      if (this.currentSector <= index) this.currentSector = index + 1;
+      if (this.currentSector === index + 1) {
+        this.sectorStartTime = elapsed;
+        this.joinedDuringSector = false;
+      }
+    }
   }
 
   private setNativeSectorLayout(

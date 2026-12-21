@@ -1,5 +1,6 @@
 import type { LivePitData, LiveSectorData } from "@raceiq/shared/racing/live/types";
-import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "../../lib/live-telemetry-view";
+import { primaryTireTemperatureC, primaryTireTemperaturesC, type LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
+import { formatGear } from "@raceiq/frontend-pure/gear";
 import { SectorTimes } from "../SectorTimes";
 import { TireGrid } from "../telemetry/TireGrid";
 import { DashShell } from "./dash-shell";
@@ -7,6 +8,7 @@ import { FitToViewport } from "./FitToViewport";
 import { RevBar } from "./RevBar";
 import { getLocale } from "@/paraglide/runtime";
 import { m } from "@/paraglide/messages";
+import { formatClock } from "@raceiq/overlays/timing-common";
 interface ComboDashProps {
   view?: LiveTelemetryView | null;
   sectors: LiveSectorData | null;
@@ -15,13 +17,6 @@ interface ComboDashProps {
   tireHealthThresholds?: { green: number; yellow: number };
 }
 
-function gearLabel(gear: number | undefined, simulator?: LiveTelemetryView["simulator"]): string {
-  if (gear === undefined) return "N";
-  if (gear <= 0) return "R";
-  if (simulator === "ams2") return gear === 11 ? "N" : String(gear);
-  if (gear === 1) return "N";
-  return String(gear - 1);
-}
 export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds }: ComboDashProps) {
   const fuelLaps = pit?.fuelLapsRemaining ?? null;
   const tireCliffs = pit?.tireEstimates?.toCliff ?? [];
@@ -42,6 +37,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
   const speed = (view?.motion.speedMps ?? 0) * (unitSystem === "metric" ? 3.6 : 2.23694);
   const unit = unitSystem === "metric" ? "km/h" : "mph";
   const lapNumber = view?.timing.lapNumber ?? 0;
+  const timeLeftS = view?.timing.timeLeftS;
   const totalLaps = view?.timing.totalLaps;
   const health = tireHealthThresholds ?? { green: 0.7, yellow: 0.4 };
   const tires = view?.tires;
@@ -81,7 +77,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
         <div className="grid grid-cols-3 gap-3 min-h-0">
           <div className="min-w-0 min-h-0">
             <Tile label="GEAR">
-              <div className="text-app-instrument-primary font-black leading-none">{gearLabel(view?.inputs.gear, view?.simulator)}</div>
+              <div className="text-app-instrument-primary font-black leading-none">{formatGear(view?.inputs.gear) ?? "N"}</div>
             </Tile>
           </div>
           <div className="min-w-0 min-h-0">
@@ -95,6 +91,7 @@ export function ComboDash({ view, sectors, pit, unitSystem, tireHealthThresholds
                 {lapNumber > 0 ? lapNumber : "-"}
                 {totalLaps && totalLaps > 0 ? <span className="text-app-text/40">/{totalLaps}</span> : null}
               </div>
+              {timeLeftS !== undefined && <div data-testid="time-left" className="mt-1 text-sm font-mono font-bold tabular-nums text-app-text/60">{formatClock(timeLeftS)}</div>}
             </Tile>
           </div>
         </div>

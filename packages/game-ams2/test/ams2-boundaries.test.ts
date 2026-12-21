@@ -4,10 +4,11 @@ import { resolve } from "node:path";
 import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, getAMS2DiscoveredTrackName, injectDiscoveredAMS2Identity, registerAMS2Identity } from "@raceiq/game-ams2-metadata/index";
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { matchAMS2Layout, parseAMS2TrackSvg } from "@raceiq/game-ams2-metadata/track-boundaries";
-import { ams2TrackGeometry } from "../src/track-geometry";
+import { ams2TrackGeometry } from "@raceiq/game-ams2/track-geometry";
 import { normalizeAMS2Frame } from "../src/normalizer";
 import { encodeAMS2Frame } from "../src/frame";
 import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE } from "../src/layout";
+
 
 const assets = resolve(import.meta.dir, "../assets");
 const catalog = JSON.parse(readFileSync(resolve(assets, "tracks.json"), "utf8")) as {
@@ -204,4 +205,348 @@ test("Istanbul native telemetry resolves to its catalog identity and geometry", 
   expect(packet.trackId).toBe(track.id);
   expect(packet.ams2?.trackName).toBe(nativeName);
   expect(ams2TrackGeometry.outline(packet.trackId)?.length).toBeGreaterThan(600);
+});
+
+test("punctuation-only AMS2 catalog matches retain IDs and native geometry", () => {
+  const reviewed = [
+    {
+      "id": "393495474",
+      "catalog": "Jacarepagua_2005",
+      "geometry": "Jacarepagua2005"
+    },
+    {
+      "id": "-1081969582",
+      "catalog": "Jacarepagua_OVAL",
+      "geometry": "JacarepaguaOVAL"
+    },
+    {
+      "id": "-467386624",
+      "catalog": "Jacarepagua_SCB",
+      "geometry": "JacarepaguaSCB"
+    },
+    {
+      "id": "1891554116",
+      "catalog": "Jacarepagua_SHORT",
+      "geometry": "JacarepaguaSHORT"
+    },
+    {
+      "id": "-696853932",
+      "catalog": "Montreal_Historic",
+      "geometry": "MontrealHistoric"
+    },
+    {
+      "id": "880948150",
+      "catalog": "Montreal_Historic_1991",
+      "geometry": "MontrealHistoric_1991"
+    },
+    {
+      "id": "-1239363445",
+      "catalog": "Montreal_Modern",
+      "geometry": "MontrealModern"
+    },
+    {
+      "id": "-914088887",
+      "catalog": "OultonPark_Classic",
+      "geometry": "OultonParkClassic"
+    },
+    {
+      "id": "-92069206",
+      "catalog": "OultonPark_Fosters",
+      "geometry": "OultonParkFosters"
+    },
+    {
+      "id": "1820168870",
+      "catalog": "OultonPark_Island",
+      "geometry": "OultonParkIsland"
+    },
+    {
+      "id": "-1736505524",
+      "catalog": "Spa_Francorchamps_1970",
+      "geometry": "Spa-Francorchamps_1970"
+    },
+    {
+      "id": "1283905272",
+      "catalog": "Spa_Francorchamps_1993",
+      "geometry": "Spa-Francorchamps_1993"
+    },
+    {
+      "id": "-1017131847",
+      "catalog": "Spa_Francorchamps_2005",
+      "geometry": "Spa-Francorchamps_2005"
+    },
+    {
+      "id": "797987967",
+      "catalog": "Spa_Francorchamps_2005_EC",
+      "geometry": "Spa-Francorchamps_2005_EC"
+    },
+    {
+      "id": "-1262750090",
+      "catalog": "Spa_Francorchamps_2020",
+      "geometry": "Spa-Francorchamps_2020"
+    },
+    {
+      "id": "775712153",
+      "catalog": "Spa_Francorchamps_2022",
+      "geometry": "Spa-Francorchamps_2022"
+    },
+    {
+      "id": "-1531498465",
+      "catalog": "Spa_Francorchamps_2022_RX",
+      "geometry": "Spa-Francorchamps_2022_RX"
+    },
+    {
+      "id": "1063112912",
+      "catalog": "Virginia_Full",
+      "geometry": "VirginiaFull"
+    },
+    {
+      "id": "-1592912773",
+      "catalog": "Virginia_Grand",
+      "geometry": "VirginiaGrand"
+    },
+    {
+      "id": "2134032188",
+      "catalog": "Virginia_North",
+      "geometry": "VirginiaNorth"
+    },
+    {
+      "id": "1284894334",
+      "catalog": "Virginia_Patriot",
+      "geometry": "VirginiaPatriot"
+    },
+    {
+      "id": "-1235504884",
+      "catalog": "Virginia_South",
+      "geometry": "VirginiaSouth"
+    }
+  ];
+  for (const { id, catalog: layout, geometry } of reviewed) {
+    const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+    expect(track.id).toBe(id);
+    expect(track.geometryLayout).toBe(geometry);
+    const expected = svgGeometry(geometry);
+    expect(ams2TrackGeometry.outline(id)).toEqual(expected.centerLine!);
+    const nativeName = "Test location - " + layout;
+    const nativeId = ams2IdentityId(nativeName);
+    registerAMS2Identity(1, "Test car", nativeId, nativeName, track.lengthM!);
+    expect(ams2TrackGeometry.outline(nativeId)).toEqual(expected.centerLine!);
+    registerAMS2Identity(1, "Test car", nativeId, nativeName, track.lengthM! * 2);
+    expect(ams2TrackGeometry.outline(nativeId)).toBeNull();
+  }
+});
+
+test("reviewed AMS2 historical and configuration matches preserve IDs and native outlines", () => {
+  const reviewed = [
+    ["799677855", "Buenos_Aires_Circuito_12", "Buenos_Aires_12"],
+    ["-430748509", "Buenos_Aires_Circuito_15", "Buenos_Aires_15"],
+    ["-1914387303", "Buenos_Aires_Circuito_6", "Buenos_Aires_6"],
+    ["-44643975", "Buenos_Aires_Circuito_6T", "Buenos_Aires_6T"],
+    ["-1297377774", "Buenos_Aires_Circuito_7", "Buenos_Aires_7"],
+    ["-444279793", "Buenos_Aires_Circuito_8", "Buenos_Aires_8"],
+    ["325651039", "Buenos_Aires_Circuito_9", "Buenos_Aires_9"],
+    ["788137081", "Circuit_de_Catalunya_GP", "Barcelona_GP"],
+    ["-2045930240", "Circuit_de_Catalunya_GP_NC", "Barcelona_GP_NC"],
+    ["-1460882916", "Circuit_de_Catalunya_NATL_NC", "Barcelona_NATL_NC"],
+    ["-1698375535", "Circuit_de_Catalunya_RX", "Barcelona_RX"],
+    ["705412912", "Daytona_Nascar_Road_Course", "Daytona_Nascar_Road"],
+    ["-844021865", "GranjaVianaKart101", "Granja_Viana_KGV101"],
+    ["553029608", "GranjaVianaKart102", "Granja_Viana_KGV102"],
+    ["1153901510", "GranjaVianaKart121", "Granja_Viana_KGV121"],
+    ["1003427592", "Imola_GP_1972", "Imola_72"],
+    ["1544603199", "Imola_GP_1988", "Imola_88"],
+    ["-29732804", "Imola_GP_2001", "Imola_01"],
+    ["-1548942089", "Jerez_GP1988", "Jerez_1988"],
+    ["1406264747", "Jerez_GP2019", "Jerez_2019"],
+    ["1446740417", "Le_Mans_Circuit_Bugatti", "Le_Mans_Bugatti"],
+    ["-533867030", "Silverstone_1975_No_Chicane", "Silverstone_1975nc"],
+    ["1648317775", "Silverstone_2001_International", "Silverstone_2001_Intl"],
+    ["-507834810", "Silverstone_2001_National", "Silverstone_2001_Nat"],
+    ["-1470317805", "Snetterton_100", "Snetterton2019_100"],
+    ["-1338478783", "Snetterton_200", "Snetterton2019_200"],
+    ["987592900", "Snetterton_300", "Snetterton2019_300"],
+    ["-923996694", "CurveloLong", "Curvelo"],
+    ["-203742941", "CurveloShort", "Curvelob"],
+    ["-676667056", "Ibarra_Reverse", "Ibarra_R"],
+    ["-1478712571", "Interlagos_GP", "Interlagos"],
+    ["-1540556268", "Londrina_short", "Londrina"],
+    ["-498735748", "OultonPark_International", "OultonPark"],
+    ["-108853074", "Taruma_Chicane", "TarumaC"],
+    ["2074495683", "Taruma_Internacional", "Taruma"],
+    ["1956507207", "VeloCittaClubDay", "VelocittaCD"],
+    ["-875185854", "Watkins_Glen_GP", "Watkins_Glen"],
+  ] as const;
+  for (const [id, layout, geometry] of reviewed) {
+    const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+    expect(track.id).toBe(id);
+    expect(track.geometryLayout).toBe(geometry);
+    expect(ams2TrackGeometry.outline(id)).toEqual(svgGeometry(geometry).centerLine!);
+    const nativeName = "Test location - " + layout;
+    const nativeId = ams2IdentityId(nativeName);
+    registerAMS2Identity(1, "Test car", nativeId, nativeName, track.lengthM!);
+    expect(ams2TrackGeometry.outline(nativeId)).toEqual(svgGeometry(geometry).centerLine!);
+  }
+});
+
+// Stage 3: verified stock-cache variations and historical aliases.
+const stage3Mappings = [
+  [
+    "202837760",
+    "Brasilia_Full",
+    "Brasilia"
+  ],
+  [
+    "-869897529",
+    "Cascais_1988",
+    "Estoril_1988"
+  ],
+  [
+    "-1015082583",
+    "Cascais_Alternate",
+    "Estoril_2019_T"
+  ],
+  [
+    "-916478809",
+    "Cascavel2",
+    "Cascavel"
+  ],
+  [
+    "-939269561",
+    "CopaSaoPauloStage2",
+    "Granja_Viana_CSP2"
+  ],
+  [
+    "844082431",
+    "CuritibaInternacional",
+    "Curitiba"
+  ],
+  [
+    "467707118",
+    "Daytona_Road_Course",
+    "Daytona_Circuit"
+  ],
+  [
+    "2054003546",
+    "Daytona_Speedway_Tri_Oval",
+    "Daytona"
+  ],
+  [
+    "-438882031",
+    "GoianiaMixed",
+    "Goiania"
+  ],
+  [
+    "2111076703",
+    "Ibarra2",
+    "Ibarra"
+  ],
+  [
+    "731129913",
+    "Imola_GP_2018",
+    "Imola"
+  ],
+  [
+    "809214670",
+    "Ortona1",
+    "Ortona"
+  ],
+  [
+    "-398562049",
+    "Road_America_RC",
+    "Road_America"
+  ],
+  [
+    "761562120",
+    "Salvador_Street_Circuit",
+    "Salvador"
+  ],
+  [
+    "1932830334",
+    "SantaCruzDoSul",
+    "SantaCruz"
+  ],
+  [
+    "-931849903",
+    "Silverstone_GP",
+    "Silverstone_2019"
+  ],
+  [
+    "1170932587",
+    "Spa_Francorchamps_1970_1000km",
+    "Spa-Francorchamps_1970_NC"
+  ],
+  [
+    "735562025",
+    "Spielberg_Modern",
+    "Spielberg_GP"
+  ],
+  [
+    "1882187011",
+    "VeloCitta1",
+    "Velocitta"
+  ],
+  [
+    "193535285",
+    "Velopark_2010",
+    "Velopark"
+  ],
+  [
+    "-1642426225",
+    "Velopark_2017",
+    "Velopark2"
+  ],
+  [
+    "-1732031247",
+    "Velopark_2017_STT",
+    "Velopark2_STT"
+  ],
+  [
+    "1650761166",
+    "Cascais",
+    "Estoril_2019"
+  ],
+  [
+    "2135405654",
+    "CampoGrande1",
+    "CampoGrande"
+  ]
+] as const;
+
+test("Stage 3 AMS2 mappings preserve IDs, geometry and runtime length validation", () => {
+  for (const [id, layout, geometry] of stage3Mappings) {
+    const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+    expect(track.id).toBe(id);
+    expect(track.geometryLayout).toBe(geometry);
+    expect(ams2TrackGeometry.outline(id)).toEqual(svgGeometry(geometry).centerLine!);
+    const nativeName = `Test location - ${layout}`;
+    const recordedId = ams2IdentityId(nativeName);
+    registerAMS2Identity(1, "Test car", recordedId, nativeName, track.lengthM!);
+    expect(getAMS2CatalogTrack(recordedId)?.id).toBe(id);
+    expect(ams2TrackGeometry.outline(recordedId)).toEqual(svgGeometry(geometry).centerLine!);
+    registerAMS2Identity(1, "Test car", recordedId, nativeName, track.lengthM! * 2);
+    expect(ams2TrackGeometry.outline(recordedId)).toBeNull();
+  }
+});
+
+test.each([
+  ["Cascais - Cascais_GP", "Cascais", "Estoril_2019"],
+  ["Cascais - Cascais", "Cascais", "Estoril_2019"],
+  ["CampoGrande - CampoGrande", "CampoGrande1", "CampoGrande"],
+  ["CampoGrande - CampoGrande1", "CampoGrande1", "CampoGrande"],
+])("historical and current name %s resolves without changing recording ID", (name, layout, geometry) => {
+  const recordedId = ams2IdentityId(name);
+  const track = ams2TrackCatalog.find(entry => entry.layout === layout)!;
+  registerAMS2Identity(1, "Test car", recordedId, name, track.lengthM!);
+  expect(getAMS2CatalogTrack(recordedId)?.id).toBe(track.id);
+  expect(ams2TrackGeometry.outline(recordedId)).toEqual(svgGeometry(geometry).centerLine!);
+});
+
+test("AMS2 catalog coverage and CSV mirror remain consistent", () => {
+  const csv = readFileSync(resolve(import.meta.dir, "../../game-ams2-metadata/src/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
+  const fields = ["id", "serverId", "layout", "telemetryName", "name", "variant", "nativeLengthM", "lengthM", "geometryLayout", "commonTrackName", "gridSize"] as const;
+  const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  expect(ams2TrackCatalog).toHaveLength(223);
+  expect(ams2TrackCatalog.filter(track => track.geometryLayout)).toHaveLength(223);
+  expect(csv[0]).toBe(fields.join(","));
+  expect(csv.slice(1)).toEqual(ams2TrackCatalog.map(track => fields.map(field => quote(track[field])).join(",")));
+
 });

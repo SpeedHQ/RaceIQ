@@ -38,6 +38,7 @@ const LEGACY_BIN_RECORDINGS = [
   "packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3/iracing-road-america-gt3.bin.gz",
   "packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz",
   "packages/test-fixtures/artifacts/sessions/lmu-2026-10-22T21-59-41-929Z/lmu-2026-10-22T21-59-41-929Z.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/lmu-spa-iron-lynx-gte.bin.gz",
   "packages/test-fixtures/artifacts/sessions/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz",
   "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
 ];

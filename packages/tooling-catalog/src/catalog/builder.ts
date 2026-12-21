@@ -58,6 +58,7 @@ import {
   extensionFields,
   unavailableGames,
   normalizedSemantic,
+  normalizedLink,
   addSource,
 } from "./extension-mapping";
 import {
@@ -383,11 +384,28 @@ export async function buildTelemetryCatalog(): Promise<{
       ...definition,
       games: unavailableGames("No equivalent opponent scoring snapshot source is currently identified for this game."),
     };
+    const arraySources = variable.games.lmu.kind === "unavailable" ? [] : [...variable.games.lmu.sources as string[]];
     variable.games.lmu = {
       kind: derived ? "derived" : "direct",
       nativeUnit: unit,
-      sources: [source],
+      sources: [...arraySources, source],
       freshness: "continuous",
+      ...(derived
+        ? {
+            normalization:
+              id === "race.competitor.current-lap-number"
+                ? "completedLapsPlusOne: completed laps + 1"
+                : id === "race.competitor.class-position"
+                  ? "nativeClassPlace: count same-class places below native place + 1"
+                  : id === "race.competitor.lap-fraction"
+                    ? "distanceFraction: valid lap distance / valid track length"
+                    : id === "fuel.competitor.ambiguous-fuel-fraction"
+                      ? "byteFraction: native byte / 255"
+                      : id === "motion.competitor.speed"
+                        ? "localVelocityMagnitude: hypot of finite velocity components"
+                        : undefined,
+          }
+        : {}),
       description: `${derived ? "Derived from" : "Read from"} native LMU scoring data: ${nativeFields}.`,
       ...(derived ? { normalization: lmuOpponentNormalizations[id] } : {}),
       provenance: { origin: derived ? "derivation" : "parser", artifact: "packages/capture-formats/src/lmu/opponent-snapshot.ts" },
@@ -684,6 +702,24 @@ export async function buildTelemetryCatalog(): Promise<{
       // Other game extension paths are read via their own mappings; they are not packet fields.
       addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit, dataType: unit === "boolean" ? "boolean" : unit === "text" ? "string" : "number", description: "AMS2 recorded shared-memory extension", sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
     }
+  }
+
+  for (const [semantic, path, description] of [
+    ["damage.aero-damage", "ams2.aeroDamage", "AMS2 native aero damage fraction."],
+    ["damage.engine-damage", "ams2.engineDamage", "AMS2 native engine damage fraction."],
+    ["damage.suspension-damage", "ams2.suspensionDamage", "AMS2 native suspension damage fractions, FL/FR/RL/RR."],
+    ["damage.brakes-damage", "ams2.brakeDamage", "AMS2 native brake damage fractions, FL/FR/RL/RR."],
+  ] as const) {
+    const variable = variables.get(semantic);
+    if (!variable) continue;
+    variable.games.ams2 = normalizedLink("fraction", [path], "fraction * 100", description);
+    addSource(inventories, "ams2", {path, label: path, semanticId: semantic, unit: "fraction", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
+  }
+  const finishStatus = variables.get("race.finish-status");
+  if (finishStatus) {
+    const description = "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.";
+    finishStatus.games.ams2 = normalizedLink("enum", ["ams2.finishStatus"], "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0", description);
+    addSource(inventories, "ams2", {path: "ams2.finishStatus", label: "ams2.finishStatus", semanticId: "race.finish-status", unit: "enum", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 
   for (const group of groups.values()) {

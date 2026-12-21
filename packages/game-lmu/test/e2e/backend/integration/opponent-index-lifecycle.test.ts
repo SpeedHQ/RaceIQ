@@ -17,7 +17,10 @@ try {
   const { initGameAdapters } = await import("@raceiq/game-catalogs/games/init");
   const { registerServerGame } = await import("@raceiq/game-sdk/games/registry");
   const { lmuServerAdapter } = await import("@raceiq/game-lmu");
+  // Load the feature after database initialization in this isolated child.
+  const { registerRaceStrategyFeature } = await import("@raceiq/race-strategy-core/server");
   initGameAdapters();
+  registerRaceStrategyFeature();
   registerServerGame(lmuServerAdapter);
   runtime = await import("@raceiq/backend-core/session-capture/lmu-opponent-index-runtime");
   const instrumentation = await import("@raceiq/backend-core/session-capture/test-instrumentation");
@@ -189,6 +192,14 @@ let lapId;
     });
     const comparison = await comparisonResponse.json();
     const nativeHashAfter = createHash("sha256").update(Buffer.from(await Bun.file(sourcePath).arrayBuffer())).digest("hex");
+    const postRequestMetrics = instrumentation.getLmuOpponentIndexInstrumentation();
+    const { iterateSessionCaptureRecordsFromSource } = await import("@raceiq/backend-core/session-capture/source-loader");
+    let playerLapFramesRead = 0;
+    for await (const record of iterateSessionCaptureRecordsFromSource(replaySource, { strict: true })) {
+      if (record.kind !== "frame" || record.offset < replaySource.rawByteOffset) continue;
+      if (++playerLapFramesRead > replaySource.rawFrameCount) break;
+    }
+    const playerLapReadFrameBound = instrumentation.getLmuOpponentIndexInstrumentation().sourceFramesScanned - postRequestMetrics.sourceFramesScanned;
     process.stdout.write("__E5_RECOVERED__" + JSON.stringify({
       lapId, sourcePath, firstReconcile, secondReconcile,
       firstState: firstStatus.indexState, secondState: secondStatus.indexState,
@@ -197,7 +208,7 @@ let lapId;
       catalog: { status: firstResponse.status, body: firstCatalog },
       firstMetrics, secondMetrics, replayMetrics, selectedReplay: { status: selectedReplayResponse.status, body: selectedReplay },
       comparison: { status: comparisonResponse.status, body: comparison },
-      nativeHashBefore, nativeHashAfter, postRequestMetrics: instrumentation.getLmuOpponentIndexInstrumentation(),
+      nativeHashBefore, nativeHashAfter, playerLapReadFrameBound, replayMetrics, postRequestMetrics,
     }) + "\n");
   }
 
@@ -354,7 +365,7 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
       replayMetrics: { sourceFramesScanned: number; fullPacketsMaterialized: number };
       selectedReplay: { status: number; body: { envelopes: { sequence: number; values: { semanticId: string; value: unknown }[] }[] } };
       comparison: { status: number; body: { opponent: { opponentLapId: string }; traces: { semanticId: string; opponent: unknown[] }[] } };
-      nativeHashBefore: string; nativeHashAfter: string;
+      nativeHashBefore: string; nativeHashAfter: string; playerLapReadFrameBound: number;
       postRequestMetrics: {
         sourceFramesScanned: number; parserStatePrimes: number; indexSamplesMaterialized: number;
         fullPacketsMaterialized: number; blocksWritten: number;
@@ -388,11 +399,12 @@ test("LMU opponent restart repairs interrupted staging/publication and exposes f
     expect(recovered.comparison.body.traces.length).toBeGreaterThan(0);
     expect(recovered.comparison.body.traces.some((trace) => trace.opponent.length > 0)).toBe(true);
     expect(recovered.nativeHashAfter).toBe(recovered.nativeHashBefore);
+    // Comparison reads the player lap once from its source; the opponent side must come from the published index.
     expect(recovered.replayMetrics.sourceFramesScanned).toBe(recovered.secondMetrics.sourceFramesScanned);
     expect(recovered.replayMetrics.fullPacketsMaterialized).toBe(0);
-    // Comparison streams the player lap's own frames; it must not rescan the whole source like an index rebuild.
-    expect(recovered.postRequestMetrics.sourceFramesScanned - recovered.secondMetrics.sourceFramesScanned)
-      .toBeLessThan(recovered.firstMetrics.sourceFramesScanned);
+    const requestFramesScanned = recovered.postRequestMetrics.sourceFramesScanned - recovered.secondMetrics.sourceFramesScanned;
+    expect(requestFramesScanned).toBeGreaterThan(0);
+    expect(requestFramesScanned).toBeLessThanOrEqual(recovered.playerLapReadFrameBound);
     expect(recovered.postRequestMetrics).toMatchObject({
       parserStatePrimes: recovered.secondMetrics.parserStatePrimes,
       indexSamplesMaterialized: recovered.secondMetrics.indexSamplesMaterialized,
