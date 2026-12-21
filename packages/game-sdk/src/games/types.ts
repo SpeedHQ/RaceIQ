@@ -126,7 +126,9 @@ export interface TrackRouteSegments {
 export interface TrackOutlineDetails {
   points: Point[];
   closed: boolean;
-  source: "free-roam-route" | "none";
+  /** Points share the telemetry world frame, so the live map plots the car by position instead of lap fraction. */
+  recorded: boolean;
+  source: "free-roam-route" | "bundled" | "none";
 }
 
 export interface TrackOutlineMap {

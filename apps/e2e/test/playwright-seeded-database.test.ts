@@ -29,13 +29,14 @@ async function releaseNativeHandles(): Promise<void> {
 
 async function removeProducer(directory: string): Promise<void> {
   await releaseNativeHandles();
-  for (let attempt = 0; ; attempt++) {
+  const deadline = Date.now() + 20_000;
+  for (;;) {
     try {
       await rm(directory, { recursive: true, force: true });
       return;
     } catch (error) {
-      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY" || attempt === 9) throw error;
-      // Native Windows handle release runs outside fake clocks; retry only OS-reported contention.
+      if (process.platform !== "win32" || (error as NodeJS.ErrnoException).code !== "EBUSY" || Date.now() > deadline) throw error;
+      // Native Windows handle release runs outside fake clocks and lags under parallel suite load; retry only OS-reported contention.
       await releaseNativeHandles();
       await new Promise<void>((resolveWait) => setTimeout(resolveWait, 200));
     }

@@ -196,12 +196,28 @@ export const lmuAdapter: GameAdapter = {
   },
   coordSystem: "lmu-world",
   nativeSectors: false,
+  getNativeSectorSplits(packet) {
+    const lmu = packet.lmu;
+    if (lmu?.currentSector1 === undefined || lmu.currentSector1 <= 0) return undefined;
+    // currentSector2 is cumulative S1+S2.
+    const s2 = lmu.currentSector2 !== undefined && lmu.currentSector2 > lmu.currentSector1 ? lmu.currentSector2 - lmu.currentSector1 : undefined;
+    return [lmu.currentSector1, s2];
+  },
   appendsDelayedFinishFrame: false,
   authoritativeTrackLength: true,
   steeringCenter: 0,
   steeringRange: 127,
   tireHealthThresholds: { green: 0.85, yellow: 0.7 },
   tireTempThresholds: { cold: 70, warm: 105, hot: 125 },
+  // LMU publishes tread-surface temps only (inner/middle/outer bands), so this
+  // window is surface, not core. Every compound mirrors the green band of the
+  // thresholds above: LMU exposes no per-compound surface target, and wet tires
+  // are left out because its wet window is not published anywhere in our data.
+  tireTempOptimal: {
+    channel: "surface",
+    default: { min: 70, max: 105 },
+    compounds: { soft: { min: 70, max: 105 }, medium: { min: 70, max: 105 }, hard: { min: 70, max: 105 } },
+  },
   suspensionThresholds: { values: [25, 65, 85] },
   suspensionTravelRangeMm: { min: 0, max: 100 },
   tirePressureOptimal: { min: 24, max: 32 },

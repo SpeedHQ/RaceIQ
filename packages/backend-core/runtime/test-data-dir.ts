@@ -52,4 +52,14 @@ function setupDataDir() {
   });
 }
 
+function isolateLiveEngineerDir() {
+  const directory = mkdtempSync(resolve(tmpdir(), "raceiq-live-engineer-"));
+  process.env.RACEIQ_LIVE_ENGINEER_DIR = directory;
+  process.on("exit", () => {
+    try { rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
+    catch { /* best-effort temp cleanup */ }
+  });
+}
+
+isolateLiveEngineerDir();
 if (process.env.RACEIQ_UNIT_TESTS !== "1") setupDataDir();

@@ -1,7 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHash } from "node:crypto";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import audioCatalog from "@raceiq/live-engineer-core/contracts/audio-catalog-version.json" with { type: "json" };
 import { opponentReplay, opponentSessions } from "./engineer-replay-opponents.fixture";
 
 declare global {
@@ -20,26 +18,44 @@ declare global {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const audioBytes = Buffer.from([1, 2, 3]);
-const audioSha256 = createHash("sha256").update(audioBytes).digest("hex");
+const ttsWav = silentWav();
 
-// Compiled servers ship no dev Qwen assets, so the page's catalog request must be served by the spec.
-async function routeQwenAudio(page: Page) {
-  await page.route("**/api/dev/live-engineer/audio/manifest.json", (route) => route.fulfill({ json: {
-    catalogVersion: audioCatalog.catalogVersion,
-    clips: [{ segmentId: "test-segment", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
-    fullLines: [{ lineId: "test-line", path: "test.wav", sha256: audioSha256, durationMs: 1_000 }],
+function silentWav(): Buffer {
+  const samples = 240;
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0); header.writeUInt32LE(36 + samples * 2, 4); header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(24_000, 24); header.writeUInt32LE(48_000, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+  header.write("data", 36); header.writeUInt32LE(samples * 2, 40);
+  return Buffer.concat([header, Buffer.alloc(samples * 2)]);
+}
+
+async function routePhraseCatalogAndTts(page: Page) {
+  await page.route("**/api/dev/live-engineer/catalog", (route) => route.fulfill({ json: {
+    catalogVersion: "test",
+    language: "en",
+    recipes: [],
+    clips: [{ segmentId: "test-segment", spokenText: "Test segment" }],
+    fullLines: [{ lineId: "test-line", spokenText: "Test line" }],
+    oracles: [],
   } }));
-  await page.route("**/api/dev/live-engineer/audio/test.wav", (route) => route.fulfill({ body: audioBytes, contentType: "audio/wav" }));
+  await page.route("**/api/live-engineer/tts", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { state: "ready" } })
+    : route.fulfill({ body: ttsWav, contentType: "audio/wav" }));
+  await page.route("**/api/settings", async (route) => {
+    const response = await route.fetch();
+    if (route.request().method() !== "GET") return route.fulfill({ response });
+    await route.fulfill({ response, json: { ...await response.json() as Record<string, unknown>, radioStaticEnabled: false } });
+  });
 }
 
 test("ACC replay shares sorted player-focused standings, source loss, and timeline clearance", async ({ page }, testInfo) => {
   const browserErrors = collectBrowserErrors(page);
-  await routeQwenAudio(page);
+  await routePhraseCatalogAndTts(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");
-  const panel = page.getByRole("region", { name: "ACC standings" });
+  const panel = page.getByRole("region", { name: "Standings" });
   const table = panel.getByRole("table");
   await expect(table).toBeVisible();
   const drivers = table.locator("tbody tr").filter({ hasText: /Driver \d+/ });
@@ -102,7 +118,7 @@ for (const selection of ["session", "game"] as const) {
     if (selection === "session") {
       await page.getByRole("combobox", { name: "Session", exact: true }).click();
       await page.getByRole("option").filter({ hasText: "Car 91002" }).click();
-      await expect(page.getByRole("table", { name: "ACC standings" })).toBeVisible();
+      await expect(page.getByRole("table", { name: "Standings" })).toBeVisible();
     } else {
       await page.getByRole("combobox", { name: "Game", exact: true }).click();
       await page.getByRole("option").filter({ hasText: "F1" }).click();
@@ -113,8 +129,8 @@ for (const selection of ["session", "game"] as const) {
     await (await response).finished();
     await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(page.getByText(/old-response/)).toHaveCount(0);
-    if (selection === "session") await expect(page.getByRole("table", { name: "ACC standings" })).toBeVisible();
-    else await expect(page.getByRole("region", { name: "ACC standings" })).toHaveCount(0);
+    if (selection === "session") await expect(page.getByRole("table", { name: "Standings" })).toBeVisible();
+    else await expect(page.getByRole("region", { name: "Standings" })).toHaveCount(0);
   });
 }
 
@@ -157,7 +173,7 @@ test("replay audio reuses context, cancels suspended requests, and stops active 
     Object.defineProperty(window, "AudioContext", { value: TestAudioContext });
     Object.assign(window, { replayAudioProbe: probe });
   });
-  await routeQwenAudio(page);
+  await routePhraseCatalogAndTts(page);
   await page.route("**/api/sessions?*", (route) => route.fulfill({ json: opponentSessions }));
   await page.route("**/api/dev/live-engineer/session-replay?*", (route) => route.fulfill({ json: opponentReplay() }));
   await page.goto("/dev/speech/engineer-replay?gameId=acc&sessionId=91001");

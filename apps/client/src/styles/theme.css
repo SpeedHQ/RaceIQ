@@ -105,6 +105,17 @@
   --severity-critical: #ef4444;
   --operating-cold: #3b82f6;
 
+  /* Driver risk grade: clean to high. */
+  --risk-clean: #22c55e;
+  --risk-low: #eab308;
+  --risk-medium: #f97316;
+  --risk-high: #ef4444;
+
+  /* Proximity radar car sprites. */
+  --radar-car-wheel: #111827;
+  --radar-car-outline: #0000008c;
+  --radar-car-cockpit: #0f172abf;
+
   /* Distinct vehicle-state roles that do not fit the shared scale. */
   --tire-temperature-hot: var(--color-amber-500);
 
@@ -209,8 +220,11 @@
 
   /* Track-map identities. */
   --track-start: var(--color-emerald-500);
-  --track-position: var(--color-cyan-400);
+  --track-position: var(--color-red-500);
+  --track-position-text: var(--color-white);
   --track-position-outline: var(--color-slate-900);
+  --track-competitor: var(--color-white);
+  --track-competitor-text: var(--color-slate-900);
   --track-surface: var(--color-slate-700);
   --track-edge: var(--color-slate-500);
   --track-outline: var(--color-slate-700);

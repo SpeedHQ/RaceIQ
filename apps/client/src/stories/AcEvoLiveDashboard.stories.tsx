@@ -57,3 +57,16 @@ export default meta;
 type Story = StoryObj<typeof AccLiveDashboard>;
 
 export const VisualContract: Story = {};
+
+/** Two invalid laps: the lap time chart plots them in the danger colour without pace reference lines. */
+export const InvalidLaps: Story = {
+  decorators: [
+    (Story) => {
+      telemetryStore.setState((prev) => ({
+        ...prev,
+        sessionLaps: fakeSessionLaps.slice(0, 2).map((lap) => ({ ...lap, isValid: false, invalidReason: "track limits" })),
+      }));
+      return <Story />;
+    },
+  ],
+};

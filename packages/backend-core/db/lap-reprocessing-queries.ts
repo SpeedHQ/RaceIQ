@@ -9,6 +9,8 @@ import { db, readDb } from "@raceiq/db";
 import { laps, sessions, lapMetrics, lapAnalyses, compareAnalyses, lineSpreadCache, dashboardSummaryState, sessionCaptureSplitJobs, liveCaptureMembers, timeAttackRuns } from "@raceiq/db/schema";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
+import type { Transaction } from "@libsql/client";
+import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
 import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
@@ -18,14 +20,14 @@ const LAP_REDETECTED: AnalysisStaleReason = "lap-redetected";
 const sameSectors = (a: readonly number[] | null, b: readonly number[] | null) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-async function markAnalysesStale(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  ids: readonly number[],
-) {
+const storedSectors = (value: unknown): number[] | null =>
+  value == null ? null : JSON.parse(String(value)) as number[] | null;
+
+async function markAnalysesStale(transaction: Transaction, ids: readonly number[]) {
   if (ids.length === 0) return;
-  await tx.update(lapAnalyses).set({ staleReason: LAP_REDETECTED }).where(inArray(lapAnalyses.lapId, ids));
-  await tx.update(compareAnalyses).set({ staleReason: LAP_REDETECTED })
-    .where(or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids)));
+  await executeTransactionStatement(transaction, db.update(lapAnalyses).set({ staleReason: LAP_REDETECTED }).where(inArray(lapAnalyses.lapId, ids)));
+  await executeTransactionStatement(transaction, db.update(compareAnalyses).set({ staleReason: LAP_REDETECTED })
+    .where(or(inArray(compareAnalyses.lapAId, ids), inArray(compareAnalyses.lapBId, ids))));
 }
 
 type DownsampleLapIndex = {
@@ -196,12 +198,14 @@ export async function commitSessionDownsampleCap(input: {
   }));
 }
 
-export async function getLapsForSession(sessionId: number): Promise<Array<{
+export interface SessionReprocessLap {
   id: number; lapNumber: number; lapTime: number; isValid: boolean; isFavorite: boolean;
   notes: string | null; tuneId: number | null;
   rawByteOffset: number | null; rawFrameCount: number | null;
   sectorTimes: number[] | null;
-}>> {
+}
+
+export async function getLapsForSession(sessionId: number): Promise<SessionReprocessLap[]> {
   const rows = await readDb
     .select({
       id: laps.id,
@@ -238,157 +242,160 @@ export async function updateLapRawIndex(
   invalidReason: string | null,
   sectors: number[] | null,
   classification: LapClassification | null,
-  versionIdentity?: TelemetryVersionIdentity,
-  nativeSectors: number[] | null = null,
-  metrics?: LapMetricsValues,
+  versionIdentity: TelemetryVersionIdentity | undefined,
+  nativeSectors: number[] | null,
+  metrics: LapMetricsValues | undefined,
+  transaction: Transaction,
 ): Promise<void> {
-  await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const previous = await tx.select({ lapTime: laps.lapTime, isValid: laps.isValid, sectorTimes: laps.sectorTimes })
-      .from(laps).where(eq(laps.id, lapId)).get();
-    await tx.update(laps).set({
-      rawByteOffset,
-      rawFrameCount,
-      lapTime,
-      isValid,
-      invalidReason,
-      sectorTimes: sectors,
-      nativeSectorTimes: nativeSectors,
-      classification,
-      ...metrics,
-      ...versionIdentity,
-    }).where(eq(laps.id, lapId));
-    if (previous && (previous.lapTime !== lapTime || Boolean(previous.isValid) !== isValid || !sameSectors(previous.sectorTimes, sectors))) {
-      await markAnalysesStale(tx, [lapId]);
-    }
-  }));
-  cacheDelete(lapId);
+  const previous = (await transaction.execute({ sql: "SELECT lap_time, is_valid, sector_times FROM laps WHERE id = ?", args: [lapId] })).rows[0];
+  await executeTransactionStatement(transaction, db.update(laps).set({
+    rawByteOffset,
+    rawFrameCount,
+    lapTime,
+    isValid,
+    invalidReason,
+    sectorTimes: sectors,
+    nativeSectorTimes: nativeSectors,
+    classification,
+    ...metrics,
+    ...versionIdentity,
+  }).where(eq(laps.id, lapId)));
+  if (previous && (Number(previous.lap_time) !== lapTime || Boolean(previous.is_valid) !== isValid || !sameSectors(storedSectors(previous.sector_times), sectors))) {
+    await markAnalysesStale(transaction, [lapId]);
+  }
 }
 
-/** Reconcile lap rows atomically, preserving IDs and user-owned fields for matched laps. */
+export interface ReprocessLapReplacement {
+  lapId: number | null;
+  lapNumber: number;
+  lapTime: number;
+  isValid: boolean;
+  isFavorite: boolean;
+  rawByteOffset: number | null;
+  rawFrameCount: number;
+  tuneId: number | null;
+  notes: string | null;
+  invalidReason: string | null;
+  sectors: number[] | null;
+  nativeSectors?: number[] | null;
+  classification: LapClassification | null;
+  versionIdentity?: TelemetryVersionIdentity;
+  metrics?: LapMetricsValues;
+  /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
+  timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
+}
+
+/** Reconcile rows within the caller's transaction; return post-commit cache invalidation. */
 export async function replaceLapsForSession(
   sessionId: number,
-  replacements: ReadonlyArray<{
-    lapId: number | null;
-    lapNumber: number;
-    lapTime: number;
-    isValid: boolean;
-    isFavorite: boolean;
-    rawByteOffset: number | null;
-    rawFrameCount: number;
-    tuneId: number | null;
-    notes: string | null;
-    invalidReason: string | null;
-    sectors: number[] | null;
-    nativeSectors?: number[] | null;
-    classification: LapClassification | null;
-    versionIdentity?: TelemetryVersionIdentity;
-    metrics?: LapMetricsValues;
-    /** AC EVO free-roam run for this lap: an object replaces its row, `null` removes it, omitted leaves it. */
-    timeAttackRun?: { map: string; routeId: string; splitsMs: (number | null)[] } | null;
-  }>,
-  sessionIdentity?: { carId: string; trackId: string },
-): Promise<void> {
-  const invalidatedIds = await withDatabaseWrite(() => db.transaction(async (tx) => {
-    const matchedIds = new Set(replacements.flatMap(({ lapId }) => lapId === null ? [] : [lapId]));
-    const rows = await tx.select({
-      id: laps.id, lapNumber: laps.lapNumber, rawByteOffset: laps.rawByteOffset, rawFrameCount: laps.rawFrameCount,
-      lapTime: laps.lapTime, isValid: laps.isValid, sectorTimes: laps.sectorTimes,
-    }).from(laps).where(eq(laps.sessionId, sessionId)).all();
-    const ownershipChanged = Boolean(sessionIdentity) || rows.length !== replacements.length || replacements.some((replacement) => {
-      const previous = replacement.lapId === null ? undefined : rows.find(({ id }) => id === replacement.lapId);
-      return !previous || previous.lapNumber !== replacement.lapNumber ||
-        previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount;
-    });
-    const deleted = rows.map(({ id }) => id).filter((id) => !matchedIds.has(id));
-    const invalidated = [...matchedIds];
-    if (ownershipChanged) {
-      await tx.delete(liveCaptureMembers).where(inArray(liveCaptureMembers.lapId, rows.map(({ id }) => id)));
-      await tx.update(sessions).set({ captureLayoutVersion: null, captureManifestFile: null, captureArchiveFile: null }).where(eq(sessions.id, sessionId));
-      await tx.update(laps).set({ captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null }).where(eq(laps.sessionId, sessionId));
-      await tx.update(sessionCaptureSplitJobs).set({
-        jobId: randomUUID(), attemptId: sql`${sessionCaptureSplitJobs.attemptId} + 1`,
-        status: "failed", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`,
-        errorCode: "stale-publication", errorMessage: "Lap ownership changed during reprocessing",
-        stagingPath: null, updatedAt: new Date().toISOString(),
-      }).where(and(eq(sessionCaptureSplitJobs.sessionId, sessionId), or(
-        eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
-        eq(sessionCaptureSplitJobs.status, "verifying"), eq(sessionCaptureSplitJobs.status, "publishing"),
-        eq(sessionCaptureSplitJobs.status, "ready"),
-      )));
-    }
-    const changedIds = replacements.flatMap((replacement) => {
-      const previous = rows.find(({ id }) => id === replacement.lapId);
-      return previous && (Boolean(sessionIdentity) || previous.lapNumber !== replacement.lapNumber ||
-        previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount ||
-        previous.lapTime !== replacement.lapTime || Boolean(previous.isValid) !== replacement.isValid ||
-        !sameSectors(previous.sectorTimes, replacement.sectors)) ? [previous.id] : [];
-    });
-    const invalidate = async (ids: readonly number[]) => {
-      for (const id of ids) {
-        await tx.delete(lapMetrics).where(eq(lapMetrics.lapId, id));
-      }
-      if (deleted.length > 0) {
-        await tx.delete(lapAnalyses).where(inArray(lapAnalyses.lapId, deleted));
-        await tx.delete(compareAnalyses).where(
-          or(inArray(compareAnalyses.lapAId, deleted), inArray(compareAnalyses.lapBId, deleted)),
-        );
-      }
-      await markAnalysesStale(tx, changedIds);
-    };
-    const affectedExperiments = await tx
-      .selectDistinct({ experimentId: laps.experimentId })
-      .from(laps)
-      .where(and(eq(laps.sessionId, sessionId), isNotNull(laps.experimentId)))
-      .all();
-    for (const { experimentId } of affectedExperiments) {
-      if (experimentId === null) continue;
-      await tx.delete(lineSpreadCache).where(eq(lineSpreadCache.experimentId, experimentId));
-    }
-    await invalidate(rows.map(({ id }) => id));
-    for (const id of deleted) await tx.delete(laps).where(eq(laps.id, id));
-    for (const replacement of replacements) {
-      const values = {
-        lapNumber: replacement.lapNumber,
-        lapTime: replacement.lapTime,
-        isValid: replacement.isValid,
-        rawByteOffset: replacement.rawByteOffset,
-        rawFrameCount: replacement.rawFrameCount,
-        invalidReason: replacement.invalidReason,
-        sectorTimes: replacement.sectors,
-        nativeSectorTimes: replacement.nativeSectors ?? null,
-        classification: replacement.classification,
-        ...replacement.metrics,
-        ...replacement.versionIdentity,
-      };
-      let lapId = replacement.lapId;
-      if (lapId !== null) {
-        await tx.update(laps).set(values).where(eq(laps.id, lapId));
-      } else {
-        const inserted = await tx.insert(laps).values({
-          sessionId,
-          ...values,
-          isFavorite: replacement.isFavorite,
-          tuneId: replacement.tuneId,
-          notes: replacement.notes,
-        }).returning({ id: laps.id }).get();
-        lapId = inserted.id;
-        invalidated.push(inserted.id);
-      }
-      if (replacement.timeAttackRun !== undefined) {
-        await tx.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId));
-        if (replacement.timeAttackRun) {
-          await tx.insert(timeAttackRuns).values({ ...replacement.timeAttackRun, lapId, splitsMs: JSON.stringify(replacement.timeAttackRun.splitsMs) }).run();
-        }
-      }
-    }
-    if (sessionIdentity) {
-      await tx.update(sessions).set(sessionIdentity).where(eq(sessions.id, sessionId));
-    }
-    return { deleted, invalidated, ownershipChanged };
+  replacements: ReadonlyArray<ReprocessLapReplacement>,
+  sessionIdentity: { carId: string; trackId: string } | undefined,
+  transaction: Transaction,
+): Promise<() => void> {
+  const matchedIds = new Set(replacements.flatMap(({ lapId }) => lapId === null ? [] : [lapId]));
+  const result = await transaction.execute({
+    sql: "SELECT id, lap_number, raw_byte_offset, raw_frame_count, lap_time, is_valid, sector_times FROM laps WHERE session_id = ?",
+    args: [sessionId],
+  });
+  const rows = result.rows.map((row) => ({
+    id: Number(row.id), lapNumber: Number(row.lap_number),
+    rawByteOffset: row.raw_byte_offset == null ? null : Number(row.raw_byte_offset),
+    rawFrameCount: row.raw_frame_count == null ? null : Number(row.raw_frame_count),
+    lapTime: Number(row.lap_time), isValid: Boolean(row.is_valid), sectorTimes: storedSectors(row.sector_times),
   }));
-  for (const id of invalidatedIds.deleted) cacheDelete(id);
-  for (const id of invalidatedIds.invalidated) cacheDelete(id);
-  if (invalidatedIds.ownershipChanged) clearSessionCaptureCache();
+  const ownershipChanged = Boolean(sessionIdentity) || rows.length !== replacements.length || replacements.some((replacement) => {
+    const previous = replacement.lapId === null ? undefined : rows.find(({ id }) => id === replacement.lapId);
+    return !previous || previous.lapNumber !== replacement.lapNumber ||
+      previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount;
+  });
+  const deleted = rows.map(({ id }) => id).filter((id) => !matchedIds.has(id));
+  const invalidated = [...matchedIds];
+  const changedIds = replacements.flatMap((replacement) => {
+    const previous = rows.find(({ id }) => id === replacement.lapId);
+    return previous && (Boolean(sessionIdentity) || previous.lapNumber !== replacement.lapNumber ||
+      previous.rawByteOffset !== replacement.rawByteOffset || previous.rawFrameCount !== replacement.rawFrameCount ||
+      previous.lapTime !== replacement.lapTime || previous.isValid !== replacement.isValid ||
+      !sameSectors(previous.sectorTimes, replacement.sectors)) ? [previous.id] : [];
+  });
+  if (ownershipChanged) {
+    await executeTransactionStatement(transaction, db.delete(liveCaptureMembers).where(inArray(liveCaptureMembers.lapId, rows.map(({ id }) => id))));
+    await executeTransactionStatement(transaction, db.update(sessions).set({ captureLayoutVersion: null, captureManifestFile: null, captureArchiveFile: null }).where(eq(sessions.id, sessionId)));
+    await executeTransactionStatement(transaction, db.update(laps).set({ captureChunkId: null, sourceFrameStart: null, sourceFrameCount: null }).where(eq(laps.sessionId, sessionId)));
+    await executeTransactionStatement(transaction, db.update(sessionCaptureSplitJobs).set({
+      jobId: randomUUID(), attemptId: sql`${sessionCaptureSplitJobs.attemptId} + 1`,
+      status: "failed", sequence: sql`${sessionCaptureSplitJobs.sequence} + 1`,
+      errorCode: "stale-publication", errorMessage: "Lap ownership changed during reprocessing",
+      stagingPath: null, updatedAt: new Date().toISOString(),
+    }).where(and(eq(sessionCaptureSplitJobs.sessionId, sessionId), or(
+      eq(sessionCaptureSplitJobs.status, "queued"), eq(sessionCaptureSplitJobs.status, "splitting"),
+      eq(sessionCaptureSplitJobs.status, "verifying"), eq(sessionCaptureSplitJobs.status, "publishing"),
+      eq(sessionCaptureSplitJobs.status, "ready"),
+    ))));
+  }
+  const invalidate = async (ids: readonly number[]) => {
+    for (const id of ids) {
+      await executeTransactionStatement(transaction, db.delete(lapMetrics).where(eq(lapMetrics.lapId, id)));
+    }
+    if (deleted.length > 0) {
+      await executeTransactionStatement(transaction, db.delete(lapAnalyses).where(inArray(lapAnalyses.lapId, deleted)));
+      await executeTransactionStatement(transaction, db.delete(compareAnalyses).where(
+        or(inArray(compareAnalyses.lapAId, deleted), inArray(compareAnalyses.lapBId, deleted)),
+      ));
+    }
+    await markAnalysesStale(transaction, changedIds);
+  };
+  const affectedExperiments = await transaction.execute({
+    sql: "SELECT DISTINCT experiment_id FROM laps WHERE session_id = ? AND experiment_id IS NOT NULL",
+    args: [sessionId],
+  });
+  for (const row of affectedExperiments.rows) {
+    await executeTransactionStatement(transaction, db.delete(lineSpreadCache).where(eq(lineSpreadCache.experimentId, Number(row.experiment_id))));
+  }
+  await invalidate(rows.map(({ id }) => id));
+  for (const id of deleted) await executeTransactionStatement(transaction, db.delete(laps).where(eq(laps.id, id)));
+  for (const replacement of replacements) {
+    const values = {
+      lapNumber: replacement.lapNumber,
+      lapTime: replacement.lapTime,
+      isValid: replacement.isValid,
+      rawByteOffset: replacement.rawByteOffset,
+      rawFrameCount: replacement.rawFrameCount,
+      invalidReason: replacement.invalidReason,
+      sectorTimes: replacement.sectors,
+      nativeSectorTimes: replacement.nativeSectors ?? null,
+      classification: replacement.classification,
+      ...replacement.metrics,
+      ...replacement.versionIdentity,
+    };
+    let lapId = replacement.lapId;
+    if (lapId !== null) {
+      await executeTransactionStatement(transaction, db.update(laps).set(values).where(eq(laps.id, lapId)));
+    } else {
+      const inserted = await executeTransactionStatement(transaction, db.insert(laps).values({
+        sessionId,
+        ...values,
+        isFavorite: replacement.isFavorite,
+        tuneId: replacement.tuneId,
+        notes: replacement.notes,
+      }).returning({ id: laps.id }));
+      lapId = Number(inserted.rows[0]!.id);
+      invalidated.push(lapId);
+    }
+    if (replacement.timeAttackRun !== undefined) {
+      await executeTransactionStatement(transaction, db.delete(timeAttackRuns).where(eq(timeAttackRuns.lapId, lapId)));
+      if (replacement.timeAttackRun) {
+        await executeTransactionStatement(transaction, db.insert(timeAttackRuns).values({ ...replacement.timeAttackRun, lapId, splitsMs: JSON.stringify(replacement.timeAttackRun.splitsMs) }));
+      }
+    }
+  }
+  if (sessionIdentity) {
+    await executeTransactionStatement(transaction, db.update(sessions).set(sessionIdentity).where(eq(sessions.id, sessionId)));
+  }
+  return () => {
+    for (const id of deleted) cacheDelete(id);
+    for (const id of invalidated) cacheDelete(id);
+    if (ownershipChanged) clearSessionCaptureCache();
+  };
 }
 
 

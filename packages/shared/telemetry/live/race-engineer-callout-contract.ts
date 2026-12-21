@@ -1,15 +1,6 @@
 import type { TelemetryVariableId } from "../catalog/generated/telemetry-catalog.types";
 
-export const RACE_ENGINEER_REFERENCE = {
-  host: "gitlab.com",
-  project: "mr_belowski/CrewChiefV4",
-  commit: "97dc39c219b94de1099242fb8a5958869083603c",
-} as const;
-
 export type RaceEngineerSourceRef = {
-  host: typeof RACE_ENGINEER_REFERENCE.host;
-  project: typeof RACE_ENGINEER_REFERENCE.project;
-  commit: typeof RACE_ENGINEER_REFERENCE.commit;
   path: string;
   symbols: readonly string[];
 };
@@ -50,8 +41,8 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "timing.session-time-remain", "timing.session-time-total", "session.laps-remaining", "timing.lap-number",
     "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap-valid", "timing.last-lap",
     "timing.predicted-lap-time", "timing.sector.current-index", "timing.track-length", "timing.total-laps", "race.race-position",
-    "timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on",
-    "race.player-class-position",
+    "timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on", "timing.is-last-lap",
+    "race.player-class-position", "race.race-start-at", "session.game-phase", "race.result-status", "race.finish-status",
   ),
   OPPONENT: ids(
     "identity.player-car-class-id", "race.competitor.car-index", "race.competitor.driver-id", "race.competitor.driver-name", "race.competitor.car-class-id",
@@ -60,13 +51,13 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "timing.competitor.current-lap-number", "timing.competitor.current-lap-time", "timing.competitor.last-lap-time",
     "timing.competitor.last-lap-valid", "timing.competitor.best-lap-time", "timing.competitor.lap-fraction",
     "timing.competitor.gap-to-ahead", "timing.competitor.gap-to-leader", "timing.sector.competitor-last.s1",
-    "timing.gap-ahead-ms", "timing.gap-behind-ms",
+    "timing.gap-ahead-ms", "timing.gap-behind-ms", "timing.gap.car-ahead", "timing.gap.car-behind",
     "timing.sector.competitor-last.s2", "timing.sector.competitor-last.s3",
   ),
   FLAGS_PENALTIES: ids(
     "race.flag-status", "race.safety-car-status", "session.session-flags", "race.incident-flags", "race.session-summary.caution-flags",
     "race.penalties", "race.player-incident-count", "race.driver-incident-count", "race.team-incident-count",
-    "race.penalty-code",
+    "race.penalty-code", "race.primary-flag", "race.yellow-flag-state", "race.sector-flags",
   ),
   SPATIAL_SPOTTER: ids(
     "identity.player-car-index", "identity.player-track-surface", "identity.car-left-right", "motion.position-x", "motion.position-y",
@@ -91,11 +82,11 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
     "tires.tire-compound", "tires.tire-compound-code", "tires.tire-compound-name", "tires.tire-wear", "tires.tyre-age", "tires.tire-pressure",
     "tire.temperature.core", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right",
     "tire.temperature.surface.inner", "tire.temperature.surface.middle",
-    "tire.temperature.surface.outer", "brakes.brake-temp", "damage.brake-pad-wear", "damage.brake-disc-life", "tires.tire-sets-available",
+    "tire.temperature.surface.outer", "tire.temperature.surface.representative", "brakes.brake-temp", "damage.brake-pad-wear", "damage.brake-disc-life", "tires.tire-sets-available",
     "tires.tire-sets-used", "tires.competitor.age", "tires.competitor.compound",
   ),
   DAMAGE_ENGINE: ids(
-    "damage.engine-damage", "damage.brakes-damage", "damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage",
+    "damage.engine-damage", "damage.brakes-damage", "damage.suspension-damage", "damage.aero-damage", "damage.front-left-wing-damage", "damage.front-right-wing-damage", "damage.rear-wing-damage",
     "damage.floor-damage", "damage.diffuser-damage", "damage.sidepod-damage", "damage.car-damage-front", "damage.car-damage-rear",
     "damage.car-damage-left", "damage.car-damage-right", "damage.car-damage-centre", "damage.tyres-damage", "damage.drs-fault", "damage.ers-fault",
     "engine.engine-blown", "engine.engine-seized", "inputs.gear-box-damage", "tires.wheel-flat", "tires.wheel-detached",
@@ -147,21 +138,8 @@ export const RACE_ENGINEER_EVENT_GROUPS = {
 } as const;
 
 export const RACE_ENGINEER_EVENT_SOURCES: Record<string, readonly RaceEngineerSourceRef[]> = Object.fromEntries(
-  ["event-factory", ...RACE_ENGINEER_AUTOMATIC_EVENTS].map((family) => {
-    const isFactory = family === "event-factory";
-    return [family, [{
-      host: RACE_ENGINEER_REFERENCE.host,
-      project: RACE_ENGINEER_REFERENCE.project,
-      commit: RACE_ENGINEER_REFERENCE.commit,
-      path: isFactory ? "CrewChiefV4/CrewChief.cs" : `CrewChiefV4/Events/${family}.cs`,
-      symbols: [isFactory ? "createListOfAllEvents" : family === "SessionEndMessages" ? "trigger" : "triggerInternal"],
-    }]];
-  }),
+  ["event-factory", ...RACE_ENGINEER_AUTOMATIC_EVENTS, "Spotter"].map((family) => [family, [{
+    path: family === "Spotter" ? "packages/live-engineer-core/src/race-engineer/policy/spotter.ts" : "packages/live-engineer-core/src/race-events/detectors",
+    symbols: [family],
+  }]]),
 );
-RACE_ENGINEER_EVENT_SOURCES.Spotter = [{
-  host: RACE_ENGINEER_REFERENCE.host,
-  project: RACE_ENGINEER_REFERENCE.project,
-  commit: RACE_ENGINEER_REFERENCE.commit,
-  path: "CrewChiefV4/Events/Spotter.cs",
-  symbols: ["trigger"],
-}];

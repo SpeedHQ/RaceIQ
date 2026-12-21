@@ -32,6 +32,7 @@ export class KunosLapDetector implements ILapDetector {
   private provisionalAcEvoSessionType: string | null | undefined;
   private currentSession: SessionState | null = null;
   private lastAcEvoSourceIdentity: TelemetryPacket["acEvoIdentity"] | null = null;
+  private lastAcEvoNamedSessionType: string | null = null;
   /** Source identity last tried by backfill; registration is idempotent, so an unchanged identity cannot resolve differently. */
   private lastBackfillIdentityKey: string | null = null;
 
@@ -102,6 +103,15 @@ export class KunosLapDetector implements ILapDetector {
       }
       this.lastAcEvoSourceIdentity = identity;
     }
+    if (packet.gameId === "ac-evo") {
+      const namedType = acEvoSessionTypeFromName(packet.acc?.acEvo?.sessionName ?? "");
+      if (namedType) {
+        if (this.currentSession && this.lastAcEvoNamedSessionType && namedType !== this.lastAcEvoNamedSessionType) {
+          await this.finalizeCurrentSession();
+        }
+        this.lastAcEvoNamedSessionType = namedType;
+      }
+    }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
   }
   async flushIncompleteLap(): Promise<void> { await this.engine.flushIncompleteLap(); }
@@ -151,19 +161,33 @@ export class KunosLapDetector implements ILapDetector {
     const sectors = await computeLapSectors(session.trackId, session.gameId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId) });
     traceStageAt = performance.now();
     if (isValid && isPaceLap(classification) && (session.bestLapTime === 0 || lapTime < session.bestLapTime)) session.bestLapTime = lapTime;
-    const lapId = await this.db.insertLap(session.sessionId, lapNum, lapTime, isValid, lapByteOffset, lapFrameCount, null, null, invalidReason, sectors, classification);
+    let lapId: number;
+    try {
+      lapId = await this.db.insertLap(session.sessionId, lapNum, lapTime, isValid, lapByteOffset, lapFrameCount, null, null, invalidReason, sectors, classification);
+    } catch (error) {
+      console.error(`${this.loggerLabel} Failed to save lap ${lapNum}:`, error);
+      return;
+    }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "insert", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
-    await persistLapMetrics(this.db, lapId, packets);
+    try {
+      await persistLapMetrics(this.db, lapId, packets);
+    } catch (error) {
+      console.error(`${this.loggerLabel} Failed to persist lap metrics for ${lapId}:`, error);
+    }
     if (!capture.silent && !capture.invalidReason) await this.onCompletedLapPersisted(lapId, packets);
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "metrics", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
-    await reconcileAutoExclusionsForLap(this.db, lapId);
+    try {
+      await reconcileAutoExclusionsForLap(this.db, lapId);
+    } catch (error) {
+      console.error(`${this.loggerLabel} Failed to reconcile lap exclusions for ${lapId}:`, error);
+    }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "auto-exclusion", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
     if (!capture.silent) {
+      this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, classification, sectors });
       this.onLapSaved?.({ type: "lap-saved", sessionId: session.sessionId, lapId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime });
-      this.onLapComplete_?.({ packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, classification, sectors });
     }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "callbacks", durationMs: performance.now() - traceStageAt });
     this.traceLap(traceGameId, "lap-boundary-end", { sessionId: traceSessionId, lapNumber: lapNum, totalMs: performance.now() - traceStartedAt });

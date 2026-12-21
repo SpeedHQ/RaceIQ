@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { RACE_ENGINEER_AUTOMATIC_EVENTS, RACE_ENGINEER_CALLOUT_SEMANTIC_IDS, RACE_ENGINEER_EVENT_GROUPS, RACE_ENGINEER_REFERENCE, RACE_ENGINEER_SEMANTIC_GROUPS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
+import { RACE_ENGINEER_AUTOMATIC_EVENTS, RACE_ENGINEER_CALLOUT_SEMANTIC_IDS, RACE_ENGINEER_EVENT_GROUPS, RACE_ENGINEER_SEMANTIC_GROUPS } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import { RACE_ENGINEER_COVERAGE } from "@raceiq/shared/telemetry/live/race-engineer-coverage";
 
 describe("Race Engineer callout coverage", () => {
-  test("contains exact pinned event contract", () => {
-    expect(RACE_ENGINEER_REFERENCE).toEqual({ host: "gitlab.com", project: "mr_belowski/CrewChiefV4", commit: "97dc39c219b94de1099242fb8a5958869083603c" });
+  test("contains exact event contract", () => {
     expect(RACE_ENGINEER_AUTOMATIC_EVENTS).toHaveLength(24);
     expect(Object.keys(RACE_ENGINEER_EVENT_GROUPS)).toHaveLength(25);
     expect(RACE_ENGINEER_EVENT_GROUPS.Spotter).toEqual(["SESSION_TIMING", "OPPONENT", "SPATIAL_SPOTTER", "PITS_STRATEGY"]);
@@ -28,7 +27,7 @@ describe("Race Engineer callout coverage", () => {
           expect(entry.semanticId).toBe(semanticId);
           expect(entry.referenceSources.length).toBeGreaterThan(0);
           expect(entry.raceIqSources.length).toBeGreaterThan(0);
-          expect(entry.referenceSources.every((source) => source.host === "gitlab.com" && source.commit === RACE_ENGINEER_REFERENCE.commit)).toBe(true);
+          expect(entry.referenceSources.every((source) => source.path.startsWith("packages/live-engineer-core/"))).toBe(true);
         } else {
           expect(entry.reasonCode.length).toBeGreaterThan(0);
           expect(entry.reason.length).toBeGreaterThan(0);

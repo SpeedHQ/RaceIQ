@@ -185,6 +185,26 @@ describe("ACC parser", () => {
     expect(parseAccLapIndex(physics, legacy, stat, "", "")?.acc?.isValidLap).toBeNull();
   });
 
+  test("parses ACC rain forecast fields, preserving zero and omission on legacy captures", () => {
+    const physics = makePhysicsBuf();
+    const stat = makeStaticBuf();
+    const graphics = makeGraphicsBuf();
+    graphics.writeInt32LE(0, GRAPHICS.rainIntensityIn10min.offset);
+    graphics.writeInt32LE(4, GRAPHICS.rainIntensityIn30min.offset);
+    const full = parseAccBuffers(physics, graphics, stat)!;
+    expect(full.acc).toMatchObject({ rainIntensityIn10min: 0, rainIntensityIn30min: 4 });
+
+    const legacy = parseAccBuffers(physics, makeGraphicsBuf().subarray(0, 1320), stat)!;
+    expect(legacy.acc).not.toHaveProperty("rainIntensityIn10min");
+    expect(legacy.acc).not.toHaveProperty("rainIntensityIn30min");
+
+    const partialGraphics = makeGraphicsBuf();
+    partialGraphics.writeInt32LE(3, GRAPHICS.rainIntensityIn10min.offset);
+    const partial = parseAccBuffers(physics, partialGraphics.subarray(0, GRAPHICS.rainIntensityIn10min.offset + 4), stat)!;
+    expect(partial.acc?.rainIntensityIn10min).toBe(3);
+    expect(partial.acc).not.toHaveProperty("rainIntensityIn30min");
+  });
+
   test("parseAccBuffers populates ACC extended data", () => {
     const physics = makePhysicsBuf();
     const graphics = makeGraphicsBuf();

@@ -39,7 +39,7 @@ export function useSaveSettings() {
       return settings;
     },
     onSuccess: (savedSettings) => {
-      qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => ({ ...current, ...savedSettings }));
+      qc.setQueryData(queryKeys.settings, (current: DisplaySettings | undefined) => ({ ...(current ?? DEFAULT_DISPLAY_SETTINGS), ...savedSettings }));
       void qc.invalidateQueries({ queryKey: queryKeys.settings });
     },
   });

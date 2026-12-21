@@ -117,7 +117,7 @@ function outlineFromDetails(details: TrackOutlineDetails): ResolvedTrackOutline 
     points: details.points,
     labels: [],
     pitLines: [],
-    recorded: false,
+    recorded: details.recorded,
     source: details.source,
     closed: details.closed,
   };

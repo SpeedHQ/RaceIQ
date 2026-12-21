@@ -1,7 +1,7 @@
 import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import { readDb } from "@raceiq/db";
-import { liveCaptures } from "@raceiq/db/schema";
-import { eq } from "drizzle-orm";
+import { liveCaptures, strategyStints } from "@raceiq/db/schema";
+import { and, eq } from "drizzle-orm";
 import { countStaleSessions, getStaleSessions } from "../db/session-queries";
 import { wsManager } from "../runtime/websocket-manager";
 import { reprocessSession, type ReprocessResult } from "./reprocess";
@@ -31,9 +31,13 @@ let followUp: Promise<ReprocessStaleSummary> | null = null;
 let manualHold: { promise: Promise<void>; release: () => void } | null = null;
 
 export async function isSessionCaptureLive(sessionId: number): Promise<boolean> {
-  const row = await readDb.select({ status: liveCaptures.status }).from(liveCaptures)
-    .where(eq(liveCaptures.sessionId, sessionId)).get();
-  return row !== undefined && LIVE_CAPTURE_STATUSES.includes(row.status);
+  const [row, activeStint] = await Promise.all([
+    readDb.select({ status: liveCaptures.status }).from(liveCaptures)
+      .where(eq(liveCaptures.sessionId, sessionId)).get(),
+    readDb.select({ id: strategyStints.id }).from(strategyStints)
+      .where(and(eq(strategyStints.sessionId, sessionId), eq(strategyStints.status, "active"))).get(),
+  ]);
+  return activeStint !== undefined || (row !== undefined && LIVE_CAPTURE_STATUSES.includes(row.status));
 }
 
 /**

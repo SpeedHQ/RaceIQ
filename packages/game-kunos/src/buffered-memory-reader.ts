@@ -15,7 +15,11 @@ interface MappedFile {
   handle: number;
   view: number;
   size: number;
+  readableBytes?: number;
 }
+
+const MEMORY_BASIC_INFORMATION_SIZE = 48;
+const MEMORY_BASIC_INFORMATION_REGION_SIZE_OFFSET = 24;
 
 /**
  * Shared-memory page layout, mapping names, and session detection for a
@@ -153,6 +157,7 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
             args: [FFIType.ptr, FFIType.u32, FFIType.u32, FFIType.u32, FFIType.u32],
             returns: FFIType.ptr,
           },
+          VirtualQuery: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.u64 },
           UnmapViewOfFile: { args: [FFIType.ptr], returns: FFIType.bool },
           CloseHandle: { args: [FFIType.ptr], returns: FFIType.bool },
           RtlCopyMemory: { args: [FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.void },
@@ -201,13 +206,14 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
         return;
       }
 
-      this._physics = { handle: Number(physicsHandle), view: Number(physicsView), size: physicsSize };
+      this._physics = { handle: Number(physicsHandle), view: Number(physicsView), size: physicsSize, readableBytes: this._queryRegionSize(physicsView, physicsSize) };
       this._graphics = {
         handle: Number(graphicsHandle),
         view: Number(graphicsView),
         size: graphicsSize,
+        readableBytes: this._queryRegionSize(graphicsView, graphicsSize),
       };
-      this._static = { handle: Number(staticHandle), view: Number(staticView), size: staticSize };
+      this._static = { handle: Number(staticHandle), view: Number(staticView), size: staticSize, readableBytes: this._queryRegionSize(staticView, staticSize) };
 
       this._connected = true;
       console.log(`[${this._opts.logPrefix} Buffered Reader] Connected to shared memory`);
@@ -275,10 +281,20 @@ export class BufferedKunosMemoryReader implements IRealtimeKunosMemoryReader {
     }
   }
 
+  /** Bytes actually mapped at `view`; older game builds expose a smaller section than the current layout. */
+  private _queryRegionSize(view: unknown, expectedSize: number): number {
+    const info = Buffer.alloc(MEMORY_BASIC_INFORMATION_SIZE);
+    const written = Number(this._kernel32.symbols.VirtualQuery(view, this._ffiPtr!(info), BigInt(info.length)));
+    if (written < MEMORY_BASIC_INFORMATION_SIZE) return 0;
+    const regionSize = Number(info.readBigUInt64LE(MEMORY_BASIC_INFORMATION_REGION_SIZE_OFFSET));
+    return Math.min(expectedSize, regionSize);
+  }
+
   private _readMapped(mapped: MappedFile): Buffer {
     const start = Date.now();
     const dest = Buffer.alloc(mapped.size);
-    this._kernel32.symbols.RtlCopyMemory(this._ffiPtr!(dest), mapped.view, mapped.size);
+    const readable = mapped.readableBytes ?? mapped.size;
+    if (readable > 0) this._kernel32.symbols.RtlCopyMemory(this._ffiPtr!(dest), mapped.view, readable);
     const duration = Date.now() - start;
 
     // Log if read takes >5ms (indicates real contention, normal reads are 1-2ms)
