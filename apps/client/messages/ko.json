@@ -3358,6 +3358,8 @@
   "damage_tyre": "타이어",
   "damage_brake": "브레이크",
   "damage_fault": "고장",
+  "damage_wheel_flat": "펑크",
+  "damage_wheel_detached": "이탈",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "스포터와 레이스 엔지니어의 음성 샘플을 설치합니다. 두 라디오 설정 중 어느 것도 활성화되지 않습니다.",

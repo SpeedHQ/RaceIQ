@@ -3358,6 +3358,8 @@
   "damage_tyre": "Rengas",
   "damage_brake": "Jarru",
   "damage_fault": "Vika",
+  "damage_wheel_flat": "Puhki",
+  "damage_wheel_detached": "Irronnut",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Asenna ääninäytteet Spotterin ja kilpainsinöörin äänelle. Tämä ei ota kumpaakaan radioasetusta käyttöön.",

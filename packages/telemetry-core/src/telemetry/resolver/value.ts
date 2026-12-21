@@ -168,7 +168,8 @@ export function canonicalValue(
   if (Array.isArray(input)) {
     if (
       !cardinalityAccepts(input.length, variable.cardinality) ||
-      (variable.ordering !== undefined &&
+      (variable.shape !== "array" &&
+        variable.ordering !== undefined &&
         input.length !== variable.ordering.length)
     ) {
       return INVALID_VALUE;
