@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccOpponentStandings } from "../src/components/acc/AccOpponentStandings";
-import type { LiveCompetitorView } from "../src/lib/live-telemetry-view";
+import type { LiveCompetitorView } from "@raceiq/frontend-pure/live-telemetry-view";
 
 const competitors: LiveCompetitorView[] = Array.from({ length: 12 }, (_, index) => ({
   carIndex: 100 + index,

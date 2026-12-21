@@ -3,7 +3,7 @@ import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent
 import { lmuSnapshotsCoherent } from "@raceiq/game-lmu/test-support/memory-reader";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { isLmuRestValue } from "@raceiq/shared/telemetry/lmu-rest-channels";
+import { isLmuRestValue, LMU_FORECAST_NODES, type LmuForecast } from "@raceiq/shared/telemetry/lmu-rest-channels";
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { LmuSupplementalRest } from "@raceiq/game-lmu/test-support/supplemental-rest";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
@@ -53,6 +53,33 @@ describe("LMU Phase 1 player pipeline", () => {
     expect(invalid.values[energy]).toBeNull();
     expect(invalid.states?.[energy]).toBe("invalid");
     expect(invalid.values[schema.definitions.findIndex((entry) => entry.semanticId === "fuel.battery-charge-fraction")]).toBe(0);
+  });
+
+  test("native lap fraction resolves boundaries and rejects invalid distance without inventing zero", () => {
+    const memory = playerMemory();
+    const projector = new LiveTelemetryProjector();
+    let timestamp = 1000;
+    let slot = -1;
+    const project = (distance: number, length: number) => {
+      memory.writeDoubleLE(distance, LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE.lapDistance);
+      memory.writeDoubleLE(length, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.lapDistance);
+      const packet = normalizeLMUSourceFrame(decodeLMUSourceFrame(encodeLMUSourceFrame(memory, timestamp++)!)!);
+      if (!packet) throw new Error("Expected a player packet from the native LMU fixture");
+      const result = projector.project({ packet, receivedAtMs: timestamp });
+      if (result.schema) slot = result.schema.definitions.findIndex((definition) => definition.semanticId === "timing.lap-fraction");
+      return { value: result.frame!.values[slot], state: result.frame!.states?.[slot] ?? "ok" };
+    };
+    expect(project(250, 1000)).toEqual({ value: 0.25, state: "ok" });
+    expect(project(0, 1000)).toEqual({ value: 0, state: "ok" });
+    expect(project(1000, 1000)).toEqual({ value: 1, state: "ok" });
+    for (const [distance, length] of [[NaN, 1000], [-1, 1000], [1001, 1000], [250, 0], [250, NaN]]) {
+      expect(project(distance!, length!).value).toBeNull();
+    }
+    expect(project(500, 1000)).toEqual({ value: 0.5, state: "ok" });
+    memory.writeDoubleLE(20, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+    expect(project(500, 1000)).toEqual({ value: null, state: "stale" });
+    memory.writeDoubleLE(20, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.currentElapsedTime);
+    expect(project(500, 1000)).toEqual({ value: 0.5, state: "ok" });
   });
 
   test("invalidates no-player, duplicate identity, rewind and frozen snapshots without guessing a player", async () => {
@@ -244,7 +271,7 @@ describe("LMU Phase 1 player pipeline", () => {
     // Bun.serve rewrites streamed Content-Length to chunked; Node preserves the rejected header.
     const server = createServer((req, res) => {
       const label = req.url?.endsWith("RepairAndRefuel") ? "status" : "length";
-      res.on("close", () => {
+      req.socket.once("close", () => {
         closed.add(label);
         if (closed.has("status") && closed.has("length")) allClosed();
       });
@@ -541,4 +568,56 @@ test("retains distinct scoring time/lap gaps and remote pit limitations, includi
   expect(invalid["race.competitor.time-behind-leader"]).toMatchObject({ value: null, state: "invalid" });
   expect(invalid["race.competitor.laps-behind-leader"]).toMatchObject({ value: null, state: "invalid" });
   expect(invalid["race.competitor.pit-state"]).toMatchObject({ value: null, state: "invalid" });
+});
+
+test("exposes LMU REST weather forecast natively without inventing absent sessions", async () => {
+  const forecast: LmuForecast = {
+    START: { sky: 0, temperatureC: 22, rainChance: 0 },
+    NODE_25: { sky: 1, temperatureC: 21.5, rainChance: 0.25 },
+    NODE_50: { sky: 2, temperatureC: 20, rainChance: 0.5 },
+    NODE_75: { sky: 3, temperatureC: 19, rainChance: 0.75 },
+    FINISH: { sky: 4, temperatureC: 18, rainChance: 1 },
+  };
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(req) {
+      if (new URL(req.url).pathname === "/rest/sessions/weather") {
+        const nodes = Object.fromEntries(LMU_FORECAST_NODES.map((node) => [node, {
+          WNV_RAIN_CHANCE: { currentValue: forecast[node].rainChance * 100 },
+          WNV_SKY: { currentValue: forecast[node].sky },
+          WNV_TEMPERATURE: { currentValue: forecast[node].temperatureC },
+        }]));
+        return Response.json({ RACE: nodes });
+      }
+      return Response.json({});
+    },
+  });
+  const bare = normalizeLMUSourceFrame(decodeLMUSourceFrame(encodeLMUSourceFrame(playerMemory(), 1000)!)!);
+  expect(bare?.lmu?.weatherForecast).toBeUndefined();
+  const poller = new LmuSupplementalRest({ baseUrl: `http://127.0.0.1:${server.port}` });
+  try {
+    poller.activate({ sessionKey: "forecast", vehicleId: 42 });
+    await poller.refresh();
+    const context: LmuLiveContext = {
+      schemaVersion: 1,
+      key: {
+        sessionKey: "forecast",
+        captureSequence: "1",
+        frameTime: { domain: "wall-clock", milliseconds: 1000 },
+      },
+      playerVehicleId: 42,
+      status: "active",
+      supplemental: poller.snapshot(),
+    };
+    const frame = decodeLMUSourceFrame(encodeLMUSourceFrame(playerMemory(), 1000, { context })!)!;
+    const packet = normalizeLMUSourceFrame(frame);
+    expect(packet?.lmu?.weatherForecast).toEqual({ race: forecast });
+    expect(packet?.lmu?.weatherForecast?.practice).toBeUndefined();
+    expect(packet?.lmuContext?.supplemental.find((entry) => entry.semanticId === "lmu.rest.forecast.race")?.observation)
+      .toMatchObject({ value: forecast, state: "ok" });
+  } finally {
+    poller.stop();
+    await server.stop(true);
+  }
 });

@@ -17,14 +17,17 @@ export type CompareEngineerToolInput = NamedTools<SessionReadToolKey>;
 export type SetupEngineerToolInput = NamedTools<SessionToolKey | "getSetupTool" | "getSymptomsTool" | "getTrackConditionsTool" | "getVersionHistoryTool" | "previewChangeTool" | "applyChangesTool" | "deleteVersionTool" | "undoLastActionTool">;
 export type DriverCoachToolInput = NamedTools<SessionToolKey | "recordDrillTool">;
 
-function withF1SetupCatalog<T extends object>(baseTools: T) {
-  const f1Tools = { ...baseTools, compare_f1_setup_to_catalog: compareF1SetupToCatalogTool };
+export type ExtraTools = Record<string, ToolSet[string]>;
+
+function withF1SetupCatalog<T extends object>(baseTools: T, extraTools: ExtraTools) {
+  const tools = { ...extraTools, ...baseTools } as T;
+  const f1Tools = { ...tools, compare_f1_setup_to_catalog: compareF1SetupToCatalogTool };
   return ({ requestContext }: { requestContext?: { get(key: string): unknown } }): T =>
-    lapScopeGameId(requestContext) === "f1-2025" ? f1Tools : baseTools;
+    lapScopeGameId(requestContext) === "f1-2025" ? f1Tools : tools;
 }
 
 export const agentToolRegistry = {
-  lapChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
+  lapChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_corner_coaching: getCornerCoachingTool,
@@ -36,19 +39,18 @@ export const agentToolRegistry = {
       get_segment_gaps: getSegmentGapsTool,
       get_lap_analysis: getLapAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
-      ...extraTools,
-    });
+    }, extraTools);
   },
-  lapAnalyst(resolveLapCorners: ResolveLapCorners) {
+  lapAnalyst(resolveLapCorners: ResolveLapCorners, extraTools: ExtraTools = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       read_report_windows: reportWindowsTool,
       get_corner_metrics: createCornerMetricsTool(resolveLapCorners),
       get_track_guide: getTrackGuideTool,
       list_track_guides: listTrackGuidesTool,
-    });
+    }, extraTools);
   },
-  compareChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ToolSet = {}) {
+  compareChat(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
@@ -57,10 +59,9 @@ export const agentToolRegistry = {
       get_lap_analysis: getLapAnalysisTool,
       get_compare_analysis: getCompareAnalysisTool,
       generate_lap_analysis: getGenerateLapAnalysisTool(generateLapAnalysis),
-      ...extraTools,
-    });
+    }, extraTools);
   },
-  compareEngineer(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput) {
+  compareEngineer(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, setupEngineerTools: CompareEngineerToolInput, extraTools: ExtraTools = {}) {
     return withF1SetupCatalog({
       ...lapEvidenceTools,
       get_track_guide: getTrackGuideTool,
@@ -73,10 +74,11 @@ export const agentToolRegistry = {
       get_lap_detail: setupEngineerTools.getLapDetailTool,
       get_setup_issues: setupEngineerTools.getSetupIssuesTool,
       compare_laps: setupEngineerTools.compareLapsTool,
-    });
+    }, extraTools);
   },
-  setupEngineer(setupEngineerTools: SetupEngineerToolInput) {
+  setupEngineer(setupEngineerTools: SetupEngineerToolInput, extraTools: ExtraTools = {}) {
     return {
+      ...extraTools,
       ...lapEvidenceTools,
       get_setup: setupEngineerTools.getSetupTool,
       get_symptoms: setupEngineerTools.getSymptomsTool,
@@ -97,8 +99,9 @@ export const agentToolRegistry = {
       compare_laps: setupEngineerTools.compareLapsTool,
     };
   },
-  driverCoach(driverCoachTools: DriverCoachToolInput) {
+  driverCoach(driverCoachTools: DriverCoachToolInput, extraTools: ExtraTools = {}) {
     return {
+      ...extraTools,
       ...lapEvidenceTools,
       get_corner_coaching: getCornerCoachingTool,
       select_corner_action: selectCornerActionTool,

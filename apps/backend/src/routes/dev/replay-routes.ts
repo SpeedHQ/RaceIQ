@@ -12,10 +12,16 @@ import { readRecordedTelemetry } from "../../session-capture/replay-packets";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { SectorTracker } from "@raceiq/backend-core/live-strategy/sector-tracker";
-import { PitTracker } from "@raceiq/backend-core/live-strategy/pit-tracker";
+import { SegmentTracker } from "@raceiq/backend-core/live-strategy/segment-tracker";
+import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
+import { PitTracker } from "@raceiq/race-strategy-core/server";
 import { InputMarkerTracker, markerLapDistanceM } from "@raceiq/backend-core/live-strategy/input-marker-tracker";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
+import { semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
+import { getPacketTireCompound, getTireThresholds, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
+import { getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { resolveRecordingGameId, resolveRecordingPath } from "./recording-support";
 
@@ -175,7 +181,6 @@ function createReplayInputMarkers(
 function createReplayPitTracker(game: ServerGameAdapter): PitTracker {
   const pitTracker = new PitTracker();
   pitTracker.reset();
-  pitTracker.setTireThresholds(game.tireHealthThresholds.yellow);
   pitTracker.setTireWearAvailable(resolveAnalysisTelemetry(game).tireWearRate.source !== "unavailable");
   return pitTracker;
 }
@@ -273,8 +278,15 @@ export const replayRoutes = new Hono()
     const game = getServerGame(gameId);
     const pitTracker = createReplayPitTracker(game);
     const projector = new LiveTelemetryProjector();
+    const gapTrends = new GapTrendTracker();
+    const segmentTracker = new SegmentTracker();
+    await segmentTracker.reset(gameId, String(sourcePackets[0]!.trackId));
+    gapTrends.setTrackSegments(segmentTracker.trackSegments);
+    const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, String(sourcePackets[0]!.trackId)) : null;
+    gapTrends.setTrackCorridor(boundary?.source === "track-data" ? boundary.corridor : null);
     const replaySessionId = 0;
 
+    loadSettings();
     // Fed only the published frames, brake and throttle points land up to a second off.
     let published = 0;
     for (let sourceIndex = 0; sourceIndex < sourcePackets.length && published < sampleCount; sourceIndex++) {
@@ -282,19 +294,26 @@ export const replayRoutes = new Hono()
       const publish = sourceIndex === nextPublishedSourceIndex(published, sampleCount, sourcePackets.length);
       if (publish) wsManager.stageDevTelemetry(structuredClone(packet));
       normalizeTelemetryPacket(packet, game.suspensionTravelRangeMm);
+      const compounds: [string, string, string, string] = [0, 1, 2, 3].map((wheel) => getPacketTireCompound(packet, wheel)) as [string, string, string, string];
+      const thresholds = compounds.map((compound) => getTireThresholds(getTireThresholdOverrides(), gameId, compound)) as [TireThresholds, TireThresholds, TireThresholds, TireThresholds];
       const sectors = sectorTracker.feed(packet);
-      const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart());
+      const pit = pitTracker.feed(packet, sectorTracker.getTrackLength(), sectorTracker.getLapDistStart(), thresholds);
       const markers = inputMarkers.feed(packet, sectors);
+      const trackLengthM = sectorTracker.getTrackLength();
+      const segments = segmentTracker.feed(packet, markerLapDistanceM(packet, sectors, trackLengthM, sectorTracker.getLapDistStart()), trackLengthM);
       if (!publish) continue;
-      published++;
       const projection = projector.project({
         packet,
         sessionId: replaySessionId,
         sectors,
         pit,
         inputMarkers: markers,
+        segments,
         receivedAtMs: Date.now(),
       });
+      const gapTrend = projection.radarFrame ? gapTrends.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
+      if (gapTrend && projection.frame) projection.frame = { ...projection.frame, context: { ...projection.frame.context, gapTrend } };
+      published++;
       wsManager.publishTelemetry(projection);
       wsManager.broadcast(packet, sectors, pit);
       await pause(intervalMs);

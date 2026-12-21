@@ -11,6 +11,7 @@ import { formatLapTime } from "./LiveTelemetry";
  * "Optimum" = median of top 5 laps (robust to single-flier best laps).
  * "Avg" = mean of last 4 laps (recent rolling pace).
  * Dot colors come from the theme's best/on-target/off-target lap roles.
+ * Invalid laps are plotted in the danger color but never set the pace references.
  *
  * Data source: sessionLaps from TanStack Store (server-pushed via WS).
  */
@@ -31,10 +32,10 @@ export function LapTimeChart({
 }) {
   const laps = useMemo(() => {
     return [...sessionLaps]
-      .filter((lap) => lap.isValid && Number.isFinite(lap.lapTime) && lap.lapTime > 0 && isPaceLap(lap.classification) && !lap.experimentExcluded)
+      .filter((lap) => Number.isFinite(lap.lapTime) && lap.lapTime > 0 && isPaceLap(lap.classification) && !lap.experimentExcluded)
       .sort((a, b) => a.id - b.id)
       .slice(-maxLaps)
-      .map((l) => ({ lap: l.lapNumber, time: l.lapTime }));
+      .map((l) => ({ lap: l.lapNumber, time: l.lapTime, valid: l.isValid }));
   }, [sessionLaps, maxLaps]);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -76,19 +77,22 @@ export function LapTimeChart({
     const yOf = (v: number) => topPad + plotH - ((v - minY) / yRange) * plotH;
 
     const times = laps.map((l) => l.time);
-    const best = Math.min(...times);
+    const fastest = Math.min(...times);
     const worst = Math.max(...times);
-    const pad = (worst - best) * 0.15 || 1;
-    const minY = best - pad;
+    const pad = (worst - fastest) * 0.15 || 1;
+    const minY = fastest - pad;
     const maxY = worst + pad;
     const yRange = maxY - minY;
 
-    const sorted = [...times].sort((a, b) => a - b);
+    const validTimes = laps.filter((l) => l.valid).map((l) => l.time);
+    const hasPace = validTimes.length > 0;
+    const best = hasPace ? Math.min(...validTimes) : Number.NaN;
+    const sorted = [...validTimes].sort((a, b) => a - b);
     const top5 = sorted.slice(0, Math.min(5, sorted.length));
     const optimum = top5.length % 2 === 0 ? (top5[top5.length / 2 - 1] + top5[top5.length / 2]) / 2 : top5[Math.floor(top5.length / 2)];
     const optimumY = yOf(optimum);
 
-    const recent4 = times.slice(-4);
+    const recent4 = validTimes.slice(-4);
     const avgPace = recent4.reduce((a, b) => a + b, 0) / recent4.length;
     const avgY = yOf(avgPace);
 
@@ -110,27 +114,29 @@ export function LapTimeChart({
       ctx.stroke();
     }
 
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = "var(--telemetry-rpm)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(leftPad, optimumY);
-    ctx.lineTo(width - rightPad, optimumY);
-    ctx.stroke();
+    if (hasPace) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "var(--telemetry-rpm)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftPad, optimumY);
+      ctx.lineTo(width - rightPad, optimumY);
+      ctx.stroke();
 
-    ctx.strokeStyle = "var(--lap-pace-average)";
-    ctx.beginPath();
-    ctx.moveTo(leftPad, avgY);
-    ctx.lineTo(width - rightPad, avgY);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.strokeStyle = "var(--lap-pace-average)";
+      ctx.beginPath();
+      ctx.moveTo(leftPad, avgY);
+      ctx.lineTo(width - rightPad, avgY);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-    ctx.font = "var(--text-app-label) var(--font-mono)";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "var(--telemetry-rpm)";
-    ctx.fillText(`optimum`, width - rightPad - 2, optimumY - 5);
-    ctx.fillStyle = "var(--lap-pace-average)";
-    ctx.fillText(`avg`, width - rightPad - 2, avgY - 5);
+      ctx.font = "var(--text-app-label) var(--font-mono)";
+      ctx.textAlign = "right";
+      ctx.fillStyle = "var(--telemetry-rpm)";
+      ctx.fillText(`optimum`, width - rightPad - 2, optimumY - 5);
+      ctx.fillStyle = "var(--lap-pace-average)";
+      ctx.fillText(`avg`, width - rightPad - 2, avgY - 5);
+    }
 
     const denom = Math.max(1, maxLaps - 1);
     const step = chartW / denom;
@@ -150,10 +156,10 @@ export function LapTimeChart({
     for (let i = 0; i < laps.length; i++) {
       const x = leftPad + i * step;
       const y = yOf(laps[i].time);
-      const isBest = laps[i].time === best;
+      const isBest = laps[i].valid && laps[i].time === best;
       ctx.beginPath();
       ctx.arc(x, y, isBest ? dotR + 1 : dotR, 0, Math.PI * 2);
-      ctx.fillStyle = lapPaceColor(isBest, laps[i].time <= optimum);
+      ctx.fillStyle = laps[i].valid ? lapPaceColor(isBest, laps[i].time <= optimum) : "var(--status-danger)";
       ctx.fill();
 
       if (i % labelEvery === 0 || i === laps.length - 1) {
@@ -211,6 +217,10 @@ export function LapTimeChart({
           <div className="flex items-center gap-1">
             <div className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--lap-pace-off-target)" }} />
             <span className="text-xs text-app-text-muted">{m.laptime_legend_off_pace()}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--status-danger)" }} />
+            <span className="text-xs text-app-text-muted">{m.review_invalid_lap()}</span>
           </div>
         </div>
       </div>

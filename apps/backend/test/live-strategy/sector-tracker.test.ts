@@ -66,6 +66,23 @@ describe("SectorTracker estimated lap & delta", () => {
     expect(r!.estimatedLap).toBeCloseTo(91.0, 1);
   });
 
+  test("out lap from the pit lane shows no delta until the next lap starts", () => {
+    const tracker = new SectorTracker();
+    tracker._initForTest({ s1End: 0.33, s2End: 0.66, trackLength: 5000 });
+    tracker.updateRefLap(makeRefPackets(5000, 90, 200), 90);
+
+    const inPits = { gameId: "acc", acc: { pitStatus: "pit-lane" } } as Partial<TelemetryPacket>;
+    const onTrack = { gameId: "acc", acc: { pitStatus: "out" } } as Partial<TelemetryPacket>;
+    tracker.feed(pkt({ ...inPits, DistanceTraveled: 10000, CurrentLap: 0, LapNumber: 2 }));
+    const outLap = tracker.feed(pkt({ ...onTrack, DistanceTraveled: 12500, CurrentLap: 60, LapNumber: 2 }));
+    expect(outLap!.deltaToBest).toBe(0);
+    expect(outLap!.estimatedLap).toBe(0);
+
+    tracker.feed(pkt({ ...onTrack, DistanceTraveled: 15000, CurrentLap: 0, LastLap: 110, LapNumber: 3 }));
+    const pushLap = tracker.feed(pkt({ ...onTrack, DistanceTraveled: 17500, CurrentLap: 46, LastLap: 110, LapNumber: 3 }));
+    expect(pushLap!.deltaToBest).toBeCloseTo(1.0, 1);
+  });
+
   test("faster than reference shows negative delta", () => {
     const tracker = new SectorTracker();
     tracker._initForTest({ s1End: 0.33, s2End: 0.66, trackLength: 5000 });
@@ -300,5 +317,55 @@ describe("AMS2 authoritative live distance", () => {
     expect(data?.currentTimes).toEqual([0, 0, 0]);
     expect(data?.currentSectorTime).toBe(0);
     expect(tracker.getLapDistStart()).toBe(6000);
+  });
+});
+
+describe("game-reported sector splits", () => {
+  const ams = (distance: number, time: number, splits: [number, number, number], lap = 1) => pkt({
+    gameId: "ams2", DistanceTraveled: (lap - 1) * 3000 + distance, CurrentLap: time, LapNumber: lap,
+    LastLap: lap > 1 ? 90 : 0,
+    ams2: { trackLengthM: 3000, lapDistanceM: distance, currentSectorTimes: splits } as TelemetryPacket["ams2"],
+  });
+
+  test("replace clock-derived splits and time the running sector from the game's split", async () => {
+    initGameAdapters();
+    const tracker = new SectorTracker();
+    await tracker.reset("-1", "ams2", "-1");
+    tracker.feed(ams(0, 0, [0, -1, -1]));
+    const s2 = tracker.feed(ams(1050, 31.5, [30.8, 0.7, -1]));
+    expect(s2?.currentSector).toBe(1);
+    expect(s2?.currentTimes[0]).toBeCloseTo(30.8);
+    expect(s2?.currentSectorTime).toBeCloseTo(0.7);
+    const s3 = tracker.feed(ams(2100, 63, [30.8, 31.4, 0.8]));
+    expect(s3?.currentTimes[1]).toBeCloseTo(31.4);
+    expect(s3?.currentSectorTime).toBeCloseTo(0.8);
+    const next = tracker.feed(ams(30, 0.9, [0.9, -1, -1], 2));
+    expect(next?.lastTimes[0]).toBeCloseTo(30.8);
+    expect(next?.lastTimes[1]).toBeCloseTo(31.4);
+    expect(next?.lastTimes[2]).toBeCloseTo(90 - 30.8 - 31.4);
+  });
+
+  test("joining mid-lap reports completed sectors from the game", async () => {
+    initGameAdapters();
+    const tracker = new SectorTracker();
+    await tracker.reset("-1", "ams2", "-1");
+    const data = tracker.feed(ams(1500, 45, [30.8, 14.2, -1], 3));
+    expect(data?.currentSector).toBe(1);
+    expect(data?.currentTimes[0]).toBeCloseTo(30.8);
+    expect(data?.currentSectorTime).toBeCloseTo(14.2);
+  });
+
+  test("splits longer than the running lap are stale and ignored", async () => {
+    initGameAdapters();
+    const tracker = new SectorTracker();
+    await tracker.reset("-1", "lmu", "-1");
+    const lmu = (distance: number, time: number, currentSector1?: number, lap = 2) => pkt({
+      gameId: "lmu", DistanceTraveled: (lap - 1) * 3000 + distance, CurrentLap: time, LapNumber: lap,
+      lmu: { trackLengthM: 3000, currentSector1 } as TelemetryPacket["lmu"],
+    });
+    tracker.feed(lmu(2900, 89));
+    const data = tracker.feed(lmu(10, 0.2, 30.8, 3));
+    expect(data?.currentSector).toBe(0);
+    expect(data?.currentTimes).toEqual([0, 0, 0]);
   });
 });

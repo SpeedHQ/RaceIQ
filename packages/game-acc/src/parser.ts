@@ -321,7 +321,7 @@ export function parseAccBuffers(
   const tyreRadRR = staticBuf.readFloatLE(STATIC.tyreRadiusRR.offset);
 
   // --- Derived values ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
@@ -388,6 +388,10 @@ export function parseAccBuffers(
     waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
     ...(graphicsBuf.length >= GRAPHICS.rainIntensity.offset + 4
       ? { rainIntensityCode: graphicsBuf.readInt32LE(GRAPHICS.rainIntensity.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn10min.offset + 4
+      ? { rainIntensityIn10min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn10min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn30min.offset + 4
+      ? { rainIntensityIn30min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn30min.offset) } : {}),
     ...(graphicsBuf.length >= GRAPHICS.gapBehind.offset + 4
       ? {
           gapAheadMs: graphicsBuf.readInt32LE(GRAPHICS.gapAhead.offset),

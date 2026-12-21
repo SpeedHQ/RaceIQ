@@ -1,3 +1,4 @@
+import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { Button as BaseButton } from "@base-ui/react/button";
@@ -10,6 +11,7 @@ import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai
 import type { ChatGptConnectResult, ChatGptSignOutResult, ChatGptSubscriptionState } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { IRacingCaptureStatus } from "@raceiq/shared/integrations/iracing-capture";
 import type { RecordingFrequencyHz } from "@raceiq/shared/platform/runtime/recording-frequency";
+import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { OpponentRemovalPreview, OpponentRemovalRequest, OpponentRemovalStatus } from "@raceiq/shared/racing/sessions/opponent-removal";
 import type { SessionCleanupRequest, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import type { SessionDownsampleRequest, SessionDownsampleSkip, SessionDownsampleStatus } from "@raceiq/shared/racing/sessions/downsample";
@@ -44,8 +46,18 @@ export interface DisplaySettings {
   cacheMaxMB: number;
   radioSpotterEnabled: boolean;
   radioRaceEngineerEnabled: boolean;
-  radioTextCalloutsEnabled: boolean;
+  radioStaticEnabled: boolean;
   radioVolume: number;
+  radioProximityBeepEnabled: boolean;
+  radioProximityBeepVolume: number;
+  /** Keep race engineer callouts running while the player car is stationary. */
+  radioStationaryCalloutsEnabled: boolean;
+  /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
+  pocketTtsPath: string;
+  /** Selected radio voice per callout language; a missing entry picks the voice pack default for that language. */
+  liveEngineerVoiceIds: Partial<Record<LiveEngineerCalloutLanguage, string>>;
+  /** Language of spoken and written engineer callouts; independent of the app UI language. */
+  liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
   /** Opt-in background removal of old raw session captures. */
   sessionCleanupEnabled: boolean;
   sessionCleanupAgeDays: 30 | 90 | 180 | 365;
@@ -72,6 +84,8 @@ export interface DisplaySettings {
   onboardingComplete?: boolean;
   /** Game IDs excluded from nav and home page */
   hiddenGames?: string[];
+  /** Per-game, per-compound remaining-health thresholds. */
+  tireThresholdOverrides?: TireThresholdOverrides;
   /** Whether to launch RaceIQ automatically on Windows login */
   launchOnLogin?: boolean;
   /** UI + AI output language (ISO code, e.g. "en", "de"). */
@@ -86,6 +100,14 @@ export interface DisplaySettings {
   keepRunningWhenClosed?: boolean;
   /** Desktop Replay/Spectate right-panel layouts by workspace key. */
   panelLayouts?: Record<string, ReplayPanelLayout>;
+  pitLaneLossSeconds?: number;
+  pitServiceBaseSeconds?: number;
+  pitFuelSecondsPerUnit?: number;
+  pitTyreChangeSeconds?: number;
+  pitEnergySecondsPerFraction?: number;
+  pitRepairSeconds?: number | null;
+  /** Create a race plan automatically during races when none is selected. */
+  autoRacePlanEnabled?: boolean;
 }
 
 export interface ReleaseInfo {
@@ -345,6 +367,7 @@ export interface SettingsAppComponents {
   AccessSection: ComponentType;
   AccessSetupForm: ComponentType<{ setup?: boolean; protectedAccess?: boolean; overridden?: boolean; language?: string; submitContainer?: HTMLElement | null; onComplete: () => Promise<void> }>;
   LiveEngineerSection: ComponentType;
+  LiveEngineerVoiceUpdateCard: ComponentType<{ checkRequest?: number }>;
   LiveEngineerPackageStep: ComponentType;
 }
 
@@ -388,6 +411,9 @@ export interface SettingsHost extends SettingsPrimitives, SettingsAppComponents,
   setSoundEnabled: (enabled: boolean) => void;
   getSoundVolume: () => number;
   setSoundVolume: (volume: number) => void;
+  getCountdownVolume: () => number;
+  setCountdownVolume: (volume: number) => void;
+  previewCountdownTone: () => void;
   SOUND_PRESETS: readonly SettingsSoundPreset[];
   getSoundType: () => string;
   setSoundType: (type: string) => void;

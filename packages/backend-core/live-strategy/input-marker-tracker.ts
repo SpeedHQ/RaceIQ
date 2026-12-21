@@ -23,10 +23,12 @@ import {
   extractInputMarkers,
   matchLiveMarker,
   nextMarker,
+  reportedLapPosition,
   sampleFromPacket,
   throttleResult,
   type MarkerReferenceLap,
 } from "./input-markers";
+import { LiveRacingLine, type RacingLineLoader } from "./racing-line-markers";
 
 const LAP_ROLLOVER_DROP_M = 100;
 const HISTORY_CANDIDATE_LIMIT = 5;
@@ -47,7 +49,7 @@ export interface MarkerLapEvent {
   classification: LapClassification | null;
 }
 
-export type AllTimeBestLoader = (identity: MarkerSessionIdentity, minCoverageM: number) => Promise<MarkerReferenceLap | null>;
+export type AllTimeBestLoader = (identity: MarkerSessionIdentity, trackLengthM: number) => Promise<MarkerReferenceLap | null>;
 
 interface ReferenceSlot {
   lap: MarkerReferenceLap;
@@ -58,7 +60,7 @@ interface ReferenceSlot {
 }
 
 function emptyReferences(): Record<InputMarkerReference, InputMarkerReferenceState | null> {
-  return { last: null, "session-best": null, "all-time-best": null };
+  return { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
 }
 
 function newSlot(lap: MarkerReferenceLap, resolvedBrakes: number, resolvedThrottles: number): ReferenceSlot {
@@ -74,7 +76,7 @@ function isFasterThan(slot: ReferenceSlot | null, lap: MarkerReferenceLap): bool
 }
 
 function referenceLapFromEvent(event: MarkerLapEvent, trackLengthM: number): MarkerReferenceLap | null {
-  const extracted = extractInputMarkers(event.packets, event.lapDistStart);
+  const extracted = extractInputMarkers(event.packets, event.lapDistStart, trackLengthM);
   if (extracted.coverageM < trackLengthM * MIN_REFERENCE_COVERAGE) return null;
   return { lapTimeS: event.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
 }
@@ -90,14 +92,17 @@ export function markerLapDistanceM(
   trackLengthM: number,
   lapDistStart: number,
 ): number | null {
-  const known = sectors && trackLengthM > 0 && Number.isFinite(packet.DistanceTraveled);
-  return known ? packet.DistanceTraveled - lapDistStart : null;
+  if (!sectors || trackLengthM <= 0) return null;
+  const reported = reportedLapPosition(packet, trackLengthM);
+  if (reported) return reported.positionM;
+  return Number.isFinite(packet.DistanceTraveled) ? packet.DistanceTraveled - lapDistStart : null;
 }
 
 export class InputMarkerTracker {
   private identity: MarkerSessionIdentity | null = null;
   private epoch = 0;
-  private slots: Record<InputMarkerReference, ReferenceSlot | null> = { last: null, "session-best": null, "all-time-best": null };
+  private slots: Record<InputMarkerReference, ReferenceSlot | null> = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+  private racingLine: LiveRacingLine | null = null;
   private extractor = new MarkerExtractor();
   private previousLapDistanceM: number | null = null;
   private currentLapDistanceM = 0;
@@ -105,24 +110,32 @@ export class InputMarkerTracker {
 
   private readonly loadAllTimeBest: AllTimeBestLoader | null;
   private readonly isSupported: (gameId: GameId) => boolean;
+  private readonly loadRacingLine: RacingLineLoader | null;
 
-  constructor(loadAllTimeBest: AllTimeBestLoader | null = null, isSupported: (gameId: GameId) => boolean = inputMarkersSupported) {
+  constructor(
+    loadAllTimeBest: AllTimeBestLoader | null = null,
+    isSupported: (gameId: GameId) => boolean = inputMarkersSupported,
+    loadRacingLine: RacingLineLoader | null = null,
+  ) {
     this.loadAllTimeBest = loadAllTimeBest;
     this.isSupported = isSupported;
+    this.loadRacingLine = loadRacingLine;
   }
 
-  /** Clears every reference, then loads the all-time best in the background. */
+  /** Clears every reference, then loads the all-time best and the cached racing line in the background. */
   reset(identity: MarkerSessionIdentity | null, trackLengthM: number): void {
     const epoch = ++this.epoch;
     this.identity = identity;
-    this.slots = { last: null, "session-best": null, "all-time-best": null };
+    this.slots = { last: null, "session-best": null, "all-time-best": null, "racing-line": null };
+    this.racingLine = null;
     this.extractor = new MarkerExtractor();
     this.previousLapDistanceM = null;
     this.currentLapDistanceM = 0;
     this.supported = identity !== null && this.isSupported(identity.gameId);
-    if (!identity || !this.supported || !this.loadAllTimeBest) return;
-    const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
-    void this.loadAllTimeBest(identity, minCoverageM).then(
+    if (!identity || !this.supported) return;
+    this.requestRacingLine(identity, epoch);
+    if (!this.loadAllTimeBest) return;
+    void this.loadAllTimeBest(identity, trackLengthM).then(
       (lap) => {
         if (epoch !== this.epoch || !lap) return;
         const current = this.slots["all-time-best"];
@@ -133,8 +146,21 @@ export class InputMarkerTracker {
     );
   }
 
+  private requestRacingLine(identity: MarkerSessionIdentity, epoch: number): void {
+    if (!this.loadRacingLine) return;
+    void this.loadRacingLine(identity.gameId, String(identity.trackIdentity), String(identity.carIdentity)).then(
+      (reference) => {
+        if (epoch === this.epoch && reference && !this.racingLine) this.racingLine = new LiveRacingLine(reference);
+      },
+      (error) => console.warn("[InputMarkers] Failed to load racing line:", error),
+    );
+  }
+
   onLapComplete(event: MarkerLapEvent, trackLengthM: number): void {
-    if (!this.identity || !this.supported || trackLengthM <= 0 || event.lapTime <= 0) return;
+    if (!this.identity || !this.supported) return;
+    // A session without a built line yet gains one once enough laps exist; each lap retries the load.
+    if (!this.racingLine) this.requestRacingLine(this.identity, this.epoch);
+    if (trackLengthM <= 0 || event.lapTime <= 0) return;
     const lap = referenceLapFromEvent(event, trackLengthM);
     if (lap) this.installFromLap(event, lap);
   }
@@ -160,8 +186,9 @@ export class InputMarkerTracker {
     if (this.previousLapDistanceM !== null && lapDistanceM < this.previousLapDistanceM - LAP_ROLLOVER_DROP_M) this.startLap();
     this.previousLapDistanceM = lapDistanceM;
     this.currentLapDistanceM = lapDistanceM;
-    const sample = sampleFromPacket(packet, packet.DistanceTraveled - lapDistanceM);
+    const sample = sampleFromPacket(packet, lapDistanceM);
     if (sample) this.extractor.push(sample);
+    this.racingLine?.feed(packet);
   }
 
   private referenceStates(lapDistanceM: number, trackLengthM: number): Record<InputMarkerReference, InputMarkerReferenceState | null> {
@@ -170,6 +197,7 @@ export class InputMarkerTracker {
       const slot = this.slots[key];
       if (slot) references[key] = this.stateFor(slot, lapDistanceM, trackLengthM);
     }
+    if (this.racingLine) references["racing-line"] = this.racingLine.state();
     return references;
   }
 
@@ -180,6 +208,7 @@ export class InputMarkerTracker {
 
   private startLap(): void {
     this.extractor = new MarkerExtractor();
+    this.racingLine?.startLap();
     for (const key of INPUT_MARKER_REFERENCES) {
       const slot = this.slots[key];
       if (!slot) continue;
@@ -210,11 +239,13 @@ export class InputMarkerTracker {
       nextThrottle: nextMarker(slot.lap.throttles, lapDistanceM, trackLengthM),
       lastBrake: slot.lastBrake,
       lastThrottle: slot.lastThrottle,
+      lastSegment: null,
     };
   }
 }
 
-export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, minCoverageM) => {
+export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, trackLengthM) => {
+  const minCoverageM = trackLengthM > 0 ? trackLengthM * MIN_REFERENCE_COVERAGE : 0;
   const metas = await getLapMetaForProfileScope(identity.gameId, identity.carIdentity, identity.trackIdentity);
   const candidates = metas
     .filter((lap) => lap.isValid && isPaceLap(lap.classification) && lap.lapTime > 0)
@@ -224,7 +255,7 @@ export const loadAllTimeBestMarkerLap: AllTimeBestLoader = async (identity, minC
     const lap = await getLapById(meta.id);
     const first = lap?.telemetry?.[0];
     if (!lap || !first) continue;
-    const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled);
+    const extracted = extractInputMarkers(lap.telemetry, first.DistanceTraveled, trackLengthM);
     if (extracted.coverageM < minCoverageM) continue;
     return { lapTimeS: meta.lapTime, brakes: extracted.brakes, throttles: extracted.throttles };
   }

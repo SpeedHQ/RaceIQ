@@ -3,12 +3,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/db";
+import { client, db } from "@raceiq/db";
+import { withDatabaseTransaction } from "@raceiq/db/write-coordination";
 import { sessions, laps, profiles, tunes, experiments, experimentVersions, lapMetrics, lineSpreadCache, lapAnalyses, compareAnalyses } from "@raceiq/db/schema";
 import { reprocessSession } from "@raceiq/backend-core/session-capture/reprocess";
 import { replayStaleSessions } from "@raceiq/backend-core/session-capture/reconcile";
+import { commitLapReconciliation } from "../support/reconcile-laps";
 import { hasKnownClassificationOutcome } from "@raceiq/backend-core/session-capture/classification-migration-worker";
-import { replaceLapsForSession, updateLapRawIndex } from "@raceiq/backend-core/db/lap-reprocessing-queries";
+import { updateLapRawIndex } from "@raceiq/backend-core/db/lap-reprocessing-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import {
   decompressIfGzipSync,
@@ -160,7 +162,7 @@ describe("stale session replay", () => {
       { experimentId: unrelatedExperiment.id, lapSetHash: cacheHash, trace: "keep" },
     ]).run();
 
-    await replaceLapsForSession(session.id, [{
+    await commitLapReconciliation(session.id, [{
       lapId: matched.id, lapNumber: 1, lapTime: 99, isValid: true, isFavorite: false,
       rawByteOffset: null, rawFrameCount: 0, tuneId: null, notes: "preserve me",
       invalidReason: null, sectors: null, classification: null,
@@ -189,9 +191,9 @@ describe("stale session replay", () => {
     await db.insert(lapAnalyses).values({ lapId: lap.id, analysis: "{}" }).run();
     const staleReason = async () => (await db.select().from(lapAnalyses).where(eq(lapAnalyses.lapId, lap.id)).get())?.staleReason;
 
-    await updateLapRawIndex(lap.id, null, 5, 100, true, null, null, null);
+    await withDatabaseTransaction(client, (transaction) => updateLapRawIndex(lap.id, null, 5, 100, true, null, null, null, undefined, null, undefined, transaction));
     expect(await staleReason()).toBeNull();
-    await updateLapRawIndex(lap.id, null, 5, 98.5, true, null, null, null);
+    await withDatabaseTransaction(client, (transaction) => updateLapRawIndex(lap.id, null, 5, 98.5, true, null, null, null, undefined, null, undefined, transaction));
     expect(await staleReason()).toBe("lap-redetected");
   });
 
@@ -259,6 +261,20 @@ describe("stale session replay", () => {
     expect(await db.select().from(sessions).where(eq(sessions.id, session.id)).get()).toMatchObject({
       lapDetectorVersion: null, carId: "wrong historical car",
     });
+  });
+
+  test("stops replaying a detected session whose capture yields no laps", async () => {
+    const converted = await convertSeedFramesToSparse("ac-evo", [Buffer.alloc(4)]);
+    directories.push(dirname(converted.path));
+    const session = await createSession("ac-evo", converted.path, 1);
+    await db.update(sessions).set({ lapDetectorVersion: "ac_evo_lapdetector_v1" }).where(eq(sessions.id, session.id)).run();
+    const saved = await db.insert(laps).values({ sessionId: session.id, lapNumber: 7, lapTime: 401.277, tyreCompound: "medium" }).returning().get();
+
+    const first = await replayStaleSessions();
+    expect(first.errors.map((error) => error.sessionId)).toContain(session.id);
+    const second = await replayStaleSessions();
+    expect(second.errors.map((error) => error.sessionId)).not.toContain(session.id);
+    expect(await db.select().from(laps).where(eq(laps.id, saved.id)).get()).toMatchObject({ lapNumber: 7, lapTime: 401.277 });
   });
 
   test("accepts known incomplete classification and rejects unknown evidence", () => {
