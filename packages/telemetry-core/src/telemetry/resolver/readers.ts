@@ -68,7 +68,58 @@ const IRACING_IDENTITY_CONVERSIONS: Readonly<Record<string, true>> = {
   "timing.total-laps": true,
 };
 
+function lmuSnapshotContext(frame: NativeObject): unknown {
+  if ("lmuContext" in frame) return frame.lmuContext;
+  const packet = frame.packet;
+  if (packet === null || typeof packet !== "object" || Array.isArray(packet) || !("lmuContext" in packet)) return undefined;
+  return packet.lmuContext;
+}
+
+function lmuCompetitorChannel(competitor: unknown, semanticId: string): { available: boolean; value: unknown } {
+  if (competitor === null || typeof competitor !== "object" || Array.isArray(competitor) || !("channels" in competitor)) {
+    return { available: false, value: null };
+  }
+  const channels = competitor.channels;
+  if (channels === null || typeof channels !== "object" || Array.isArray(channels)) return { available: false, value: null };
+  const channel: unknown = Reflect.get(channels, semanticId);
+  if (channel === null || typeof channel !== "object" || Array.isArray(channel)) return { available: false, value: null };
+  const state = "state" in channel ? channel.state : undefined;
+  const channelValue = "value" in channel ? channel.value : undefined;
+  if (state !== "ok" || channelValue === undefined || channelValue === null) return { available: false, value: null };
+  return { available: true, value: channelValue };
+}
+
+function lmuSnapshotCompetitorArray(frame: NativeObject, semanticId: string): unknown[] | undefined {
+  const context = lmuSnapshotContext(frame);
+  if (context === null || typeof context !== "object" || !("competitors" in context)) return undefined;
+  const competitors = context.competitors;
+  if (!Array.isArray(competitors) || competitors.length === 0) return undefined;
+  const entries = competitors.map((competitor) => lmuCompetitorChannel(competitor, semanticId));
+  return entries.some((entry) => entry.available) ? entries.map((entry) => entry.value) : undefined;
+}
+
+function lmuOpponentArrayExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  if (variable.shape !== "structured") return undefined;
+  const sourcePaths = sources(mapping);
+  if (!sourcePaths.some((source) => source.startsWith("lmu.competitor") || source.startsWith("LMU.ScoringSnapshot."))) return undefined;
+  const reading = {} as SourceReading;
+  return (frame, context) => {
+    for (const source of sourcePaths) {
+      if (source.startsWith("lmu.competitor")) {
+        const value = sourceValue(frame, source);
+        if (Array.isArray(value)) return setReading(reading, context, mapping, source, value);
+      } else if (source.startsWith("LMU.ScoringSnapshot.")) {
+        const value = lmuSnapshotCompetitorArray(frame, source.slice("LMU.ScoringSnapshot.".length));
+        if (value !== undefined) return setReading(reading, context, mapping, source, value);
+      }
+    }
+    return undefined;
+  };
+}
+
 export function trustedNativeExecutor(variable: TelemetryVariableDefinition, mapping: Exclude<Mapping, { kind: "unavailable" }>): Reader | undefined {
+  const lmuOpponent = lmuOpponentArrayExecutor(variable, mapping);
+  if (lmuOpponent) return lmuOpponent;
   if (mapping.kind !== "normalized" || mapping.execution?.kind !== "conversion") {
     return undefined;
   }

@@ -4,9 +4,10 @@ import { drawLiveTrack } from "../src/components/live-track/draw-live-track";
 import type { LiveTrackSample } from "../src/components/live-track/live-track-sample";
 
 function createDrawingHarness() {
-  const fills: { color: string; radius?: number }[] = [];
+  const fills: { color: string; radius?: number; x?: number; y?: number }[] = [];
   const texts: string[] = [];
   let pendingRadius: number | undefined;
+  let pendingArc: { x: number; y: number } | undefined;
   let fillStyle = "";
   const context = {
     strokeStyle: "",
@@ -19,12 +20,12 @@ function createDrawingHarness() {
     clearRect() {},
     scale() {},
     setLineDash() {},
-    beginPath() { pendingRadius = undefined; },
+    beginPath() { pendingRadius = undefined; pendingArc = undefined; },
     moveTo() {},
     lineTo() {},
     closePath() {},
-    arc(_x: number, _y: number, radius: number) { pendingRadius = radius; },
-    fill() { fills.push({ color: fillStyle, radius: pendingRadius }); },
+    arc(x: number, y: number, radius: number) { pendingRadius = radius; pendingArc = { x, y }; },
+    fill() { fills.push({ color: fillStyle, radius: pendingRadius, ...pendingArc }); },
     stroke() {},
     save() {},
     restore() {},
@@ -83,6 +84,45 @@ test("colors competitor markers by risk level and leaves the player marker unnum
       "var(--track-position)",
     ]);
     expect(texts).toEqual(["7", "8", "9", "10", "11"]);
+  } finally {
+    Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
+  }
+});
+
+test("uses LMU world coordinates and draws competitors from lmu-world boundaries", () => {
+  const previousWindow = globalThis.window;
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { devicePixelRatio: 1 } });
+  try {
+    const { canvas, fills } = createDrawingHarness();
+    const square = [{ x: 0, z: 0 }, { x: 100, z: 0 }, { x: 100, z: 100 }, { x: 0, z: 100 }];
+    const sample: LiveTrackSample = {
+      simulator: "lmu",
+      observedAtMs: 1000,
+      lapFraction: 0,
+      positionM: { x: 50, z: 50 },
+      playerCarIndex: 39,
+      competitors: [
+        { carIndex: 39, position: { x: 50, z: 50 } },
+        { carIndex: 42, carNumber: "7", position: { x: 80, z: 20 } },
+      ],
+    };
+    drawLiveTrack({
+      canvasRef: { current: canvas },
+      sample,
+      outline: square,
+      noOutline: false,
+      isRecorded: false,
+      pitLines: [],
+      boundaries: { leftEdge: [], rightEdge: [], centerLine: square, pitLane: null, coordSystem: "lmu-world" } as never,
+      liveTraceRef: { current: [] },
+      deadReckonedPosRef: { current: null },
+      lapDistRef: { current: { startDist: 0, totalDist: 0, lastLap: -1 } },
+      headingRef: { current: createHeadingState() },
+    });
+
+    const markers = fills.filter((fill) => fill.radius === 8);
+    expect(markers).toContainEqual({ color: "var(--track-position)", radius: 8, x: 200, y: 150 });
+    expect(markers).toContainEqual({ color: "var(--track-competitor)", radius: 8, x: 278, y: 72 });
   } finally {
     Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow });
   }

@@ -132,8 +132,17 @@ const status = (flag: unknown, lap?: number): Values => ({ "race.flag-status": f
 const sessionFlags = (value: unknown, lap?: number): Values => ({ "session.session-flags": value, ...(lap === undefined ? {} : { "timing.lap-number": lap }) });
 const STATUS_EVIDENCE = ["race.flag-status"];
 const REPAIR_BIT = 0x00100000;
-const flagChange = (previous: string, current: string, evidence: readonly string[]): Expected =>
-  ["flag-change", { previous, current }, evidence];
+const flagChange = (
+  previous: string, current: string, evidence: readonly string[],
+  sector?: number, sectors?: readonly number[], clearedSector?: number, clearedSectors?: readonly number[],
+): Expected =>
+  ["flag-change", {
+    previous, current,
+    ...(sector === undefined ? {} : { sector }),
+    ...(sectors === undefined ? {} : { sectors }),
+    ...(clearedSector === undefined ? {} : { clearedSector }),
+    ...(clearedSectors === undefined ? {} : { clearedSectors }),
+  }, evidence];
 const statusFlagScenarios: Scenario[] = [
   silent("flag-change", [{ ms: 0, values: status("green", 3) }, { ms: 1000, values: status("green", 3) }, { ms: 2000, values: status("green", 4) }]),
   silent("flag-change", [{ ms: 0, values: sessionFlags(0, 3) }, { ms: 1000, values: sessionFlags(0x4, 3) }, { ms: 2000, values: sessionFlags(0, 4) }]),
@@ -180,8 +189,11 @@ const lmuFlagScenarios: Scenario[] = [
     lmuArm, { ms: 1000, values: lmuFlags({ "race.yellow-flag-state": 7, "race.primary-flag": 0 }), emits: [flagChange("green", "red", ["race.yellow-flag-state"])] },
   ]),
   fire("flag-change", [
-    lmuArm, { ms: 1000, values: lmuFlags({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }), emits: [flagChange("green", "yellow", ["race.sector-flags"])] },
+    lmuArm, { ms: 1000, values: lmuFlags({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }), emits: [flagChange("green", "yellow", ["race.sector-flags"], 1)] },
     { ms: 1500, values: lmuFlags({ "race.sector-flags": [1, 0, 0], "race.primary-flag": 6 }) },
+    { ms: 2000, values: lmuFlags({ "race.sector-flags": [1, 1, 0], "race.primary-flag": 6 }), emits: [flagChange("yellow", "yellow", ["race.sector-flags"], undefined, [1, 2])] },
+    { ms: 2500, values: lmuFlags({ "race.sector-flags": [1, 1, 0], "race.primary-flag": 6 }) },
+    { ms: 3000, values: lmuFlags({ "race.sector-flags": [0, 1, 0], "race.primary-flag": 6 }), emits: [flagChange("yellow", "yellow", ["race.sector-flags"], 2, undefined, 1)] },
   ]),
   fire("flag-change", [
     lmuArm, { ms: 1000, values: lmuFlags({ "race.primary-flag": 6 }), emits: [flagChange("green", "blue", ["race.primary-flag"])] },
