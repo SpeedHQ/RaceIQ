@@ -382,9 +382,10 @@ export function estimateWheelSlipAngles(
   if (steer === null) return unavailable;
   const adapter = getGame("ams2");
   const steering = steeringAngleRadians(steer, adapter);
+  // In the AMS2 world frame, physical right is (-cos(yaw), sin(yaw)).
   const wheelOffsets: [number, number][] = [
-    [model.halfWheelbase, -model.halfFrontTrack], [model.halfWheelbase, model.halfFrontTrack],
-    [-model.halfWheelbase, -model.halfRearTrack], [-model.halfWheelbase, model.halfRearTrack],
+    [model.halfWheelbase, model.halfFrontTrack], [model.halfWheelbase, -model.halfFrontTrack],
+    [-model.halfWheelbase, model.halfRearTrack], [-model.halfWheelbase, -model.halfRearTrack],
   ];
   const wheelVelocity = ([forwardOffset, rightOffset]: [number, number]) => {
     const wheelPosition = (x: number, z: number, yaw: number) => [
@@ -397,7 +398,8 @@ export function estimateWheelSlipAngles(
   };
   const result = wheelOffsets.map(([forwardOffset, rightOffset], wheel) => {
     const velocity = wheelVelocity([forwardOffset, rightOffset]);
-    const wheelYaw = currentYaw + (wheel < 2 ? steering : 0);
+    // World heading increases leftward; canonical steering is right-positive.
+    const wheelYaw = currentYaw - (wheel < 2 ? steering : 0);
     const forward = velocity[0]! * Math.sin(wheelYaw) + velocity[1]! * Math.cos(wheelYaw);
     const lateral = velocity[0]! * Math.cos(wheelYaw) - velocity[1]! * Math.sin(wheelYaw);
     return Number.isFinite(forward) && Number.isFinite(lateral) && Math.hypot(forward, lateral) >= 1
