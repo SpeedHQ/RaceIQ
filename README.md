@@ -51,7 +51,8 @@ Check out the [screenshots](assets/screenshots/) to see it in action.
 - **Track guides** — See break down of each segment with track guides
 - **Race results** — review qualifying, podiums, fastest laps, pit stops, strategies, and position timelines
 - **Data portability** — import MoTeC logs and saved session captures; export individual laps or complete sessions
-- **Streaming widgets** — transparent OBS and Streamlabs browser-source widgets for driving, inputs, timing, standings, nearby cars, damage, and distance driven
+- **Race Engineer** — live engineer and spotter callouts for incidents, traffic, sector timing, fuel range, tire life, and pit strategy
+- **Stream overlays** — transparent OBS and Streamlabs browser-source overlays for driving, inputs, timing, standings, nearby cars, damage, and distance driven
 
 ## Supported Games
 
