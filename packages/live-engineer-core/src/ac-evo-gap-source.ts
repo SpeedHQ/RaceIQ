@@ -11,7 +11,8 @@ const HEAVY_TRAFFIC_GAP_MS = 2000;
 const MAX_TRAFFIC = 3;
 const MAX_GAP_MS = 1_800_000;
 const MIN_GAP_S = 0.02;
-const MIN_GAP_SPEED_MPS = 5;
+// Shorter than any lap, longer than a slow car needs to cross neighbouring cells.
+const PREVIOUS_LAP_PASS_MS = 30_000;
 const FIELD_RADIUS_CELLS = 3;
 const RASTER_STEP_M = CELL_M / 2;
 const MAX_JUMP_M = 150;
@@ -156,6 +157,12 @@ const cellKey = (ix: number, iz: number): number => (ix + CELL_OFFSET) * CELL_ST
  * car is the time between it and the player occupying the same cell.
  */
 export class AcEvoGapDeriver {
+  /** The game's car list closes up when a car leaves, so every car keeps its own slot in the arrays below. */
+  private readonly slots = new Map<number, number>();
+  private readonly slotRows = new Int32Array(MAX_CARS);
+  private readonly slotXs: unknown[] = [];
+  private readonly slotZs: unknown[] = [];
+  private readonly slotCars: unknown[] = [];
   private readonly cells = new Map<number, Float64Array>();
   private readonly prevX = new Float64Array(MAX_CARS);
   private readonly prevZ = new Float64Array(MAX_CARS);
@@ -219,6 +226,7 @@ export class AcEvoGapDeriver {
   }
 
   reset(): void {
+    this.slots.clear();
     this.cells.clear();
     this.cellTopSpeed.clear();
     this.pitCells.clear();
@@ -246,10 +254,12 @@ export class AcEvoGapDeriver {
     this.last = EMPTY;
   }
 
-  update(input: AcEvoGapInputs): AcEvoGapReading {
-    const { playerRow, xs, zs, timeMs } = input;
+  update(frame: AcEvoGapInputs): AcEvoGapReading {
+    const { timeMs } = frame;
     if (!finite(timeMs)) return EMPTY;
     if (timeMs < this.lastComputeMs) this.reset();
+    const input = frame.carIndexes ? this.bySlot(frame, frame.carIndexes) : frame;
+    const { playerRow, xs, zs } = input;
     const count = Math.min(xs.length, zs.length, MAX_CARS);
     if (playerRow < 0 || playerRow >= count) return EMPTY;
     for (let row = 0; row < count; row += 1) this.observe(row, xs[row], zs[row], timeMs, input.skip(row));
@@ -261,6 +271,54 @@ export class AcEvoGapDeriver {
     this.lastComputeMs = timeMs;
     this.last = this.compute(input, count);
     return this.last;
+  }
+
+  private bySlot(frame: AcEvoGapInputs, carIndexes: readonly unknown[]): AcEvoGapInputs {
+    const { slotRows, slotXs, slotZs, slotCars } = this;
+    const count = Math.min(frame.xs.length, frame.zs.length, MAX_CARS);
+    const joining: number[] = [];
+    slotRows.fill(-1);
+    for (let row = 0; row < count; row += 1) {
+      const index = carIndexes[row];
+      const slot = this.slots.get(finite(index) ? index : row);
+      if (slot === undefined) joining.push(row);
+      else slotRows[slot] = row;
+    }
+    for (const row of joining) {
+      const index = carIndexes[row];
+      slotRows[this.claimSlot(finite(index) ? index : row)] = row;
+    }
+    for (let slot = 0; slot < MAX_CARS; slot += 1) {
+      const row = slotRows[slot]!;
+      if (row < 0) this.stopped[slot] = 0;
+      slotXs[slot] = row < 0 ? undefined : frame.xs[row];
+      slotZs[slot] = row < 0 ? undefined : frame.zs[row];
+      slotCars[slot] = row < 0 ? undefined : finite(carIndexes[row]) ? carIndexes[row] : row;
+    }
+    return {
+      ...frame, xs: slotXs, zs: slotZs, carIndexes: slotCars,
+      playerRow: slotRows.indexOf(frame.playerRow),
+      skip: (slot) => slotRows[slot]! < 0 || frame.skip(slotRows[slot]!),
+    };
+  }
+
+  private claimSlot(car: number): number {
+    let slot = this.slots.size;
+    if (slot === MAX_CARS) {
+      const [gone, freed] = [...this.slots].find(([, taken]) => this.slotRows[taken]! < 0)!;
+      this.slots.delete(gone);
+      slot = freed;
+      for (const cell of this.cells.values()) cell[slot] = -1;
+      this.seen[slot] = 0;
+      this.moved[slot] = 0;
+      this.onTrack[slot] = 0;
+      this.stopped[slot] = 0;
+      this.lastFastMs[slot] = Number.NEGATIVE_INFINITY;
+      this.cutState[slot] = CUT_INSIDE;
+      this.offTrackBeyond[slot] = 0;
+    }
+    this.slots.set(car, slot);
+    return slot;
   }
 
   private observe(row: number, x: unknown, z: unknown, timeMs: number, skipped: boolean): void {
@@ -436,13 +494,7 @@ export class AcEvoGapDeriver {
   private rowGaps(player: PlayerContext, row: number, x: number, z: number, timeMs: number): RowGaps {
     const relative = player.playerAlong ? this.corridorRelative(player.playerAlong, x, z) : null;
     if (!relative) return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: null };
-    const gapMs = this.corridorGapMs(relative, row, player.playerAlong!, player.playerSpeed);
-    if (gapMs === null) return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: relative.ahead };
-    return {
-      corridorAhead: relative.ahead,
-      ahead: relative.ahead ? gapMs : Number.POSITIVE_INFINITY,
-      behind: relative.ahead ? Number.POSITIVE_INFINITY : gapMs,
-    };
+    return { ...this.passGaps(player, row, x, z, timeMs), corridorAhead: relative.ahead };
   }
 
   private recordAheadGap(row: number, ahead: number, racing: boolean, accumulator: GapAccumulator): void {
@@ -688,12 +740,6 @@ export class AcEvoGapDeriver {
     return { ahead: delta < 0.5, delta };
   }
 
-  private corridorGapMs(relative: { ahead: boolean; delta: number }, row: number, playerAlong: PlayerAlongTrack, playerSpeed: number): number | null {
-    const distance = (relative.ahead ? relative.delta : 1 - relative.delta) * playerAlong.lengthM;
-    const speed = relative.ahead ? playerSpeed : this.speed[row]!;
-    return speed >= MIN_GAP_SPEED_MPS ? (distance / speed) * 1000 : null;
-  }
-
   private playerAlongTrack(x: number, z: number): PlayerAlongTrack | null {
     const corridor = this.corridor;
     if (!corridor) return null;
@@ -839,12 +885,20 @@ export class AcEvoGapDeriver {
   private latestPass(x: number, z: number, row: number, timeMs: number): number {
     const ix = Math.floor(x / CELL_M);
     const iz = Math.floor(z / CELL_M);
+    let newest = -1;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        const pass = this.cells.get(cellKey(ix + dx, iz + dz))?.[row] ?? -1;
+        if (pass <= timeMs && pass > newest) newest = pass;
+      }
+    }
     let best = -1;
     let bestDistance = Number.POSITIVE_INFINITY;
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
         const pass = this.cells.get(cellKey(ix + dx, iz + dz))?.[row] ?? -1;
-        if (pass < 0 || pass > timeMs) continue;
+        // The closest cell may hold only last lap's pass when the car took a slightly different line this lap.
+        if (pass < 0 || pass > timeMs || newest - pass > PREVIOUS_LAP_PASS_MS) continue;
         const distance = Math.hypot(x - (ix + dx + 0.5) * CELL_M, z - (iz + dz + 0.5) * CELL_M);
         if (distance < bestDistance) {
           bestDistance = distance;

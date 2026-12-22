@@ -86,6 +86,7 @@ export const pt: CalloutLocale = {
     "green-flag": ["Bandeira verde.", "Estamos em verde.", "Verde, verde, verde."],
     "lap-completed": ["Volta concluída.", "Volta completa.", "Essa foi a volta."],
     "lap-invalidated": ["Volta invalidada.", "Essa volta não conta.", "Volta anulada."],
+    "track-cut": ["Limites de pista. Mantém a condução limpa.", "Cortaste a pista aí. Mantém as voltas limpas.", "Isso foi fora de pista. Fica dentro das linhas."],
     "opponent-lap-completed": ["Um adversário completou uma volta.", "Um adversário acabou de cruzar a meta."],
     "multiclass-traffic": ["Tráfego multiclasse à frente.", "Tráfego à frente, outra classe.", "Atenção, tráfego multiclasse à frente."],
     "heavy-traffic-ahead": ["Tráfego intenso à frente.", "Tráfego aumentando à frente.", "Atenção, tráfego intenso à frente."],
@@ -169,8 +170,8 @@ export const pt: CalloutLocale = {
     withPosition: (position) => [`Bandeira axadrezada. Terminas em ${position}.`, `Aí está a bandeira, ${position}.`, `Corrida terminada, és ${position}. Bom esforço.`, `${position} na meta. Para a próxima voltamos a tentar.`, `Bandeira axadrezada, ${position}. Leva-o para casa.`],
   },
   gapRate: {
-    gaining: (delta) => `Reduzindo a diferença em ${delta}.`,
-    losing: (delta) => `A diferença para o carro da frente aumenta em ${delta}.`,
+    gaining: (rate, gap) => gap ? `Estás a ganhar ${rate} ao carro da frente, diferença de ${gap}.` : `Estás a ganhar ${rate} ao carro da frente.`,
+    losing: (rate, gap) => gap ? `Estás a perder ${rate} para o carro da frente, diferença de ${gap}.` : `Estás a perder ${rate} para o carro da frente.`,
   },
   gapRepeat: (gap) => `Agora ${gap} de diferença.`,
   gaps: {
@@ -270,6 +271,13 @@ export const pt: CalloutLocale = {
   }, cleared, remaining, "e"),
   flagFollowUp: (line) => `Agora ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "a frente", "rear-bodywork": "a traseira", "left-bodywork": "o lado esquerdo", "right-bodywork": "o lado direito", bodywork: "a carroçaria" },
+    grouped: {
+      1: (parts) => `Danos ligeiros: ${joinWords(parts, "e")}. Continua.`,
+      2: (parts) => `Danos graves: ${joinWords(parts, "e")}.`,
+      3: (parts) => `Danos críticos: ${joinWords(parts, "e")}. Vem à box para reparar.`,
+    },
+    allOver: { 1: "Danos ligeiros no carro todo. Continua.", 2: "Danos graves no carro todo.", 3: "Danos críticos no carro todo. Vem à box para reparar." },
     parts: {
       "left side of the front wing": "a parte esquerda da asa dianteira",
       "right side of the front wing": "a parte direita da asa dianteira",

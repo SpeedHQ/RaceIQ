@@ -37,6 +37,7 @@ export const CALLOUTS = {
   "pit-lane": { description: "Silent marker when you enter or leave the pit lane; never voiced.", family: "PitStops", source: "frame", variants: { "pit-entry": {}, "pit-exit": {} } },
   "flag-change": { description: "Calls yellow, blue, green and other flag changes.", family: "FlagsMonitor", source: "frame", variants: { "flag-change": {} } },
   "penalty-issued": { description: "Tells you when you receive a penalty.", family: "Penalties", source: "frame", variants: { "penalty-issued": {} } },
+  "track-cut": { description: "Tells you when you cut the track or break track limits, once per lap.", family: "Penalties", source: "frame", variants: { "track-cut": {} } },
   "rain-changed": { description: "Calls changes in rain.", family: "ConditionsMonitor", source: "frame", variants: { "rain-changed": {} } },
   drs: { description: "Tells you when DRS opens or closes.", family: "OvertakingAidsMonitor", source: "frame", variants: { "drs-open": {}, "drs-closed": {} } },
   "tyre-temperature": {
@@ -75,7 +76,7 @@ export const CALLOUT_AREAS = {
   session: ["position-changed", "race-start", "final-lap", "lap-count", "lap-time", "pace-update", "race-time-remaining", "race-finished", "session-ended"],
   strategy: ["fuel-warning", "fuel-to-finish", "push-now", "pit-lane"],
   "car-health": ["tyre-temperature", "water-temperature", "damage-reported"],
-  "race-control": ["flag-change", "penalty-issued", "drs"],
+  "race-control": ["flag-change", "penalty-issued", "track-cut", "drs"],
   conditions: ["rain-changed"],
   opponents: [
     "gap-trend", "battle-ahead", "lap-pace-neighbour", "incident", "hazard", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "risky-driver-near", "driver-changed",
@@ -116,6 +117,7 @@ export type EventPayloads = DefinePayloads<{
   "pit-lane": { "pit-entry": { status: "in-pit" }; "pit-exit": { status: "out-of-pit" } };
   "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
+  "track-cut": { "track-cut": { lap: number } };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
   drs: { "drs-open": { active: boolean }; "drs-closed": { active: boolean } };
   "tyre-temperature": { "tyres-cold": Tyre; "tyres-hot": Tyre; "tyres-cooking": Tyre; "tyres-normal": Tyre };

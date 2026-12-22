@@ -95,6 +95,7 @@ export const de: CalloutLocale = {
     "green-flag": ["Grüne Flagge.", "Wir sind grün.", "Grün, grün, grün."],
     "lap-completed": ["Runde abgeschlossen.", "Runde geschafft.", "Das war die Runde."],
     "lap-invalidated": ["Runde ungültig.", "Diese Runde zählt nicht.", "Runde gestrichen."],
+    "track-cut": ["Track Limits. Bleib sauber.", "Da hast du abgekürzt. Halt die Runden sauber.", "Das war neben der Strecke. Bleib innerhalb der Linien."],
     "opponent-lap-completed": ["Gegner hat eine Runde beendet.", "Gegner ist gerade über die Linie."],
     "multiclass-traffic": ["Mehrklassen-Verkehr voraus.", "Verkehr voraus, andere Klasse.", "Achtung, Mehrklassen-Verkehr voraus."],
     "heavy-traffic-ahead": ["Starker Verkehr voraus.", "Stau bildet sich voraus.", "Achtung, starker Verkehr voraus."],
@@ -178,8 +179,8 @@ export const de: CalloutLocale = {
     withPosition: (position) => [`Zielflagge. Du kommst als ${position} ins Ziel.`, `Das ist die Flagge, ${position}.`, `Rennen vorbei, du bist ${position}. Gute Leistung.`, `${position} im Ziel. Beim nächsten Mal wieder.`, `Zielflagge, ${position}. Bring es nach Hause.`],
   },
   gapRate: {
-    gaining: (delta) => `Abstand schrumpft um ${delta}.`,
-    losing: (delta) => `Abstand zum Vordermann wächst um ${delta}.`,
+    gaining: (rate, gap) => gap ? `Du holst ${rate} auf den Vordermann auf, Abstand ${gap}.` : `Du holst ${rate} auf den Vordermann auf.`,
+    losing: (rate, gap) => gap ? `Du verlierst ${rate} auf den Vordermann, Abstand ${gap}.` : `Du verlierst ${rate} auf den Vordermann.`,
   },
   gapRepeat: (gap) => `Jetzt ${gap} Abstand.`,
   gaps: {
@@ -279,6 +280,13 @@ export const de: CalloutLocale = {
   }, cleared, remaining, "und"),
   flagFollowUp: (line) => `Jetzt ${line}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "die Front", "rear-bodywork": "das Heck", "left-bodywork": "die linke Seite", "right-bodywork": "die rechte Seite", bodywork: "die Karosserie" },
+    grouped: {
+      1: (parts) => `Leichte Schäden: ${joinWords(parts, "und")}. Fahr weiter.`,
+      2: (parts) => `Schwere Schäden: ${joinWords(parts, "und")}.`,
+      3: (parts) => `Kritische Schäden: ${joinWords(parts, "und")}. Box zur Reparatur.`,
+    },
+    allOver: { 1: "Leichte Schäden rundum am Auto. Fahr weiter.", 2: "Schwere Schäden rundum am Auto.", 3: "Kritische Schäden rundum am Auto. Box zur Reparatur." },
     parts: {
       "left side of the front wing": "die linke Seite des Frontflügels",
       "right side of the front wing": "die rechte Seite des Frontflügels",

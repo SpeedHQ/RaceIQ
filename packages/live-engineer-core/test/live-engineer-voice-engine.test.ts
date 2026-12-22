@@ -367,15 +367,84 @@ const positionHarness = () => {
   return { engine, step, lines };
 };
 
+const PLAIN_P_FOUR = /^(Now |You're )?P four( now)?\.$/;
+/** Player drives +Z at 50 m/s; each rival is given by index, distance ahead and sideways offset. */
+const trackFrame = (sequence: number, rivals: readonly (readonly [car: number, aheadM: number, sideM?: number])[], extra: Record<string, unknown> = {}) =>
+  Object.fromEntries(Object.entries({
+    "race.competitor.car-index": [0, ...rivals.map(([car]) => car)],
+    "race.competitor.connected": [true, ...rivals.map(() => true)],
+    "race.competitor.pit-status": ["out", ...rivals.map(() => "out")],
+    "motion.competitor.position-x": [0, ...rivals.map(([, , side]) => side ?? 3)],
+    "motion.competitor.position-z": [sequence * 50, ...rivals.map(([, ahead]) => sequence * 50 + ahead)],
+    ...extra,
+  }).map(([id, value]) => [id, ok(id, value)]));
+
+test("a place gained because a car left the race is called without praise", () => {
+  const { step, lines } = positionHarness();
+  for (const sequence of [7, 8, 9]) step(sequence, undefined, trackFrame(sequence, [[1, 12], [2, -20]]));
+  step(10, { position: 4, previous: 5 }, trackFrame(10, [[2, -20]]));
+  for (const sequence of [11, 12, 13]) step(sequence, undefined, trackFrame(sequence, [[2, -20]]));
+  expect(lines()).toEqual([expect.stringMatching(PLAIN_P_FOUR)]);
+});
+
+test("one real pass and one car leaving counts as one place gained", () => {
+  const { step, lines } = positionHarness();
+  step(7, undefined, trackFrame(7, [[1, 12], [2, 30]]));
+  step(8, undefined, trackFrame(8, [[1, 5], [2, 30]]));
+  step(9, undefined, trackFrame(9, [[1, -5], [2, 30]]));
+  step(10, { position: 3, previous: 5 }, trackFrame(10, [[1, -12]]));
+  for (const sequence of [11, 12, 13]) step(sequence, undefined, trackFrame(sequence, [[1, -15]]));
+  expect(lines()).toHaveLength(1);
+  expect(lines()[0]).toMatch(/P three/);
+  expect(lines()[0]).toMatch(/pass|move/i);
+});
+
+test("a pass that was lost again does not praise a later leaver", () => {
+  const { step, lines } = positionHarness();
+  [12, 5, -5, 5, 12].forEach((ahead, index) => step(4 + index, undefined, trackFrame(4 + index, [[1, ahead]])));
+  step(10, { position: 4, previous: 5 }, trackFrame(10, []));
+  for (const sequence of [11, 12, 13]) step(sequence, undefined, trackFrame(sequence, []));
+  expect(lines()).toEqual([expect.stringMatching(PLAIN_P_FOUR)]);
+});
+
+test("driving past a car that is slow, in the pits, or going the other way is not a pass", () => {
+  const slow = (sequence: number) => trackFrame(sequence, [[1, (8.5 - sequence) * 35]]);
+  const oncoming = (sequence: number) => trackFrame(sequence, [[1, (8.5 - sequence) * 75]]);
+  const pit = (sequence: number) => trackFrame(sequence, [[1, (8.5 - sequence) * 12]], { "race.competitor.pit-status": ["out", "in_pit"] });
+  for (const scene of [slow, oncoming, pit]) {
+    const { step, lines } = positionHarness();
+    for (const sequence of [6, 7, 8, 9]) step(sequence, undefined, scene(sequence));
+    step(10, { position: 4, previous: 5 }, trackFrame(10, []));
+    for (const sequence of [11, 12, 13]) step(sequence, undefined, trackFrame(sequence, []));
+    expect(lines()).toEqual([expect.stringMatching(PLAIN_P_FOUR)]);
+  }
+});
+
+test("a relative gap changing sign proves a pass, a vanished gap does not", () => {
+  for (const [after, expected] of [[1, /pass|move/i], [null, PLAIN_P_FOUR]] as const) {
+    const { step, lines } = positionHarness();
+    const gap = (value: number | null) => ({ "timing.competitor.relative-gap": ok("timing.competitor.relative-gap", [0, value]) });
+    step(8, undefined, gap(-1));
+    step(9, undefined, gap(after));
+    step(10, { position: 4, previous: 5 }, gap(after));
+    for (const sequence of [11, 12, 13]) step(sequence, undefined, gap(after));
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toMatch(expected);
+  }
+});
+
 test("a gained position is called out with pass encouragement once it has held", () => {
   const { step, lines } = positionHarness();
-  step(10, { position: 4, previous: 5 });
+  step(8, undefined, trackFrame(8, [[1, 5]]));
+  step(9, undefined, trackFrame(9, [[1, 2]]));
+  step(10, { position: 4, previous: 5 }, trackFrame(10, [[1, -5]]));
   step(11);
   step(12);
   expect(lines()).toEqual([]);
   step(13);
   expect(lines()).toHaveLength(1);
   expect(lines()[0]).toMatch(/P four/);
+  expect(lines()[0]).toMatch(/pass|move/i);
   step(14);
   expect(lines()).toHaveLength(1);
 });
@@ -384,10 +453,12 @@ test("position swaps during a fight stay silent until the gain settles", () => {
   const { step, lines } = positionHarness();
   step(10, { position: 4, previous: 5 });
   step(11, { position: 5, previous: 4 });
-  for (let sequence = 12; sequence <= 16; sequence += 1) step(sequence);
+  for (let sequence = 12; sequence <= 14; sequence += 1) step(sequence);
   expect(lines()).toEqual([]);
-  step(17, { position: 4, previous: 5 });
-  step(18, { position: 3, previous: 4 });
+  step(15, undefined, trackFrame(15, [[1, 5], [2, 8]]));
+  step(16, undefined, trackFrame(16, [[1, 2], [2, 5]]));
+  step(17, { position: 4, previous: 5 }, trackFrame(17, [[1, -5], [2, 2]]));
+  step(18, { position: 3, previous: 4 }, trackFrame(18, [[1, -8], [2, -5]]));
   step(20);
   expect(lines()).toEqual([]);
   step(21);

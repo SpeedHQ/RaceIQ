@@ -163,7 +163,7 @@ function runGapTrend(
   }
 }
 
-const BATTLE_MAX_NEAREST_GAP_S = 3;
+const BATTLE_MIN_NEAREST_GAP_S = 10;
 const BATTLE_MAX_SPREAD_S = 1;
 const BATTLE_DISSOLVED_SPREAD_S = 1.5;
 const BATTLE_SUSTAIN_MS = 5_000;
@@ -231,7 +231,7 @@ const observeBattle = (
   const second = cars[1];
   const spread = spreadOf(first, second);
   trackDissolve(state, spread, now);
-  if (!first || !second || first.gapS > BATTLE_MAX_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) {
+  if (!first || !second || first.gapS < BATTLE_MIN_NEAREST_GAP_S || spread > BATTLE_MAX_SPREAD_S) {
     delete state.since;
     return;
   }
@@ -260,16 +260,13 @@ type IncidentKind = LiveTrackIncident["kind"];
 interface IncidentState {
   observedAt: number;
   announced: Map<string, IncidentKind>;
-  lastKind: Map<string, IncidentKind>;
-  groupSince: Map<string, number>;
   lastCallAt: number;
 }
 const createIncidentState = (): IncidentState => ({
-  observedAt: Number.NEGATIVE_INFINITY, announced: new Map(), lastKind: new Map(), groupSince: new Map(),
+  observedAt: Number.NEGATIVE_INFINITY, announced: new Map(),
   lastCallAt: Number.NEGATIVE_INFINITY,
 });
 
-const INCIDENT_MAX_AGE_MS = 10_000;
 const INCIDENT_MIN_SPACING_MS = 8_000;
 const INCIDENT_CALLOUT_MAX_DISTANCE_M = 500;
 const CRASH_SETTLE_MS = 3_000;
@@ -285,28 +282,15 @@ interface IncidentCandidate { incident: LiveTrackIncident; distanceM: number }
 
 const resetIncidentState = (state: IncidentState): void => {
   state.announced.clear();
-  state.lastKind.clear();
-  state.groupSince.clear();
   state.lastCallAt = Number.NEGATIVE_INFINITY;
 };
 
 const pruneIncidents = (state: IncidentState, incidents: readonly LiveTrackIncident[]): void => {
   for (const id of state.announced.keys()) if (!incidents.some(incident => incident.id === id)) state.announced.delete(id);
-  for (const id of state.lastKind.keys()) if (!incidents.some(incident => incident.id === id)) { state.lastKind.delete(id); state.groupSince.delete(id); }
-};
-
-const trackGroups = (state: IncidentState, incidents: readonly LiveTrackIncident[], pileups: boolean, now: number): void => {
-  for (const incident of incidents) {
-    if (incident.kind === "pileup" && !pileups) continue;
-    if (incident.kind === "pileup" && !state.groupSince.has(incident.id)) state.groupSince.set(incident.id, state.lastKind.get(incident.id) === "crash" ? now : incident.startedAtMs);
-    state.lastKind.set(incident.id, incident.kind);
-  }
 };
 
 const callable = (state: IncidentState, incident: LiveTrackIncident, now: number): boolean => {
-  const age = now - (incident.kind === "pileup" ? state.groupSince.get(incident.id)! : incident.startedAtMs);
-  if (age > INCIDENT_MAX_AGE_MS) return false;
-  if (incident.kind === "crash") return !state.announced.has(incident.id) && !(age < CRASH_SETTLE_MS);
+  if (incident.kind === "crash") return !state.announced.has(incident.id) && now - incident.startedAtMs >= CRASH_SETTLE_MS;
   return state.announced.get(incident.id) !== "pileup";
 };
 
@@ -356,7 +340,6 @@ function runIncidents(
   if (now < state.observedAt) resetIncidentState(state);
   state.observedAt = now;
   pruneIncidents(state, incidents);
-  trackGroups(state, incidents, pileups, now);
   if (now - state.lastCallAt < INCIDENT_MIN_SPACING_MS) return;
   const next = nextIncident(state, incidents, pileups, now);
   if (next) announceIncident(next, state, now, emit);

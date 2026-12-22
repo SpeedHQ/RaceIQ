@@ -20,10 +20,10 @@ export interface RelativeRow {
   role: "ahead" | "behind" | "car" | "player";
   position?: number;
   name?: string;
-  /** Seconds relative to the player: negative = ahead on track, positive = behind. Native value, never computed. */
+  /** Seconds relative to the player: negative = ahead on track, positive = behind. Native value, or the server-derived gap when the game reports none. */
   gapS?: number;
   isPlayer: boolean;
-  /** Native gap trend from `context.gapTrend`, set only on the nearest ahead / behind row whose identity matches. */
+  /** Gap trend from `context.gapTrend`, set only on the nearest ahead / behind row whose gap or identity it describes. */
   trend?: RelativeTrend;
   /** Driver risk from `context.gapTrend`; null when the source does not grade risk or the row has no car identity. */
   risk: LiveRiskLevel | null;
@@ -140,24 +140,25 @@ function projectF1(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFra
   return rows.length > 1 ? { state: "live", rows } : { state: "waiting" };
 }
 
+function neighbourRow(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, side: "ahead" | "behind"): RelativeRow {
+  const sign = side === "ahead" ? -1 : 1;
+  const row: RelativeRow = { key: side, role: side, gapS: undefined, isPlayer: false, risk: null };
+  const native = readSeconds(schema, frame, `timing.gap-${side}-ms`);
+  // Kunos games write 0 when there is no gap to report; AC Evo always does.
+  if (native !== undefined && native > 0) return { ...row, gapS: sign * native };
+  const derived = frame.context.gapTrend?.[side];
+  return derived ? { ...row, gapS: sign * derived.gapS, trend: { ...derived, side } } : row;
+}
+
 function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
-  const rows: RelativeRow[] = [];
-  let anyGap = false;
-  if (hasSemantic(schema, "timing.gap-ahead-ms")) {
-    const gap = readSeconds(schema, frame, "timing.gap-ahead-ms");
-    anyGap ||= gap !== undefined;
-    rows.push({ key: "ahead", role: "ahead", gapS: gap === undefined ? undefined : -gap, isPlayer: false, risk: null });
-  }
-  if (hasSemantic(schema, "timing.gap-behind-ms")) {
-    const gap = readSeconds(schema, frame, "timing.gap-behind-ms");
-    anyGap ||= gap !== undefined;
-    rows.push({ key: "behind", role: "behind", gapS: gap, isPlayer: false, risk: null });
-  }
-  return anyGap ? { state: "live", rows } : { state: "waiting" };
+  const rows = (["ahead", "behind"] as const)
+    .filter((side) => hasSemantic(schema, `timing.gap-${side}-ms`))
+    .map((side) => neighbourRow(schema, frame, side));
+  return rows.some((row) => row.gapS !== undefined) ? { state: "live", rows } : { state: "waiting" };
 }
 
 /**
- * Relative rows from native gap channels only; no gap is ever computed from positions or distances.
+ * Relative rows from native gap channels, or the server's `context.gapTrend` gaps when a neighbour channel is empty.
  * Variant is chosen by which channels the schema defines (not `unavailable`), never by game id.
  */
 export function projectRelative(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {

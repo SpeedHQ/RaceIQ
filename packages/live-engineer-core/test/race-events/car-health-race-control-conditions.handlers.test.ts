@@ -7,7 +7,7 @@ import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from 
 import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
-  penaltyIssuedFromCode, penaltyIssuedFromCount,
+  penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutOnInvalidLap,
 } from "../../src/race-events/detectors/race-control";
 import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromWeatherType } from "../../src/race-events/detectors/conditions";
 import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../src/race-events/types";
@@ -297,6 +297,17 @@ const damageSilent = (signal: Signal): Scenario => {
 const signalsOf = (game: GameId): Signal[] => SIGNALS.filter((signal) => signal.simulators.includes(game));
 const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((signal) => [damageFire(signal), damageSilent(signal)]);
 
+const lapValid = (valid: boolean, lap = 3): Values => ({ "timing.current-lap-valid": valid, "timing.lap-number": lap });
+const trackCutScenarios: Scenario[] = [
+  fire("track-cut", [
+    { ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false) },
+    { ms: 300, values: lapValid(false), emits: [["track-cut", { lap: 3 }, ["timing.current-lap-valid", "timing.lap-number"]]] },
+    { ms: 5000, values: lapValid(false) }, { ms: 6000, values: lapValid(false, 4) }, { ms: 9000, values: lapValid(false, 4) },
+  ]),
+  silent("track-cut", [{ ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false) }, { ms: 200, values: lapValid(true) }, { ms: 1000, values: lapValid(true) }]),
+  silent("track-cut", [{ ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false), context: { pit: true } }, { ms: 5000, values: lapValid(false), context: { pit: true } }]),
+];
+
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [tyreTemperatureFromCore, coreScenarios],
   [tyreTemperatureFromCoreAtMidLap, midLapScenarios],
@@ -305,6 +316,7 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [waterTemperature, waterScenarios],
   [penaltyIssuedFromCode, penaltyCodeScenarios],
   [penaltyIssuedFromCount, penaltyCountScenarios],
+  [trackCutOnInvalidLap, trackCutScenarios],
   [flagChangeFromFlagStatus, statusFlagScenarios],
   [flagChangeFromFlagStatusInSession, statusFlagScenarios],
   [flagChangeFromSessionFlags, sessionFlagScenarios],
@@ -339,7 +351,7 @@ const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
 
 const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
   "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
-  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
+  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
 };
 
 const toExpected = ([variant, payload, evidenceSemanticIds]: Expected): Omit<EmittedDraft, "subjectId"> =>
@@ -447,7 +459,7 @@ describe("game cells", () => {
   test("every game answers every event of the three areas", () => {
     for (const game of Object.keys(GAME_AREAS) as GameId[]) {
       const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
-      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "tyre-temperature", "water-temperature"].sort());
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "track-cut", "tyre-temperature", "water-temperature"].sort());
     }
   });
 

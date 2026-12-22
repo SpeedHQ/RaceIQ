@@ -10,7 +10,8 @@ import { isAcEvoTouristLayout } from "./layout-policy";
 import { acEvoFreeRoamMap, TIME_ATTACK_FINISH_PHASE } from "./time-attack";
 // v8: a restarted activity ends the attempt as "restarted" and the restarted run records as a new lap.
 // v9: laps split where track position crosses the line, before the lap clock resets.
-export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v9";
+// v10: a race's opening lap, whose lap clock stays at zero, records as its own lap instead of joining lap 2.
+export const LAP_DETECTOR_AC_EVO_ID = "ac_evo_lapdetector_v10";
 
 /** A car reset moves the car ~55 m while the lap timer keeps running; driving never covers this between frames. */
 const RESET_JUMP_M = 30;

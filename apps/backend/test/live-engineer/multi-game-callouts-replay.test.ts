@@ -177,8 +177,10 @@ describe("mid-lap callouts through the live pipeline", () => {
     }, 120_000);
   }
 
-  test("ac-evo: invalid laps are not compared", () => {
-    expect(keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update")).toHaveLength(0);
+  test("ac-evo: laps with track-limit invalidations still get a pace call", () => {
+    const laps = keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update").map((call) => call.payload.lap);
+    expect(laps.length).toBeGreaterThan(0);
+    expect(new Set(laps).size).toBe(laps.length);
   }, 120_000);
 
   test("ac-evo: overheated tyres are called", () => {

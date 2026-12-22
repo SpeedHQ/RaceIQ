@@ -1,6 +1,6 @@
 import type { RaceEventBatchV1, RaceEventV1 } from "../../race-events/contracts";
 import { settledEventId } from "./event-id";
-import type { CalloutFilter, FilterEmission } from "./types";
+import { SLOW_CAR_WARNING_WINDOW_MS, type CalloutFilter, type FilterEmission, type PolicyShared } from "./types";
 
 const MECHANICAL_FLAGS: ReadonlySet<string> = new Set(["orange", "orange_circle", "repair"]);
 
@@ -117,15 +117,25 @@ const remind = (state: FlagState, batch: RaceEventBatchV1, nowMs: number): Filte
 const settledFlag = (pending: PendingFlag, rule: { settleMs?: number; urgentFlags?: readonly string[] }, nowMs: number): boolean =>
   nowMs - pending.since >= rule.settleMs! || rule.urgentFlags!.includes(pending.current);
 
+const repeatsSlowCarCall = (flag: string, shared: PolicyShared, nowMs: number): boolean => {
+  if (flag !== "white") return false;
+  if (nowMs - shared.slowCarCalledAtMs < SLOW_CAR_WARNING_WINDOW_MS) return true;
+  shared.whiteFlagCalledAtMs = nowMs;
+  return false;
+};
+
 export const flagFilter: CalloutFilter<FlagState> = {
   family: "FlagsMonitor",
   placement: "family",
   createState: () => ({}),
-  step({ rule, events, batch, nowMs }, state) {
+  step({ rule, events, batch, nowMs, shared }, state) {
     observe(state, events, nowMs);
     const blocked = batch.context.pit || batch.context.formation;
     const pending = state.pending;
-    if (pending && !blocked && settledFlag(pending, rule, nowMs)) return [settle(state, pending, batch, nowMs)];
+    if (pending && !blocked && settledFlag(pending, rule, nowMs)) {
+      const emission = settle(state, pending, batch, nowMs);
+      return repeatsSlowCarCall(pending.current, shared, nowMs) ? [] : [emission];
+    }
     return pending || blocked ? [] : remind(state, batch, nowMs);
   },
 };

@@ -100,6 +100,7 @@ export const en: CalloutLocale = {
     "green-flag": ["Green flag.", "We're green.", "Green, green, green."],
     "lap-completed": ["Lap done.", "Lap complete.", "That's the lap."],
     "lap-invalidated": ["Lap invalidated.", "That lap won't count.", "Lap deleted."],
+    "track-cut": ["Track limits. Keep it clean.", "You cut the track there. Keep the laps clean.", "That was off track. Stay inside the lines."],
     "opponent-lap-completed": ["Opponent completed a lap.", "Opponent just crossed the line."],
     "multiclass-traffic": ["Multiclass traffic ahead.", "Traffic ahead, different class.", "Heads up, multiclass traffic ahead."],
     "heavy-traffic-ahead": ["Heavy traffic up ahead.", "Traffic building up ahead.", "Heads up, heavy traffic ahead."],
@@ -184,8 +185,8 @@ export const en: CalloutLocale = {
     withPosition: (position) => [`Checkered flag. You finish ${position}.`, `That's the flag, ${position}.`, `Race over, you're ${position}. Good effort.`, `${position} at the line. We'll go again next time.`, `Checkered flag, ${position}. Bring it home.`],
   },
   gapRate: {
-    gaining: (delta) => `Reducing the gap by ${delta}.`,
-    losing: (delta) => `Gap to the car ahead is growing by ${delta}.`,
+    gaining: (rate, gap) => gap ? `Gaining ${rate} on the car ahead, ${gap} gap.` : `Gaining ${rate} on the car ahead.`,
+    losing: (rate, gap) => gap ? `Losing ${rate} to the car ahead, ${gap} gap.` : `Losing ${rate} to the car ahead.`,
   },
   gapRepeat: (gap) => `Now ${gap} gap.`,
   gaps: {
@@ -281,6 +282,13 @@ export const en: CalloutLocale = {
   }, cleared, remaining, "and"),
   flagFollowUp: (line) => `Now ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "front", "rear-bodywork": "rear", "left-bodywork": "left side", "right-bodywork": "right side", bodywork: "bodywork" },
+    grouped: {
+      1: (parts) => `Light damage: ${joinWords(parts, "and")}. Keep going.`,
+      2: (parts) => `Heavy damage: ${joinWords(parts, "and")}.`,
+      3: (parts) => `Critical damage: ${joinWords(parts, "and")}. Box for repairs.`,
+    },
+    allOver: { 1: "Light damage all over the car. Keep going.", 2: "Heavy damage all over the car.", 3: "Critical damage all over the car. Box for repairs." },
     parts: damageParts,
     stage: {
       1: fillPart([

@@ -6,7 +6,7 @@ import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotte
 import { CALLOUT_LOCALES } from "./callout-locales";
 import { RISKY_DRIVER_REASONS } from "@raceiq/shared/telemetry/live/gap-trend";
 import { EN_ONES, EN_TENS } from "./callout-locales/en";
-import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type TrackSide, type Variants } from "./callout-locales/types";
+import { FIXED_EVENT_KEYS, GAP_EVENT_KEYS, PLAN_EVENT_KEYS, type BodyworkComponent, type CalloutLocale, type CalloutScope, type DamageLineComponent, type DamagePart, type FixedEventKey, type FlagKey, type GapEventKey, type PlanEventKey, type PreviewLineId, type TrackSide, type Variants } from "./callout-locales/types";
 
 export type LiveEngineerTextKey = `live_engineer_${string}` | "";
 
@@ -37,6 +37,7 @@ export type LiveEngineerEventPhraseId =
   | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
+  | `damage-group.${1 | 2 | 3}`
   | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked"}`;
 export type LiveEngineerPhraseId =
   | LiveEngineerEventPhraseId
@@ -285,7 +286,7 @@ function raceTimeSpeech(phraseId: RaceTimePhraseId, payload: EventPayload, local
 }
 const CONTINUATION_GAP_KEY = /^gap-(ahead|behind)-(still|reversed)-(closing|growing)(?:-explicit)?$/;
 const REPEAT_GAP_KEY = /^gap-(ahead|behind)-still-(closing|growing)$/;
-const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutLocale): string | undefined => {
+const gapRateSpeech = (key: GapEventKey, payload: EventPayload, gapWords: string | undefined, locale: CalloutLocale): string | undefined => {
   if (key.startsWith("gap-behind-")) return undefined;
   const perLap = finiteNumber(payload.closingSPerLap);
   const gap = finiteNumber(payload.gapSeconds);
@@ -294,17 +295,15 @@ const gapRateSpeech = (key: GapEventKey, payload: EventPayload, locale: CalloutL
     : null;
   if (!rate) return undefined;
   const driverGaining = key.startsWith("gap-ahead-") === /-closing(?:-explicit)?$/.test(key);
-  return driverGaining ? locale.gapRate.gaining(rate) : locale.gapRate.losing(rate);
+  return driverGaining ? locale.gapRate.gaining(rate, gapWords) : locale.gapRate.losing(rate, gapWords);
 };
 const gapVariants = (key: GapEventKey): EventVariants => (payload, locale) => {
   const line = locale.gaps[key];
   const gap = gapSpeech(payload, locale);
   const detail = gap ? "with-gap" : "generic";
   if (gap && REPEAT_GAP_KEY.test(key)) return speech(`${key}.${detail}`, [locale.gapRepeat(gap)]);
-  const rate = gapRateSpeech(key, payload, locale);
-  const withRate = (text: string) => rate ? `${text} ${rate}` : text;
-  const choices = gap ? (CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic]) : line.generic;
-  const variants = choices.map(withRate);
+  const rate = gapRateSpeech(key, payload, gap ?? undefined, locale);
+  const variants = rate ? [rate] : gap ? (CONTINUATION_GAP_KEY.test(key) ? [line.withGap(gap)] : [line.withGap(gap), ...line.generic]) : line.generic;
   if (!RISKY_DRIVER_REASONS.some((value) => value === payload.riskReason)) return speech(`${key}.${detail}`, variants);
   const level = payload.riskLevel === "high" ? "high" : "medium";
   return speech(`${key}.${detail}.risky-${level}`, variants.map((variant) => `${variant} ${locale.gapRisk[level]}`));
@@ -485,6 +484,16 @@ function encourageLap(lapText: string, improvement: unknown, seed: string | unde
     case "none": return { text: lapText, phraseId: "lap-completed.faster-unmarked" };
   }
 }
+const MAX_LISTED_DAMAGE_PARTS = 3;
+const damagePartName = (component: string, locale: CalloutLocale): string | undefined => {
+  const signal = damageCalloutsByComponent.get(component);
+  if (!signal) return undefined;
+  return "part" in signal && signal.part ? locale.damage.parts[signal.part as DamagePart] : locale.damage.bodyworkParts[component as BodyworkComponent];
+};
+const groupedDamageText = (components: readonly string[], level: 1 | 2 | 3, locale: CalloutLocale): string => {
+  if (components.length > MAX_LISTED_DAMAGE_PARTS) return locale.damage.allOver[level];
+  return locale.damage.grouped[level](components.map((component) => damagePartName(component, locale)).filter((name) => name !== undefined));
+};
 const CLEAR_FLAG_TRANSITIONS: Readonly<Record<string, true>> = { "green>none": true, "none>green": true };
 export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode?: LiveEngineerVoiceModeV1; seed?: string; contextFree?: boolean; language?: LiveEngineerCalloutLanguage; flagFollowUp?: boolean } = {}): LiveEngineerRenderedSpeech | null {
   // Pit lane entry and exit are things the driver just did; announcing them adds no actionable information.
@@ -497,6 +506,16 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
     const level = event.payload.level;
     const signal = typeof component === "string" ? damageCalloutsByComponent.get(component) : undefined;
     if (!signal || (level !== 1 && level !== 2 && level !== 3)) return null;
+    const others = event.payload.others;
+    if (Array.isArray(others) && others.length > 0) {
+      return {
+        textKey: "live_engineer_damage_group",
+        phraseId: `damage-group.${level}`,
+        text: groupedDamageText([component as string, ...others.map(String)], level, locale),
+        segmentIds: [`race-engineer.damage-${DAMAGE_STAGE_SEGMENT[level]}${component}`],
+        voiceMode: options.voiceMode ?? "automatic",
+      };
+    }
     const variants = "part" in signal && signal.part ? locale.damage.stage[level](locale.damage.parts[signal.part as DamagePart]) : level === 1 && "lines" in signal ? locale.damage.lines[signal.component as DamageLineComponent] : undefined;
     if (!variants?.length) return null;
     return {

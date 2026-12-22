@@ -987,13 +987,17 @@
   "ac-evo": {
     "Position": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "all",
+        "ids": [
+          "race.race-position",
+          "session.session-type",
+          "timing.lap-number"
+        ]
       }
     },
     "LapCounter": {
@@ -1055,13 +1059,17 @@
     },
     "Penalties": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "all",
+        "ids": [
+          "timing.current-lap-valid",
+          "timing.lap-number",
+          "race.pit-status"
+        ]
       }
     },
     "PitStops": {

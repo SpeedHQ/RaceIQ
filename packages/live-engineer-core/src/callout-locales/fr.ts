@@ -91,6 +91,7 @@ export const fr: CalloutLocale = {
     "green-flag": ["Drapeau vert.", "On est au vert.", "Vert, vert, vert."],
     "lap-completed": ["Tour terminé.", "Tour bouclé.", "Voilà le tour."],
     "lap-invalidated": ["Tour invalidé.", "Ce tour ne comptera pas.", "Tour annulé."],
+    "track-cut": ["Limites de piste. Reste propre.", "Tu as coupé là. Garde des tours propres.", "Tu étais hors piste. Reste entre les lignes."],
     "opponent-lap-completed": ["Un adversaire a terminé un tour.", "Un adversaire vient de passer la ligne."],
     "multiclass-traffic": ["Trafic multiclasse devant.", "Trafic devant, autre classe.", "Attention, trafic multiclasse devant."],
     "heavy-traffic-ahead": ["Trafic dense devant.", "Le trafic s'accumule devant.", "Attention, trafic dense devant."],
@@ -174,8 +175,8 @@ export const fr: CalloutLocale = {
     withPosition: (position) => [`Drapeau à damier. Tu termines ${position}.`, `Voilà le drapeau, ${position}.`, `Course terminée, tu es ${position}. Belle performance.`, `${position} sur la ligne. On y retournera la prochaine fois.`, `Drapeau à damier, ${position}. Ramène-la à la maison.`],
   },
   gapRate: {
-    gaining: (delta) => `Écart réduit de ${delta}.`,
-    losing: (delta) => `Écart avec la voiture devant augmente de ${delta}.`,
+    gaining: (rate, gap) => gap ? `Tu reprends ${rate} à la voiture de devant, écart ${gap}.` : `Tu reprends ${rate} à la voiture de devant.`,
+    losing: (rate, gap) => gap ? `Tu perds ${rate} sur la voiture de devant, écart ${gap}.` : `Tu perds ${rate} sur la voiture de devant.`,
   },
   gapRepeat: (gap) => `Maintenant ${gap} d'écart.`,
   gaps: {
@@ -275,6 +276,13 @@ export const fr: CalloutLocale = {
   }, cleared, remaining, "et"),
   flagFollowUp: (line) => `Maintenant ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "l'avant", "rear-bodywork": "l'arrière", "left-bodywork": "le côté gauche", "right-bodywork": "le côté droit", bodywork: "la carrosserie" },
+    grouped: {
+      1: (parts) => `Dégâts légers : ${joinWords(parts, "et")}. Continue.`,
+      2: (parts) => `Gros dégâts : ${joinWords(parts, "et")}.`,
+      3: (parts) => `Dégâts critiques : ${joinWords(parts, "et")}. Rentre au stand pour réparer.`,
+    },
+    allOver: { 1: "Dégâts légers sur toute la voiture. Continue.", 2: "Gros dégâts sur toute la voiture.", 3: "Dégâts critiques sur toute la voiture. Rentre au stand pour réparer." },
     parts: {
       "left side of the front wing": "la partie gauche de l'aileron avant",
       "right side of the front wing": "la partie droite de l'aileron avant",

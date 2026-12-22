@@ -1,3 +1,4 @@
+packages/overlays/test/unit/advance-distance.test.ts
 packages/overlays/test/unit/host-channel.test.ts
 packages/overlays/test/unit/layout.test.ts
 packages/overlays/test/unit/overlay-canvas.test.ts

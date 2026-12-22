@@ -1,7 +1,9 @@
+import * as React from "react";
+import { formatSourceFrames, parseSourceFrames, resolveSourceFrames, type SourceFrame } from "./error-source";
 import { client } from "./rpc";
 
 type ReportLevel = "debug" | "info" | "warn" | "error";
-interface PendingReport { level: ReportLevel; scope: string; message: string; detailJson?: string; occurredAtMs: number; repeatCount: number; flushAt: number; }
+interface PendingReport { level: ReportLevel; scope: string; message: string; source: SourceFrame[]; detailJson?: string; occurredAtMs: number; repeatCount: number; flushAt: number; }
 const COALESCE_WINDOW_MS = 500;
 const MAX_COALESCING_REPORTS = 32;
 const MAX_REPORT_QUEUE = 32;
@@ -19,11 +21,12 @@ let reportingInstalled = false;
 const rawConsoleError = typeof console === "undefined" ? undefined : console.error.bind(console);
 const rawConsoleWarn = typeof console === "undefined" ? undefined : console.warn.bind(console);
 
-export function reportClientError(scope: string, message: string, detail?: unknown, level: ReportLevel = "error"): void {
+export function reportClientError(scope: string, message: string, detail?: unknown, level: ReportLevel = "error", stack = stackOf(detail)): void {
   try {
     const normalizedScope = scope.slice(0, 64);
     const normalizedMessage = message.slice(0, 4000);
-    const fingerprint = `${level}\u0000${normalizedScope}\u0000${normalizedMessage}`;
+    const source = parseSourceFrames(stack);
+    const fingerprint = `${level}\u0000${normalizedScope}\u0000${normalizedMessage}\u0000${formatSourceFrames(source)}`;
     const existing = coalescingReports.get(fingerprint);
     if (existing) { existing.repeatCount++; return; }
     if (coalescingReports.size >= MAX_COALESCING_REPORTS) {
@@ -31,7 +34,7 @@ export function reportClientError(scope: string, message: string, detail?: unkno
       if (oldest) { coalescingReports.delete(oldest[0]); enqueueReport(oldest[1]); }
     }
     const occurredAtMs = Date.now();
-    coalescingReports.set(fingerprint, { level, scope: normalizedScope, message: normalizedMessage, detailJson: serializeDetail(detail), occurredAtMs, repeatCount: 1, flushAt: occurredAtMs + COALESCE_WINDOW_MS });
+    coalescingReports.set(fingerprint, { level, scope: normalizedScope, message: normalizedMessage, source, detailJson: serializeDetail(detail), occurredAtMs, repeatCount: 1, flushAt: occurredAtMs + COALESCE_WINDOW_MS });
     scheduleFlush();
   } catch (error) { reportReporterFailure(error); }
 }
@@ -70,7 +73,8 @@ export function setClientErrorReportingEnabled(enabled: boolean): void {
 async function sendReport(report: PendingReport): Promise<void> {
   const repeatSuffix = report.repeatCount > 1 ? ` [repeated ${report.repeatCount} times]` : "";
   const detail = report.detailJson === undefined ? undefined : JSON.parse(report.detailJson);
-  await client.api["client-log"].$post({ json: { level: report.level, scope: report.scope, message: `${report.message.slice(0, 4000 - repeatSuffix.length)}${repeatSuffix}`, occurredAtMs: report.occurredAtMs, detail: report.repeatCount > 1 ? { repeatCount: report.repeatCount, detail } : detail } });
+  const frames = import.meta.env?.DEV && report.source.length > 0 ? await resolveSourceFrames(report.source) : report.source;
+  await client.api["client-log"].$post({ json: { level: report.level, scope: report.scope, source: formatSourceFrames(frames) || undefined, message: `${report.message.slice(0, 4000 - repeatSuffix.length)}${repeatSuffix}`, occurredAtMs: report.occurredAtMs, detail: report.repeatCount > 1 ? { repeatCount: report.repeatCount, detail } : detail } });
 }
 function reportReporterFailure(error: unknown): void { try { rawConsoleError?.("[ClientErrorReporter] Failed to deliver client log", error); } catch {} }
 export function installClientErrorReporting(): void {
@@ -83,11 +87,32 @@ export function installClientErrorReporting(): void {
     error: rawConsoleError,
   };
   for (const level of ["debug", "info", "warn", "error"] as const) {
-    console[level] = (...args: unknown[]) => {
+    const report = (...args: unknown[]) => {
       rawMethods[level]?.(...args);
-      if (!isViteRuntimeMessage(args)) reportClientError("console", formatArgs(args), undefined, level);
+      if (isViteRuntimeMessage(args)) return;
+      const stack = level === "error" || level === "warn" ? consoleStack(args, report) : undefined;
+      reportClientError("console", formatArgs(args), undefined, level, stack);
     };
+    console[level] = report;
   }
+}
+
+function stackOf(value: unknown): string | undefined {
+  return typeof value === "object" && value !== null && "stack" in value && typeof value.stack === "string" ? value.stack : undefined;
+}
+
+function consoleStack(args: unknown[], caller: (...args: unknown[]) => void): string | undefined {
+  const thrown = args.map(stackOf).find((stack) => stack !== undefined);
+  if (thrown) return thrown;
+  // The default 10 frames can all be React or store internals.
+  const previousLimit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 50;
+  const callSite = new Error();
+  Error.captureStackTrace?.(callSite, caller);
+  Error.stackTraceLimit = previousLimit;
+  if (parseSourceFrames(callSite.stack).length > 0) return callSite.stack;
+  // React render warnings have only library frames; the owner stack names the component.
+  return React.captureOwnerStack?.() ?? undefined;
 }
 
 function isViteRuntimeMessage(args: unknown[]): boolean {

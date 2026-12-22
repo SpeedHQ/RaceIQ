@@ -4,6 +4,7 @@ import { damageFilter } from "./damage";
 import { flagFilter } from "./flags";
 import { positionGainFilter } from "./position-gain";
 import { riskContextFilter } from "./risk-context";
+import { slowCarFilter } from "./slow-car";
 import { spotterFilter } from "./spotter";
 import type { CalloutPriority, CalloutRule } from "./types";
 
@@ -17,7 +18,7 @@ const PRIORITIES = {
   "fuel-low": "normal", "fuel-critical": "high", "pit-this-lap": "normal", "pit-pit-pit": "high",
   "fuel-save-required": "normal", "fuel-to-finish": "low", "push-now": "low",
   "pit-entry": "low", "pit-exit": "low",
-  "flag-change": "normal", "penalty-issued": "normal", "rain-changed": "low",
+  "flag-change": "normal", "penalty-issued": "normal", "track-cut": "normal", "rain-changed": "low",
   "drs-open": "low", "drs-closed": "low",
   "tyres-cold": "normal", "tyres-hot": "normal", "tyres-cooking": "high", "tyres-normal": "normal",
   "water-temperature-hot": "high", "water-temperature-clear": "low",
@@ -47,6 +48,7 @@ export const defaultRules = (): Record<RaceEventKey, CalloutRule> => {
   for (const eventKey of RACE_EVENT_KEYS) rules[eventKey] = baseRule(eventKey);
   rules["damage-reported"] = { ...rules["damage-reported"], settleMs: 3_000, wheelDetachedRank: 2, filter: damageFilter };
   rules["flag-change"] = { ...rules["flag-change"], settleMs: 500, urgentFlags: ["red", "black"], filter: flagFilter };
+  rules["hazard-slow-ahead"] = { ...rules["hazard-slow-ahead"], filter: slowCarFilter };
   for (const eventKey of RISK_CONTEXT_KEYS) rules[eventKey] = { ...rules[eventKey], filter: riskContextFilter };
   rules["position-changed"] = { ...rules["position-changed"], settleMs: 3_000, staleMs: 10_000, packRadiusM: 40, filter: positionGainFilter };
   rules["spotter-overlap"] = {

@@ -87,6 +87,7 @@ export const es: CalloutLocale = {
     "green-flag": ["Bandera verde.", "Estamos en verde.", "Verde, verde, verde."],
     "lap-completed": ["Vuelta completada.", "Vuelta terminada.", "Esa es la vuelta."],
     "lap-invalidated": ["Vuelta invalidada.", "Esa vuelta no cuenta.", "Vuelta anulada."],
+    "track-cut": ["Límites de pista. Conduce limpio.", "Ahí has recortado. Mantén las vueltas limpias.", "Eso ha sido fuera de pista. No te salgas de las líneas."],
     "opponent-lap-completed": ["Un rival ha completado una vuelta.", "Un rival acaba de cruzar la línea."],
     "multiclass-traffic": ["Tráfico multiclase por delante.", "Tráfico por delante, otra clase.", "Atención, tráfico multiclase por delante."],
     "heavy-traffic-ahead": ["Tráfico intenso más adelante.", "Se está formando tráfico más adelante.", "Atención, tráfico intenso más adelante."],
@@ -170,8 +171,8 @@ export const es: CalloutLocale = {
     withPosition: (position) => [`Bandera a cuadros. Terminas ${position}.`, `Esa es la bandera, ${position}.`, `Carrera terminada, eres ${position}. Buen esfuerzo.`, `${position} en la meta. La próxima vez repetimos.`, `Bandera a cuadros, ${position}. Tráelo a casa.`],
   },
   gapRate: {
-    gaining: (delta) => `Reduciendo la diferencia en ${delta}.`,
-    losing: (delta) => `La diferencia con el coche de delante aumenta en ${delta}.`,
+    gaining: (rate, gap) => gap ? `Recortas ${rate} al de delante, está a ${gap}.` : `Recortas ${rate} al de delante.`,
+    losing: (rate, gap) => gap ? `Pierdes ${rate} con el de delante, está a ${gap}.` : `Pierdes ${rate} con el de delante.`,
   },
   gapRepeat: (gap) => `Ahora ${gap} de diferencia.`,
   gaps: {
@@ -271,6 +272,13 @@ export const es: CalloutLocale = {
   }, cleared, remaining, "y"),
   flagFollowUp: (line) => `Ahora ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "el frontal", "rear-bodywork": "la parte trasera", "left-bodywork": "el lado izquierdo", "right-bodywork": "el lado derecho", bodywork: "la carrocería" },
+    grouped: {
+      1: (parts) => `Daños leves: ${joinWords(parts, "y")}. Sigue.`,
+      2: (parts) => `Daños graves: ${joinWords(parts, "y")}.`,
+      3: (parts) => `Daños críticos: ${joinWords(parts, "y")}. Entra a reparar.`,
+    },
+    allOver: { 1: "Daños leves por todo el coche. Sigue.", 2: "Daños graves por todo el coche.", 3: "Daños críticos por todo el coche. Entra a reparar." },
     parts: {
       "left side of the front wing": "la parte izquierda del alerón delantero",
       "right side of the front wing": "la parte derecha del alerón delantero",

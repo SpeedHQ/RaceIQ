@@ -336,93 +336,93 @@ describe("battle-ahead callout", () => {
     timingAt(state, ms, { game, values, gapTrend: trend({ carsAhead }) });
 
   for (const game of GAP_GAMES) {
-    test(`${game} battle-ahead: fires after two cars ahead stay within 3 s and 1 s of each other for 5 s`, () => {
+    test(`${game} battle-ahead: fires after two cars ahead stay 10 s or more ahead and within 1 s of each other for 5 s`, () => {
       const state = createPreviousValueState();
-      expect(battleAt(state, 1_000, game, cars(2, 2.8))).toEqual([]);
-      expect(battleAt(state, 5_999, game, cars(2, 2.8))).toEqual([]);
-      expect(battleAt(state, 6_000, game, cars(2, 2.8))).toEqual([battleDraft(game, 2, 2)]);
+      expect(battleAt(state, 1_000, game, cars(12, 12.8))).toEqual([]);
+      expect(battleAt(state, 5_999, game, cars(12, 12.8))).toEqual([]);
+      expect(battleAt(state, 6_000, game, cars(12, 12.8))).toEqual([battleDraft(game, 2, 12)]);
     });
 
-    test(`${game} battle-ahead: silent when the first car is 3.01 s ahead or the pair is 1.01 s apart`, () => {
+    test(`${game} battle-ahead: silent when the first car is only 9.99 s ahead or the pair is 1.01 s apart`, () => {
       const wide = createPreviousValueState();
-      battleAt(wide, 1_000, game, cars(3.01, 3.5));
-      expect(battleAt(wide, 10_000, game, cars(3.01, 3.5))).toEqual([]);
+      battleAt(wide, 1_000, game, cars(9.99, 10.5));
+      expect(battleAt(wide, 10_000, game, cars(9.99, 10.5))).toEqual([]);
       const spread = createPreviousValueState();
-      battleAt(spread, 1_000, game, cars(2, 3.01));
-      expect(battleAt(spread, 10_000, game, cars(2, 3.01))).toEqual([]);
+      battleAt(spread, 1_000, game, cars(12, 13.01));
+      expect(battleAt(spread, 10_000, game, cars(12, 13.01))).toEqual([]);
     });
   }
 
   for (const game of NO_GAP_GAMES) {
     test(`${game} battle-ahead: silent after 10 s of a close pair (no gap gate for this game)`, () => {
       const state = createPreviousValueState();
-      battleAt(state, 1_000, game, cars(2, 2.5));
-      expect(battleAt(state, 11_000, game, cars(2, 2.5))).toEqual([]);
+      battleAt(state, 1_000, game, cars(12, 12.5));
+      expect(battleAt(state, 11_000, game, cars(12, 12.5))).toEqual([]);
     });
   }
 
-  test("battle-ahead boundaries: nearest gap of exactly 3 s and spread of exactly 1 s still count (acc)", () => {
+  test("battle-ahead boundaries: nearest gap of exactly 10 s and spread of exactly 1 s still count (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 1_000, "acc", cars(3, 4));
-    expect(battleAt(state, 6_000, "acc", cars(3, 4))).toEqual([battleDraft("acc", 2, 3)]);
+    battleAt(state, 1_000, "acc", cars(10, 11));
+    expect(battleAt(state, 6_000, "acc", cars(10, 11))).toEqual([battleDraft("acc", 2, 10)]);
   });
 
   test("battle-ahead counts a third car only if it is within 1 s of the second (acc)", () => {
     const three = createPreviousValueState();
-    battleAt(three, 1_000, "acc", cars(2, 2.5, 3.5));
-    expect(battleAt(three, 6_000, "acc", cars(2, 2.5, 3.5))).toEqual([battleDraft("acc", 3, 2)]);
+    battleAt(three, 1_000, "acc", cars(12, 12.5, 13.5));
+    expect(battleAt(three, 6_000, "acc", cars(12, 12.5, 13.5))).toEqual([battleDraft("acc", 3, 12)]);
     const two = createPreviousValueState();
-    battleAt(two, 1_000, "acc", cars(2, 2.5, 3.51));
-    expect(battleAt(two, 6_000, "acc", cars(2, 2.5, 3.51))).toEqual([battleDraft("acc", 2, 2)]);
+    battleAt(two, 1_000, "acc", cars(12, 12.5, 13.51));
+    expect(battleAt(two, 6_000, "acc", cars(12, 12.5, 13.51))).toEqual([battleDraft("acc", 2, 12)]);
   });
 
   test("battle-ahead sustain timer restarts when the pair breaks up for even one sample (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 1_000, "acc", cars(2, 2.5));
-    battleAt(state, 4_000, "acc", cars(2));
-    battleAt(state, 5_000, "acc", cars(2, 2.5));
-    expect(battleAt(state, 9_999, "acc", cars(2, 2.5))).toEqual([]);
-    expect(battleAt(state, 10_000, "acc", cars(2, 2.5))).toHaveLength(1);
+    battleAt(state, 1_000, "acc", cars(12, 12.5));
+    battleAt(state, 4_000, "acc", cars(12));
+    battleAt(state, 5_000, "acc", cars(12, 12.5));
+    expect(battleAt(state, 9_999, "acc", cars(12, 12.5))).toEqual([]);
+    expect(battleAt(state, 10_000, "acc", cars(12, 12.5))).toHaveLength(1);
   });
 
   test("battle-ahead: one call while the same fight continues, even 200 s later (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 1_000, "acc", cars(2, 2.5));
-    expect(battleAt(state, 6_000, "acc", cars(2, 2.5))).toHaveLength(1);
-    expect(battleAt(state, 100_000, "acc", cars(2, 2.5))).toEqual([]);
-    expect(battleAt(state, 206_000, "acc", cars(2, 2.5))).toEqual([]);
+    battleAt(state, 1_000, "acc", cars(12, 12.5));
+    expect(battleAt(state, 6_000, "acc", cars(12, 12.5))).toHaveLength(1);
+    expect(battleAt(state, 100_000, "acc", cars(12, 12.5))).toEqual([]);
+    expect(battleAt(state, 206_000, "acc", cars(12, 12.5))).toEqual([]);
   });
 
   test("battle-ahead re-arms after the pair has been 1.5 s apart for 20 s, but not before 90 s since the last call (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 0, "acc", cars(2, 2.5));
-    expect(battleAt(state, 5_000, "acc", cars(2, 2.5))).toHaveLength(1);
-    battleAt(state, 6_000, "acc", cars(2));
-    battleAt(state, 26_000, "acc", cars(2));
-    battleAt(state, 30_000, "acc", cars(2, 2.5));
-    expect(battleAt(state, 40_000, "acc", cars(2, 2.5))).toEqual([]);
-    expect(battleAt(state, 94_999, "acc", cars(2, 2.5))).toEqual([]);
-    expect(battleAt(state, 95_000, "acc", cars(2, 2.5))).toEqual([battleDraft("acc", 2, 2)]);
+    battleAt(state, 0, "acc", cars(12, 12.5));
+    expect(battleAt(state, 5_000, "acc", cars(12, 12.5))).toHaveLength(1);
+    battleAt(state, 6_000, "acc", cars(12));
+    battleAt(state, 26_000, "acc", cars(12));
+    battleAt(state, 30_000, "acc", cars(12, 12.5));
+    expect(battleAt(state, 40_000, "acc", cars(12, 12.5))).toEqual([]);
+    expect(battleAt(state, 94_999, "acc", cars(12, 12.5))).toEqual([]);
+    expect(battleAt(state, 95_000, "acc", cars(12, 12.5))).toEqual([battleDraft("acc", 2, 12)]);
   });
 
   test("battle-ahead does not re-arm when the break-up lasts 19.999 s or is interrupted by a close pair, even after 90 s (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 0, "acc", cars(2, 2.5));
-    expect(battleAt(state, 5_000, "acc", cars(2, 2.5))).toHaveLength(1);
-    battleAt(state, 6_000, "acc", cars(2));
-    battleAt(state, 25_999, "acc", cars(2));
-    battleAt(state, 26_000, "acc", cars(2, 2.5));
-    expect(battleAt(state, 120_000, "acc", cars(2, 2.5))).toEqual([]);
+    battleAt(state, 0, "acc", cars(12, 12.5));
+    expect(battleAt(state, 5_000, "acc", cars(12, 12.5))).toHaveLength(1);
+    battleAt(state, 6_000, "acc", cars(12));
+    battleAt(state, 25_999, "acc", cars(12));
+    battleAt(state, 26_000, "acc", cars(12, 12.5));
+    expect(battleAt(state, 120_000, "acc", cars(12, 12.5))).toEqual([]);
   });
 
   test("battle-ahead does not re-arm when the pair is only 1.5 s apart (not wider than 1.5 s) (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 0, "acc", cars(2, 2.5));
-    expect(battleAt(state, 5_000, "acc", cars(2, 2.5))).toHaveLength(1);
-    battleAt(state, 6_000, "acc", cars(2, 3.5));
-    battleAt(state, 100_000, "acc", cars(2, 3.5));
-    battleAt(state, 101_000, "acc", cars(2, 2.5));
-    expect(battleAt(state, 110_000, "acc", cars(2, 2.5))).toEqual([]);
+    battleAt(state, 0, "acc", cars(12, 12.5));
+    expect(battleAt(state, 5_000, "acc", cars(12, 12.5))).toHaveLength(1);
+    battleAt(state, 6_000, "acc", cars(12, 13.5));
+    battleAt(state, 100_000, "acc", cars(12, 13.5));
+    battleAt(state, 101_000, "acc", cars(12, 12.5));
+    expect(battleAt(state, 110_000, "acc", cars(12, 12.5))).toEqual([]);
   });
 
   test("battle-ahead: needs two cars; a single car ahead (lmu native gap) never fires", () => {
@@ -433,8 +433,8 @@ describe("battle-ahead callout", () => {
 
   test("battle-ahead is gated like the gap callouts: pit road closes it (iracing)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 0, "iracing", cars(2, 2.5));
-    expect(battleAt(state, 10_000, "iracing", cars(2, 2.5), { "race.on-pit-road": true })).toEqual([]);
+    battleAt(state, 0, "iracing", cars(12, 12.5));
+    expect(battleAt(state, 10_000, "iracing", cars(12, 12.5), { "race.on-pit-road": true })).toEqual([]);
   });
 });
 
@@ -642,11 +642,17 @@ describe("incident callouts", () => {
     });
   }
 
-  test("incident-crash age window: silent at 2.999 s, fires at 3 s and at 10 s, silent at 10.001 s (ac-evo)", () => {
+  test("incident-crash waits 3 s, then stays callable while it is active (ac-evo)", () => {
     expect(incidentAt(incidentState(), 3_999, "ac-evo", [crash("c1", 1_000)])).toBeNull();
     expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(incidentState(), 11_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(incidentState(), 11_001, "ac-evo", [crash("c1", 1_000)])).toBeNull();
+    expect(incidentAt(incidentState(), 40_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+  });
+
+  test("an incident that starts far ahead is called once, when the player gets within 500 m (ac-evo)", () => {
+    const state = incidentState();
+    expect(incidentAt(state, 4_000, "ac-evo", [crash("c1", 1_000, { distanceM: 2_000 })])).toBeNull();
+    expect(incidentAt(state, 30_000, "ac-evo", [crash("c1", 1_000, { distanceM: 480 })])).not.toBeNull();
+    expect(incidentAt(state, 39_000, "ac-evo", [crash("c1", 1_000, { distanceM: 100 })])).toBeNull();
   });
 
   test("incidents behind, beyond 500 m, or without a distance are not called (ac-evo)", () => {
@@ -693,9 +699,8 @@ describe("incident callouts", () => {
     expect(incidentAt(state, 22_000, "ac-evo", [pileup("g", 1_000, { carCount: 2 })])).toBeNull();
   });
 
-  test("ac-evo incident-pileup: a group first seen long after it formed is too old to call", () => {
-    expect(incidentAt(incidentState(), 11_001, "ac-evo", [pileup("p", 1_000)])).toBeNull();
-    expect(incidentAt(incidentState(), 11_000, "ac-evo", [pileup("p", 1_000)])).not.toBeNull();
+  test("ac-evo incident-pileup: a group still blocking long after it formed is called", () => {
+    expect(incidentAt(incidentState(), 40_000, "ac-evo", [pileup("p", 1_000)])).not.toBeNull();
   });
 
   test("ac-evo incident-pileup: calling again for the same id after it cleared and returned 8 s later", () => {

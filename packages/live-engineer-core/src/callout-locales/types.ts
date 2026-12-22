@@ -8,7 +8,7 @@ export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
 export const FIXED_EVENT_KEYS = [
-  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
+  "pre-lights", "green-flag", "lap-completed", "lap-invalidated", "track-cut", "opponent-lap-completed", "multiclass-traffic", "heavy-traffic-ahead", "penalty-issued",
   "strategy-pending", "flag-change", "pit-this-lap", "pit-pit-pit", "tyres-cold", "tyres-hot", "tyres-cooking", "water-temperature-hot",
   "water-temperature-clear", "rain-changed", "session-ended", "race-finished-p1", "race-finished-p2", "race-finished-p3", "driver-changed",
   "push-now", "drs-open", "drs-closed",
@@ -36,6 +36,9 @@ export const DAMAGE_PARTS = [
   "front-left suspension", "front-right suspension", "rear-left suspension", "rear-right suspension", "aero",
 ] as const;
 export type DamagePart = (typeof DAMAGE_PARTS)[number];
+
+export const BODYWORK_COMPONENTS = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork"] as const;
+export type BodyworkComponent = (typeof BODYWORK_COMPONENTS)[number];
 
 export const DAMAGE_LINE_COMPONENTS = [
   "drs-fault", "ers-fault", "engine-blown", "engine-seized", "front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork",
@@ -106,7 +109,7 @@ export interface CalloutLocale {
     summary(stops: number, nextStopLap?: number): string;
   };
   raceFinished: { generic: Variants; withPosition(position: string): Variants };
-  gapRate: { gaining(delta: string): string; losing(delta: string): string };
+  gapRate: { gaining(rate: string, gap?: string): string; losing(rate: string, gap?: string): string };
   gapRepeat(gap: string): string;
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
@@ -139,6 +142,9 @@ export interface CalloutLocale {
   flagSectorClearLine(cleared: readonly string[], remaining: readonly string[]): string;
   flagFollowUp(line: string): string;
   damage: {
+    bodyworkParts: Readonly<Record<BodyworkComponent, string>>;
+    grouped: Readonly<Record<1 | 2 | 3, (parts: readonly string[]) => string>>;
+    allOver: Readonly<Record<1 | 2 | 3, string>>;
     parts: Readonly<Record<DamagePart, string>>;
     stage: Readonly<Record<1 | 2 | 3, (part: string) => Variants>>;
     lines: Readonly<Record<DamageLineComponent, Variants>>;

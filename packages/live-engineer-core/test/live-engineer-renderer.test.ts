@@ -306,12 +306,12 @@ test("conversation-context gap keys render pronoun lines, explicit lines when co
   expect(render("gap-ahead-closing", { gapSeconds: 83.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute twenty-three seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 60 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute gap.");
   expect(phraseOf("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })).toBe(phrase("gap-ahead-closing.with-gap"));
-  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap. Reducing the gap by four tenths.");
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("Gaining four tenths on the car ahead, eight tenths gap.");
   expect(render("gap-ahead-growing", { gapSeconds: 0.8, closingSPerLap: -1.2 }, { contextFree: true })?.text).toBe("The car ahead is pulling away, eight tenths gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 55.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 25.5, closingSPerLap: 151.1 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, twenty-five point five seconds gap.");
-  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 0.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap. Reducing the gap by half a second.");
-  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).not.toMatch(/You're losing|a lap|Reducing the gap|Gap to the car ahead/);
+  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 0.5 }, { contextFree: true })?.text).toBe("Gaining half a second on the car ahead, ten point three seconds gap.");
+  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).not.toMatch(/Gaining|Losing/);
   expect(render("gap-behind-still-growing", { gapSeconds: 2, closingSPerLap: -0.3 }, { contextFree: true })?.text).toBe("Still pulling away from the car behind, two seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: null }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
   expect(phraseOf("battle-ahead", { carCount: 2, gapSeconds: 2 })).toBe(phrase("battle-ahead.two-cars.with-gap"));

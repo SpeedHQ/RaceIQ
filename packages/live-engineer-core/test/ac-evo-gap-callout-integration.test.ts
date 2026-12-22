@@ -164,7 +164,7 @@ describe("AC Evo hazard callouts", () => {
   test.each(["stopped", "slow"] as const)("still calls the gap when a %s car is ahead on track", (kind) => {
     const result = callGapAndHazardOnTrack(kind);
     expect(result.keys).toEqual(expect.arrayContaining(["gap-ahead-closing", `hazard-${kind}-ahead`]));
-    expect(result.gapTexts.some((text) => text?.includes("closing on the car ahead"))).toBe(true);
+    expect(result.gapTexts.some((text) => text?.startsWith("Gaining "))).toBe(true);
     expect(result.hazardTexts.some((text) => text?.startsWith(kind === "stopped" ? "Car stopped" : "Slow car ahead"))).toBe(true);
   });
 });

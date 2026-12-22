@@ -206,27 +206,27 @@ const cars = (...gaps: number[]) => gaps.map((gapS, index) => ({ carId: String(i
 const battleScenarios = (game: GameId): Scenario[] => {
   const draft: EmittedDraft = {
     variant: "battle-ahead", subjectId: "battle-ahead", evidenceSemanticIds: GAP_EVIDENCE[game]!,
-    payload: { carCount: 2, gapSeconds: 2 },
+    payload: { carCount: 2, gapSeconds: 12 },
   };
-  const close = trend({ carsAhead: cars(2, 2.8) });
+  const close = trend({ carsAhead: cars(12, 12.8) });
   const scenarios: Scenario[] = [{
-    name: "fires after two cars ahead stay within 3 s and 1 s of each other for 5 s",
+    name: "fires after two cars ahead stay 10 s or more ahead and within 1 s of each other for 5 s",
     steps: [1_000, 5_999, 6_000].map((ms) => gapStep(game, ms, close)),
     emits: [[], [], ["battle-ahead"]], drafts: [[], [], [draft]],
   }, {
     name: "counts a third car within 1 s of the second",
-    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2, 2.8, 3.6) }))),
+    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12, 12.8, 13.6) }))),
     emits: [[], ["battle-ahead"]],
-    drafts: [[], [{ ...draft, payload: { carCount: 3, gapSeconds: 2 } }]],
+    drafts: [[], [{ ...draft, payload: { carCount: 3, gapSeconds: 12 } }]],
   }, {
-    name: "silent when the first car is 3.01 s ahead",
-    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(3.01, 3.5) }))), emits: [[], []],
+    name: "silent when the first car is only 9.99 s ahead",
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(9.99, 10.5) }))), emits: [[], []],
   }, {
     name: "silent when the pair is 1.01 s apart",
-    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2, 3.01) }))), emits: [[], []],
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12, 13.01) }))), emits: [[], []],
   }, {
     name: "silent for a single car ahead",
-    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2) }))), emits: [[], []],
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12) }))), emits: [[], []],
   }];
   for (const closer of timingClosers(game)) {
     scenarios.push({

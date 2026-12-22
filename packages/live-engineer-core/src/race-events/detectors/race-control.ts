@@ -45,6 +45,32 @@ export const penaltyIssuedFromCount = defineHandler({
   },
 });
 
+const TRACK_CUT_SETTLE_MS = 200;
+
+interface TrackCutState { lap?: unknown; clean: boolean; invalidSinceMs?: number }
+
+export const trackCutOnInvalidLap = defineHandler({
+  event: "track-cut", method: "current lap turns invalid on track, once per lap",
+  requires: ["timing.current-lap-valid", "timing.lap-number"], readiness: ["race.pit-status"], optional: [],
+  emits: ["track-cut"],
+  createState: (): TrackCutState => ({ clean: false }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const valid = frame.ok("timing.current-lap-valid");
+    const lap = frame.ok("timing.lap-number");
+    if (lap !== state.lap || valid !== false || context.pit || context.formation) {
+      state.lap = lap;
+      state.clean = valid === true && !context.pit && !context.formation;
+      state.invalidSinceMs = undefined;
+      return;
+    }
+    if (!state.clean || !finite(lap)) return;
+    state.invalidSinceMs ??= sessionTimeMs;
+    if (sessionTimeMs - state.invalidSinceMs < TRACK_CUT_SETTLE_MS) return;
+    state.clean = false;
+    emit("track-cut", { lap }, ["timing.current-lap-valid", "timing.lap-number"]);
+  },
+});
+
 const LMU_YELLOW_STATES: Record<number, true> = { 1: true, 2: true, 3: true, 4: true, 5: true };
 const LMU_RACE_HALT_STATE = 7;
 const LMU_PRIMARY_BLUE = 6;

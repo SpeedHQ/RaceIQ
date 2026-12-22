@@ -90,6 +90,7 @@ export const nl: CalloutLocale = {
     "green-flag": ["Groene vlag.", "We zijn groen.", "Groen, groen, groen."],
     "lap-completed": ["Ronde voltooid.", "Ronde klaar.", "Dat was de ronde."],
     "lap-invalidated": ["Ronde ongeldig.", "Die ronde telt niet mee.", "Ronde geschrapt."],
+    "track-cut": ["Track limits. Hou het netjes.", "Daar sneed je af. Hou je rondes schoon.", "Dat was naast de baan. Blijf binnen de lijnen."],
     "opponent-lap-completed": ["Een tegenstander heeft een ronde voltooid.", "Een tegenstander is net over de streep."],
     "multiclass-traffic": ["Multiclass-verkeer voor je.", "Verkeer voor je, andere klasse.", "Let op, multiclass-verkeer voor je."],
     "heavy-traffic-ahead": ["Zwaar verkeer verderop.", "Verkeer bouwt zich verderop op.", "Let op, zwaar verkeer verderop."],
@@ -173,8 +174,8 @@ export const nl: CalloutLocale = {
     withPosition: (position) => [`Geblokte vlag. Je finisht als ${position}.`, `Dat is de vlag, ${position}.`, `Race voorbij, je bent ${position}. Goed gedaan.`, `${position} over de streep. Volgende keer weer.`, `Geblokte vlag, ${position}. Breng hem thuis.`],
   },
   gapRate: {
-    gaining: (delta) => `Verschil kleiner met ${delta}.`,
-    losing: (delta) => `Verschil met de auto voor groeit met ${delta}.`,
+    gaining: (rate, gap) => gap ? `Je pakt ${rate} op je voorganger, gat ${gap}.` : `Je pakt ${rate} op je voorganger.`,
+    losing: (rate, gap) => gap ? `Je verliest ${rate} op je voorganger, gat ${gap}.` : `Je verliest ${rate} op je voorganger.`,
   },
   gapRepeat: (gap) => `Nu ${gap} gat.`,
   gaps: {
@@ -274,6 +275,13 @@ export const nl: CalloutLocale = {
   }, cleared, remaining, "en"),
   flagFollowUp: (line) => `Nu ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "de voorkant", "rear-bodywork": "de achterkant", "left-bodywork": "de linkerkant", "right-bodywork": "de rechterkant", bodywork: "het koetswerk" },
+    grouped: {
+      1: (parts) => `Lichte schade: ${joinWords(parts, "en")}. Rij door.`,
+      2: (parts) => `Zware schade: ${joinWords(parts, "en")}.`,
+      3: (parts) => `Kritieke schade: ${joinWords(parts, "en")}. Box voor reparatie.`,
+    },
+    allOver: { 1: "Lichte schade rondom de auto. Rij door.", 2: "Zware schade rondom de auto.", 3: "Kritieke schade rondom de auto. Box voor reparatie." },
     parts: {
       "left side of the front wing": "de linkerkant van de voorvleugel",
       "right side of the front wing": "de rechterkant van de voorvleugel",
