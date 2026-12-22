@@ -185,11 +185,11 @@ export class ProximityRadar {
 
     advanceMotionHeading(this.playerMotion, playerX, playerZ);
     const heading = this.playerMotion.heading;
-    if (!yaws) {
+    if (!yaws || yaws.some((yaw) => !finite(yaw))) {
       for (let i = 0; i < count; i += 1) {
         const x = positionsX[i];
         const z = positionsZ[i];
-        if (i === playerRow || !finite(x) || !finite(z)) continue;
+        if (i === playerRow || finite(yaws?.[i]) || !finite(x) || !finite(z)) continue;
         const carIndex = indexes[i] as number;
         let motion = this.opponentMotion.get(carIndex);
         if (!motion) this.opponentMotion.set(carIndex, motion = newMotionHeading());

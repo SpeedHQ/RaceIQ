@@ -4,8 +4,8 @@ import type { CalloutFilter, FilterEmission } from "./types";
 
 const MECHANICAL_FLAGS: ReadonlySet<string> = new Set(["orange", "orange_circle", "repair"]);
 
-interface PendingFlag { current: string; key: string; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[]; since: number; event: RaceEventV1 }
-interface FlagState { baseline?: string; baselineKey?: string; observed?: string | null; observedKey?: string | null; pending?: PendingFlag; template?: RaceEventV1; reminderAfterLap?: number }
+interface PendingFlag { current: string; key: string; sector?: number; sectors?: readonly number[]; since: number; event: RaceEventV1 }
+interface FlagState { baseline?: string; baselineKey?: string; announcedSectors?: readonly number[]; observed?: string | null; observedKey?: string | null; pending?: PendingFlag; template?: RaceEventV1; reminderAfterLap?: number }
 
 const lapOf = (batch: RaceEventBatchV1): number | undefined => {
   const value = batch.semanticFrame.values.find((candidate) => candidate.semanticId === "timing.lap-number");
@@ -32,19 +32,21 @@ const parseFlagPayload = (payload: Readonly<Record<string, unknown>>): FlagPaylo
   return { current: payload.current, sector, sectors, clearedSector, clearedSectors };
 };
 
-const observedKeyOf = (
-  observed: string, sector: number | undefined, sectors: readonly number[] | undefined,
-  clearedSector: number | undefined, clearedSectors: readonly number[] | undefined,
-): string => {
-  const clearedKey = clearedSector !== undefined ? `c:${clearedSector}` : clearedSectors !== undefined ? `cs:${clearedSectors.join(",")}` : "";
-  return `${observed}|${sectors?.join(",") ?? sector ?? ""}|${clearedKey}`;
-};
+const activeSectorsOf = (sector: number | undefined, sectors: readonly number[] | undefined): readonly number[] =>
+  sectors ?? (sector === undefined ? [] : [sector]);
+
+const sectorsBeforeFirstEvent = (previous: string, fields: FlagPayloadFields): readonly number[] =>
+  previous === "yellow" && fields.current === "yellow"
+    ? activeSectorsOf(fields.clearedSector, fields.clearedSectors)
+    : [];
 
 const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void => {
   state.template = event;
   state.baseline ??= String(event.payload.previous);
-  state.baselineKey ??= `${state.baseline}||`;
-  const { current, sector, sectors, clearedSector, clearedSectors } = parseFlagPayload(event.payload);
+  state.baselineKey ??= `${state.baseline}|`;
+  const fields = parseFlagPayload(event.payload);
+  const { current, sector, sectors } = fields;
+  state.announcedSectors ??= sectorsBeforeFirstEvent(state.baseline, fields);
   const observed = current === null || current === undefined ? null : String(current);
   state.observed = observed;
   if (observed === null) {
@@ -52,13 +54,13 @@ const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void
     state.pending = undefined;
     return;
   }
-  const observedKey = observedKeyOf(observed, sector, sectors, clearedSector, clearedSectors);
+  const observedKey = `${observed}|${activeSectorsOf(sector, sectors).join(",")}`;
   state.observedKey = observedKey;
   if (observedKey === state.baselineKey) {
     state.pending = undefined;
     return;
   }
-  if (state.pending?.key !== observedKey) state.pending = { current: observed, key: observedKey, sector, sectors, clearedSector, clearedSectors, since: nowMs, event };
+  if (state.pending?.key !== observedKey) state.pending = { current: observed, key: observedKey, sector, sectors, since: nowMs, event };
 };
 
 const observe = (state: FlagState, events: readonly RaceEventV1[], nowMs: number): void => {
@@ -67,8 +69,14 @@ const observe = (state: FlagState, events: readonly RaceEventV1[], nowMs: number
 
 const eventIdOf = (batch: RaceEventBatchV1): string => settledEventId(batch, "FlagsMonitor", "flag-change");
 
+const clearedSince = (state: FlagState, previous: string, current: string, active: readonly number[]): readonly number[] =>
+  previous === "yellow" && current === "yellow" ? state.announcedSectors!.filter((sector) => !active.includes(sector)) : [];
+
 const settle = (state: FlagState, pending: PendingFlag, batch: RaceEventBatchV1, nowMs: number): FilterEmission => {
   const previous = state.baseline!;
+  const activeSectors = activeSectorsOf(pending.sector, pending.sectors);
+  const cleared = clearedSince(state, previous, pending.current, activeSectors);
+  state.announcedSectors = activeSectors;
   const lap = lapOf(batch);
   state.baseline = pending.current;
   state.baselineKey = pending.key;
@@ -81,8 +89,7 @@ const settle = (state: FlagState, pending: PendingFlag, batch: RaceEventBatchV1,
         previous, current: pending.current,
         ...(pending.sector === undefined ? {} : { sector: pending.sector }),
         ...(pending.sectors === undefined ? {} : { sectors: pending.sectors }),
-        ...(pending.clearedSector === undefined ? {} : { clearedSector: pending.clearedSector }),
-        ...(pending.clearedSectors === undefined ? {} : { clearedSectors: pending.clearedSectors }),
+        ...(cleared.length === 1 ? { clearedSector: cleared[0]! } : cleared.length > 1 ? { clearedSectors: cleared } : {}),
       },
     },
   };

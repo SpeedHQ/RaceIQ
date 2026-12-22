@@ -91,6 +91,21 @@ describe("LMU native gap trend", () => {
     expect(result?.carsCloseAhead).toBe(1);
   });
 
+  test.each([
+    { name: "a car in the pits", id: "race.competitor.in-pits", value: [false, true], hazards: 0 },
+    { name: "a car stopped on track", id: "race.competitor.in-pits", value: [false, false], hazards: 1 },
+    { name: "a car with unknown pit state", id: "race.competitor.in-pits", value: [false, null], hazards: 1 },
+    { name: "a car with unknown speed", id: "motion.competitor.speed", value: [40, null], hazards: 0 },
+  ])("counts $name as $hazards hazard", ({ id, value, hazards }) => {
+    const entry = lmuTrafficFrame("race", 1);
+    const result = new GapTrendTracker().feed({
+      ...entry, ids: [...entry.ids.filter((candidate) => candidate !== id), id],
+      values: [...entry.values.filter((candidate) => candidate.semanticId !== id), resolved(id, value)],
+    }, 1000);
+    expect(result?.trafficAhead).toHaveLength(hazards);
+    expect(result?.carsCloseAhead).toBe(hazards);
+  });
+
   test("hazards emit for LMU practice, qualifying and race sessions", () => {
     for (const sessionType of ["practice-1", "practice-2", "qualifying", "race"]) {
       const tracker = new GapTrendTracker();

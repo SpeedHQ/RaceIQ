@@ -650,7 +650,7 @@ const SEMANTIC_DEFINITIONS_COMPETITOR: Record<string, SemanticDefinition> = {
   "race.competitor.time-behind-leader": semanticDefinition("Competitor time behind leader", "Native time behind the leader; separate from lap deficit.", "race.competitor.timing", "s", "scalar"),
   "race.competitor.laps-behind-next": semanticDefinition("Competitor laps behind next place", "Native lap deficit to the vehicle in the next higher place.", "race.competitor.timing", "count", "scalar"),
   "race.competitor.laps-behind-leader": semanticDefinition("Competitor laps behind leader", "Native lap deficit to the leader.", "race.competitor.timing", "count", "scalar"),
-  "race.competitor.in-pits": semanticDefinition("Competitor reported in pits", "Native pit-lane report, documented as not always accurate for remote vehicles.", "race.competitor.results", "boolean", "scalar"),
+  "race.competitor.in-pits": semanticDefinition("Competitor reported in pits", "Native pit-lane report, documented as not always accurate for remote vehicles.", "race.competitor.results", "boolean", "structured"),
   "race.competitor.pit-state": semanticDefinition("Competitor pit state", "Native pit-state code: none, request, entering, stopped, exiting.", "race.competitor.results", "enum", "scalar"),
   "race.competitor.server-scored": semanticDefinition("Competitor server-scored report", "Native server scoring eligibility; mode-dependent and not lap validity.", "race.competitor.results", "boolean", "scalar"),
 };

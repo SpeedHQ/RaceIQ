@@ -122,9 +122,10 @@ export interface LMUExtendedData {
   competitorBestLapTime?: readonly number[];
   competitorPositionX?: readonly number[];
   competitorPositionZ?: readonly number[];
-  competitorSpeed?: readonly number[];
+  competitorSpeed?: readonly (number | null)[];
+  competitorInPits?: readonly (boolean | null)[];
   competitorClassPosition?: readonly number[];
-  competitorYaw?: readonly number[];
+  competitorYaw?: readonly (number | null)[];
   scheduledStops?: number;
   primaryFlag?: number;
   underYellow?: boolean;

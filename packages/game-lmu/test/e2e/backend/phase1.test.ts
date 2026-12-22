@@ -7,6 +7,7 @@ import { isLmuRestValue, LMU_FORECAST_NODES, type LmuForecast } from "@raceiq/sh
 import { LMUTelemetrySource } from "@raceiq/game-lmu/source";
 import { LmuSupplementalRest } from "@raceiq/game-lmu/test-support/supplemental-rest";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
+import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { LMU_SOURCE_FRAME_V2_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
 import { encodeLMUSourceFrame, decodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLE_SIZE } from "@raceiq/capture-formats/lmu/layout";
@@ -53,6 +54,31 @@ describe("LMU Phase 1 player pipeline", () => {
     expect(invalid.values[energy]).toBeNull();
     expect(invalid.states?.[energy]).toBe("invalid");
     expect(invalid.values[schema.definitions.findIndex((entry) => entry.semanticId === "fuel.battery-charge-fraction")]).toBe(0);
+  });
+
+  test("carries competitor pit state and missing speed from scoring to engineer hazards", () => {
+    const frame = decodeLMUSourceFrame(encodeLMUSourceFrame(playerMemory(), 1000)!)!;
+    const player = normalizeLMUSourceFrame(frame)!;
+    const competitor = (vehicleId: number, distanceM: number, speed: number | null, inPits: boolean | null) => {
+      const channel = (value: number | boolean | null) => ({ state: value === null ? "invalid" : "ok", value });
+      return { vehicleId, isPlayer: vehicleId === 1, channels: {
+        "race.competitor.position": channel(vehicleId), "race.competitor.total-laps": channel(1),
+        "motion.competitor.position.x": channel(player.PositionX + Math.sin(player.Yaw) * distanceM),
+        "motion.competitor.position.z": channel(-(player.PositionZ + Math.cos(player.Yaw) * distanceM)),
+        "motion.competitor.speed": channel(speed), "race.competitor.in-pits": channel(inPits),
+      } };
+    };
+    const competitors = [
+      competitor(1, 0, 40, false), competitor(2, 50, 0, true), competitor(3, 80, 0, false),
+      competitor(4, 100, 0, null), competitor(5, 120, null, false),
+    ];
+    const context = { playerVehicleId: 1, competitors, supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
+    const packet = normalizeLMUSourceFrame({ ...frame, lmuContext: context })!;
+    expect(packet.lmu?.competitorInPits).toEqual([false, true, false, null, false]);
+    expect(packet.lmu?.competitorSpeed).toEqual([40, 0, 0, 0, null]);
+    const projection = new LiveTelemetryProjector().project({ packet, receivedAtMs: 1000 });
+    const gap = new GapTrendTracker().feed(projection.radarFrame!, 1000);
+    expect(gap?.trafficAhead.map((hazard) => hazard.carId)).toEqual(["3", "4"]);
   });
 
   test("native lap fraction resolves boundaries and rejects invalid distance without inventing zero", () => {

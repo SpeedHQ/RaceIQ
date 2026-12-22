@@ -48,6 +48,7 @@ interface LmuTrafficInputs {
   xs: readonly unknown[];
   zs: readonly unknown[];
   speeds: readonly unknown[];
+  inPits: readonly unknown[] | undefined;
   playerX: number;
   playerZ: number;
   playerSpeed: number;
@@ -568,7 +569,9 @@ export class GapTrendTracker {
     const playerSpeed = this.fresh(frame, "motion.speed");
     if (!finite(playerX) || !finite(playerZ) || !finite(playerSpeed)) return undefined;
     const [cars, xs, zs, speeds] = arrays;
-    return { player, cars, xs, zs, speeds, playerX, playerZ, playerSpeed };
+    const pits = this.array(frame, "race.competitor.in-pits");
+    const inPits = pits?.length === cars.length ? pits : undefined;
+    return { player, cars, xs, zs, speeds, inPits, playerX, playerZ, playerSpeed };
   }
 
   private lmuHeadingFromMovement(playerX: number, playerZ: number): { x: number; z: number } | undefined {
@@ -595,7 +598,7 @@ export class GapTrendTracker {
     row: number, inputs: LmuTrafficInputs, heading: { x: number; z: number }, closeRange: number,
   ): { hazard?: LiveTrafficHazard; close: boolean } {
     const car = inputs.cars[row];
-    if (!finite(car) || car === inputs.player) return { close: false };
+    if (!finite(car) || car === inputs.player || inputs.inPits?.[row] === true) return { close: false };
     const x = inputs.xs[row];
     const z = inputs.zs[row];
     const speed = inputs.speeds[row];

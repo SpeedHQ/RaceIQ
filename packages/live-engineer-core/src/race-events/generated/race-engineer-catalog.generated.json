@@ -2841,6 +2841,7 @@
             "race.competitor.car-class-id",
             "race.competitor.car-index",
             "race.competitor.driver-name",
+            "race.competitor.in-pits",
             "race.competitor.position",
             "race.on-pit-road",
             "timing.best-lap",

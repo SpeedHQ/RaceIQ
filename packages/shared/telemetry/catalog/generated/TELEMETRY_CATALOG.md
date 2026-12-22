@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `2a89532a776a29c3b4c4d29036c90b4918ac00eb7185e39f3395a1e437df78ab`
-- Content SHA-256: `b9fd3520d0ff103515fe57b703584053ccf154d9105ab7d53cf8919eda2ba8ce`
+- Generator source SHA-256: `0010f4614063b8a167358e31b01df82dbb231628d2bdb9a37b653e4667341c40`
+- Content SHA-256: `b25dc53fa6174d339d159e94332ca37074144837535fe483ac5addf4dc437c3a`
 
 ## Coverage
 
@@ -19,7 +19,7 @@
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
 | ac-evo | 304 | 272 | 127 | 145 | 0 | 0 | 32 |
 | iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
-| lmu | 272 | 272 | 127 | 145 | 0 | 0 | 0 |
+| lmu | 273 | 273 | 127 | 146 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
@@ -432,7 +432,7 @@
 | `race.competitor.estimated-lap-time` | Competitor estimated lap time | number | time | s | scalar |  |  |  |
 | `race.competitor.fast-repairs-used` | Competitor fast repairs used | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.helmet-design` | Competitor helmet design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
-| `race.competitor.in-pits` | Competitor reported in pits | boolean | dimensionless | boolean | scalar |  |  |  |
+| `race.competitor.in-pits` | Competitor reported in pits | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.incidents` | Competitor incidents | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.is-ai` | Competitor AI status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-pace-car` | Competitor pace-car status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |

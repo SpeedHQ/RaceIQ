@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "b9fd3520d0ff103515fe57b703584053ccf154d9105ab7d53cf8919eda2ba8ce"
+    "contentHash": "b25dc53fa6174d339d159e94332ca37074144837535fe483ac5addf4dc437c3a"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -36786,37 +36786,38 @@
       "description": "Native pit-lane report, documented as not always accurate for remote vehicles.",
       "parentId": "race.competitor.results",
       "canonicalUnit": "boolean",
-      "shape": "scalar",
+      "shape": "structured",
       "games": {
         "fm-2023": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "acc": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "ac-evo": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "iracing": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
           "kind": "direct",
           "nativeUnit": "boolean",
           "sources": [
+            "lmu.competitorInPits",
             "LMU.ScoringSnapshot.race.competitor.in-pits"
           ],
           "freshness": "continuous",
@@ -36830,20 +36831,47 @@
         "ams2": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         },
         "gt7": {
           "kind": "unavailable",
           "reason": "source-not-provided",
-          "description": "No equivalent opponent scoring snapshot source is currently identified for this game."
+          "description": "This parser does not expose an equivalent source value."
         }
       },
-      "valueType": "boolean",
+      "valueType": "structured",
       "dimensions": [
         "dimensionless"
       ],
       "cardinality": {
-        "kind": "scalar"
+        "kind": "variable",
+        "min": 0,
+        "max": 64
+      },
+      "ordering": [
+        "competitor-index:numeric-ascending"
+      ],
+      "structuredSchema": {
+        "indices": [
+          {
+            "id": "competitor-index",
+            "cardinality": {
+              "kind": "variable",
+              "min": 0,
+              "max": 64
+            },
+            "ordering": "numeric-ascending"
+          }
+        ],
+        "fields": [
+          {
+            "id": "value",
+            "valueType": "boolean",
+            "dimensions": [
+              "dimensionless"
+            ]
+          }
+        ]
       },
       "limitations": []
     },
@@ -45752,7 +45780,7 @@
     {
       "id": "race.sector-flags",
       "label": "Sector Flags",
-      "description": "Native local sector flag reports; source sector order is unverified.",
+      "description": "Native local sector flag reports in track sector order (index 0 is sector 1), matched against slow and stopped cars in committed LMU recordings.",
       "parentId": "timing",
       "canonicalUnit": "code",
       "shape": "structured",
@@ -108443,6 +108471,17 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorInPits",
+        "label": "Competitor In Pits",
+        "unit": "boolean",
+        "dataType": "readonly (boolean | null)[]",
+        "description": "LMU scoring mInPits report per competitor, aligned with competitorCarIndex; null when unavailable. Not always accurate for remote vehicles.",
+        "semanticId": "race.competitor.in-pits",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.competitorLapsComplete",
         "label": "Competitor Laps Complete",
         "unit": "count",
@@ -108501,7 +108540,7 @@
         "path": "lmu.competitorSpeed",
         "label": "Competitor Speed",
         "unit": "m/s",
-        "dataType": "readonly number[]",
+        "dataType": "readonly (number | null)[]",
         "description": "LMU scoring local-velocity magnitude per competitor, aligned with competitorCarIndex.",
         "semanticId": "motion.competitor.speed",
         "sourceKind": "extension",
@@ -108512,7 +108551,7 @@
         "path": "lmu.competitorYaw",
         "label": "Competitor Yaw",
         "unit": "rad",
-        "dataType": "readonly number[]",
+        "dataType": "readonly (number | null)[]",
         "description": "LMU competitor world yaw in the canonical frame derived from scoring orientation, aligned with competitorCarIndex.",
         "semanticId": "motion.competitor.yaw",
         "sourceKind": "extension",
@@ -109099,7 +109138,7 @@
         "label": "Sector Flags",
         "unit": "code",
         "dataType": "readonly number[]",
-        "description": "Native local sector flag reports; source sector order is unverified.",
+        "description": "Native local sector flag reports in track sector order (index 0 is sector 1), matched against slow and stopped cars in committed LMU recordings.",
         "semanticId": "race.sector-flags",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -112092,13 +112131,13 @@
         "recorded": 731
       },
       "lmu": {
-        "total": 272,
+        "total": 273,
         "packet": 127,
-        "extension": 145,
+        "extension": 146,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 272
+        "recorded": 273
       },
       "ams2": {
         "total": 118,

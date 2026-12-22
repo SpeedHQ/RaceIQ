@@ -111,7 +111,7 @@ describe("flag policy", () => {
     expect(evaluate({ time: 0, events: [flag(0, "green", "yellow", 1)] })).toEqual([]);
     expect(evaluate({ time: 500 })).toEqual([{ previous: "green", current: "yellow", sector: 1 }]);
     expect(evaluate({ time: 1000, events: [flag(1000, "yellow", "yellow", 2)] })).toEqual([]);
-    expect(evaluate({ time: 1500 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2 }]);
+    expect(evaluate({ time: 1500 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }]);
     expect(evaluate({ time: 2000, events: [flag(2000, "yellow", "yellow", undefined, [1, 2])] })).toEqual([]);
     expect(evaluate({ time: 2500 })).toEqual([{ previous: "yellow", current: "yellow", sectors: [1, 2] }]);
     expect(evaluate({ time: 3000, events: [flag(3000, "yellow", "yellow", undefined, [1, 2])] })).toEqual([]);
@@ -120,7 +120,39 @@ describe("flag policy", () => {
     expect(evaluate({ time: 4500, events: [flag(4500, "yellow", "yellow", 2, undefined, undefined, [1, 3])] })).toEqual([]);
     expect(evaluate({ time: 5000 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSectors: [1, 3] }]);
     expect(evaluate({ time: 5500, events: [flag(5500, "yellow", "yellow", 2, undefined, 4)] })).toEqual([]);
-    expect(evaluate({ time: 6000 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSector: 4 }]);
+    expect(evaluate({ time: 6000 })).toEqual([]);
+  });
+
+  test("a sector that yellows and clears inside the settle window is silent", () => {
+    const out = run("lmu", [
+      { time: 0, events: [flag(0, "green", "yellow", 1)] }, { time: 900 },
+      { time: 1000, events: [flag(1000, "yellow", "yellow", undefined, [1, 2])] },
+      { time: 1100, events: [flag(1100, "yellow", "yellow", 1, undefined, 2)] }, { time: 2000 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 1, 0, 0, 0]);
+  });
+
+  test.each([
+    { name: "a cleared sector", events: [flag(1000, "yellow", "yellow", 2, undefined, 1)] },
+    {
+      name: "only the sector cleared since the last announcement",
+      events: [flag(1000, "yellow", "yellow", undefined, [1, 2, 3]), flag(1100, "yellow", "yellow", 2, undefined, undefined, [1, 3])],
+    },
+  ])("speaks $name", ({ events }) => {
+    const policy = new RaceEnginePolicy("lmu");
+    const evaluate = (step: Step) => policy.evaluate(batchOf("lmu", step), () => 0).submissions.map(({ event }) => event.payload);
+    evaluate({ time: 0, events: [flag(0, "green", "yellow", undefined, [1, 2])] });
+    evaluate({ time: 500 });
+    for (const event of events) evaluate({ time: event.sessionTimeMs, events: [event] });
+    expect(evaluate({ time: 2000 })).toEqual([{ previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }]);
+  });
+
+  test("a flicker on the first yellow event never clears an unannounced sector", () => {
+    const policy = new RaceEnginePolicy("lmu");
+    const evaluate = (step: Step) => policy.evaluate(batchOf("lmu", step), () => 0).submissions.map(({ event }) => event.payload);
+    expect(evaluate({ time: 0, events: [flag(0, "yellow", "yellow", undefined, [1, 2])] })).toEqual([]);
+    expect(evaluate({ time: 100, events: [flag(100, "yellow", "yellow", 1, undefined, 2)] })).toEqual([]);
+    expect(evaluate({ time: 600 })).toEqual([{ previous: "yellow", current: "yellow", sector: 1 }]);
   });
 
   test("pit lane and formation block a pending flag until they clear", () => {

@@ -25,7 +25,7 @@ export const LIVE_GAME_SEMANTIC_IDS = {
   lmu: [
     "identity.car-id", "identity.track-id", "identity.player-car-index", "race.on-pit-road", "session.session-type", "timing.lap-fraction", "damage.dent-severity", "tires.wheel-flat", "tires.wheel-detached",
     "race.competitor.car-index", "race.competitor.position", "race.competitor.driver-name", "race.competitor.car-class-id", "race.competitor.laps-complete",
-    "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed", "timing.competitor.last-lap-time",
+    "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed", "race.competitor.in-pits", "timing.competitor.last-lap-time",
     "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer",
     "fuel.battery-charge-fraction", "fuel.state-of-charge", "fuel.virtual-energy", "diagnostics.regen-kw",
     "engine.rpm", "engine.water-temperature", "engine.oil-temperature", "engine.ignition-starter", "engine.overheating",
@@ -88,6 +88,7 @@ const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Partial<Record<GameId, readonly string
   lmu: [
     "identity.player-car-index", "motion.position-x", "motion.position-z", "motion.yaw", "motion.speed", "race.on-pit-road",
     "race.competitor.car-index", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+    "race.competitor.in-pits",
   ],
   iracing: ["identity.car-left-right"],
 };
@@ -114,7 +115,7 @@ const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status", ...GAP_TREND_PACE_SEMANTIC_IDS],
   lmu: [
     "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
-    "motion.position-x", "motion.position-z", "motion.yaw", ...GAP_TREND_PACE_SEMANTIC_IDS,
+    "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", ...GAP_TREND_PACE_SEMANTIC_IDS,
   ],
 };
 const withGapTrendIds = (gameId: GameId, ids: readonly string[]): readonly string[] => [...new Set([...ids, ...(GAP_TREND_SEMANTIC_IDS[gameId] ?? [])])];
