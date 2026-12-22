@@ -52,6 +52,7 @@
 ### Internal
 
 - `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
+- The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.
 - Client warnings and errors in the server log now include `clientSource`, the file, line and function they came from.
 - Overlays no longer log "Maximum update depth exceeded" on every live telemetry frame.
 - Race Engineer coverage no longer lists callouts that cannot fire in ACC, Automobilista 2, F1 25, Forza Motorsport, and iRacing, and a test fails when a supported callout depends on telemetry the live frame does not carry.
