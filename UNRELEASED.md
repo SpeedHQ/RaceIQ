@@ -4,7 +4,9 @@
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+- Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
+- F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
 - Le Mans Ultimate: Track Map, Segments, and Car Damage overlays now load on tracks that share a display name across layouts, and Car Damage marks flat and detached wheels.
 - Race Engineer: Le Mans Ultimate hazard and spotter callouts now work in practice, qualifying, and race sessions.
 - Race Engineer: Le Mans Ultimate yellow flag callouts now name active sectors and call out a cleared sector.
