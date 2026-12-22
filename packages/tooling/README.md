@@ -180,7 +180,7 @@ Paths below are repository-relative. Each aggregate `test` hashes its owner's un
 | `@raceiq/game-iracing` | `test:e2e:recordings` | `packages/test-fixtures/artifacts/sessions/iracing-road-america-gt3.bin.gz`<br>`packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz` |
 | `@raceiq/game-lmu-tests` | `test:unit` | Package-owned `fixtures/sessions/*.bin.gz`; feature support/source tracked through declared workspace dependencies and transit. |
 | `@raceiq/game-lmu-tests` | `test:integration` | Package-owned `fixtures/sessions/*.bin.gz`; backend/client/support source tracked through declared workspace dependencies and transit; root application preload closure retained. |
-| `@raceiq/game-lmu-tests` | `test:e2e:recordings` | Package-owned `fixtures/**/*.bin.gz`, `fixtures/**/*.part*`; backend and control-plane support tracked through declared dependencies; recording task uncached. |
+| `@raceiq/game-lmu-tests` | `test:e2e:recordings` | Package-owned `fixtures/**/*.bin.gz`, `fixtures/**/*.part*`; backend and control-plane support tracked through declared dependencies; recording task uncached. Large recordings are tracked through `packages/test-fixtures/remote-fixtures.json`. |
 | `@raceiq/game-lmu` | SDK test wrappers | Child `**/*.ts`, `**/*.tsx`, `**/*.json`, `*-files.txt` and matching fixture gzip/part globs; `@raceiq/game-lmu-tests#transit` supplies declared cross-layer dependencies without a reverse package dependency or duplicate test-task execution. |
 
 Exported game/backend test support remains in transit when runtime tools consume it. Update this matrix with source/test ownership changes; directory scans require matching globs, not a sampled filename.
