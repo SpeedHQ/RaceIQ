@@ -7,6 +7,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { optimizePeugeotModel, PEUGEOT_SOURCE_SHA256 } from "../src/assets/optimize-peugeot-model";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 const sourcePath = resolve("assets/models/source/peugeot_9x8_evo_2024.glb");
 
@@ -21,11 +22,12 @@ describe("Peugeot 9X8 optimised derivative", () => {
   let generatedPath: string;
 
   beforeAll(async () => {
+    await pullRemoteFixtures(["assets/models/source/peugeot_9x8_evo_2024.glb"]);
     await MeshoptDecoder.ready;
     temporaryDirectory = await mkdtemp(join(tmpdir(), "raceiq-peugeot-"));
     generatedPath = join(temporaryDirectory, "peugeot_9x8_evo_2024_optimised.glb");
     await optimizePeugeotModel(sourcePath, generatedPath);
-  });
+  }, 300_000);
 
   afterAll(async () => rm(temporaryDirectory, { recursive: true, force: true }));
 

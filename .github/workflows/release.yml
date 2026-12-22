@@ -66,6 +66,17 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Set fixture cache path
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-iracing-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-iracing-${{ runner.os }}-
+      - name: Pull database upgrade fixtures
+        run: bun packages/test-support/src/data/remote-fixtures.ts packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt
       - name: Verify database upgrade startup
         env:
           RACEIQ_DB_UPGRADE_TESTS: "1"

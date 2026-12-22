@@ -12,6 +12,7 @@ import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
 import { f1RecordingSupport } from "@raceiq/game-f1-2025/test-support/recordings";
 import { fmRecordingSupport } from "@raceiq/game-fm-2023/test-support/recordings";
 import { iracingRecordingSupport } from "@raceiq/game-iracing/test-support/recordings";
+import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { lmuRecordingSupport } from "@raceiq/game-lmu/test-support/recordings";
 import { getTrackGeometry } from "@raceiq/tracks-catalogue/server/track-geometry";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -135,7 +136,6 @@ const FIXTURES: FixtureSpec[] = [
   { game: "ac-evo", name: "session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z", source: { file: `${SESSIONS}/session-ac-evo-menu-exit-2026-04-23T18-11-48-959Z.bin.gz` }, unmeasurable: "menu-only capture; the car never moves" },
   { game: "ac-evo", name: "evo-inline-bootstrap", source: { file: `${SESSIONS}/evo-inline-bootstrap.bin.gz` }, unmeasurable: "parser-bootstrap sample holding a single frame" },
   { game: "ac-evo", name: "ac-evo-eifel-restart-2026-12-12", source: { index: `${SESSIONS}/ac-evo-eifel-restart-2026-12-12/fixture.json` }, routeId: "ta_verborgene_strecke" },
-  { game: "ac-evo", name: "ac-evo-eifel-restart-2026-12-12 (top-level copy)", source: { file: `${SESSIONS}/ac-evo-eifel-restart-2026-12-12.riqdump.gz` }, routeId: "ta_verborgene_strecke" },
   { game: "ac-evo", name: "ac-evo-tourist-2026-10-10", source: { streamParts: [`${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part1`, `${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part2`] }, referenceBoundary: "nordschleife" },
   { game: "lmu", name: "lmu-2026-09-22T21-18-23-218Z", source: { streamIndex: `${SESSIONS}/lmu-2026-09-22T21-18-23-218Z/fixture.json` } },
   { game: "lmu", name: "lmu-2026-10-22T21-59-41-929Z", source: { streamIndex: `${SESSIONS}/lmu-2026-10-22T21-59-41-929Z/fixture.json` } },
@@ -509,7 +509,8 @@ describe("track geometry handedness ledger", () => {
     );
     expect(listed.exitCode).toBe(0);
     // Large fixtures are committed as `.partN` pieces of one recording.
-    const committed = [...new Set(listed.stdout.toString().split("\0").filter(Boolean).map((path) => path.replace(/\.part\d+$/, "")))].sort();
+    const remote = remoteFixturePaths(REPO_ROOT).filter((path) => /\.(bin|riqdump|ibt)(\.gz)?(\.part\d+)?$/.test(path));
+    const committed = [...new Set([...listed.stdout.toString().split("\0").filter(Boolean), ...remote].map((path) => path.replace(/\.part\d+$/, "")))].sort();
     const covered = [...new Set(FIXTURES.flatMap((spec) => committedRecordings(spec.source)))].sort();
     expect(covered).toEqual(committed);
   });

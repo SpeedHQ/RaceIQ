@@ -17,6 +17,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import type { MemoryImportResult } from "./recorder-bench-import";
 import type * as BenchmarkDatabase from "@raceiq/db";
 import type * as BenchmarkPipeline from "@raceiq/backend-core/telemetry/live-pipeline";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 type ImportResult = {
   fixture: string;
   fixtureSha256: string;
