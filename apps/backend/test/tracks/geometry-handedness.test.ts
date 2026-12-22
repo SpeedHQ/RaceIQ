@@ -105,6 +105,8 @@ interface FixtureSpec {
   unmeasurable?: string;
   /** Open-world capture with no circuit geometry of its own; overlaid on this AC EVO boundary, whose world coordinates it shares. */
   referenceBoundary?: string;
+  /** Capture whose world origin predates the current game coordinates; direction and corner labels are still verified. */
+  overlayExempt?: string;
   /** Free-roam route the capture drives; its route geometry is the overlay reference. */
   routeId?: string;
 }
@@ -137,7 +139,7 @@ const FIXTURES: FixtureSpec[] = [
   { game: "ac-evo", name: "ac-evo-tourist-2026-10-10", source: { streamParts: [`${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part1`, `${SESSIONS}/ac-evo-tourist-2026-10-10.bin.gz.part2`] }, referenceBoundary: "nordschleife" },
   { game: "lmu", name: "lmu-2026-09-22T21-18-23-218Z", source: { streamIndex: `${SESSIONS}/lmu-2026-09-22T21-18-23-218Z/fixture.json` } },
   { game: "lmu", name: "lmu-2026-10-22T21-59-41-929Z", source: { streamIndex: `${SESSIONS}/lmu-2026-10-22T21-59-41-929Z/fixture.json` } },
-  { game: "lmu", name: "lmu-spa-iron-lynx-gte", source: { file: `${SESSIONS}/lmu-spa-iron-lynx-gte.bin.gz` }, unmeasurable: "legacy LMU Spa capture uses an earlier world origin and carries only the ambiguous display name" },
+  { game: "lmu", name: "lmu-spa-iron-lynx-gte", source: { file: `${SESSIONS}/lmu-spa-iron-lynx-gte.bin.gz` }, overlayExempt: "legacy LMU Spa capture uses an earlier world origin" },
   { game: "lmu", name: "lmu-real-opponents-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-2026-10-22.bin.gz" } },
   { game: "lmu", name: "lmu-real-opponents-grid-2026-10-22", source: { file: "packages/game-lmu/test/fixtures/sessions/lmu-real-opponents-grid-2026-10-22.bin.gz" }, unmeasurable: "grid-only capture; the player car never moves" },
   { game: "ams2", name: "ams2-legacy-owned-offset", source: { streamParts: [`${SESSIONS}/ams2-legacy-owned-offset.bin.gz`] } },
@@ -470,7 +472,9 @@ describe("track geometry handedness ledger", () => {
       ).toBe(expected);
     });
 
-    if (measurement.fit) {
+    if (measurement.fit && spec.overlayExempt) {
+      test.skip(`${label}: telemetry overlays ${measurement.geometrySource} without any transform: ${spec.overlayExempt}`, () => {});
+    } else if (measurement.fit) {
       test(`${label}: telemetry overlays ${measurement.geometrySource} without any transform`, () => {
         const { asIs, mirroredX, mirroredZ } = measurement.fit!;
         const detail = `asIs=${asIs.toFixed(1)}m mirroredX=${mirroredX.toFixed(1)}m mirroredZ=${mirroredZ.toFixed(1)}m traversal=${measurement.traversal} samples=${measurement.traceSamples}`;

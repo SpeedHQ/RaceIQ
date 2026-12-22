@@ -88,6 +88,28 @@ test("skips green and clear when one follows the other but announces them after 
   expect(flagChange("yellow", "green")).toMatchObject({ phraseId: phrase("flag-change.green"), segmentIds: ["race-engineer.green-flag"] });
 });
 
+test("names the active sector in yellow flag callouts", () => {
+  expect(render("flag-change", { previous: "green", current: "yellow", sector: 2 })).toMatchObject({
+    phraseId: phrase("flag-change.yellow"), text: "Yellow flag in sector two.", segmentIds: ["race-engineer.yellow-flag"],
+  });
+  expect(render("flag-change", { previous: "yellow", current: "yellow", sector: 3 })?.text).toBe("Yellow flag in sector three.");
+  expect(render("flag-change", { previous: "green", current: "yellow", sectors: [1, 2] })?.text).toBe("Yellow flag in sectors one and two.");
+  expect(render("flag-change", { previous: "yellow", current: "yellow", sectors: [1, 2, 3] })?.text).toBe("Yellow flag in sectors one, two and three.");
+  expect(render("flag-change", { previous: "green", current: "yellow" })?.text).toBe("Yellow flag.");
+});
+
+test("shortens a cleared sector while a yellow remains", () => {
+  const event = (cleared: number | readonly number[], remaining: number | readonly number[]) => render("flag-change", {
+    previous: "yellow", current: "yellow",
+    ...(Array.isArray(remaining) ? { sectors: remaining } : { sector: remaining }),
+    ...(Array.isArray(cleared) ? { clearedSectors: cleared } : { clearedSector: cleared }),
+  }, { flagFollowUp: true });
+  expect(event(1, 2)?.text).toBe("Sector one clear, sector two still yellow.");
+  expect(event([1, 3], 2)?.text).toBe("Sectors one and three clear, sector two still yellow.");
+  expect(event(1, [2, 3])?.text).toBe("Sector one clear, sectors two and three still yellow.");
+  expect(event([1, 2], [3])?.text).toBe("Sectors one and two clear, sector three still yellow.");
+});
+
 test("preserves fixed developer preview lines", () => {
   expect(renderPreviewLine("tires-cold")).toEqual({ lineId: "tires-cold", text: "Tires are cold." });
   expect(renderPreviewLine("tires-optimal")).toEqual({ lineId: "tires-optimal", text: "Tires are optimal." });

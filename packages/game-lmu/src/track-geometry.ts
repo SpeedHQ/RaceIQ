@@ -1,5 +1,5 @@
 import type { TrackGeometryProvider } from "@raceiq/game-sdk/games/types";
-import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
+import { getLMUTrack, resolveLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { getLMUTrackBoundaries, getLMUTrackOutline } from "@raceiq/game-lmu-metadata/track-boundaries";
 
 export const lmuTrackGeometry: TrackGeometryProvider = {
@@ -18,7 +18,7 @@ export const lmuTrackGeometry: TrackGeometryProvider = {
   raceLine: (trackId) => getLMUTrackBoundaries(trackId)?.raceLine ?? null,
   referenceOutline: (trackId) => getLMUTrackOutline(trackId),
   sectorBoundaries: (trackId) => {
-    const track = getLMUTrack(trackId);
+    const track = getLMUTrack(trackId) ?? resolveLMUTrack(trackId);
     if (!track) return null;
     return {
       s1End: track.sectorFractions?.[0] ?? 1 / 3,
@@ -27,7 +27,7 @@ export const lmuTrackGeometry: TrackGeometryProvider = {
     };
   },
   sharedSegmentLengthMeters: (trackId) => {
-    const track = getLMUTrack(trackId);
+    const track = getLMUTrack(trackId) ?? resolveLMUTrack(trackId);
     return track ? track.lengthKm * 1_000 : null;
   },
 };

@@ -190,8 +190,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
     store.setState((prev) => (prev.telemetrySchema?.schemaId === telemetrySchema.schemaId ? { ...prev, telemetrySchema } : { ...prev, telemetrySchema, telemetryFrame: null, telemetryView: null, lmuLiveContext: null })),
   setTelemetryFrame: (telemetryFrame) =>
     store.setState((prev) => {
-      const changedSession = prev.telemetryFrame?.sessionId !== telemetryFrame.sessionId || prev.telemetryFrame?.streamId !== telemetryFrame.streamId;
-      const lmuLiveContext = telemetryFrame.lmu ?? (changedSession ? null : prev.lmuLiveContext);
+      const lmuLiveContext = prev.lmuLiveContext;
       const telemetryView = prev.telemetrySchema ? (buildLiveTelemetryView(prev.telemetrySchema, telemetryFrame) ?? null) : null;
       return {
         ...prev,

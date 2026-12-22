@@ -3358,6 +3358,8 @@
   "damage_tyre": "タイヤ",
   "damage_brake": "ブレーキ",
   "damage_fault": "故障",
+  "damage_wheel_flat": "パンク",
+  "damage_wheel_detached": "脱落",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "スポッターとレースエンジニアの音声サンプルをインストールします。これにより、どちらのラジオ設定も有効になりません。",

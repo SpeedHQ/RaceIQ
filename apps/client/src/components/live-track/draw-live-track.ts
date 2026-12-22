@@ -420,7 +420,9 @@ export function drawLiveTrack({
 
   // Prefer boundary-derived center-line (geometric track center) over recorded driving line
   const boundaryCenter = resolveBoundaryCenter(boundaries);
-  const drawable = resolveDrawableOutline(outline, boundaryCenter, liveTraceRef.current);
+  const lmuCenterLine = boundaries?.coordSystem === "lmu-world" && boundaries.centerLine && boundaries.centerLine.length > 2 ? boundaries.centerLine : null;
+  const hasGameCoordinates = boundaryCenter !== null || lmuCenterLine !== null;
+  const drawable = resolveDrawableOutline(outline, boundaryCenter ?? (outline ? null : lmuCenterLine), liveTraceRef.current);
   if (!drawable) {
     if (noOutline) {
       ctx.fillStyle = "var(--app-text-dim)";
@@ -436,7 +438,7 @@ export function drawLiveTrack({
   // Include boundary edges in bounding box so they don't clip
   const bounds = computeTrackBounds(displayOutline, boundaries);
   const projection = resolvePlayerProjection(
-    sample, displayOutline, isLiveTrace, isRecorded, boundaryCenter !== null,
+    sample, displayOutline, isLiveTrace, isRecorded, hasGameCoordinates,
     deadReckonedPosRef, lapDistRef, headingRef, zoom,
   );
   const toCanvas = createCanvasTransform(bounds, w, h, projection.rotation, projection.proximity);
@@ -453,5 +455,5 @@ export function drawLiveTrack({
   drawIssueMarkers(ctx, isLiveTrace, issues, displayOutline, toCanvas);
   // "Building map..." label for live trace
   if (isLiveTrace) drawLiveTraceLabel(ctx, h, displayOutline.length);
-  drawCars(ctx, sample, toCanvas, w, h, isLiveTrace, isLiveTrace || isRecorded || boundaryCenter !== null, projection.point);
+  drawCars(ctx, sample, toCanvas, w, h, isLiveTrace, isLiveTrace || isRecorded || hasGameCoordinates, projection.point);
 }

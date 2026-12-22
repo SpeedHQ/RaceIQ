@@ -3358,6 +3358,8 @@
   "damage_tyre": "Pneu",
   "damage_brake": "Frein",
   "damage_fault": "Panne",
+  "damage_wheel_flat": "Crevé",
+  "damage_wheel_detached": "Détachée",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Installer des échantillons vocaux pour les voix du Spotter et de l'ingénieur de course. Cela n'active aucun des deux réglages Radio.",

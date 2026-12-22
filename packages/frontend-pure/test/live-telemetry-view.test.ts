@@ -68,6 +68,27 @@ describe("live telemetry view", () => {
     }
   });
 
+  it("projects LMU competitor arrays and player index onto the live view", () => {
+    const definition = schema([...liveSemanticIds("lmu")], "lmu");
+    const values: Record<string, unknown> = {
+      "identity.player-car-index": 39,
+      "race.competitor.car-index": [34, 39],
+      "race.competitor.driver-name": ["Leader", "Player"],
+      "race.competitor.position": [1, 2],
+      "motion.competitor.position-x": [100, 200],
+      "motion.competitor.position-z": [-50, -60],
+    };
+    const view = buildLiveTelemetryView(definition, frame(
+      definition.definitions.map(({ semanticId }) => values[semanticId] ?? null),
+      { schemaId: definition.schemaId },
+    ))!;
+    expect(view.identity.playerCarIndex).toBe(39);
+    expect(view.competitors).toEqual([
+      { carIndex: 34, name: "Leader", position: 1, worldX: 100, worldZ: -50 },
+      { carIndex: 39, name: "Player", position: 2, worldX: 200, worldZ: -60 },
+    ]);
+  });
+
   it("withholds unavailable LMU identity rather than falling back to -1", () => {
     const definition = schema(["identity.car-id", "identity.track-id", "identity.car-ordinal", "identity.track-ordinal"], "lmu");
     const view = buildLiveTelemetryView(definition, frame(

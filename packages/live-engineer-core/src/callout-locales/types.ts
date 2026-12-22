@@ -135,6 +135,8 @@ export interface CalloutLocale {
     pileupUnlocated(involved: string): Variants;
   };
   flags: Readonly<Record<FlagKey, Variants>>;
+  flagSectorLine(line: string, sectors: readonly string[]): string;
+  flagSectorClearLine(cleared: readonly string[], remaining: readonly string[]): string;
   flagFollowUp(line: string): string;
   damage: {
     parts: Readonly<Record<DamagePart, string>>;

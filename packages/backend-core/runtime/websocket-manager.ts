@@ -84,6 +84,8 @@ function pushFourWheelSample(
   }
 }
 
+const LMU_CONTEXT_PUBLISH_INTERVAL_MS = 500;
+
 export class WebSocketManager {
   private clients = new Set<ServerWebSocket<WSData>>();
   private devStateSubscribers = new Set<ServerWebSocket<WSData>>();
@@ -100,6 +102,10 @@ export class WebSocketManager {
   /** Owned projection; packet-handler context must not mutate before publication. */
   private lastFrame: LiveProjection["frame"] | null = null;
   private lastFrameJson: string | null = null;
+  private lastLmuContextJson: string | null = null;
+  private lastLmuContextSessionKey: string | null = null;
+  private lastLmuContextStatus = "";
+  private lastLmuContextAt = 0;
   private liveSimulator: string | null = null;
   private lastProjectionAt = 0;
   private lastDevPacketJson: string | null = null;
@@ -218,6 +224,7 @@ export class WebSocketManager {
     if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
     const frameJson = this.serializeLatestFrame();
     if (frameJson) { try { ws.send(frameJson); } catch { sendFailed = true; } }
+    if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
     if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
     // Send current session laps so recorded laps survive refresh
     const laps = this._getSessionLaps?.();
@@ -361,6 +368,12 @@ export class WebSocketManager {
 
   publishTelemetry(projection: Pick<LiveProjection, "schema" | "frame">): void {
     if (projection.schema) {
+      if (this.liveSimulator !== projection.schema.simulator) {
+        this.lastLmuContextJson = null;
+        this.lastLmuContextSessionKey = null;
+        this.lastLmuContextStatus = "";
+        this.lastLmuContextAt = 0;
+      }
       this.liveSimulator = projection.schema.simulator;
       this.lastSchemaJson = JSON.stringify(projection.schema);
       this.pendingSchemaJson = this.clients.size > 0 ? this.lastSchemaJson : null;
@@ -388,21 +401,35 @@ export class WebSocketManager {
     this.broadcastNotification({ type: "telemetry-idle" });
   }
 
-  /** Publish scoring-only LMU snapshots without synthesizing a player telemetry frame. */
+  /** Publish LMU scoring context separately from compact telemetry frames, throttled for active snapshots. */
   publishLmuContext(context: LmuLiveContext): void {
-    const lmu = encodeLmuContext(context);
-    this.broadcastNotification({ type: "lmu-context", lmu });
+    const now = Date.now();
+    const sessionChanged = context.key.sessionKey !== this.lastLmuContextSessionKey;
+    const statusChanged = context.status !== this.lastLmuContextStatus;
+    const urgent = statusChanged || sessionChanged || context.status !== "active";
+    if (!urgent && now - this.lastLmuContextAt < LMU_CONTEXT_PUBLISH_INTERVAL_MS) return;
+    const json = JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
+    this.lastLmuContextJson = json;
+    this.lastLmuContextSessionKey = context.key.sessionKey;
+    this.lastLmuContextStatus = context.status;
+    this.lastLmuContextAt = now;
+    for (const client of this.clients) { try { client.send(json); } catch { this.dropClient(client); } }
   }
   /** Clear only the LMU generation that lost its player/native source. */
 
   invalidateLmuTelemetry(context: LmuLiveContext): void {
-    const frame = this.lastFrame;
-    if (!frame?.lmu || frame.lmu.key.sessionKey !== context.key.sessionKey) return;
-    this.publishTelemetry({ frame: {
-      ...frame, receivedAtMs: Date.now(), values: frame.values.map(() => null),
-      states: Object.fromEntries(frame.values.map((_, index) => [index, "missing" as const])),
-      freshness: undefined, context: {}, lmu: encodeLmuContext(context),
-    } });
+    if (this.lastLmuContextSessionKey === context.key.sessionKey) {
+      this.lastLmuContextSessionKey = null;
+      const frame = this.lastFrame;
+      if (frame) {
+        this.publishTelemetry({ frame: {
+          ...frame, receivedAtMs: Date.now(), values: frame.values.map(() => null),
+          states: Object.fromEntries(frame.values.map((_, index) => [index, "missing" as const])),
+          freshness: undefined, context: {},
+        } });
+      }
+    }
+    this.publishLmuContext(context);
   }
 
   private serializeLatestFrame(): string | null {

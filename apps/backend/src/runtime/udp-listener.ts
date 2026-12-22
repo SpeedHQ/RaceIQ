@@ -209,14 +209,16 @@ export class UdpListener {
     this._totalPackets++;
     this._packetsInWindow++;
 
+    // Append raw datagrams to the dump BEFORE filtering or parsing so recordings
+    // preserve the exact wire format (including small or unsupported packets).
+    if (sourceFrame.length > 0) {
+      this._recorder?.writeRawCaptureRecord(Buffer.concat([encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame]));
+    }
+
     if (sourceFrame.length < MIN_PACKET_LENGTH) {
       this._droppedPackets++;
       return;
     }
-
-    // Append raw datagrams to the dump BEFORE parsing so recordings preserve
-    // the exact wire format (including any packets parsePacket would skip).
-    this._recorder?.writeRawCaptureRecord(Buffer.concat([encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame]));
 
     const runningGame = getRunningGame();
     if (!this._dumpOnly && runningGame?.id === "fm-2023" && isForzaRaceOffPacket(sourceFrame)) {

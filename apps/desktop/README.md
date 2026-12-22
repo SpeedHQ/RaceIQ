@@ -60,13 +60,19 @@ an ad-hoc signed v0.0.1 app pointed at a local `latest.json`, launches it, and
 installs this release's signed archive through `POST /api/update/apply`, then
 waits for the relaunched app to report the new version.
 
-`bun run dev:tauri [--onboarding <value>]` runs the native debug host against
-the development servers: Vite serves the dashboard and overlays with hot
-reload, and the host supervises `bun --watch` on the backend sources. Native
-source changes make the script ask the host to quit gracefully, then rerun
-`tauri dev --no-watch`, so restarts leave no stale tray icon or backend. Packaged
-and plain `tauri dev` builds use the compiled `bun run build` backend instead
-and do not depend on an externally installed Bun at runtime.
+`bun run dev:tauri [--onboarding <value>] [--dump <game-id>]` (or
+`bun run dev:tauri:dump` for an LMU dump) runs the native
+debug host against the development servers: Vite serves the dashboard and
+overlays with hot reload, and the host supervises `bun --watch` on the backend
+sources. Native source changes make the script ask the host to quit gracefully,
+then rerun `tauri dev --no-watch`, so restarts leave no stale tray icon or
+backend. With `--dump <game-id>`, the host launches the unwatched backend with
+`--record=<game-id> --dump-only`; raw capture is written to that game's dump
+directory. LMU writes shared-memory captures to
+`packages/test-fixtures/artifacts/laps/` and received UDP datagrams to
+`packages/test-fixtures/artifacts/sessions/`. Packaged and plain `tauri dev`
+builds use the compiled `bun run build` backend instead and do not depend on an
+externally installed Bun at runtime.
 
 ## Navigation
 

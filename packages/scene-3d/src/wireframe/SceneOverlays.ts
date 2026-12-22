@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import type { SuspensionTravelRangeMm } from "@raceiq/shared/games/types";
 import { normalizeSuspensionTravel } from "../suspension";
-import { steeringAngleRadians, THREE_COLORS, visualWheelRotationSpeed } from "../wireframe-utils";
+import { steeringWheelYaw, THREE_COLORS, visualWheelRotationSpeed } from "../wireframe-utils";
 import { semanticNumber, type SemanticAnalysisFrame } from "../semantic-frame";
 import { tireTemperatureReadings, type TireTemperatureReading } from "../tire-temperature-profile"
 import { buildLoadTrail } from "./CarScene";
@@ -151,7 +151,7 @@ export class SceneOverlays {
       Number.isFinite(normalized[2]) && Number.isFinite(normalized[3])
       ? normalized as number[] : normalizeSuspensionTravel(frame.values["suspension.suspension-travel-m"] as unknown[], suspensionRange);
     const adapter = getGame(config.gameId);
-    const steering = steeringAngleRadians(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
+    const steering = steeringWheelYaw(semanticNumber(frame, "inputs.steer") ?? adapter.steeringCenter, adapter);
     const analysis = resolveAnalysisTelemetry(adapter);
     const states = resolveWheelStates(frame, analysis.traction);
     const measured = frame.values["tires.wheel-rotation-speed"];

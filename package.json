@@ -25,6 +25,7 @@
     "dev:client": "bun run dev:proxy && bun --env-file=.env.development packages/tooling/dev/client.ts",
     "dev:dump:ams2": "bun run dev:proxy && bun packages/tooling/dev/dump.ts ams2",
     "dev:tauri": "bun packages/tooling/dev/tauri.ts",
+    "dev:tauri:dump": "bun packages/tooling/dev/tauri.ts --dump lmu",
     "build": "bunx turbo run build",
     "start": "NODE_ENV=production ./dist/raceiq",
     "db:generate": "drizzle-kit generate",

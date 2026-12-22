@@ -3358,6 +3358,8 @@
   "damage_tyre": "Pneu",
   "damage_brake": "Travão",
   "damage_fault": "Avaria",
+  "damage_wheel_flat": "Furado",
+  "damage_wheel_detached": "Desprendido",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Instale amostras de voz para as vozes do Spotter e do engenheiro de corrida. Isto não ativa nenhuma das duas definições de Rádio.",

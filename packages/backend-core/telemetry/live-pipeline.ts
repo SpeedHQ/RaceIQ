@@ -1297,6 +1297,7 @@ const _defaultWs: WsAdapter = {
   publishTelemetry: ({ packet, sectors, pit, liveIssues, projection }) => {
     wsManager.broadcast(packet, sectors, pit, liveIssues);
     if (projection) wsManager.publishTelemetry(projection);
+    if (packet.lmuContext) wsManager.publishLmuContext(packet.lmuContext);
   },
   broadcastNotification: (event) => wsManager.broadcastNotification(event),
   broadcastDevState: (state) => wsManager.broadcastDevState(state),
