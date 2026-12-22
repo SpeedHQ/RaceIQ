@@ -44,7 +44,7 @@ async function sessionFor(api: APIRequestContext, carId: string): Promise<Strate
   return session!;
 }
 
-test("session Overview ends with stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
+test("session Debrief shows stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
   const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-session-stints"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -68,11 +68,6 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(analysis.getByRole("group", { name: "Tire temperature" })).toHaveCount(0);
     await expect(cards.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    const tires = await page.getByText("Tires at end of lap", { exact: true }).boundingBox();
-    const statistics = await analysis.boundingBox();
-    expect(tires).not.toBeNull();
-    expect(statistics).not.toBeNull();
-    expect(statistics!.y).toBeGreaterThan(tires!.y + tires!.height);
     await analysis.scrollIntoViewIfNeeded();
     await analysis.screenshot({ path: testInfo.outputPath("single-stint-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -101,9 +96,9 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(page.locator("html")).toHaveAttribute("data-navigation-probe", "retained");
     await selection.nth(1).uncheck();
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    await page.getByRole("button", { name: "Analyse", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
     await expect(analysis).toHaveCount(0);
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true }).click();
     await expect(stintCards).toHaveCount(2);
 
     await runtime.crash();

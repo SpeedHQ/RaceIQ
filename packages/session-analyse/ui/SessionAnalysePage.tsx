@@ -6,7 +6,7 @@ import { parseAnalyseLapIds } from "@raceiq/session-analyse/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useReviewLaps } from "./queries";
-import { SessionReviewDashboard } from "./SessionReviewDashboard";
+import { SessionReviewLayout } from "./SessionReviewLayout";
 import { showsNoValidLaps } from "./lap-selection";
 import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 
@@ -94,7 +94,7 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
   const resolvedTrackName = trackName ?? (resolvedTrackId != null ? resolvedNames?.trackNames[resolvedTrackId] : undefined) ?? m.review_track_fallback({ ordinal: resolvedTrackId ?? "?" });
   const resolvedCarName = carName ?? (resolvedCarId != null ? resolvedNames?.carNames[resolvedCarId] : undefined) ?? m.review_car_fallback({ ordinal: resolvedCarId ?? "?" });
   const sessionLabel = `${resolvedTrackName} · ${resolvedCarName} · ${m.review_selected_session()} · ${m.review_laps_count({ count: selectedSession?.lapCount ?? evaluationLaps.length })}`;
-  const backToSession = () => void navigate({ to: sessionId != null ? "../.." : ".." } as never);
+  const backToSession = () => void navigate({ to: `${getGameRoute(gameId)}/sessions` as never });
   if (sessionId != null && (sessionsLoading || sessionQuery.isLoading))
     return <SessionProcessingShell loading />;
   if (sessionsLoading || lapsLoading || trackLoading || carLoading || namesLoading)
@@ -180,20 +180,14 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <SessionReviewDashboard
-        stayOnSessionReview={sessionId != null}
-        autoSelectLap={false}
-        laps={sessionId != null ? reviewLaps : evaluationLaps}
-        gameId={gameId}
-        sessionId={sessionId}
-        sessionLabel={sessionLabel}
-        onBack={backToSession}
-        onDrillIntoLap={(lap) => {
-          if (!allReviewLaps.some((candidate) => candidate.id === lap.id && candidate.processing.state === "ready")) return;
-          void navigate({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.id}` as never });
-        }}
-      />
-    </div>
+    <SessionReviewLayout
+      laps={reviewLaps}
+      gameId={gameId}
+      sessionId={sessionId}
+      sessionLabel={sessionLabel}
+      trackName={resolvedTrackName}
+      onBack={backToSession}
+      onDrillIntoLap={(lap) => void navigate({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.id}` as never })}
+    />
   );
 }

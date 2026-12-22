@@ -1,5 +1,6 @@
 ### Features
 
+- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace; the previous landing page is still available under Overview.
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
