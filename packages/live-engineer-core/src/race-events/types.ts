@@ -100,7 +100,7 @@ export type EventPayloads = DefinePayloads<{
   "race-start": { "pre-lights": { sessionPhase: "formation" }; "green-flag": { sessionPhase: "green" } };
   "final-lap": { "final-lap": { lap?: number; totalLaps?: number } };
   "lap-count": { "lap-completed": { lap?: number; totalLaps?: number } };
-  "lap-time": { "lap-completed": { lap: number; time: number; improvement?: Scalar } };
+  "lap-time": { "lap-completed": { lap: number; time?: number; improvement?: Scalar } };
   "pace-update": { "pace-update": { lap: number; deltaMs: number } };
   "race-time-remaining": { "race-time-remaining": { remainingSeconds: number; milestoneSeconds: number; minutesRemaining: number } };
   "race-finished": { "race-finished": { position?: number } };

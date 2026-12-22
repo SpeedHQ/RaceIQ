@@ -251,6 +251,7 @@ function readAcEvoExtendedData(
   physPacketId: number,
   currentKm: number,
   carPositionX: number[],
+  carPositionY: number[],
   carPositionZ: number[],
   lobbyCarCount: number,
   engineMapLevel: number,
@@ -294,6 +295,7 @@ function readAcEvoExtendedData(
     isLastLap: graphicsBuf.readUInt8(GRAPHICS_EVO.is_last_lap.offset) !== 0,
     lapLengthKm: graphicsBuf.readFloatLE(sessBase + SESSION_STATE.lap_length_km),
     carPositionX,
+    carPositionY,
     carPositionZ,
     ...(playerIdentities?.playerCarIndex !== undefined ? { playerCarIndex: playerIdentities.playerCarIndex } : {}),
     ...(playerIdentities ? {
@@ -561,9 +563,11 @@ export function parseAcEvoBuffers(
   const carZ = graphicsBuf.readFloatLE(coordBase + playerSlot * 12 + 8);
   const lobbyCarCount = Math.min(Math.max(activeCars, 0), 60);
   const carPositionX: number[] = [];
+  const carPositionY: number[] = [];
   const carPositionZ: number[] = [];
   for (let slot = 0; slot < lobbyCarCount; slot++) {
     carPositionX.push(graphicsBuf.readFloatLE(coordBase + slot * 12));
+    carPositionY.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 4));
     carPositionZ.push(graphicsBuf.readFloatLE(coordBase + slot * 12 + 8));
   }
   // --- Static (v0.6) ---
@@ -574,7 +578,7 @@ export function parseAcEvoBuffers(
   // --- AC Evo extended telemetry (previously-ignored shm fields) ---
   const acEvoExt: AcEvoExtendedData = readAcEvoExtendedData(
     physicsBuf, graphicsBuf, staticBuf, cache, physPacketId, currentKm,
-    carPositionX, carPositionZ, lobbyCarCount, engineMapLevel,
+    carPositionX, carPositionY, carPositionZ, lobbyCarCount, engineMapLevel,
   );
 
   // --- Derived ---

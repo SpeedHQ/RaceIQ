@@ -55,6 +55,8 @@ const asList = (result: RaceEventResultV1): readonly Draft[] =>
 
 const GAP_GAMES: readonly GameId[] = ["acc", "ac-evo", "f1-2025", "iracing", "lmu"];
 const NO_GAP_GAMES = KNOWN_GAME_IDS.filter(game => !GAP_GAMES.includes(game));
+const TRAFFIC_GAMES: readonly GameId[] = ["ac-evo", "lmu"];
+const NO_TRAFFIC_GAMES = KNOWN_GAME_IDS.filter(game => !TRAFFIC_GAMES.includes(game));
 
 const RACE_BASE: Values = {
   "session.session-type": "race",
@@ -273,8 +275,7 @@ describe("gap trend gates per game", () => {
     ],
     iracing: [
       { name: "session state is not 4", values: { "session.session-state": 5 } },
-      { name: "the green flag bit is absent", values: { "session.session-flags": 0 } },
-      { name: "a yellow flag bit (0x8) is set", values: { "session.session-flags": 0x4 | 0x8 } },
+      { name: "a red flag bit (0x10) is set", values: { "session.session-flags": 0x4 | 0x10 } },
       { name: "a caution bit (0x4000) is set", values: { "session.session-flags": 0x4 | 0x4000 } },
       { name: "session flags are missing", values: { "session.session-flags": undefined } },
       { name: "on pit road", values: { "race.on-pit-road": true } },
@@ -495,10 +496,7 @@ const HAZARD_EVIDENCE: Draft["evidenceSemanticIds"] = ["motion.speed", "motion.c
 
 type TrafficClosers = { name: string; values?: Values; context?: Partial<RaceEventContextV1> };
 const TRAFFIC_CLOSERS: Record<string, TrafficClosers[]> = {
-  acc: [{ name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } }, { name: "pit status is missing", values: { "race.pit-status": undefined } }],
   "ac-evo": [{ name: "flag status is missing", values: { "race.flag-status": undefined } }, { name: "pit status is in_pit", values: { "race.pit-status": "in_pit" } }],
-  "f1-2025": [{ name: "safety car status is missing", values: { "race.safety-car-status": undefined } }, { name: "pit status is missing", values: { "race.pit-status": undefined } }],
-  iracing: [{ name: "on pit road", values: { "race.on-pit-road": true } }, { name: "pit road state is missing", values: { "race.on-pit-road": undefined } }],
   lmu: [{ name: "on pit road", values: { "race.on-pit-road": true } }, { name: "pit road state is missing", values: { "race.on-pit-road": undefined } }],
 };
 const TRAFFIC_COMMON_CLOSERS: TrafficClosers[] = [
@@ -510,7 +508,7 @@ const hazardAt = (state: PreviousValueState, ms: number, game: GameId, trafficAh
   timingCallAt(state, ms, game, trend({ trafficAhead }), "hazard-", values, context);
 
 describe("hazard-ahead callout", () => {
-  for (const game of GAP_GAMES) {
+  for (const game of TRAFFIC_GAMES) {
     test(`${game} hazard-stopped-ahead: fires for a stopped car within 8 seconds with the player above 20 m/s`, () => {
       expect(hazardAt(hazardState(), 1_000, game, [hazard("12", 400, "stopped")])).toEqual({
         eventKey: "hazard-stopped-ahead", subjectId: "hazard:12",
@@ -532,80 +530,80 @@ describe("hazard-ahead callout", () => {
     }
   }
 
-  for (const game of NO_GAP_GAMES) {
+  for (const game of NO_TRAFFIC_GAMES) {
     test(`${game} hazard-stopped-ahead: silent with a stopped car 100 m ahead and every gate value present (no traffic gate for this game)`, () => {
       expect(hazardAt(hazardState(), 1_000, game, [hazard("12", 100, "stopped")])).toBeNull();
     });
   }
 
-  test("hazard ranges: stopped car at 400.01 m and slow car at 320.01 m are silent (acc)", () => {
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 400.01, "stopped")])).toBeNull();
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 320.01, "slow")])).toBeNull();
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 350, "slow")])).toBeNull();
+  test("hazard ranges: stopped car at 400.01 m and slow car at 320.01 m are silent (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 400.01, "stopped")])).toBeNull();
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 320.01, "slow")])).toBeNull();
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 350, "slow")])).toBeNull();
   });
 
-  test("hazard player speed: fires at 20 m/s, silent at 19.99 m/s, silent with no speed (acc)", () => {
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 100, "stopped")], { "motion.speed": 20 })).not.toBeNull();
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 100, "stopped")], { "motion.speed": 19.99 })).toBeNull();
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("12", 100, "stopped")], { "motion.speed": undefined })).toBeNull();
+  test("hazard player speed: fires at 20 m/s, silent at 19.99 m/s, silent with no speed (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 100, "stopped")], { "motion.speed": 20 })).not.toBeNull();
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 100, "stopped")], { "motion.speed": 19.99 })).toBeNull();
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("12", 100, "stopped")], { "motion.speed": undefined })).toBeNull();
   });
 
-  test("hazard needs a gap trend; no trend means silence (acc)", () => {
-    const out = timingCallAt(hazardState(), 1_000, "acc", null, "hazard-");
+  test("hazard needs a gap trend; no trend means silence (ac-evo)", () => {
+    const out = timingCallAt(hazardState(), 1_000, "ac-evo", null, "hazard-");
     expect(out).toBeNull();
   });
 
-  test("a stopped car hides slow cars: the call counts only stopped cars and names the nearest stopped one (acc)", () => {
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard("3", 120, "slow"), hazard("4", 200, "stopped"), hazard("5", 250, "stopped")])).toEqual({
+  test("a stopped car hides slow cars: the call counts only stopped cars and names the nearest stopped one (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard("3", 120, "slow"), hazard("4", 200, "stopped"), hazard("5", 250, "stopped")])).toEqual({
       eventKey: "hazard-stopped-ahead", subjectId: "hazard:4",
       payload: { carCount: 2, distanceM: 200 }, evidenceSemanticIds: HAZARD_EVIDENCE,
     });
   });
 
-  test("a hazard with no car id is called under subject hazard:unknown (acc)", () => {
-    expect(hazardAt(hazardState(), 1_000, "acc", [hazard(null, 100, "stopped")])!.subjectId).toBe("hazard:unknown");
+  test("a hazard with no car id is called under subject hazard:unknown (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [hazard(null, 100, "stopped")])!.subjectId).toBe("hazard:unknown");
   });
 
-  test("acc hazard-stopped-ahead: same car is called once per 30 s, again at exactly 30 s", () => {
+  test("ac-evo hazard-stopped-ahead: same car is called once per 30 s, again at exactly 30 s", () => {
     const state = hazardState();
     const cars = [hazard("12", 100, "stopped")];
-    expect(hazardAt(state, 1_000, "acc", cars)).not.toBeNull();
-    expect(hazardAt(state, 10_000, "acc", cars)).toBeNull();
-    expect(hazardAt(state, 30_999, "acc", cars)).toBeNull();
-    expect(hazardAt(state, 31_000, "acc", cars)).not.toBeNull();
+    expect(hazardAt(state, 1_000, "ac-evo", cars)).not.toBeNull();
+    expect(hazardAt(state, 10_000, "ac-evo", cars)).toBeNull();
+    expect(hazardAt(state, 30_999, "ac-evo", cars)).toBeNull();
+    expect(hazardAt(state, 31_000, "ac-evo", cars)).not.toBeNull();
   });
 
-  test("acc hazard: a new stopped car is called at once even inside another car's 30 s cooldown", () => {
+  test("ac-evo hazard: a new stopped car is called at once even inside another car's 30 s cooldown", () => {
     const state = hazardState();
-    expect(hazardAt(state, 1_000, "acc", [hazard("12", 100, "stopped")])).not.toBeNull();
-    expect(hazardAt(state, 2_000, "acc", [hazard("12", 100, "stopped"), hazard("13", 150, "stopped")])!.payload).toEqual({ carCount: 2, distanceM: 100 });
+    expect(hazardAt(state, 1_000, "ac-evo", [hazard("12", 100, "stopped")])).not.toBeNull();
+    expect(hazardAt(state, 2_000, "ac-evo", [hazard("12", 100, "stopped"), hazard("13", 150, "stopped")])!.payload).toEqual({ carCount: 2, distanceM: 100 });
   });
 
-  test("acc hazard: a slow car that stops is called as stopped at once; a stopped car easing to slow is not called again", () => {
+  test("ac-evo hazard: a slow car that stops is called as stopped at once; a stopped car easing to slow is not called again", () => {
     const state = hazardState();
-    expect(hazardAt(state, 1_000, "acc", [hazard("12", 100, "slow")])!.eventKey).toBe("hazard-slow-ahead");
-    expect(hazardAt(state, 2_000, "acc", [hazard("12", 100, "stopped")])!.eventKey).toBe("hazard-stopped-ahead");
-    expect(hazardAt(state, 3_000, "acc", [hazard("12", 100, "slow")])).toBeNull();
+    expect(hazardAt(state, 1_000, "ac-evo", [hazard("12", 100, "slow")])!.eventKey).toBe("hazard-slow-ahead");
+    expect(hazardAt(state, 2_000, "ac-evo", [hazard("12", 100, "stopped")])!.eventKey).toBe("hazard-stopped-ahead");
+    expect(hazardAt(state, 3_000, "ac-evo", [hazard("12", 100, "slow")])).toBeNull();
   });
 
-  test("acc hazard-slow-ahead: only one slow call per 30 s across different cars, and the silenced car is also held for 30 s", () => {
+  test("ac-evo hazard-slow-ahead: only one slow call per 30 s across different cars, and the silenced car is also held for 30 s", () => {
     const state = hazardState();
-    expect(hazardAt(state, 1_000, "acc", [hazard("12", 100, "slow")])).not.toBeNull();
-    expect(hazardAt(state, 2_000, "acc", [hazard("13", 100, "slow")])).toBeNull();
-    expect(hazardAt(state, 31_000, "acc", [hazard("13", 100, "slow")])).toBeNull();
-    expect(hazardAt(state, 32_000, "acc", [hazard("13", 100, "slow")])).not.toBeNull();
+    expect(hazardAt(state, 1_000, "ac-evo", [hazard("12", 100, "slow")])).not.toBeNull();
+    expect(hazardAt(state, 2_000, "ac-evo", [hazard("13", 100, "slow")])).toBeNull();
+    expect(hazardAt(state, 31_000, "ac-evo", [hazard("13", 100, "slow")])).toBeNull();
+    expect(hazardAt(state, 32_000, "ac-evo", [hazard("13", 100, "slow")])).not.toBeNull();
   });
 
-  test("acc hazard: a clock that runs backwards forgets earlier calls", () => {
+  test("ac-evo hazard: a clock that runs backwards forgets earlier calls", () => {
     const state = hazardState();
     const cars = [hazard("12", 100, "stopped")];
-    expect(hazardAt(state, 100_000, "acc", cars)).not.toBeNull();
-    expect(hazardAt(state, 100_001, "acc", cars)).toBeNull();
-    expect(hazardAt(state, 50_000, "acc", cars)).not.toBeNull();
+    expect(hazardAt(state, 100_000, "ac-evo", cars)).not.toBeNull();
+    expect(hazardAt(state, 100_001, "ac-evo", cars)).toBeNull();
+    expect(hazardAt(state, 50_000, "ac-evo", cars)).not.toBeNull();
   });
 
-  test("hazard: non-finite session time is silent (acc)", () => {
-    expect(hazardAt(hazardState(), Number.NaN, "acc", [hazard("12", 100, "stopped")])).toBeNull();
+  test("hazard: non-finite session time is silent (ac-evo)", () => {
+    expect(hazardAt(hazardState(), Number.NaN, "ac-evo", [hazard("12", 100, "stopped")])).toBeNull();
   });
 });
 
@@ -621,7 +619,7 @@ const incidentAt = (state: PreviousValueState, ms: number, game: GameId, inciden
   timingCallAt(state, ms, game, trend({ incidents }), "incident-", values, context);
 
 describe("incident callouts", () => {
-  for (const game of GAP_GAMES) {
+  for (const game of TRAFFIC_GAMES) {
     test(`${game} incident-crash: fires for a lone crash once it has been stopped 3 s`, () => {
       expect(incidentAt(incidentState(), 4_000, game, [crash("c1", 1_000)])).toEqual(incidentDraft("incident-crash", "c1", 1, "turn 10", false, true));
     });
@@ -637,113 +635,113 @@ describe("incident callouts", () => {
     }
   }
 
-  for (const game of NO_GAP_GAMES) {
+  for (const game of NO_TRAFFIC_GAMES) {
     test(`${game} incident-crash: silent for a settled crash and every gate value present (no traffic gate for this game)`, () => {
       expect(incidentAt(incidentState(), 4_000, game, [crash("c1", 1_000)])).toBeNull();
       expect(incidentAt(incidentState(), 1_000, game, [pileup("p1", 1_000)])).toBeNull();
     });
   }
 
-  test("incident-crash age window: silent at 2.999 s, fires at 3 s and at 10 s, silent at 10.001 s (acc)", () => {
-    expect(incidentAt(incidentState(), 3_999, "acc", [crash("c1", 1_000)])).toBeNull();
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(incidentState(), 11_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(incidentState(), 11_001, "acc", [crash("c1", 1_000)])).toBeNull();
+  test("incident-crash age window: silent at 2.999 s, fires at 3 s and at 10 s, silent at 10.001 s (ac-evo)", () => {
+    expect(incidentAt(incidentState(), 3_999, "ac-evo", [crash("c1", 1_000)])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+    expect(incidentAt(incidentState(), 11_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+    expect(incidentAt(incidentState(), 11_001, "ac-evo", [crash("c1", 1_000)])).toBeNull();
   });
 
-  test("incidents behind, beyond 500 m, or without a distance are not called (acc)", () => {
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("behind", 1_000, { distanceM: -10 })])).toBeNull();
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("far", 1_000, { distanceM: 500.01 })])).toBeNull();
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("unknown", 1_000, { distanceM: null })])).toBeNull();
-    expect(incidentAt(incidentState(), 4_000, "acc", [crash("limit", 1_000, { distanceM: 500 })])).not.toBeNull();
+  test("incidents behind, beyond 500 m, or without a distance are not called (ac-evo)", () => {
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("behind", 1_000, { distanceM: -10 })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("far", 1_000, { distanceM: 500.01 })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("unknown", 1_000, { distanceM: null })])).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("limit", 1_000, { distanceM: 500 })])).not.toBeNull();
   });
 
-  test("incident payload carries afterCorner and car count from the incident (acc)", () => {
-    expect(incidentAt(incidentState(), 1_000, "acc", [pileup("p1", 1_000, { carCount: 5, cornerLabel: "Eau Rouge", afterCorner: true, lapFraction: 0.1 })])).toEqual(
+  test("incident payload carries afterCorner and car count from the incident (ac-evo)", () => {
+    expect(incidentAt(incidentState(), 1_000, "ac-evo", [pileup("p1", 1_000, { carCount: 5, cornerLabel: "Eau Rouge", afterCorner: true, lapFraction: 0.1 })])).toEqual(
       incidentDraft("incident-pileup", "p1", 5, "Eau Rouge", true, true),
     );
   });
 
-  test("acc incident-crash: one call per crash; repeated frames of the same crash stay silent", () => {
+  test("ac-evo incident-crash: one call per crash; repeated frames of the same crash stay silent", () => {
     const state = incidentState();
-    expect(incidentAt(state, 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(state, 5_000, "acc", [crash("c1", 1_000)])).toBeNull();
-    expect(incidentAt(state, 12_000, "acc", [crash("c1", 1_000)])).toBeNull();
+    expect(incidentAt(state, 4_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+    expect(incidentAt(state, 5_000, "ac-evo", [crash("c1", 1_000)])).toBeNull();
+    expect(incidentAt(state, 12_000, "ac-evo", [crash("c1", 1_000)])).toBeNull();
   });
 
-  test("acc incident calls keep 8 s apart; a second crash is called after the spacing", () => {
+  test("ac-evo incident calls keep 8 s apart; a second crash is called after the spacing", () => {
     const state = incidentState();
-    expect(incidentAt(state, 4_000, "acc", [crash("c1", 1_000)])).not.toBeNull();
-    expect(incidentAt(state, 6_000, "acc", [crash("c1", 1_000), crash("c2", 3_000)])).toBeNull();
-    expect(incidentAt(state, 12_000, "acc", [crash("c1", 1_000), crash("c2", 5_000)])).toEqual(incidentDraft("incident-crash", "c2", 1, "turn 10", false, true));
+    expect(incidentAt(state, 4_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+    expect(incidentAt(state, 6_000, "ac-evo", [crash("c1", 1_000), crash("c2", 3_000)])).toBeNull();
+    expect(incidentAt(state, 12_000, "ac-evo", [crash("c1", 1_000), crash("c2", 5_000)])).toEqual(incidentDraft("incident-crash", "c2", 1, "turn 10", false, true));
   });
 
-  test("acc incident: the incident nearest ahead of the player is called first", () => {
-    const out = incidentAt(incidentState(), 4_000, "acc", [crash("far", 1_000, { distanceM: 400 }), crash("near", 1_000, { distanceM: 100 })]);
+  test("ac-evo incident: the incident nearest ahead of the player is called first", () => {
+    const out = incidentAt(incidentState(), 4_000, "ac-evo", [crash("far", 1_000, { distanceM: 400 }), crash("near", 1_000, { distanceM: 100 })]);
     expect(out!.subjectId).toBe("incident:near");
   });
 
-  test("acc incident: at equal distance a pileup is called before a crash", () => {
-    const out = incidentAt(incidentState(), 4_000, "acc", [crash("c", 1_000, { distanceM: 100 }), pileup("p", 3_500, { distanceM: 100 })]);
+  test("ac-evo incident: at equal distance a pileup is called before a crash", () => {
+    const out = incidentAt(incidentState(), 4_000, "ac-evo", [crash("c", 1_000, { distanceM: 100 }), pileup("p", 3_500, { distanceM: 100 })]);
     expect(out!.eventKey).toBe("incident-pileup");
   });
 
-  test("acc incident: a crash that grows into a pileup is called again as a pileup and counted as fresh news", () => {
+  test("ac-evo incident: a crash that grows into a pileup is called again as a pileup and counted as fresh news", () => {
     const state = incidentState();
-    expect(incidentAt(state, 4_000, "acc", [crash("g", 1_000)])!.eventKey).toBe("incident-crash");
-    expect(incidentAt(state, 13_000, "acc", [pileup("g", 1_000, { carCount: 2 })])).toEqual(incidentDraft("incident-pileup", "g", 2, "turn 10", false, true));
-    expect(incidentAt(state, 22_000, "acc", [pileup("g", 1_000, { carCount: 2 })])).toBeNull();
+    expect(incidentAt(state, 4_000, "ac-evo", [crash("g", 1_000)])!.eventKey).toBe("incident-crash");
+    expect(incidentAt(state, 13_000, "ac-evo", [pileup("g", 1_000, { carCount: 2 })])).toEqual(incidentDraft("incident-pileup", "g", 2, "turn 10", false, true));
+    expect(incidentAt(state, 22_000, "ac-evo", [pileup("g", 1_000, { carCount: 2 })])).toBeNull();
   });
 
-  test("acc incident-pileup: a group first seen long after it formed is too old to call", () => {
-    expect(incidentAt(incidentState(), 11_001, "acc", [pileup("p", 1_000)])).toBeNull();
-    expect(incidentAt(incidentState(), 11_000, "acc", [pileup("p", 1_000)])).not.toBeNull();
+  test("ac-evo incident-pileup: a group first seen long after it formed is too old to call", () => {
+    expect(incidentAt(incidentState(), 11_001, "ac-evo", [pileup("p", 1_000)])).toBeNull();
+    expect(incidentAt(incidentState(), 11_000, "ac-evo", [pileup("p", 1_000)])).not.toBeNull();
   });
 
-  test("acc incident-pileup: calling again for the same id after it cleared and returned 8 s later", () => {
+  test("ac-evo incident-pileup: calling again for the same id after it cleared and returned 8 s later", () => {
     const state = incidentState();
-    expect(incidentAt(state, 20_000, "acc", [pileup("p", 20_000)])).not.toBeNull();
-    expect(incidentAt(state, 22_000, "acc", [pileup("p", 20_000)])).toBeNull();
-    expect(incidentAt(state, 24_000, "acc", [])).toBeNull();
-    expect(incidentAt(state, 27_999, "acc", [pileup("p", 20_000)])).toBeNull();
-    expect(incidentAt(state, 28_000, "acc", [pileup("p", 20_000)])).not.toBeNull();
+    expect(incidentAt(state, 20_000, "ac-evo", [pileup("p", 20_000)])).not.toBeNull();
+    expect(incidentAt(state, 22_000, "ac-evo", [pileup("p", 20_000)])).toBeNull();
+    expect(incidentAt(state, 24_000, "ac-evo", [])).toBeNull();
+    expect(incidentAt(state, 27_999, "ac-evo", [pileup("p", 20_000)])).toBeNull();
+    expect(incidentAt(state, 28_000, "ac-evo", [pileup("p", 20_000)])).not.toBeNull();
   });
 
-  test("acc incident: a clock that runs backwards forgets earlier calls", () => {
+  test("ac-evo incident: a clock that runs backwards forgets earlier calls", () => {
     const state = incidentState();
-    expect(incidentAt(state, 100_000, "acc", [pileup("p", 100_000)])).not.toBeNull();
-    expect(incidentAt(state, 100_001, "acc", [pileup("p", 100_000)])).toBeNull();
-    expect(incidentAt(state, 99_000, "acc", [pileup("p", 100_000)])).not.toBeNull();
+    expect(incidentAt(state, 100_000, "ac-evo", [pileup("p", 100_000)])).not.toBeNull();
+    expect(incidentAt(state, 100_001, "ac-evo", [pileup("p", 100_000)])).toBeNull();
+    expect(incidentAt(state, 99_000, "ac-evo", [pileup("p", 100_000)])).not.toBeNull();
   });
 
-  test("incident: no gap trend or non-finite time is silent (acc)", () => {
-    expect(timingCallAt(incidentState(), 4_000, "acc", null, "incident-")).toBeNull();
-    expect(incidentAt(incidentState(), Number.NaN, "acc", [crash("c1", 1_000)])).toBeNull();
+  test("incident: no gap trend or non-finite time is silent (ac-evo)", () => {
+    expect(timingCallAt(incidentState(), 4_000, "ac-evo", null, "incident-")).toBeNull();
+    expect(incidentAt(incidentState(), Number.NaN, "ac-evo", [crash("c1", 1_000)])).toBeNull();
   });
 
-  test("acc triggerTimings forwards hazard and incident calls after gap calls in one batch", () => {
+  test("ac-evo triggerTimings forwards hazard and incident calls after gap calls in one batch", () => {
     const out = timingAt(createPreviousValueState(), 4_000, {
-      game: "acc",
+      game: "ac-evo",
       gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), trafficAhead: [hazard("12", 100, "stopped")], incidents: [crash("c1", 1_000)] }),
     });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "hazard-stopped-ahead", "incident-crash"]);
   });
 
-  test("acc triggerTimings returns hazard and incident calls even with no gap call", () => {
+  test("ac-evo triggerTimings returns hazard and incident calls even with no gap call", () => {
     const out = timingAt(createPreviousValueState(), 4_000, {
-      game: "acc",
+      game: "ac-evo",
       gapTrend: trend({ trafficAhead: [hazard("12", 100, "stopped")], incidents: [crash("c1", 1_000)] }),
     });
     expect(out.map(event => event.eventKey)).toEqual(["hazard-stopped-ahead", "incident-crash"]);
   });
 
-  test("acc triggerTimings: hazard still fires in a non-race session because only the gap gate needs a race (acc)", () => {
+  test("ac-evo triggerTimings: gap and hazard calls both fire in a non-race session", () => {
     const out = timingAt(createPreviousValueState(), 4_000, {
-      game: "acc",
+      game: "ac-evo",
       values: { "session.session-type": "practice" },
       gapTrend: trend({ ahead: neighbour("6", 2, 0.5, 0.15), trafficAhead: [hazard("12", 100, "stopped")] }),
     });
-    expect(out.map(event => event.eventKey)).toEqual(["hazard-stopped-ahead"]);
+    expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "hazard-stopped-ahead"]);
   });
 });
 

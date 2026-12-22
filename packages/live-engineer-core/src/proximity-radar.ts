@@ -3,7 +3,7 @@ import { BEEP_FULL_RANGE_SPEED_MPS, DEFAULT_RADAR_SENSITIVITY, RADAR_MAX_CARS, b
 import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
 import type { SpotterObservationV1 } from "./race-events/contracts";
 import { SPOTTER_IDLE, SPOTTER_RESET, SpotterObserver, type SpotterObserverOptions } from "./race-events/spotter-observer";
-import { CAUTION_SEMANTIC_IDS, isCautionStatus, isPitStatus } from "./race-events/status";
+import { CAUTION_SEMANTIC_IDS, isCautionStatus, isFormationPhase, isPitStatus } from "./race-events/status";
 
 export const RADAR_PLAYER_WIDTH_M = 1.8;
 export const RADAR_PLAYER_LENGTH_M = 4.8;
@@ -13,6 +13,7 @@ const BEHIND_EXTRA_LENGTH_M = 0.4;
 const MAX_SPEED_DELTA_MPS = 20;
 const CLOSE_LATERAL_M = 1;
 const MAX_COMPETITORS = 64;
+const MAX_LEVEL_HEIGHT_M = 3;
 const POSITION_GAMES: Record<string, true> = { acc: true, "f1-2025": true, "ac-evo": true, lmu: true };
 
 export interface ProximityRadarResult {
@@ -131,7 +132,7 @@ export class ProximityRadar {
       sessionTimeMs,
       carLeftRight,
       playerSpeedMps: finite(speed) ? speed : undefined,
-      formationLap: phase === 2 || phase === 3 || phase === 4,
+      formationLap: isFormationPhase(frame.simulator, phase),
       pitContext: this.pitContext(frame),
       cautionContext: this.cautionContext(frame),
     });
@@ -183,6 +184,11 @@ export class ProximityRadar {
       if (i !== playerRow && (!connected || connected[i] === true)) this.knownCars.add(indexes[i] as number);
     }
 
+    const heights = this.array(frame, "motion.competitor.position-y");
+    const positionsY = heights?.length === count ? heights : undefined;
+    const playerRowY = positionsY?.[playerRow];
+    const playerY = finite(playerRowY) ? playerRowY : this.fresh(frame, "motion.position-y");
+
     advanceMotionHeading(this.playerMotion, playerX, playerZ);
     const heading = this.playerMotion.heading;
     if (!yaws || yaws.some((yaw) => !finite(yaw))) {
@@ -212,6 +218,8 @@ export class ProximityRadar {
         const x = positionsX[i];
         const z = positionsZ[i];
         if (!finite(x) || !finite(z)) continue;
+        const y = positionsY?.[i];
+        if (finite(y) && finite(playerY) && Math.abs(y - playerY) > MAX_LEVEL_HEIGHT_M) continue;
         const speed = speeds?.[i];
         if (speeds && !finite(speed)) continue;
         if (finite(speed) && playerSpeed !== undefined && Math.abs(speed - playerSpeed) > MAX_SPEED_DELTA_MPS) continue;
@@ -258,7 +266,7 @@ export class ProximityRadar {
 
   private runSpotter(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, playerSpeed: number | undefined, opponents: { id: string; x: number; z: number; speedMps?: number }[]): SpotterObservationV1 {
     const phase = this.fresh(frame, "session.session-state");
-    const formationLap = frame.simulator === "acc" ? phase !== 5 : phase === 2 || phase === 3 || phase === 4;
+    const formationLap = frame.simulator === "acc" ? phase !== 5 : isFormationPhase(frame.simulator, phase);
     return this.spotter.observe({
       sessionId: String(frame.sessionId ?? ""),
       timelineEpoch: this.timelineEpoch,

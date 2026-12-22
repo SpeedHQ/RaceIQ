@@ -39,7 +39,7 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
   SESSION_TIMING: ids(
     "session.session-type", "session.session-state", "session.phase", "session.session-flags", "session.is-spectating",
     "timing.session-time-remain", "timing.session-time-total", "session.laps-remaining", "timing.lap-number",
-    "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap-valid", "timing.last-lap",
+    "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap", "timing.current-lap-valid", "timing.last-lap",
     "timing.predicted-lap-time", "timing.sector.current-index", "timing.track-length", "timing.total-laps", "race.race-position",
     "timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on", "timing.is-last-lap",
     "race.player-class-position", "race.race-start-at", "session.game-phase", "race.result-status", "race.finish-status",

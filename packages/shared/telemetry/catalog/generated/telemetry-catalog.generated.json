@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "b25dc53fa6174d339d159e94332ca37074144837535fe483ac5addf4dc437c3a"
+    "contentHash": "ab59631965dec809832da728be604a74153a17d7edc2bd14522ca5b736281091"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -28479,30 +28479,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posX"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-x:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posX"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "7e5584519152c8504b15b3fd23fdfba6b16232ff8ed800a46efa1da2d96227ee"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -28624,49 +28612,37 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posY"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-y:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posY"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "89fd89aa6a090c3c098a5eb2b083b8326b2a89502ba950227dbb5ae6cf4be477"
-          }
+          "limitations": []
         },
         "acc": {
+          "kind": "unavailable",
+          "reason": "source-not-provided",
+          "description": "ACC broadcasting reports only a 2D world position; the Y column is a placeholder, not a measured height."
+        },
+        "ac-evo": {
           "kind": "direct",
           "nativeUnit": "m",
           "sources": [
-            "acc.broadcastPositionY"
+            "acc.acEvo.carPositionY"
           ],
           "freshness": "continuous",
-          "description": "acc parser exposes 1 linked field.",
+          "description": "ac-evo parser exposes 1 linked field.",
           "provenance": {
             "origin": "parser",
-            "artifact": "packages/game-acc/src/parser.ts"
+            "artifact": "packages/game-ac-evo/src/parser.ts"
           },
           "limitations": []
-        },
-        "ac-evo": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "AC Evo persisted shared-memory capture does not contain ACC Broadcast UDP state."
         },
         "iracing": {
           "kind": "unavailable",
@@ -28674,9 +28650,30 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "lmu": {
-          "kind": "unavailable",
-          "reason": "source-not-provided",
-          "description": "This parser does not expose an equivalent source value."
+          "kind": "normalized",
+          "nativeUnit": "m",
+          "sources": [
+            "lmu.competitorPositionY"
+          ],
+          "freshness": "continuous",
+          "normalization": "native scoring position.y aligned by scoring mID; null when unavailable",
+          "description": "lmu parser exposes 1 linked field.",
+          "provenance": {
+            "origin": "parser",
+            "artifact": "packages/game-lmu/src/normalizer.ts"
+          },
+          "limitations": [],
+          "execution": {
+            "kind": "conversion",
+            "id": "lmu:motion.competitor.position-y:normalized",
+            "version": "1",
+            "deterministic": true,
+            "declaredInputs": [
+              "lmu.competitorPositionY"
+            ],
+            "missingDataPolicy": "drop-missing",
+            "codeHash": "9aef28da1d57e41d7da2e63d5e8d576a3aad466e4cc57d51f6b8d288521e9edb"
+          }
         },
         "ams2": {
           "kind": "unavailable",
@@ -28739,30 +28736,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posZ"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-z:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posZ"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "e2e739988afe014960f5aa7c6e18562e8f1929168b0dc2f5abb5b7b750e0c657"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -41882,30 +41867,18 @@
           "limitations": []
         },
         "ams2": {
-          "kind": "normalized",
+          "kind": "direct",
           "nativeUnit": "enum",
           "sources": [
             "ams2.finishStatus"
           ],
           "freshness": "continuous",
-          "normalization": "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0",
           "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ams2/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "ams2:race.finish-status:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "ams2.finishStatus"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "f203e7a9d544e662fec3a79b6d111692776809d48652708a786042a133dd6da1"
-          }
+          "limitations": []
         },
         "gt7": {
           "kind": "unavailable",
@@ -86470,10 +86443,10 @@
       {
         "path": "f1.grid[].posX",
         "label": "Pos X",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos X source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position X in metres for each competitor.",
         "semanticId": "motion.competitor.position-x",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -86482,10 +86455,10 @@
       {
         "path": "f1.grid[].posY",
         "label": "Pos Y",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos Y source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position Y in metres for each competitor.",
         "semanticId": "motion.competitor.position-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -86494,10 +86467,10 @@
       {
         "path": "f1.grid[].posZ",
         "label": "Pos Z",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos Z source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position Z in metres for each competitor.",
         "semanticId": "motion.competitor.position-z",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -90265,7 +90238,7 @@
         "label": "Broadcast Position Y",
         "unit": "m",
         "dataType": "readonly number[]",
-        "description": "Broadcast Position Y source value reported by acc in m.",
+        "description": "ACC broadcasting reports only a 2D world position; the Y column is a placeholder, not a measured height.",
         "semanticId": "motion.competitor.position-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -92976,6 +92949,17 @@
         "dataType": "readonly number[]",
         "description": "World X of every active lobby car; index is the shared-memory car slot.",
         "semanticId": "motion.competitor.position-x",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
+        "path": "acc.acEvo.carPositionY",
+        "label": "Car Position Y",
+        "unit": "m",
+        "dataType": "readonly number[]",
+        "description": "Car Position Y source value reported by ac-evo in m.",
+        "semanticId": "motion.competitor.position-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
         "retention": "exact"
@@ -108526,6 +108510,17 @@
         "retention": "exact"
       },
       {
+        "path": "lmu.competitorPositionY",
+        "label": "Competitor Position Y",
+        "unit": "m",
+        "dataType": "readonly (number | null)[]",
+        "description": "LMU competitor world height in the canonical frame shared with player motion.position-y, aligned with competitorCarIndex.",
+        "semanticId": "motion.competitor.position-y",
+        "sourceKind": "extension",
+        "recordedByRaceIQ": true,
+        "retention": "exact"
+      },
+      {
         "path": "lmu.competitorPositionZ",
         "label": "Competitor Position Z",
         "unit": "m",
@@ -112113,13 +112108,13 @@
         "recorded": 208
       },
       "ac-evo": {
-        "total": 304,
+        "total": 305,
         "packet": 127,
-        "extension": 145,
+        "extension": 146,
         "sdk": 0,
         "yaml": 0,
         "setup": 32,
-        "recorded": 272
+        "recorded": 273
       },
       "iracing": {
         "total": 981,
@@ -112131,13 +112126,13 @@
         "recorded": 731
       },
       "lmu": {
-        "total": 273,
+        "total": 274,
         "packet": 127,
-        "extension": 146,
+        "extension": 147,
         "sdk": 0,
         "yaml": 0,
         "setup": 0,
-        "recorded": 273
+        "recorded": 274
       },
       "ams2": {
         "total": 118,

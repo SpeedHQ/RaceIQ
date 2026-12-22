@@ -1,4 +1,5 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import { enumCode } from "../common";
 import { defineHandler, type Emit } from "../types";
 
 const RAIN_SAMPLE_INTERVAL_MS = 10000;
@@ -46,9 +47,9 @@ export const rainChangedFromRainCode = defineHandler({
   emits: ["rain-changed"],
   createState: createRainState,
   run({ frame, sessionTimeMs }, state, emit) {
-    const raw = frame.ok("weather.rain-intensity-code");
+    const raw = enumCode(frame.ok("weather.rain-intensity-code"));
     stepRain(state, sessionTimeMs, emit, "weather.rain-intensity-code", () => {
-      if (!finite(raw) || !Number.isInteger(raw) || raw < 0 || raw > 5) return null;
+      if (raw === undefined || raw < 0 || raw > 5) return null;
       return { intensity: raw, bucket: raw === 0 ? "clear" : raw <= 2 ? "light" : "heavy" };
     });
   },
