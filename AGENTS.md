@@ -506,7 +506,15 @@ initServerGameAdapters();
 
 **Known issue**: ACC shared memory tests fail on macOS due to `@libsql/client` module resolution (Windows-only feature).
 
-**Recording fixtures**: new recording-driven tests use dump-mode `.riqdump` fixtures created with `bun run fixtures:create`. Existing `.bin` recordings are kept only for the tests already using them; see [test fixtures](packages/test-fixtures/README.md#fixtures-and-artifacts). Files of 5 MB or more are [stored outside this repository](packages/test-fixtures/README.md#large-fixtures).
+**Recording fixtures**: new recording-driven tests use dump-mode `.riqdump` fixtures created with `bun run fixtures:create`. Existing `.bin` recordings are kept only for the tests already using them; see [test fixtures](packages/test-fixtures/README.md#fixtures-and-artifacts).
+
+**Where fixtures live:**
+- Under 5 MB: committed here, mainly in `packages/test-fixtures/artifacts/sessions/` and each game package's `test/fixtures/`.
+- 5 MB or more (recordings, source 3D models, demo videos): in the public [SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository at the same repo-relative paths. Never commit them here. The last `.gitignore` block lists them and `packages/test-fixtures/remote-fixtures.json` pins the commit.
+- Test runners and scripts download what they need. If a direct `bun test` reports a missing fixture, run the `bun run fixtures:pull "<path>"` command it prints.
+- Pulled files are read-only links into a cache shared by all worktrees (`~/.cache/raceiq/fixtures`). Never edit or `chmod` them.
+- To add or change one, open a PR in raceiq-fixtures, then update the pin and `.gitignore` block here; see [large fixtures](packages/test-fixtures/README.md#large-fixtures).
+- A test that builds a fixture name at runtime must be listed in `DECLARED` in `packages/test-support/src/data/fixture-needs.ts`, or the runner will not download it.
 
 ### CI/CD
 **Mars runner labels:** In GitHub Actions, a `runs-on` list of Mars labels is an OR selector. Use both the Windows and macOS labels when a job must be eligible for either platform; do not create a per-OS matrix unless the job must run once on each platform.
