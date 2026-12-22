@@ -392,6 +392,18 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
     description: "F1 Session packet sessionTimeLeft (native u16 whole seconds) multiplied by 1000 by the parser.",
     freshness: "session-update",
   },
+  "f1.grid[].posX": {
+    unit: "m",
+    description: "F1 Motion packet world position X in metres for each competitor.",
+  },
+  "f1.grid[].posY": {
+    unit: "m",
+    description: "F1 Motion packet world position Y in metres for each competitor.",
+  },
+  "f1.grid[].posZ": {
+    unit: "m",
+    description: "F1 Motion packet world position Z in metres for each competitor.",
+  },
   "f1.grid[].gapToLeader": {
     unit: "s",
     description: "F1 LapData deltaToRaceLeader (minutes part * 60 + millisecond part) for each competitor; native game value, not estimated.",

@@ -17,5 +17,15 @@
 - Race Engineer: stopped cars sitting on track are now called out even when they never moved, and stopped-car warnings have the highest priority.
 - Race Engineer: stopped or slow cars ahead are now called out up to eight seconds ahead, including cars moving back onto the track from the run-off.
 - Race Engineer: gap callouts ignore off-track and pit cars, repeat only when the gap keeps changing in the announced direction, read repeated gaps briefly as "Now ... gap" with minutes and seconds, and omit gap-change rates that exceed the current gap.
+- Race Engineer: F1 25: the proximity radar and spotter now work.
+- Race Engineer: iRacing: the spotter, flag, and gap callouts now work during races, and full-course cautions quiet the spotter instead of blue flags.
+- Race Engineer: iRacing: yellow, blue, and black flags are now called out.
+- Race Engineer: Assetto Corsa Competizione: penalty and rain callouts now work.
+- Race Engineer: Automobilista 2: the finish callout now works.
+- Race Engineer: Forza Motorsport and Automobilista 2: each completed lap is now called once, with the correct lap number.
+- Race Engineer: Assetto Corsa Competizione and F1 25: tyres that are already hot on the first lap are now called out.
+- Race Engineer: F1 25 and iRacing: final-lap and green-flag callouts no longer play outside races.
 
 ### Internal
+
+- Race Engineer coverage no longer lists callouts that cannot fire in ACC, Automobilista 2, F1 25, Forza Motorsport, and iRacing, and a test fails when a supported callout depends on telemetry the live frame does not carry.

@@ -47,6 +47,33 @@ describe("compiled telemetry resolver native sources", () => {
     }
   });
 
+  test("resolves F1 competitor world positions as metres and never publishes a partial or shifted position column", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
+      simulator: "f1-2025",
+      requested: [{ semanticId: "motion.competitor.position-x" }, { semanticId: "motion.competitor.position-z" }],
+    });
+    const complete = resolver.createFrameView(
+      packet("f1-2025", { f1: { grid: [{ posX: 101.5, posZ: -40 }, { posX: -7, posZ: 0 }] } } as never),
+      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n },
+    );
+    expect(complete.resolveValue(resolver.slot("motion.competitor.position-x"))).toMatchObject({ state: "ok", value: [101.5, -7] });
+    expect(complete.resolveValue(resolver.slot("motion.competitor.position-z"))).toMatchObject({ state: "ok", value: [-40, 0] });
+    const frame = resolver.createFrameView(
+      packet("f1-2025", { f1: { grid: [{ posX: 101.5, posZ: -40 }, { posZ: 12 }, { posX: -7, posZ: 0 }] } } as never),
+      { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n },
+    );
+    const x = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-x"));
+    const z = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-z"));
+    expect(x).toMatchObject({ state: "invalid", value: null });
+    expect(z).toMatchObject({ state: "ok", value: [-40, 12, 0] });
+  });
+
+  test("resolves the AMS2 parser's finish status code", () => {
+    const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator: "ams2", requested: [{ semanticId: "race.finish-status" }] });
+    const frame = resolver.createFrameView(packet("ams2", { ams2: { finishStatus: 1 } } as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n });
+    expect(frame.resolveValue(resolver.slot("race.finish-status"))).toMatchObject({ state: "ok", value: "1" });
+  });
+
   test("reads per-wheel values in declared catalog order", () => {
     const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
       simulator: "fm-2023",

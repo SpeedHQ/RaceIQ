@@ -63,7 +63,7 @@ const coreScenarios: Scenario[] = [
   fire("tyres-hot", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 100), emits: [["tyres-hot", { lap: 3, temperature: 100, sector: 2 }, CORE_EVIDENCE]] }]),
   silent("tyres-hot", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 99.99) }]),
   fire("tyres-cooking", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 180), emits: [["tyres-cooking", { lap: 3, temperature: 180, sector: 2 }, CORE_EVIDENCE]] }]),
-  silent("tyres-cooking", [coreArm(120), { ms: 1000, values: coreTyres(3, 2, 179.99) }]),
+  silent("tyres-cooking", [coreArm(120), { ms: 1000, values: coreTyres(3, 2, 179.99), emits: [["tyres-hot", { lap: 3, temperature: 179.99, sector: 2 }, CORE_EVIDENCE]] }]),
   silent("tyres-cold", [coreArm(), { ms: 1000, values: coreTyres(2, 2, 60) }, { ms: 2000, values: coreTyres(3, 1, 60) }, { ms: 3000, values: coreTyres(3, 2, 60), context: { pit: true } }]),
 ];
 
@@ -115,7 +115,7 @@ const penaltyCodeScenarios: Scenario[] = [
     { ms: 3000, values: penaltyCode(21), emits: [["penalty-issued", { previousCode: 5, code: 21 }, ["race.penalty-code"]]] },
   ]),
   silent("penalty-issued", [
-    { ms: 0, values: penaltyCode(7) }, { ms: 1000, values: penaltyCode(22) }, { ms: 2000, values: penaltyCode(9) },
+    { ms: 0, values: penaltyCode(7) }, { ms: 1000, values: penaltyCode(23) }, { ms: 2000, values: penaltyCode(9) },
     { ms: 3000, values: penaltyCode(9) }, { ms: 4000, values: penaltyCode(1.5) }, { ms: 5000, values: penaltyCode(0) },
   ]),
 ];
@@ -174,6 +174,19 @@ const statusFlagScenarios: Scenario[] = [
     { ms: 0, values: status("green", 3) },
     { ms: 1000, values: status("red", 3), context: { pit: true }, emits: [flagChange("green", "red", STATUS_EVIDENCE)] },
     { ms: 2000, values: status("red", 3), context: { formation: true } },
+  ]),
+];
+
+const raceFlags = (bits: number): Values => ({ "session.session-flags": bits, "session.session-type": "race" });
+const FLAGS_EVIDENCE = ["session.session-flags"];
+const sessionFlagScenarios: Scenario[] = [
+  silent("flag-change", [{ ms: 0, values: raceFlags(0) }, { ms: 1000, values: raceFlags(0x4) }, { ms: 2000, values: raceFlags(0x1) }]),
+  fire("flag-change", [
+    { ms: 0, values: raceFlags(0) },
+    { ms: 1000, values: raceFlags(REPAIR_BIT), emits: [flagChange("none", "repair", FLAGS_EVIDENCE)] },
+    { ms: 2000, values: raceFlags(0x8), emits: [flagChange("repair", "yellow", FLAGS_EVIDENCE)] },
+    { ms: 3000, values: raceFlags(0x20), emits: [flagChange("yellow", "blue", FLAGS_EVIDENCE)] },
+    { ms: 4000, values: raceFlags(0x10000), emits: [flagChange("blue", "black", FLAGS_EVIDENCE)] },
   ]),
 ];
 
@@ -278,7 +291,7 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [penaltyIssuedFromCount, penaltyCountScenarios],
   [flagChangeFromFlagStatus, statusFlagScenarios],
   [flagChangeFromFlagStatusInSession, statusFlagScenarios],
-  [flagChangeFromSessionFlags, statusFlagScenarios],
+  [flagChangeFromSessionFlags, sessionFlagScenarios],
   [flagChangeFromLmuState, lmuFlagScenarios],
   [drsFromActiveFlag, drsScenarios],
   [rainChangedFromWeatherType, rainScenarios("weather.weather-type", "2", "3", 3, "4", 4)],

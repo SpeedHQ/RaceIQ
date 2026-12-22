@@ -47,15 +47,16 @@ function stepCoreTyres(
   const sector = freshOk(frame, "timing.sector.current-index");
   const temps = fourCornerAverage(freshOk(frame, "tire.temperature.core"));
   const previous = state.previous;
-  if (armTyres(state, lap, temps)) return;
+  if (armTyres(state, lap, undefined)) return;
   if (!finite(lap) || sector !== CORE_MEASUREMENT_SECTOR || context.pit || !finite(temps)) return;
   observeCoreTyres(state, previous, lap, temps, emit);
 }
 
 function observeCoreTyres(state: TyreState, previous: TyreState["previous"], lap: number, temps: number, emit: CoreTyreEmit): void {
   const bucket = tyreBucket(temps);
+  if (!coreCallDue(previous, bucket, lap)) return;
   state.previous = { startLap: previous?.startLap, bucket };
-  if (bucket === "normal" || !coreCallDue(previous, bucket, lap)) return;
+  if (bucket === "normal") return;
   emit(`tyres-${bucket}`, { lap, temperature: temps, sector: CORE_MEASUREMENT_SECTOR }, CORE_TYRE_EVIDENCE);
 }
 

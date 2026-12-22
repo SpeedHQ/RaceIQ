@@ -59,6 +59,15 @@ describe("race-finished placement", () => {
     }
   });
 
+  test("AMS2 string finish status: finished fires once, retired and disqualified do not", () => {
+    for (const [status, expected] of [["1", ["race-finished"]], ["2", []], ["3", []]] as const) {
+      const step = harness("ams2", { ...race, "race.finish-status": "0", "race.race-position": 6 });
+      step(0);
+      expect(keysOf(step(1, { "race.finish-status": status }), "SessionEndMessages")).toEqual([...expected]);
+      expect(keysOf(step(2, { "race.finish-status": status }), "SessionEndMessages")).toEqual([]);
+    }
+  });
+
   test("a DNF or non-race session is not a finish", () => {
     const dnf = harness("lmu", { ...race, "race.finish-status": 0 });
     dnf(0);

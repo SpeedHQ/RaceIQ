@@ -198,3 +198,16 @@ test("a stream change forgets the heading", () => {
   expect(feed(radar, makeFrame(1, { x: 0, z: 10 }, [])).radar?.state).toBe("live");
   expect(feed(radar, { ...makeFrame(2, { x: 0, z: 20 }, []), streamId: "other" }).radar?.state).toBe("waiting");
 });
+
+const iracingSpotter = (extra: Record<string, unknown>) =>
+  feed(new ProximityRadar(), makeFrame(0, { x: 0, z: 0, speed: 30 }, [], { "identity.car-left-right": 2, "session.session-state": 4, "motion.speed": 30, ...extra }, "iracing")).spotter;
+
+test("iRacing spotter calls a car left while racing and stays quiet in warmup and parade laps", () => {
+  expect(iracingSpotter({})).toMatchObject({ kind: "sides", left: ["native-left"] });
+  for (const state of [2, 3]) expect(iracingSpotter({ "session.session-state": state })!.kind).toBe("suppressed");
+});
+
+test("iRacing blue and local yellow flags keep the spotter live, full-course caution and red mute it", () => {
+  for (const flags of [0x20, 0x40, 0x8, 0x100]) expect(iracingSpotter({ "session.session-flags": flags })!.left).toEqual(["native-left"]);
+  for (const flags of [0x10, 0x4000, 0x8000, 0x200, 0x4020]) expect(iracingSpotter({ "session.session-flags": flags })!.kind).toBe("suppressed");
+});

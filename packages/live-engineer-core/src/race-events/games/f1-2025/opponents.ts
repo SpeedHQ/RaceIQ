@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  INCIDENT_CRASH_AND_PILEUP, battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
+  battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, heavyTrafficHandler, multiclassTraffic, opponentLaps, proximityPositions, type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { notBuilt, noData, supported, type AreaCallouts } from "../../types";
 
@@ -23,17 +23,16 @@ const TRAFFIC_IDS = {
   readiness: ["session.session-type", "race.flag-status"],
 } as const;
 
+const unfedTraffic = notBuilt("no-game-branch", "no incident or hazard source feeds this game");
+
 export const f12025Opponents: AreaCallouts<"f1-2025", "opponents"> = {
   "gap-trend": supported(gapTrendHandler(TIMING_IDS, timing)),
   "battle-ahead": supported(battleAheadHandler(TIMING_IDS, timing)),
   "lap-pace-neighbour": supported(lapPaceNeighbourHandler(TIMING_IDS, timing)),
-  incident: supported(incidentHandler({
-    requires: ["race.safety-car-status", "race.pit-status"],
-    readiness: ["motion.speed", "session.session-type", "race.flag-status"],
-  }, trafficOpen, INCIDENT_CRASH_AND_PILEUP)),
-  hazard: supported(hazardHandler(TRAFFIC_IDS, trafficOpen)),
+  incident: unfedTraffic,
+  hazard: unfedTraffic,
   "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
-  "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
+  "risky-driver-near": unfedTraffic,
   "opponent-lap-completed": supported(opponentLaps),
   "multiclass-traffic": noData(multiclassTraffic),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),

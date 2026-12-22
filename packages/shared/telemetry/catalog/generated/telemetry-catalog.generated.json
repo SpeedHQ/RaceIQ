@@ -6,7 +6,7 @@
     "generator": {
       "name": "RaceIQ telemetry-catalog generator"
     },
-    "contentHash": "b25dc53fa6174d339d159e94332ca37074144837535fe483ac5addf4dc437c3a"
+    "contentHash": "633666136f44df689fe4549c373da7bf3e3f79261d301f0d06ee6ac6303d1e52"
   },
   "generatedFrom": [
     "packages/tooling-catalog/src/root.ts",
@@ -28479,30 +28479,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posX"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-x:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posX"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "7e5584519152c8504b15b3fd23fdfba6b16232ff8ed800a46efa1da2d96227ee"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -28624,30 +28612,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posY"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-y:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posY"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "89fd89aa6a090c3c098a5eb2b083b8326b2a89502ba950227dbb5ae6cf4be477"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -28739,30 +28715,18 @@
           "description": "This parser does not expose an equivalent source value."
         },
         "f1-2025": {
-          "kind": "normalized",
-          "nativeUnit": "count",
+          "kind": "direct",
+          "nativeUnit": "m",
           "sources": [
             "f1.grid[].posZ"
           ],
           "freshness": "continuous",
           "description": "f1-2025 parser exposes 1 linked field.",
-          "normalization": "convert count to m",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-f1-2025/src/f1-state.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "f1-2025:motion.competitor.position-z:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "f1.grid[].posZ"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "e2e739988afe014960f5aa7c6e18562e8f1929168b0dc2f5abb5b7b750e0c657"
-          }
+          "limitations": []
         },
         "acc": {
           "kind": "direct",
@@ -41882,30 +41846,18 @@
           "limitations": []
         },
         "ams2": {
-          "kind": "normalized",
+          "kind": "direct",
           "nativeUnit": "enum",
           "sources": [
             "ams2.finishStatus"
           ],
           "freshness": "continuous",
-          "normalization": "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0",
           "description": "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.",
           "provenance": {
             "origin": "parser",
             "artifact": "packages/game-ams2/src/normalizer.ts"
           },
-          "limitations": [],
-          "execution": {
-            "kind": "conversion",
-            "id": "ams2:race.finish-status:normalized",
-            "version": "1",
-            "deterministic": true,
-            "declaredInputs": [
-              "ams2.finishStatus"
-            ],
-            "missingDataPolicy": "require-all",
-            "codeHash": "f203e7a9d544e662fec3a79b6d111692776809d48652708a786042a133dd6da1"
-          }
+          "limitations": []
         },
         "gt7": {
           "kind": "unavailable",
@@ -86470,10 +86422,10 @@
       {
         "path": "f1.grid[].posX",
         "label": "Pos X",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos X source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position X in metres for each competitor.",
         "semanticId": "motion.competitor.position-x",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -86482,10 +86434,10 @@
       {
         "path": "f1.grid[].posY",
         "label": "Pos Y",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos Y source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position Y in metres for each competitor.",
         "semanticId": "motion.competitor.position-y",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
@@ -86494,10 +86446,10 @@
       {
         "path": "f1.grid[].posZ",
         "label": "Pos Z",
-        "unit": "count",
+        "unit": "m",
         "dataType": "number",
         "count": 1,
-        "description": "Grid pos Z source value reported by f1-2025 in count.",
+        "description": "F1 Motion packet world position Z in metres for each competitor.",
         "semanticId": "motion.competitor.position-z",
         "sourceKind": "extension",
         "recordedByRaceIQ": true,
