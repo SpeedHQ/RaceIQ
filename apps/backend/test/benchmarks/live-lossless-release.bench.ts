@@ -10,6 +10,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { LatencyHistogram, NativeRecordDigest, observeEventLoop, processDiskBytes } from "./live-lossless-metrics";
 import { Schema } from "effect";
 import { LiveArchiveMemberSchema } from "@raceiq/capture-splitting";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const WorkerMessageSchema = Schema.Record(Schema.String, Schema.Unknown);
 const ReplayVerificationSchema = Schema.Struct({ parserReplayVerified: Schema.optional(Schema.Boolean) });

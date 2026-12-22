@@ -21,7 +21,7 @@ async function replaySource(sources: LiveEngineerReplaySources, { gameId, sessio
   const preset = ENGINEER_REPLAY_PRESETS.find(item => item.recordingGameId === gameId && item.backendScenario === selector);
   if (preset) {
     const path = resolve(process.env.RACEIQ_APP_ROOT ?? process.cwd(), preset.recordingBin);
-    if (!existsSync(path)) throw new LiveEngineerReplaySourceError(`Recording not found: ${preset.recordingBin}`, 404);
+    if (!existsSync(path)) throw new LiveEngineerReplaySourceError(`Recording not found: ${preset.recordingBin}. Run: bun run fixtures:pull && bun run fixtures:raw`, 404);
     const { packets } = sources.readRecording(gameId, path);
     if (!packets.length) throw new LiveEngineerReplaySourceError(`No replayable packets: ${preset.recordingBin}`, 422);
     const compactTimeline = scenario === "recorded-multi-lap" || scenario === "f1-opponent-lap-pace";

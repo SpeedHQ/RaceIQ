@@ -85,7 +85,12 @@
         "tests/setup/**",
         "$TURBO_ROOT$/packages/tooling-data/src/data/**",
         "$TURBO_ROOT$/apps/backend/scripts/data/**",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/**"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/**",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/**/*.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/**/*.gz.part*",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/**/*.ibt",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/**/*.zip"
       ]
     },
     "browser:ui-shared:impact": {
@@ -360,7 +365,9 @@
         "$TURBO_ROOT$/packages/game-lmu/test/e2e/browser/**",
         "$TURBO_ROOT$/packages/game-lmu/test/support/**",
         "$TURBO_ROOT$/packages/game-lmu/test/fixtures/sessions/**",
-        "$TURBO_ROOT$/packages/sessions-page/{contracts,server,ui}/**"
+        "$TURBO_ROOT$/packages/sessions-page/{contracts,server,ui}/**",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json",
+        "!$TURBO_ROOT$/packages/game-lmu/test/fixtures/sessions/**/*.gz"
       ]
     },
     "browser:webgpu:impact": {

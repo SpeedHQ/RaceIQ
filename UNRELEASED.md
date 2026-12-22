@@ -22,3 +22,4 @@
 ### Internal
 
 - UI change comments on pull requests now cover the session Debrief, Overview, Issues, Analyse, and Coaching pages.
+- Test recordings and other files of 5 MB or more now live in the public SpeedHQ/raceiq-fixtures repository and are downloaded only when needed.
