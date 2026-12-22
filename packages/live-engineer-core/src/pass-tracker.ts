@@ -31,6 +31,8 @@ const motionOf = (trace: CarTrace, x: number, z: number, elapsedMs: number): Mot
   return speed < MIN_SPEED_MPS || speed > MAX_SPEED_MPS ? null : { x, z, dirX: dx / distance, dirZ: dz / distance, speed };
 };
 
+const isNearbyGap = (gap: unknown): gap is number => finite(gap) && gap !== 0 && Math.abs(gap) <= NEARBY_GAP_S;
+
 const sideOf = (player: Motion, car: Motion): Side | null => {
   if (car.speed < player.speed * MIN_SPEED_RATIO || car.dirX * player.dirX + car.dirZ * player.dirZ < SAME_DIRECTION_COS) return null;
   const dx = car.x - player.x;
@@ -72,8 +74,7 @@ export class PassTracker {
     const xs = list(read("motion.competitor.position-x"));
     const zs = list(read("motion.competitor.position-z"));
     if (!gaps && !(xs && zs)) return;
-    this.lastSampleMs = nowMs;
-    if (elapsedMs > MAX_SAMPLE_GAP_MS) this.traces.clear();
+    this.beginSample(nowMs, elapsedMs);
 
     const cars = list(read("race.competitor.car-index"));
     const pits = list(read("race.competitor.pit-status")) ?? list(read("race.competitor.in-pits"));
@@ -81,17 +82,28 @@ export class PassTracker {
     const paceCars = list(read("race.competitor.is-pace-car"));
     const excluded = (row: number): boolean => isPitStatus(pits?.[row]) || connected?.[row] === false;
     if (gaps) {
-      this.memoryMs = GAP_PASS_MEMORY_MS;
-      // Gap rows are car indexes; the other lists are aligned to the competitor car indexes.
-      gaps.forEach((gap, car) => {
-        const near = finite(gap) && gap !== 0 && Math.abs(gap) <= NEARBY_GAP_S;
-        if (car === player || !near || paceCars?.[car] === true || excluded(cars?.indexOf(car) ?? car)) return;
-        this.observeSide(car, this.trace(car, 0, 0, nowMs), gap < 0 ? "ahead" : "behind", nowMs);
-      });
+      this.feedGaps(gaps, cars, paceCars, player, excluded, nowMs);
       return;
     }
     this.memoryMs = WORLD_PASS_MEMORY_MS;
     this.feedWorld(xs!, zs!, cars, player, excluded, nowMs, elapsedMs);
+  }
+
+  private beginSample(nowMs: number, elapsedMs: number): void {
+    this.lastSampleMs = nowMs;
+    if (elapsedMs > MAX_SAMPLE_GAP_MS) this.traces.clear();
+  }
+
+  private feedGaps(
+    gaps: readonly unknown[], cars: readonly unknown[] | undefined, paceCars: readonly unknown[] | undefined, player: number,
+    excluded: (row: number) => boolean, nowMs: number,
+  ): void {
+    this.memoryMs = GAP_PASS_MEMORY_MS;
+    // Gap rows are car indexes; the other lists are aligned to the competitor car indexes.
+    gaps.forEach((gap, car) => {
+      if (car === player || !isNearbyGap(gap) || paceCars?.[car] === true || excluded(cars?.indexOf(car) ?? car)) return;
+      this.observeSide(car, this.trace(car, 0, 0, nowMs), gap < 0 ? "ahead" : "behind", nowMs);
+    });
   }
 
   private feedWorld(
@@ -106,9 +118,13 @@ export class PassTracker {
       if (row === playerRow || !finite(car)) continue;
       const motion = this.move(car, xs[row], zs[row], nowMs, elapsedMs);
       if (!playerMotion || !motion || excluded(row)) continue;
-      const side = sideOf(playerMotion, motion);
-      if (side) this.observeSide(car, this.traces.get(car)!, side, nowMs);
+      this.observeRelative(car, playerMotion, motion, nowMs);
     }
+  }
+
+  private observeRelative(car: number, player: Motion, motion: Motion, nowMs: number): void {
+    const side = sideOf(player, motion);
+    if (side) this.observeSide(car, this.traces.get(car)!, side, nowMs);
   }
 
   private trace(car: number, x: number, z: number, nowMs: number): CarTrace {

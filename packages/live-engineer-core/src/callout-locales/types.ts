@@ -4,6 +4,7 @@ export type RiskyLevel = "medium" | "high";
 
 export type Variants = readonly string[];
 export type TrackSide = "left" | "centre" | "right";
+type SideLines = Readonly<Record<TrackSide, string>>;
 export type CalloutScope = "class" | "overall";
 export type PreviewLineId = "tires-cold" | "tires-optimal" | "pit-this-lap" | "pit-pit-pit";
 
@@ -37,7 +38,7 @@ export const DAMAGE_PARTS = [
 ] as const;
 export type DamagePart = (typeof DAMAGE_PARTS)[number];
 
-export const BODYWORK_COMPONENTS = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork"] as const;
+const BODYWORK_COMPONENTS = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork", "bodywork"] as const;
 export type BodyworkComponent = (typeof BODYWORK_COMPONENTS)[number];
 
 export const DAMAGE_LINE_COMPONENTS = [
@@ -113,29 +114,24 @@ export interface CalloutLocale {
   gapRepeat(gap: string): string;
   gaps: Readonly<Record<GapEventKey, GapLine>>;
   battleAhead(threeCars: boolean, gap?: string): Variants;
+  nextCarGap(gap: string): string;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
   paceUpdate(faster: boolean, delta: string): Variants;
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {
-    stoppedMany: Variants;
-    stopped(distance?: string): Variants;
-    slow(distance?: string): Variants;
-    located: {
-      stoppedSide(side: TrackSide, blocking: boolean, distance?: string): Variants;
-      stoppedAcross(clear: TrackSide, distance?: string): Variants;
-      stoppedBlocked(distance?: string): Variants;
-      manySide(side: TrackSide): Variants;
-      manyGap(clear: TrackSide): Variants;
-      manyBlocked: Variants;
-    };
+    caution: SideLines & { ahead: string };
+    metres: Readonly<Record<100 | 200 | 300 | 400 | 500, string>>;
+    blocked: string;
+    gap: SideLines;
+    manyGap: SideLines;
   };
   incident: {
-    track: { blocked: string; gap(clear: TrackSide): string; offTrack: string };
-    crash(ahead: boolean, corner: string, after: boolean): Variants;
-    pileup(ahead: boolean, corner: string, after: boolean, involved: string): Variants;
-    crashUnlocated(): Variants;
-    pileupUnlocated(involved: string): Variants;
+    crash: string;
+    pileup: string;
+    trackBlocked: string;
+    offTrack: string;
+    gap: SideLines;
   };
   flags: Readonly<Record<FlagKey, Variants>>;
   flagSectorLine(line: string, sectors: readonly string[]): string;

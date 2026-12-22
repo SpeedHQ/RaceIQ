@@ -21,7 +21,7 @@ const track = (state: PositionGainState, event: RaceEventV1, nowMs: number): voi
 const gainPayload = (event: RaceEventV1, baseline: number, carsPassed: number): RaceEventV1["payload"] => {
   const { previous: _previous, ...payload } = event.payload;
   const position = payload.position as number;
-  const places = Math.min(baseline - position, carsPassed);
+  const places = event.payload.scope === "lap-time" ? 0 : Math.min(baseline - position, carsPassed);
   return places > 0 ? { ...payload, previous: position + places } : payload;
 };
 

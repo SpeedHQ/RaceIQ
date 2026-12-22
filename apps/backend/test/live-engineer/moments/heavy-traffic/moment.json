@@ -1,0 +1,14 @@
+{
+  "game": "ac-evo",
+  "session": "2026-12-22T16-07-04-646Z-e1e3570e-445e-427e-a998-19c538a8912f",
+  "startMs": 1797955623667,
+  "slices": [
+    {
+      "file": "heavy-traffic-314-318.capture.gz",
+      "sha256": "ed731f346f7754bd8e08e37747433dfc29b568571c2d5f7e16ac19d92fca1dc5",
+      "source": "a9656ea1-a063-4e0f-8162-3f9ab53ff2bb.bin",
+      "byteStart": 40686850,
+      "byteEnd": 41611658
+    }
+  ]
+}

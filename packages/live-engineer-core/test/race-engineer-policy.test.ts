@@ -136,8 +136,22 @@ describe("damage policy", () => {
 });
 
 describe("hazard policy", () => {
-  test("a stopped car on track is the highest priority callout", () => {
-    expect(new RaceEnginePolicy("ac-evo").rules["hazard-stopped-ahead"].priority).toBe("high");
+  const at = (eventKey: RaceEventV1["eventKey"], time: number, carCount = 1) => ({ time, events: [raceEvent("Timings", eventKey, time, { carCount, distanceM: 200 })] });
+  const spoken = (...steps: Step[]) => run("ac-evo", steps).flat().map(([key]) => key);
+
+  test("a slow or stopped car and an incident are the highest priority callouts and go stale in 4 s", () => {
+    const { rules } = new RaceEnginePolicy("ac-evo");
+    for (const key of ["hazard-stopped-ahead", "hazard-slow-ahead", "incident-crash", "incident-pileup"] as const)
+      expect(rules[key]).toMatchObject({ priority: "high", expiresMs: 4_000 });
+  });
+
+  test("a stopped car already called is not called again as an incident", () => {
+    expect(spoken(at("hazard-stopped-ahead", 1_000), at("incident-crash", 1_500), at("incident-crash", 11_000))).toEqual(["hazard-stopped-ahead", "incident-crash"]);
+  });
+
+  test("one stopped car that turns into a pileup is called again, a group already called is not", () => {
+    expect(spoken(at("hazard-stopped-ahead", 1_000), at("incident-pileup", 3_000))).toEqual(["hazard-stopped-ahead", "incident-pileup"]);
+    expect(spoken(at("hazard-stopped-ahead", 1_000, 3), at("incident-pileup", 3_000))).toEqual(["hazard-stopped-ahead"]);
   });
 });
 

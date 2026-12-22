@@ -60,6 +60,8 @@ const GAP_TREND_VARIANTS = [
 const GAP_SIDES = ["ahead", "behind"] as const;
 const MIN_CLOSING_S_PER_LAP = 0.3;
 const MIN_CLOSING_S_PER_S = 0.02;
+/** Any closer and the driver can already see it. */
+const MIN_ANNOUNCED_GAP_AHEAD_S = 1;
 const MAX_ANNOUNCED_GAP_AHEAD_S = 600;
 const MAX_ANNOUNCED_GAP_BEHIND_S = 5;
 const MAX_RISK_CALLOUT_GAP_S = 5;
@@ -98,6 +100,7 @@ const nextStage = (sample: SideState, trend: GapDirection, elapsed: number, gap:
 
 const isAnnounceable = (side: GapSide, neighbour: Neighbour): boolean =>
   (neighbour.closingSPerS !== null || neighbour.closingSPerLap !== null) &&
+  !(side === "ahead" && neighbour.gapS < MIN_ANNOUNCED_GAP_AHEAD_S) &&
   !(neighbour.gapS > (side === "behind" ? MAX_ANNOUNCED_GAP_BEHIND_S : MAX_ANNOUNCED_GAP_AHEAD_S));
 
 const trackedSample = (state: GapTrendState, side: GapSide, carId: string | null, now: number): SideState => {
@@ -163,7 +166,8 @@ function runGapTrend(
   }
 }
 
-const BATTLE_MIN_NEAREST_GAP_S = 10;
+const BATTLE_MIN_NEAREST_GAP_S = 3;
+const BATTLE_MAX_NEAREST_GAP_S = 10;
 const BATTLE_MAX_SPREAD_S = 1;
 const BATTLE_DISSOLVED_SPREAD_S = 1.5;
 const BATTLE_SUSTAIN_MS = 5_000;
@@ -175,15 +179,17 @@ interface BattleAheadState {
   since?: number;
   dissolvedSince?: number;
   rearmed: boolean;
+  announcedDistant: boolean;
   announcedAt: number;
 }
 const createBattleAheadState = (): BattleAheadState =>
-  ({ observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedAt: Number.NEGATIVE_INFINITY });
+  ({ observedAt: Number.NEGATIVE_INFINITY, rearmed: true, announcedDistant: false, announcedAt: Number.NEGATIVE_INFINITY });
 
 const resetBattle = (state: BattleAheadState): void => {
   delete state.since;
   delete state.dissolvedSince;
   state.rearmed = true;
+  state.announcedDistant = false;
   state.announcedAt = Number.NEGATIVE_INFINITY;
 };
 
@@ -196,8 +202,10 @@ const trackDissolve = (state: BattleAheadState, spread: number, now: number): vo
   } else delete state.dissolvedSince;
 };
 
-const battleDue = (state: BattleAheadState, now: number, since: number): boolean =>
-  !(!state.rearmed || now - since < BATTLE_SUSTAIN_MS || now - state.announcedAt < BATTLE_COOLDOWN_MS);
+const battleDue = (state: BattleAheadState, nearest: AheadCar, now: number, since: number): boolean => {
+  const cameWithinRange = state.announcedDistant && nearest.gapS <= BATTLE_MAX_NEAREST_GAP_S;
+  return (state.rearmed || cameWithinRange) && now - since >= BATTLE_SUSTAIN_MS && now - state.announcedAt >= BATTLE_COOLDOWN_MS;
+};
 
 type AheadCar = LiveGapTrendData["carsAhead"][number];
 
@@ -214,7 +222,12 @@ const announceBattle = (
   emit: BattleAheadEmit,
 ): void => {
   state.rearmed = false;
+  state.announcedDistant = first.gapS > BATTLE_MAX_NEAREST_GAP_S;
   state.announcedAt = now;
+  if (state.announcedDistant) {
+    emit("battle-ahead", { distant: true, gapSeconds: first.gapS }, evidence, "battle-ahead");
+    return;
+  }
   const third = cars[2];
   const carCount = third && third.gapS - second.gapS <= BATTLE_MAX_SPREAD_S ? 3 : 2;
   emit("battle-ahead", { carCount, gapSeconds: first.gapS }, evidence, "battle-ahead");
@@ -235,7 +248,7 @@ const observeBattle = (
     delete state.since;
     return;
   }
-  if (battleDue(state, now, (state.since ??= now))) announceBattle(cars, first, second, now, evidence, state, emit);
+  if (battleDue(state, first, now, (state.since ??= now))) announceBattle(cars, first, second, now, evidence, state, emit);
 };
 
 function runBattleAhead(
@@ -267,9 +280,11 @@ const createIncidentState = (): IncidentState => ({
   lastCallAt: Number.NEGATIVE_INFINITY,
 });
 
+const INCIDENT_MIN_PLAYER_SPEED_MPS = 5;
 const INCIDENT_MIN_SPACING_MS = 8_000;
 const INCIDENT_CALLOUT_MAX_DISTANCE_M = 500;
-const CRASH_SETTLE_MS = 3_000;
+/** Long enough for the stopped-car call, which says where to go, to come first when it is the same car. */
+const CRASH_SETTLE_MS = 1_000;
 const INCIDENT_EVIDENCE = ["motion.competitor.position-x", "motion.competitor.position-z"] as const;
 const INCIDENT_VARIANTS = { crash: "incident-crash", pileup: "incident-pileup" } as const;
 
@@ -356,7 +371,9 @@ const createHazardState = (): HazardState =>
 
 const HAZARD_MIN_PLAYER_SPEED_MPS = 20;
 const HAZARD_LOOKAHEAD_S = 8;
-const HAZARD_LOCATED_RANGE_M = 250;
+const SLOW_CAR_SIDE_RANGE_M = 250;
+/** Slow and stopped cars get the same words, so a slow car that stops right after its call is not called again. */
+const STOPPED_AFTER_SLOW_MS = 5_000;
 const HAZARD_COOLDOWN_MS = 30_000;
 const HAZARD_EVIDENCE = ["motion.speed", "motion.competitor.position-x", "motion.competitor.position-z"] as const;
 
@@ -379,7 +396,7 @@ const nearbyHazards = (traffic: TrafficAhead, speedMps: number): { kind: HazardK
 const hazardDue = (state: HazardState, cars: TrafficAhead, kind: HazardKind, now: number): boolean =>
   cars.some(car => {
     const last = state.calls.get(car.carId ?? "unknown");
-    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped");
+    return !last || now - last.at >= HAZARD_COOLDOWN_MS || (last.kind === "slow" && kind === "stopped" && (now - last.at >= STOPPED_AFTER_SLOW_MS || car.clearSide === "none"));
   });
 
 const hazardGapTrend = (speed: unknown, open: boolean, now: number, context: HandlerContext<"hazard">) =>
@@ -417,9 +434,10 @@ function runHazards(
     kind === "stopped" ? "hazard-stopped-ahead" : "hazard-slow-ahead",
     {
       carCount: cars.length, distanceM: nearest.distanceM,
-      ...(kind === "stopped" && nearest.side !== null && (nearest.distanceM <= HAZARD_LOCATED_RANGE_M || nearest.blocking === false)
+      ...(kind === "stopped" && nearest.side !== null
         ? { side: nearest.side, blocking: nearest.blocking, coverage: nearest.coverage, clearSide: nearest.clearSide }
         : {}),
+      ...(kind === "slow" && cars.length === 1 && nearest.side !== null && nearest.distanceM <= SLOW_CAR_SIDE_RANGE_M ? { side: nearest.side } : {}),
     },
     HAZARD_EVIDENCE,
     `hazard:${nearest.carId ?? "unknown"}`,
@@ -790,11 +808,13 @@ export const incidentHandler = <
   emits: readonly V[],
 ) => defineHandler({
   event: "incident", method: "stopped car or group on track ahead",
-  requires: ids.requires, readiness: ids.readiness, optional: [],
+  requires: ids.requires, readiness: ids.readiness.filter((id): id is Exclude<Ready, "motion.speed"> => id !== "motion.speed"), optional: ["motion.speed"],
   emits,
   createState: createIncidentState,
   run({ frame, context, sessionTimeMs }, state, emit) {
-    runIncidents(traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
+    const speed = (frame as { ok(id: "motion.speed"): unknown }).ok("motion.speed");
+    const parked = finite(speed) && speed < INCIDENT_MIN_PLAYER_SPEED_MPS;
+    runIncidents(!parked && traffic(frame, context), sessionTimeMs, context, state, emit, emits.some(variant => variant === "incident-pileup"));
   },
 });
 

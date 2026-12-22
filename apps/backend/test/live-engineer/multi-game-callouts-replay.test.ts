@@ -145,11 +145,14 @@ describe("AMS2 recording through the live pipeline", () => {
   }
 });
 
+/** Whole recordings take minutes, so only CI replays them. */
+const fullRecording = test.skipIf(!process.env.CI);
+
 describe("completed laps through the live pipeline", () => {
   const LAST_LAP: readonly [string, number | undefined][] = [["recorded", undefined], ["unchanged", 80], ["missing", 0]];
   for (const [game, file, offset] of [["ams2", AMS2, 0], ["fm-2023", FM, 1], ["lmu", LMU, 0], ["lmu", LMU_UNTIMED, 0]] as const) {
     for (const [name, lastLap] of LAST_LAP) {
-      test(`${game} ${file.split("/")[0]}: every lap is called once under its own number with a ${name} last-lap time`, () => {
+      fullRecording(`${game} ${file.split("/")[0]}: every lap is called once under its own number with a ${name} last-lap time`, () => {
         const packets = recorded(game, file);
         const endMs = packets.at(-1)!.TimestampMS;
         const completed = packets.flatMap((packet, index) => {
@@ -167,7 +170,7 @@ describe("completed laps through the live pipeline", () => {
 
 describe("mid-lap callouts through the live pipeline", () => {
   for (const [game, file] of [["ac-evo", AC_EVO], ["lmu", LMU], ["f1-2025", F1], ["iracing", IRACING]] as const) {
-    test(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
+    fullRecording(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
       const mutate = game === "ac-evo" ? (packet: TelemetryPacket) => { packet.acc!.isValidLap = true; } : undefined;
       const calls = keys(replay(game, recorded(game, file), mutate).events, "pace-update");
       const laps = calls.map((call) => call.payload.lap);
@@ -177,13 +180,13 @@ describe("mid-lap callouts through the live pipeline", () => {
     }, 120_000);
   }
 
-  test("ac-evo: laps with track-limit invalidations still get a pace call", () => {
+  fullRecording("ac-evo: laps with track-limit invalidations still get a pace call", () => {
     const laps = keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update").map((call) => call.payload.lap);
     expect(laps.length).toBeGreaterThan(0);
     expect(new Set(laps).size).toBe(laps.length);
   }, 120_000);
 
-  test("ac-evo: overheated tyres are called", () => {
+  fullRecording("ac-evo: overheated tyres are called", () => {
     const { events } = replay("ac-evo", recorded("ac-evo", AC_EVO), (packet) => {
       packet.TireTempFL = packet.TireTempFR = packet.TireTempRL = packet.TireTempRR = 120;
       for (const wheel of ["FL", "FR", "RL", "RR"] as const) packet[`TireCarcassTemp${wheel}`] = 120;
@@ -233,7 +236,7 @@ describe("F1 opponents through the live pipeline", () => {
 });
 
 describe("F1 recording through the live pipeline", () => {
-  test("radar goes live and puts cars on the side the steering geometry says they are", () => {
+  fullRecording("radar goes live and puts cars on the side the steering geometry says they are", () => {
     const packets = recorded("f1-2025", F1);
     // Steer is positive to the right, so the direction the path bends under steering reveals which
     // way "right" points in world axes without relying on yaw, which the radar itself uses.

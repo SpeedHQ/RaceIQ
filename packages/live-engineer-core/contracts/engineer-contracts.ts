@@ -56,6 +56,7 @@ export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared"
 export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
 export const LAP_TIME_LEAD_SEGMENT = "lap.lead.your-lap-was";
 export const isRaceEngineerDamageSegment = (id: string): boolean => id.startsWith("race-engineer.damage-");
+export const isRaceEngineerHazardSegment = (id: string): boolean => id.startsWith("race-engineer.hazard-") || id.startsWith("race-engineer.incident-");
 export interface LiveEngineerDeliveryStatusV3 { type: "live-engineer-delivery-status"; protocolVersion: 3; deliveryId: string; status: "started" | "completed" | "failed" | "muted" | "preempted" | "unsupported"; reason?: "radio-disabled" | "audio-blocked" | "asset-missing" | "decode-failed" | "catalog-mismatch" | "superseded" | "expired" | "tts-unavailable"; }
 const record = (v: unknown): Record<string, unknown> | undefined => v !== null && typeof v === "object" ? v as Record<string, unknown> : undefined;
 const nonNegative = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;

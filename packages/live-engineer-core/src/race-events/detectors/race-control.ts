@@ -49,6 +49,12 @@ const TRACK_CUT_SETTLE_MS = 200;
 
 interface TrackCutState { lap?: unknown; clean: boolean; invalidSinceMs?: number }
 
+const restartTrackCutLap = (state: TrackCutState, lap: unknown, valid: unknown, context: { pit: boolean; formation: boolean }): void => {
+  state.lap = lap;
+  state.clean = valid === true && !context.pit && !context.formation;
+  state.invalidSinceMs = undefined;
+};
+
 export const trackCutOnInvalidLap = defineHandler({
   event: "track-cut", method: "current lap turns invalid on track, once per lap",
   requires: ["timing.current-lap-valid", "timing.lap-number"], readiness: ["race.pit-status"], optional: [],
@@ -58,9 +64,7 @@ export const trackCutOnInvalidLap = defineHandler({
     const valid = frame.ok("timing.current-lap-valid");
     const lap = frame.ok("timing.lap-number");
     if (lap !== state.lap || valid !== false || context.pit || context.formation) {
-      state.lap = lap;
-      state.clean = valid === true && !context.pit && !context.formation;
-      state.invalidSinceMs = undefined;
+      restartTrackCutLap(state, lap, valid, context);
       return;
     }
     if (!state.clean || !finite(lap)) return;

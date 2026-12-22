@@ -3,7 +3,7 @@
   "events": [
     {
       "id": "battle-ahead",
-      "description": "Tells you when the cars ahead of you are fighting each other.",
+      "description": "Tells you when the cars ahead of you are fighting each other, or the gap to the next car when they are more than 10 seconds ahead.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -1453,10 +1453,11 @@
             "race.pit-status"
           ],
           "readiness": [
-            "motion.speed",
             "session.session-type"
           ],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1481,12 +1482,13 @@
             "timing.gap.car-behind"
           ],
           "readiness": [
-            "motion.speed",
             "session.session-type",
             "timing.gap.car-ahead",
             "timing.gap.car-behind"
           ],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -2368,7 +2370,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "overall position change once the race is running, ignoring brief jumps of many places",
+          "method": "overall position change once the race is running, ignoring brief jumps of many places, or lap-time ranking change after an own lap in practice and qualifying",
           "requires": [
             "race.race-position",
             "session.session-type",
@@ -2378,6 +2380,7 @@
           "optional": [
             "motion.speed",
             "race.is-timed-race",
+            "timing.current-lap",
             "timing.session-time-left-ms",
             "timing.total-laps"
           ],
@@ -3054,6 +3057,7 @@
           ],
           "readiness": [],
           "optional": [
+            "race.pit-status",
             "session.session-type",
             "timing.lap-number",
             "timing.total-laps"

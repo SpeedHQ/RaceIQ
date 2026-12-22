@@ -3,7 +3,7 @@
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 - Race Engineer: AC Evo: cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
-- Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it.
+- Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
 
 ### Fixes
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
@@ -12,14 +12,19 @@
 - Le Mans Ultimate: Track Map, Segments, and Car Damage overlays now load on tracks that share a display name across layouts, and Car Damage marks flat and detached wheels.
 - Race Engineer: Le Mans Ultimate hazard and spotter callouts now work in practice, qualifying, and race sessions.
 - Race Engineer: Le Mans Ultimate yellow flag callouts now name active sectors and call out a cleared sector.
+- The home dashboard no longer flickers after each lap, and the session list loads faster when you have many saved sessions.
 - AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
 - AC Evo: the Relative overlay now shows the gaps to the cars ahead and behind.
 - AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
 - Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.
-- Race Engineer: incident callouts now warn once you get within 500 m of an incident ahead, however long ago it started, and name the clear gap instead of the incident side.
+- Race Engineer: slow-car, stopped-car and incident warnings are now a few words long, such as "Caution left side, four hundred metres", start without delay, cut off other callouts and no longer wait out about a second of silence after the previous one, so you hear them before you reach the car. Incidents are called within 500 m, however long ago they started, and name the clear gap instead of the incident side.
+- Race Engineer: gap callouts for the car ahead now stay quiet when you are within a second of it.
+- Race Engineer: AC Evo: practice and qualifying now call your new position when your own lap moves you up.
 - Race Engineer: AC Evo: gap callouts no longer go quiet when the car ahead or behind changes its line between laps.
 - Race Engineer: AC Evo: mid-lap pace is now called from lap two even if you waited in the pits first, and also on laps invalidated for track limits.
 - Race Engineer: AC Evo: gap, risk and incident callouts no longer name the wrong car after someone leaves the session.
+- Race Engineer: AC Evo: cars at normal racing speed, including cars rejoining the track, are no longer called slow, stopped or crashed.
+- Race Engineer: AC Evo: places gained on the first lap of an online race are now called.
 - Race Engineer: stopped cars sitting on track are now called out even when they never moved, and stopped-car warnings have the highest priority.
 - Race Engineer: stopped or slow cars ahead are now called out up to eight seconds ahead, including cars moving back onto the track from the run-off.
 - Race Engineer: gap callouts ignore off-track and pit cars, repeat only when the gap keeps changing in the announced direction, give the change and the total gap to the car ahead in one short sentence, read repeated gaps briefly as "Now ... gap" with minutes and seconds, and omit gap-change rates that exceed the current gap.
@@ -38,13 +43,15 @@
 - Race Engineer: AC Evo: low-fuel warnings no longer play while the car is being fuelled on the grid, and save-fuel advice no longer plays after race time runs out.
 - Race Engineer: a slow car ahead and its white flag are now one call instead of two.
 - Race Engineer: damage to several parts in one crash is now a single call instead of one per part.
+- Race Engineer: time-remaining and final-lap callouts no longer play while you are in the pits.
 - Race Engineer: places gained while you are parked or in the pits are no longer called out, and places gained because other cars left the race are called without "nice pass" praise. Automobilista 2 and Forza Motorsport do not report other cars, so they always get just the position.
-- Race Engineer: battles between cars ahead are now called out only when they are 10 seconds or more up the road.
+- Race Engineer: battles between cars ahead are now called out only when they are within 10 seconds; further away, you hear the gap to the next car instead.
 - AC Evo: the opening lap of a race is now saved as its own lap instead of being merged into lap 2.
 - Proximity radar and spotter: F1 25, AC Evo, and Le Mans Ultimate: cars on another track level, such as a bridge, are now ignored.
 
 ### Internal
 
+- `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
 - Client warnings and errors in the server log now include `clientSource`, the file, line and function they came from.
 - Overlays no longer log "Maximum update depth exceeded" on every live telemetry frame.
 - Race Engineer coverage no longer lists callouts that cannot fire in ACC, Automobilista 2, F1 25, Forza Motorsport, and iRacing, and a test fails when a supported callout depends on telemetry the live frame does not carry.

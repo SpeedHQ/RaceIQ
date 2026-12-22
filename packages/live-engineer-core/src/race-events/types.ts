@@ -52,7 +52,7 @@ export const CALLOUTS = {
   },
   "damage-reported": { description: "Reports new car damage.", family: "DamageReporting", source: "frame", variants: { "damage-reported": {} } },
   "gap-trend": { description: "Tells you if the car ahead or behind is closing or pulling away.", family: "Timings", source: "gap-trend", variants: gapVariants },
-  "battle-ahead": { description: "Tells you when the cars ahead of you are fighting each other.", family: "Timings", source: "gap-trend", variants: { "battle-ahead": {} } },
+  "battle-ahead": { description: "Tells you when the cars ahead of you are fighting each other, or the gap to the next car when they are more than 10 seconds ahead.", family: "Timings", source: "gap-trend", variants: { "battle-ahead": {} } },
   "lap-pace-neighbour": { description: "Tells you when the car ahead or behind lapped clearly faster or slower than you.", family: "Timings", source: "gap-trend", variants: { "lap-pace-neighbour": {} } },
   incident: { description: "Calls crashes and pileups elsewhere on track.", family: "Timings", source: "gap-trend", variants: { "incident-crash": {}, "incident-pileup": {} } },
   hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": {}, "hazard-slow-ahead": {} } },
@@ -97,7 +97,7 @@ type Penalty = { previousCode: number; code: number } | { previous: Scalar; coun
 type DefinePayloads<T extends { [E in CalloutEventId]: { [V in Variant<E>]: RaceEventDraftV1["payload"] } }> = T;
 
 export type EventPayloads = DefinePayloads<{
-  "position-changed": { "position-changed": { position: number; previous?: number; scope?: "overall" } };
+  "position-changed": { "position-changed": { position: number; previous?: number; scope?: "overall" | "lap-time" } };
   "race-start": { "pre-lights": { sessionPhase: "formation" }; "green-flag": { sessionPhase: "green" } };
   "final-lap": { "final-lap": { lap?: number; totalLaps?: number } };
   "lap-count": { "lap-completed": { lap?: number; totalLaps?: number } };
@@ -124,7 +124,7 @@ export type EventPayloads = DefinePayloads<{
   "water-temperature": { "water-temperature-hot": { temperature: number }; "water-temperature-clear": { temperature: number } };
   "damage-reported": { "damage-reported": { component: string; level: Scalar; value: Scalar; critical: boolean } };
   "gap-trend": { [V in Variant<"gap-trend">]: Gap };
-  "battle-ahead": { "battle-ahead": { carCount: number; gapSeconds: number } };
+  "battle-ahead": { "battle-ahead": { carCount: number; gapSeconds: number } | { distant: true; gapSeconds: number } };
   "lap-pace-neighbour": { "lap-pace-neighbour": { side: "ahead" | "behind"; deltaS: number; source: LapTimeSource } };
   incident: { "incident-crash": IncidentPayload; "incident-pileup": IncidentPayload };
   hazard: { "hazard-stopped-ahead": HazardPayload; "hazard-slow-ahead": HazardPayload };

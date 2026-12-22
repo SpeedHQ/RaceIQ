@@ -771,8 +771,18 @@ describe("gap conversation context follows what was actually spoken", () => {
     consumeEvents(engine, 10, [gapEvent("gap-behind-closing", "behind:7", 10)]);
     consumeEvents(engine, 30, [{ ...triggerEvent("hazard-stopped-ahead", "Timings", 30, 0, { carCount: 1, distanceM: 200 }), subjectId: "hazard:3" }]);
     consumeEvents(engine, 60, [gapEvent("gap-behind-still-closing", "behind:7", 60)]);
-    expect(texts()[1]).toMatch(/^Car stopped on track/);
+    expect(texts()[1]).toMatch(/^Caution/);
     expect(texts().at(-1)).toMatch(/car behind/);
+  });
+
+  test("a hazard is its own line and goes out before anything called with it", () => {
+    const { engine, texts } = harness();
+    consumeEvents(engine, 10, [
+      gapEvent("gap-behind-closing", "behind:7", 10),
+      { ...triggerEvent("hazard-slow-ahead", "Timings", 10, 1, { carCount: 1, distanceM: 200 }), subjectId: "hazard:3" },
+    ]);
+    expect(texts()[0]).toMatch(/^Caution ahead/);
+    expect(texts()).toHaveLength(2);
   });
 
   test("a different car on the same side does not inherit the pronoun", () => {

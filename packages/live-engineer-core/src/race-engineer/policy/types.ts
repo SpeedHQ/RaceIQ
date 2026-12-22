@@ -10,6 +10,7 @@ export interface PolicyShared {
   readonly riskWarnedAtMs: Map<string, number>;
   slowCarCalledAtMs: number;
   whiteFlagCalledAtMs: number;
+  stoppedCarsCalled: { readonly atMs: number; readonly many: boolean };
 }
 
 /** A white flag means a slow car ahead, so the flag and the slow-car call within this window are one warning. */

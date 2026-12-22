@@ -13,6 +13,7 @@ import {
   type SpotterCalloutMessageV3,
   type RaceEngineerCalloutMessageV3,
   isRaceEngineerFlagSegment,
+  isRaceEngineerHazardSegment,
   RACE_ENGINEER_FLAGS_CLEARED_SEGMENT,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } from "./opponent-pace-tracker";
@@ -282,7 +283,7 @@ export class LiveEngineerVoiceEngine {
         batch.renders.push(rendered);
       }
     }
-    this.emitBatch(batch);
+    this.emitSelectedBatch(batch);
   }
 
   consume(input: LiveResolvedSemanticFrame | RaceEventBatchV1): void {
@@ -469,6 +470,18 @@ export class LiveEngineerVoiceEngine {
     batch.callouts.push(this.pendingLapVoice.callout);
     batch.renders.push(this.pendingLapVoice.rendered);
     this.pendingLapVoice = null;
+  }
+
+  private emitSelectedBatch(batch: VoiceBatch): void {
+    const hazard: VoiceBatch = { callouts: [], renders: [] };
+    const rest: VoiceBatch = { callouts: [], renders: [] };
+    batch.renders.forEach((rendered, index) => {
+      const target = rendered.segmentIds.some(isRaceEngineerHazardSegment) ? hazard : rest;
+      target.callouts.push(batch.callouts[index]!);
+      target.renders.push(rendered);
+    });
+    this.emitBatch(hazard);
+    this.emitBatch(rest);
   }
 
   private emitBatch(batch: VoiceBatch): void {

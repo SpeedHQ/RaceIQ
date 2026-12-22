@@ -1,7 +1,5 @@
 import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime, uncapitalize } from "./shared";
-import type { CalloutLocale, TrackSide } from "./types";
-
-const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in het midden";
+import type { CalloutLocale } from "./types";
 
 const ONES = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf", "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien"] as const;
 const TENS = ["", "", "twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"] as const;
@@ -200,6 +198,7 @@ export const nl: CalloutLocale = {
     "gap-behind-reversed-closing": gapLine("Hij komt weer op je af, op {gap}.", "Hij komt weer op je af.", "Hij komt weer dichterbij."),
     "gap-behind-reversed-closing-explicit": gapLine("De auto achter je komt weer op je af, op {gap}.", "De auto achter je komt weer op je af.", "De auto achter je komt weer op je af."),
   },
+  nextCarGap: (gap) => `Gat naar de volgende auto is ${gap}.`,
   battleAhead: (threeCars, gap) => {
     const lead = threeCars ? "De drie auto's voor je vechten met elkaar" : "De twee auto's voor je strijden met elkaar";
     return present(gap ? `${lead}, op ${gap} van je. Ga ze pakken.` : undefined, `${lead}. Ga ze pakken.`);
@@ -222,33 +221,18 @@ export const nl: CalloutLocale = {
       : [`Oranje risico, auto ${number} ${ahead ? "voor je" : "achter je"}.`],
   },
   hazards: {
-    located: {
-      stoppedSide: (side, blocking, distance) => {
-        if (side === "centre") return [distance ? `Auto stilstaand midden op de baan, ${distance} meter vooruit. Kies een kant.` : "Auto stilstaand midden op de baan vooruit. Kies een kant."];
-        if (!blocking) return [distance ? `Auto stilstaand naast de baan ${sideWhere(side)}, ${distance} meter vooruit.` : `Auto stilstaand naast de baan ${sideWhere(side)} vooruit.`];
-        if (side === "left") return [distance ? `Auto stilstaand links, ${distance} meter vooruit. Ga rechts.` : "Auto stilstaand links vooruit. Ga rechts."];
-        return [distance ? `Auto stilstaand rechts, ${distance} meter vooruit. Ga links.` : "Auto stilstaand rechts vooruit. Ga links."];
-      },
-      stoppedAcross: (clear, distance) => [distance ? `Auto dwars op de baan, ${distance} meter vooruit. Ruimte ${sideWhere(clear)}.` : `Auto dwars op de baan vooruit. Ruimte ${sideWhere(clear)}.`],
-      stoppedBlocked: (distance) => [distance ? `Baan geblokkeerd, ${distance} meter vooruit. Nu afremmen.` : "Baan vooruit geblokkeerd. Nu afremmen."],
-      manySide: (side) => [`Auto's stilstaand vooruit, de dichtstbijzijnde ${sideWhere(side)}. Opletten.`],
-      manyGap: (clear) => [`Auto's stilstaand vooruit, ruimte ${sideWhere(clear)}. Opletten.`],
-      manyBlocked: ["Auto's stilstaand vooruit, baan geblokkeerd. Nu afremmen."],
-    },
-    stoppedMany: ["Auto's staan stil op de baan voor je, mogelijk een crash. Pas op."],
-    stopped: (distance) => present(distance ? `Auto staat stil op de baan, ${distance} meter voor je, kan een crash zijn. Pas op.` : undefined, "Auto staat stil op de baan voor je, kan een crash zijn. Pas op."),
-    slow: (distance) => present(distance ? `Langzame auto voor je, ${distance} meter.` : undefined, "Langzame auto voor je."),
+    caution: { ahead: "Pas op voor je", left: "Pas op links", centre: "Pas op midden", right: "Pas op rechts" },
+    metres: { 100: "honderd meter", 200: "tweehonderd meter", 300: "driehonderd meter", 400: "vierhonderd meter", 500: "vijfhonderd meter" },
+    blocked: "Baan voor je geblokkeerd. Rustig aan.",
+    gap: { left: "Stilstaande auto voor je. Ruimte links.", centre: "Stilstaande auto voor je. Ruimte in het midden.", right: "Stilstaande auto voor je. Ruimte rechts." },
+    manyGap: { left: "Stilstaande auto's voor je. Ruimte links.", centre: "Stilstaande auto's voor je. Ruimte in het midden.", right: "Stilstaande auto's voor je. Ruimte rechts." },
   },
   incident: {
-    track: {
-      blocked: "Baan geblokkeerd.",
-      gap: (clear) => `Ruimte ${sideWhere(clear)}.`,
-      offTrack: "Auto's naast de baan.",
-    },
-    crash: (ahead, corner, after) => [`Incident ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`${involved ? `Incident met ${involved} auto's` : "Incident met meerdere auto's"} ${ahead ? "verderop " : ""}${after ? "na" : "bij"} ${corner}${ahead ? ". Oppassen." : "."}`],
-    crashUnlocated: () => ["Incident op de baan. Oppassen."],
-    pileupUnlocated: (involved) => [`${involved ? `Incident met ${involved} auto's` : "Incident met meerdere auto's"} op de baan. Oppassen.`],
+    crash: "Incident voor je.",
+    pileup: "Groot incident voor je.",
+    trackBlocked: "Baan geblokkeerd.",
+    offTrack: "Auto's naast de baan.",
+    gap: { left: "Ruimte links.", centre: "Ruimte in het midden.", right: "Ruimte rechts." },
   },
   flags: {
     black: ["Zwarte vlag. Zwarte vlag."],

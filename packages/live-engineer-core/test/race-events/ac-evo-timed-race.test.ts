@@ -57,11 +57,39 @@ describe("AC Evo online timed race", () => {
     expect(keys(step(250, { ...clock(300_000), "timing.is-last-lap": true }))).not.toContain("final-lap");
   });
 
+  test("a race that goes on after the time ran out calls its last lap at the line, not at the late flag", () => {
+    const step = race({ "timing.lap-number": 4, "timing.last-lap": 110, "race.race-position": 14 });
+    step(0, clock(212_000));
+    step(181, { ...clock(31_600), "timing.lap-number": 5 });
+    step(212, clock(500));
+    step(213, clock(276_000));
+    expect(step(289, { ...clock(200_000), "timing.lap-number": 6 })).toContainEqual(["final-lap", { lap: 6 }]);
+    expect(keys(step(385, { ...clock(277_000), "timing.is-last-lap": true }))).not.toContain("final-lap");
+    step(399, { "timing.is-last-lap": false });
+    expect(keys(step(400, { ...clock(262_000), "timing.lap-number": 7 }))).not.toContain("final-lap");
+  });
+
+  test("nothing about time or laps is called while parked in the garage", () => {
+    const step = race({ "timing.lap-number": 2, "timing.last-lap": 141, "race.pit-status": "in_pit" });
+    step(0, clock(700_000));
+    expect(keys(step(101, clock(599_000)))).not.toContain("race-time-remaining");
+    expect(keys(step(200, { "timing.is-last-lap": true }))).not.toContain("final-lap");
+    expect(step(400, { ...clock(299_000), "race.pit-status": "out" }).find(([key]) => key === "race-time-remaining")?.[1]).toMatchObject({ minutesRemaining: 5 });
+  });
+
   test("the last-lap flag still calls it when the clock left the last lap open", () => {
     const step = race({ "timing.lap-number": 8, "timing.last-lap": 141, "race.race-position": 3 });
     step(0, clock(260_000));
     expect(keys(step(143, { ...clock(120_000), "timing.lap-number": 9 }))).not.toContain("final-lap");
     expect(keys(step(250, { ...clock(13_000), "timing.is-last-lap": true }))).toContain("final-lap");
+  });
+
+  test.each(["practice", "qualifying"])("%s positions are called only right after an own lap", (type) => {
+    const step = race({ "session.session-type": type, "timing.current-lap": 130, "race.race-position": 16 });
+    step(0);
+    expect(keys(step(1, { "race.race-position": 15 }))).toEqual([]);
+    expect(step(2, { "timing.current-lap": 0.4, "race.race-position": 11 })).toEqual([["position-changed", { position: 11, previous: 15, scope: "lap-time" }]]);
+    expect(keys(step(30, { "timing.current-lap": 28, "race.race-position": 12 }))).toEqual([]);
   });
 
   test("positions are called while racing, without formation shuffles or a flash of P1", () => {

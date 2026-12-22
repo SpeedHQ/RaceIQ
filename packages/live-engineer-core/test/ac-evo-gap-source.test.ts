@@ -23,7 +23,7 @@ function scenario(enabled: boolean, slideSteps: number): AcEvoGapReading {
     z = SLIDE_STEP_M * step;
     advance(x, z, 100);
   }
-  for (let step = 0; step < 40; step += 1) advance(x, z, 50);
+  for (let step = 0; step < 80; step += 1) advance(x, z, 50);
   return reading;
 }
 
@@ -372,10 +372,10 @@ describe("slow car against a slow corner", () => {
   const TRACK_LENGTH_M = 1500;
   const fractionAtX = (x: number): number => (x - TRACK_START_X) / TRACK_LENGTH_M;
 
-  const run = (corner: { startFrac: number; endFrac: number } | null): AcEvoGapReading => {
+  const run = (corner: { startFrac: number; endFrac: number }): AcEvoGapReading => {
     const deriver = new AcEvoGapDeriver();
     deriver.setTrackCorridor(straightCorridor());
-    if (corner) deriver.setTrackSegments([{ type: "corner", name: "T1", ...corner }]);
+    deriver.setTrackSegments([{ type: "corner", name: "T1", ...corner }]);
     let reading = deriver.update({
       playerRow: 0, carIndexes: null, xs: [0, 150, 100], zs: [0, 0, 0],
       skip: () => false, timeMs: 0, playerLapFraction: fractionAtX(0),
@@ -395,7 +395,7 @@ describe("slow car against a slow corner", () => {
   });
 
   test("the same speed on a straight is a slow car", () => {
-    const reading = run(null);
+    const reading = run({ startFrac: 0.8, endFrac: 0.9 });
     expect(reading.traffic.map((hazard) => [hazard.carId, hazard.kind])).toEqual([["1", "slow"]]);
     expect(reading.ahead.map((car) => car.carId)).toEqual(["2"]);
   });

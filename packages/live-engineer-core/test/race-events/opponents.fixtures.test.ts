@@ -332,21 +332,22 @@ describe("battle-ahead callout", () => {
     payload: { carCount, gapSeconds: gap },
     evidenceSemanticIds: GAP_EVIDENCE[game] as Draft["evidenceSemanticIds"],
   });
+  const nextCarGapDraft = (game: GameId, gap: number): Draft => ({ ...battleDraft(game, 2, gap), payload: { distant: true, gapSeconds: gap } });
   const battleAt = (state: PreviousValueState, ms: number, game: GameId, carsAhead: LiveGapTrendData["carsAhead"], values?: Values) =>
     timingAt(state, ms, { game, values, gapTrend: trend({ carsAhead }) });
 
   for (const game of GAP_GAMES) {
-    test(`${game} battle-ahead: fires after two cars ahead stay 10 s or more ahead and within 1 s of each other for 5 s`, () => {
+    test(`${game} battle-ahead: fires after two cars within 10 s stay within 1 s of each other for 5 s`, () => {
       const state = createPreviousValueState();
-      expect(battleAt(state, 1_000, game, cars(12, 12.8))).toEqual([]);
-      expect(battleAt(state, 5_999, game, cars(12, 12.8))).toEqual([]);
-      expect(battleAt(state, 6_000, game, cars(12, 12.8))).toEqual([battleDraft(game, 2, 12)]);
+      expect(battleAt(state, 1_000, game, cars(8, 8.8))).toEqual([]);
+      expect(battleAt(state, 5_999, game, cars(8, 8.8))).toEqual([]);
+      expect(battleAt(state, 6_000, game, cars(8, 8.8))).toEqual([battleDraft(game, 2, 8)]);
     });
 
-    test(`${game} battle-ahead: silent when the first car is only 9.99 s ahead or the pair is 1.01 s apart`, () => {
+    test(`${game} battle-ahead: silent when the first car is only 2.99 s ahead or the pair is 1.01 s apart`, () => {
       const wide = createPreviousValueState();
-      battleAt(wide, 1_000, game, cars(9.99, 10.5));
-      expect(battleAt(wide, 10_000, game, cars(9.99, 10.5))).toEqual([]);
+      battleAt(wide, 1_000, game, cars(2.99, 3.5));
+      expect(battleAt(wide, 10_000, game, cars(2.99, 3.5))).toEqual([]);
       const spread = createPreviousValueState();
       battleAt(spread, 1_000, game, cars(12, 13.01));
       expect(battleAt(spread, 10_000, game, cars(12, 13.01))).toEqual([]);
@@ -361,19 +362,37 @@ describe("battle-ahead callout", () => {
     });
   }
 
-  test("battle-ahead boundaries: nearest gap of exactly 10 s and spread of exactly 1 s still count (acc)", () => {
+  test("battle-ahead boundaries: nearest gap of 3 s to 10 s and spread of exactly 1 s still count (acc)", () => {
+    for (const gap of [3, 10]) {
+      const state = createPreviousValueState();
+      battleAt(state, 1_000, "acc", cars(gap, gap + 1));
+      expect(battleAt(state, 6_000, "acc", cars(gap, gap + 1))).toEqual([battleDraft("acc", 2, gap)]);
+    }
+  });
+
+  test("battle-ahead gives the gap to the next car when the fight is more than 10 s ahead (acc)", () => {
     const state = createPreviousValueState();
-    battleAt(state, 1_000, "acc", cars(10, 11));
-    expect(battleAt(state, 6_000, "acc", cars(10, 11))).toEqual([battleDraft("acc", 2, 10)]);
+    battleAt(state, 1_000, "acc", cars(10.01, 10.5, 11));
+    expect(battleAt(state, 6_000, "acc", cars(10.01, 10.5, 11))).toEqual([nextCarGapDraft("acc", 10.01)]);
+  });
+
+  test("battle-ahead calls the fight once it comes within 10 s after a next-car gap call, 90 s apart (acc)", () => {
+    const state = createPreviousValueState();
+    battleAt(state, 0, "acc", cars(12, 12.5));
+    expect(battleAt(state, 5_000, "acc", cars(12, 12.5))).toEqual([nextCarGapDraft("acc", 12)]);
+    expect(battleAt(state, 94_999, "acc", cars(9, 9.5))).toEqual([]);
+    expect(battleAt(state, 95_000, "acc", cars(9, 9.5))).toEqual([battleDraft("acc", 2, 9)]);
+    expect(battleAt(state, 200_000, "acc", cars(12, 12.5))).toEqual([]);
+    expect(battleAt(state, 300_000, "acc", cars(9, 9.5))).toEqual([]);
   });
 
   test("battle-ahead counts a third car only if it is within 1 s of the second (acc)", () => {
     const three = createPreviousValueState();
-    battleAt(three, 1_000, "acc", cars(12, 12.5, 13.5));
-    expect(battleAt(three, 6_000, "acc", cars(12, 12.5, 13.5))).toEqual([battleDraft("acc", 3, 12)]);
+    battleAt(three, 1_000, "acc", cars(8, 8.5, 9.5));
+    expect(battleAt(three, 6_000, "acc", cars(8, 8.5, 9.5))).toEqual([battleDraft("acc", 3, 8)]);
     const two = createPreviousValueState();
-    battleAt(two, 1_000, "acc", cars(12, 12.5, 13.51));
-    expect(battleAt(two, 6_000, "acc", cars(12, 12.5, 13.51))).toEqual([battleDraft("acc", 2, 12)]);
+    battleAt(two, 1_000, "acc", cars(8, 8.5, 9.51));
+    expect(battleAt(two, 6_000, "acc", cars(8, 8.5, 9.51))).toEqual([battleDraft("acc", 2, 8)]);
   });
 
   test("battle-ahead sustain timer restarts when the pair breaks up for even one sample (acc)", () => {
@@ -402,7 +421,7 @@ describe("battle-ahead callout", () => {
     battleAt(state, 30_000, "acc", cars(12, 12.5));
     expect(battleAt(state, 40_000, "acc", cars(12, 12.5))).toEqual([]);
     expect(battleAt(state, 94_999, "acc", cars(12, 12.5))).toEqual([]);
-    expect(battleAt(state, 95_000, "acc", cars(12, 12.5))).toEqual([battleDraft("acc", 2, 12)]);
+    expect(battleAt(state, 95_000, "acc", cars(12, 12.5))).toEqual([nextCarGapDraft("acc", 12)]);
   });
 
   test("battle-ahead does not re-arm when the break-up lasts 19.999 s or is interrupted by a close pair, even after 90 s (acc)", () => {
@@ -453,14 +472,14 @@ describe("real gap tracker feeding the gap callouts", () => {
   test("lmu native gap shrinking 0.2 s per second for 12 s: tracker reports a closing neighbour without a car id and the engineer calls it", () => {
     const tracker = new GapTrendTracker();
     let latest: LiveGapTrendData | null = null;
-    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("lmu", second, { ...playerState, "timing.gap.car-ahead": 3 - second * 0.2, "timing.gap.car-behind": 4 }), second * 1_000);
+    for (let second = 0; second <= 12; second++) latest = tracker.feed(trackerFrame("lmu", second, { ...playerState, "timing.gap.car-ahead": 4 - second * 0.2, "timing.gap.car-behind": 4 }), second * 1_000);
     expect(latest!.ahead!.carId).toBeNull();
-    expect(latest!.carsAhead).toEqual([{ carId: null, gapS: 3 - 12 * 0.2 }]);
+    expect(latest!.carsAhead).toEqual([{ carId: null, gapS: 4 - 12 * 0.2 }]);
     const out = timingAt(createPreviousValueState(), 12_000, { game: "lmu", gapTrend: latest });
     expect(out.map(event => event.eventKey)).toEqual(["gap-ahead-closing"]);
     expect(out[0]!.subjectId).toBe("ahead:unknown");
     expect(out[0]!.payload.competitorIndex).toBeNull();
-    expect(out[0]!.payload.gapSeconds).toBe(3 - 12 * 0.2);
+    expect(out[0]!.payload.gapSeconds).toBe(4 - 12 * 0.2);
     expect(out[0]!.payload.closingSPerS as number).toBeGreaterThan(0.09);
   });
 
@@ -579,11 +598,15 @@ describe("hazard-ahead callout", () => {
     expect(hazardAt(state, 2_000, "ac-evo", [hazard("12", 100, "stopped"), hazard("13", 150, "stopped")])!.payload).toEqual({ carCount: 2, distanceM: 100 });
   });
 
-  test("ac-evo hazard: a slow car that stops is called as stopped at once; a stopped car easing to slow is not called again", () => {
+  test("ac-evo hazard: a slow car that stops right after its call waits 5 s, unless it blocks the track; a stopped car easing to slow is not called again", () => {
     const state = hazardState();
     expect(hazardAt(state, 1_000, "ac-evo", [hazard("12", 100, "slow")])!.eventKey).toBe("hazard-slow-ahead");
-    expect(hazardAt(state, 2_000, "ac-evo", [hazard("12", 100, "stopped")])!.eventKey).toBe("hazard-stopped-ahead");
-    expect(hazardAt(state, 3_000, "ac-evo", [hazard("12", 100, "slow")])).toBeNull();
+    expect(hazardAt(state, 2_000, "ac-evo", [hazard("12", 100, "stopped")])).toBeNull();
+    expect(hazardAt(state, 6_000, "ac-evo", [hazard("12", 100, "stopped")])!.eventKey).toBe("hazard-stopped-ahead");
+    expect(hazardAt(state, 7_000, "ac-evo", [hazard("12", 100, "slow")])).toBeNull();
+    const blocked = hazardState();
+    hazardAt(blocked, 1_000, "ac-evo", [hazard("12", 100, "slow")]);
+    expect(hazardAt(blocked, 2_000, "ac-evo", [{ ...hazard("12", 100, "stopped"), clearSide: "none" }])!.eventKey).toBe("hazard-stopped-ahead");
   });
 
   test("ac-evo hazard-slow-ahead: only one slow call per 30 s across different cars, and the silenced car is also held for 30 s", () => {
@@ -642,10 +665,15 @@ describe("incident callouts", () => {
     });
   }
 
-  test("incident-crash waits 3 s, then stays callable while it is active (ac-evo)", () => {
-    expect(incidentAt(incidentState(), 3_999, "ac-evo", [crash("c1", 1_000)])).toBeNull();
-    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+  test("incident-crash waits a second, then stays callable while it is active (ac-evo)", () => {
+    expect(incidentAt(incidentState(), 1_999, "ac-evo", [crash("c1", 1_000)])).toBeNull();
+    expect(incidentAt(incidentState(), 2_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
     expect(incidentAt(incidentState(), 40_000, "ac-evo", [crash("c1", 1_000)])).not.toBeNull();
+  });
+
+  test("a crash is not called while the player is parked (ac-evo)", () => {
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("c1", 1_000)], { "motion.speed": 0 })).toBeNull();
+    expect(incidentAt(incidentState(), 4_000, "ac-evo", [crash("c1", 1_000)], { "motion.speed": 30 })).not.toBeNull();
   });
 
   test("an incident that starts far ahead is called once, when the player gets within 500 m (ac-evo)", () => {
@@ -1060,11 +1088,18 @@ describe("gap trend variants for every gap game", () => {
 describe("located hazard payload", () => {
   const located = (distanceM: number): LiveTrafficHazard => ({ ...hazard("12", distanceM, "stopped"), side: "left", blocking: true, coverage: 0.3, clearSide: "right" });
 
-  test("a stopped car within 250 m carries its side, blocking, coverage and clear side (ac-evo)", () => {
+  test("a stopped car carries its side, blocking, coverage and clear side (ac-evo)", () => {
     expect(hazardAt(hazardState(), 1_000, "ac-evo", [located(250)])?.payload).toEqual({ carCount: 1, distanceM: 250, side: "left", blocking: true, coverage: 0.3, clearSide: "right" });
   });
 
-  test("beyond 250 m the call keeps its original payload (ac-evo)", () => {
-    expect(hazardAt(hazardState(), 1_000, "ac-evo", [located(251)])?.payload).toEqual({ carCount: 1, distanceM: 251 });
+  test("a single slow car within 250 m carries its side; farther away or with another slow car it does not (ac-evo)", () => {
+    const slow = (carId: string, distanceM: number): LiveTrafficHazard => ({ ...hazard(carId, distanceM, "slow"), side: "left" });
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [slow("12", 250)])?.payload).toEqual({ carCount: 1, distanceM: 250, side: "left" });
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [slow("12", 251)])?.payload).toEqual({ carCount: 1, distanceM: 251 });
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [slow("12", 100), slow("13", 110)])?.payload).toEqual({ carCount: 2, distanceM: 100 });
+  });
+
+  test("a stopped car far ahead still carries its side (ac-evo)", () => {
+    expect(hazardAt(hazardState(), 1_000, "ac-evo", [located(400)])?.payload).toMatchObject({ distanceM: 400, side: "left" });
   });
 });

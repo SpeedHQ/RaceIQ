@@ -206,21 +206,26 @@ const cars = (...gaps: number[]) => gaps.map((gapS, index) => ({ carId: String(i
 const battleScenarios = (game: GameId): Scenario[] => {
   const draft: EmittedDraft = {
     variant: "battle-ahead", subjectId: "battle-ahead", evidenceSemanticIds: GAP_EVIDENCE[game]!,
-    payload: { carCount: 2, gapSeconds: 12 },
+    payload: { carCount: 2, gapSeconds: 8 },
   };
-  const close = trend({ carsAhead: cars(12, 12.8) });
+  const close = trend({ carsAhead: cars(8, 8.8) });
   const scenarios: Scenario[] = [{
-    name: "fires after two cars ahead stay 10 s or more ahead and within 1 s of each other for 5 s",
+    name: "fires after two cars within 10 s stay within 1 s of each other for 5 s",
     steps: [1_000, 5_999, 6_000].map((ms) => gapStep(game, ms, close)),
     emits: [[], [], ["battle-ahead"]], drafts: [[], [], [draft]],
   }, {
     name: "counts a third car within 1 s of the second",
-    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12, 12.8, 13.6) }))),
+    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(8, 8.8, 9.6) }))),
     emits: [[], ["battle-ahead"]],
-    drafts: [[], [{ ...draft, payload: { carCount: 3, gapSeconds: 12 } }]],
+    drafts: [[], [{ ...draft, payload: { carCount: 3, gapSeconds: 8 } }]],
   }, {
-    name: "silent when the first car is only 9.99 s ahead",
-    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(9.99, 10.5) }))), emits: [[], []],
+    name: "gives the gap to the next car when the pair is more than 10 s ahead",
+    steps: [1_000, 6_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12, 12.8) }))),
+    emits: [[], ["battle-ahead"]],
+    drafts: [[], [{ ...draft, payload: { distant: true, gapSeconds: 12 } }]],
+  }, {
+    name: "silent when the first car is only 2.99 s ahead",
+    steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2.99, 3.5) }))), emits: [[], []],
   }, {
     name: "silent when the pair is 1.01 s apart",
     steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(12, 13.01) }))), emits: [[], []],
@@ -243,8 +248,8 @@ const incidentScenarios = (game: GameId): Scenario[] => {
     payload: { carCount, corner: "turn 10", afterCorner: false, ahead: true },
   });
   const scenarios: Scenario[] = [{
-    name: "incident-crash: a lone crash is announced once it has been stopped 3 s",
-    steps: [gapStep(game, 2_999, trend({ incidents: [crash("c1", 0)] })), gapStep(game, 4_000, trend({ incidents: [crash("c1", 1_000)] })), gapStep(game, 5_000, trend({ incidents: [crash("c1", 1_000)] }))],
+    name: "incident-crash: a lone crash is announced once it has been stopped a second",
+    steps: [gapStep(game, 999, trend({ incidents: [crash("c1", 0)] })), gapStep(game, 2_000, trend({ incidents: [crash("c1", 1_000)] })), gapStep(game, 5_000, trend({ incidents: [crash("c1", 1_000)] }))],
     emits: [[], ["incident-crash"], []], drafts: [[], [draft("incident-crash", "c1", 1)], []],
   }];
   if (game === "lmu") {
@@ -261,6 +266,10 @@ const incidentScenarios = (game: GameId): Scenario[] => {
     name: "incident-crash: an incident behind or past 500 m is not announced",
     steps: [gapStep(game, 4_000, trend({ incidents: [{ ...crash("c2", 0), distanceM: -10 }, { ...pileup("p2", 0), distanceM: 500.01 }] }))],
     emits: [[]],
+  });
+  scenarios.push({
+    name: "silent while the player is parked",
+    steps: [gapStep(game, 4_000, trend({ incidents: [crash("c1", 1_000)] }), { "motion.speed": 0 })], emits: [[]],
   });
   scenarios.push({ name: "silent without incidents", steps: [gapStep(game, 4_000, trend())], emits: [[]] });
   for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {

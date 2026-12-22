@@ -17,6 +17,31 @@ test("a flag line arriving mid-playback plays right after, keeping only the late
   expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull();
 });
 
+const hazardLine = (deliveryId: string, segment = "hazard-slow-ahead") => ({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId, decisionId: deliveryId, ...voiceBase, segmentIds: [`race-engineer.${segment}`] }) as never;
+
+test("a slow car or incident cuts off a line that can wait", () => {
+  for (const segment of ["hazard-slow-ahead", "hazard-stopped-ahead", "incident-crash"]) {
+    const store = resetStore();
+    store.receiveVoiceLine(flagLine("white", "white"), 500);
+    store.receiveVoiceLine(hazardLine("hazard", segment), 500);
+    expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("hazard");
+    expect(store.takeOutbound()).toMatchObject({ deliveryId: "white", status: "preempted" });
+  }
+});
+
+test("a hazard waits for the spotter or another hazard, ahead of queued lines", () => {
+  const store = resetStore();
+  store.receiveVoiceLine(hazardLine("first"), 500);
+  store.receiveVoiceLine(flagLine("yellow", "yellow"), 500);
+  store.receiveVoiceLine(hazardLine("second"), 500);
+  store.receiveVoiceLine(hazardLine("third"), 500);
+  expect(store.takeOutbound()).toMatchObject({ deliveryId: "second", status: "failed", reason: "superseded" });
+  store.finishVoiceLine("first");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("third");
+  store.finishVoiceLine("third");
+  expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("yellow");
+});
+
 test("a lap time arriving while a gap call plays is spoken right after it", () => {
   const store = resetStore();
   store.receiveVoiceLine({ type: "live-engineer-voice-line", family: "race-engineer", deliveryId: "gap", decisionId: "gap", ...voiceBase }, 500);

@@ -1,6 +1,6 @@
 import type { LiveEngineerCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { create } from "zustand";
-import { LAP_TIME_LEAD_SEGMENT, isRaceEngineerDamageSegment, isRaceEngineerFlagSegment, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
+import { LAP_TIME_LEAD_SEGMENT, isRaceEngineerDamageSegment, isRaceEngineerFlagSegment, isRaceEngineerHazardSegment, type LiveEngineerDeliveryStatusV3, type LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 type Outbound = LiveEngineerDeliveryStatusV3;
 const MAX_OUTBOUND = 64;
 const appended = (outbound: Outbound[], message: Outbound): Outbound[] => [...outbound, message].slice(-MAX_OUTBOUND);
@@ -9,6 +9,7 @@ const failed = (deliveryId: string, reason: "superseded" | "expired"): Outbound 
 interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceQueue: ScheduledVoiceLine[]; playback: "idle" | "playing" | "failed"; outbound: Outbound[]; testLineRequest: { id: number; volume: number } | null; requestTestLine: (volume: number) => void; greetingRequest: { id: number; language: LiveEngineerCalloutLanguage } | null; requestGreeting: (language: LiveEngineerCalloutLanguage) => void; receiveVoiceLine: (line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number) => void; finishVoiceLine: (deliveryId: string) => void; enqueueControl: (message: Outbound) => void; takeOutbound: () => Outbound | undefined; requeueOutbound: (message: Outbound) => void; resetVoice: () => void; setPlayback: (playback: LiveEngineerState["playback"]) => void; }
 type VoiceLine = LiveEngineerVoiceLineMessageV3;
 const hasDamageSegment = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerDamageSegment);
+const isHazardLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerHazardSegment);
 const holdableSegment = (id: string): boolean => id === LAP_TIME_LEAD_SEGMENT || isRaceEngineerFlagSegment(id) || isRaceEngineerDamageSegment(id);
 const isHoldableLine = (line: VoiceLine): boolean => line.family === "race-engineer" && line.segmentIds.some(holdableSegment);
 
@@ -23,6 +24,15 @@ function holdDamageLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine)
   const queue = state.voiceQueue.filter(hasDamageSegment);
   const outbound = dropped.reduce((acc, pending) => appended(acc, failed(pending.deliveryId, "superseded")), state.outbound);
   return { ...state, voiceQueue: [...queue, scheduled], outbound };
+}
+
+function holdHazardLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine): Partial<LiveEngineerState> {
+  const outdated = state.voiceQueue.filter(isHazardLine);
+  return {
+    ...state,
+    voiceQueue: [scheduled, ...state.voiceQueue.filter((pending) => !isHazardLine(pending))],
+    outbound: outdated.reduce((acc, pending) => appended(acc, failed(pending.deliveryId, "superseded")), state.outbound),
+  };
 }
 
 function holdVoiceLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine, line: VoiceLine): Partial<LiveEngineerState> {
@@ -44,7 +54,13 @@ function updateVoiceLine(state: LiveEngineerState, line: VoiceLine, now: number)
   const scheduled = { ...line, playbackDeadlineMs: performance.now() + (line.expiresSessionTimeMs - now) };
   const current = state.voiceCurrent;
   if (!current) return { ...state, voiceCurrent: scheduled };
-  if (line.family === "spotter") {
+  return contendForVoice(state, current, scheduled, line);
+}
+
+function contendForVoice(state: LiveEngineerState, current: ScheduledVoiceLine, scheduled: ScheduledVoiceLine, line: VoiceLine): Partial<LiveEngineerState> {
+  const hazard = isHazardLine(line);
+  if (hazard && (current.family === "spotter" || isHazardLine(current))) return holdHazardLine(state, scheduled);
+  if (hazard || line.family === "spotter") {
     return {
       ...state,
       voiceCurrent: scheduled,
