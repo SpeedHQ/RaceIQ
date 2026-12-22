@@ -315,6 +315,7 @@ export const replayRoutes = new Hono()
       if (gapTrend && projection.frame) projection.frame = { ...projection.frame, context: { ...projection.frame.context, gapTrend } };
       published++;
       wsManager.publishTelemetry(projection);
+      if (packet.lmuContext) wsManager.publishLmuContext(packet.lmuContext);
       wsManager.broadcast(packet, sectors, pit);
       await pause(intervalMs);
     }

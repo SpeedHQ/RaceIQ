@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
 import type { OwnerSelection, SelectionPlan } from "./import-graph";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
@@ -89,6 +91,7 @@ function loadSelectionPlan(): SelectionPlan | undefined {
 }
 
 const selectionPlan = loadSelectionPlan();
+const fixtureNeeds = createFixtureNeeds(root);
 
 function selectionFor(owner: (typeof owners)[number], suite: Suite): OwnerSelection | undefined {
   if (!selectionPlan) return undefined;
@@ -131,6 +134,8 @@ function selectFiles(owner: (typeof owners)[number], suite: Suite, files: string
 async function run(owner: (typeof owners)[number], suite: Suite): Promise<number> {
   const paths = selectFiles(owner, suite, readSuiteFiles(root, owner, suite)).map((file) => resolve(root, file));
   if (paths.length === 0) return 0;
+  const { needed } = fixtureNeeds(paths.map((path) => relative(root, path).replaceAll("\\", "/")));
+  if (needed.size > 0) await pullRemoteFixtures([...needed], { root });
   const shardCount = suite === "integration" ? Math.min(owner.integrationShards, paths.length) : 1;
   if (shardCount === 1) return runFiles(owner, suite, paths);
   // A shared queue balances shards without knowing file durations; a few files take most of the time.

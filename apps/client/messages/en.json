@@ -3349,6 +3349,8 @@
   "damage_tyre": "Tyre",
   "damage_brake": "Brake",
   "damage_fault": "Fault",
+  "damage_wheel_flat": "Flat",
+  "damage_wheel_detached": "Detached",
   "label_radio": "Radio",
   "settings_radio_desc": "Control Spotter and Race Engineer audio.",
   "settings_radio_spotter": "Spotter",

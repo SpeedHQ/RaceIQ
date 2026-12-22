@@ -3360,6 +3360,8 @@
   "damage_tyre": "टायर",
   "damage_brake": "ब्रेक",
   "damage_fault": "खराबी",
+  "damage_wheel_flat": "पंक्चर",
+  "damage_wheel_detached": "अलग",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "स्पॉटर और रेस इंजीनियर की आवाज़ के लिए वॉइस सैंपल इंस्टॉल करें। यह किसी भी रेडियो सेटिंग को सक्षम नहीं करता है।",

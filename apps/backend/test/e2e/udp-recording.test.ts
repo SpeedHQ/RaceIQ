@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createSocket } from "node:dgram";
 import {
   mkdtempSync,
   readdirSync,
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { ReplayedUdpDataSource } from "@raceiq/test-support/recordings/replayed-udp-data-source";
+import { readUdpDump } from "@raceiq/test-support/recordings/udp";
 import Database from "libsql";
 import { isLiveTelemetrySchemaMessageV1, isLiveTelemetryFrameMessageV1, type LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 
@@ -171,4 +173,81 @@ describe("UDP recording integration", () => {
       } finally { database.close(); }
     }, 60_000);
   }
+
+  test("lmu dump records received UDP datagrams even when they are too short to parse", async () => {
+    dataDir = mkdtempSync(join(tmpdir(), "raceiq-lmu-udp-recording-"));
+    const udpPort = 15331;
+    const serverPort = 3221;
+    writeFileSync(
+      join(dataDir, "settings.json"),
+      JSON.stringify({ udpPort }),
+    );
+    const recordingsDir = join(dataDir, "packages", "test-fixtures", "artifacts", "sessions");
+    const datagrams = [
+      Buffer.from([1, 2, 3, 4, 5]),
+      Buffer.from("lmu-opponent-telemetry"),
+      Buffer.alloc(64, 0x2a),
+    ];
+    server = spawn(
+      "bun",
+      ["run", BACKEND_ENTRY, "--record=lmu", "--dump-only"],
+      {
+        cwd: dataDir,
+        env: {
+          ...process.env,
+          DATA_DIR: dataDir,
+          SERVER_PORT: String(serverPort),
+          UDP_PORT: String(udpPort),
+          NODE_ENV: "development",
+          RACEIQ_TEST_MODE: "0",
+          RACEIQ_E2E: "1",
+        },
+        stdio: ["ignore", "pipe", "pipe", "ipc"],
+      },
+    );
+    const listening = Promise.withResolvers<void>();
+    const handled = Promise.withResolvers<void>();
+    // The backend runs as a real subprocess; bound its startup and UDP handling.
+    const timeout = setTimeout(() => {
+      listening.reject(new Error("server boot timed out"));
+      handled.reject(new Error("UDP datagrams were not handled"));
+    }, 30_000);
+    let stdout = "";
+    const onData = (chunk: Buffer) => {
+      stdout += chunk.toString();
+      if (stdout.includes("[UDP] Listening on")) listening.resolve();
+      if (stdout.includes(`[UDP] total=${datagrams.length} dropped=`)) handled.resolve();
+    };
+    server.stdout!.on("data", onData);
+    server.stderr!.on("data", (chunk: Buffer) => process.stderr.write(chunk));
+    server.on("exit", (code) => {
+      clearTimeout(timeout);
+      listening.reject(new Error(`server exited with code ${code} before recording`));
+      handled.reject(new Error(`server exited with code ${code} before handling UDP`));
+    });
+    try {
+      await listening.promise;
+      const socket = createSocket("udp4");
+      try {
+        for (const datagram of datagrams) {
+          const sent = Promise.withResolvers<void>();
+          socket.send(datagram, udpPort, "127.0.0.1", (error) => error ? sent.reject(error) : sent.resolve());
+          await sent.promise;
+        }
+      } finally {
+        socket.close();
+      }
+      await handled.promise;
+    } finally {
+      clearTimeout(timeout);
+      server.stdout!.off("data", onData);
+    }
+    await killAndWait(server, "SIGINT");
+    server = null;
+    const createdFiles = readdirSync(recordingsDir).filter(
+      (file) => file.startsWith("lmu-") && isRawDumpFileName(file),
+    );
+    expect(createdFiles).toHaveLength(1);
+    expect(readUdpDump(join(recordingsDir, createdFiles[0]!))).toEqual(datagrams);
+  }, 60_000);
 });

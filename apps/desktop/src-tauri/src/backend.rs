@@ -132,10 +132,12 @@ pub fn origin(app: &AppHandle) -> Option<Url> {
 pub fn start(app: &AppHandle) -> Result<Url, String> {
     let directory = data_directory(app)?;
     let dev_url = dev_dashboard_url()?;
+    let dump_game = desktop_dump_game();
     let mut command = match &dev_url {
-        Some(_) => watched_source_backend(),
+        Some(_) => watched_source_backend(dump_game.is_some()),
         None => compiled_backend(app)?,
     };
+    append_dump_args(&mut command, dump_game.as_deref());
     let state = app.state::<Backend>();
     state.watched.store(dev_url.is_some(), Ordering::SeqCst);
     let mut owned_child = state.child.lock().map_err(|_| "Backend lock poisoned")?;
@@ -258,10 +260,28 @@ fn dev_dashboard_url() -> Result<Option<Url>, String> {
         .transpose()
 }
 
-fn watched_source_backend() -> Command {
+fn desktop_dump_game() -> Option<String> {
+    std::env::var("RACEIQ_DESKTOP_DUMP_GAME")
+        .ok()
+        .map(|game| game.trim().to_string())
+        .filter(|game| !game.is_empty())
+}
+
+fn append_dump_args(command: &mut Command, dump_game: Option<&str>) {
+    if let Some(game) = dump_game {
+        command.arg(format!("--record={game}")).arg("--dump-only");
+    }
+}
+
+fn watched_source_backend(dump_mode: bool) -> Command {
     let mut command = Command::new("bun");
+    let mut args = vec!["--env-file=.env.development"];
+    if !dump_mode {
+        args.push("--watch");
+    }
+    args.extend(["run", "apps/backend/src/index.ts"]);
     command
-        .args(["--env-file=.env.development", "--watch", "run", "apps/backend/src/index.ts"])
+        .args(args)
         .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
     if let Ok(onboarding) = std::env::var("RACEIQ_DESKTOP_DEV_ONBOARDING") {
         command.args(["--onboarding", &onboarding]);
@@ -467,7 +487,7 @@ fn request_graceful_exit(child: &Child) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{append_backend_stderr, reserve_server_port, validate_url, BackendMessage};
+    use super::{append_backend_stderr, append_dump_args, reserve_server_port, validate_url, watched_source_backend, BackendMessage};
 
     #[test]
     fn appends_backend_stderr_after_existing_log_lines() {
@@ -505,6 +525,34 @@ mod tests {
             listener.local_addr().expect("listener address").port(),
             port
         );
+    }
+
+    #[test]
+    fn dump_mode_disables_watch_and_passes_record_args() {
+        let dump_args: Vec<String> = watched_source_backend(true)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(!dump_args.iter().any(|arg| arg == "--watch"));
+        assert!(!dump_args.iter().any(|arg| arg == "--dump-only"));
+        let mut command = std::process::Command::new("bun");
+        append_dump_args(&mut command, Some("lmu"));
+        let recorded_args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--record=lmu").count(), 1);
+        assert_eq!(recorded_args.iter().filter(|arg| *arg == "--dump-only").count(), 1);
+        let normal_args: Vec<String> = watched_source_backend(false)
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(normal_args.iter().any(|arg| arg == "--watch"));
+        let mut normal_command = std::process::Command::new("bun");
+        append_dump_args(&mut normal_command, None);
+        assert!(!normal_command
+            .get_args()
+            .any(|arg| arg == "--dump-only"));
     }
 
     #[test]

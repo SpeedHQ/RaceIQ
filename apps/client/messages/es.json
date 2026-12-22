@@ -3360,6 +3360,8 @@
   "damage_tyre": "Neumático",
   "damage_brake": "Freno",
   "damage_fault": "Avería",
+  "damage_wheel_flat": "Pinchado",
+  "damage_wheel_detached": "Desprendido",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Instala muestras de voz para las voces del Spotter y del ingeniero de carrera. Esto no activa ninguno de los dos ajustes de radio.",

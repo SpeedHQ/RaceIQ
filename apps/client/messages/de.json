@@ -3360,6 +3360,8 @@
   "damage_tyre": "Reifen",
   "damage_brake": "Bremse",
   "damage_fault": "Defekt",
+  "damage_wheel_flat": "Platt",
+  "damage_wheel_detached": "Abgelöst",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Sprachproben für die Stimmen von Spotter und Renningenieur installieren. Dies aktiviert keine der beiden Funk-Einstellungen.",

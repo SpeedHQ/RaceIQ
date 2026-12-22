@@ -3360,6 +3360,8 @@
   "damage_tyre": "轮胎",
   "damage_brake": "刹车",
   "damage_fault": "故障",
+  "damage_wheel_flat": "爆胎",
+  "damage_wheel_detached": "脱落",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "安装观察员和赛车工程师的语音样本。这不会启用任何无线电设置。",

@@ -359,6 +359,7 @@ export async function buildTelemetryCatalog(): Promise<{
     ["motion.competitor.local-velocity.z", "m/s", "localVelocity.z", false],
     ["motion.competitor.speed", "m/s", "localVelocity", true],
     ["motion.competitor.orientation", "matrix", "orientation", false],
+    ["motion.competitor.yaw", "rad", "orientation", true],
     ["race.competitor.pit-stop-count", "count", "pitStopCount", false],
     ["race.competitor.time-behind-next", "s", "timeBehindNext", false],
     ["race.competitor.time-behind-leader", "s", "timeBehindLeader", false],
@@ -374,6 +375,7 @@ export async function buildTelemetryCatalog(): Promise<{
     "race.competitor.lap-fraction": "lapDistance / trackLength when both are finite and lapDistance is within track length",
     "fuel.competitor.ambiguous-fuel-fraction": "unsigned 8-bit native value / 255",
     "motion.competitor.speed": "magnitude of local velocity vector",
+    "motion.competitor.yaw": "atan2(-orientation[2], orientation[8]) when finite and nonzero",
   };
   for (const [id, unit, nativeFields, derived] of lmuOpponentChannels) {
     const definition = SEMANTIC_DEFINITIONS[id];
@@ -403,7 +405,9 @@ export async function buildTelemetryCatalog(): Promise<{
                       ? "byteFraction: native byte / 255"
                       : id === "motion.competitor.speed"
                         ? "localVelocityMagnitude: hypot of finite velocity components"
-                        : undefined,
+                        : id === "motion.competitor.yaw"
+                          ? "yawFromOrientationMatrix: atan2(-orientation[2], orientation[8]) when orientation is finite and nonzero"
+                          : undefined,
           }
         : {}),
       description: `${derived ? "Derived from" : "Read from"} native LMU scoring data: ${nativeFields}.`,
