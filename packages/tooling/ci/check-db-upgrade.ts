@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 const baseRef = process.env.GITHUB_BASE_REF;
@@ -32,10 +33,16 @@ if (changed.exitCode === 0) {
 }
 if (changed.exitCode !== 1) throw new Error("Unable to compare migration script with base branch");
 
+const fixtureTool = "packages/test-support/src/data/remote-fixtures.ts";
+const upgradeFixture = "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt";
+run([process.execPath, fixtureTool, upgradeFixture]);
+
 const baseDir = join(runnerTemp, "raceiq-base");
 try {
   run(["git", "worktree", "add", "--detach", baseDir, `origin/${baseRef}`]);
   run([process.execPath, "install", "--frozen-lockfile"], { cwd: baseDir });
+  // A base revision without the pull tool still has its fixtures in git.
+  if (existsSync(join(baseDir, fixtureTool))) run([process.execPath, fixtureTool, upgradeFixture], { cwd: baseDir });
   run([process.execPath, "run", "db:seed", "--clean", "--games=iracing"], {
     cwd: baseDir,
     env: { ...process.env, DATA_DIR: upgradeDataDir },

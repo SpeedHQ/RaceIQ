@@ -8,6 +8,9 @@ import { partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_INFO_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FIXTURES, fixtureFrames, fixturePath } from "./live-lossless-release.bench";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const fixtures = [...FIXTURES, { gameId: "ams2", fixture: "ams2-legacy-owned-offset.bin.gz" } as const];
 type Frame = { bytes: Buffer; timestampMs?: number };

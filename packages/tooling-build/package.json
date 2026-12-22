@@ -26,5 +26,8 @@
     "test": "bun ../tooling/test/run-suite.ts all --package @raceiq/tooling-build",
     "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/tooling-build",
     "test:tooling": "bun ../tooling/test/run-suite.ts tooling --package @raceiq/tooling-build"
+  },
+  "devDependencies": {
+    "@raceiq/test-support": "workspace:*"
   }
 }

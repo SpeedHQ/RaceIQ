@@ -196,7 +196,7 @@ fixture import/replay routes stay unavailable in normal production.
 
 Seeded runtime data defaults under ignored `apps/e2e/test-results/test-data-seeded`;
 launchers wipe it before each run. Never point seeded E2E at tracked fixtures or
-user data. Tests use committed recordings plus production parser/import paths
+user data. Tests use recording fixtures plus production parser/import paths
 and must restore any note/import/delete mutation in `finally`.
 
 ### Which browser projects a change selects
@@ -320,7 +320,7 @@ bun run dev:dump:ac-evo
 bun run dev:dump:iracing
 ```
 
-Dump mode writes `.riqdump` files: the processed frames plus the game's raw output 1:1 (raw capture is dump-only; production processing is unchanged). Convert a dump into a committed recording fixture:
+Dump mode writes `.riqdump` files: the processed frames plus the game's raw output 1:1 (raw capture is dump-only; production processing is unchanged). Convert a dump into a recording fixture:
 
 ```sh
 bun run fixtures:create path/to/acc-2026-12-10T12-00-00-000Z.riqdump [--name <fixture-name>] [--game <gameId>]

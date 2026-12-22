@@ -99,6 +99,20 @@ jobs:
         if: steps.seed-cache.outputs.cache-hit != 'true'
         run: bun packages/tooling/ci/workflow-ops.ts install-retry
 
+      - name: Set fixture cache path
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
+      - name: Pull seed fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        run: bun packages/tooling/ci/workflow-ops.ts pull-seed-fixtures
       - name: Prepare seeded database
         if: steps.seed-cache.outputs.cache-hit != 'true'
         env:
