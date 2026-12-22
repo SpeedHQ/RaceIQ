@@ -82,7 +82,7 @@ const NO_DATA: Record<string, readonly GameId[]> = { Position: ["ac-evo", "gt7"]
 const isNoData = (title: string, game: GameId): boolean =>
   Object.entries(NO_DATA).some(([prefix, games]) => title.startsWith(prefix) && games.includes(game));
 
-const PACE_UNSUPPORTED: readonly GameId[] = ["fm-2023", "acc", "ams2", "f1-2025", "iracing"];
+const PACE_UNSUPPORTED: readonly GameId[] = ["fm-2023", "acc", "ams2"];
 
 const matrix = (title: string, trigger: Trigger, scenarios: readonly Scenario[]) => {
   describe(title, () => {
@@ -161,29 +161,27 @@ describe("Position multi-step", () => {
 
 const RACE = { "session.session-type": "race" };
 const lap = (n: unknown, extra: Values = {}): Values => ({ ...RACE, "timing.lap-number": n, ...extra });
-const LAP_COMPLETED_GAMES: GameId[] = ["lmu"];
-const lapCompleted = (n: number) => draft("lap-completed", { lap: n }, ["timing.lap-number"]);
 const finalLapByCount = (_game: GameId, current: number, total: number) =>
   draft("final-lap", { lap: current, totalLaps: total }, ["timing.lap-number", "timing.total-laps", "session.session-type"]);
 const phaseDraft = (key: "pre-lights" | "green-flag", evidence: string[]) =>
   draft(key, { sessionPhase: key === "pre-lights" ? "formation" : "green" }, evidence);
 
 matrix("LapCounter lap number rules", triggerLapCounter, [
-  { name: "lap 1 to 2 with no total laps: lmu announces lap 2", steps: [lap(1), lap(2)], expect: only(LAP_COMPLETED_GAMES, lapCompleted(2)) },
+  { name: "lap 1 to 2 with no total laps: no lap-counter callout", steps: [lap(1), lap(2)], expect: nobody },
   { name: "lap stays 2", steps: [lap(2), lap(2)], expect: nobody },
   { name: "lap 3 back to 2 (decrease)", steps: [lap(3), lap(2)], expect: nobody },
   { name: "lap 1 to 2.5 (non-integer)", steps: [lap(1), lap(2.5)], expect: nobody },
   { name: "lap 1 to missing", steps: [lap(1), RACE], expect: nobody },
   { name: "lap number from missing to 2 (no previous)", steps: [RACE, lap(2)], expect: nobody },
-  { name: "lap 1 to 2 of 3 (not final)", steps: [lap(1, { "timing.total-laps": 3 }), lap(2, { "timing.total-laps": 3 })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(2)) },
-  { name: "lap 2 to 3 of 3 in a race: f1/acc final lap, lmu lap-completed", steps: [lap(2, { "timing.total-laps": 3 }), lap(3, { "timing.total-laps": 3 })], expect: merge(only(["f1-2025", "acc"], (g) => finalLapByCount(g, 3, 3)), only(LAP_COMPLETED_GAMES, lapCompleted(3))) },
-  { name: "lap 2 to 3 of 3 in practice: no final lap, lmu lap-completed", steps: [lap(2, { "session.session-type": "practice", "timing.total-laps": 3 }), lap(3, { "session.session-type": "practice", "timing.total-laps": 3 })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
-  { name: "lap 2 to 3 of 3 in an F1 sprint session type: f1 final lap", steps: [lap(2, { "session.session-type": "race-2", "timing.total-laps": 3 }), lap(3, { "session.session-type": "race-2", "timing.total-laps": 3 })], expect: merge(only(["f1-2025"], (g) => finalLapByCount(g, 3, 3)), only(LAP_COMPLETED_GAMES, lapCompleted(3))) },
-  { name: "lap 2 to 3 with total laps 0 (unlimited)", steps: [lap(2, { "timing.total-laps": 0 }), lap(3, { "timing.total-laps": 0 })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
+  { name: "lap 1 to 2 of 3 (not final)", steps: [lap(1, { "timing.total-laps": 3 }), lap(2, { "timing.total-laps": 3 })], expect: nobody },
+  { name: "lap 2 to 3 of 3 in a race: f1/acc final lap", steps: [lap(2, { "timing.total-laps": 3 }), lap(3, { "timing.total-laps": 3 })], expect: merge(only(["f1-2025", "acc"], (g) => finalLapByCount(g, 3, 3)), nobody) },
+  { name: "lap 2 to 3 of 3 in practice: no final lap", steps: [lap(2, { "session.session-type": "practice", "timing.total-laps": 3 }), lap(3, { "session.session-type": "practice", "timing.total-laps": 3 })], expect: nobody },
+  { name: "lap 2 to 3 of 3 in an F1 sprint session type: f1 final lap", steps: [lap(2, { "session.session-type": "race-2", "timing.total-laps": 3 }), lap(3, { "session.session-type": "race-2", "timing.total-laps": 3 })], expect: merge(only(["f1-2025"], (g) => finalLapByCount(g, 3, 3)), nobody) },
+  { name: "lap 2 to 3 with total laps 0 (unlimited)", steps: [lap(2, { "timing.total-laps": 0 }), lap(3, { "timing.total-laps": 0 })], expect: nobody },
   { name: "lap 3 to 3 of 3 (already on final lap when armed)", steps: [lap(3, { "timing.total-laps": 3 }), lap(3, { "timing.total-laps": 3 })], expect: nobody },
-  { name: "lap 2 to 4 of 3 (jumps over the final lap)", steps: [lap(2, { "timing.total-laps": 3 }), lap(4, { "timing.total-laps": 3 })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(4)) },
-  { name: "lap 2 to 3 of 4 (final lap is 4)", steps: [lap(2, { "timing.total-laps": 4 }), lap(3, { "timing.total-laps": 4 })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
-  { name: "lap 2 to 3 of 3 with total laps missing on the second frame", steps: [lap(2, { "timing.total-laps": 3 }), lap(3)], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
+  { name: "lap 2 to 4 of 3 (jumps over the final lap)", steps: [lap(2, { "timing.total-laps": 3 }), lap(4, { "timing.total-laps": 3 })], expect: nobody },
+  { name: "lap 2 to 3 of 4 (final lap is 4)", steps: [lap(2, { "timing.total-laps": 4 }), lap(3, { "timing.total-laps": 4 })], expect: nobody },
+  { name: "lap 2 to 3 of 3 with total laps missing on the second frame", steps: [lap(2, { "timing.total-laps": 3 }), lap(3)], expect: nobody },
 ]);
 
 matrix("LapCounter race start (f1 lights out, lmu game phase, acc/iracing session state)", triggerLapCounter, [
@@ -242,11 +240,6 @@ matrix("LapCounter ac-evo pit exit and last lap, iracing white flag", triggerLap
 ]);
 
 describe("LapCounter multi-step", () => {
-  eachGame("lap counter: lap 1 to 2 to 3 reports each new lap once, never on repeat or when stuck", (game) => {
-    const results = run(triggerLapCounter, game, [lap(1), lap(2), lap(2), lap(3), lap(3)]);
-    expect(results).toEqual([null, ...[lapCompleted(2), null, lapCompleted(3), null].map((out) => (LAP_COMPLETED_GAMES.includes(game) ? out : null))]);
-  });
-
   test("f1-2025 final lap: fires once on 3 of 3, never again on lap 3 or lap 4", () => {
     const total = { "timing.total-laps": 3 };
     const results = run(triggerLapCounter, "f1-2025", [lap(2, total), lap(3, total), lap(3, total), lap(4, total)]);
@@ -297,9 +290,9 @@ describe("LapCounter multi-step", () => {
     expect(results).toEqual([null, null, null, phaseDraft("pre-lights", ["session.game-phase", "session.session-type"])]);
   });
 
-  test("lmu: lap completed and green flag on the same frame return both events", () => {
+  test("lmu: green flag on the frame the lap number ticks", () => {
     const results = run(triggerLapCounter, "lmu", [lap(1, { "session.game-phase": 4 }), lap(2, { "session.game-phase": 5 })]);
-    expect(results[1]).toEqual([lapCompleted(2), phaseDraft("green-flag", ["session.game-phase", "session.session-type"])]);
+    expect(results[1]).toEqual(phaseDraft("green-flag", ["session.game-phase", "session.session-type"]));
   });
 
   test("f1-2025: final lap and lights out on the same frame return both events", () => {
@@ -552,13 +545,13 @@ matrix("LapTimes lap completed", triggerLapTimes, [
   { name: "lap 1 to 2 with pit-status true", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": true })], expect: only(["fm-2023", ...PIT_ROAD_GAMES], lapDone(1, 90)) },
   { name: "lap 1 to 2 with pit-status pit_lane", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": "pit_lane" })], expect: only(["fm-2023", ...PIT_ROAD_GAMES], lapDone(1, 90)) },
   { name: "lap 1 to 2 with pit-status out", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": "out" })], expect: lapDone(1, 90) },
-  { name: "lap 1 to 2 with on-pit-road true: iracing/lmu silent, ams2 untimed", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": true })], expect: merge(only(without(...PIT_ROAD_GAMES), lapDone(1, 90)), only(["ams2"], () => untimedLap(1))) },
+  { name: "lap 1 to 2 with on-pit-road true: iracing silent, lmu/ams2 untimed", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": true })], expect: merge(only(without(...PIT_ROAD_GAMES), lapDone(1, 90)), only(["lmu", "ams2"], () => untimedLap(1))) },
   { name: "lap 1 to 2 with on-pit-road false", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": false })], expect: lapDone(1, 90) },
   { name: "lap 1 to 2 invalid lap (current-lap-valid false before the tick) still announces the time without improvement", steps: [lt(1, { "timing.current-lap-valid": false }), lt(2, { "timing.last-lap": 80 })], expect: lapDone(1, 80) },
 ]);
 
 describe("one lap callout per completed lap", () => {
-  for (const [game, lapNumber] of [["fm-2023", 2], ["ams2", 1]] as const) {
+  for (const [game, lapNumber] of [["fm-2023", 2], ["ams2", 1], ["lmu", 1]] as const) {
     test(`${game}: a published time gives one timed callout, a missing time one untimed callout`, () => {
       const timed = run(triggerLapTimes, game, [lt(1, { "timing.current-lap": 89 }), lt(2, { "timing.last-lap": 90, "timing.current-lap": 0.1 }), lt(2, { "timing.last-lap": 90, "timing.current-lap": 12 })]);
       expect(timed).toEqual([null, lapDone(1, 90)(game), null]);
@@ -590,7 +583,7 @@ matrix("LapTimes mid-lap pace update", triggerLapTimes, [
   { name: "current lap time 0", steps: paceFrames(crossing(0)), expect: nobody },
   { name: "current lap time missing", steps: paceFrames({ "timing.lap-fraction": 0.6 }), expect: nobody },
   { name: "no previous mid-lap time recorded yet (first lap had no mid-lap sample)", steps: paceFrames(crossing(45.25), { mid: false }), expect: nobody },
-  { name: "current lap invalid at the mid-lap mark still reports pace", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: () => paceDraft(2, 250) },
+  { name: "current lap invalid at the mid-lap mark is not compared", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: nobody },
   { name: "pit-status in_pit at the mid-lap mark: every game except fm-2023 is silent", steps: paceFrames(crossing(45.25, { "race.pit-status": "in_pit" })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status true at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": true })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status out at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": "out" })), expect: () => paceDraft(2, 250) },
@@ -625,7 +618,7 @@ describe("LapTimes multi-step", () => {
 
   eachGame("lap times: an in-lap through the pits is skipped and leaves best and last untouched", (game) => {
     const pitted = PIT_ROAD_GAMES.includes(game) ? { "race.on-pit-road": true } : { "race.pit-status": "in_pit" };
-    const skipped = game === "ams2" ? untimedLap(2) : null;
+    const skipped = game === "ams2" || game === "lmu" ? untimedLap(2) : null;
     const results = run(triggerLapTimes, game, [lt(1), lt(2, { "timing.last-lap": 90 }), lt(3, { "timing.last-lap": 70, ...pitted }), lt(4, { "timing.last-lap": 89 })]);
     expect(results[1]).toEqual(lapDone(1, 90)(game));
     expect(results[2]).toEqual(game === "fm-2023" ? lapDone(2, 70, "personal-best")(game) : skipped);
@@ -653,7 +646,7 @@ describe("LapTimes multi-step", () => {
     paceFrames(crossing(45.25)).forEach((values) => detect(values));
     detect(lt(3, { "timing.last-lap": 90, "timing.lap-fraction": 0.05, "timing.current-lap": 2 }));
     detect(lt(3, { "timing.lap-fraction": 0.3, "timing.current-lap": 27 }));
-    expect(detect(lt(3, crossing(60)))).toEqual(noData ? null : paceDraft(3, 14750));
+    expect(detect(lt(3, crossing(50)))).toEqual(noData ? null : paceDraft(3, 4750));
     expect(detect(lt(3, { "timing.lap-fraction": 0.9, "timing.current-lap": 80 }))).toBeNull();
   });
 
@@ -681,8 +674,8 @@ matrix("LapCounter with stale or not-ok inputs", triggerLapCounter, [
   { name: "lap-number stale on the 1 to 2 frame", steps: [lap(1), { ...RACE, "timing.lap-number": stale(2) }], expect: nobody },
   { name: "lap-number not ok on the 1 to 2 frame", steps: [lap(1), { ...RACE, "timing.lap-number": notOk(2) }], expect: nobody },
   { name: "lap-number stale on the arming frame then fresh 2", steps: [{ ...RACE, "timing.lap-number": stale(1) }, lap(2)], expect: nobody },
-  { name: "total-laps stale on the 2 to 3 of 3 frame (f1/acc lose final lap, lap-completed unaffected)", steps: [lap(2, TOTAL3), lap(3, { "timing.total-laps": stale(3) })], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
-  { name: "session-type stale on the 2 to 3 of 3 frame (acc and f1 need a race)", steps: [lap(2, TOTAL3), { "session.session-type": stale("race"), "timing.lap-number": 3, ...TOTAL3 }], expect: only(LAP_COMPLETED_GAMES, lapCompleted(3)) },
+  { name: "total-laps stale on the 2 to 3 of 3 frame (f1/acc lose final lap)", steps: [lap(2, TOTAL3), lap(3, { "timing.total-laps": stale(3) })], expect: nobody },
+  { name: "session-type stale on the 2 to 3 of 3 frame (acc and f1 need a race)", steps: [lap(2, TOTAL3), { "session.session-type": stale("race"), "timing.lap-number": 3, ...TOTAL3 }], expect: nobody },
   { name: "race-start-at stale on the lights-out frame", steps: [RACE, { ...RACE, "race.race-start-at": stale(1234) }], expect: nobody },
   { name: "race-start-at stale on the arming frame then fresh (counts as not started)", steps: [{ ...RACE, "race.race-start-at": stale(1234) }, { ...RACE, "race.race-start-at": 1234 }], expect: only(["f1-2025"], phaseDraft("green-flag", ["race.race-start-at", "session.session-type"])) },
   { name: "session-type stale on the lights-out frame", steps: [RACE, { "session.session-type": stale("race"), "race.race-start-at": 1234 }], expect: nobody },

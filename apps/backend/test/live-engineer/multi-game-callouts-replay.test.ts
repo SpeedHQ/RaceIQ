@@ -16,6 +16,9 @@ initServerGameAdapters();
 const SESSIONS = "packages/test-fixtures/artifacts/sessions/";
 const IRACING = "iracing-daytona-am-vantage-gt3-pit.bin.gz";
 const AMS2 = "ams2-race-pit-stop/ams2-race-pit-stop.bin.gz";
+const LMU = "lmu-spa-iron-lynx-gte.bin.gz";
+const LMU_UNTIMED = "lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz";
+const AC_EVO = "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const FM = "fm-2023-with-pitting.bin.gz";
 const ACC = "acc-2026-04-23T16-42-16-158Z/acc-2026-04-23T16-42-16-158Z.bin.gz";
 const F1 = "f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz";
@@ -39,7 +42,7 @@ function replay(game: GameId, packets: readonly TelemetryPacket[], mutate?: (pac
   const policy = policyFor(game);
   const spoken: Spoken[] = [];
   const events: Spoken[] = [];
-  const radarFrames: { packet: TelemetryPacket; left: number; right: number; state: string }[] = [];
+  const radarFrames: { packet: TelemetryPacket; left: number; right: number; state: string; cars: string[] }[] = [];
   packets.forEach((source, index) => {
     const packet = mutate ? structuredClone(source) : source;
     mutate?.(packet, index);
@@ -49,7 +52,7 @@ function replay(game: GameId, packets: readonly TelemetryPacket[], mutate?: (pac
     const timeMs = semanticFrameTimeMs(frame);
     const trend = gaps.feed(frame, timeMs);
     const result = radar.feed(frame, timeMs);
-    if (result.radar) radarFrames.push({ packet, left: result.radar.left, right: result.radar.right, state: result.radar.state });
+    if (result.radar) radarFrames.push({ packet, left: result.radar.left, right: result.radar.right, state: result.radar.state, cars: result.radar.cars.map((car) => car.id) });
     if (!semanticFrame) return;
     const batch = detector.detect(semanticFrame, undefined, trend, result.radar, result.spotter);
     for (const event of batch.events) events.push({ frame: index, key: event.eventKey, payload: { ...event.payload } });
@@ -144,13 +147,15 @@ describe("AMS2 recording through the live pipeline", () => {
 
 describe("completed laps through the live pipeline", () => {
   const LAST_LAP: readonly [string, number | undefined][] = [["recorded", undefined], ["unchanged", 80], ["missing", 0]];
-  for (const [game, file, offset] of [["ams2", AMS2, 0], ["fm-2023", FM, 1]] as const) {
+  for (const [game, file, offset] of [["ams2", AMS2, 0], ["fm-2023", FM, 1], ["lmu", LMU, 0], ["lmu", LMU_UNTIMED, 0]] as const) {
     for (const [name, lastLap] of LAST_LAP) {
-      test(`${game}: every lap is called once under its own number with a ${name} last-lap time`, () => {
+      test(`${game} ${file.split("/")[0]}: every lap is called once under its own number with a ${name} last-lap time`, () => {
         const packets = recorded(game, file);
+        const endMs = packets.at(-1)!.TimestampMS;
         const completed = packets.flatMap((packet, index) => {
           const before = packets[index - 1];
-          return before && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
+          const settled = lastLap === undefined || endMs - packet.TimestampMS > 10_000;
+          return before && settled && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
         });
         const { events } = replay(game, packets, lastLap === undefined ? undefined : (packet) => { packet.LastLap = lastLap; });
         expect(completed.length).toBeGreaterThan(1);
@@ -158,6 +163,71 @@ describe("completed laps through the live pipeline", () => {
       }, 120_000);
     }
   }
+});
+
+describe("mid-lap callouts through the live pipeline", () => {
+  for (const [game, file] of [["ac-evo", AC_EVO], ["lmu", LMU], ["f1-2025", F1], ["iracing", IRACING]] as const) {
+    test(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
+      const mutate = game === "ac-evo" ? (packet: TelemetryPacket) => { packet.acc!.isValidLap = true; } : undefined;
+      const calls = keys(replay(game, recorded(game, file), mutate).events, "pace-update");
+      const laps = calls.map((call) => call.payload.lap);
+      expect(laps.length).toBeGreaterThan(0);
+      expect(new Set(laps).size).toBe(laps.length);
+      for (const call of calls) expect(Math.abs(call.payload.deltaMs as number)).toBeLessThan(5_000);
+    }, 120_000);
+  }
+
+  test("ac-evo: invalid laps are not compared", () => {
+    expect(keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update")).toHaveLength(0);
+  }, 120_000);
+
+  test("ac-evo: overheated tyres are called", () => {
+    const { events } = replay("ac-evo", recorded("ac-evo", AC_EVO), (packet) => {
+      packet.TireTempFL = packet.TireTempFR = packet.TireTempRL = packet.TireTempRR = 120;
+      for (const wheel of ["FL", "FR", "RL", "RR"] as const) packet[`TireCarcassTemp${wheel}`] = 120;
+    });
+    expect(keys(events, "tyres-hot")).toHaveLength(1);
+  }, 120_000);
+
+  for (const [type, formation, green] of [["race", 1, 1], ["practice", 0, 0]] as const) {
+    test(`lmu: ${type} start calls formation ${formation} and green ${green} times`, () => {
+      const { events } = replay("lmu", recorded("lmu", LMU).slice(0, 900), (packet, index) => {
+        packet.lmu!.sessionType = type;
+        packet.lmu!.gamePhase = index < 300 ? 0 : index < 600 ? 3 : 5;
+      });
+      expect(keys(events, "pre-lights")).toHaveLength(formation);
+      expect(keys(events, "green-flag")).toHaveLength(green);
+    });
+  }
+});
+
+describe("F1 opponents through the live pipeline", () => {
+  const window = () => recorded("f1-2025", F1).slice(1000, 3000);
+  const carsSeen = (mutate?: (packet: TelemetryPacket) => void) => {
+    const { radarFrames } = replay("f1-2025", window(), mutate);
+    return { live: radarFrames.filter((frame) => frame.state === "live").length, ids: new Set(radarFrames.flatMap((frame) => frame.cars)) };
+  };
+
+  test("cars on another level are left out", () => {
+    const flat = carsSeen();
+    const above = carsSeen((packet) => {
+      for (const car of packet.f1!.grid) if (!car.isPlayer && car.posY !== undefined) car.posY = packet.PositionY + 6;
+    });
+    expect(flat.ids.size).toBeGreaterThan(0);
+    expect(above.live).toBe(flat.live);
+    expect(above.ids.size).toBe(0);
+  }, 120_000);
+
+  test("one car without a position does not hide the others", () => {
+    const all = carsSeen();
+    const [hidden] = all.ids;
+    const partial = carsSeen((packet) => {
+      const car = packet.f1!.grid.find((entry) => String(entry.carIndex) === hidden);
+      if (car) car.posX = car.posZ = undefined;
+    });
+    expect(partial.live).toBe(all.live);
+    expect([...partial.ids].sort()).toEqual([...all.ids].filter((id) => id !== hidden).sort());
+  }, 120_000);
 });
 
 describe("F1 recording through the live pipeline", () => {

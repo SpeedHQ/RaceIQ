@@ -1160,7 +1160,7 @@
         "mode": "all",
         "ids": [
           "timing.lap-number",
-          "timing.sector.current-index",
+          "timing.lap-fraction",
           "tire.temperature.core",
           "race.pit-status"
         ]

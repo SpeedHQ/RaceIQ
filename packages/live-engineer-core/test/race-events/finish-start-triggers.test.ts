@@ -89,6 +89,19 @@ describe("race start and final lap", () => {
     expect(keysOf(step(5, { "session.game-phase": 5 }), "LapCounter")).toEqual([]);
   });
 
+  test.each(["race", "race-2"])("LMU %s: string game phases announce formation and green once", (sessionType) => {
+    const step = harness("lmu", { "session.session-type": sessionType, "session.game-phase": "2", "timing.lap-number": 0 });
+    step(0);
+    const calls = ["3", "3", "4", "5", "5"].flatMap((phase, index) => keysOf(step(index + 1, { "session.game-phase": phase }), "LapCounter"));
+    expect(calls).toEqual(["pre-lights", "green-flag"]);
+  });
+
+  test("LMU practice stays silent through formation and green", () => {
+    const step = harness("lmu", { "session.session-type": "practice-1", "session.game-phase": "2", "timing.lap-number": 0 });
+    step(0);
+    expect(["3", "5"].flatMap((phase, index) => keysOf(step(index + 1, { "session.game-phase": phase }), "LapCounter"))).toEqual([]);
+  });
+
   test("F1 announces green at lights out", () => {
     const step = harness("f1-2025", { ...race, "timing.lap-number": 1, "timing.total-laps": 5 });
     step(0);

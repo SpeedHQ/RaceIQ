@@ -4,7 +4,7 @@ import damageCallouts from "../../contracts/damage-callouts.json";
 import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
 import { RACE_EVENT_DETECTORS, gameRequirements } from "../../src/race-events/detector";
 import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from "../../src/race-events/contracts";
-import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/race-events/detectors/car-health";
+import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
   penaltyIssuedFromCode, penaltyIssuedFromCount,
@@ -65,6 +65,21 @@ const coreScenarios: Scenario[] = [
   fire("tyres-cooking", [coreArm(), { ms: 1000, values: coreTyres(3, 2, 180), emits: [["tyres-cooking", { lap: 3, temperature: 180, sector: 2 }, CORE_EVIDENCE]] }]),
   silent("tyres-cooking", [coreArm(120), { ms: 1000, values: coreTyres(3, 2, 179.99), emits: [["tyres-hot", { lap: 3, temperature: 179.99, sector: 2 }, CORE_EVIDENCE]] }]),
   silent("tyres-cold", [coreArm(), { ms: 1000, values: coreTyres(2, 2, 60) }, { ms: 2000, values: coreTyres(3, 1, 60) }, { ms: 3000, values: coreTyres(3, 2, 60), context: { pit: true } }]),
+];
+
+const midLapTyres = (lap: number, fraction: number, temp: number): Values => ({
+  "timing.lap-number": lap, "timing.lap-fraction": fraction, "tire.temperature.core": [temp, temp, temp, temp],
+});
+const MID_LAP_EVIDENCE = ["timing.lap-number", "timing.lap-fraction", "tire.temperature.core"];
+const midLapArm = (temp = 85): Step => ({ ms: 0, values: midLapTyres(1, 0.5, temp) });
+const midLapFire = (variant: "tyres-cold" | "tyres-hot" | "tyres-cooking", temperature: number): Scenario =>
+  fire(variant, [midLapArm(), { ms: 1000, values: midLapTyres(3, 0.5, temperature), emits: [[variant, { lap: 3, temperature }, MID_LAP_EVIDENCE]] }]);
+const midLapScenarios: Scenario[] = [
+  midLapFire("tyres-cold", 70),
+  midLapFire("tyres-hot", 100),
+  midLapFire("tyres-cooking", 180),
+  ...(["tyres-cold", "tyres-hot", "tyres-cooking"] as const).map((variant) =>
+    silent(variant, [midLapArm(), { ms: 1000, values: midLapTyres(3, 0.32, 60) }, { ms: 2000, values: midLapTyres(3, 0.67, 190) }])),
 ];
 
 const surfaceArm = (temp = 85): Step => ({ ms: 0, values: surfaceTyres(1, temp) });
@@ -284,6 +299,7 @@ const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((s
 
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [tyreTemperatureFromCore, coreScenarios],
+  [tyreTemperatureFromCoreAtMidLap, midLapScenarios],
   [tyreTemperatureFromSurface, surfaceScenarios],
   [waterTemperatureWithPitGate, waterScenarios],
   [waterTemperature, waterScenarios],

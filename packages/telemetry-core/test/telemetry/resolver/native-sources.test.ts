@@ -47,7 +47,7 @@ describe("compiled telemetry resolver native sources", () => {
     }
   });
 
-  test("resolves F1 competitor world positions as metres and never publishes a partial or shifted position column", () => {
+  test("resolves F1 competitor world positions as metres and keeps a car without a position as a hole in place", () => {
     const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, {
       simulator: "f1-2025",
       requested: [{ semanticId: "motion.competitor.position-x" }, { semanticId: "motion.competitor.position-z" }],
@@ -64,8 +64,21 @@ describe("compiled telemetry resolver native sources", () => {
     );
     const x = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-x"));
     const z = frame.resolveValue<readonly unknown[]>(resolver.slot("motion.competitor.position-z"));
-    expect(x).toMatchObject({ state: "invalid", value: null });
+    expect(x).toMatchObject({ state: "ok", value: [101.5, null, -7] });
     expect(z).toMatchObject({ state: "ok", value: [-40, 12, 0] });
+  });
+
+  test("resolves competitor height for every game with a native Y", () => {
+    const cases = [
+      ["f1-2025", { f1: { grid: [{ posY: 4.5 }, {}] } }, [4.5, null]],
+      ["ac-evo", { acc: { acEvo: { carPositionY: [4.5, -1] } } }, [4.5, -1]],
+      ["lmu", { lmu: { competitorPositionY: [4.5, null] } }, [4.5, null]],
+    ] as const;
+    for (const [simulator, extension, expected] of cases) {
+      const resolver = compileTelemetryResolver(TELEMETRY_CATALOG, { simulator, requested: [{ semanticId: "motion.competitor.position-y" }] });
+      const frame = resolver.createFrameView(packet(simulator, extension as never), { timestamp: { domain: "session", milliseconds: 1_000 }, updateSequence: 1n });
+      expect(frame.resolveValue(resolver.slot("motion.competitor.position-y"))).toMatchObject({ state: "ok", value: [...expected] });
+    }
   });
 
   test("resolves the AMS2 parser's finish status code", () => {

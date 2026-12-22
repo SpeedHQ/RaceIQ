@@ -211,3 +211,44 @@ test("iRacing blue and local yellow flags keep the spotter live, full-course cau
   for (const flags of [0x20, 0x40, 0x8, 0x100]) expect(iracingSpotter({ "session.session-flags": flags })!.left).toEqual(["native-left"]);
   for (const flags of [0x10, 0x4000, 0x8000, 0x200, 0x4020]) expect(iracingSpotter({ "session.session-flags": flags })!.kind).toBe("suppressed");
 });
+
+const crossover = (opponentY: number | null | undefined, extra: Record<string, unknown> = {}) => {
+  const radar = new ProximityRadar();
+  const at = (sequence: number) => makeFrame(sequence, { x: 0, z: sequence }, [{ x: 1.5, z: sequence }], {
+    "motion.competitor.position-y": [10, opponentY],
+    ...extra,
+  });
+  feed(radar, at(0));
+  return feed(radar, at(1));
+};
+
+test("a car on another level is neither shown, counted, nor spotted", () => {
+  for (const opponentY of [16, 4]) {
+    const { radar, spotter } = crossover(opponentY);
+    expect(radar).toMatchObject({ state: "live", cars: [], left: 0, right: 0 });
+    expect(spotter).toMatchObject({ left: [], right: [] });
+  }
+});
+
+test("a car within the level limit or without a usable height is kept", () => {
+  const unusable = [
+    crossover(11),
+    crossover(13),
+    crossover(null),
+    crossover(16, { "motion.competitor.position-y": [16] }),
+    crossover(16, { "motion.competitor.position-y": "bad" }),
+    crossover(16, { "motion.competitor.position-y": [null, 16] }),
+  ];
+  for (const { radar } of unusable) {
+    expect(radar).toMatchObject({ state: "live", cars: [{ id: "1" }] });
+    expect(radar!.left + radar!.right).toBe(1);
+  }
+});
+
+test("a car with a missing position is absent without shifting the others", () => {
+  const radar = new ProximityRadar();
+  feed(radar, makeFrame(0, { x: 100, z: 100 }, []));
+  const result = feed(radar, makeFrame(1, { x: 100, z: 110 }, [{ x: 100, z: 116 }, { x: 100, z: 119 }], { "motion.competitor.position-x": [100, null, 100] }));
+  expect(result.radar).toMatchObject({ state: "live", cars: [{ id: "2" }] });
+});
+

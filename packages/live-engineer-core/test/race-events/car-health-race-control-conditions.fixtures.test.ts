@@ -59,24 +59,25 @@ describe("tyre monitor", () => {
   const tyreValues = (game: Game, lap: number, sector: number | undefined, temp: number | number[]): Values => {
     const temps = Array.isArray(temp) ? temp : [temp, temp, temp, temp];
     const values: Values = { "timing.lap-number": lap, [SURFACE_GAMES.includes(game) ? "tire.temperature.surface.representative" : "tire.temperature.core"]: temps };
-    if (sector !== undefined) values["timing.sector.current-index"] = sector;
+    if (sector !== undefined) Object.assign(values, game === "ac-evo" ? { "timing.lap-fraction": sector === 2 ? 0.5 : 0.1 } : { "timing.sector.current-index": sector });
     return values;
   };
 
   for (const game of CORE_GAMES) {
     const arm = (temp = 85) => { const s = createPreviousValueState(); expect(run(triggerTyreMonitor, s, game, tyreValues(game, 1, 2, temp), 0)).toBeNull(); return s; };
-    const evidence = ids("timing.lap-number", "timing.sector.current-index", "tire.temperature.core");
+    const evidence = ids("timing.lap-number", game === "ac-evo" ? "timing.lap-fraction" : "timing.sector.current-index", "tire.temperature.core");
+    const sectorPayload = game === "ac-evo" ? {} : { sector: 2 };
 
     test(`${game} tyres-cold: fires a warning at core average 70 on sector 2 two laps after arming, silent at 70.01`, () => {
-      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70), 1000), game, "tyre", { eventKey: "tyres-cold", payload: { lap: 3, temperature: 70, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70), 1000), game, "tyre", { eventKey: "tyres-cold", payload: { lap: 3, temperature: 70, ...sectorPayload }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 70.01), 1000)).toBeNull();
     });
     test(`${game} tyres-hot: fires a warning at core average 100, silent at 99.99`, () => {
-      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 100), 1000), game, "tyre", { eventKey: "tyres-hot", payload: { lap: 3, temperature: 100, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 100), 1000), game, "tyre", { eventKey: "tyres-hot", payload: { lap: 3, temperature: 100, ...sectorPayload }, evidenceSemanticIds: evidence });
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 99.99), 1000)).toBeNull();
     });
     test(`${game} tyres-cooking: fires a critical at core average 180, still hot at 179.99 when first eligible`, () => {
-      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 180), 1000), game, "tyre", { eventKey: "tyres-cooking", payload: { lap: 3, temperature: 180, sector: 2 }, evidenceSemanticIds: evidence });
+      expectFiresExactly(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 2, 180), 1000), game, "tyre", { eventKey: "tyres-cooking", payload: { lap: 3, temperature: 180, ...sectorPayload }, evidenceSemanticIds: evidence });
       const s = arm(120);
       expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 179.99), 1000), game, "tyre", { eventKey: "tyres-hot" });
       expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 180), 2000), game, "tyre", { eventKey: "tyres-cooking" });
@@ -105,7 +106,7 @@ describe("tyre monitor", () => {
       expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 65), 1000), game, "tyre", { eventKey: "tyres-cold" });
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 60), 2000)).toBeNull();
       expect(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 85), 3000)).toBeNull();
-      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 110), 4000), game, "tyre", { eventKey: "tyres-hot", payload: { lap: 4, temperature: 110, sector: 2 } });
+      expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 110), 4000), game, "tyre", { eventKey: "tyres-hot", payload: { lap: 4, temperature: 110, ...sectorPayload } });
       expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 4, 2, 190), 5000), game, "tyre", { eventKey: "tyres-cooking" });
     });
     test(`${game} tyres: hot from lap 1 is announced once when first eligible`, () => {

@@ -164,6 +164,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "acc.acEvo.windSpeed": "weather.wind-speed",
   "acc.acEvo.windDirection": "weather.wind-direction",
   "acc.acEvo.carPositionX": "motion.competitor.position-x",
+  "acc.acEvo.carPositionY": "motion.competitor.position-y",
   "acc.acEvo.carPositionZ": "motion.competitor.position-z",
   "acc.acEvo.playerCarIndex": "identity.player-car-index",
   "acc.acEvo.competitorCarIndexes": "race.competitor.car-index",
@@ -300,6 +301,7 @@ const EXTENSION_ALIASES: Record<string, string> = {
   "lmu.competitorPosition": "race.competitor.position",
   "lmu.competitorLapsComplete": "race.competitor.laps-complete",
   "lmu.competitorPositionX": "motion.competitor.position-x",
+  "lmu.competitorPositionY": "motion.competitor.position-y",
   "lmu.competitorPositionZ": "motion.competitor.position-z",
   "lmu.competitorSpeed": "motion.competitor.speed",
   "lmu.competitorClassPosition": "race.competitor.class-position",
@@ -764,6 +766,7 @@ const EXTENSION_METADATA: Record<string, Omit<ExtensionMetadata, "semanticId">> 
   "lmu.competitorCarClassId": { unit: "id", description: "LMU scoring vehicle class per competitor, aligned with competitorCarIndex; empty when unknown.", kind: "normalized", normalization: "native scoring vehicle class of each vehicle, aligned by scoring mID" },
   "lmu.competitorLastLapTime": { unit: "s", description: "LMU scoring last lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.", kind: "normalized", normalization: "native scoring last lap time of each vehicle, aligned by scoring mID" },
   "lmu.competitorBestLapTime": { unit: "s", description: "LMU scoring best lap time per competitor, aligned with competitorCarIndex; 0 when unavailable.", kind: "normalized", normalization: "native scoring best lap time of each vehicle, aligned by scoring mID" },
+  "lmu.competitorPositionY": { unit: "m", description: "LMU competitor world height in the canonical frame shared with player motion.position-y, aligned with competitorCarIndex.", kind: "normalized", normalization: "native scoring position.y aligned by scoring mID; null when unavailable" },
   "lmu.competitorPositionZ": { unit: "m", description: "LMU competitor world Z in the canonical frame shared with player motion.position-z, aligned with competitorCarIndex.", kind: "normalized", normalization: "negated native scoring position.z (LMU world frame is a half turn from canonical), aligned by scoring mID" },
   "lmu.competitorSpeed": { unit: "m/s", description: "LMU scoring local-velocity magnitude per competitor, aligned with competitorCarIndex.", kind: "normalized", normalization: "magnitude of native scoring local velocity vector, aligned by scoring mID; null when unavailable" },
   "lmu.competitorInPits": { unit: "boolean", description: "LMU scoring mInPits report per competitor, aligned with competitorCarIndex; null when unavailable. Not always accurate for remote vehicles.", kind: "normalized", normalization: "native in-pits flag of each vehicle, aligned by scoring mID; null when unavailable" },
@@ -785,6 +788,10 @@ const UNAVAILABLE_EXTENSION_SOURCES: Partial<Record<GameId, Record<string, Unava
     "acc.suspensionDamage": {
       reason: "source-not-populated",
       description: "Kunos documents physics suspensionDamage as not used in ACC.",
+    },
+    "acc.broadcastPositionY": {
+      reason: "source-not-provided",
+      description: "ACC broadcasting reports only a 2D world position; the Y column is a placeholder, not a measured height.",
     },
     "acc.tireInnerTemp": {
       reason: "source-not-populated",

@@ -22,9 +22,13 @@
 - Race Engineer: iRacing: yellow, blue, and black flags are now called out.
 - Race Engineer: Assetto Corsa Competizione: penalty and rain callouts now work.
 - Race Engineer: Automobilista 2: the finish callout now works.
-- Race Engineer: Forza Motorsport and Automobilista 2: each completed lap is now called once, with the correct lap number.
+- Race Engineer: Forza Motorsport, Automobilista 2, and Le Mans Ultimate: each completed lap is now called once, with the correct lap number.
 - Race Engineer: Assetto Corsa Competizione and F1 25: tyres that are already hot on the first lap are now called out.
 - Race Engineer: F1 25 and iRacing: final-lap and green-flag callouts no longer play outside races.
+- Race Engineer: Le Mans Ultimate: formation and green-flag callouts now work at race starts.
+- Race Engineer: AC Evo: cold and overheated tyres are now called out.
+- Race Engineer: AC Evo, Le Mans Ultimate, F1 25, and iRacing: pace callouts now compare your current lap with your previous one, skipping invalid and pit laps.
+- Proximity radar and spotter: F1 25, AC Evo, and Le Mans Ultimate: cars on another track level, such as a bridge, are now ignored.
 
 ### Internal
 

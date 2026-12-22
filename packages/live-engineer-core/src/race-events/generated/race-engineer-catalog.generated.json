@@ -1538,19 +1538,9 @@
           "why": "iRacing has no lap-completed callout"
         },
         "lmu": {
-          "status": "supported",
-          "source": "frame",
-          "method": "lap number increases",
-          "requires": [
-            "timing.lap-number"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "lap-completed": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "the lap-time callout announces every completed lap, timed or untimed"
         },
         "ams2": {
           "status": "not-built",
@@ -1718,8 +1708,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1738,9 +1727,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1759,9 +1746,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1780,9 +1765,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1801,10 +1784,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1815,7 +1795,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "completed lap time, skipped when on pit road",
+          "method": "every completed lap once, untimed on pit road or without a lap time",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -1823,10 +1803,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1845,9 +1822,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -2060,9 +2035,24 @@
           "why": "timing.lap-fraction is not published"
         },
         "f1-2025": {
-          "status": "not-built",
-          "reasonCode": "not-applicable",
-          "why": "the current lap time is not part of the live callout telemetry"
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
+          "requires": [
+            "race.pit-status",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported"
+            }
+          }
         },
         "acc": {
           "status": "not-built",
@@ -2072,11 +2062,10 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
           "requires": [
             "race.pit-status",
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2091,17 +2080,32 @@
           }
         },
         "iracing": {
-          "status": "not-built",
-          "reasonCode": "not-applicable",
-          "why": "the current lap time is not part of the live callout telemetry"
+          "status": "supported",
+          "source": "frame",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or on pit road",
+          "requires": [
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "race.on-pit-road",
+            "race.pit-status",
+            "timing.current-lap",
+            "timing.current-lap-valid",
+            "timing.lap-fraction"
+          ],
+          "variants": {
+            "pace-update": {
+              "status": "supported"
+            }
+          }
         },
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or on pit road",
           "requires": [
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2124,7 +2128,7 @@
         },
         "gt7": {
           "status": "no-data",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
           "missing": [
             "race.pit-status"
           ]
@@ -2439,9 +2443,11 @@
             "identity.player-car-class-id",
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-class-id",
             "race.competitor.car-index",
@@ -2481,6 +2487,7 @@
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-class-id",
             "race.competitor.car-index",
@@ -2517,7 +2524,9 @@
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-index",
             "race.competitor.car-number",
@@ -2581,10 +2590,12 @@
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
             "motion.position-x",
+            "motion.position-y",
             "motion.position-z",
             "motion.speed",
             "motion.yaw",
@@ -3365,10 +3376,10 @@
         "ac-evo": {
           "status": "partial",
           "source": "frame",
-          "method": "core temperature bucket in sector 2",
+          "method": "core temperature bucket at mid-lap",
           "requires": [
+            "timing.lap-fraction",
             "timing.lap-number",
-            "timing.sector.current-index",
             "tire.temperature.core"
           ],
           "readiness": [

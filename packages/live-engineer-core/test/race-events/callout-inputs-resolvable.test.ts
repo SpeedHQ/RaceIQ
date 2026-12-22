@@ -11,16 +11,7 @@ import { frameHandlerOf, type AnyHandler } from "../../src/race-events/types";
 const OPPONENT_TRAFFIC_EVENTS: readonly string[] = ["incident", "hazard", "risky-driver-near"];
 const OPPONENT_TRAFFIC_GAMES: readonly GameId[] = ["ac-evo", "lmu"];
 
-// AC Evo publishes no sector index the resolver can read, so its tyre callout cannot fire yet. Remove once fixed.
-const KNOWN_UNREADABLE: Partial<Record<GameId, readonly string[]>> = { "ac-evo": ["timing.sector.current-index (tyre-temperature)"] };
-
 const LIVE_FRAME_IDS: ReadonlySet<string> = new Set(RACE_ENGINEER_CALLOUT_SEMANTIC_IDS);
-// The live frame omits the current lap time. Lap calls only lose a late-time cutoff; the pace calls listed here cannot fire yet.
-const LATE_TIME_CUTOFF = "timing.current-lap (lap-time)";
-const KNOWN_NOT_DELIVERED: Partial<Record<GameId, readonly string[]>> = {
-  "ac-evo": ["timing.current-lap (pace-update)"],
-  lmu: ["timing.current-lap (pace-update)"],
-};
 
 const supportedHandlers = (game: GameId) =>
   Object.entries(GAME_CALLOUTS[game]).flatMap(([event, cell]) => {
@@ -47,14 +38,14 @@ describe("supported callouts only depend on telemetry the resolver can read", ()
         for (const id of (byGame as Record<GameId, readonly string[] | null>)[game] ?? []) needed.set(id, `source:${source}`);
       }
       const broken = [...needed].filter(([id]) => !hasExecutor(game, id)).map(([id, owner]) => `${id} (${owner})`);
-      expect(broken).toEqual([...(KNOWN_UNREADABLE[game] ?? [])]);
+      expect(broken).toEqual([]);
     });
 
     test(`${game} callouts read only telemetry the live frame carries`, () => {
       const missing = supportedHandlers(game).flatMap(({ event, handler }) =>
         ([...handler.requires, ...handler.readiness, ...handler.optional] as string[])
-          .filter((id) => !LIVE_FRAME_IDS.has(id)).map((id) => `${id} (${event})`)).filter((entry) => entry !== LATE_TIME_CUTOFF);
-      expect(missing).toEqual([...(KNOWN_NOT_DELIVERED[game] ?? [])]);
+          .filter((id) => !LIVE_FRAME_IDS.has(id)).map((id) => `${id} (${event})`));
+      expect(missing).toEqual([]);
     });
 
     test(`${game} traffic callouts have an opponent feed`, () => {

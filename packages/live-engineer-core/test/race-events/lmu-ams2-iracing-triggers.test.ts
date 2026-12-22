@@ -43,10 +43,12 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
     for (const family of ["LapTimes", "EngineMonitor"] as const) expect(iracing[family].state).not.toBe("unavailable");
   });
 
-  test("lmu emits lap-completed from lap number alone", () => {
-    const h = harness("lmu", { ...race, "timing.lap-number": 1 });
-    expect(h.keys(h.step(0), "LapCounter")).toEqual([]);
-    expect(h.keys(h.step(1, { "timing.lap-number": 2 }), "LapCounter")).toEqual(["lap-completed"]);
+  test("lmu emits one timed lap-completed for the finished lap once its time is published", () => {
+    const h = harness("lmu", { ...race, "timing.lap-number": 1, "timing.last-lap": 0 });
+    h.step(0);
+    expect(h.step(60, { "timing.lap-number": 2 })).toEqual([]);
+    const done = h.step(63, { "timing.lap-number": 2, "timing.last-lap": 90.5 });
+    expect(done.map((event) => [event.eventKey, event.payload])).toEqual([["lap-completed", { lap: 1, time: 90.5 }]]);
   });
 
   test.each(["lmu", "ams2", "iracing"] as const)("%s lap time reads race.on-pit-road, not pit-status", (game) => {
@@ -56,19 +58,15 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
     expect(done.map((event) => event.eventKey)).toEqual(["lap-completed"]);
     expect(done[0]!.evidenceSemanticIds).toContain("race.on-pit-road");
     expect(done[0]!.evidenceSemanticIds).not.toContain("race.pit-status");
-    expect(h.keys(h.step(120, { "timing.lap-number": 3, "timing.last-lap": 91, "race.on-pit-road": true }), "LapTimes")).toEqual(game === "ams2" ? ["lap-completed"] : []);
+    expect(h.keys(h.step(120, { "timing.lap-number": 3, "timing.last-lap": 91, "race.on-pit-road": true }), "LapTimes")).toEqual(game === "iracing" ? [] : ["lap-completed"]);
   });
 
-  test("lmu emits pace-update from lap fraction", () => {
-    const h = harness("lmu", { "timing.lap-number": 1, "timing.last-lap": 0, "timing.lap-fraction": 0.1, "timing.current-lap": 10, "race.on-pit-road": false });
+  test.each(["lmu", "iracing"] as const)("%s emits pace-update from lap fraction", (game) => {
+    const h = harness(game, { "timing.lap-number": 1, "timing.last-lap": 0, "timing.lap-fraction": 0.1, "timing.current-lap": 10, "race.on-pit-road": false });
     h.step(0);
     h.step(10, { "timing.lap-fraction": 0.6, "timing.current-lap": 46 });
     h.step(90, { "timing.lap-number": 2, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    for (const lap of [3, 4]) {
-      h.step(lap * 90, { "timing.lap-number": lap, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    }
-    h.step(5 * 90, { "timing.lap-number": 5, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    const events = h.step(5 * 90 + 45, { "timing.lap-number": 5, "timing.lap-fraction": 0.6, "timing.current-lap": 44 });
+    const events = h.step(135, { "timing.lap-number": 2, "timing.lap-fraction": 0.6, "timing.current-lap": 44 });
     expect(h.keys(events, "LapTimes")).toEqual(["pace-update"]);
   });
 
