@@ -50,8 +50,10 @@ for (const { recordingGameId: game, backendScenario: scenario } of ENGINEER_REPL
       return result.annotations.map(event => [event.stage, event.candidateId, event.decisionId, event.action, result.frames[event.frameIndex]!.sourceSequence]);
     }
     const expected = await trace(false);
+    Bun.gc(true);
     expect(await trace(true)).toEqual(expected);
-    if (scenario !== "recorded-multi-lap") {
+    // F1 replays 185k packets at several GB each; repeating them gets the CI runner OOM-killed.
+    if (game === "fm-2023") {
       expect(await trace(false)).toEqual(expected);
       expect(await trace(true)).toEqual(expected);
     }
