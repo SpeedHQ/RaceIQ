@@ -145,6 +145,10 @@ function canonicalEnum(
     : INVALID_VALUE;
 }
 
+const SPARSE_COMPETITOR_ARRAYS: Record<string, true> = {
+  "motion.competitor.speed": true, "motion.competitor.yaw": true, "race.competitor.in-pits": true,
+};
+
 export function canonicalValue(
   variable: TelemetryVariableDefinition,
   input: unknown,
@@ -163,12 +167,13 @@ export function canonicalValue(
     return INVALID_VALUE;
   }
   if (variable.shape === "structured") {
-    return structuredValueAccepts(variable, input, allowNullEntries) ? input : INVALID_VALUE;
+    return structuredValueAccepts(variable, input, allowNullEntries || SPARSE_COMPETITOR_ARRAYS[variable.id] === true) ? input : INVALID_VALUE;
   }
   if (Array.isArray(input)) {
     if (
       !cardinalityAccepts(input.length, variable.cardinality) ||
-      (variable.ordering !== undefined &&
+      (variable.shape !== "array" &&
+        variable.ordering !== undefined &&
         input.length !== variable.ordering.length)
     ) {
       return INVALID_VALUE;

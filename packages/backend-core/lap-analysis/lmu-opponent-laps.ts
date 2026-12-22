@@ -559,7 +559,7 @@ export function projectLmuOpponentTelemetry(competitor: LmuCompetitor): Resolved
       : {
           ...orientation,
           semanticId: "motion.yaw",
-          value: Math.atan2(Math.sin(yaw), -Math.cos(yaw)),
+          value: yaw,
           unit: "rad",
           mappingStatus: "derived",
           confidence: orientation.confidence === null ? null : orientation.confidence * 0.9,

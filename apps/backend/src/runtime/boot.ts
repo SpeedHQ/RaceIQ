@@ -169,7 +169,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     console.log(`[Server] HTTP/WS server listening on http://${host.includes(":") ? `[${host}]` : host}:${boundHttpPort}`);
   }
 
-  if (recordingGameId === "fm-2023" || recordingGameId === "f1-2025") {
+  if (recordingGameId === "fm-2023" || recordingGameId === "f1-2025" || recordingGameId === "lmu") {
     udpListener.setRecordingGameId(recordingGameId);
   }
   udpListener.setDumpOnly(dumpMode);

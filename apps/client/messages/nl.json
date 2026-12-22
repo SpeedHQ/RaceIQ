@@ -3358,6 +3358,8 @@
   "damage_tyre": "Band",
   "damage_brake": "Rem",
   "damage_fault": "Storing",
+  "damage_wheel_flat": "Lek",
+  "damage_wheel_detached": "Los",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Installeer spraakvoorbeelden voor de stem van de Spotter en de race-ingenieur. Dit schakelt geen van beide Radio-instellingen in.",
