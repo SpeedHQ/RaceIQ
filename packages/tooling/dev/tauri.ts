@@ -3,9 +3,22 @@ import { rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
+import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { availableHttpPort } from "./available-port";
 
+function parseDumpGame(args: readonly string[]): string | null {
+  const inline = args.find((arg) => arg.startsWith("--dump="));
+  const index = args.indexOf("--dump");
+  const game = inline ? inline.slice("--dump=".length) : index === -1 ? null : args[index + 1] ?? "";
+  if (game === null) return null;
+  if (!(KNOWN_GAME_IDS as readonly string[]).includes(game)) {
+    throw new Error(`--dump must be followed by one of: ${KNOWN_GAME_IDS.join(", ")}`);
+  }
+  return game;
+}
+
 const onboarding = parseOnboardingOverride(process.argv.slice(2));
+const dumpGame = parseDumpGame(process.argv.slice(2));
 const serverPort = process.env.SERVER_PORT ?? String(await availableHttpPort());
 const vitePort = String(await availableHttpPort());
 const viteUrl = `http://127.0.0.1:${vitePort}/`;
@@ -16,6 +29,7 @@ const environment = {
   RACEIQ_DESKTOP_DEV_URL: viteUrl,
   DEV_LOCAL_AI_PROXY_TOKEN: randomBytes(32).toString("hex"),
   ...(onboarding === null ? {} : { RACEIQ_DESKTOP_DEV_ONBOARDING: String(onboarding) }),
+  ...(dumpGame === null ? {} : { RACEIQ_DESKTOP_DUMP_GAME: dumpGame }),
 };
 
 const children: Bun.Subprocess[] = [];

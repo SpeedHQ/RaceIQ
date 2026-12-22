@@ -118,6 +118,8 @@ test("tested callouts contain no English in non-English output", () => {
       event(language, "position-changed", { position: 3, previous: 5 }).text,
       renderSpotter("car-left", { language }).text,
       event(language, "race-finished", { position: 7 }).text,
+      event(language, "flag-change", { previous: "green", current: "yellow", sectors: [1, 2] }).text,
+      event(language, "flag-change", { previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }).text,
     ];
     for (const line of lines) expect(line).not.toMatch(ENGLISH_LEAK);
   }
@@ -147,5 +149,16 @@ test("every language renders every fixed, gap, plan, damage and flag event", () 
     for (const current of ["black", "blue", "yellow", "red", "white", "checkered", "penalty", "black_white", "red_yellow_stripes", "orange"]) {
       expect(event(language, "flag-change", { previous: "green", current }).text.length).toBeGreaterThan(0);
     }
+    for (const sector of [1, 2, 3]) {
+      const rendered = event(language, "flag-change", { previous: "green", current: "yellow", sector });
+      expect(rendered.text.length).toBeGreaterThan(0);
+      expect(rendered.segmentIds).toEqual(event("en", "flag-change", { previous: "green", current: "yellow", sector }).segmentIds);
+    }
+    const multi = event(language, "flag-change", { previous: "green", current: "yellow", sectors: [1, 2] });
+    expect(multi.text.length).toBeGreaterThan(0);
+    expect(multi.segmentIds).toEqual(event("en", "flag-change", { previous: "green", current: "yellow", sectors: [1, 2] }).segmentIds);
+    const cleared = event(language, "flag-change", { previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 });
+    expect(cleared.text.length).toBeGreaterThan(0);
+    expect(cleared.segmentIds).toEqual(event("en", "flag-change", { previous: "yellow", current: "yellow", sector: 2, clearedSector: 1 }).segmentIds);
   }
 });

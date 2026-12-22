@@ -1,6 +1,6 @@
 import damageCallouts from "@raceiq/live-engineer-core/contracts/damage-callouts.json";
 import fullLineCatalog from "@raceiq/live-engineer-core/contracts/full-lines.json";
-import { capitalize, fillPart, gapLine, present, uncapitalize } from "./shared";
+import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, uncapitalize } from "./shared";
 import { DAMAGE_LINE_COMPONENTS, DAMAGE_PARTS, type CalloutLocale, type DamageLineComponent, type DamagePart, type PreviewLineId } from "./types";
 
 export const EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"] as const;
@@ -270,6 +270,15 @@ export const en: CalloutLocale = {
     mechanical: ["Mechanical flag. Box this lap for repairs."],
     none: ["Clear flag."],
   },
+  flagSectorLine: (line, sectors) => sectors.length === 1
+    ? `${line} in sector ${sectors[0]}.`
+    : `${line} in sectors ${joinWords(sectors, "and")}.`,
+  flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    oneOne: "Sector {cleared} clear, sector {remaining} still yellow.",
+    oneMany: "Sector {cleared} clear, sectors {remaining} still yellow.",
+    manyOne: "Sectors {cleared} clear, sector {remaining} still yellow.",
+    manyMany: "Sectors {cleared} clear, sectors {remaining} still yellow.",
+  }, cleared, remaining, "and"),
   flagFollowUp: (line) => `Now ${uncapitalize(line)}`,
   damage: {
     parts: damageParts,

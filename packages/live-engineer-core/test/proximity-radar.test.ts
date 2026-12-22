@@ -184,6 +184,14 @@ test("a car alongside is observed on its side, and gone once it leaves", () => {
   expect(gone.spotter).toMatchObject({ kind: "sides", left: [], right: [], reset: false });
 });
 
+test("LMU competitor position, speed and yaw arrays drive the radar", () => {
+  const radar = new ProximityRadar();
+  feed(radar, makeFrame(0, { x: 0, z: 0, speed: 20, yaw: 0 }, [{ x: 2.2, z: 0, speed: 20, yaw: 0 }], {}, "lmu"));
+  const result = feed(radar, makeFrame(1, { x: 0, z: 10, speed: 20, yaw: 0 }, [{ x: 2.2, z: 10, speed: 20, yaw: 0 }], {}, "lmu"));
+  expect(result.radar?.state).toBe("live");
+  expect(result.radar?.cars[0]?.id).toBe("1");
+});
+
 test("a stream change forgets the heading", () => {
   const radar = new ProximityRadar();
   feed(radar, makeFrame(0, { x: 0, z: 0 }, []));

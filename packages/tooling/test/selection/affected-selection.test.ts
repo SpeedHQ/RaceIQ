@@ -93,6 +93,8 @@ function fixture() {
   const root = mkdtempSync(resolve(tmpdir(), "turbo-affected-"));
   cpSync(source, root, { recursive: true });
   symlinkSync(resolve(project, "node_modules"), resolve(root, "node_modules"), "junction");
+  mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+  symlinkSync(resolve(project, "packages/test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
   const { put, git, snapshot, setRef } = tools(root);
   const run = (args: string[], range: Record<string, string | undefined> = {}) =>
     runNestedTurbo(root, ["test:unit", ...args], range);

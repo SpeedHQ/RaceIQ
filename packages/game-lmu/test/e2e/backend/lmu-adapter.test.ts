@@ -175,7 +175,15 @@ describe("LMU adapter", () => {
     expect(resolveLMUTrack("Circuit de la Sarthe")?.id).toBe(
       "lemans_2023/lemanswec",
     );
-    expect(resolveLMUTrack("Circuit de Spa-Francorchamps")).toBeUndefined();
+    expect(resolveLMUTrack("Circuit de Spa-Francorchamps")?.id).toBe(
+      "spa_2023/spawec",
+    );
+    expect(resolveLMUTrack("Autodromo Enzo e Dino Ferrari")?.id).toBe(
+      "imolawec_2024/imolawec",
+    );
+    expect(resolveLMUTrack("Algarve International Circuit")?.id).toBe(
+      "portimaowec_2023/portimaowec",
+    );
     expect(
       resolveLMUTrack("Circuit de Spa-Francorchamps", "SpaWEC")?.id,
     ).toBe("spa_2023/spawec");

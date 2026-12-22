@@ -488,7 +488,6 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     session: { type: numberOrString("session.session-type") },
     race: { pitStatus },
     competitors,
-    ...(frame.lmu ? { lmu: frame.lmu } : {}),
     statusBySemanticId,
     valuesBySemanticId,
     unitsBySemanticId,

@@ -26,7 +26,7 @@ function devServerEnv(runtime: E2ERuntime, ports: ServerPorts): Record<string, s
 
 function seededEnv(runtime: E2ERuntime, seedSetups: boolean): Record<string, string> {
   return {
-    ...(runtime.screenshotOnly ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
+    ...(runtime.screenshotOnly || seedSetups ? { COMMUNITY_TUNES_URL: pathToFileURL(resolve(import.meta.dirname, "../fixtures/community-tunes")).href } : {}),
     PW_SKIP_STARTUP_SPLIT_MIGRATION: "1",
     PW_SEED_SCREENSHOTS: "1",
     PW_SEED_GAMES: DEFAULT_GAMES.join(","),

@@ -3358,6 +3358,8 @@
   "damage_tyre": "Шина",
   "damage_brake": "Тормоз",
   "damage_fault": "Неисправность",
+  "damage_wheel_flat": "Пробито",
+  "damage_wheel_detached": "Отсоединено",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Установите образцы голоса для озвучки споттера и гоночного инженера. Это не включает ни одну из двух настроек радио.",

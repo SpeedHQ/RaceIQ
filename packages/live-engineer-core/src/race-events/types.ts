@@ -114,7 +114,7 @@ export type EventPayloads = DefinePayloads<{
   "fuel-to-finish": { "fuel-save-required": Finish; "fuel-to-finish": Finish };
   "push-now": { "push-now": Finish & { reason: "fuel-backed-finish" } };
   "pit-lane": { "pit-entry": { status: "in-pit" }; "pit-exit": { status: "out-of-pit" } };
-  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true } };
+  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
   drs: { "drs-open": { active: boolean }; "drs-closed": { active: boolean } };

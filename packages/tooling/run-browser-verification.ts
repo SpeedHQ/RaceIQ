@@ -3,11 +3,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { independentProjects, selectableProjects, seededKindProjects, seededProjects, webgpuProject } from "./ci/e2e-project-inventory";
 import { type ProjectHash, partitionByReceipts, receiptDirectory, recordReceipts } from "./test/e2e-receipts";
-import { seededDatabase } from "./test/seeded-database";
+import { pullSpecFixtures, seededDatabase } from "./test/seeded-database";
 
 const [kind, ...rawArgs] = Bun.argv.slice(2);
 // `--affected` and `--force` belong to this runner; everything else goes to Playwright.
 const affected = rawArgs.includes("--affected");
+// Receipts are keyed by the fixture pin, which does not cover files from a local raceiq-fixtures checkout.
+const fixtureOverride = Boolean(process.env.RACEIQ_FIXTURES_DIR);
 const force = rawArgs.includes("--force");
 const args = rawArgs.filter((arg) => arg !== "--affected" && arg !== "--force");
 const ci = Boolean(process.env.CI);
@@ -35,13 +37,14 @@ function selectAffected() {
   const planned = Bun.spawnSync(["bun", "packages/tooling/ci/affected-verification.ts", "--mode", "local"], { cwd: root, stdout: "pipe", stderr: "inherit" });
   if (planned.exitCode !== 0) throw new Error("Local affected selection failed");
   const selection = JSON.parse(planned.stdout.toString()) as { mergeBase: string; projects: ProjectHash[] };
-  const { run: pending, reused } = partitionByReceipts(root, selection.projects, { force, ci });
+  const { run: pending, reused } = partitionByReceipts(root, selection.projects, { force: force || fixtureOverride, ci });
   const names = (entries: ProjectHash[]) => entries.map((entry) => entry.project).join(", ") || "none";
   console.log(`Affected since ${selection.mergeBase.slice(0, 9)}: run ${names(pending)}; reuse earlier pass for ${names(reused)}`);
   return { run: pending };
 }
 
-function prepare(): number {
+async function prepare(): Promise<number> {
+  await pullSpecFixtures(kind === "fresh" ? ["apps/e2e/tests/fresh-install"] : undefined);
   const exitCode = run(["bun", "run", "build:browser"], {});
   return exitCode !== 0 || !seed ? exitCode : seed.prepare();
 }
@@ -79,24 +82,24 @@ function runPlaywright(affectedRun: { run: ProjectHash[] } | undefined): number 
   const exitCode = run(["bunx", "turbo", "run", "test", "--filter=raceiq-e2e", "--only", "--", ...projectFlags, ...reporter, ...args], {
     E2E_SERVER_MODE: "compiled", PW_SERVER_SET: serverSet(affectedRun), ...(requestedWorkers ? { PW_WORKERS: requestedWorkers } : {}), ...(recordingRun ? { PW_RECEIPT_FILE: resultsFile } : {}), ...seed?.env,
   });
-  if (recordingRun && existsSync(resultsFile)) recordReceipts(root, recordingRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
+  if (recordingRun && !fixtureOverride && existsSync(resultsFile)) recordReceipts(root, recordingRun.run, JSON.parse(readFileSync(resultsFile, "utf8")));
   return exitCode;
 }
 
-function verify(): number {
+async function verify(): Promise<number> {
   const affectedRun = affected ? selectAffected() : undefined;
   if (affectedRun?.run.length === 0) {
     console.log("No affected E2E projects need a run.");
     return 0;
   }
-  const prepared = prepare();
+  const prepared = await prepare();
   if (prepared !== 0) return prepared;
   return kind === "screenshots" ? runScreenshots() : runPlaywright(affectedRun);
 }
 
 let exitCode = 1;
 try {
-  exitCode = verify();
+  exitCode = await verify();
 } finally {
   seed?.cleanup();
 }
