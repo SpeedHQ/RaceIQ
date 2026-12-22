@@ -4,6 +4,7 @@
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+- Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
 - AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
