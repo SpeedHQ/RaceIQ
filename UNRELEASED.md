@@ -6,6 +6,7 @@
 ### Fixes
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
+- F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
 - AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
 - AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
 - Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.
