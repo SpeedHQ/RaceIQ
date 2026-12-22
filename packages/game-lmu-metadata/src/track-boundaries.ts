@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gameAssetsDir } from "@raceiq/shared/platform/runtime/data-paths";
-import { lmuTrackCatalog } from "./catalog";
+import { lmuTrackCatalog, resolveLMUTrack } from "./catalog";
 import type { Point, TrackBoundary } from "@raceiq/shared/racing/tracks/geometry/types";
 import { applyAlignment, computeAlignment } from "@raceiq/shared/racing/tracks/geometry/points";
 import { loadTrackGeometryCenterline } from "@raceiq/shared/racing/tracks/storage/meta";
@@ -47,7 +47,7 @@ function parsePath(svg: string, id: string): Point[] | null {
 /** Load LMU's shipped track limits in native game-world X/Z meters, without trajectory fitting. */
 export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceLine: Point[] | null }) | null {
   if (cache.has(trackId)) return cache.get(trackId)!;
-  const track = tracksById.get(trackId);
+  const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
   if (!track) { cache.set(trackId, null); return null; }
   const file = resolve(gameAssetsDir("lmu"), track.boundariesSvg);
   if (!existsSync(file)) { cache.set(trackId, null); return null; }
@@ -70,7 +70,7 @@ export function getLMUTrackBoundaries(trackId: string): (TrackBoundary & { raceL
 const VENUE_START_TOLERANCE_M = 50;
 
 function venueStart(trackId: string): Point | null {
-  const assetId = tracksById.get(trackId)?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
+  const assetId = (tracksById.get(trackId) ?? resolveLMUTrack(trackId))?.boundariesSvg.split("/").pop()?.replace(/\.track\.svg$/, "");
   const venueAssetId = assetId?.split("-")[0];
   if (!venueAssetId || venueAssetId === assetId) return null;
   const venueTrack = lmuTrackCatalog.find((track) => track.boundariesSvg === `tracks/${venueAssetId}.track.svg`);
@@ -105,8 +105,9 @@ function startAt(native: Point[], start: Point, ahead: Point | null, toleranceM 
  */
 export function getLMUTrackOutline(trackId: string): Point[] | null {
   if (outlineCache.has(trackId)) return outlineCache.get(trackId)!;
-  const native = getLMUTrackBoundaries(trackId)?.centerLine ?? null;
-  const slug = tracksById.get(trackId)?.commonTrackName;
+  const track = tracksById.get(trackId) ?? resolveLMUTrack(trackId);
+  const native = getLMUTrackBoundaries(track?.id ?? trackId)?.centerLine ?? null;
+  const slug = track?.commonTrackName;
   const reference = slug ? loadTrackGeometryCenterline(slug, "lmu") : null;
   const alignment = native && reference ? computeAlignment(reference, native) : null;
   let outline = native;

@@ -7,6 +7,9 @@
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
+- Le Mans Ultimate: Track Map, Segments, and Car Damage overlays now load on tracks that share a display name across layouts, and Car Damage marks flat and detached wheels.
+- Race Engineer: Le Mans Ultimate hazard and spotter callouts now work in practice, qualifying, and race sessions.
+- Race Engineer: Le Mans Ultimate yellow flag callouts now name active sectors and call out a cleared sector.
 - AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
 - AC Evo: Brake points and Throttle pickup now follow the RaceIQ racing line on free-roam routes.
 - Race Engineer: bodywork damage is now announced even when the crash also causes suspension damage, and further heavy damage to a bodywork zone already reported is called out again.

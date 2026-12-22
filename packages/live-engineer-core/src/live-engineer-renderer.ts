@@ -521,7 +521,17 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
   if (!eventSpeech?.variants.length) return null;
   const flagCallout = event.eventKey === "flag-change" ? FLAG_CALLOUTS[String(event.payload.current ?? "").toLowerCase()] : undefined;
   const picked = pickVariant(flagCallout ? locale.flags[flagCallout.flag] : eventSpeech.variants, options.seed, speechKey);
-  const text = flagCallout && flagCallout.flag !== "none" && options.flagFollowUp && event.payload.reminder !== true ? locale.flagFollowUp(picked) : picked;
+  const rawSectors = Array.isArray(event.payload.sectors) ? event.payload.sectors : [event.payload.sector];
+  const sectors = [...new Set(rawSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
+  const rawClearedSectors = Array.isArray(event.payload.clearedSectors) ? event.payload.clearedSectors : [event.payload.clearedSector];
+  const clearedSectors = [...new Set(rawClearedSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
+  const isSectorClear = flagCallout?.flag === "yellow" && clearedSectors.length > 0 && sectors.length > 0;
+  const flagText = isSectorClear
+    ? locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)))
+    : flagCallout && flagCallout.flag !== "none" && sectors.length > 0
+      ? locale.flagSectorLine(picked.replace(/[.!?]+$/, ""), sectors.map((sector) => locale.integerWords(sector)))
+      : picked;
+  const text = flagCallout && flagCallout.flag !== "none" && options.flagFollowUp && event.payload.reminder !== true && !isSectorClear ? locale.flagFollowUp(flagText) : flagText;
   const phraseId: LiveEngineerEventPhraseId = flagCallout ? `flag-change.${flagCallout.flag}` : eventSpeech.phraseId;
   const voiceMode = options.voiceMode ?? "automatic";
   if (speechKey === "pit-this-lap" || speechKey === "pit-pit-pit") return { textKey: `live_engineer_${speechKey}`, phraseId, text, segmentIds: [], voiceMode };

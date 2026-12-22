@@ -1,4 +1,4 @@
-import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
+import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime, uncapitalize } from "./shared";
 import type { CalloutLocale, TrackSide } from "./types";
 
 const sideWhere = (side: TrackSide): string => side === "left" ? "à esquerda" : side === "right" ? "à direita" : "no meio";
@@ -259,6 +259,15 @@ export const pt: CalloutLocale = {
     mechanical: ["Bandeira mecânica. Entra nas boxes esta volta para reparar."],
     none: ["Bandeiras retiradas.", "A pista está livre de bandeiras.", "Já não há bandeiras."],
   },
+  flagSectorLine: (line, sectors) => sectors.length === 1
+    ? `${line} no setor ${sectors[0]}.`
+    : `${line} nos setores ${joinWords(sectors, "e")}.`,
+  flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    oneOne: "Setor {cleared} livre, setor {remaining} ainda em amarelo.",
+    oneMany: "Setor {cleared} livre, setores {remaining} ainda em amarelo.",
+    manyOne: "Setores {cleared} livres, setor {remaining} ainda em amarelo.",
+    manyMany: "Setores {cleared} livres, setores {remaining} ainda em amarelo.",
+  }, cleared, remaining, "e"),
   flagFollowUp: (line) => `Agora ${uncapitalize(line)}`,
   damage: {
     parts: {

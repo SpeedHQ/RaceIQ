@@ -15,6 +15,39 @@ const schema = { type: "telemetry-schema", protocolVersion: 1, schemaId: "schema
 const frame = { type: "telemetry-frame", protocolVersion: 1, schemaId: schema.schemaId, streamId: "stream-1", sessionId: 1, sequence: 1, observedAt: { domain: "session", milliseconds: 1 }, receivedAtMs: 1, values: [], context: {} } as const satisfies NonNullable<LiveProjection["frame"]>;
 
 describe("WebSocketManager controls", () => {
+  test("publishes LMU context separately, throttles active snapshots, and sends the cache to new clients", () => {
+    const manager = new WebSocketManager();
+    const client = socket();
+    const clock = spyOn(Date, "now").mockReturnValue(10_000);
+    const context = {
+      schemaVersion: 1 as const,
+      key: { sessionKey: "session", captureSequence: "1", frameTime: { domain: "wall-clock" as const, milliseconds: 10_000 } },
+      playerVehicleId: 42,
+      status: "active" as const,
+      supplemental: [],
+    };
+    try {
+      manager.addClient(client);
+      client.sent.length = 0;
+      manager.publishLmuContext(context);
+      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "2" } });
+      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
+      expect(client.sent.map((value) => JSON.parse(value).lmu.key.captureSequence)).toEqual(["1"]);
+
+      const late = socket();
+      manager.addClient(late);
+      expect(late.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context"]);
+      manager.removeClient(late);
+
+      clock.mockReturnValue(10_100);
+      manager.publishLmuContext({ ...context, key: { ...context.key, captureSequence: "3" }, status: "unavailable", playerVehicleId: null });
+      expect(client.sent.map((value) => JSON.parse(value).type)).toEqual(["lmu-context", "lmu-context"]);
+    } finally {
+      clock.mockRestore();
+      manager.removeClient(client);
+    }
+  });
+
   test("reconnect retains opaque capture epochs and terminal failure without stale rollback", () => {
     const manager = new WebSocketManager();
     const first = "8f1d24ca-6723-46fc-9346-7348693dbf27", current = "03f6c80c-a1d4-4381-bab3-5bdb6bb05ceb";

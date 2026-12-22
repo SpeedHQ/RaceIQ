@@ -3358,6 +3358,8 @@
   "damage_tyre": "Gomma",
   "damage_brake": "Freno",
   "damage_fault": "Guasto",
+  "damage_wheel_flat": "Forato",
+  "damage_wheel_detached": "Staccato",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Installa campioni vocali per le voci dello Spotter e dell'ingegnere di gara. Questo non attiva nessuna delle due impostazioni Radio.",

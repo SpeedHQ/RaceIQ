@@ -3358,6 +3358,8 @@
   "damage_tyre": "Opona",
   "damage_brake": "Hamulec",
   "damage_fault": "Awaria",
+  "damage_wheel_flat": "Przebita",
+  "damage_wheel_detached": "Odpadło",
   "label_live_engineer": "Race Engineer",
   "live_engineer_package_title": "Optional Race Engineer voice package",
   "live_engineer_package_description": "Zainstaluj próbki głosu Spottera i inżyniera wyścigowego. To nie włącza żadnego z dwóch ustawień Radia.",

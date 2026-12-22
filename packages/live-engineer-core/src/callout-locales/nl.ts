@@ -1,4 +1,4 @@
-import { capitalize, fillPart, gapLine, present, spokenLapTime, uncapitalize } from "./shared";
+import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime, uncapitalize } from "./shared";
 import type { CalloutLocale, TrackSide } from "./types";
 
 const sideWhere = (side: TrackSide): string => side === "left" ? "links" : side === "right" ? "rechts" : "in het midden";
@@ -263,6 +263,15 @@ export const nl: CalloutLocale = {
     mechanical: ["Mechanische vlag. Kom deze ronde binnen voor reparatie."],
     none: ["Vlaggen weg.", "De baan is vrij van vlaggen.", "Geen vlaggen meer."],
   },
+  flagSectorLine: (line, sectors) => sectors.length === 1
+    ? `${line} in sector ${sectors[0]}.`
+    : `${line} in sectoren ${joinWords(sectors, "en")}.`,
+  flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    oneOne: "Sector {cleared} vrij, sector {remaining} nog geel.",
+    oneMany: "Sector {cleared} vrij, sectoren {remaining} nog geel.",
+    manyOne: "Sectoren {cleared} vrij, sector {remaining} nog geel.",
+    manyMany: "Sectoren {cleared} vrij, sectoren {remaining} nog geel.",
+  }, cleared, remaining, "en"),
   flagFollowUp: (line) => `Nu ${uncapitalize(line)}`,
   damage: {
     parts: {
