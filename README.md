@@ -52,7 +52,7 @@ Check out the [screenshots](assets/screenshots/) to see it in action.
 - **Race results** — review qualifying, podiums, fastest laps, pit stops, strategies, and position timelines
 - **Data portability** — import MoTeC logs and saved session captures; export individual laps or complete sessions
 - **Race Engineer** — live engineer and spotter callouts for incidents, traffic, sector timing, fuel range, tire life, and pit strategy
-- **Overlays** — transparent OBS and Streamlabs browser-source overlays for driving, inputs, timing, standings, nearby cars, damage, and distance driven
+- **Overlays** — transparent OBS and Streamlabs browser-source overlays, plus desktop overlays hosted by RaceIQ Desktop, for driving, inputs, timing, standings, nearby cars, damage, and distance driven
 
 ## Supported Games
 
