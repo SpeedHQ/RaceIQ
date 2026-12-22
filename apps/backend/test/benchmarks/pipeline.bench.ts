@@ -15,6 +15,9 @@ import { getAccTrackByName } from "@raceiq/game-acc-metadata/racing/tracks/catal
 import { parseAcEvoBuffers, createAcEvoParserCache } from "@raceiq/game-ac-evo/parser";
 import { runMitataBenchmarks } from "./mitata-harness";
 import { createBoundedPipelineRunner } from "./pipeline-bench-support";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
+
+await pullRemoteFixtures(["packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz", "packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz"]);
 
 const t0 = performance.now();
 const elapsed = () => `+${((performance.now() - t0) / 1000).toFixed(2)}s`;

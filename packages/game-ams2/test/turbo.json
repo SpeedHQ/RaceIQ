@@ -10,7 +10,10 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-qualifying.bin.gz",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/ams2-invalid-finish-pit-timer-clear.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     },
     "test:e2e:recordings": {
@@ -20,7 +23,10 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-race-pit-stop/**",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-qualifying.bin.gz",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-fixtures.json",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/ams2-invalid-finish-pit-timer-clear.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     }
   }

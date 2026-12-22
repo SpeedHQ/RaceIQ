@@ -21,7 +21,29 @@ function summary(text: string) {
   appendFileSync(path, `${text}\n`);
 }
 
+const sessions = "packages/test-fixtures/artifacts/sessions";
+const seedFixtures = [
+  `${sessions}/acc-2026-04-10T02-59-28-972Z.bin.gz`,
+  `${sessions}/iracing-navarra-mx5-2026-10-19.ibt`,
+  `${sessions}/{acc-2026-04-23T16-42-16-158Z,ac-evo-eifel-restart-2026-12-12,f1-2025-2026-04-22T11-42-43-029Z,session-ac-evo-mid-2026-04-21T20-24-34-810Z}/*`,
+  `${sessions}/{lmu-2026-09-22T21-18-23-218Z,lmu-2026-10-22T21-59-41-929Z}/*`,
+];
+const replayBenchFixtures = [
+  `${sessions}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz`,
+  `${sessions}/f1-2025-2026-04-22T11-42-43-029Z/*`,
+  `${sessions}/session-ac-evo-mid-2026-04-21T20-24-34-810Z/*`,
+];
+
+function pullFixtures(patterns: string[], root = process.cwd()) {
+  const tool = "packages/test-support/src/data/remote-fixtures.ts";
+  // A base revision without the pull tool still has its fixtures in git.
+  if (existsSync(join(root, tool))) run(["bun", tool, ...patterns], root);
+}
+
 switch (operation) {
+  case "pull-seed-fixtures":
+    pullFixtures(seedFixtures);
+    break;
   case "install-retry": {
     const cwd = args[0] ?? process.cwd();
     const first = Bun.spawnSync(["bun", "install", "--frozen-lockfile"], { cwd, env, stdout: "inherit", stderr: "inherit" });
@@ -37,6 +59,8 @@ switch (operation) {
     break;
   case "bench-run": {
     const preload = "packages/test-support/src/data/preload-recording-fixtures.ts";
+    pullFixtures(replayBenchFixtures, "pr");
+    pullFixtures(replayBenchFixtures, "base");
     run(["bun", "run", preload], "pr");
     // The base revision may predate the move into packages/test-support.
     for (const candidate of [preload, "packages/tooling-data/src/data/preload-recording-fixtures.ts"]) {
@@ -61,6 +85,7 @@ switch (operation) {
     // Bases before the apps/e2e move keep the seed script under playwright/.
     const seedScript = ["apps/e2e/support/server/prepare-seeded-database.ts", "playwright/support/server/prepare-seeded-database.ts"].find((candidate) => existsSync(join(root, candidate)));
     if (!seedScript) throw new Error("Base revision has no prepare-seeded-database.ts");
+    pullFixtures(seedFixtures, root);
     run(["bun", seedScript], root, { DATA_DIR: join(env.RUNNER_TEMP!, "test-data-responsive-seed") });
     break;
   }

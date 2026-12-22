@@ -6,6 +6,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export const F1_SOURCE_SHA256 = "51485dc78941018ff6ee9211aed3e609a70513615c12762835d43271e81abf19";
 
@@ -58,6 +59,7 @@ if (import.meta.main) {
   const inputPath = process.argv[2] ?? resolve(REPO_ROOT, "assets/models/source/f1_2025_mclaren_mcl39.glb");
   const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "apps/client/public/models/f1_2025_mclaren_mcl39_optimised.glb");
   try {
+    if (!process.argv[2]) await pullRemoteFixtures(["assets/models/source/f1_2025_mclaren_mcl39.glb"]);
     const report = await optimizeF1Model(inputPath, outputPath);
     console.log(JSON.stringify(report, null, 2));
     console.log(`Reduced ${(100 * (1 - report.outputBytes / report.sourceBytes)).toFixed(2)}% (${report.sourceBytes} -> ${report.outputBytes} bytes)`);

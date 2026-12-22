@@ -33,7 +33,18 @@
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
+        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-28-56-651Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-12T21-16-07-841Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-12T21-44-38-899Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/ams2-invalid-finish-pit-timer-clear.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     },
     "test:unit": {
@@ -70,7 +81,18 @@
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/*.json",
         "$TURBO_ROOT$/data/diagnostics/iracing-session-info/iracing-all-vars-2026-07-29T02-06-39-162Z.json",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
+        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-unknown-track-session17.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-28-56-651Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-12T21-16-07-841Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-12T21-44-38-899Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-weekend-sparse-qualifying.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ams2-invalid-finish-pit-timer-clear/ams2-invalid-finish-pit-timer-clear.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     },
     "bench:replay": {
@@ -104,7 +126,9 @@
         "$TURBO_ROOT$/packages/shared/platform/runtime/{data-paths,release-feature-flags}.ts",
         "$TURBO_ROOT$/packages/shared/telemetry/{catalog,replay,resolver}/**",
         "$TURBO_ROOT$/packages/shared/telemetry/lmu-context.ts",
-        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**"
+        "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     },
     "test:e2e:recordings": {
@@ -128,7 +152,15 @@
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/iracing-daytona-am-vantage-gt3-pit.bin.gz",
         "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/**",
         "test/support/setup-app.ts",
-        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts"
+        "$TURBO_ROOT$/packages/telemetry-core/test/support-resolver.ts",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-2026-04-15T17-12-25-825Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/ac-evo-eifel-restart-2026-12-12/ac-evo-eifel-restart-2026-12-12.riqdump.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/acc-2026-04-23T16-42-16-158Z/acc-2026-04-23T16-42-16-158Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-22T11-42-43-029Z/f1-2025-2026-04-22T11-42-43-029Z.bin.gz",
+        "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
+        "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"
       ]
     }
   }

@@ -31,6 +31,7 @@ import { insertDemoChats, insertDemoRows, markOnboardingComplete } from "@raceiq
 import { seedSnapshotState } from "@raceiq/tooling-data/data/seed-snapshot";
 import { removeSeedData } from "@raceiq/tooling-data/data/seed-db-reset";
 import { FIXTURES, LMU_OPPONENT_COLD_LOAD_FIXTURE_PARTS } from "@raceiq/test-support/data/fixture-paths";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { PROFILE_NAME, parseOptions, SEED_MARKER } from "@raceiq/test-support/data/seed-db-options";
 import { dumpSourceFrames, KUNOS_DUMP_MAGIC } from "@raceiq/test-support/data/dump-source-frames";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -41,6 +42,11 @@ import { reconcileLmuOpponentIndexes, stopLmuOpponentIndexRuntime } from "@racei
 import { prepareSeedSplits, type SeedSplitPreparation } from "./import-seed-splits";
 import { backfillLapConditions } from "@raceiq/race-strategy-core/server/lap-conditions-backfill";
 import { backfillSessionStrategies } from "@raceiq/race-strategy-core/server/strategy-backfill";
+
+const REMOTE_SEED_RECORDINGS = new Set([
+  "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz",
+  "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt",
+]);
 
 async function* streamLMUSeedFrames(path: string): AsyncGenerator<Buffer> {
   const source = createReadStream(path);
@@ -206,15 +212,15 @@ async function main(): Promise<void> {
         }
         const partMatch = /^(.*)\.part(\d+)$/i.exec(fixture);
         if (partMatch && Number(partMatch[2]) !== 1) continue;
-        const partPaths = (partMatch
+        const parts = partMatch
           ? fixtures.filter((path) => {
               const match = /^(.*)\.part\d+$/i.exec(path);
               return match?.[1]?.toLowerCase() === partMatch[1]!.toLowerCase();
             })
-          : [fixture]
-        ).map((path) => resolve(ROOT_DIR, path));
-        for (const partPath of partPaths) {
-          if (!existsSync(partPath)) throw new Error(`Missing seed fixture: ${partPath}`);
+          : [fixture];
+        const partPaths = parts.map((path) => resolve(ROOT_DIR, path));
+        for (const [index, partPath] of partPaths.entries()) {
+          if (REMOTE_SEED_RECORDINGS.has(parts[index]!) || !existsSync(partPath)) await pullRemoteFixtures([parts[index]!]);
         }
         const combined = partMatch ? await combineRecordingParts(partPaths) : null;
         const fixturePath = combined?.path ?? partPaths[0]!;

@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
+import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
+import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
 import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
 
@@ -50,6 +52,8 @@ export function generateTurboInputs(root: string): string {
       }
     }
   }
+  const remote = remoteFixturePaths(root);
+  const fixtureNeeds = createFixtureNeeds(root);
   for (const owner of owners) {
     const ownerConfigPath = resolve(root, owner.root, "turbo.json");
     const ownerConfig = existsSync(ownerConfigPath)
@@ -78,6 +82,14 @@ export function generateTurboInputs(root: string): string {
         const local = relative(resolve(root, owner.root), resolve(root, file)).replaceAll("\\", "/");
         if (!local.startsWith("../")) inputs.push(`!${local}`);
       }
+      // Fixtures on disk only when pulled; the pin is what determines their content.
+      for (const file of remote) {
+        inputs.push(`!$TURBO_ROOT$/${file}`);
+        const local = relative(resolve(root, owner.root), resolve(root, file)).replaceAll("\\", "/");
+        if (!local.startsWith("../")) inputs.push(`!${local}`);
+      }
+      const pin = "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json";
+      if (fixtureNeeds(files[suite]).needed.size > 0 && !inputs.includes(pin)) inputs.push(pin);
       inputs.push("$TURBO_ROOT$/packages/tooling/test/turbo-inputs.ts");
       config.tasks[`${owner.name}#${taskName}`] = { ...inherited, ...override, inputs };
     }

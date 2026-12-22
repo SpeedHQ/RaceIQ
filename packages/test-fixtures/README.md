@@ -142,11 +142,49 @@ recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
 
 New recording fixtures must be dump-mode `.riqdump` captures (`bun run dev:dump:*`),
-committed with `bun run fixtures:create`, which rejects legacy `.bin` dumps. A
+created with `bun run fixtures:create`, which rejects legacy `.bin` dumps (see
+[Large fixtures](#large-fixtures) for where big ones are stored). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
 already built on them; `apps/backend/test/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
+
+## Large fixtures
+
+Files of 5 MB or more (recordings, source car models, the demo render) are not
+in this repository. They live in the public
+[SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository
+at the same repo-relative paths. The `.gitignore` block that names that
+repository lists them, and
+[`remote-fixtures.json`](remote-fixtures.json) pins the commit to download.
+
+Tests, scripts and benchmarks pull what they need automatically. To pull by hand:
+
+```sh
+bun run fixtures:pull                      # every large fixture
+bun run fixtures:pull "assets/demo-render.*"  # exact paths or globs
+```
+
+A pattern that matches nothing is an error. Downloads are cached in
+`~/.cache/raceiq/fixtures`; pulled files are read-only hardlinks into that cache,
+so never edit or `chmod` them in place.
+
+| Variable | Effect |
+| --- | --- |
+| `RACEIQ_FIXTURES_CACHE` | Use another cache directory |
+| `RACEIQ_FIXTURES_DIR` | Copy files from a local raceiq-fixtures checkout; test results are not cached while it is set |
+
+To add or change a large fixture:
+
+1. Open a PR against raceiq-fixtures. GitHub rejects files over 100 MB, so split
+   larger files into `.partN` pieces.
+2. Until a maintainer merges it, test with `RACEIQ_FIXTURES_DIR` pointing at your
+   raceiq-fixtures checkout.
+3. In the RaceIQ PR, update `commit` in `remote-fixtures.json` and add the path
+   to the `.gitignore` block.
+
+The old blobs remain in RaceIQ history. `git clone --filter=blob:none` skips
+downloading them.
 
 Filesystem recovery fixtures must capture device/inode identity with
 `stat`/`lstat(path, { bigint: true })`, matching production journals. Number-valued

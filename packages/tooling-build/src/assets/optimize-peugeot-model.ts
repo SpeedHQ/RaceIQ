@@ -6,6 +6,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export const PEUGEOT_SOURCE_SHA256 = "5d3bfc73e3b071f3ba0cb5ce8ca52cfc38fa52d6320859ee6940f9bad6467e10";
 
@@ -98,7 +99,9 @@ export async function optimizePeugeotModel(inputPath: string, outputPath: string
 if (import.meta.main) {
   const inputPath = process.argv[2] ?? resolve(REPO_ROOT, "assets/models/source/peugeot_9x8_evo_2024.glb");
   const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "apps/client/public/models/peugeot_9x8_evo_2024_optimised.glb");
-  optimizePeugeotModel(inputPath, outputPath)
+  const pulled = process.argv[2] ? Promise.resolve() : pullRemoteFixtures(["assets/models/source/peugeot_9x8_evo_2024.glb"]);
+  pulled
+    .then(() => optimizePeugeotModel(inputPath, outputPath))
     .then((report) => {
       console.log(JSON.stringify(report, null, 2));
       console.log(`Reduced ${(100 * (1 - report.outputBytes / report.sourceBytes)).toFixed(2)}% (${report.sourceBytes} -> ${report.outputBytes} bytes)`);

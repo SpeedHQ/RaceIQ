@@ -152,6 +152,8 @@ try {
     writeFileSync(path, config);
     args.push(`--root-turbo-json=${path}`);
   }
+  // Turbo hashes the fixture pin, not files taken from a local raceiq-fixtures checkout.
+  if (process.env.RACEIQ_FIXTURES_DIR) args.push("--force", "--no-cache");
   const proc = Bun.spawn(
     [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
     { cwd: root, env, stdout: "inherit", stderr: "inherit" },

@@ -10,6 +10,9 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { LatencyHistogram, NativeRecordDigest, observeEventLoop, processDiskBytes } from "./live-lossless-metrics";
 import { Schema } from "effect";
 import { LiveArchiveMemberSchema } from "@raceiq/capture-splitting";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
+
+await pullRemoteFixtures(["packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz"]);
 
 const WorkerMessageSchema = Schema.Record(Schema.String, Schema.Unknown);
 const ReplayVerificationSchema = Schema.Struct({ parserReplayVerified: Schema.optional(Schema.Boolean) });

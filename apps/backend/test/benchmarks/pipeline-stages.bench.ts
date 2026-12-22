@@ -8,6 +8,9 @@ import { join, resolve } from "node:path";
 import type { MitataStatistics } from "./mitata-harness";
 import { beginMemoryWindow, type MemorySample } from "./pipeline-stages-memory-sampler";
 import { MEMORY_LIMITATIONS, MEMORY_TRIALS, profileBunMemory, type PipelineGame, type PipelineStage, type StageMemory } from "./pipeline-stages-memory";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
+
+await pullRemoteFixtures(["packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz"]);
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 const FIXTURES = [
