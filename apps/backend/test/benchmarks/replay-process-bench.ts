@@ -11,9 +11,6 @@ import { getAllServerGames } from "@raceiq/game-sdk/games/registry";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { iterateSessionFrameRecords } from "@raceiq/capture-formats/session/framing";
 import { runMitataBenchmarks } from "./mitata-harness";
-import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
-
-await pullRemoteFixtures(["packages/test-fixtures/artifacts/sessions/f1-2025-2026-04-09T21-34-10-190Z.bin.gz"]);
 
 export const REPLAY_PARSE_ALIAS = "replay/parse 20,000 raw lap frames";
 export const REPLAY_RESOLVE_ALIAS = "replay/resolve 20,000 canonical envelopes";

@@ -142,17 +142,18 @@ recordings. Do not move, rewrite, or describe artifacts as fixtures. Do not
 commit a generated artifact when a small deterministic fixture is sufficient.
 
 New recording fixtures must be dump-mode `.riqdump` captures (`bun run dev:dump:*`),
-created with `bun run fixtures:create`, which rejects legacy `.bin` dumps (see
-[Large fixtures](#large-fixtures) for where big ones are stored). A
+created with `bun run fixtures:create`, which rejects legacy `.bin` dumps and stored
+outside this repository (see [Remote fixtures](#remote-fixtures)). A
 `.riqdump` keeps the raw game data, so recording tests exercise the pipeline from
 what the game actually exposed. Existing `.bin` recordings stay only for the tests
 already built on them; `apps/backend/test/tooling/recording-fixture-policy.test.ts`
 holds their shrink-only ledger.
 
-## Large fixtures
+## Remote fixtures
 
-Files of 5 MB or more (recordings, source car models, the demo render) are not
-in this repository. They live in the public
+Recordings of any size, and other files of 5 MB or more (source car models, the
+demo render), are not in this repository. Small text inputs such as
+`fixture.json` indexes, provenance notes and golden files stay here. They live in the public
 [SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository
 at the same repo-relative paths. The `.gitignore` block that names that
 repository lists them, and
@@ -161,7 +162,7 @@ repository lists them, and
 Tests, scripts and benchmarks pull what they need automatically. To pull by hand:
 
 ```sh
-bun run fixtures:pull                      # every large fixture
+bun run fixtures:pull                      # every remote fixture
 bun run fixtures:pull "assets/demo-render.*"  # exact paths or globs
 ```
 
@@ -174,7 +175,7 @@ so never edit or `chmod` them in place.
 | `RACEIQ_FIXTURES_CACHE` | Use another cache directory |
 | `RACEIQ_FIXTURES_DIR` | Copy files from a local raceiq-fixtures checkout; test results are not cached while it is set |
 
-To add or change a large fixture:
+To add or change a remote fixture:
 
 1. Open a PR against raceiq-fixtures. GitHub rejects files over 100 MB, so split
    larger files into `.partN` pieces.

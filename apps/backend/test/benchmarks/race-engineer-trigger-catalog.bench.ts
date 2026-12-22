@@ -8,6 +8,9 @@ import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detect
 import { createLiveEngineerReplayRoutes } from "@raceiq/live-engineer/server";
 import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string): string => {

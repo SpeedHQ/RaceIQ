@@ -7,17 +7,17 @@
       "inputs": ["$TURBO_EXTENDS$", "!fixtures/**"]
     },
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "fixtures/**/*.bin.gz", "fixtures/**/*.part*", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "!$TURBO_ROOT$/packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
     },
     "test:unit": {
-      "inputs": ["$TURBO_EXTENDS$", "!fixtures/**", "fixtures/sessions/*.bin.gz", "!e2e/**"]
+      "inputs": ["$TURBO_EXTENDS$", "!fixtures/**", "!e2e/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     },
     "test:integration": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "!fixtures/**", "fixtures/sessions/*.bin.gz", "!unit/**", "!e2e/browser/**", "!e2e/recordings/**"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "!fixtures/**", "!unit/**", "!e2e/browser/**", "!e2e/recordings/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
     },
     "test:e2e:recordings": {
       "cache": false,
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "fixtures/**/*.bin.gz", "fixtures/**/*.part*", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "!$TURBO_ROOT$/packages/game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/apps/backend/test/support/setup-app.ts", "$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**", "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json", "!$TURBO_ROOT$/packages/test-fixtures/artifacts/sessions/lmu-2026-09-22T21-18-23-218Z/**/*.gz"]
     }
   }
 }

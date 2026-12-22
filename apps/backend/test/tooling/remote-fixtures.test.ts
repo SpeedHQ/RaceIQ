@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -117,7 +117,8 @@ test("moving the pin replaces the file, and an older pin still resolves", async 
 test("keeps a developer's edited fixture and protects the shared cache from writes", async () => {
   const root = worktree("edited", publish("original"));
   await pull(root);
-  expect(() => writeFileSync(join(root, RECORDING), "overwrite")).toThrow();
+  // CI runs as root, which can write to read-only files, so check the mode instead of a failed write.
+  expect(statSync(join(root, RECORDING)).mode & 0o222).toBe(0);
   rmSync(join(root, RECORDING), { force: true });
   write(root, RECORDING, "my edit");
   const refused = await pull(root, [RECORDING]);

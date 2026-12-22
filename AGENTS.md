@@ -90,7 +90,7 @@ bun run dev:dump:acc           # dump ACC packets
 bun run mastra:studio          # Studio UI (localhost:3000) reading the running dev server's in-process Mastra API (:3117)
 
 # Utility scripts
-bun run fixtures:pull          # download large fixtures (optional paths/globs)
+bun run fixtures:pull          # download remote fixtures (optional paths/globs)
 bun run laps:export            # export lap data
 bun run laps:import            # import lap data
 bun run lighthouse             # run Lighthouse audit on local dev server
@@ -509,11 +509,10 @@ initServerGameAdapters();
 **Recording fixtures**: new recording-driven tests use dump-mode `.riqdump` fixtures created with `bun run fixtures:create`. Existing `.bin` recordings are kept only for the tests already using them; see [test fixtures](packages/test-fixtures/README.md#fixtures-and-artifacts).
 
 **Where fixtures live:**
-- Under 5 MB: committed here, mainly in `packages/test-fixtures/artifacts/sessions/` and each game package's `test/fixtures/`.
-- 5 MB or more (recordings, source 3D models, demo videos): in the public [SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository at the same repo-relative paths. Never commit them here. The last `.gitignore` block lists them and `packages/test-fixtures/remote-fixtures.json` pins the commit.
+- Recordings of any size, and other files of 5 MB or more (source 3D models, demo videos): in the public [SpeedHQ/raceiq-fixtures](https://github.com/SpeedHQ/raceiq-fixtures) repository at the same repo-relative paths. Never commit them here; only small text inputs (`fixture.json` indexes, provenance notes, golden files, setups) stay. The last `.gitignore` block lists them and `packages/test-fixtures/remote-fixtures.json` pins the commit.
 - Test runners and scripts download what they need. If a direct `bun test` reports a missing fixture, run the `bun run fixtures:pull "<path>"` command it prints.
 - Pulled files are read-only links into a cache shared by all worktrees (`~/.cache/raceiq/fixtures`). Never edit or `chmod` them.
-- To add or change one, open a PR in raceiq-fixtures, then update the pin and `.gitignore` block here; see [large fixtures](packages/test-fixtures/README.md#large-fixtures).
+- To add or change one, open a PR in raceiq-fixtures, then update the pin and `.gitignore` block here; see [remote fixtures](packages/test-fixtures/README.md#remote-fixtures).
 - A test that builds a fixture name at runtime must be listed in `DECLARED` in `packages/test-support/src/data/fixture-needs.ts`, or the runner will not download it.
 
 ### CI/CD

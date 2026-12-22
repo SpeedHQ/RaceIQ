@@ -24,11 +24,13 @@ function summary(text: string) {
 const sessions = "packages/test-fixtures/artifacts/sessions";
 const seedFixtures = [
   `${sessions}/acc-2026-04-10T02-59-28-972Z.bin.gz`,
-  `${sessions}/iracing-navarra-mx5-2026-10-19.ibt`,
+  `${sessions}/{iracing-navarra-mx5-2026-10-19.ibt,iracing-daytona-am-vantage-gt3-pit.bin.gz}`,
   `${sessions}/{acc-2026-04-23T16-42-16-158Z,ac-evo-eifel-restart-2026-12-12,f1-2025-2026-04-22T11-42-43-029Z,session-ac-evo-mid-2026-04-21T20-24-34-810Z}/*`,
+  `${sessions}/{fm-2023-2026-04-09T21-55-03-186Z,fm-2023-with-pitting,iracing-road-america-gt3,ams2-race-pit-stop}/*`,
   `${sessions}/{lmu-2026-09-22T21-18-23-218Z,lmu-2026-10-22T21-59-41-929Z}/*`,
 ];
 const replayBenchFixtures = [
+  `${sessions}/fm-2023-2026-04-09T21-55-03-186Z/*`,
   `${sessions}/f1-2025-2026-04-09T21-34-10-190Z.bin.gz`,
   `${sessions}/f1-2025-2026-04-22T11-42-43-029Z/*`,
   `${sessions}/session-ac-evo-mid-2026-04-21T20-24-34-810Z/*`,

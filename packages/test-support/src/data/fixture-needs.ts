@@ -383,6 +383,7 @@ const MENTION_ONLY = new Set([
   "packages/test-support/src/data/fixture-paths.ts",
   "packages/test-support/src/data/fixture-needs.ts",
   "apps/backend/test/tooling/remote-fixtures.test.ts",
+  "apps/backend/test/tooling/recording-fixture-policy.test.ts",
   "apps/backend/test/tooling/seeded-capture-path.test.ts",
   "apps/backend/test/routes/recording-support.test.ts",
   "packages/tooling/test/selection/affected-verification.test.ts",
@@ -393,6 +394,9 @@ const MENTION_ONLY = new Set([
 const OPPONENT_COLD_LOAD = ["lmu-2026-09-22T21-18-23-218Z"];
 const TOURIST_CAPTURE = ["ac-evo-tourist-2026-10-10"];
 const ENGINEER_PRESETS = [
+  "fm-2023-2026-09-21T02-02-34-009Z",
+  "iracing-daytona-am-vantage-gt3-pit",
+  "ams2-race-pit-stop",
   "f1-2025-2026-04-09T21-34-10-190Z",
   "acc-2026-04-23T16-42-16-158Z",
   "session-ac-evo-mid-2026-04-21T20-24-34-810Z",
@@ -405,7 +409,7 @@ const ENGINEER_PRESETS = [
  */
 const DECLARED: Record<string, string[]> = {
   "apps/backend/test/tooling/dev-model-routes.test.ts": ["aston_martin_vantage_gt3", "f1_2025_mclaren_mcl39"],
-  "packages/game-ams2/test/e2e/recordings.test.ts": ["ams2-weekend-sparse-qualifying"],
+  "packages/game-ams2/test/e2e/recordings.test.ts": ["ams2-weekend-sparse-qualifying", "ams2-qualifying", "ams2-time-trial", "ams2-race-pit-stop"],
   "apps/backend/test/session-capture/historical-reconciliation.test.ts": [
     ...TOURIST_CAPTURE,
     "acc-2026-04-23T16-42-16-158Z",
@@ -422,7 +426,7 @@ const DECLARED: Record<string, string[]> = {
 };
 
 const fixtureStem = (path: string): string =>
-  posix.basename(path).replace(/\.(bin\.gz|riqdump\.gz|ibt|glb|mp4|webm)(\.part\d+)?$/, "");
+  posix.basename(path).replace(/\.(bin\.gz|riqdump\.gz|ibt|zip|glb|mp4|webm)(\.part\d+)?$/, "");
 
 export interface FixtureNeeds {
   /** Remote fixtures the files read. */
