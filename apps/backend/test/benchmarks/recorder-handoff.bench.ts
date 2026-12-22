@@ -6,6 +6,9 @@ import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capt
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import { LatencyHistogram, NativeRecordDigest } from "./live-lossless-metrics";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const ROOT = resolve(import.meta.dir, "../../../..");
 // Bun hrtime origins differ across workers. Translate performance's monotonic

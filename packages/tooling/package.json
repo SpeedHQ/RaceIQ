@@ -27,6 +27,7 @@
     "@raceiq/tooling-build": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/test-support": "workspace:*",
     "@raceiq/test-fixtures": "workspace:*"
   },
   "raceiq": {
