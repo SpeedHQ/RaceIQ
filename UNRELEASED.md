@@ -20,3 +20,5 @@
 - Race Engineer: gap callouts ignore off-track and pit cars, repeat only when the gap keeps changing in the announced direction, read repeated gaps briefly as "Now ... gap" with minutes and seconds, and omit gap-change rates that exceed the current gap.
 
 ### Internal
+
+- UI change comments on pull requests now cover the session Debrief, Overview, Issues, Analyse, and Coaching pages.
