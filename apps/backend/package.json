@@ -25,7 +25,7 @@
     "./test-support/setup-app": "./test/support/setup-app.ts"
   },
   "scripts": {
-    "bench:replay": "cd ../.. && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
+    "bench:replay": "cd ../.. && bun packages/test-support/src/data/pull-fixtures-for.ts apps/backend/test/benchmarks/replay-process-bench.ts && bun apps/backend/scripts/quality/process-bench.ts --suite=replay",
     "lint": "oxlint .",
     "typecheck": "bun check --build tsconfig.json",
     "test": "bun ../../packages/tooling/test/run-suite.ts all --package @raceiq/backend",

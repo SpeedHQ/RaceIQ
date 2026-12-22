@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+import { pullSpecFixtures } from "./test/seeded-database";
+
 const [command, ...commandArgs] = Bun.argv.slice(2);
 const projectArgs = (Bun.env.PLAYWRIGHT_PROJECTS ?? "").trim().split(/\s+/).filter(Boolean);
 
@@ -16,6 +18,8 @@ if (!nodeExecutable) {
   console.error("Node.js executable not found; Playwright requires Node.js 20 or newer.");
   process.exit(2);
 }
+
+if (command === "test" && !commandArgs.includes("--list")) await pullSpecFixtures();
 
 const child = Bun.spawn([nodeExecutable, playwrightCli, ...playwrightArgs], {
   cwd: process.cwd(),
@@ -52,4 +56,3 @@ if (command === "test" && commandArgs.includes("--list")) {
 }
 
 process.exit(exitCode);
-export {};

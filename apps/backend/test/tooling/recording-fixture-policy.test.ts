@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 
 const ROOT = resolve(import.meta.dir, "../../../..");
 
@@ -43,10 +45,20 @@ const LEGACY_BIN_RECORDINGS = [
   "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz",
 ];
 
-test("new recording fixtures are .riqdump; committed .bin recordings are only the legacy ledger", () => {
-  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "*.bin", "*.bin.gz", "*.bin.part*", "*.bin.gz.part*"], { cwd: ROOT });
+test("new recording fixtures are .riqdump; stored .bin recordings are only the legacy ledger", () => {
+  const recordings = remoteFixturePaths(ROOT).filter((path) => /\.bin(\.gz)?(\.part\d+)?$/.test(path)).map((path) => path.replace(/\.part\d+$/, ""));
+  expect([...new Set(recordings)].sort()).toEqual([...LEGACY_BIN_RECORDINGS].sort());
+});
+
+test("recordings are stored in SpeedHQ/raceiq-fixtures, not in this repository", () => {
+  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", ...["*.bin", "*.riqdump", "*.ibt"].flatMap((pattern) => [pattern, `${pattern}.gz`, `${pattern}.part*`, `${pattern}.gz.part*`])], { cwd: ROOT });
   expect(listed.exitCode).toBe(0);
-  // Large fixtures are committed as `.partN` pieces of one recording.
-  const committed = [...new Set(listed.stdout.toString().split("\0").filter(Boolean).map((path) => path.replace(/\.part\d+$/, "")))].sort();
-  expect(committed).toEqual([...LEGACY_BIN_RECORDINGS].sort());
+  expect(listed.stdout.toString().split("\0").filter(Boolean)).toEqual([]);
+});
+
+test("tracked fixtures and assets stay under 5 MB", () => {
+  const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "packages/test-fixtures/artifacts", "assets", "packages/game-lmu/test"], { cwd: ROOT });
+  expect(listed.exitCode).toBe(0);
+  const oversized = listed.stdout.toString().split("\0").filter((file) => file && (statSync(join(ROOT, file), { throwIfNoEntry: false })?.size ?? 0) >= 5 * 1024 * 1024);
+  expect(oversized, "Store files of 5 MB or more in SpeedHQ/raceiq-fixtures, not in this repository").toEqual([]);
 });

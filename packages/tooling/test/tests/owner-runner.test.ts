@@ -15,6 +15,8 @@ test.each(["flat", "nested"] as const)("%s owner suites load declared preloads a
     for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({
       private: true,
       workspaces: layout === "nested" ? ["packages/*", "packages/owner/test"] : ["packages/*"],
@@ -83,6 +85,8 @@ test("owner suites launch every selected file from long Windows workspace paths"
     for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
     writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify({ name: "@fixture/owner" }));
@@ -120,6 +124,8 @@ test.each([true, false])("integration shards isolate data directories and propag
     for (const file of ["run-suite.ts", "check-shards.ts", "owners.ts"]) {
       writeFileSync(resolve(root, "packages/tooling/test", file), readFileSync(resolve(import.meta.dir, "..", file)));
     }
+    mkdirSync(resolve(root, "packages/tooling/node_modules/@raceiq"), { recursive: true });
+    symlinkSync(resolve(import.meta.dir, "../../../test-support"), resolve(root, "packages/tooling/node_modules/@raceiq/test-support"), "junction");
     writeFileSync(resolve(root, "package.json"), JSON.stringify({ private: true, workspaces: ["packages/*"] }));
     mkdirSync(resolve(root, "packages/owner/test"), { recursive: true });
     writeFileSync(resolve(root, "packages/owner/package.json"), JSON.stringify({ name: "@fixture/owner", raceiq: { integrationShards: 2 } }));
