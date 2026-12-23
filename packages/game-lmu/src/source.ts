@@ -232,7 +232,8 @@ export class LMUTelemetrySource {
       const restRevision = this.rest?.revision ?? 0;
       if (sameFrameTime && restRevision === this.lastPlayerRestRevision) return false;
       // LMU steps its clock every 10ms but publishes 6-14ms apart; pacing on wall time would drop frames.
-      if (this.running && !this.captureRateLimiter.shouldCapture(Math.round(elapsed * 1000), getRecordingFrequencyHz())) return false;
+      // An unchanged clock reaches here only for new REST data, which must publish even while paused.
+      if (this.running && !sameFrameTime && !this.captureRateLimiter.shouldCapture(Math.round(elapsed * 1000), getRecordingFrequencyHz())) return false;
       const captureSequence = this.sequence + 1n;
       const sessionGeneration = opponentGeneration(memory, this.runKey);
       const competitors = this.opponentIdentityTracker.snapshot(memory, sessionGeneration, captureSequence, vehicleId);

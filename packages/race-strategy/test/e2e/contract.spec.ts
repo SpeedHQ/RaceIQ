@@ -44,7 +44,8 @@ test("invalid native lap contributes completion and fuel rate but not pace, live
     try {
       let frameIndex = 0;
       for (const packet of nativeRunFrames({ carId: 641, laps: [lap, lap, lap] })) {
-        if (frameIndex >= 240 && frameIndex < 480) packet.writeFloatLE(3_000, 280);
+        // Lap 2's final lap clock overshoots its lap time: invalid, but still a complete recording.
+        if (frameIndex === 479) packet.writeFloatLE(65, 292);
         await new Promise<void>((accept, reject) => socket.send(packet, runtime.udpPort, "127.0.0.1", (error) => error ? reject(error) : accept()));
         frameIndex++;
         await delay(6);
@@ -64,7 +65,7 @@ test("invalid native lap contributes completion and fuel rate but not pace, live
     );
     const saved = z.array(z.object({ is_valid: z.number(), invalid_reason: z.string(), payload: z.string() })).parse(result)[0];
     expect(saved?.is_valid).toBe(0);
-    expect(saved?.invalid_reason).toContain("telemetry distance too short");
+    expect(saved?.invalid_reason).toContain("telemetry lap time mismatch");
     const contribution = z.object({ exclusionReason: z.string(), measuredFuelUsed: z.number().positive() }).parse(JSON.parse(saved!.payload));
     expect(contribution.exclusionReason).toBe("invalid-lap");
   };
