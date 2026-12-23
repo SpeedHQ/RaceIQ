@@ -1,6 +1,7 @@
 import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry/live/semantic-frame";
 import { BEEP_FULL_RANGE_SPEED_MPS, DEFAULT_RADAR_SENSITIVITY, RADAR_MAX_CARS, beepFarM, radarRangeM, type LiveRadarCar, type LiveRadarData, type RadarSideCount } from "@raceiq/shared/telemetry/live/radar";
 import { canonicalYaw, toVehicleOffset, yawRightOf } from "@raceiq/shared/telemetry/world-frame";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { SpotterObservationV1 } from "./race-events/contracts";
 import { SPOTTER_IDLE, SPOTTER_RESET, SpotterObserver, type SpotterObserverOptions } from "./race-events/spotter-observer";
 import { CAUTION_SEMANTIC_IDS, isCautionStatus, isFormationPhase, isPitStatus } from "./race-events/status";
@@ -25,6 +26,9 @@ export const semanticFrameTimeMs = (frame: LiveResolvedSemanticFrame): number =>
   const timestamp = frame.observedAt;
   return "milliseconds" in timestamp ? timestamp.milliseconds : Number(timestamp.nanoseconds / 1_000_000n);
 };
+
+/** Le Mans Ultimate qualifying runs without radar, beeps or spotter. */
+export const isProximityMuted = (packet: TelemetryPacket): boolean => packet.gameId === "lmu" && packet.lmu?.sessionType?.startsWith("qualifying") === true;
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const player = { lengthM: RADAR_PLAYER_LENGTH_M, widthM: RADAR_PLAYER_WIDTH_M };
@@ -77,12 +81,16 @@ export class ProximityRadar {
     this.knownCars.clear();
   }
 
-  feed(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, sensitivity = DEFAULT_RADAR_SENSITIVITY): ProximityRadarResult {
+  feed(frame: LiveResolvedSemanticFrame, sessionTimeMs: number, sensitivity = DEFAULT_RADAR_SENSITIVITY, muted = false): ProximityRadarResult {
     const key = `${frame.simulator}/${frame.sessionId ?? "none"}/${frame.streamId}`;
     if (key !== this.streamKey) {
       this.reset();
       this.streamKey = key;
       this.timelineEpoch += 1;
+    }
+    if (muted) {
+      this.reset();
+      return { radar: waiting(frame.simulator === "iracing" ? "native-side" : "positions", sensitivity), spotter: SPOTTER_RESET };
     }
     this.syncSlots(frame.ids);
     if (frame.simulator === "iracing") return this.feedNative(frame, sessionTimeMs, sensitivity);

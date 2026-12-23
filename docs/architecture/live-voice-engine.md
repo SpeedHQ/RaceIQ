@@ -155,7 +155,8 @@ A server voice line does not guarantee audible output. The browser applies these
 4. Enabled lines are synthesized from `text`, report `started` when audio begins, then report `completed`.
 5. Blocked audio, synthesis failure or undecodable output report `failed` with a typed reason.
 6. A new spotter line preempts a current opponent-pace line and removes queued pace lines behind the active spotter.
-7. Playback volume is controlled client-side; the server never owns browser audio state.
+7. A slow-car, stopped-car or incident line cuts off any line except a spotter or another of these warnings. Their wording is a small fixed set per language that the server synthesizes ahead of time with the spotter lines, so they start without synthesis delay.
+8. Playback volume is controlled client-side; the server never owns browser audio state.
 
 ## Race Engineer trigger inventory
 

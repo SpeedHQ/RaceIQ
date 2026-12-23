@@ -12,6 +12,9 @@ import { encodeLMUSourceFrame, encodeLMUScoringSourceFrame, type LMUIdentity } f
 import { LMU_MAX_VEHICLES, LMU_SHARED_MEMORY_SIZE, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE, LMU_TELEMETRY, LMU_SCORING_INFO_OFFSET, LMU_SCORING_INFO_SIZE, LMU_SCORING_INFO, LMU_SCORING_VEHICLES_OFFSET, LMU_SCORING_VEHICLE_SIZE, LMU_SCORING_VEHICLE, LMU_SESSION_EVENT_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
 
+// LMU keeps only its newest frame, so poll well above its 100Hz publish rate.
+const CAPTURE_POLL_INTERVAL_MS = 2;
+
 export interface LMUFrameReader { start(): void; stop(): Promise<void>; readLatest(): Buffer | null; }
 export interface LMUTelemetrySourceOptions {
   reader?: LMUFrameReader;
@@ -65,6 +68,8 @@ export class LMUTelemetrySource {
   private drainPromise: Promise<void> | null = null;
   private holdsTimerResolution = false;
   private readonly captureRateLimiter = new NativeCaptureRateLimiter();
+  // A poll waiting on a session change holds a memory copy, so cap how many can queue.
+  private readonly blockedPollLimiter = new NativeCaptureRateLimiter();
   private lastFrameKey = "";
   private lastPlayerRestRevision: number | undefined;
   private identity: LMUIdentity | null = null;
@@ -91,7 +96,7 @@ export class LMUTelemetrySource {
       ((context) => requireLmuContext(ports).invalidateLmuTelemetry(context));
     this.publishScoringContext = options.publishScoringContext ??
       ((context) => requireLmuContext(ports).publishLmuContext(context));
-    this.pollIntervalMs = options.pollIntervalMs ?? 10;
+    this.pollIntervalMs = options.pollIntervalMs ?? CAPTURE_POLL_INTERVAL_MS;
     this.recordingEnabled = options.recordingEnabled ?? false;
     this.recordingDir = options.recordingDir;
     this.recorder = options.recorder ?? lmuRecorder;
@@ -118,7 +123,7 @@ export class LMUTelemetrySource {
     this.timer = setInterval(async () => {
       // Diagnostic acquisition must not queue snapshots faster than disk can accept them.
       if (this.recordingEnabled && this.pollInProgress) return;
-      if (!this.captureRateLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
+      if (this.pollLock && !this.blockedPollLimiter.shouldCapture(performance.now(), getRecordingFrequencyHz())) return;
       this.pollInProgress = true;
       try { await this.pollOnce(); }
       finally { this.pollInProgress = false; }
@@ -226,6 +231,9 @@ export class LMUTelemetrySource {
       }
       const restRevision = this.rest?.revision ?? 0;
       if (sameFrameTime && restRevision === this.lastPlayerRestRevision) return false;
+      // LMU steps its clock every 10ms but publishes 6-14ms apart; pacing on wall time would drop frames.
+      // An unchanged clock reaches here only for new REST data, which must publish even while paused.
+      if (this.running && !sameFrameTime && !this.captureRateLimiter.shouldCapture(Math.round(elapsed * 1000), getRecordingFrequencyHz())) return false;
       const captureSequence = this.sequence + 1n;
       const sessionGeneration = opponentGeneration(memory, this.runKey);
       const competitors = this.opponentIdentityTracker.snapshot(memory, sessionGeneration, captureSequence, vehicleId);

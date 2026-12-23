@@ -57,6 +57,7 @@ const ClientLogSchema = z.object({
   scope: z.string().max(64),
   message: z.string().max(4000),
   occurredAtMs: z.number().int().min(0).max(8_640_000_000_000_000),
+  source: z.string().max(1000).optional(),
   detail: z.unknown().optional(),
 });
 
@@ -277,9 +278,9 @@ export const diagnosticsRoutes = new Hono()
    * The client posts here so user-reported chat failures are in `logs.txt`.
    */
   .post("/api/client-log", zValidator("json", ClientLogSchema), async (c) => {
-    const { level, scope, message, detail, occurredAtMs } = c.req.valid("json");
+    const { level, scope, message, detail, occurredAtMs, source } = c.req.valid("json");
     if (scope === "console" && message.startsWith("[vite]")) return c.json({ ok: true });
-    const record = { clientOccurredAt: new Date(occurredAtMs).toISOString(), clientScope: scope, clientDetail: detail };
+    const record = { clientOccurredAt: new Date(occurredAtMs).toISOString(), clientScope: scope, clientSource: source, clientDetail: detail };
     const line = `[Client/${scope}] ${message}`;
     log[level](record, line);
     return c.json({ ok: true });

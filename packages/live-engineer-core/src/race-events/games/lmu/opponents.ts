@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import {
-  INCIDENT_CRASH_ONLY, battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, opponentLaps, proximityPositions,
+  INCIDENT_CRASH_ONLY, battleAheadHandler, lapPaceNeighbourHandler, gapTrendHandler, hazardHandler, heavyTrafficHandler, riskyDriverHandler, incidentHandler, opponentLaps, playerRowMulticlassTraffic, proximityPositions,
   type GateContext, type OkFrame,
 } from "../../detectors/opponents";
 import { notBuilt, supported, type AreaCallouts } from "../../types";
@@ -38,7 +38,7 @@ export const lmuOpponents: AreaCallouts<"lmu", "opponents"> = {
   "heavy-traffic-ahead": supported(heavyTrafficHandler(TRAFFIC_IDS, trafficOpen)),
   "risky-driver-near": supported(riskyDriverHandler(TRAFFIC_IDS, trafficOpen)),
   "opponent-lap-completed": supported(opponentLaps),
-  "multiclass-traffic": notBuilt("no-game-branch", "multiclass traffic has no LMU gate"),
+  "multiclass-traffic": supported(playerRowMulticlassTraffic(trafficOpen)),
   "driver-changed": notBuilt("no-game-branch", "driver swaps are only read for ACC"),
   "proximity-spotter": supported(proximityPositions),
 };

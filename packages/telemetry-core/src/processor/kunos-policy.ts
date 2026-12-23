@@ -16,6 +16,8 @@ export interface KunosLapResetEvidence {
   timerReset: boolean;
   reportedLapAdvanced: boolean;
   reportedLastLapFresh: boolean;
+  /** AC EVO race opener: the lap clock stays at zero until just before the first line crossing, so only the reported lap closes it. */
+  untimedLapReported: boolean;
 }
 
 /** Classify existing Kunos timer-reset evidence without owning detector state. */
@@ -24,11 +26,14 @@ export function getKunosLapResetEvidence(
   packet: TelemetryPacket,
   currentLapNumber: number,
 ): KunosLapResetEvidence {
+  const reportedLapAdvanced = (packet.LapNumber ?? currentLapNumber) > currentLapNumber;
+  const reportedLastLapFresh = (packet.LastLap ?? 0) > 0 && (packet.LastLap ?? 0) !== (previous.LastLap ?? 0);
   return {
     timerReset: previous.CurrentLap >= 5 && packet.CurrentLap <= 2,
-    reportedLapAdvanced: (packet.LapNumber ?? currentLapNumber) > currentLapNumber,
-    reportedLastLapFresh:
-      (packet.LastLap ?? 0) > 0 && (packet.LastLap ?? 0) !== (previous.LastLap ?? 0),
+    reportedLapAdvanced,
+    reportedLastLapFresh,
+    untimedLapReported: packet.gameId === "ac-evo" && previous.CurrentLap < 5 && packet.CurrentLap <= 2 &&
+      reportedLapAdvanced && reportedLastLapFresh && packet.LastLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS,
   };
 }
 
@@ -48,10 +53,10 @@ export function isKunosCompletedLapReset(
   previous: TelemetryPacket,
   evidence: KunosLapResetEvidence,
 ): boolean {
-  return evidence.timerReset &&
+  return evidence.untimedLapReported || (evidence.timerReset &&
     (previous.CurrentLap >= KUNOS_MIN_COMPLETED_LAP_SECONDS ||
       evidence.reportedLapAdvanced ||
-      evidence.reportedLastLapFresh);
+      evidence.reportedLastLapFresh));
 }
 
 /** AC EVO track position just past the start/finish line. */

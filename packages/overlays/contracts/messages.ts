@@ -259,6 +259,8 @@ export type OverlaysMessageKey =
   | "streaming_electronics_title"
   | "streaming_ers_description"
   | "streaming_ers_title"
+  | "streaming_virtual_energy"
+  | "lmu_channel_diagnostics_regen_kw"
   | "streaming_f1_semantics_note"
   | "streaming_finish"
   | "streaming_fps"

@@ -168,10 +168,11 @@ const without = (...games: GameId[]): GameId[] => ALL.filter((game) => !games.in
 
 const CLASS_FIELD = { "identity.player-car-class-id": "gt3", "race.competitor.car-class-id": ["gt3", "gt3"], "race.competitor.position": [1, 2], "race.competitor.class-position": [1, 2] };
 const MIXED_FIELD = { "identity.player-car-class-id": "gt3", "race.competitor.car-class-id": ["gt3", "gt4"], "race.competitor.position": [1, 2], "race.competitor.class-position": [1, 1] };
-const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...field, "race.race-position": position });
+const RUNNING_RACE = { "session.session-type": "race", "timing.lap-number": 2 };
+const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...RUNNING_RACE, ...field, "race.race-position": position });
 
-const OVERALL: GameId[] = ["fm-2023", "ams2"];
-const CLASS_SCOPED: GameId[] = ["f1-2025", "acc", "ac-evo", "iracing", "gt7"];
+const OVERALL: GameId[] = ["fm-2023", "ams2", "ac-evo"];
+const CLASS_SCOPED: GameId[] = ["f1-2025", "acc", "iracing", "gt7"];
 const positionDraft = (game: GameId, payload: Record<string, number>): RaceEventDraftV1 =>
   OVERALL.includes(game)
     ? draft("position-changed", { ...payload, scope: "overall" }, ["race.race-position"])
@@ -181,8 +182,8 @@ const positionDraft = (game: GameId, payload: Record<string, number>): RaceEvent
 
 matrix("Position (race.race-position changes)", triggerPosition, [
   { name: "position 4 to 3 with single-class field data announces position 3 (previous 4)", steps: [pos(4), pos(3)], expect: (g) => positionDraft(g, { position: 3, previous: 4 }) },
-  { name: "position 4 to 3 with mixed-class field data (fm-2023/ams2 overall scope still announce)", steps: [pos(4, MIXED_FIELD), pos(3, MIXED_FIELD)], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
-  { name: "position 4 to 3 with no class or competitor data (only fm-2023/ams2 announce)", steps: [{ "race.race-position": 4 }, { "race.race-position": 3 }], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "position 4 to 3 with mixed-class field data (overall-scope games overall scope still announce)", steps: [pos(4, MIXED_FIELD), pos(3, MIXED_FIELD)], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "position 4 to 3 with no class or competitor data (only overall-scope games announce)", steps: [pos(4, {}), pos(3, {})], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
   { name: "position stays 4", steps: [pos(4), pos(4)], expect: nobody },
   { name: "position 4 to 0 (below 1)", steps: [pos(4), pos(0)], expect: nobody },
   { name: "position 4 to 2.5 (non-integer)", steps: [pos(4), pos(2.5)], expect: nobody },
@@ -190,17 +191,34 @@ matrix("Position (race.race-position changes)", triggerPosition, [
   { name: "first valid position 3 after no position (no previous)", steps: [{ ...CLASS_FIELD }, pos(3)], expect: without(...OVERALL).length === 0 ? nobody : only(without(...OVERALL), (g) => positionDraft(g, { position: 3 })) },
   { name: "position 4 to missing to 4 (dropout makes previous unknown, re-announces without previous)", steps: [pos(4), { ...CLASS_FIELD }, pos(4)], expect: only(without(...OVERALL), (g) => positionDraft(g, { position: 4 })) },
   { name: "competitor class-position list shorter than position list (lmu silent, others unaffected)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.class-position": [1] })], expect: (g) => (g === "lmu" ? null : positionDraft(g, { position: 3, previous: 4 })) },
-  { name: "competitor lists empty (fm-2023/ams2 overall still announce, lmu and class games silent)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.position": [], "race.competitor.class-position": [], "race.competitor.car-class-id": [] })], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "competitor lists empty (overall-scope games overall still announce, lmu and class games silent)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.position": [], "race.competitor.class-position": [], "race.competitor.car-class-id": [] })], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
   { name: "player class id missing with competitor classes present", steps: [pos(4, { "race.competitor.car-class-id": ["gt3"], "race.competitor.position": [1], "race.competitor.class-position": [1] }), pos(3, { "race.competitor.car-class-id": ["gt3"], "race.competitor.position": [1], "race.competitor.class-position": [1] })], expect: merge(only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })), only(["lmu"], (g) => positionDraft(g, { position: 3, previous: 4 }))) },
 ]);
 
 describe("Position multi-step", () => {
+  eachGame("position: places gained while parked or in the pits are silent and move the baseline", (game) => {
+    const pitted = (position: number) => pos(position, { ...CLASS_FIELD, "race.pit-status": "in_pit", "motion.speed": 20 });
+    const still = (position: number) => pos(position, { ...CLASS_FIELD, "motion.speed": 0 });
+    const driving = (position: number) => pos(position, { ...CLASS_FIELD, "motion.speed": 50 });
+    const results = run(triggerPosition, game, [driving(9), pitted(8), pitted(7), still(6), still(5), driving(5), driving(4)]);
+    expect(results).toEqual([null, null, null, null, null, null, positionDraft(game, { position: 4, previous: 5 })]);
+  });
+
   eachGame("position: first frame only arms, then fires once per change and not on repeat", (game) => {
     const [armed, changed, repeated, improved] = run(triggerPosition, game, [pos(5), pos(4), pos(4), pos(3)]);
     expect(armed).toBeNull();
     expect(changed).toEqual(positionDraft(game, { position: 4, previous: 5 }));
     expect(repeated).toBeNull();
     expect(improved).toEqual(positionDraft(game, { position: 3, previous: 4 }));
+  });
+
+  test("ac-evo position: lap 1 is silent before the start and called once the race clock runs", () => {
+    const lapOne = (position: number, leftMs: number): Values => ({
+      "session.session-type": "race", "timing.lap-number": 1, "timing.total-laps": 0, "race.is-timed-race": false,
+      "timing.session-time-left-ms": leftMs, "race.race-position": position,
+    });
+    const results = run(triggerPosition, "ac-evo", [lapOne(5, -9000), lapOne(4, -8000), lapOne(4, 1_200_000), lapOne(3, 1_199_000)]);
+    expect(results).toEqual([null, null, null, positionDraft("ac-evo", { position: 3, previous: 4 })]);
   });
 
   test("acc position: a silent mixed-class change still moves the baseline, next single-class change reports previous 3", () => {
@@ -273,6 +291,15 @@ const EVO_RACE = (extra: Values): Values => ({ ...RACE, ...extra });
 const evoFinalLap = (counted: boolean) => counted
   ? draft("final-lap", { lap: 5, totalLaps: 5 }, ["timing.is-last-lap", "session.session-type", "timing.lap-number", "timing.total-laps"])
   : draft("final-lap", {}, ["timing.is-last-lap", "session.session-type"]);
+
+test("ac-evo final lap: the leader starting a lap the race clock cannot outlast is on the final lap", () => {
+  const atLine = (lapNumber: number, leftMs: number): Values => EVO_RACE({
+    "race.pit-status": "out", "timing.is-last-lap": false, "timing.lap-number": lapNumber, "timing.total-laps": 0, "race.is-timed-race": false,
+    "timing.session-time-left-ms": leftMs, "timing.last-lap": 141, "race.race-position": 1,
+  });
+  const clockEvidence = ["timing.session-time-left-ms", "timing.last-lap", "timing.lap-number", "session.session-type"];
+  expect(run(triggerLapCounter, "ac-evo", [atLine(7, 281_000), atLine(8, 140_000), atLine(9, 100_000)])).toEqual([null, null, draft("final-lap", { lap: 9 }, clockEvidence)]);
+});
 
 matrix("LapCounter ac-evo pit exit and last lap, iracing white flag", triggerLapCounter, [
   { name: "pit-status in_pit to out in a race (grid teleport) announces formation", steps: [EVO_RACE({ "race.pit-status": "in_pit" }), EVO_RACE({ "race.pit-status": "out" })], expect: only(["ac-evo"], phaseDraft("pre-lights", ["race.pit-status", "session.session-type"])) },
@@ -644,8 +671,8 @@ matrix("LapTimes mid-lap pace update", triggerLapTimes, [
   { name: "current lap time 0", steps: paceFrames(crossing(0)), expect: nobody },
   { name: "current lap time missing", steps: paceFrames({ "timing.lap-fraction": 0.6 }), expect: nobody },
   { name: "no last-lap mid sample recorded yet (first lap had no mid-lap sample)", steps: paceFrames(crossing(45.25), { mid: false }), expect: nobody },
-  { name: "invalid current lap is not compared", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: nobody },
-  { name: "invalid previous lap is not a reference", steps: withPreviousLap({ "timing.current-lap-valid": false }), expect: nobody },
+  { name: "invalid current lap is not compared", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: only(["ac-evo"], paceDraft(2, 250)) },
+  { name: "invalid previous lap is not a reference", steps: withPreviousLap({ "timing.current-lap-valid": false }), expect: only(["ac-evo"], paceDraft(2, 250)) },
   { name: "previous lap through the pits is not a reference on pit-road games", steps: withPreviousLap({ "race.on-pit-road": true }), expect: only(without(...PIT_ROAD_GAMES), paceDraft(2, 250)) },
   { name: "a lap without a midpoint clears the older reference", steps: [...paceFrames(crossing(45.25)), lt(4, { "timing.lap-fraction": 0.3, "timing.current-lap": 27 }), lt(4, crossing(44))], expect: nobody },
   { name: "midpoint more than a fifth away from the last lap is not comparable", steps: paceFrames(crossing(60)), expect: nobody },
@@ -815,7 +842,7 @@ describe("LapTimes stale multi-step", () => {
 
 
 describe("session area cells", () => {
-  const NO_DATA: Record<string, readonly string[]> = { "ac-evo": ["position-changed"], gt7: ["position-changed", "lap-time", "pace-update"] };
+  const NO_DATA: Record<string, readonly string[]> = { gt7: ["position-changed", "lap-time", "pace-update"] };
   test("a cell is no-data exactly where its gate holds an id the game does not provide", () => {
     for (const game of KNOWN_GAME_IDS) {
       for (const event of CALLOUT_AREAS.session) {

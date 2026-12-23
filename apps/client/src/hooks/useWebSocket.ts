@@ -4,6 +4,7 @@ import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { useEffect, useRef } from "react";
 import { queryClient } from "../lib/queryClient";
 import { client } from "../lib/rpc";
+import { probeMessage } from "../lib/stall-probe";
 import { handleWebSocketMessage } from "../lib/websocket-messages";
 import { isLiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { VersionInfo } from "@raceiq/settings/contracts";
@@ -231,6 +232,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data) as Record<string, unknown>;
+          probeMessage(data.type);
           if (latestFrameOnly) {
             // Overlays only show the newest frame; applying every queued frame makes them fall behind.
             // A timer task runs after messages already queued, and keeps running when the overlay window

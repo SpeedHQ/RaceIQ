@@ -2,6 +2,7 @@ import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/gener
 import { enumCode } from "../common";
 import { isPitStatus } from "../status";
 import { defineHandler, type Emit } from "../types";
+import { createTimedRaceClock, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
 
 interface Reader {
   hasFresh(id: string): boolean;
@@ -20,12 +21,19 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const isRace = (frame: Reader): boolean => frame.ok("session.session-type") === "race";
 const validPosition = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
 
+const MOVING_MPS = 3;
+/** Sitting in the pits or parked, places change because others leave, not because anyone passed. */
+const parked = (frame: Reader, context: { pit: boolean }): boolean => {
+  const speed = freshValue<number>(frame, "motion.speed");
+  return context.pit || (finite(speed) && speed < MOVING_MPS);
+};
+
 interface PositionStep {
   position: number;
   previous: unknown;
 }
 
-const positionStep = (frame: Reader, state: EdgeState<unknown>): PositionStep | null => {
+const positionStep = (frame: Reader, context: { pit: boolean }, state: EdgeState<unknown>): PositionStep | null => {
   const current = freshValue<number>(frame, "race.race-position");
   if (!state.armed) {
     state.armed = true;
@@ -34,7 +42,7 @@ const positionStep = (frame: Reader, state: EdgeState<unknown>): PositionStep | 
   }
   const previous = state.previous;
   state.previous = current;
-  if (current === undefined || !Number.isInteger(current) || current < 1 || Object.is(current, previous)) return null;
+  if (current === undefined || !Number.isInteger(current) || current < 1 || Object.is(current, previous) || parked(frame, context)) return null;
   return { position: current, previous };
 };
 
@@ -43,11 +51,11 @@ const positionPayload = (step: PositionStep) =>
 
 export const positionOverall = defineHandler({
   event: "position-changed", method: "overall position change with a known previous position",
-  requires: ["race.race-position"], readiness: [], optional: [],
+  requires: ["race.race-position"], readiness: [], optional: ["motion.speed"],
   emits: ["position-changed"],
   createState: () => edgeState<unknown>(),
-  run({ frame }, state, emit) {
-    const step = positionStep(frame, state);
+  run({ frame, context }, state, emit) {
+    const step = positionStep(frame, context, state);
     if (step === null || !validPosition(step.previous)) return;
     emit("position-changed", { position: step.position, previous: step.previous, scope: "overall" }, ["race.race-position"]);
   },
@@ -59,11 +67,11 @@ const positionOnAgreement = <const Req extends TelemetryVariableId>(
   agrees: (frame: Reader) => boolean,
 ) => defineHandler({
   event: "position-changed", method,
-  requires, readiness: [], optional: [],
+  requires, readiness: [], optional: ["motion.speed"],
   emits: ["position-changed"],
   createState: () => edgeState<unknown>(),
-  run({ frame }, state, emit) {
-    const step = positionStep(frame, state);
+  run({ frame, context }, state, emit) {
+    const step = positionStep(frame, context, state);
     if (step === null || !agrees(frame)) return;
     emit("position-changed", positionPayload(step), requires);
   },
@@ -92,6 +100,94 @@ export const positionSingleClassField = positionOnAgreement(
   ["race.race-position", "identity.player-car-class-id", "race.competitor.car-class-id"],
   everyCompetitorInPlayerClass,
 );
+
+/** A timer that drops back further into the lap is a rewind, not a restart. */
+const LAP_RESTART_MAX_ELAPSED_S = 5;
+const timerRestarted = (previous: number, elapsed: number): boolean => elapsed < previous && elapsed < LAP_RESTART_MAX_ELAPSED_S;
+
+const PLAUSIBLE_PLACES = 3;
+const DISTANT_POSITION_HOLD_MS = 10_000;
+
+interface RacePositionState {
+  clock: TimedRaceClock;
+  accepted?: number;
+  distantSinceMs?: number;
+  elapsed?: number;
+  /** Online races start inside lap one, shown only by the lap timer restarting. */
+  started: boolean;
+  ranked?: number;
+}
+
+const RANKED_SESSIONS = new Set<unknown>(["practice", "qualifying"]);
+const RANKING_AFTER_LAP_S = 10;
+
+/** Outside races the position ranks best laps, so it only says something about the driver right after their own lap. */
+const rankingChange = (state: RacePositionState, position: number, sinceLapS: unknown): number | undefined => {
+  const previous = state.ranked;
+  state.ranked = position;
+  const afterOwnLap = finite(sinceLapS) && sinceLapS >= 0 && sinceLapS < RANKING_AFTER_LAP_S;
+  return afterOwnLap && previous !== position ? previous : undefined;
+};
+
+/** Previous position when this one is a believable change. AC Evo flashes P1 mid-race, so a jump of many places only resyncs once it lasts. */
+const believableChange = (state: RacePositionState, position: number, sessionTimeMs: number): number | undefined => {
+  const previous = state.accepted;
+  const distant = previous !== undefined && Math.abs(position - previous) > PLAUSIBLE_PLACES;
+  if (distant) {
+    state.distantSinceMs ??= sessionTimeMs;
+    if (sessionTimeMs - state.distantSinceMs < DISTANT_POSITION_HOLD_MS) return undefined;
+  }
+  state.accepted = position;
+  state.distantSinceMs = undefined;
+  return distant || previous === position ? undefined : previous;
+};
+
+const trackRaceStart = (frame: Reader, state: RacePositionState, elapsed: unknown): void => {
+  if (!isRace(frame)) state.started = false;
+  else if (finite(elapsed)) {
+    if (state.elapsed !== undefined) state.started ||= timerRestarted(state.elapsed, elapsed);
+    state.elapsed = elapsed;
+  }
+};
+
+const emitRankingChange = (
+  frame: Reader, context: Parameters<typeof parked>[1], state: RacePositionState, position: number | undefined,
+  elapsed: unknown, emit: Emit<"position-changed", "position-changed">,
+): void => {
+  if (RANKED_SESSIONS.has(frame.ok("session.session-type")) && validPosition(position)) {
+    const previous = rankingChange(state, position, parked(frame, context) ? undefined : elapsed);
+    if (previous !== undefined) emit("position-changed", { position, previous, scope: "lap-time" }, ["race.race-position"]);
+  } else state.ranked = undefined;
+};
+
+export const positionOverallWhileRacing = defineHandler({
+  event: "position-changed", method: "overall position change once the race is running, ignoring brief jumps of many places, or lap-time ranking change after an own lap in practice and qualifying",
+  requires: ["race.race-position", "session.session-type", "timing.lap-number"], readiness: [],
+  optional: ["timing.session-time-left-ms", "timing.total-laps", "race.is-timed-race", "timing.current-lap", "motion.speed"],
+  emits: ["position-changed"],
+  createState: (): RacePositionState => ({ clock: createTimedRaceClock(), started: false }),
+  run({ frame, context, sessionTimeMs }, state, emit) {
+    const clockRunning = stepTimedRaceClock(state.clock, frame) !== undefined;
+    const lap = frame.ok("timing.lap-number");
+    const elapsed = frame.ok("timing.current-lap");
+    trackRaceStart(frame, state, elapsed);
+    const running = isRace(frame) && (clockRunning || state.started || (finite(lap) && lap >= 2));
+    const position = freshValue<number>(frame, "race.race-position");
+    emitRankingChange(frame, context, state, position, elapsed, emit);
+    if (!running || !validPosition(position)) {
+      state.accepted = undefined;
+      state.distantSinceMs = undefined;
+      return;
+    }
+    if (parked(frame, context)) {
+      state.accepted = position;
+      state.distantSinceMs = undefined;
+      return;
+    }
+    const previous = believableChange(state, position, sessionTimeMs);
+    if (previous !== undefined) emit("position-changed", { position, previous, scope: "overall" }, ["race.race-position"]);
+  },
+});
 
 interface LapCounts {
   currentLap: number;
@@ -318,22 +414,73 @@ export const pitExitFormation = defineHandler({
   },
 });
 
+const LEADER_FINAL_LAP_SHARE = 0.95;
+const FIELD_FINAL_LAP_SHARE = 0.5;
+
+/**
+ * Whether the lap just started ends the race. The leader finishes on the lap the clock runs out; everyone else
+ * finishes on the lap the leader does, which only holds for sure when little time is left at the line.
+ */
+const clockEndsThisLap = (frame: Reader, remainingMs: number | undefined): boolean => {
+  const lastLap = frame.ok("timing.last-lap");
+  if (remainingMs === undefined || !finite(lastLap) || lastLap <= 0) return false;
+  const share = freshValue(frame, "race.race-position") === 1 ? LEADER_FINAL_LAP_SHARE : FIELD_FINAL_LAP_SHARE;
+  return remainingMs / 1000 < lastLap * share;
+};
+
+interface EvoFinalLapState extends EdgeState<EvoLapState | undefined> {
+  clock: TimedRaceClock;
+  lap?: number;
+  announcedLap?: number;
+  leaderFinished: boolean;
+}
+
+/** True when this lap directly follows the previous one. */
+const followLap = (state: EvoFinalLapState, lap: number | undefined): boolean => {
+  const started = lap !== undefined && state.lap !== undefined && lap === state.lap + 1;
+  if (lap !== undefined && state.lap !== undefined && lap < state.lap) state.leaderFinished = false;
+  state.lap = lap;
+  return started;
+};
+
+const lapStartedOnClock = (frame: Reader, state: EvoFinalLapState, lap: number | undefined): boolean => {
+  const remainingMs = stepTimedRaceClock(state.clock, frame);
+  const started = followLap(state, lap);
+  const lastLapWithTimeUp = state.clock.expired && !state.leaderFinished;
+  state.leaderFinished ||= frame.ok("timing.is-last-lap") === true;
+  return started && (lastLapWithTimeUp || clockEndsThisLap(frame, remainingMs));
+};
+
+const unannouncedFlag = (step: NonNullable<ReturnType<typeof evoLapStep>>, lap: number | undefined, announcedLap: number | undefined): boolean =>
+  step.previous.lastLap === false && step.current.lastLap === true && (lap === undefined || lap !== announcedLap);
+
+const emitFlaggedFinalLap = (frame: Reader, lap: number | undefined, emit: Emit<"final-lap", "final-lap">): void => {
+  const totalLaps = frame.ok("timing.total-laps");
+  if (Number.isInteger(lap) && Number.isInteger(totalLaps) && (totalLaps as number) > 0) {
+    emit("final-lap", { lap: lap as number, totalLaps: totalLaps as number }, ["timing.is-last-lap", "session.session-type", "timing.lap-number", "timing.total-laps"]);
+  } else {
+    emit("final-lap", {}, ["timing.is-last-lap", "session.session-type"]);
+  }
+};
+
 export const lastLapFlagRaised = defineHandler({
-  event: "final-lap", method: "last-lap flag rises in a race",
-  requires: ["race.pit-status", "session.session-type", "timing.is-last-lap"], readiness: [], optional: ["timing.lap-number", "timing.total-laps"],
+  event: "final-lap", method: "last lap by race clock at the line, otherwise the last-lap flag, in a race",
+  requires: ["race.pit-status", "session.session-type", "timing.is-last-lap"], readiness: [],
+  optional: ["timing.lap-number", "timing.total-laps", "timing.session-time-left-ms", "race.is-timed-race", "timing.last-lap", "race.race-position"],
   emits: ["final-lap"],
-  createState: () => edgeState<EvoLapState>(),
+  createState: (): EvoFinalLapState => ({ ...edgeState<EvoLapState>(), clock: createTimedRaceClock(), leaderFinished: false }),
   run({ frame }, state, emit) {
     const step = evoLapStep(frame, state, true);
-    if (step === null || !isRace(frame) || evoPitExit(step)) return;
-    if (step.previous.lastLap !== false || step.current.lastLap !== true) return;
-    const lap = frame.ok("timing.lap-number");
-    const totalLaps = frame.ok("timing.total-laps");
-    if (Number.isInteger(lap) && Number.isInteger(totalLaps) && (totalLaps as number) > 0) {
-      emit("final-lap", { lap: lap as number, totalLaps: totalLaps as number }, ["timing.is-last-lap", "session.session-type", "timing.lap-number", "timing.total-laps"]);
-    } else {
-      emit("final-lap", {}, ["timing.is-last-lap", "session.session-type"]);
+    const lap = frame.ok<number>("timing.lap-number");
+    const byClock = lapStartedOnClock(frame, state, Number.isInteger(lap) ? lap : undefined);
+    if (step === null || !isRace(frame) || evoPitExit(step) || step.current.pit === "in_pit") return;
+    if (byClock) {
+      state.announcedLap = lap;
+      emit("final-lap", { lap: lap as number }, ["timing.session-time-left-ms", "timing.last-lap", "timing.lap-number", "session.session-type"]);
+      return;
     }
+    if (!unannouncedFlag(step, lap, state.announcedLap)) return;
+    emitFlaggedFinalLap(frame, lap, emit);
   },
 });
 
@@ -486,7 +633,10 @@ const emitLapTime = (outcome: LapOutcome | null, emit: Emit<"lap-time", "lap-com
 interface PaceState {
   lap?: number;
   fraction?: number;
+  elapsed?: number;
   clean: boolean;
+  /** Set once the lap timer restarts within a lap number, as it does when the race starts on lap one. */
+  cleanSinceRestart?: boolean;
   midLapTime?: number;
   referenceTime?: number;
 }
@@ -500,6 +650,7 @@ const startPaceLap = (state: PaceState, lap: number): void => {
   const finishedCleanly = state.lap === lap - 1 && state.clean;
   state.referenceTime = finishedCleanly ? state.midLapTime : undefined;
   state.midLapTime = undefined;
+  state.cleanSinceRestart = undefined;
   state.clean = true;
   state.lap = lap;
 };
@@ -517,22 +668,51 @@ const paceDelta = (elapsed: number, reference: number | undefined): number | nul
   return comparable && Math.abs(delta) >= PACE_UPDATE_MIN_DELTA_S ? delta : null;
 };
 
+const trackLapTimer = (frame: Reader, state: PaceState): void => {
+  const timer = frame.ok("timing.current-lap");
+  if (finite(timer)) {
+    if (state.elapsed !== undefined && timerRestarted(state.elapsed, timer) && state.referenceTime === undefined) state.cleanSinceRestart = true;
+    state.elapsed = timer;
+  }
+};
+
+const trackCleanLap = (mode: PitMode, frame: Reader, state: PaceState): void => {
+  const clean = lapIsClean(mode, frame);
+  state.clean &&= clean;
+  if (state.cleanSinceRestart !== undefined) state.cleanSinceRestart &&= clean;
+};
+
+/** A restarted lap timer allows one more mid-lap reading within the same lap number. */
+const claimMidLap = (state: PaceState): boolean => {
+  if (state.cleanSinceRestart === undefined) return state.midLapTime === undefined;
+  state.clean = state.cleanSinceRestart;
+  state.cleanSinceRestart = undefined;
+  return true;
+};
+
 const paceStep = (mode: PitMode, frame: Reader, state: PaceState, emit: Emit<"pace-update", "pace-update">): void => {
   const lap = frame.ok("timing.lap-number");
   if (!finite(lap)) return;
   if (lap !== state.lap) startPaceLap(state, lap);
-  state.clean &&= lapIsClean(mode, frame);
+  trackLapTimer(frame, state);
+  trackCleanLap(mode, frame, state);
   const rawFraction = frame.ok("timing.lap-fraction");
   const fraction = finite(rawFraction) ? rawFraction : undefined;
   const elapsed = midLapElapsed(frame, state.fraction, fraction);
   state.fraction = fraction;
-  if (elapsed === undefined || state.midLapTime !== undefined) return;
+  if (elapsed === undefined || !claimMidLap(state)) return;
   state.midLapTime = elapsed;
   const delta = state.clean ? paceDelta(elapsed, state.referenceTime) : null;
   if (delta !== null) emit("pace-update", { lap, deltaMs: Math.round(delta * 1000) }, ["timing.lap-fraction", "timing.current-lap"]);
 };
 
 const createPaceState = (): PaceState => ({ clean: true });
+
+const countingInvalidLaps = (frame: Reader): Reader =>
+  ({ hasFresh: (id) => frame.hasFresh(id), ok: <T>(id: string) => id === "timing.current-lap-valid" ? undefined : frame.ok<T>(id) });
+
+/** Track cuts leave a race lap's time standing; elsewhere an invalid lap has no time. */
+const countingInvalidRaceLaps = (frame: Reader): Reader => isRace(frame) ? countingInvalidLaps(frame) : frame;
 
 const lapSnapshotState = () => edgeState<LapSnapshot>();
 
@@ -543,6 +723,15 @@ export const lapTimeSkippingPitStatus = defineHandler({
   emits: ["lap-completed"],
   createState: lapSnapshotState,
   run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("pit-status", frame, sessionTimeMs, state), emit); },
+});
+
+export const lapTimeCountingInvalidRaceLaps = defineHandler({
+  event: "lap-time", method: "completed lap time, skipped when pit status is set, comparing invalid laps in a race",
+  requires: ["timing.lap-number", "timing.last-lap", "race.pit-status"], readiness: [],
+  optional: ["timing.current-lap-valid", "session.session-type"],
+  emits: ["lap-completed"],
+  createState: lapSnapshotState,
+  run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("pit-status", countingInvalidRaceLaps(frame), sessionTimeMs, state), emit); },
 });
 
 export const lapTimeSkippingPitRoad = defineHandler({
@@ -579,6 +768,15 @@ export const paceUpdateSkippingPitStatus = defineHandler({
   emits: ["pace-update"],
   createState: createPaceState,
   run({ frame }, state, emit) { paceStep("pit-status", frame, state, emit); },
+});
+
+export const paceUpdateCountingInvalidLaps = defineHandler({
+  event: "pace-update", method: "mid-lap pace against last lap, skipped when pit status was set",
+  requires: ["timing.lap-number", "race.pit-status"], readiness: [],
+  optional: ["timing.lap-fraction", "timing.current-lap"],
+  emits: ["pace-update"],
+  createState: createPaceState,
+  run({ frame }, state, emit) { paceStep("pit-status", countingInvalidLaps(frame), state, emit); },
 });
 
 export const paceUpdateSkippingPitRoad = defineHandler({
@@ -658,15 +856,16 @@ export const accRaceTime = (phases: { running: number }) => defineHandler({
 });
 
 export const timedRaceMillisecondClock = defineHandler({
-  event: "race-time-remaining", method: "millisecond session clock crosses a time milestone in a timed race",
-  requires: ["timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on"], readiness: [], optional: [],
+  event: "race-time-remaining", method: "millisecond session clock crosses a time milestone in a race run to time",
+  requires: ["timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on"], readiness: [],
+  optional: ["timing.total-laps", "timing.lap-number", "session.session-type", "race.pit-status"],
   emits: ["race-time-remaining"],
-  createState: () => edgeState<RaceTimeState>(),
+  createState: () => ({ ...edgeState<RaceTimeState>(), clock: createTimedRaceClock() }),
   run({ frame }, state, emit) {
-    const remainingMs = freshValue<number>(frame, "timing.session-time-left-ms");
-    const active = isRaceOn(frame) && freshValue<boolean>(frame, "race.is-timed-race") === true;
-    const step = raceTimeStep(state, active, typeof remainingMs === "number" ? remainingMs / 1000 : undefined);
-    if (step === null) return;
+    const remainingMs = stepTimedRaceClock(state.clock, frame);
+    const race = frame.ok("race.is-timed-race") === true || isRace(frame);
+    const step = raceTimeStep(state, isRaceOn(frame) && race, remainingMs === undefined ? undefined : remainingMs / 1000);
+    if (step === null || frame.ok("race.pit-status") === "in_pit") return;
     emitRaceTime(emit, step, ["timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on"]);
   },
 });

@@ -358,6 +358,7 @@ pub(crate) fn validate_url(value: &str) -> Result<Url, String> {
 }
 
 pub fn monitor(app: &AppHandle) {
+    let mut polls: u32 = 0;
     loop {
         let state = app.state::<Backend>();
         if state.shutdown.is_started() {
@@ -385,6 +386,10 @@ pub fn monitor(app: &AppHandle) {
                 report_failure(app, &crate::i18n::message(&language, "desktop_crash_dialog_message", &[("status", &status)]));
             }
             return;
+        }
+        polls = polls.wrapping_add(1);
+        if polls % crate::page_recovery::CHECK_EVERY_POLLS == 0 {
+            crate::page_recovery::reload_failed_pages(app);
         }
         std::thread::sleep(Duration::from_millis(500));
     }

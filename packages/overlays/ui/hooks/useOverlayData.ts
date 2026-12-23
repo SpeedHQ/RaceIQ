@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { projectOverlayData, type OverlayData } from "../lib/streaming-data";
 import type { OverlayConfig } from "../lib/streaming-config";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
@@ -31,25 +31,23 @@ function useArrival(identity: string): { identity: string; at: number } {
   return arrival;
 }
 
+type DistanceState = { sessionIdentity: string; identity: string; previous?: number; total?: number };
+
+export function advanceDistance(state: DistanceState, distance: number | undefined, sessionIdentity: string, identity: string): DistanceState {
+  if (distance === undefined || !sessionIdentity) return state;
+  const current = state.sessionIdentity === sessionIdentity ? state : { sessionIdentity, identity: "" };
+  if (current.identity === identity || !Number.isFinite(distance) || distance < 0) return current;
+  const { previous, total } = current;
+  if (previous === undefined) return { sessionIdentity, identity, previous: distance };
+  return { sessionIdentity, identity, previous: distance, total: (total ?? 0) + (distance >= previous ? distance - previous : distance) };
+}
+
 function useDistanceDriven(distance: number | undefined, sessionIdentity: string, identity: string): number | undefined {
-  const state = useRef({ sessionIdentity: "", identity: "", previous: undefined as number | undefined, total: 0 });
-  const [total, setTotal] = useState<number | undefined>(undefined);
-  useEffect(() => {
-    if (distance === undefined || !sessionIdentity) return;
-    const current = state.current;
-    if (current.sessionIdentity !== sessionIdentity) {
-      Object.assign(current, { sessionIdentity, identity: "", previous: undefined, total: 0 });
-      setTotal(undefined);
-    }
-    if (current.identity === identity || !Number.isFinite(distance) || distance < 0) return;
-    if (current.previous !== undefined) {
-      current.total += distance >= current.previous ? distance - current.previous : distance;
-      setTotal(current.total);
-    }
-    current.identity = identity;
-    current.previous = distance;
-  }, [distance, sessionIdentity, identity]);
-  return total;
+  const [state, setState] = useState<DistanceState>({ sessionIdentity: "", identity: "" });
+  const next = advanceDistance(state, distance, sessionIdentity, identity);
+  // Advance during render: an effect would schedule another update after every frame, which React reports as a loop.
+  if (next !== state) setState(next);
+  return next.total;
 }
 
 export function useOverlayData(config: OverlayConfig): OverlayData {

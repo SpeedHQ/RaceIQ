@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { resolve } from "node:path";
-import { ENGINEER_REPLAY_PRESETS } from "@raceiq/live-engineer-core/contracts/engineer-replay-contracts";
+import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { runLiveEngineerSessionReplay } from "@raceiq/live-engineer-core/live-engineer-replay";
 import { RaceEnginePolicy, policyFor } from "@raceiq/live-engineer-core/race-engineer/policy";
-import { readRecordedTelemetry } from "../../src/session-capture/replay-packets";
 import { initServerGameAdapters } from "../../src/games/init";
+import { momentPackets } from "../../scripts/live-engineer/moment-snapshot";
 
-const REPO_ROOT = resolve(import.meta.dir, "../../../..");
+initGameAdapters();
+initServerGameAdapters();
 
 const silencedPolicy: typeof policyFor = (game, spotterTiming) => {
   const policy = new RaceEnginePolicy(game, spotterTiming);
@@ -15,30 +15,25 @@ const silencedPolicy: typeof policyFor = (game, spotterTiming) => {
   return policy;
 };
 
-const replayWith = (preset: (typeof ENGINEER_REPLAY_PRESETS)[number], policyFactory?: typeof policyFor) => {
-  const { packets } = readRecordedTelemetry(preset.recordingGameId, resolve(REPO_ROOT, preset.recordingBin));
-  return runLiveEngineerSessionReplay({
-    session: { id: 0, gameId: preset.recordingGameId, trackId: packets[0]?.trackId, carId: packets[0]?.carId },
+const triggerRows = (name: string, policyFactory?: typeof policyFor) => {
+  const packets = momentPackets(name);
+  const replay = runLiveEngineerSessionReplay({
+    session: { id: 0, gameId: "ac-evo", trackId: packets[0]?.trackId, carId: packets[0]?.carId },
     packets,
     laps: [],
     compactTimeline: true,
-    scenario: preset.backendScenario === "recorded-multi-lap" ? undefined : preset.backendScenario,
-    sourceProfile: { gameId: preset.recordingGameId, captureKind: "recording", limitations: [], retainedPrefix: true, nativeSessionInfo: false, sourceClockCaptured: true, segmentCount: 1 },
+    sourceProfile: { gameId: "ac-evo", captureKind: "recording", limitations: [], retainedPrefix: true, nativeSessionInfo: false, sourceClockCaptured: true, segmentCount: 1 },
     policyFactory,
   } as never);
+  return replay.annotations.filter((annotation) => annotation.stage === "trigger").map((annotation) => [replay.frames[annotation.frameIndex]!.sourceSequence, annotation.family, annotation.action, annotation.payload]);
 };
 
-const triggerRows = (replay: ReturnType<typeof replayWith>) =>
-  replay.annotations.filter((annotation) => annotation.stage === "trigger").map((annotation) => [replay.frames[annotation.frameIndex]!.sourceSequence, annotation.family, annotation.action, annotation.payload]);
-
 describe("race events are independent of the Race Engineer policy", () => {
-  initServerGameAdapters();
-  for (const preset of ENGINEER_REPLAY_PRESETS) {
-    test(`${preset.id}: silencing every rule leaves the race-event stream unchanged`, () => {
-      const speaking = replayWith(preset);
-      const silent = replayWith(preset, silencedPolicy);
-      expect(triggerRows(speaking).length).toBeGreaterThan(0);
-      expect(triggerRows(silent)).toEqual(triggerRows(speaking));
-    }, 600_000);
+  for (const name of ["crash-ahead", "closing-on-car-ahead", "race-finish", "fuel-to-finish"]) {
+    test(`${name}: silencing every rule leaves the race-event stream unchanged`, () => {
+      const speaking = triggerRows(name);
+      expect(speaking.length).toBeGreaterThan(0);
+      expect(triggerRows(name, silencedPolicy)).toEqual(speaking);
+    });
   }
 });

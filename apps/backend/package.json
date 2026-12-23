@@ -102,7 +102,7 @@
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {
-    "integrationShards": 4,
+    "integrationShards": 2,
     "testPreloads": {
       "all": [
         "@raceiq/test-support/data/preload-recording-fixtures"

@@ -1,4 +1,7 @@
 import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import type { RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { ComponentProps, ComponentType, ReactElement, ReactNode } from "react";
 import type { LiveEngineerVoicePackCollection, LiveEngineerVoicePackStatus } from "@raceiq/live-engineer-core/audio-package";
 import type { LiveEngineerEngineStatus } from "@raceiq/live-engineer-core/engine-package";
@@ -15,6 +18,8 @@ export interface LiveEngineerDisplaySettings {
   radioProximityRadarSensitivity: number;
   radioProximityBeepMaxFrequencyHz: number;
   radioStationaryCalloutsEnabled: boolean;
+  radioGameCallouts: Partial<Record<GameId, RadioGameCallouts>>;
+  radioFlagCallouts: Partial<Record<GameId, FlagCalloutMode>>;
   pocketTtsPath: string;
   liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;
   language?: string;

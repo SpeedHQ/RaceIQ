@@ -122,6 +122,7 @@ test("radio keeps a playing spotter line alive across unrelated toggles", async 
   const radio = page.getByRole("button", { name: "Radio", exact: true });
   await expect(radio).toBeVisible();
   await radio.click();
+  await page.getByRole("tab", { name: "F1 25" }).click();
   const spotter = page.getByRole("switch", { name: "Spotter" });
   await expect(spotter).toHaveAttribute("aria-checked", "true");
   await expect(spotter).toBeEnabled();

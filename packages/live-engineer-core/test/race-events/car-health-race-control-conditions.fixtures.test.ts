@@ -83,7 +83,7 @@ describe("tyre monitor", () => {
       expectFires(run(triggerTyreMonitor, s, game, tyreValues(game, 3, 2, 180), 2000), game, "tyre", { eventKey: "tyres-cooking" });
     });
     test(`${game} tyres: silent one lap after arming (needs 2 laps), outside sector 2, in pit, or without sector`, () => {
-      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 2, 60), 1000)).toBeNull();
+      expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 2, 2, 120), 1000)).toBeNull();
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 1, 60), 1000)).toBeNull();
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, 0, 60), 1000)).toBeNull();
       expect(run(triggerTyreMonitor, arm(), game, tyreValues(game, 3, undefined, 60), 1000)).toBeNull();
@@ -124,7 +124,7 @@ describe("tyre monitor", () => {
     test(`${game} tyres: never fires when the arming sample had no lap number`, () => {
       const s = createPreviousValueState();
       run(triggerTyreMonitor, s, game, { ...tyreValues(game, 1, 2, 85), "timing.lap-number": undefined }, 0);
-      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 9, 2, 60), 1000)).toBeNull();
+      expect(run(triggerTyreMonitor, s, game, tyreValues(game, 9, 2, 120), 1000)).toBeNull();
     });
   }
 

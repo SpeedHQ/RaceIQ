@@ -5,7 +5,7 @@ import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-cor
 import type { DetectorOwnershipState, DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { DbAdapter, SessionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
+import { assessLapRecording, isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
 import { persistLapMetrics } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "@raceiq/game-sdk/experiments/auto-exclude";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
@@ -186,7 +186,7 @@ export class KunosLapDetector implements ILapDetector {
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, lapId, stage: "auto-exclusion", durationMs: performance.now() - traceStageAt });
     traceStageAt = performance.now();
     if (!capture.silent) {
-      this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, classification, sectors });
+      this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
       this.onLapSaved?.({ type: "lap-saved", sessionId: session.sessionId, lapId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime });
     }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "callbacks", durationMs: performance.now() - traceStageAt });

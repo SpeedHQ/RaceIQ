@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { renderRaceEngineerEvent } from "../src/live-engineer-renderer";
 import { RaceEnginePolicy } from "@raceiq/live-engineer-core/race-engineer/policy";
 import type { RaceEventBatchV1, RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 import { raceEventSource, type SpotterObservationV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
-type Family = "DamageReporting" | "FlagsMonitor";
+type Family = "DamageReporting" | "FlagsMonitor" | "Timings";
 interface Step { time: number; events?: RaceEventV1[]; pit?: boolean; formation?: boolean; lap?: number; stale?: Family[]; rearmed?: Family[]; spotter?: SpotterObservationV1 }
 
 const raceEvent = (family: Family, eventKey: RaceEventV1["eventKey"], time: number, payload: Record<string, unknown>): RaceEventV1 =>
@@ -31,7 +32,58 @@ const batchOf = (game: string, step: Step): RaceEventBatchV1 => ({
 const run = (game: string, steps: Step[], policy = new RaceEnginePolicy(game as never)) =>
   steps.map((step) => policy.evaluate(batchOf(game, step), () => 0).submissions.map(({ event, priority }) => [event.eventKey, event.payload.component ?? event.payload.current, event.payload.reminder ?? false, priority]));
 
+describe("white flag and slow car", () => {
+  const slow = (time: number) => raceEvent("Timings", "hazard-slow-ahead", time, { carCount: 1, distanceM: 200 });
+  const spoken = (steps: Step[]) => run("ac-evo", steps).flat().map(([key]) => key);
+
+  test("a white flag does not repeat a slow-car call, but never hides where the slow car is", () => {
+    expect(spoken([{ time: 0, events: [flag(0, "green", "white")] }, { time: 500 }, { time: 1_500, events: [slow(1_500)] }])).toEqual(["flag-change", "hazard-slow-ahead"]);
+    expect(spoken([{ time: 0, events: [slow(0)] }, { time: 1_000, events: [flag(1_000, "green", "white")] }, { time: 1_500 }])).toEqual(["hazard-slow-ahead"]);
+  });
+
+  test("a later slow car is called again", () => {
+    expect(spoken([{ time: 0, events: [flag(0, "green", "white")] }, { time: 500 }, { time: 8_000, events: [slow(8_000)] }])).toEqual(["flag-change", "hazard-slow-ahead"]);
+  });
+});
+
 describe("damage policy", () => {
+  const damageCalls = (steps: Step[]) => {
+    const policy = new RaceEnginePolicy("ac-evo" as never);
+    return steps.map((step) => policy.evaluate(batchOf("ac-evo", step), () => 0).submissions.map(({ event }) => event));
+  };
+
+  test("parts hurt in one crash are one call at the worst level", () => {
+    const out = damageCalls([
+      { time: 0, events: [damage(0, "front-bodywork", 1, 20), damage(0, "front-left-suspension", 2, 40)] },
+      { time: 1_000, events: [damage(1_000, "left-bodywork", 1, 12)] }, { time: 3_000 }, { time: 4_000 }, { time: 12_000 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 0, 0, 1, 0]);
+    const call = out[3]![0]!;
+    expect(call.payload).toMatchObject({ component: "front-left-suspension", level: 2, others: ["front-bodywork", "left-bodywork"] });
+    expect(renderRaceEngineerEvent(call)?.text).toBe("Heavy damage: front-left suspension, front and left side.");
+  });
+
+  test("damage on more than three parts is one short call", () => {
+    const parts = ["front-bodywork", "rear-bodywork", "left-bodywork", "right-bodywork"];
+    const out = damageCalls([{ time: 0, events: parts.map((part) => damage(0, part, 1, 20)) }, { time: 3_000 }, { time: 9_000 }]);
+    expect(out.map((step) => step.length)).toEqual([0, 1, 0]);
+    expect(renderRaceEngineerEvent(out[1]![0]!)?.text).toBe("Light damage all over the car. Keep going.");
+  });
+
+  test("a part that keeps changing does not hold the call back beyond six seconds", () => {
+    const flicker = [1, 2, 1, 2].map((level, index) => ({ time: (index + 1) * 2_000, events: [damage((index + 1) * 2_000, "front-left-suspension", level, 30)] }));
+    const out = damageCalls([{ time: 0, events: [damage(0, "front-bodywork", 1, 20)] }, ...flicker]);
+    expect(out.map((step) => step.map((event) => event.payload.component))).toEqual([[], [], [], ["front-bodywork"], []]);
+  });
+
+  test("a further ten-point hit on damaged bodywork is spoken, smaller creep is not", () => {
+    const out = run("ac-evo", [
+      { time: 0, events: [damage(0, "front-bodywork", 1, 19.4)] }, { time: 3_000 },
+      { time: 10_000, events: [damage(10_000, "front-bodywork", 1, 25)] }, { time: 14_000 },
+      { time: 20_000, events: [damage(20_000, "front-bodywork", 1, 32.3)] }, { time: 23_000 },
+    ]);
+    expect(out.map((step) => step.length)).toEqual([0, 1, 0, 0, 0, 1]);
+  });
   test("speaks a settled zone only after 3000 ms and only once per level", () => {
     const out = run("f1-2025", [
       { time: 0, events: [damage(0, "rear-wing", 1, 10)] }, { time: 2999 }, { time: 3000 }, { time: 4000 },
@@ -63,12 +115,12 @@ describe("damage policy", () => {
     expect(second[1]).toHaveLength(1);
   });
 
-  test("mechanical damage outranks bodywork from the same crash, then bodywork speaks", () => {
+  test("mechanical damage leads the call when bodywork is hurt in the same crash", () => {
     const out = run("ac-evo", [
       { time: 0, events: [damage(0, "front-bodywork", 1, 76), damage(0, "front-left-suspension", 1, 6.8)] }, { time: 3000 }, { time: 3500 },
     ]);
     expect(out[1]).toEqual([["damage-reported", "front-left-suspension", false, "normal"]]);
-    expect(out[2]).toEqual([["damage-reported", "front-bodywork", false, "normal"]]);
+    expect(out[2]).toEqual([]);
   });
 
   test("bodywork speaks again only when its raw reading at least doubles", () => {
@@ -84,8 +136,22 @@ describe("damage policy", () => {
 });
 
 describe("hazard policy", () => {
-  test("a stopped car on track is the highest priority callout", () => {
-    expect(new RaceEnginePolicy("ac-evo").rules["hazard-stopped-ahead"].priority).toBe("high");
+  const at = (eventKey: RaceEventV1["eventKey"], time: number, carCount = 1) => ({ time, events: [raceEvent("Timings", eventKey, time, { carCount, distanceM: 200 })] });
+  const spoken = (...steps: Step[]) => run("ac-evo", steps).flat().map(([key]) => key);
+
+  test("a slow or stopped car and an incident are the highest priority callouts and go stale in 4 s", () => {
+    const { rules } = new RaceEnginePolicy("ac-evo");
+    for (const key of ["hazard-stopped-ahead", "hazard-slow-ahead", "incident-crash", "incident-pileup"] as const)
+      expect(rules[key]).toMatchObject({ priority: "high", expiresMs: 4_000 });
+  });
+
+  test("a stopped car already called is not called again as an incident", () => {
+    expect(spoken(at("hazard-stopped-ahead", 1_000), at("incident-crash", 1_500), at("incident-crash", 11_000))).toEqual(["hazard-stopped-ahead", "incident-crash"]);
+  });
+
+  test("one stopped car that turns into a pileup is called again, a group already called is not", () => {
+    expect(spoken(at("hazard-stopped-ahead", 1_000), at("incident-pileup", 3_000))).toEqual(["hazard-stopped-ahead", "incident-pileup"]);
+    expect(spoken(at("hazard-stopped-ahead", 1_000, 3), at("incident-pileup", 3_000))).toEqual(["hazard-stopped-ahead"]);
   });
 });
 

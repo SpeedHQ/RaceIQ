@@ -17,6 +17,14 @@ export interface LapQualityResult {
   reason: string | null;
 }
 
+const PARTIAL_LAP_REASONS: ReadonlySet<string> = new Set([
+  "incomplete", "too few telemetry packets", "telemetry distance too short", "start/end positions too far apart",
+]);
+
+export function isPartialLapReason(reason: string | null | undefined): boolean {
+  return reason != null && PARTIAL_LAP_REASONS.has(reason);
+}
+
 export const DEFAULT_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
   resolveLapTime(_packets, newLapFirstPacket) {
     return newLapFirstPacket.LastLap > 0 ? newLapFirstPacket.LastLap : 0;

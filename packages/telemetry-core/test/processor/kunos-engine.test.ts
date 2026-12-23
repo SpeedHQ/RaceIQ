@@ -206,6 +206,19 @@ describe("Kunos line crossing evidence", () => {
   });
 });
 
+describe("AC Evo race opener", () => {
+  test("the opening lap closes at the line although its lap clock only starts just before it", async () => {
+    const { detector, laps } = engine();
+    const feed = (LapNumber: number, CurrentLap: number, LastLap: number) => detector.feed(packet("ac-evo", { LapNumber, CurrentLap, LastLap }));
+    for (let frame = 0; frame < 50; frame += 1) await feed(1, 0, 0);
+    for (const clock of [0.5, 1.5, 2.3]) await feed(1, clock, 0);
+    await feed(2, 0.1, 170.616);
+    for (let clock = 1; clock < 146; clock += 1) await feed(2, clock, 170.616);
+    await feed(3, 0.1, 146.442);
+    expect(laps.map((lap) => [lap.lapNumber, lap.lapTime])).toEqual([[1, 170.616], [2, 146.442]]);
+  });
+});
+
 describe("Kunos open-route ownership", () => {
   test("frames buffered before the route is recognised leave no window open when the session ends", async () => {
     let openRoute = false;

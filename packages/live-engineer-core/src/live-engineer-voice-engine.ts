@@ -13,9 +13,11 @@ import {
   type SpotterCalloutMessageV3,
   type RaceEngineerCalloutMessageV3,
   isRaceEngineerFlagSegment,
+  isRaceEngineerHazardSegment,
   RACE_ENGINEER_FLAGS_CLEARED_SEGMENT,
 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { OpponentPaceTracker, type OpponentLapFactV1, type PlayerLapForPaceV1 } from "./opponent-pace-tracker";
+import { PassTracker } from "./pass-tracker";
 import { LiveEngineerRuntime, type LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import { composeRadioMessage, renderOpponentPace, renderSpotter, renderRaceEngineerEvent, type LiveEngineerRenderedSpeech } from "./live-engineer-renderer";
 import { strategyEventPriority, strategyEventToRaceEvent, type StrategyEventInput } from "./race-engineer/strategy-events";
@@ -30,6 +32,7 @@ export interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
+  flagCalloutsEnabled?: () => boolean;
   spotterTiming?: Partial<SpotterTiming>;
   policyFactory?: typeof policyFor;
   calloutLanguage?: () => LiveEngineerCalloutLanguage;
@@ -130,6 +133,7 @@ export class LiveEngineerVoiceEngine {
   private lastPaceLossSequence = -1;
   private pendingLapVoice: { callout: RaceEngineerCalloutMessageV3; rendered: LiveEngineerRenderedSpeech; lapNumber: number } | null = null;
   private policy: RaceEnginePolicy | null = null;
+  private readonly passes = new PassTracker();
   private pendingSpotter: readonly PolicySpotterCallout[] = [];
   private lastFlagSegment: string | undefined;
   private lastFlagSpokenMs: number | undefined;
@@ -181,26 +185,35 @@ export class LiveEngineerVoiceEngine {
     for (const { event, rule, priority } of triggers) this.submitCandidate(event, rule, priority, frame);
     if (this.policy && this.latestBatch) {
       const batch = { ...this.latestBatch, sessionTimeMs: this.runtimeClockMs, events: [] };
-      for (const { event, rule, priority } of this.policy.settledPositionGain(batch, (radiusM) => this.carsCloseAhead(frame, radiusM))) this.submitCandidate(event, rule, priority, frame);
+      for (const { event, rule, priority } of this.policy.settledPositionGain(batch, (radiusM) => this.carsCloseAhead(frame, radiusM), () => this.passes.take(batch.sessionTimeMs))) this.submitCandidate(event, rule, priority, frame);
     }
     this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
   }
 
   private submitBatch(batch: RaceEventBatchV1, frame: LiveResolvedSemanticFrame): void {
     this.latestBatch = batch;
-    const decision = this.policy!.evaluate(batch, (radiusM) => this.carsCloseAhead(frame, radiusM));
+    this.passes.feed(this.freshReader(frame), batch.sessionTimeMs);
+    const decision = this.policy!.evaluate(batch, (radiusM) => this.carsCloseAhead(frame, radiusM), () => this.passes.take(batch.sessionTimeMs));
     for (const event of decision.noRule) this.options.onNoRule?.(event, frame);
-    for (const { event, rule, priority } of decision.submissions) this.submitCandidate(event, rule, priority, frame);
+    const muteFlags = this.options.flagCalloutsEnabled?.() === false;
+    for (const { event, rule, priority } of decision.submissions) {
+      if (muteFlags && event.eventKey === "flag-change") continue;
+      this.submitCandidate(event, rule, priority, frame);
+    }
     this.pendingSpotter = decision.spotter;
     this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
   }
 
-  private carsCloseAhead(frame: LiveResolvedSemanticFrame, radiusM: number): number {
-    const read = (id: string): unknown => {
+  private freshReader(frame: LiveResolvedSemanticFrame): (id: string) => unknown {
+    return (id) => {
       const index = this.slots.get(id);
       const value = index === undefined ? undefined : frame.values[index];
       return value?.state === "ok" && value.freshness === "fresh" ? value.value : undefined;
     };
+  }
+
+  private carsCloseAhead(frame: LiveResolvedSemanticFrame, radiusM: number): number {
+    const read = this.freshReader(frame);
     const positions = read("race.competitor.position");
     const xs = read("motion.competitor.position-x");
     const zs = read("motion.competitor.position-z");
@@ -275,7 +288,7 @@ export class LiveEngineerVoiceEngine {
         batch.renders.push(rendered);
       }
     }
-    this.emitBatch(batch);
+    this.emitSelectedBatch(batch);
   }
 
   consume(input: LiveResolvedSemanticFrame | RaceEventBatchV1): void {
@@ -402,6 +415,7 @@ export class LiveEngineerVoiceEngine {
     this.lastPaceLossSequence = -1;
     this.pendingLapVoice = null;
     this.policy?.reset();
+    this.passes.reset();
     this.pendingSpotter = [];
     this.lastSpokenSubject = null;
   }
@@ -461,6 +475,18 @@ export class LiveEngineerVoiceEngine {
     batch.callouts.push(this.pendingLapVoice.callout);
     batch.renders.push(this.pendingLapVoice.rendered);
     this.pendingLapVoice = null;
+  }
+
+  private emitSelectedBatch(batch: VoiceBatch): void {
+    const hazard: VoiceBatch = { callouts: [], renders: [] };
+    const rest: VoiceBatch = { callouts: [], renders: [] };
+    batch.renders.forEach((rendered, index) => {
+      const target = rendered.segmentIds.some(isRaceEngineerHazardSegment) ? hazard : rest;
+      target.callouts.push(batch.callouts[index]!);
+      target.renders.push(rendered);
+    });
+    this.emitBatch(hazard);
+    this.emitBatch(rest);
   }
 
   private emitBatch(batch: VoiceBatch): void {

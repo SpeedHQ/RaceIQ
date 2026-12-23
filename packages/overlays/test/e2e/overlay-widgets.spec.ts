@@ -100,13 +100,12 @@ test.describe("game overlay widgets", () => {
     });
   });
 
-  test("S1 AC Evo replay: relative, session, fuel and sectors are live; session clock advances", async ({ browser, request }) => {
-    await withPages(browser, ["relative", "session", "fuel", "sectors"], async (pages) => {
+  test("S1 AC Evo replay: session, fuel and sectors are live; session clock advances", async ({ browser, request }) => {
+    await withPages(browser, ["session", "fuel", "sectors"], async (pages) => {
       for (const page of Object.values(pages)) await expect(notLive(page)).toBeAttached({ timeout: 30_000 });
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["ac-evo"]}?${REPLAY_QUERY}`, { timeout: 60_000 });
       const live = { timeout: 20_000, useInnerText: true };
       await Promise.all([
-        expect(body(pages.relative)).toContainText(/Ahead[\s\S]*Behind/i, live),
         expect(body(pages.fuel)).toContainText(/Capacity\s+117\.0 L/i, live),
         expect(body(pages.sectors)).toContainText(/S1[\s\S]*S2[\s\S]*S3/i, live),
         expect(body(pages.session)).toContainText(/Session\s+practice/i, live),
@@ -183,6 +182,7 @@ test.describe("game overlay widgets", () => {
       const replay = request.post(`/api/dev/replay/${RECORDING_BY_GAME["ac-evo"]}?${TREND_REPLAY_QUERY}`, { timeout: 60_000 });
       await expectReplayDone(await replay, RECORDING_BY_GAME["ac-evo"]);
       await expect(pages.relative.getByRole("img", { name: TREND_MARKER })).toHaveCount(0);
+      await expect(body(pages.relative)).not.toContainText(/Ahead|Behind/i);
     });
   });
 

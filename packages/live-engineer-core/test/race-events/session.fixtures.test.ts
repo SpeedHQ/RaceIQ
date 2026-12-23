@@ -78,7 +78,7 @@ const nobody: Expect = () => null;
 
 interface Scenario { name: string; steps: readonly Values[]; expect: Expect }
 
-const NO_DATA: Record<string, readonly GameId[]> = { Position: ["ac-evo", "gt7"], LapTimes: ["gt7"] };
+const NO_DATA: Record<string, readonly GameId[]> = { Position: ["gt7"], LapTimes: ["gt7"] };
 const isNoData = (title: string, game: GameId): boolean =>
   Object.entries(NO_DATA).some(([prefix, games]) => title.startsWith(prefix) && games.includes(game));
 
@@ -111,10 +111,11 @@ const without = (...games: GameId[]): GameId[] => ALL.filter((game) => !games.in
 
 const CLASS_FIELD = { "identity.player-car-class-id": "gt3", "race.competitor.car-class-id": ["gt3", "gt3"], "race.competitor.position": [1, 2], "race.competitor.class-position": [1, 2] };
 const MIXED_FIELD = { "identity.player-car-class-id": "gt3", "race.competitor.car-class-id": ["gt3", "gt4"], "race.competitor.position": [1, 2], "race.competitor.class-position": [1, 1] };
-const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...field, "race.race-position": position });
+const RUNNING_RACE = { "session.session-type": "race", "timing.lap-number": 2 };
+const pos = (position: unknown, field: Values = CLASS_FIELD): Values => ({ ...RUNNING_RACE, ...field, "race.race-position": position });
 
-const OVERALL: GameId[] = ["fm-2023", "ams2"];
-const CLASS_SCOPED: GameId[] = ["f1-2025", "acc", "ac-evo", "iracing", "gt7"];
+const OVERALL: GameId[] = ["fm-2023", "ams2", "ac-evo"];
+const CLASS_SCOPED: GameId[] = ["f1-2025", "acc", "iracing", "gt7"];
 const positionDraft = (game: GameId, payload: Record<string, number>): RaceEventDraftV1 | null =>
   isNoData("Position", game) ? null : OVERALL.includes(game)
     ? draft("position-changed", { ...payload, scope: "overall" }, ["race.race-position"])
@@ -124,8 +125,8 @@ const positionDraft = (game: GameId, payload: Record<string, number>): RaceEvent
 
 matrix("Position (race.race-position changes)", triggerPosition, [
   { name: "position 4 to 3 with single-class field data announces position 3 (previous 4)", steps: [pos(4), pos(3)], expect: (g) => positionDraft(g, { position: 3, previous: 4 }) },
-  { name: "position 4 to 3 with mixed-class field data (fm-2023/ams2 overall scope still announce)", steps: [pos(4, MIXED_FIELD), pos(3, MIXED_FIELD)], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
-  { name: "position 4 to 3 with no class or competitor data (only fm-2023/ams2 announce)", steps: [{ "race.race-position": 4 }, { "race.race-position": 3 }], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "position 4 to 3 with mixed-class field data (overall-scope games overall scope still announce)", steps: [pos(4, MIXED_FIELD), pos(3, MIXED_FIELD)], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "position 4 to 3 with no class or competitor data (only overall-scope games announce)", steps: [pos(4, {}), pos(3, {})], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
   { name: "position stays 4", steps: [pos(4), pos(4)], expect: nobody },
   { name: "position 4 to 0 (below 1)", steps: [pos(4), pos(0)], expect: nobody },
   { name: "position 4 to 2.5 (non-integer)", steps: [pos(4), pos(2.5)], expect: nobody },
@@ -133,7 +134,7 @@ matrix("Position (race.race-position changes)", triggerPosition, [
   { name: "first valid position 3 after no position (no previous)", steps: [{ ...CLASS_FIELD }, pos(3)], expect: without(...OVERALL).length === 0 ? nobody : only(without(...OVERALL), (g) => positionDraft(g, { position: 3 })) },
   { name: "position 4 to missing to 4 (dropout makes previous unknown, re-announces without previous)", steps: [pos(4), { ...CLASS_FIELD }, pos(4)], expect: only(without(...OVERALL), (g) => positionDraft(g, { position: 4 })) },
   { name: "competitor class-position list shorter than position list (lmu silent, others unaffected)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.class-position": [1] })], expect: (g) => (g === "lmu" ? null : positionDraft(g, { position: 3, previous: 4 })) },
-  { name: "competitor lists empty (fm-2023/ams2 overall still announce, lmu and class games silent)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.position": [], "race.competitor.class-position": [], "race.competitor.car-class-id": [] })], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
+  { name: "competitor lists empty (overall-scope games overall still announce, lmu and class games silent)", steps: [pos(4), pos(3, { ...CLASS_FIELD, "race.competitor.position": [], "race.competitor.class-position": [], "race.competitor.car-class-id": [] })], expect: only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })) },
   { name: "player class id missing with competitor classes present", steps: [pos(4, { "race.competitor.car-class-id": ["gt3"], "race.competitor.position": [1], "race.competitor.class-position": [1] }), pos(3, { "race.competitor.car-class-id": ["gt3"], "race.competitor.position": [1], "race.competitor.class-position": [1] })], expect: merge(only(OVERALL, (g) => positionDraft(g, { position: 3, previous: 4 })), only(["lmu"], (g) => positionDraft(g, { position: 3, previous: 4 }))) },
 ]);
 
@@ -583,7 +584,7 @@ matrix("LapTimes mid-lap pace update", triggerLapTimes, [
   { name: "current lap time 0", steps: paceFrames(crossing(0)), expect: nobody },
   { name: "current lap time missing", steps: paceFrames({ "timing.lap-fraction": 0.6 }), expect: nobody },
   { name: "no previous mid-lap time recorded yet (first lap had no mid-lap sample)", steps: paceFrames(crossing(45.25), { mid: false }), expect: nobody },
-  { name: "current lap invalid at the mid-lap mark is not compared", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: nobody },
+  { name: "current lap invalid at the mid-lap mark: only AC Evo compares it", steps: paceFrames(crossing(45.25, { "timing.current-lap-valid": false })), expect: only(["ac-evo"], paceDraft(2, 250)) },
   { name: "pit-status in_pit at the mid-lap mark: every game except fm-2023 is silent", steps: paceFrames(crossing(45.25, { "race.pit-status": "in_pit" })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status true at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": true })), expect: only(["fm-2023"], paceDraft(2, 250)) },
   { name: "pit-status out at the mid-lap mark", steps: paceFrames(crossing(45.25, { "race.pit-status": "out" })), expect: () => paceDraft(2, 250) },
