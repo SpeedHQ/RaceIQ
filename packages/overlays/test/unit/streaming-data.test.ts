@@ -249,9 +249,9 @@ describe("streaming data", () => {
 
   it("projects LMU hybrid battery and withholds it for cars without a motor", () => {
     const schema = makeSchema(["fuel.battery-charge-fraction", "fuel.virtual-energy", "diagnostics.regen-kw", "hybrid.motor.state"], "lmu");
-    expect(project(schema, makeFrame(schema, [0.25, 0.5, 120, 3])).hybrid).toEqual({ batteryPct: 25, virtualEnergyPct: 50, regenKw: 120 });
-    expect(project(schema, makeFrame(schema, [0, 0.5, 0, 1])).hybrid).toEqual({ batteryPct: 0, virtualEnergyPct: 50, regenKw: 0 });
-    expect(project(schema, makeFrame(schema, [0, 0.5, 0, 0])).hybrid).toEqual({ batteryPct: undefined, virtualEnergyPct: 50, regenKw: undefined });
+    expect(project(schema, makeFrame(schema, [0.25, 0.5, 120, "3"])).hybrid).toEqual({ batteryPct: 25, virtualEnergyPct: 50, regenKw: 120 });
+    expect(project(schema, makeFrame(schema, [0, 0.5, 0, "1"])).hybrid).toEqual({ batteryPct: 0, virtualEnergyPct: 50, regenKw: 0 });
+    expect(project(schema, makeFrame(schema, [0, 0.5, 0, "0"])).hybrid).toEqual({ batteryPct: undefined, virtualEnergyPct: 50, regenKw: undefined });
     expect(project(schema, makeFrame(schema, [undefined, undefined, undefined, undefined])).hybrid).toBeUndefined();
   });
 

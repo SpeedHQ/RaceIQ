@@ -395,7 +395,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       virtualEnergyFraction: number("fuel.virtual-energy"),
     },
     hybrid: {
-      motorState: number("hybrid.motor.state"),
+      motorState: enumNumber("hybrid.motor.state"),
       regenKw: number("diagnostics.regen-kw"),
     },
     timing: {
