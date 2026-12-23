@@ -35,7 +35,8 @@ const entriesFor = (variant: Variant, scene: Scene): [string, unknown][] => {
       ...common,
       ["timing.competitor.relative-gap", [0, scene.aheadS === null ? Number.NaN : -scene.aheadS, scene.behindS ?? Number.NaN, -0.5]],
       ["race.competitor.is-pace-car", [false, false, false, true]],
-      ["race.competitor.pit-status", [false, scene.aheadPit === true, false, false]],
+      ["race.competitor.car-index", [0, 1, 2]],
+      ["race.competitor.pit-status", [false, scene.aheadPit === true, false]],
     ];
   }
   if (variant === "f1-2025") {
@@ -167,6 +168,21 @@ describe("GapTrendTracker per source variant", () => {
     expect(result?.ahead).toMatchObject({ carId: "2", gapS: 3 });
     expect(result?.behind).toMatchObject({ carId: "4", gapS: 4 });
   });
+});
+
+test("iRacing pit status follows car index when the pace car at index 0 is left out of the competitor rows", () => {
+  const scene = (pit: string[]): Scene => ({
+    aheadS: 3,
+    behindS: 4,
+    override: {
+      "timing.competitor.relative-gap": [-20, 0, -2, 3],
+      "race.competitor.is-pace-car": [true, false, false, false],
+      "race.competitor.car-index": [1, 2, 3],
+      "race.competitor.pit-status": pit,
+    },
+  });
+  expect(feedAt(new GapTrendTracker(), "iracing", scene(["out", "in_pit", "out"]), 0)?.carsAhead).toEqual([]);
+  expect(feedAt(new GapTrendTracker(), "iracing", scene(["out", "out", "in_pit"]), 0)?.carsAhead).toEqual([{ carId: "2", gapS: 2 }]);
 });
 
 const both = (seconds: number): Scene => ({ aheadS: 3 - 0.01 * seconds, behindS: 4 - 0.01 * seconds });

@@ -113,6 +113,7 @@ export interface OverlayData {
   gLon?: number;
   weather: OverlayWeather;
   ers?: OverlayErs;
+  hybrid?: OverlayHybrid;
   electronics?: OverlayElectronics;
   standings: readonly OverlayCompetitor[];
   nearby: readonly OverlayCompetitor[];
@@ -229,9 +230,30 @@ export interface OverlayElectronics {
   batteryPct?: number;
 }
 
+export interface OverlayHybrid {
+  batteryPct?: number;
+  virtualEnergyPct?: number;
+  regenKw?: number;
+}
+
+function fractionToPercent(value: number | undefined): number | undefined {
+  return finite(value) && value >= 0 && value <= 1 ? value * 100 : undefined;
+}
+
+function projectHybrid(view: LiveTelemetryView): OverlayHybrid | undefined {
+  if (view.simulator !== "lmu") return undefined;
+  // LMU reports motor state 0 for cars without a hybrid system; their charge reads as an empty battery.
+  const hasMotor = view.hybrid.motorState !== 0;
+  const projected: OverlayHybrid = {
+    batteryPct: hasMotor ? fractionToPercent(view.fuel.batteryChargeFraction) : undefined,
+    virtualEnergyPct: fractionToPercent(view.fuel.virtualEnergyFraction),
+    regenKw: hasMotor && finite(view.hybrid.regenKw) ? view.hybrid.regenKw : undefined,
+  };
+  return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
+}
+
 function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undefined {
   const e = view.electronics;
-  const battery = view.fuel.batteryChargeFraction;
   const projected: OverlayElectronics = {
     tcLevel: finite(e?.tcLevel) ? e.tcLevel : undefined,
     tcCut: finite(e?.tcCut) ? e.tcCut : finite(e?.tcCutLevel) ? e.tcCutLevel : undefined,
@@ -240,7 +262,7 @@ function projectElectronics(view: LiveTelemetryView): OverlayElectronics | undef
     absActive: e?.absActive ?? (finite(e?.absIntervention) ? e.absIntervention > 0 : undefined),
     drsActive: view.aero.drsActive,
     drsAvailable: view.aero.drsAvailable,
-    batteryPct: finite(battery) && battery >= 0 && battery <= 1 ? battery * 100 : undefined,
+    batteryPct: fractionToPercent(view.fuel.batteryChargeFraction),
   };
   return Object.values(projected).some((value) => value !== undefined) ? projected : undefined;
 }
@@ -399,6 +421,7 @@ export function projectOverlayData(
     gLon: overlayGForce(acceleration?.z),
     weather: projectWeather(activeView),
     ers: projectErs(activeView, readIndexedValue(indexed, activeFrame, "identity.telemetry-wire-format")),
+    hybrid: projectHybrid(activeView),
     electronics: projectElectronics(activeView),
     racePosition, deltaToBestS, standings, nearby, raceDataStatus, damage, damageDataStatus,
   };

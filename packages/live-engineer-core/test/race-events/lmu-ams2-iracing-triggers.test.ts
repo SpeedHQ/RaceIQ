@@ -37,19 +37,21 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
       expect(lmu[family].state).not.toBe("unavailable");
     }
     const ams2 = new RaceEventDetector().capabilities("ams2");
-    for (const family of ["Position", "LapCounter", "LapTimes", "TyreMonitor"] as const) expect(ams2[family].state).not.toBe("unavailable");
-    for (const family of ["FlagsMonitor", "ConditionsMonitor", "Opponents", "Timings"] as const) expect(ams2[family].state).toBe("unavailable");
+    for (const family of ["Position", "LapTimes", "TyreMonitor"] as const) expect(ams2[family].state).not.toBe("unavailable");
+    for (const family of ["LapCounter", "FlagsMonitor", "ConditionsMonitor", "Opponents", "Timings"] as const) expect(ams2[family].state).toBe("unavailable");
     const iracing = new RaceEventDetector().capabilities("iracing");
     for (const family of ["LapTimes", "EngineMonitor"] as const) expect(iracing[family].state).not.toBe("unavailable");
   });
 
-  test.each(["lmu", "ams2"] as const)("%s emits lap-completed from lap number alone", (game) => {
-    const h = harness(game, { ...race, "timing.lap-number": 1 });
-    expect(h.keys(h.step(0), "LapCounter")).toEqual([]);
-    expect(h.keys(h.step(1, { "timing.lap-number": 2 }), "LapCounter")).toEqual(["lap-completed"]);
+  test("lmu emits one timed lap-completed for the finished lap once its time is published", () => {
+    const h = harness("lmu", { ...race, "timing.lap-number": 1, "timing.last-lap": 0 });
+    h.step(0);
+    expect(h.step(60, { "timing.lap-number": 2 })).toEqual([]);
+    const done = h.step(63, { "timing.lap-number": 2, "timing.last-lap": 90.5 });
+    expect(done.map((event) => [event.eventKey, event.payload])).toEqual([["lap-completed", { lap: 1, time: 90.5 }]]);
   });
 
-  test.each(["lmu", "ams2", "iracing"] as const)("%s lap time gates on race.on-pit-road, not pit-status", (game) => {
+  test.each(["lmu", "ams2", "iracing"] as const)("%s lap time reads race.on-pit-road, not pit-status", (game) => {
     const h = harness(game, { "timing.lap-number": 1, "timing.last-lap": 0, "race.on-pit-road": false });
     h.step(0);
     const done = h.step(60, { "timing.lap-number": 2, "timing.last-lap": 90.5 }).filter((event) => event.family === "LapTimes");
@@ -59,16 +61,42 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
     expect(h.keys(h.step(120, { "timing.lap-number": 3, "timing.last-lap": 91, "race.on-pit-road": true }), "LapTimes")).toEqual([]);
   });
 
+  describe("laps the game publishes no time for", () => {
+    const secondLap = (game: GameId, lastLap: number, during: Record<string, unknown> = {}) => {
+      const h = harness(game, { "timing.lap-number": 1, "timing.last-lap": lastLap, "timing.current-lap": 80, "race.on-pit-road": false });
+      h.step(0);
+      h.step(10, { "timing.lap-number": 2, "timing.current-lap": 0.1 });
+      h.step(50, { "timing.lap-number": 2, "timing.current-lap": 40, ...during });
+      h.step(105, { "timing.lap-number": 2, "timing.current-lap": 95.5 });
+      const events = [105.1, 106, 107.2, 108, 120].flatMap((at) => h.step(at, { "timing.lap-number": 3, "timing.current-lap": at - 105.05 }));
+      return events.filter((event) => event.eventKey === "lap-completed").map((event) => event.payload);
+    };
+
+    test.each(["lmu", "ams2"] as const)("%s calls an invalid lap once with its measured time", (game) => {
+      expect(secondLap(game, 0)).toEqual([{ lap: 2, time: 95.5, invalid: true }]);
+    });
+
+    test("an unchanged published time is not called invalid", () => {
+      expect(secondLap("lmu", 95.5)).toEqual([{ lap: 2, time: 95.5 }]);
+    });
+
+    test("a lap that touched pit road stays silent", () => {
+      expect(secondLap("lmu", 0, { "race.on-pit-road": true })).toEqual([]);
+    });
+
+    test("a lap joined part-way stays silent", () => {
+      const h = harness("lmu", { "timing.lap-number": 1, "timing.last-lap": 0, "timing.current-lap": 40, "race.on-pit-road": false });
+      h.step(0);
+      expect([1, 4, 12].flatMap((at) => h.step(at, { "timing.lap-number": 2, "timing.current-lap": at }))).toEqual([]);
+    });
+  });
+
   test.each(["lmu", "iracing"] as const)("%s emits pace-update from lap fraction", (game) => {
     const h = harness(game, { "timing.lap-number": 1, "timing.last-lap": 0, "timing.lap-fraction": 0.1, "timing.current-lap": 10, "race.on-pit-road": false });
     h.step(0);
     h.step(10, { "timing.lap-fraction": 0.6, "timing.current-lap": 46 });
     h.step(90, { "timing.lap-number": 2, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    for (const lap of [3, 4]) {
-      h.step(lap * 90, { "timing.lap-number": lap, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    }
-    h.step(5 * 90, { "timing.lap-number": 5, "timing.last-lap": 90, "timing.lap-fraction": 0.1, "timing.current-lap": 5 });
-    const events = h.step(5 * 90 + 45, { "timing.lap-number": 5, "timing.lap-fraction": 0.6, "timing.current-lap": 44 });
+    const events = h.step(135, { "timing.lap-number": 2, "timing.lap-fraction": 0.6, "timing.current-lap": 44 });
     expect(h.keys(events, "LapTimes")).toEqual(["pace-update"]);
   });
 

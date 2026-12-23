@@ -298,6 +298,7 @@ ran v39 before the `car`/`driver` rename.
 - Settings persisted to: `<DATA_DIR>/settings.json`
 - UI components use shadcn (in `apps/client/src/components/ui/`) with Tailwind CSS v4
 - Prioritise reusing existing components in `apps/client/src/components/`, including shared controls in `apps/client/src/components/ui/`, before creating new components or custom markup.
+- **Every new page needs UI diff setup.** When adding a page or routed view under `apps/client/src/routes/`, add it to `RESPONSIVE_PAGES` in `packages/e2e-support/src/support/responsive/cases.ts` in the same change, so PR CI captures it for the "App UI changes" comment. Pages needing seeded IDs or async data also need a path and readiness check in `apps/e2e/ui-screenshots/responsive.spec.ts`. Checks for UI missing on the base revision must go through `expectBranchFeature`, or the base capture fails. Verify with `bun run screenshots --grep <case-name>` and look at the PNG. Redirect-only and layout-only routes are exempt.
 - **Translations:** all user-facing client copy must use Paraglide messages from `apps/client/messages/`; add or update every supported locale before using new text.
 - Client uses TanStack React Query for server state management
 - 3D visualizations use React Three Fiber (Three.js wrapper for React)

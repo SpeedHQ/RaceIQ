@@ -9,8 +9,11 @@ import type { SemanticLapTelemetry } from "@raceiq/lap-replay-contracts";
 import { replayRoutes } from "@raceiq/lap-replay/server";
 import { runDecodeJobsInline } from "@raceiq/lap-replay/server/scene-engine/decode-pool";
 import { sceneDecoders } from "@raceiq/lap-replay/server/scene-engine/decoders";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { lmuServerAdapter } from "@raceiq/game-lmu";
 
 initGameAdapters();
+registerServerGame(lmuServerAdapter);
 
 beforeAll(() => runDecodeJobsInline(sceneDecoders));
 afterAll(() => runDecodeJobsInline(null));

@@ -5,7 +5,7 @@ import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-cor
 import type { DetectorOwnershipState, DetectorOwnershipTransition } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { DbAdapter, SessionIdentity } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { assessLapRecording } from "@raceiq/telemetry-core/processor/lap-policy";
+import { assessLapRecording, isPartialLapReason } from "@raceiq/telemetry-core/processor/lap-policy";
 import { persistLapMetrics } from "@raceiq/game-sdk/lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "@raceiq/game-sdk/experiments/auto-exclude";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
@@ -26,6 +26,7 @@ export class KunosLapDetector implements ILapDetector {
   readonly detectorId: string;
   private readonly engine: KunosDetectorEngine;
   private readonly loggerLabel: string;
+  private readonly policy: LapDetectorOptions["policy"];
   protected readonly db: DbAdapter;
   private readonly onLapSaved?: LapDetectorCallbacks["onLapSaved"];
   private readonly onSessionStart?: LapDetectorCallbacks["onSessionStart"];
@@ -46,6 +47,7 @@ export class KunosLapDetector implements ILapDetector {
 
   protected constructor(opts: LapDetectorOptions, detectorId: string, loggerLabel: string) {
     this.db = opts.db;
+    this.policy = opts.policy;
     this.logger = opts.logger;
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.onSessionStart = opts.callbacks?.onSessionStart;
@@ -166,9 +168,9 @@ export class KunosLapDetector implements ILapDetector {
       }
     }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStartedAt, valid: isValid, reason: invalidReason });
-    const sectors = await computeLapSectors(session.trackId, session.gameId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId) });
+    const sectors = await computeLapSectors(session.trackId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
     if (isValid && isPaceLap(classification) && (session.bestLapTime === 0 || lapTime < session.bestLapTime)) session.bestLapTime = lapTime;
-    if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, classification, sectors });
+    if (!capture.silent) this.onLapComplete_?.({ lapNumber: lapNum, packets, lapDistStart: packets[0]?.DistanceTraveled ?? 0, lapTime, isValid, isPartial: isPartialLapReason(invalidReason), classification, sectors });
     const event = { sessionId: session.sessionId, lapNumber: lapNum, lapTime, isValid, classification, sectors, estimatedBestLapTime: session.bestLapTime };
     // Live frames wait for feed(), and a lap write can queue behind any other database writer.
     this.lapPersistence = this.persistLap(capture, traceGameId, event, invalidReason, this.lapPersistence)

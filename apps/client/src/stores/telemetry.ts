@@ -38,6 +38,8 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   radioStaticEnabled: true,
   radioVolume: 0.8,
   radioStationaryCalloutsEnabled: true,
+  radioGameCallouts: {},
+  radioFlagCallouts: {},
   radioProximityBeepVolume: 0.5,
   radioProximityRadarSensitivity: DEFAULT_RADAR_SENSITIVITY,
   radioProximityBeepMaxFrequencyHz: DEFAULT_BEEP_MAX_FREQUENCY_HZ,

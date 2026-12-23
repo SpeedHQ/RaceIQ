@@ -1,0 +1,161 @@
+import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
+import { SessionRaceStrategy, StrategyStints } from "@raceiq/race-strategy/ui";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { SessionRecap } from "@raceiq/shared/racing/sessions/types";
+import { useMemo, useState } from "react";
+import { FindingsPanel, PriorityList } from "./debrief/FindingsPanel";
+import { KpiStrip } from "./debrief/KpiStrip";
+import { PacePanel } from "./debrief/PacePanel";
+import { issueKey, type Priority, SectionStatus } from "./debrief/shared";
+import { TiresPanel } from "./debrief/TiresPanel";
+import { TrackMapPanel } from "./debrief/TrackMapPanel";
+import { buildTrackPath, cornerLabelsAt, insightFrames, lapFractionOfFrame, selectPriorities } from "./debrief-model";
+import { useSessionAnalyseHost } from "./host";
+import { useSessionReview } from "./SessionReviewLayout";
+import { useFocusLapDetail } from "./useFocusLapDetail";
+import type { LapReview } from "./useLapReview";
+
+export function SessionDebriefRoute() {
+  const { sessionId, review, focusLap } = useSessionReview();
+  const { gameId, laps, displayedLaps, aligned } = review;
+  const { IRacingIncidentReport, useSessionRecap, useLapInsights, useUnits, CORNERS } = useSessionAnalyseHost();
+  const recapQuery = useSessionRecap(sessionId, gameId);
+  const recap = recapQuery.data;
+  const bestLapId = recap?.bestLapId ?? null;
+  const insightsQuery = useLapInsights(bestLapId);
+  const { path, corners, sectorStarts, priorities } = useDebriefTrackData(recap, gameId, aligned.data, insightsQuery.data);
+  const detail = useFocusLapDetail(review);
+  const units = useUnits(gameId);
+  const { activeFraction, pinnedIssue, setHoverFraction, togglePin } = useIssueFocus(detail.issues);
+
+  const { metric } = detail;
+  const { cursor, cursorSector, formatValue } = useDebriefCursor(detail, activeFraction, units);
+  const showMap = path != null || recap?.sectors != null;
+
+  return (
+    <div data-testid="session-debrief" className="flex w-full flex-col gap-3 p-3 @3xl/workspace:p-4">
+      {recap ? <KpiStrip recap={recap} /> : <SectionStatus isError={recapQuery.isError} onRetry={() => void recapQuery.refetch()} />}
+      <div className="grid grid-cols-1 gap-3 @4xl/workspace:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <FindingsPanel
+          workOnNext={<WorkOnNext recap={recap} recapQuery={recapQuery} insightsQuery={insightsQuery} priorities={priorities} activeFraction={activeFraction} onHover={setHoverFraction} />}
+          detail={detail}
+          corners={corners}
+          issuesLap={bestLapId != null && bestLapId !== focusLap.id ? focusLap.lapNumber : null}
+          activeFraction={activeFraction}
+          pinnedIssue={pinnedIssue}
+          onHover={setHoverFraction}
+          onTogglePin={togglePin}
+          className={path ? "@4xl/workspace:h-[28rem]" : "@4xl/workspace:col-span-2 @4xl/workspace:max-h-[28rem]"}
+        />
+        {showMap && (
+          <TrackMapPanel
+            path={path}
+            sectors={recap?.sectors ?? undefined}
+            sectorStarts={sectorStarts}
+            priorities={priorities}
+            issues={detail.issues}
+            corners={corners}
+            activeFraction={activeFraction}
+            onHover={setHoverFraction}
+            readout={cursor && (
+              <>
+                <div className="text-app-text-muted">{metric.label}</div>
+                {CORNERS.map((corner) => (
+                  <div key={corner} className="flex justify-between gap-3 font-mono tabular-nums">
+                    <span>{corner}</span>
+                    <span>{cursor[corner] === undefined ? "—" : formatValue(cursor[corner])}</span>
+                  </div>
+                ))}
+              </>
+            )}
+            className={path ? "@4xl/workspace:-order-1 @4xl/workspace:h-[28rem]" : "@4xl/workspace:col-span-2"}
+          />
+        )}
+      </div>
+      <div className="grid grid-cols-1 gap-3 @4xl/workspace:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <TiresPanel detail={detail} loading={aligned.isLoading} temperature={{ label: units.tempLabel, unit: units.temperatureUnit }} cursorSector={cursorSector} cursor={cursor} />
+        <PacePanel laps={laps} statLaps={displayedLaps} />
+      </div>
+      <div className="[&>section]:rounded-lg [&>section]:border [&>section]:border-app-border empty:hidden">
+        <StrategyStints key={`stints-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} />
+      </div>
+      <div className="[&>section]:rounded-lg [&>section]:border [&>section]:border-app-border empty:hidden">
+        <SessionRaceStrategy key={`strategy-${gameId}:${sessionId}`} gameId={gameId} sessionId={sessionId} laps={laps} />
+      </div>
+      {gameId === "iracing" && <IRacingIncidentReport sessionId={sessionId} />}
+    </div>
+  );
+}
+
+type Host = ReturnType<typeof useSessionAnalyseHost>;
+
+function WorkOnNext({ recap, recapQuery, insightsQuery, priorities, activeFraction, onHover }: {
+  recap: SessionRecap | undefined;
+  recapQuery: ReturnType<Host["useSessionRecap"]>;
+  insightsQuery: ReturnType<Host["useLapInsights"]>;
+  priorities: Priority[];
+  activeFraction: number | null;
+  onHover: (fraction: number | null) => void;
+}) {
+  const { sessionId, review, basePath } = useSessionReview();
+  const { m } = useSessionAnalyseHost();
+  if (!recap) return <p role="status" className="py-2 text-app-subtext text-app-text-muted">{recapQuery.isError ? m.review_debrief_load_error() : m.review_loading()}</p>;
+  if (recap.bestLapId == null) return <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_valid_laps()}</p>;
+  if (!insightsQuery.data) return <div className="py-2"><SectionStatus isError={insightsQuery.isError} onRetry={() => void insightsQuery.refetch()} /></div>;
+  return <PriorityList gameId={review.gameId} sessionId={sessionId} lapId={recap.bestLapId} priorities={priorities} analysePath={`${basePath}/track`} activeFraction={activeFraction} onHover={onHover} />;
+}
+
+function useIssueFocus(issues: ReturnType<typeof useFocusLapDetail>["issues"]) {
+  const [hoverFraction, setHoverFraction] = useState<number | null>(null);
+  const [pin, setPin] = useState<string | null>(null);
+  const pinnedIssue = issues?.find((issue) => issueKey(issue) === pin);
+  const activeFraction = hoverFraction ?? pinnedIssue?.distanceFrac ?? null;
+  const togglePin = (issue: NonNullable<typeof issues>[number]) => setPin(issue === pinnedIssue ? null : issueKey(issue));
+  return { activeFraction, pinnedIssue, setHoverFraction, togglePin };
+}
+
+function useDebriefCursor(detail: ReturnType<typeof useFocusLapDetail>, activeFraction: number | null, units: ReturnType<Host["useUnits"]>) {
+  const { CORNERS, tuneMetricValue, sectorIndexForTelemetryIndex } = useSessionAnalyseHost();
+  const { telemetry, sectorTimes, sectorCount, metric } = detail;
+  const cursorIndex = activeFraction == null || telemetry.length === 0 ? undefined : Math.round(activeFraction * (telemetry.length - 1));
+  const cursor = cursorIndex === undefined ? undefined : Object.fromEntries(CORNERS.flatMap((corner, index) => {
+    const value = tuneMetricValue(telemetry[cursorIndex]!, metric, index);
+    return value === undefined ? [] : [[corner, value]];
+  }));
+  const cursorSector = cursorIndex === undefined || !sectorTimes ? undefined : sectorIndexForTelemetryIndex(cursorIndex, sectorTimes.boundaryIndices, sectorCount);
+  const formatValue = (value: number) => (metric.quantity === "temperature" ? `${units.temp(value).toFixed(1)} ${units.tempLabel}` : `${value.toFixed(metric.key === "wear" ? 0 : 1)} ${metric.unit}`);
+  return { cursor, cursorSector, formatValue };
+}
+
+function useDebriefTrackData(recap: SessionRecap | undefined, gameId: GameId, alignedSet: LapReview["aligned"]["data"], insights: LapInsight[] | undefined) {
+  const { useTrackOutline, useTrackCorners, useAlignedTelemetry } = useSessionAnalyseHost();
+  const bestLapId = recap?.bestLapId ?? null;
+  // Priorities describe the best lap, which the driver may have left out of the lap selection.
+  const missingBestLap = alignedSet != null && bestLapId != null && !alignedSet.laps.some((lap) => lap.lapId === bestLapId);
+  const bestLapIds = useMemo(() => (missingBestLap && bestLapId != null ? [bestLapId] : []), [missingBestLap, bestLapId]);
+  const bestLapSet = useAlignedTelemetry(bestLapIds, missingBestLap ? { step: 1 } : null).data;
+  const outline = useTrackOutline(recap?.trackId, gameId).data;
+  const corners = useTrackCorners(recap?.trackId, gameId).data;
+  const sectorStarts = useSectorStarts(recap, gameId);
+  const priorities = usePriorities(bestLapId, missingBestLap ? bestLapSet : alignedSet, corners, insights);
+  const points = Array.isArray(outline) ? outline : outline?.points;
+  const path = useMemo(() => (points ? buildTrackPath(points) : null), [points]);
+  return { path, corners, sectorStarts, priorities };
+}
+
+function useSectorStarts(recap: SessionRecap | undefined, gameId: GameId) {
+  const { useTrackSectorBoundaries } = useSessionAnalyseHost();
+  const bounds = useTrackSectorBoundaries(recap?.trackId, gameId).data;
+  return recap?.sectorStarts ?? (recap?.sectors?.length === 3 && bounds ? [0, bounds.s1End, bounds.s2End] : null);
+}
+
+function usePriorities(bestLapId: number | null, alignedSet: LapReview["aligned"]["data"], corners: Parameters<typeof cornerLabelsAt>[0] | undefined, insights: LapInsight[] | undefined) {
+  return useMemo<Priority[]>(() => {
+    if (bestLapId == null) return [];
+    return selectPriorities(insights ?? []).map((insight) => {
+      const frames = insightFrames(insight);
+      const fractions = frames.flatMap((frame) => lapFractionOfFrame(alignedSet, bestLapId, frame) ?? []);
+      return { insight, frame: frames[0], fraction: fractions[0] ?? null, corners: cornerLabelsAt(corners ?? [], fractions) };
+    });
+  }, [alignedSet, bestLapId, corners, insights]);
+}

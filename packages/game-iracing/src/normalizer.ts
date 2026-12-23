@@ -678,6 +678,8 @@ export function projectIRacingLapIndex(frame: IRacingSourceFrame, state?: IRacin
     TireWearRL: tireWear(values, "LR"), TireWearRR: tireWear(values, "RR"),
     RacePosition: Math.max(0, Math.trunc(scalar(values, "PlayerCarPosition", 0))),
     WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
+    TrackTemp: scalar(values, "TrackTemp", 0), AirTemp: scalar(values, "AirTemp", 0),
+    RainPercent: Math.round(clamp(scalar(values, "Precipitation", 0), 0, 1) * 100),
     iracing: {
       sessionType: parseIRacingSessionType("sessionInfo" in frame ? frame.sessionInfo : "", session.sessionNum),
       sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum,

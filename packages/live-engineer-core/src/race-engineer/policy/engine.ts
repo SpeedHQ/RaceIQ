@@ -20,11 +20,19 @@ const resolvePriority = (rule: CalloutRule, event: RaceEventV1): CalloutPriority
 
 interface Entry { readonly order: number; readonly submission: PolicySubmission }
 
+const noCarsPassed = (): number => 0;
+
+const createShared = (): PolicyShared => ({
+  spotterQuietUntilMs: 0, riskWarnedAtMs: new Map(),
+  slowCarCalledAtMs: Number.NEGATIVE_INFINITY,
+  stoppedCarsCalled: { atMs: Number.NEGATIVE_INFINITY, many: false },
+});
+
 export class RaceEnginePolicy {
   readonly rules: Readonly<Record<RaceEventKey, CalloutRule>>;
   private readonly filterKeys: readonly RaceEventKey[];
   private readonly states = new Map<RaceEventKey, unknown>();
-  private shared: PolicyShared = { spotterQuietUntilMs: 0, riskWarnedAtMs: new Map() };
+  private shared: PolicyShared = createShared();
 
   constructor(game: GameId, spotterTiming: Partial<SpotterTiming> = {}) {
     const rules = defaultRules();
@@ -43,16 +51,16 @@ export class RaceEnginePolicy {
 
   reset(): void {
     this.states.clear();
-    this.shared = { spotterQuietUntilMs: 0, riskWarnedAtMs: new Map() };
+    this.shared = createShared();
   }
 
-  settledPositionGain(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number): readonly PolicySubmission[] {
+  settledPositionGain(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number, takeCarsPassed: () => number = noCarsPassed): readonly PolicySubmission[] {
     const key: RaceEventKey = "position-changed";
     const rule = this.rules[key];
     const filter = rule.filter!;
     if (!rule.speak) return [];
     if (!this.states.has(key)) this.states.set(key, filter.createState());
-    return filter.step({ rule, events: [], batch, nowMs: batch.sessionTimeMs, shared: this.shared, carsCloseAhead }, this.states.get(key))
+    return filter.step({ rule, events: [], batch, nowMs: batch.sessionTimeMs, shared: this.shared, carsCloseAhead, takeCarsPassed }, this.states.get(key))
       .flatMap((emission) => "event" in emission ? [{ event: emission.event, rule, priority: emission.priority ?? resolvePriority(rule, emission.event) }] : []);
   }
 
@@ -76,6 +84,7 @@ export class RaceEnginePolicy {
     events: readonly RaceEventV1[],
     batch: RaceEventBatchV1,
     carsCloseAhead: (radiusM: number) => number,
+    takeCarsPassed: () => number,
     entries: Entry[],
     spotter: PolicySpotterCallout[],
   ): void {
@@ -84,7 +93,7 @@ export class RaceEnginePolicy {
     if (batch.lifecycle?.stale.includes(filter.family)) return;
     if (batch.lifecycle?.rearmed.includes(filter.family)) this.states.delete(key);
     if (!this.states.has(key)) this.states.set(key, filter.createState());
-    const emissions = filter.step({ rule, events, batch, nowMs: batch.sessionTimeMs, shared: this.shared, carsCloseAhead }, this.states.get(key));
+    const emissions = filter.step({ rule, events, batch, nowMs: batch.sessionTimeMs, shared: this.shared, carsCloseAhead, takeCarsPassed }, this.states.get(key));
     if (!rule.speak) return;
     for (const emission of emissions) {
       if ("spotter" in emission) {
@@ -96,12 +105,12 @@ export class RaceEnginePolicy {
     }
   }
 
-  evaluate(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number): PolicyDecision {
+  evaluate(batch: RaceEventBatchV1, carsCloseAhead: (radiusM: number) => number, takeCarsPassed: () => number = noCarsPassed): PolicyDecision {
     const entries: Entry[] = [];
     const noRule: RaceEventV1[] = [];
     const routed = this.routeEvents(batch, entries, noRule);
     const spotter: PolicySpotterCallout[] = [];
-    for (const key of this.filterKeys) this.stepFilter(key, routed.get(key) ?? [], batch, carsCloseAhead, entries, spotter);
+    for (const key of this.filterKeys) this.stepFilter(key, routed.get(key) ?? [], batch, carsCloseAhead, takeCarsPassed, entries, spotter);
     entries.sort((a, b) => a.order - b.order);
     return { submissions: entries.map((entry) => entry.submission), spotter, noRule };
   }

@@ -15,7 +15,11 @@ interface ResponsivePage {
   seedReadyText?: string;
   requiresSeed?: boolean;
   liveGameId?: GameId;
+  /** Label of the session review tab. Its path must contain `{sessionId}`, filled with a seeded ACC session. */
+  sessionView?: SessionView;
 }
+
+export type SessionView = "Debrief" | "Track" | "Coaching";
 
 const DESKTOP_ONLY = ["desktop"] as const;
 
@@ -26,6 +30,9 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "live-pit", path: "/live/pit", viewports: DESKTOP_ONLY, liveGameId: "fm-2023" },
   { name: "fm23-sessions", path: "/fm23/sessions" },
   { name: "fm23-analyse", path: "/fm23/sessions/analyse" },
+  { name: "acc-session-debrief", path: "/acc/sessions/{sessionId}/analyse", sessionView: "Debrief" },
+  { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Track" },
+  { name: "acc-session-coaching", path: "/acc/sessions/{sessionId}/analyse/coaching", viewports: DESKTOP_ONLY, sessionView: "Coaching" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },
   { name: "fm23-tracks", path: "/fm23/tracks" },

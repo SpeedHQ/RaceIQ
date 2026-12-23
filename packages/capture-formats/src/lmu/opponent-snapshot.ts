@@ -225,7 +225,7 @@ export class LmuOpponentIdentityTracker {
     });
     const bytes = cached?.bytes.length === scoringBytes.length ? cached.bytes : Buffer.allocUnsafe(scoringBytes.length);
     scoringBytes.copy(bytes);
-    this.cachedGrid = { bytes, playerVehicleId, competitors };
+    this.cachedGrid = { bytes, playerVehicleId, competitors: Object.freeze(competitors) };
     return competitors;
   }
 }

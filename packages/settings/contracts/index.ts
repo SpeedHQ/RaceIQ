@@ -1,4 +1,7 @@
 import { type LiveEngineerCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
+import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import type { RadioGameCallouts } from "@raceiq/shared/racing/radio-callouts";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 import type { Button as BaseButton } from "@base-ui/react/button";
@@ -53,6 +56,10 @@ export interface DisplaySettings {
   radioProximityBeepMaxFrequencyHz: number;
   /** Keep race engineer callouts running while the player car is stationary. */
   radioStationaryCalloutsEnabled: boolean;
+  /** Per-game choices; a missing value uses the matching app-wide setting. */
+  radioGameCallouts: Partial<Record<GameId, RadioGameCallouts>>;
+  /** Which flags are called, per game; a missing entry means all of them. */
+  radioFlagCallouts: Partial<Record<GameId, FlagCalloutMode>>;
   /** Pocket TTS executable; empty resolves `pocket-tts` on PATH. */
   pocketTtsPath: string;
   /** Selected radio voice per callout language; a missing entry picks the voice pack default for that language. */

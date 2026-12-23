@@ -17,7 +17,7 @@ test("sessions filter, analysis, notes, export, deletion confirmation, true-empt
   const firstRow = (await sessionRows(page)).first();
   await expect(firstRow).toBeVisible();
   await firstRow.getByRole("button", { name: "Analyse Session", exact: true }).click();
-  await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/analyse(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/fm23\/sessions\/\d+\/analyse\/debrief(?:\?.*)?$/);
   await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { name: "Sessions" })).toBeVisible();
   const returnedFirstRow = (await sessionRows(page)).first();

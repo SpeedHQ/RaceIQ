@@ -192,9 +192,76 @@ test("LMU competitor position, speed and yaw arrays drive the radar", () => {
   expect(result.radar?.cars[0]?.id).toBe("1");
 });
 
+test("muting drops cars and clears the spotter, and unmuting starts again from motion", () => {
+  const radar = new ProximityRadar();
+  const alongside = (step: number) => makeFrame(step, { x: 0, z: step * 10 }, [{ x: 2.2, z: step * 10 }], {}, "lmu");
+  const run = (step: number, muted: boolean) => radar.feed(alongside(step), step * 1000, undefined, muted);
+  run(0, false);
+  expect(run(1, false).radar?.cars).toHaveLength(1);
+  const muted = run(2, true);
+  expect(muted.radar).toMatchObject({ state: "waiting", cars: [], left: 0, right: 0 });
+  expect(muted.spotter).toEqual({ kind: "none", left: [], right: [], reset: true });
+  expect(run(3, false).radar?.state).toBe("waiting");
+  expect(run(4, false).radar?.cars).toHaveLength(1);
+});
+
 test("a stream change forgets the heading", () => {
   const radar = new ProximityRadar();
   feed(radar, makeFrame(0, { x: 0, z: 0 }, []));
   expect(feed(radar, makeFrame(1, { x: 0, z: 10 }, [])).radar?.state).toBe("live");
   expect(feed(radar, { ...makeFrame(2, { x: 0, z: 20 }, []), streamId: "other" }).radar?.state).toBe("waiting");
 });
+
+const iracingSpotter = (extra: Record<string, unknown>) =>
+  feed(new ProximityRadar(), makeFrame(0, { x: 0, z: 0, speed: 30 }, [], { "identity.car-left-right": 2, "session.session-state": 4, "motion.speed": 30, ...extra }, "iracing")).spotter;
+
+test("iRacing spotter calls a car left while racing and stays quiet in warmup and parade laps", () => {
+  expect(iracingSpotter({})).toMatchObject({ kind: "sides", left: ["native-left"] });
+  for (const state of [2, 3]) expect(iracingSpotter({ "session.session-state": state })!.kind).toBe("suppressed");
+});
+
+test("iRacing blue and local yellow flags keep the spotter live, full-course caution and red mute it", () => {
+  for (const flags of [0x20, 0x40, 0x8, 0x100]) expect(iracingSpotter({ "session.session-flags": flags })!.left).toEqual(["native-left"]);
+  for (const flags of [0x10, 0x4000, 0x8000, 0x200, 0x4020]) expect(iracingSpotter({ "session.session-flags": flags })!.kind).toBe("suppressed");
+});
+
+const crossover = (opponentY: number | null | undefined, extra: Record<string, unknown> = {}) => {
+  const radar = new ProximityRadar();
+  const at = (sequence: number) => makeFrame(sequence, { x: 0, z: sequence }, [{ x: 1.5, z: sequence }], {
+    "motion.competitor.position-y": [10, opponentY],
+    ...extra,
+  });
+  feed(radar, at(0));
+  return feed(radar, at(1));
+};
+
+test("a car on another level is neither shown, counted, nor spotted", () => {
+  for (const opponentY of [16, 4]) {
+    const { radar, spotter } = crossover(opponentY);
+    expect(radar).toMatchObject({ state: "live", cars: [], left: 0, right: 0 });
+    expect(spotter).toMatchObject({ left: [], right: [] });
+  }
+});
+
+test("a car within the level limit or without a usable height is kept", () => {
+  const unusable = [
+    crossover(11),
+    crossover(13),
+    crossover(null),
+    crossover(16, { "motion.competitor.position-y": [16] }),
+    crossover(16, { "motion.competitor.position-y": "bad" }),
+    crossover(16, { "motion.competitor.position-y": [null, 16] }),
+  ];
+  for (const { radar } of unusable) {
+    expect(radar).toMatchObject({ state: "live", cars: [{ id: "1" }] });
+    expect(radar!.left + radar!.right).toBe(1);
+  }
+});
+
+test("a car with a missing position is absent without shifting the others", () => {
+  const radar = new ProximityRadar();
+  feed(radar, makeFrame(0, { x: 100, z: 100 }, []));
+  const result = feed(radar, makeFrame(1, { x: 100, z: 110 }, [{ x: 100, z: 116 }, { x: 100, z: 119 }], { "motion.competitor.position-x": [100, null, 100] }));
+  expect(result.radar).toMatchObject({ state: "live", cars: [{ id: "2" }] });
+});
+

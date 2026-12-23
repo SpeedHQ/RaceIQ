@@ -74,7 +74,7 @@ export class StrategyRebuild implements StrategyRebuildPort {
     if (!this.active || !event.packets.length) return;
     const first = event.packets[0];
     const adapter = getServerGame(first.gameId);
-    const contribution = aggregateLapMetrics(event.packets, { valid: event.isValid, lapTimeSeconds: event.lapTime,
+    const contribution = aggregateLapMetrics(event.packets, { valid: event.isValid, partial: event.isPartial, lapTimeSeconds: event.lapTime,
       fuelUnit: adapter.telemetry.fuel.packetUnit === "fraction" ? "tankFraction" : "L", allowContinuousWear: strategyContinuousWear(adapter),
       serviceBoundary: this.crossedLaps.delete(first.LapNumber) });
     this.active.add(event.lapNumber, contribution);

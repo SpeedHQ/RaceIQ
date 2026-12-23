@@ -11,6 +11,7 @@ import { isTrustedLocalRequest } from "../../runtime/http-access";
 import { IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { getGame, tryGetGame } from "@raceiq/shared/games/registry";
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import { encodeLmuPacket } from "@raceiq/shared/telemetry/lmu-context";
 import { backfillLapInsights, getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { alignLapSetOnPool } from "@raceiq/lap-replay/server/aligned-lap-set-job";
@@ -349,10 +350,9 @@ export const resourceRoutes = new Hono()
     if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
-        lap.gameId,
         packets,
         lap.lapTime,
-        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors },
+        { sectors: resolveTrack(lap.gameId, lap.trackId).sectors, policy: getServerGame(lap.gameId).lapPolicy },
       );
     }
 

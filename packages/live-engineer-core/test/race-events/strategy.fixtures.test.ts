@@ -22,7 +22,7 @@ const REFUELLING: readonly Game[] = GAMES.filter((game) => game !== "f1-2025");
 
 const value = (semanticId: string, current: unknown): ResolvedValue<unknown> => ({ semanticId, value: current, unit: null, mappingStatus: "direct", state: "ok", confidence: 1, freshness: "fresh", confidenceComponents: { semanticFidelity: 1, freshness: 1, inputCompleteness: 1 }, provenance: {} as ResolvedValue<unknown>["provenance"], schemaVersion: "test", limitations: [] });
 
-const detector = (trigger: RaceEventDetectFunction<ReturnType<typeof createPreviousValueState>>, simulator: Game, defaults: Record<string, unknown>) => {
+const detector = (trigger: RaceEventDetectFunction<ReturnType<typeof createPreviousValueState>>, simulator: Game, defaults: Record<string, unknown>, stepMs = 1000) => {
   const state = createPreviousValueState();
   let sequence = 0;
   return {
@@ -32,7 +32,7 @@ const detector = (trigger: RaceEventDetectFunction<ReturnType<typeof createPrevi
       const projected = new RaceEventFrame(source);
       const context = projected.context();
       if (distanceToPitEntryM !== undefined) context.distanceToPitEntryM = distanceToPitEntryM;
-      const result = trigger({ frame: projected, context, sessionTimeMs: sequence * 1000 }, state);
+      const result = trigger({ frame: projected, context, sessionTimeMs: sequence * stepMs }, state);
       return result === null ? [] : "eventKey" in result ? [result] : [...result];
     },
   };
@@ -48,7 +48,12 @@ const fuelPayload = (game: Game, laps: number) => lapsOnly(game)
   : { remainingLaps: Math.round(laps * 10) / 10, remainingVolume: Math.round(laps * 10), fuelPerLap: 10 };
 const fuelDraft = (game: Game, eventKey: "fuel-low" | "fuel-critical", laps: number): RaceEventDraftV1 =>
   ({ eventKey, payload: fuelPayload(game, laps), evidenceSemanticIds: fuelEvidence(game) } as RaceEventDraftV1);
-const fuel = (game: Game) => detector(triggerFuel, game, {});
+const EVO_FUEL_STEP_MS = 4000;
+const fuel = (game: Game) => {
+  if (game !== "ac-evo") return detector(triggerFuel, game, {});
+  const held = detector(triggerFuel, game, {}, EVO_FUEL_STEP_MS);
+  return { consume: (changes: Record<string, unknown> = {}): RaceEventDraftV1[] => [...held.consume(changes), ...held.consume(changes)] };
+};
 
 const FUEL_NO_DATA: readonly Game[] = ["gt7"];
 const fired = (game: Game, fire: RaceEventDraftV1): RaceEventDraftV1[] => (FUEL_NO_DATA.includes(game) ? [] : [fire]);

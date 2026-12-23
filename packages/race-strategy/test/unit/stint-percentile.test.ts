@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { nearestRankPercentile } from "../../ui/StintDumbbellChart";
+import { nearestRankPercentile } from "../../ui/StintRateCharts";
 
 describe("nearestRankPercentile", () => {
   test("p95 of three samples is the highest, not the median", () => {

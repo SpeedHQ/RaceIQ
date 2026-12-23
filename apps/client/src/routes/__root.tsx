@@ -9,7 +9,7 @@ import { OnboardingModal, Settings, type SectionId } from "@raceiq/settings/ui";
 import type { VersionInfo } from "@raceiq/settings/contracts";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { FeatureHostsProvider } from "../features/feature-hosts";
-import { DashboardAuthUnavailable, loadDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
+import { DashboardAuthUnavailable, loadDashboardAuth, navigationAuth, refreshDashboardAuth, type AuthStatus } from "@/lib/dashboard-auth";
 import { useSettings } from "@/hooks/settings";
 import { applyLocale } from "@/lib/locale";
 import { m } from "@/paraglide/messages";
@@ -27,6 +27,7 @@ import { queryClient } from "../lib/queryClient";
 import { queryKeys } from "../hooks/query-keys";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
 import { RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
@@ -201,10 +202,11 @@ function AppShell() {
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   // The desktop host plays radio audio in its hidden radio window; the main window must stay silent.
   const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
-  const packageStatus = useLiveEngineerVoicePackStatus(liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled));
+  const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
+  const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
   const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
-  const showPackageUpdate = liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled) && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);
@@ -325,7 +327,7 @@ function RootLayout() {
   const storedGameId = useGameStore((state) => state.gameId);
   const gameId = routeGameId ?? (usesStoreGameContext(pathname) ? storedGameId : null);
   useEffect(() => {
-    const refresh = () => { void router.invalidate(); };
+    const refresh = () => { void refreshDashboardAuth(router); };
     window.addEventListener("raceiq-auth-required", refresh);
     const timer = window.setInterval(refresh, 60_000);
     return () => {
@@ -366,7 +368,8 @@ function redirectForAuth(
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const auth = await loadDashboardAuth();
+    const onAuthPage = location.pathname === "/login" || location.pathname === "/onboarding";
+    const auth = await (onAuthPage ? loadDashboardAuth() : navigationAuth());
     // Overlays load without signing in: OBS browser sources read public data, and the desktop
     // overlay canvas edits its layout through loopback-only routes.
     if (isOverlayPath(location.pathname) || isRadioPath(location.pathname)) return { auth };
@@ -379,7 +382,7 @@ export const Route = createRootRoute({
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-app-bg p-4 text-app-text">
         <p className="text-sm text-status-danger" role="alert">{m.access_unavailable()}</p>
-        <Button variant="app-outline" onClick={() => void router.invalidate()}>{m.access_retry()}</Button>
+        <Button variant="app-outline" onClick={() => void refreshDashboardAuth(router)}>{m.access_retry()}</Button>
       </div>
     );
   },

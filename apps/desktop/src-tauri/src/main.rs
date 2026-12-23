@@ -5,6 +5,7 @@ mod i18n;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod navigation;
 mod overlay;
+mod page_recovery;
 mod radio;
 mod shutdown;
 #[cfg(any(target_os = "macos", windows, test))]

@@ -22,10 +22,12 @@ import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/back
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { lapRoutes } from "../../src/routes/laps/index";
+import { initServerGameAdapters } from "../../src/games/init";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 
 initGameAdapters();
+initServerGameAdapters();
 
 // Raw files here never exist, but session deletes write LMU opponent-index state beside them, so the folder must be writable.
 const VIRTUAL_RAW_DIR = join(tmpdir(), `raceiq-lap-analysis-route-${process.pid}`);

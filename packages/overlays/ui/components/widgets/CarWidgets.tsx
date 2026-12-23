@@ -159,10 +159,30 @@ function ErsBattery({ ers, chargeColor }: { ers: OverlayErsData; chargeColor: st
   return <OverlayStat label={m.streaming_battery()} value={value} unit="%" color={chargeColor} valueClassName="text-5xl" />;
 }
 
+function chargeSeverityColor(percent: number | undefined): string {
+  return percent === undefined ? "var(--app-text-dim)" : severityRangeColor(100 - percent, [50, 80, 90]);
+}
+
+function HybridPanel({ hybrid }: { hybrid: NonNullable<OverlayData["hybrid"]> }) {
+  const percent = (value: number | undefined) => value === undefined ? DASH : Math.round(value);
+  const batteryColor = chargeSeverityColor(hybrid.batteryPct);
+  return (
+    <OverlayPanel title={m.streaming_ers_title()} bodyClassName="flex flex-col justify-between gap-2 p-3">
+      <OverlayStat label={m.streaming_battery()} value={percent(hybrid.batteryPct)} unit="%" color={batteryColor} valueClassName="text-4xl" />
+      <OverlayMeter label={m.streaming_battery()} value={hybrid.batteryPct} color={batteryColor} className="h-2.5 shrink-0" />
+      <div className="grid grid-cols-2 gap-3 border-t border-app-border pt-2">
+        <OverlayStat label={m.streaming_virtual_energy()} value={percent(hybrid.virtualEnergyPct)} unit="%" valueClassName="text-app-heading" />
+        <OverlayStat label={m.lmu_channel_diagnostics_regen_kw()} value={formatOverlayFixed(hybrid.regenKw, 0)} unit="kW" valueClassName="text-app-heading" />
+      </div>
+    </OverlayPanel>
+  );
+}
+
 export function ErsWidget({ data }: { data: OverlayData }) {
   const ers = data.ers;
+  if (data.hybrid) return <HybridPanel hybrid={data.hybrid} />;
   if (!ers) return <OverlayPanel title={m.streaming_ers_title()}><OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice></OverlayPanel>;
-  const chargeColor = ers.storePct === undefined ? "var(--app-text-dim)" : severityRangeColor(100 - ers.storePct, [50, 80, 90]);
+  const chargeColor = chargeSeverityColor(ers.storePct);
   return (
     <OverlayPanel title={m.streaming_ers_title()} bodyClassName="flex flex-col justify-between gap-3 p-3">
       <div className="flex items-end justify-between gap-3">

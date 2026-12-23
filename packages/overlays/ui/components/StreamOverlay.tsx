@@ -23,7 +23,7 @@ import { OverlayEditingContext, OverlaySampleContext } from "../lib/overlay-widg
 import { getSampleOverlayTelemetry, SAMPLE_RECAP, sampleOverlayData } from "./overlay-sample";
 import { m } from "../host";
 
-interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom }
+interface WidgetProps { data: OverlayData; unit: OverlayConfig["unit"]; recapSample?: RecapSample; mapZoom: TrackMapZoom; mapZoomLevel?: number }
 
 /** Widgets that read the timing feed directly and own their unavailable/waiting state. */
 type FeedWidgetId = "relative" | "radar" | "delta" | "segments" | "session" | "flags" | "brakepoints" | "throttlepoints" | "pit" | "fuelgauge" | "tiregauges" | "pitwindow" | "race";
@@ -64,7 +64,7 @@ const WIDGETS: Record<Exclude<OverlayWidget, FeedWidgetId>, (props: WidgetProps)
   damage: ({ data }) => <DamageWidget data={data} />,
   ers: ({ data }) => <ErsWidget data={data} />,
   electronics: ({ data }) => <ElectronicsWidget data={data} />,
-  trackmap: ({ data, mapZoom }) => <TrackMapWidget data={data} zoom={mapZoom} />,
+  trackmap: ({ data, mapZoom, mapZoomLevel }) => <TrackMapWidget data={data} zoom={mapZoom} zoomLevel={mapZoomLevel} />,
   gforce: ({ data }) => <GForceWidget data={data} />,
   weather: ({ data, unit }) => <WeatherConditionsWidget data={data} unit={unit} />,
   distance: ({ data, unit }) => <DistanceWidget data={data} unit={unit} />,
@@ -134,7 +134,7 @@ function useElementViewport<T extends HTMLElement>(initial: { width: number; hei
  * `sample` swaps in placeholder telemetry so the widget's design shows before the game sends any.
  * `fill` stretches the layout to the window; previews turn it off to show the recommended proportions.
  */
-export function StreamOverlay({ config, data: liveData, recapSample, sample = false, editing = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false, mapZoom = "full" }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; editing?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean; mapZoom?: TrackMapZoom }) {
+export function StreamOverlay({ config, data: liveData, recapSample, sample = false, editing = false, fill = true, reference = DEFAULT_INPUT_MARKER_REFERENCE, audibleCountdown = false, mapZoom = "full", mapZoomLevel }: { config: OverlayConfig; data: OverlayData; recapSample?: RecapSample; sample?: boolean; editing?: boolean; fill?: boolean; reference?: InputMarkerReference; audibleCountdown?: boolean; mapZoom?: TrackMapZoom; mapZoomLevel?: number }) {
   // The recap reads finished sessions itself and falls back to `recapSample`; only its telemetry stays live.
   const sampleData = useMemo(() => sample && config.widget !== "recap" ? sampleOverlayData(config.unit) : null, [sample, config.widget, config.unit]);
   const data = sampleData ?? liveData;
@@ -150,7 +150,7 @@ export function StreamOverlay({ config, data: liveData, recapSample, sample = fa
         {showStatus ? <StatusPanel status={data.status} /> : (
           <OverlayEditingContext.Provider value={editing}>
           <OverlaySampleContext.Provider value={sample ? getSampleOverlayTelemetry() : null}>
-            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample, mapZoom })}
+            {isFeedWidget(config.widget) ? createElement(FEED_WIDGETS[config.widget], { unit: config.unit, reference, audibleCountdown: audibleCountdown && !sample }) : WIDGETS[config.widget]({ data, unit: config.unit, recapSample: sample ? SAMPLE_RECAP : recapSample, mapZoom, mapZoomLevel })}
           </OverlaySampleContext.Provider>
           </OverlayEditingContext.Provider>
         )}

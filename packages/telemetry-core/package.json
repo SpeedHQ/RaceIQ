@@ -23,6 +23,7 @@
     "./processor/iracing-engine": "./src/processor/iracing-engine.ts",
     "./processor/kunos-policy": "./src/processor/kunos-policy.ts",
     "./processor/lap-policy": "./src/processor/lap-policy.ts",
+    "./processor/lifecycle-policy": "./src/processor/lifecycle-policy.ts",
     "./processor/sectors": "./src/processor/sectors.ts",
     "./processor/generated-sector-ordinal-map": "./src/processor/generated-sector-ordinal-map.ts",
     "./test-support/telemetry/resolver": "./test/support-resolver.ts"

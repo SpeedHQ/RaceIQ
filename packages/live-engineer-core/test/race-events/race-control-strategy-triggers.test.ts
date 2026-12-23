@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { rainChangedFromRainCode } from "../../src/race-events/detectors/conditions";
+import { flagChangeFromSessionFlags, penaltyIssuedFromCode } from "../../src/race-events/detectors/race-control";
+import { runHandlerSteps } from "./handler-harness";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import { createPreviousValueState, type PreviousValueState } from "@raceiq/live-engineer-core/race-events/common";
 import type { RaceEventDraftV1, RaceEventDetectFunction } from "@raceiq/live-engineer-core/race-events/contracts";
@@ -203,7 +206,7 @@ describe("Source-backed strategy boundaries", () => {
   test("ACC invalid penalty code rebaselines while F1 still uses count increases", () => {
     const penalties = detector(triggerPenalties, "acc", { "race.penalty-code": 21 });
     expect(penalties.consume()).toEqual([]);
-    expect(penalties.consume({ "race.penalty-code": 22 })).toEqual([]);
+    expect(penalties.consume({ "race.penalty-code": 23 })).toEqual([]);
     expect(penalties.consume({ "race.penalty-code": 1 })).toEqual([]);
     expect(penalties.consume({ "race.penalty-code": 2 })).toMatchObject([{ eventKey: "penalty-issued", payload: { previousCode: 1, code: 2 } }]);
     const f1 = detector(triggerPenalties, "f1-2025", { "race.penalties": 2 });
@@ -248,4 +251,20 @@ describe("Race Engineer mechanical flag", () => {
     expect(iracing.consume({ ...meatball, "timing.lap-number": 4 })).toEqual([]);
     expect(flags(iracing.consume({ "timing.lap-number": 5 }))).toEqual([["flag-change", "none", false]]);
   });
+});
+
+test("iRacing speaks each session flag once, by priority, and leaves race white and checkered to other callouts", () => {
+  const run = (sessionType: string, flags: readonly number[]) => runHandlerSteps("iracing", flagChangeFromSessionFlags, flags.map((bits, index) => ({
+    sessionTimeMs: index * 1000, values: { "session.session-flags": bits, "session.session-type": sessionType },
+  }))).emitted.flat().map((draft) => (draft.payload as { current: string }).current);
+
+  expect(run("race", [0x10040000, 0x10040020, 0x10040020, 0x10044020, 0x10044000, 0x14010, 0x10000, 0, 0, 0x2, 0x1])).toEqual(["blue", "yellow", "red", "black", "none"]);
+  expect(run("practice", [0, 0x2, 0x1, 0x1])).toEqual(["white", "checkered"]);
+});
+
+test("ACC penalty and rain enum strings fire on change and stay silent on first reading", () => {
+  const penalty = runHandlerSteps("acc", penaltyIssuedFromCode, ["0", "1", "1", "0"].map((code, index) => ({ sessionTimeMs: index * 1000, values: { "race.penalty-code": code } })));
+  expect(penalty.emitted.map((drafts) => drafts.map((draft) => draft.payload))).toEqual([[], [{ previousCode: 0, code: 1 }], [], []]);
+  const rain = runHandlerSteps("acc", rainChangedFromRainCode, ["0", "4"].map((code, index) => ({ sessionTimeMs: index * 10000, values: { "weather.rain-intensity-code": code } })));
+  expect(rain.emitted.map((drafts) => drafts.map((draft) => draft.payload))).toEqual([[], [{ intensity: 4, bucket: "heavy" }]]);
 });

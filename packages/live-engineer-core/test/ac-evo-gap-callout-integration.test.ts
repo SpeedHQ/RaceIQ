@@ -153,18 +153,18 @@ describe("AC Evo gap callouts from realistic stationary-pack gaps", () => {
 describe("AC Evo hazard callouts", () => {
   test("a stopped car ahead reaches the detector and spoken callout", () => {
     const texts = hazardText("hazard-stopped-ahead", [trafficHazard("stopped", 100)]);
-    expect(texts.some((text) => text?.startsWith("Car stopped"))).toBe(true);
+    expect(texts.some((text) => text?.startsWith("Caution"))).toBe(true);
   });
 
   test("a slow car ahead reaches the detector and spoken callout", () => {
     const texts = hazardText("hazard-slow-ahead", [trafficHazard("slow", 100)]);
-    expect(texts.some((text) => text?.startsWith("Slow car ahead"))).toBe(true);
+    expect(texts.some((text) => text?.startsWith("Caution"))).toBe(true);
   });
 
   test.each(["stopped", "slow"] as const)("still calls the gap when a %s car is ahead on track", (kind) => {
     const result = callGapAndHazardOnTrack(kind);
     expect(result.keys).toEqual(expect.arrayContaining(["gap-ahead-closing", `hazard-${kind}-ahead`]));
-    expect(result.gapTexts.some((text) => text?.includes("closing on the car ahead"))).toBe(true);
-    expect(result.hazardTexts.some((text) => text?.startsWith(kind === "stopped" ? "Car stopped" : "Slow car ahead"))).toBe(true);
+    expect(result.gapTexts.some((text) => text?.startsWith("Gaining "))).toBe(true);
+    expect(result.hazardTexts.some((text) => text?.startsWith("Caution"))).toBe(true);
   });
 });
