@@ -14,7 +14,7 @@ import { CORNERS, CoachingTrackMap, CoachingTraceChart, CornerBars, IssuePill, M
 import { IRacingIncidentReport } from "@/components/iracing/IRacingIncidentReport";
 import { LapTimeChart } from "@/components/LapTimeChart";
 import { useDashboardCar } from "@/hooks/dashboard-cars";
-import { useSessionRecap, useSessions } from "@/hooks/session-queries";
+import { useSessionRecapWithEvidence, useSessions } from "@/hooks/session-queries";
 import { useLapInsights, useSessionLaps } from "@/hooks/laps";
 import { useAlignedTelemetry } from "@/hooks/aligned-telemetry";
 import { useLapIssues } from "@/hooks/tunes";
@@ -38,7 +38,7 @@ const sessionAnalyseHost: SessionAnalyseHost = {
   m, Button, Badge, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
   SearchSelect, LapAnalyse, IRacingIncidentReport, LapTimeChart, TireGrid, SectorDetailView, SectorMap, TrackFocusView, CoachingTrackMap, CoachingTraceChart, IssuePill, CornerBars,
   CORNERS, METRICS, bandColor, buildSectorRanges, sectorIndexForTelemetryIndex, metricDisplayValue, tuneMetricValue, tuneMetricsFor,
-  useGameId, useSessions, useSessionLaps, useAlignedTelemetry, useLapIssues, useSessionRecap, useLapInsights, useTrackOutline, useTrackCorners, useTrackSectorBoundaries, useTirePressureOptimal, useUnits, usePersonalRacingLine, useLapRacingLines,
+  useGameId, useSessions, useSessionLaps, useAlignedTelemetry, useLapIssues, useSessionRecap: useSessionRecapWithEvidence, useLapInsights, useTrackOutline, useTrackCorners, useTrackSectorBoundaries, useTirePressureOptimal, useUnits, usePersonalRacingLine, useLapRacingLines,
   useCarName, useCarImage: useSessionCarImage, useTrackName, useResolveNames, getGameRoute, formatLapTime,
   fetchReviewLaps: async (gameId, trackId, carId, limit) => rpcJson<LapMeta[]>(await client.api.laps.review.$get({ query: { gameId, trackId, carId, limit: String(limit) } })),
   fetchSessionLineSpread: async (gameId, sessionId, lapIds) => rpcJson<LineSpreadTrace>(await client.api.laps["review-line-spread"].$get({ query: { gameId, sessionId: String(sessionId), lapIds: lapIds.join(",") } })),

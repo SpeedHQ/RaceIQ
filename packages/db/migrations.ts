@@ -2548,6 +2548,16 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
       END`,
     ],
   },
+  {
+    version: 101,
+    name: "requeue captures to store session sky category and rain",
+    sql: [
+      `UPDATE dashboard_summary_state SET capture_dirty=1
+        WHERE capture_dirty=0 AND deleted=0 AND session_id IN (
+          SELECT session_id FROM dashboard_session_summaries
+          WHERE game_id IN ('f1-2025','iracing','lmu'))`,
+    ],
+  },
 ];
 const dashboardCanonicalTriggers = (() => {
   const readModel = migrations.find((migration) => migration.version === 68);

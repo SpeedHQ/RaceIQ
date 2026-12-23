@@ -1,7 +1,7 @@
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import type { AlignedLapSet } from "@raceiq/analysis-core/racing/laps/alignment/types";
 
-export interface Point {
+interface Point {
   x: number;
   z: number;
 }

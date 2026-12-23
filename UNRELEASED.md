@@ -7,6 +7,7 @@
 
 ### Fixes
 - Pages and session tabs now open immediately while telemetry is still loading.
+- Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
