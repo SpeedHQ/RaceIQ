@@ -385,7 +385,6 @@ const MENTION_ONLY = new Set([
   "apps/backend/test/tooling/remote-fixtures.test.ts",
   "apps/backend/test/tooling/recording-fixture-policy.test.ts",
   "apps/backend/test/tooling/seeded-capture-path.test.ts",
-  "apps/backend/test/routes/recording-support.test.ts",
   "packages/tooling/test/selection/affected-verification.test.ts",
   // Only callers of copyAcEvoTouristCapture read the Tourist parts; they are declared below.
   "apps/backend/test/support/seed-capture.ts",

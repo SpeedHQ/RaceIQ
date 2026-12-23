@@ -1,12 +1,13 @@
 ### Features
 
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
-- Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
+- Race Engineer: Infers cars who skip track or have had few incidents with graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 - Race Engineer: set the spotter, race engineer and flag callouts separately for each game; in Le Mans Ultimate, also choose yellow flags for all sectors, your sector and the next, or your sector only.
 - Race Engineer: Le Mans Ultimate: cars from another class closing in from ahead or behind are now called out, and a faster class coming up behind is called from about three seconds away.
 - Race Engineer: Le Mans Ultimate: slow and stopped cars ahead are now called with their side of the track, and every game gives a distance down to 50 metres.
-- Race Engineer: AC Evo: cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
+- Race Engineer: Cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
 - Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
+- Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
