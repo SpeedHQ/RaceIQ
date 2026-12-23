@@ -2,6 +2,7 @@
 
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
+- Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.

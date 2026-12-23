@@ -132,7 +132,7 @@ function cumulativeDistances(outline: Point[]): number[] {
  * The perpendicular offset is computed from neighboring outline points' tangent vector.
  */
 export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: boolean, options: DrawTrackOptions = {}) {
-  const { sectors, zoom = 1, pan = { x: 0, z: 0 }, sectorOverride, sectorColors, perSegmentLabels, highlightedSegments, highlightedSector, pitLines, racingLine } = options;
+  const { sectors, zoom = 1, pan = { x: 0, z: 0 }, sectorOverride, sectorColors, perSegmentLabels, highlightedSegments, highlightedSector, pitLines, racingLine, edges } = options;
   const ctx = getSemanticCanvasContext(canvas);
   if (!ctx || outline.length < 2) return;
 
@@ -186,6 +186,21 @@ export function drawTrack(canvas: HTMLCanvasElement, outline: Point[], large: bo
     }
     lineCtx.stroke();
     lineCtx.restore();
+  }
+
+  if (edges) {
+    ctx.beginPath();
+    ctx.strokeStyle = "var(--track-edge)";
+    ctx.lineWidth = 1;
+    ctx.lineJoin = "round";
+    for (const edge of [edges.leftEdge, edges.rightEdge]) {
+      edge.forEach((point, index) => {
+        const [px, py] = toCanvas(point.x, point.z);
+        if (index === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+    }
+    ctx.stroke();
   }
 
   // Track outline
