@@ -37,7 +37,7 @@ B3 and B4 can run beside B2. B1 owns the only migration. Tasks report changed pa
 ### B1: types and migration
 
 - Export the contract's run types and Zod request schemas from `run.ts`. Clients and server import these; do not copy them.
-- Append migration 101 and update the Drizzle schema. Never edit released migrations.
+- Append migration 102 and update the Drizzle schema. Never edit released migrations.
   - `experiment_runs`: experiment, version, state, pause and end reasons, target, revision, setup confirmation time, unknown-session permission, start and end times.
   - A partial unique index allows one row whose state is not `ended`.
   - `laps.experiment_run_id`, nullable.

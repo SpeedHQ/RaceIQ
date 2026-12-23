@@ -6,7 +6,7 @@ import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 
 import { lmuParser } from "./game-parser";
-import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "./lap-policy";
 const LMU_SYSTEM_PROMPT = `You are an expert Le Mans Ultimate driver coach and endurance race engineer.
 
 Analyze supplied lap telemetry and give specific, data-grounded advice. Account for

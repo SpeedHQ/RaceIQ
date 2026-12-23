@@ -7,6 +7,14 @@ describe("isAiConfigured", () => {
     expect(isAiConfigured({ aiProvider: "openai-compatible", geminiApiKeySet: false, openaiApiKeySet: false })).toBe(true);
   });
 
+  test("requires a key for OpenRouter but not for other compatible endpoints", () => {
+    const openRouter = { aiProvider: "openai-compatible", localEndpoint: "https://openrouter.ai/api/v1" } as const;
+    expect(isAiConfigured(openRouter)).toBe(false);
+    expect(isAiConfigured({ ...openRouter, openaiCompatibleApiKeySet: true })).toBe(true);
+    expect(isAiConfigured({ ...openRouter, localEndpoint: "http://localhost:1234/v1" })).toBe(true);
+    expect(isAiConfigured({ ...openRouter, localEndpoint: "not a url" })).toBe(true);
+  });
+
   test("requires OpenAI key when provider is openai", () => {
     expect(isAiConfigured({ aiProvider: "openai", openaiApiKeySet: true })).toBe(true);
     expect(isAiConfigured({ aiProvider: "openai", openaiApiKeySet: false })).toBe(false);

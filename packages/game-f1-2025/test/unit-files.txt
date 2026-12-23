@@ -3,3 +3,4 @@ packages/game-f1-2025/test/f1-season-catalog.test.ts
 packages/game-f1-2025/test/f1-telemetry-contract.test.ts
 packages/game-f1-2025/test/f1-native-gaps.test.ts
 packages/game-f1-2025/test/f1-overlay-fields.test.ts
+packages/game-f1-2025/test/lap-policy.test.ts

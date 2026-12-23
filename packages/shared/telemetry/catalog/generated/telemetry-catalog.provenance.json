@@ -10,7 +10,7 @@
     "packages/game-fm-2023/src/parser.ts": "c47db468d33a4530d4b6d939481a1336c91797a88dd2f425d6c793a500fec62e",
     "packages/game-gt7/src/parser.ts": "86992cd8c498689041feda7f63390f19ebfc0785c989596f96f28cd7ac917b5c",
     "packages/game-iracing-metadata/src/session-info/catalog.ts": "4d39b51587bf71a519991ff91a7781efd01190cd633c8e8ef3f4234fa6affb98",
-    "packages/game-iracing/src/normalizer.ts": "2fd86b08bed8cd3a9f7dde1083af59900d69bfea40076767007749f78f07f108",
+    "packages/game-iracing/src/normalizer.ts": "e19a226c2305e6c957971c064bf5fe6f66a3a0209c72db4f92ac77cfe9f15f05",
     "packages/game-lmu/src/normalizer.ts": "f956467b245d280f32b30bdfb6c13fc7e00719ef489fd19e589fc3649cc3a11c",
     "packages/shared/racing/setups/schema.ts": "987941bb8f38520920686ef540e67ce2259fdc962de03ccb959f6b5ef773b28f",
     "packages/tooling-catalog/src/catalog/derived-projections.ts": "babbe67833edce66b20fec90bf7a9f072eb2786d8214f04e3f20269bf08bee32"

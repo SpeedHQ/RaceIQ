@@ -1,17 +1,13 @@
-import { classifyLMUPitCycle, resolveLMULapTime, resolveLMUInvalidReason } from "./kunos-policy";
 import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LapResetResult } from "./boundaries";
-export interface LapDetectorPolicy {
-  resolveLapReset?(previous: TelemetryPacket, lastLastLap: number, packet: TelemetryPacket): LapResetResult;
+import type { LapLifecyclePolicy } from "./lifecycle-policy";
+import type { SectorPolicy } from "./sectors";
+
+export interface LapDetectorPolicy extends LapLifecyclePolicy, SectorPolicy {
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
   invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;
-  /** Running-start rule for timer resets; defaults to the ordinal engine's `isRunningStart`. */
-  isRunningStart?(previous: TelemetryPacket, packet: TelemetryPacket): boolean;
-  /** Recorded time for a lap that ends without crossing the line, or null to drop it. */
-  resolveIncompleteLapTime?(packets: readonly TelemetryPacket[]): number | null;
   /** Pit-cycle evidence for a lap that ends without crossing the line. */
   classifyIncompletePitCycle?(packets: readonly TelemetryPacket[]): PitCycleReason | null;
 }
@@ -36,12 +32,6 @@ export const DEFAULT_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
   classifyPitCycle(packets) {
     return classifyPitCycleLap(packets);
   },
-};
-
-export const LMU_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
-  resolveLapTime: resolveLMULapTime,
-  classifyPitCycle: classifyLMUPitCycle,
-  invalidReason: resolveLMUInvalidReason,
 };
 
 export function mergePitCycleReason(current: PitCycleReason | null, next: PitCycleReason | null): PitCycleReason | null {

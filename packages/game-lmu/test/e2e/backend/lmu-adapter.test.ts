@@ -10,7 +10,7 @@ import {
   resolveLMUCar,
   resolveLMUTrack,
 } from "@raceiq/game-lmu-metadata/catalog";
-import { resolveLMUInvalidReason } from "@raceiq/telemetry-core/processor/kunos-policy";
+import { resolveLMUInvalidReason } from "@raceiq/game-lmu/lap-policy";
 import { lmuServerAdapter } from "@raceiq/game-lmu";
 import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { TELEMETRY_CATALOG } from "@raceiq/shared/telemetry/catalog/data";

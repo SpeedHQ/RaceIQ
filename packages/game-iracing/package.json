@@ -23,6 +23,7 @@
     "./test-support/games/iracing-ibt": "./test/support/games/iracing-ibt.ts",
     "./test-support/games/iracing-sdk": "./test/support/games/iracing-sdk.ts",
     "./test-support/recordings": "./test/support/recordings.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./game-parser": "./src/game-parser.ts"
   },
   "dependencies": {

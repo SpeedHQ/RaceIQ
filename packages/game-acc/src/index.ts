@@ -6,6 +6,7 @@ import { accAdapter } from "@raceiq/game-acc-metadata/index";
 import { getAccCarByModel, getAccCarName, getAllAccCars } from "@raceiq/game-acc-metadata/racing/cars/acc"
 import { getAccTrackName, getAccSharedTrackName, getAccTrackByName, getAccTrackBySetupFolder } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc"
 import { LapDetectorAcc } from "./lap-detector"
+import { ACC_LAP_DETECTOR_POLICY } from "./lap-policy"
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { buildKunosAiContext } from "@raceiq/game-kunos/ai-context";
 
@@ -99,6 +100,7 @@ export const accServerAdapter: ServerGameAdapter = {
     accParser.primeParserState(buf, state as never);
   },
   createParserState: accParser.createParserState,
+  lapPolicy: ACC_LAP_DETECTOR_POLICY,
   createLapDetector: (opts) => new LapDetectorAcc(opts),
 
   aiSystemPrompt: ACC_SYSTEM_PROMPT,

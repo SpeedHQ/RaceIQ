@@ -2,6 +2,7 @@ import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
+import { IRACING_LAP_DETECTOR_POLICY } from "@raceiq/game-iracing/lap-policy";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import {
   createIRacingParserState,
@@ -92,7 +93,7 @@ describe("iRacing lap timing and native sectors", () => {
         } as TelemetryPacket;
       });
 
-      const sectors = await computeLapSectors("99", "iracing", packets, 32, { sectors: { s1End: 1 / 3, s2End: 2 / 3 } });
+      const sectors = await computeLapSectors("99", packets, 32, { sectors: { s1End: 1 / 3, s2End: 2 / 3 }, policy: IRACING_LAP_DETECTOR_POLICY });
       expect(sectors).toHaveLength(3);
       expect(sectors!.reduce((sum, time) => sum + time, 0)).toBeCloseTo(32, 6);
 

@@ -15,7 +15,7 @@ import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
-import type { SessionMeta, SessionOwnership, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
@@ -24,6 +24,7 @@ import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/track
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { getTrackLengthMeters } from "@raceiq/backend-core/tracks/info";
 import type { RecapLapInput, RecapSessionInput } from "../lap-analysis/recap";
+import { recapWeather, type TrackConditions } from "../ai/track-conditions";
 import { getLMUTrack } from "@raceiq/game-lmu-metadata/catalog";
 import { deleteOrphanedRacingLines, getRacingLineKeysForSession } from "@raceiq/db/racing-line-cache-queries";
 import { removeRacingLineSvg } from "../racing-line/svg";
@@ -1094,7 +1095,6 @@ export async function getSessionRecapData(
   trackLengthM: number | null;
   allTimeBestSec: number | null;
   allTimeBestSectors: Array<number | null> | null;
-  sectorStarts: number[] | null;
 } | null> {
   const sessionRow = await readDb.select({
     id: sessions.id,
@@ -1128,30 +1128,7 @@ export async function getSessionRecapData(
   const trackLengthM = gameId === "lmu" && sessionRow.trackId
     ? (getLMUTrack(sessionRow.trackId)?.lengthKm ?? 0) * 1_000 || null
     : getTrackLengthMeters(gameId, sessionRow.trackId);
-  const sessionSectorCount =
-    lapRows.find(
-      (lap) =>
-        Boolean(lap.isValid) &&
-        lap.sectorTimes != null &&
-        lap.sectorTimes.length >= 2 &&
-        lap.sectorTimes.every((time) => time > 0),
-    )?.sectorTimes?.length ?? 0;
-
-  let sectorStarts: number[] | null = null;
-  const gameAdapter = tryGetGame(gameId);
-  if (gameAdapter?.nativeSectors && gameAdapter.getNativeSectorLayout && sessionSectorCount >= 2) {
-    for (const row of lapRows) {
-      if (row.sectorTimes?.length !== sessionSectorCount) continue;
-      const lap = await getLapById(row.id);
-      const layout = lap?.telemetry
-        .map((packet) => gameAdapter.getNativeSectorLayout!(packet))
-        .find((candidate) => candidate?.starts.length === sessionSectorCount);
-      if (layout) {
-        sectorStarts = [...layout.starts];
-        break;
-      }
-    }
-  }
+  const sessionSectorCount = recapSectorCount(lapRows);
   const identityFilters = [
     eq(sessions.trackId, sessionRow.trackId),
     eq(sessions.carId, sessionRow.carId),
@@ -1217,6 +1194,59 @@ export async function getSessionRecapData(
     allTimeBestSec: bestOtherRow?.lapTime ?? null,
     allTimeBestSectors:
       allTimeBestSectors.length > 0 ? allTimeBestSectors : null,
-    sectorStarts,
   };
+}
+
+/**
+ * Weather and native sector starts already derived from the session's capture.
+ * Null when they are not stored yet: the capture is waiting to be processed, or the session is not the driver's own.
+ */
+export async function getStoredSessionRecapEvidence(id: number): Promise<SessionRecapEvidence | null> {
+  const row = await readDb.select({
+    weatherConditions: dashboardSessionSummaries.weatherConditionsJson,
+    sectorStarts: dashboardSessionSummaries.sourceSectorStartsJson,
+  })
+    .from(dashboardSessionSummaries)
+    .innerJoin(dashboardSummaryState, eq(dashboardSummaryState.sessionId, dashboardSessionSummaries.sessionId))
+    .where(and(
+      eq(dashboardSessionSummaries.sessionId, id),
+      eq(dashboardSessionSummaries.evidenceVersion, DASHBOARD_PROCESSOR_VERSION),
+      eq(dashboardSummaryState.captureDirty, 0),
+      eq(dashboardSummaryState.deleted, 0),
+    ))
+    .get();
+  if (!row) return null;
+  const conditions = row.weatherConditions ? JSON.parse(row.weatherConditions) as TrackConditions : null;
+  // Rows written before the sky category was stored lack the key; null means the source reported none.
+  if (conditions && conditions.weatherKind === undefined) return null;
+  return {
+    weather: recapWeather(conditions),
+    sectorStarts: row.sectorStarts ? JSON.parse(row.sectorStarts) as number[] : null,
+  };
+}
+
+function recapSectorCount(lapRows: readonly Pick<RecapLapInput, "isValid" | "sectorTimes">[]): number {
+  return lapRows.find(
+    (lap) =>
+      Boolean(lap.isValid) &&
+      lap.sectorTimes != null &&
+      lap.sectorTimes.length >= 2 &&
+      lap.sectorTimes.every((time) => time > 0),
+  )?.sectorTimes?.length ?? 0;
+}
+
+/** Parses lap captures, which can take seconds; keep it off the recap's own request. */
+export async function getSessionNativeSectorStarts(gameId: GameId, lapRows: readonly RecapLapInput[]): Promise<number[] | null> {
+  const gameAdapter = tryGetGame(gameId);
+  const sectorCount = recapSectorCount(lapRows);
+  if (!gameAdapter?.nativeSectors || !gameAdapter.getNativeSectorLayout || sectorCount < 2) return null;
+  for (const row of lapRows) {
+    if (row.sectorTimes?.length !== sectorCount) continue;
+    const lap = await getLapById(row.id);
+    for (const packet of lap?.telemetry ?? []) {
+      const layout = gameAdapter.getNativeSectorLayout(packet);
+      if (layout?.starts.length === sectorCount) return [...layout.starts];
+    }
+  }
+  return null;
 }

@@ -528,7 +528,6 @@ const lapDone = (lapNumber: number, time: number, improvement?: "personal-best" 
   const lap = game === "fm-2023" ? lapNumber + 1 : lapNumber;
   return isNoData("LapTimes", game) ? null : draft("lap-completed", improvement ? { lap, time, improvement } : { lap, time }, lapTimeEvidence(game));
 };
-const untimedLap = (lapNumber: number) => draft("lap-completed", { lap: lapNumber }, ["timing.lap-number"]);
 const lt = (lapNumber: unknown, extra: Values = {}): Values => ({ "timing.lap-number": lapNumber, ...extra });
 const paceDraft = (lapNumber: number, deltaMs: number) => draft("pace-update", { lap: lapNumber, deltaMs }, ["timing.lap-fraction", "timing.current-lap"]);
 
@@ -546,19 +545,18 @@ matrix("LapTimes lap completed", triggerLapTimes, [
   { name: "lap 1 to 2 with pit-status true", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": true })], expect: only(["fm-2023", ...PIT_ROAD_GAMES], lapDone(1, 90)) },
   { name: "lap 1 to 2 with pit-status pit_lane", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": "pit_lane" })], expect: only(["fm-2023", ...PIT_ROAD_GAMES], lapDone(1, 90)) },
   { name: "lap 1 to 2 with pit-status out", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.pit-status": "out" })], expect: lapDone(1, 90) },
-  { name: "lap 1 to 2 with on-pit-road true: iracing silent, lmu/ams2 untimed", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": true })], expect: merge(only(without(...PIT_ROAD_GAMES), lapDone(1, 90)), only(["lmu", "ams2"], () => untimedLap(1))) },
+  { name: "lap 1 to 2 with on-pit-road true: the on-pit-road games are silent", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": true })], expect: only(without(...PIT_ROAD_GAMES), lapDone(1, 90)) },
   { name: "lap 1 to 2 with on-pit-road false", steps: [lt(1), lt(2, { "timing.last-lap": 90, "race.on-pit-road": false })], expect: lapDone(1, 90) },
   { name: "lap 1 to 2 invalid lap (current-lap-valid false before the tick) still announces the time without improvement", steps: [lt(1, { "timing.current-lap-valid": false }), lt(2, { "timing.last-lap": 80 })], expect: lapDone(1, 80) },
 ]);
 
 describe("one lap callout per completed lap", () => {
-  for (const [game, lapNumber] of [["fm-2023", 2], ["ams2", 1], ["lmu", 1]] as const) {
-    test(`${game}: a published time gives one timed callout, a missing time one untimed callout`, () => {
+  for (const game of ["fm-2023", "ams2", "lmu"] as const) {
+    test(`${game}: a published time gives one callout, a lap with no known time none`, () => {
       const timed = run(triggerLapTimes, game, [lt(1, { "timing.current-lap": 89 }), lt(2, { "timing.last-lap": 90, "timing.current-lap": 0.1 }), lt(2, { "timing.last-lap": 90, "timing.current-lap": 12 })]);
       expect(timed).toEqual([null, lapDone(1, 90)(game), null]);
       const untimed = run(triggerLapTimes, game, [lt(1), ...Array.from({ length: 13 }, () => lt(2, { "timing.last-lap": 0 }))]);
-      expect(untimed.filter((outcome) => outcome !== null)).toEqual([untimedLap(lapNumber)]);
-      expect(untimed.indexOf(untimed.find((outcome) => outcome !== null)!)).toBe(12);
+      expect(untimed.filter((outcome) => outcome !== null)).toEqual([]);
     });
   }
 });
@@ -619,10 +617,9 @@ describe("LapTimes multi-step", () => {
 
   eachGame("lap times: an in-lap through the pits is skipped and leaves best and last untouched", (game) => {
     const pitted = PIT_ROAD_GAMES.includes(game) ? { "race.on-pit-road": true } : { "race.pit-status": "in_pit" };
-    const skipped = game === "ams2" || game === "lmu" ? untimedLap(2) : null;
     const results = run(triggerLapTimes, game, [lt(1), lt(2, { "timing.last-lap": 90 }), lt(3, { "timing.last-lap": 70, ...pitted }), lt(4, { "timing.last-lap": 89 })]);
     expect(results[1]).toEqual(lapDone(1, 90)(game));
-    expect(results[2]).toEqual(game === "fm-2023" ? lapDone(2, 70, "personal-best")(game) : skipped);
+    expect(results[2]).toEqual(game === "fm-2023" ? lapDone(2, 70, "personal-best")(game) : null);
     expect(results[3]).toEqual(game === "fm-2023" ? lapDone(3, 89)(game) : lapDone(3, 89, "personal-best")(game));
   });
 
