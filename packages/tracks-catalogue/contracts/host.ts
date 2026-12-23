@@ -28,6 +28,8 @@ export interface DrawTrackOptions {
   highlightedSector?: number | null;
   /** Racing line drawn over the track in the same projection as the outline. */
   racingLine?: Point[] | null;
+  /** Track limits drawn under the outline, in the same projection. */
+  edges?: Pick<TrackBoundaries, "leftEdge" | "rightEdge"> | null;
   pitLines?: readonly PitLine[] | null;
 }
 export interface SectorBounds { s1End: number; s2End: number }
