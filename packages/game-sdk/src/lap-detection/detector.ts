@@ -515,7 +515,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   ): Promise<number[] | null> {
     if (!this.currentSession) return null;
     const { trackId, gameId } = this.currentSession;
-    return computeLapSectorsHelper(trackId, gameId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy });
+    return computeLapSectorsHelper(trackId, packets, lapTime, { sectors: resolveTrackSectors(gameId, trackId), policy: this.lapPolicy });
   }
 
   /** Game-defined splits for games whose lap sectors are RaceIQ geometry instead. */

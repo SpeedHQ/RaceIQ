@@ -42,7 +42,6 @@ export const trackLapSectorRoutes = new Hono()
           if (!lapGameId) continue;
           const times = await computeLapSectors(
             trackId,
-            lapGameId,
             lapData.telemetry,
             lapMeta.lapTime,
             { sectors: resolveTrack(lapGameId, trackId).sectors, policy: getServerGame(lapGameId).lapPolicy },

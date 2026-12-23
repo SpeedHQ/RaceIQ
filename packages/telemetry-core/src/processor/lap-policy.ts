@@ -2,9 +2,9 @@ import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/
 import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapLifecyclePolicy } from "./lifecycle-policy";
-import type { NativeSectorPolicy } from "./sectors";
+import type { SectorPolicy } from "./sectors";
 
-export interface LapDetectorPolicy extends LapLifecyclePolicy, NativeSectorPolicy {
+export interface LapDetectorPolicy extends LapLifecyclePolicy, SectorPolicy {
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
   invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;

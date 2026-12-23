@@ -350,7 +350,6 @@ export const resourceRoutes = new Hono()
     if (packets.length >= 50 && lap.trackId) {
       sectors = await computeLapSectors(
         lap.trackId,
-        lap.gameId,
         packets,
         lap.lapTime,
         { sectors: resolveTrack(lap.gameId, lap.trackId).sectors, policy: getServerGame(lap.gameId).lapPolicy },

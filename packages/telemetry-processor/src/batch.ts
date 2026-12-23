@@ -1,8 +1,10 @@
 import { classifyLapCategory } from "@raceiq/analysis-core/racing/laps/classification";
 import type { LapClassification } from "@raceiq/shared/racing/lap-classification";
+import { ACC_LAP_DETECTOR_POLICY } from "@raceiq/game-acc/lap-policy";
 import { AMS2_LAP_DETECTOR_POLICY } from "@raceiq/game-ams2/lap-policy";
 import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
 import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
+import { IRACING_LAP_DETECTOR_POLICY } from "@raceiq/game-iracing/lap-policy";
 import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/sectors";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
@@ -18,6 +20,8 @@ import { getGameParser } from "./routing";
 const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
   "f1-2025": F1_2025_LAP_DETECTOR_POLICY,
   "fm-2023": FM_2023_LAP_DETECTOR_POLICY,
+  acc: ACC_LAP_DETECTOR_POLICY,
+  iracing: IRACING_LAP_DETECTOR_POLICY,
   ams2: AMS2_LAP_DETECTOR_POLICY,
   lmu: LMU_LAP_DETECTOR_POLICY,
 };
@@ -117,7 +121,7 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
     return value;
   };
   const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
+    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", lapPackets, lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
     result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
   };
   const offsets = new Map<TelemetryPacket, number>();

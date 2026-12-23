@@ -50,7 +50,7 @@ checkpoint prediction read the same object. Every hook is optional:
 | `isRunningStart` | lap timer restarts after more than 5 s | AMS2 |
 | `resolveIncompleteLapTime` | native lap timer of at least 10 s | AMS2 |
 | `replayPackets` | every captured packet | F1 |
-| `resolveNativeSectors` | track geometry splits | F1, LMU |
+| `resolveSectors` | distance splits at track geometry | F1, LMU, AMS2, iRacing, ACC |
 
 Batch processing does not load the server adapters, so it maps each game to its
 policy in `packages/telemetry-processor/src/batch.ts`. A test fails when that map

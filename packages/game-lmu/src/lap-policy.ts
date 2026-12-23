@@ -38,5 +38,5 @@ export const LMU_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
   resolveLapTime: resolveLMULapTime,
   classifyPitCycle: classifyLMUPitCycle,
   invalidReason: resolveLMUInvalidReason,
-  resolveNativeSectors: resolveLMUSectors,
+  resolveSectors: resolveLMUSectors,
 };

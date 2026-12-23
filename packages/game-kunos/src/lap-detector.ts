@@ -25,6 +25,7 @@ export class KunosLapDetector implements ILapDetector {
   readonly detectorId: string;
   private readonly engine: KunosDetectorEngine;
   private readonly loggerLabel: string;
+  private readonly policy: LapDetectorOptions["policy"];
   protected readonly db: DbAdapter;
   private readonly onLapSaved?: LapDetectorCallbacks["onLapSaved"];
   private readonly onSessionStart?: LapDetectorCallbacks["onSessionStart"];
@@ -44,6 +45,7 @@ export class KunosLapDetector implements ILapDetector {
 
   protected constructor(opts: LapDetectorOptions, detectorId: string, loggerLabel: string) {
     this.db = opts.db;
+    this.policy = opts.policy;
     this.logger = opts.logger;
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.onSessionStart = opts.callbacks?.onSessionStart;
@@ -158,7 +160,7 @@ export class KunosLapDetector implements ILapDetector {
     }
     this.traceLap(traceGameId, "lap-boundary-stage", { sessionId: traceSessionId, lapNumber: lapNum, stage: "quality", durationMs: performance.now() - traceStageAt, valid: isValid, reason: invalidReason });
     traceStageAt = performance.now();
-    const sectors = await computeLapSectors(session.trackId, session.gameId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: undefined });
+    const sectors = await computeLapSectors(session.trackId, packets, lapTime, { sectors: resolveTrackSectors(session.gameId, session.trackId), policy: this.policy });
     traceStageAt = performance.now();
     if (isValid && isPaceLap(classification) && (session.bestLapTime === 0 || lapTime < session.bestLapTime)) session.bestLapTime = lapTime;
     let lapId: number;
