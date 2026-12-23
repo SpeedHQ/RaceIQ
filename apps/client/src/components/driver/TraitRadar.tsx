@@ -19,7 +19,7 @@ export function TraitRadar({ traits }: { traits: DriverTrait[] }) {
   const polygon = (values: number[]) => values.map((value, index) => point(index, (RADIUS * value) / 100).join(",")).join(" ");
   const previous = traits.flatMap((trait) => (trait.previous.score === null ? [] : [trait.previous.score]));
   return (
-    <svg viewBox="0 0 480 320" className="mx-auto mt-2 h-auto w-full max-w-lg overflow-visible text-[16px] sm:text-[13px]" aria-hidden="true" data-testid="driver-fingerprint-graph">
+    <svg viewBox="0 0 480 320" className="mx-auto mt-2 h-auto w-full max-w-lg overflow-visible text-app-heading sm:text-app-detail" aria-hidden="true" data-testid="driver-fingerprint-graph">
       {[33, 66, 100].map((ring) => (
         <polygon key={ring} points={polygon(traits.map(() => ring))} className="fill-none stroke-app-border" />
       ))}
