@@ -11,6 +11,7 @@
 
 ### Fixes
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
+- Reprocessing a session that is still recording is now refused, instead of failing or dropping its newest laps.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.

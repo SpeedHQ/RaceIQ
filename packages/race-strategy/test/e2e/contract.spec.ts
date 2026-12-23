@@ -76,6 +76,10 @@ test("invalid native lap contributes completion and fuel rate but not pace, live
     const source = await sourceSession(api, "641");
     await expect.poll(async () => (await summaries(api, source.id)).reduce((sum, item) => sum + item.completedLaps, 0)).toBe(3);
     await assertContribution(source.id);
+    const whileRecording = await api.post(`/api/sessions/${source.id}/reprocess`, { timeout: 60_000 });
+    expect(whileRecording.status(), await whileRecording.text()).toBe(409);
+    await assertContribution(source.id);
+    await runtime.restart();
     const rebuilt = await api.post(`/api/sessions/${source.id}/reprocess`, { timeout: 60_000 });
     expect(rebuilt.ok(), await rebuilt.text()).toBe(true);
     await assertContribution(source.id);
