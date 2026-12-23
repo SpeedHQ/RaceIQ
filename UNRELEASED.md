@@ -4,6 +4,7 @@
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+- Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
