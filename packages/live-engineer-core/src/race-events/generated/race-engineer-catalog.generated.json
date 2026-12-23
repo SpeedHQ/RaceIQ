@@ -1522,7 +1522,7 @@
         "fm-2023": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "the lap-time callout announces every completed lap, timed or untimed"
+          "why": "the lap-time callout covers completed laps"
         },
         "f1-2025": {
           "status": "not-built",
@@ -1547,12 +1547,12 @@
         "lmu": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "the lap-time callout announces every completed lap, timed or untimed"
+          "why": "the lap-time callout covers completed laps"
         },
         "ams2": {
           "status": "not-built",
           "reasonCode": "no-game-branch",
-          "why": "the lap-time callout announces every completed lap, timed or untimed"
+          "why": "the lap-time callout covers completed laps"
         },
         "gt7": {
           "status": "not-built",
@@ -1708,7 +1708,7 @@
         "fm-2023": {
           "status": "supported",
           "source": "frame",
-          "method": "every completed lap once, timed when a lap time is published",
+          "method": "completed lap time, on or off pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -1803,7 +1803,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "every completed lap once, untimed on pit road or without a lap time",
+          "method": "completed lap time, from the lap clock when no time is published, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -1811,6 +1811,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
+            "timing.current-lap",
             "timing.current-lap-valid"
           ],
           "variants": {
@@ -1822,7 +1823,7 @@
         "ams2": {
           "status": "supported",
           "source": "frame",
-          "method": "every completed lap once, untimed on pit road or without a lap time",
+          "method": "completed lap time, from the lap clock when no time is published, skipped when on pit road",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -1830,6 +1831,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
+            "timing.current-lap",
             "timing.current-lap-valid"
           ],
           "variants": {

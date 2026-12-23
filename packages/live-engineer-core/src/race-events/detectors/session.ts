@@ -517,6 +517,9 @@ interface LapSnapshot {
   bestTime?: number;
   lastTime?: number;
   lastSeen?: number;
+  elapsed?: number;
+  /** Seen from its first frame and never on pit road, so the lap clock at the line is a real lap time. */
+  measurable?: boolean;
   pending?: PendingLap;
 }
 
@@ -528,7 +531,7 @@ interface PendingLap {
 }
 
 interface LapOutcome {
-  payload: { lap: number; time?: number; improvement?: "personal-best" | "faster" };
+  payload: { lap: number; time: number; improvement?: "personal-best" | "faster"; invalid?: true };
   evidence: TelemetryVariableId[];
 }
 
@@ -536,6 +539,7 @@ const PACE_UPDATE_MIN_DELTA_S = 0.05;
 const PACE_UPDATE_MAX_DELTA_RATIO = 0.2;
 const MID_LAP_FRACTION = 0.5;
 const LATE_LAST_LAP_WINDOW_MS = 10_000;
+const MEASURED_LAP_DELAY_MS = 2_000;
 
 const lapImprovement = (previous: LapSnapshot, time: number): "personal-best" | "faster" | undefined => {
   if (previous.valid === false) return undefined;
@@ -554,12 +558,15 @@ const completedLap = (previous: LapSnapshot, current: LapSnapshot, lap: number, 
 
 const nextSnapshot = (frame: Reader, previous: LapSnapshot | undefined, lap: unknown, last: unknown, newLap: boolean): LapSnapshot => {
   const base: Partial<LapSnapshot> = previous ?? {};
+  const elapsed = frame.ok("timing.current-lap");
   return {
     lap,
     valid: frame.ok("timing.current-lap-valid"),
     bestTime: base.bestTime,
     lastTime: base.lastTime,
     lastSeen: finite(last) ? last : undefined,
+    elapsed: finite(elapsed) ? elapsed : undefined,
+    measurable: (newLap || (base.measurable === true && lap === base.lap)) && frame.ok("race.on-pit-road") !== true,
     pending: newLap ? undefined : base.pending,
   };
 };
@@ -570,23 +577,34 @@ const COMPLETED_LAP_EVIDENCE: Record<PitMode, readonly TelemetryVariableId[]> = 
   "pit-status": ["timing.lap-number", "timing.last-lap", "race.pit-status"],
 };
 
-const untimedLap = (lap: number): LapOutcome => ({ payload: { lap }, evidence: ["timing.lap-number"] });
+// LMU publishes no time (0) for an invalid lap, so its time comes from the lap clock just before the line.
+const measuredLap = (pending: PendingLap, current: LapSnapshot, last: unknown): LapOutcome | null => {
+  const time = pending.previous.measurable ? pending.previous.elapsed : undefined;
+  if (time === undefined || time <= 0) return null;
+  current.lastTime = undefined;
+  const invalid = finite(last) && last <= 0;
+  return {
+    payload: invalid ? { lap: pending.lap, time, invalid } : { lap: pending.lap, time },
+    evidence: ["timing.lap-number", "timing.last-lap", "timing.current-lap", "race.on-pit-road"],
+  };
+};
 
 const pitBlocksCompletion = (mode: PitMode, frame: Reader): boolean =>
   mode === "pit-road" ? frame.ok("race.on-pit-road") === true : mode === "pit-status" && isPitStatus(frame.ok("race.pit-status"));
 
 // Some games (LMU) publish the finished lap's time a few frames after the lap number ticks, so the
 // lap stays pending until last-lap moves off the value it showed before the line.
-const resolvePendingLap = (mode: PitMode, current: LapSnapshot, last: unknown, sessionTimeMs: number, announceUntimed: boolean): LapOutcome | null => {
+const resolvePendingLap = (mode: PitMode, current: LapSnapshot, last: unknown, sessionTimeMs: number, measureUntimed: boolean): LapOutcome | null => {
   const pending = current.pending;
   if (!pending) return null;
   if (finite(last) && last > 0 && last !== pending.staleTime) {
     current.pending = undefined;
     return completedLap(pending.previous, current, pending.lap, last, [...COMPLETED_LAP_EVIDENCE[mode]]);
   }
-  if (sessionTimeMs - pending.sinceMs <= LATE_LAST_LAP_WINDOW_MS) return null;
-  current.pending = undefined;
-  return announceUntimed ? untimedLap(pending.lap) : null;
+  const waitedMs = sessionTimeMs - pending.sinceMs;
+  const measured = measureUntimed && waitedMs > MEASURED_LAP_DELAY_MS ? measuredLap(pending, current, last) : null;
+  if (measured || waitedMs > LATE_LAST_LAP_WINDOW_MS) current.pending = undefined;
+  return measured;
 };
 
 const isNewLap = (lap: unknown, previousLap: unknown): boolean => finite(lap) && finite(previousLap) && lap > previousLap;
@@ -595,35 +613,28 @@ const dropPendingOnRewind = (current: LapSnapshot, previousLap: unknown): void =
   if (finite(current.lap) && finite(previousLap) && current.lap < previousLap) current.pending = undefined;
 };
 
-const openFinishedLap = (mode: PitMode, frame: Reader, sessionTimeMs: number, previous: LapSnapshot, current: LapSnapshot, untimedLapOffset: number | undefined): LapOutcome | null => {
-  const finishedLap = (previous.lap as number) + (untimedLapOffset ?? 0);
-  if (!pitBlocksCompletion(mode, frame)) {
-    current.pending = { previous, lap: finishedLap, staleTime: previous.lastSeen, sinceMs: sessionTimeMs };
-    return null;
-  }
-  return untimedLapOffset !== undefined ? untimedLap(finishedLap) : null;
-};
+interface LapTimesOptions {
+  lapOffset?: number;
+  dropOnRewind?: boolean;
+  measureUntimed?: boolean;
+}
 
-// `untimedLapOffset` makes every completed lap produce one outcome, numbered `previous lap + offset`.
-const lapTimesStep = (mode: PitMode, frame: Reader, sessionTimeMs: number, state: EdgeState<LapSnapshot | undefined>, untimedLapOffset?: number): LapOutcome | null => {
+const lapTimesStep = (mode: PitMode, frame: Reader, sessionTimeMs: number, state: EdgeState<LapSnapshot | undefined>, options: LapTimesOptions = {}): LapOutcome | null => {
   const lap = frame.ok("timing.lap-number");
   const last = frame.ok("timing.last-lap");
   const previous = state.previous;
   const newLap = isNewLap(lap, previous?.lap);
   const current = nextSnapshot(frame, previous, lap, last, newLap);
+  state.previous = current;
   if (!state.armed) {
     state.armed = true;
-    state.previous = current;
     return null;
   }
-  state.previous = current;
-  const announceUntimed = untimedLapOffset !== undefined;
-  if (announceUntimed) dropPendingOnRewind(current, previous?.lap);
-  if (newLap) {
-    const untimed = openFinishedLap(mode, frame, sessionTimeMs, previous!, current, untimedLapOffset);
-    if (untimed) return untimed;
+  if (options.dropOnRewind) dropPendingOnRewind(current, previous?.lap);
+  if (newLap && !pitBlocksCompletion(mode, frame)) {
+    current.pending = { previous: previous!, lap: (previous!.lap as number) + (options.lapOffset ?? 0), staleTime: previous!.lastSeen, sinceMs: sessionTimeMs };
   }
-  return resolvePendingLap(mode, current, last, sessionTimeMs, announceUntimed);
+  return resolvePendingLap(mode, current, last, sessionTimeMs, options.measureUntimed === true);
 };
 
 const emitLapTime = (outcome: LapOutcome | null, emit: Emit<"lap-time", "lap-completed">): void => {
@@ -743,22 +754,22 @@ export const lapTimeSkippingPitRoad = defineHandler({
   run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("pit-road", frame, sessionTimeMs, state), emit); },
 });
 
-export const completedLapIgnoringPit = (lapOffset: number) => defineHandler({
-  event: "lap-time", method: "every completed lap once, timed when a lap time is published",
+export const lapTimeIgnoringPit = (lapOffset: number) => defineHandler({
+  event: "lap-time", method: "completed lap time, on or off pit road",
   requires: ["timing.lap-number", "timing.last-lap"], readiness: [],
   optional: ["timing.current-lap-valid"],
   emits: ["lap-completed"],
   createState: lapSnapshotState,
-  run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("none", frame, sessionTimeMs, state, lapOffset), emit); },
+  run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("none", frame, sessionTimeMs, state, { lapOffset, dropOnRewind: true }), emit); },
 });
 
-export const completedLapUntimedOnPitRoad = defineHandler({
-  event: "lap-time", method: "every completed lap once, untimed on pit road or without a lap time",
+export const lapTimeMeasuringUntimedLaps = defineHandler({
+  event: "lap-time", method: "completed lap time, from the lap clock when no time is published, skipped when on pit road",
   requires: ["timing.lap-number", "timing.last-lap"], readiness: [],
-  optional: ["timing.current-lap-valid", "race.on-pit-road"],
+  optional: ["timing.current-lap-valid", "timing.current-lap", "race.on-pit-road"],
   emits: ["lap-completed"],
   createState: lapSnapshotState,
-  run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("pit-road", frame, sessionTimeMs, state, 0), emit); },
+  run({ frame, sessionTimeMs }, state, emit) { emitLapTime(lapTimesStep("pit-road", frame, sessionTimeMs, state, { dropOnRewind: true, measureUntimed: true }), emit); },
 });
 
 export const paceUpdateSkippingPitStatus = defineHandler({
