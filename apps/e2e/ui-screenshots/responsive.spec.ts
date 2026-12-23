@@ -63,10 +63,10 @@ async function closeClassificationNotice(page: Page) {
 async function waitForSessionView(page: Page, view: SessionView) {
   const workspace = page.locator("[data-responsive-workspace]");
   if (view === "Debrief") {
-    await expect(workspace.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
+    await expectBranchFeature(workspace.getByTestId("session-debrief"));
     await expect(workspace.getByTestId("debrief-track-map")).toBeVisible({ timeout: 30_000 });
   } else {
-    await expectBranchFeature(workspace.getByRole("navigation", { name: "Analyse", exact: true }).locator('a[aria-current="page"]').filter({ hasText: view }));
+    await expectBranchFeature(workspace.getByRole("navigation", { name: "Analyse", exact: true }).locator('a[aria-current="page"]').filter({ hasText: view === "Track" ? "Analyse" : view }));
     if (view === "Track") {
       await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
     } else if (view === "Coaching") {

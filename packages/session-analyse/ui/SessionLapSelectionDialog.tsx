@@ -180,8 +180,8 @@ function LapRow({ lap, reason, selected, primary, locked, bestLapTime, bestSecto
       <label className={`flex shrink-0 items-center pl-4 pr-3 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>
         <input id={checkboxId} type="checkbox" className="size-4 shrink-0 accent-app-accent" aria-label={m.review_display_lap({ lap: lap.lapNumber })} checked={selected} disabled={locked} onChange={(event) => onToggle(event.target.checked)} />
       </label>
-      <label className={`flex w-35 shrink-0 items-center pr-3 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>
-        <input type="radio" name="session-primary-lap" className="peer sr-only" aria-label={m.review_primary_lap({ lap: lap.lapNumber })} checked={primary} disabled={locked} onChange={onPrimary} />
+      <label className={`relative flex w-35 shrink-0 items-center pr-3 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>
+        <input type="radio" name="session-primary-lap" className="peer absolute inset-0 cursor-[inherit] opacity-0" aria-label={m.review_primary_lap({ lap: lap.lapNumber })} checked={primary} disabled={locked} onChange={onPrimary} />
         <span className={`rounded-full border px-2.5 py-1 text-app-label peer-focus-visible:outline-2 peer-focus-visible:outline-app-accent ${primary ? "border-app-accent bg-app-accent/15 font-semibold text-app-accent" : "border-app-border text-app-text-muted hover:text-app-text"}`}>{primary ? m.review_primary() : m.review_set_primary()}</span>
       </label>
       <label htmlFor={checkboxId} className={`flex min-w-0 flex-1 items-center gap-3 py-2.5 pr-4 ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>

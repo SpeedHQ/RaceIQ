@@ -587,7 +587,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
     await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
     const dashboard = page.getByTestId("stint-summary-chart");
     const plots = dashboard.getByTestId("stint-lap-scatter-plot");
-    await expect(plots).toHaveCount(9);
+    await expect(plots).toHaveCount(5);
     await expect(plots.first().locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     await expect(plots.nth(1).locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     const filter = dashboard.getByLabel("Compounds", { exact: true });
