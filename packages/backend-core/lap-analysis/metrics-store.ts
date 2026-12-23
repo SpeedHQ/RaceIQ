@@ -1,11 +1,11 @@
-import { and, asc, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapInsight } from "@raceiq/analysis-core/racing/analysis/laps/insights/types";
 import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { db, readDb } from "@raceiq/db"
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
-import { lapMetrics, laps } from "@raceiq/db/schema";
+import { lapMetrics, laps, sessions } from "@raceiq/db/schema";
 import { getLapById, getLapMetaForProfileScope, getLapsByIds } from "../db/lap-read-queries";
 import { loadGeneratedRacingLineReference, resolveLapSegments, STATIC_LAP_ANALYSIS_VERSION } from "./insights";
 import {
@@ -36,16 +36,21 @@ function rowInsights(row: MetricsRow): LapInsight[] | null {
   }
 }
 
-function rowScan(row: MetricsRow): ReturnType<typeof scanRecordedLap> | null {
-  const insights = rowInsights(row);
-  if (!insights) return null;
+function parseScan(row: Pick<MetricsRow, "insights" | "unavailableDetectors">): ReturnType<typeof scanRecordedLap> | null {
   try {
+    const insights: unknown = JSON.parse(row.insights);
     const unavailableDetectors: unknown = row.unavailableDetectors && JSON.parse(row.unavailableDetectors);
-    if (!Array.isArray(unavailableDetectors) || !unavailableDetectors.every(id => typeof id === "string")) return null;
-    return { insights, unavailableDetectors };
+    if (!Array.isArray(insights) || !Array.isArray(unavailableDetectors) || !unavailableDetectors.every(id => typeof id === "string")) return null;
+    return { insights: insights as LapInsight[], unavailableDetectors };
   } catch {
     return null;
   }
+}
+
+function rowScan(row: MetricsRow): ReturnType<typeof scanRecordedLap> | null {
+  const insights = rowInsights(row);
+  const scan = insights && parseScan(row);
+  return scan ? { ...scan, insights } : null;
 }
 
 function rowToMetrics(row: MetricsRow): LapMetrics | null {
@@ -228,6 +233,28 @@ export async function getCachedLapInsightsBatch(lapIds: number[]): Promise<Map<n
   return output;
 }
 
+const CACHED_SCAN_BATCH = 500;
+
+/**
+ * Current-version cached findings with their unavailable detectors, never
+ * computing. Insight detail text is left in stored units.
+ */
+export async function getCachedLapScansBatch(lapIds: readonly number[]): Promise<Map<number, ReturnType<typeof scanRecordedLap>>> {
+  const output = new Map<number, ReturnType<typeof scanRecordedLap>>();
+  const ids = [...new Set(lapIds)];
+  for (let start = 0; start < ids.length; start += CACHED_SCAN_BATCH) {
+    const rows = await readDb.select({ lapId: lapMetrics.lapId, insights: lapMetrics.insights, unavailableDetectors: lapMetrics.unavailableDetectors })
+      .from(lapMetrics)
+      .where(and(inArray(lapMetrics.lapId, ids.slice(start, start + CACHED_SCAN_BATCH)), eq(lapMetrics.insightVersion, STATIC_LAP_ANALYSIS_VERSION)))
+      .all();
+    for (const row of rows) {
+      const scan = parseScan(row);
+      if (scan) output.set(row.lapId, scan);
+    }
+  }
+  return output;
+}
+
 export async function getOrComputeLapInsightsBatch(lapIds: number[]): Promise<Map<number, LapInsight[]>> {
   const output = new Map<number, LapInsight[]>();
   if (lapIds.length === 0) return output;
@@ -272,14 +299,22 @@ export async function backfillLapInsights(options: {
   limit: number;
   afterLapId?: number;
   force?: boolean;
+  gameId?: GameId;
+  since?: string;
 }): Promise<LapInsightBackfillReport> {
   const limit = Math.max(1, Math.min(500, Math.trunc(options.limit)));
   const afterLapId = options.afterLapId ?? 0;
   const stale = or(isNull(lapMetrics.lapId), ne(lapMetrics.insightVersion, STATIC_LAP_ANALYSIS_VERSION));
   const candidates = await readDb.select({ lapId: laps.id })
     .from(laps)
+    .innerJoin(sessions, eq(laps.sessionId, sessions.id))
     .leftJoin(lapMetrics, eq(lapMetrics.lapId, laps.id))
-    .where(and(gt(laps.id, afterLapId), options.force ? undefined : stale))
+    .where(and(
+      gt(laps.id, afterLapId),
+      options.force ? undefined : stale,
+      options.gameId ? eq(sessions.gameId, options.gameId) : undefined,
+      options.since ? sql`julianday(${laps.createdAt}) >= julianday(${options.since})` : undefined,
+    ))
     .orderBy(asc(laps.id))
     .limit(limit)
     .all();

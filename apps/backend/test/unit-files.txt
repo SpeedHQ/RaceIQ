@@ -47,6 +47,7 @@ apps/backend/test/archive/bounded-unzip.test.ts
 apps/backend/test/db/migrations/migrations.test.ts
 apps/backend/test/db/migrations/runner-idempotence.test.ts
 apps/backend/test/driver-profile/fingerprint.test.ts
+apps/backend/test/driver-profile/overview.test.ts
 apps/backend/test/driver-profile/prompt.test.ts
 apps/backend/test/driver-profile/style.test.ts
 apps/backend/test/driver-profile/trend-provenance.test.ts

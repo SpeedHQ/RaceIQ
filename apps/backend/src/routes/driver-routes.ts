@@ -2,6 +2,7 @@
  * Driver profiling routes.
  *
  * `GET /api/drivers/profile` — deterministic fingerprint, no model call.
+ * `GET /api/drivers/profile/overview` — career, traits, faults and pace from cached data.
  * `GET /api/drivers/profile/runs` — run history and provider status.
  * `POST /api/drivers/profile/runs` — explicit run or retry.
  *
@@ -14,6 +15,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { loadDriverProfile } from "../driver-profile/load";
+import { loadDriverProfileOverview } from "../driver-profile/load-overview";
 import {
   getDriverProfileRunStatus,
   resolveDriverProfileScopeNames,
@@ -40,6 +42,12 @@ export const driverRoutes = new Hono()
     const fingerprint = await loadDriverProfile({ ...scope, computeMissingInsights: true });
     const { gameName } = resolveDriverProfileScopeNames(scope);
     return c.json({ fingerprint, gameName });
+  })
+  .get("/api/drivers/profile/overview", async (c) => {
+    const parsedGame = GameIdSchema.safeParse(c.req.header("x-game-id"));
+    if (!parsedGame.success) return c.json({ error: "Missing or unknown X-Game-Id header" }, 400);
+
+    return c.json(await loadDriverProfileOverview({ gameId: parsedGame.data }));
   })
   .get("/api/drivers/profile/runs", zValidator("query", RunsQuerySchema), async (c) => {
     const gameId = c.req.header("x-game-id");
