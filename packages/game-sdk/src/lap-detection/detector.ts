@@ -18,7 +18,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ILapDetector, LapDetectorOptions, LapOwnershipSource, LapOwnershipTransition, DetectorOwnershipState } from "./types";
 import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
-import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
+import type { PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
 import { computeLapSectors as computeLapSectorsHelper, computeNativeSectorTimeline } from "@raceiq/telemetry-core/processor/sectors";
@@ -134,11 +134,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private get _lapFrameCount() { return this.state.lapFrameCount; }
   private set _lapFrameCount(v: number) { this.state.lapFrameCount = v; }
   private get currentPitCycleReason() { return this.state.currentPitCycleReason as PitCycleReason | null; }
-  private set currentPitCycleReason(v: PitCycleReason | null) { this.state.currentPitCycleReason = v; }
   private get nextPitCycleReason() { return this.state.nextPitCycleReason as PitCycleReason | null; }
-  private set nextPitCycleReason(v: PitCycleReason | null) { this.state.nextPitCycleReason = v; }
-  private get forzaRaceOffObserved() { return this.state.forzaRaceOffObserved; }
-  private set forzaRaceOffObserved(v: boolean) { this.state.forzaRaceOffObserved = v; }
+  private get raceOffObserved() { return this.state.raceOffObserved; }
 
   private traceCapture(game: string, event: string, fields: Record<string, unknown>): void {
     this.logger?.trace({ component: "capture", event, game, ...fields }, "Lap capture trace");
@@ -154,9 +151,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     this.onLapSaved = opts.callbacks?.onLapSaved;
     this.engine = new OrdinalDetectorEngine({
       now: () => Date.now(),
-      ...(this.lapPolicy.resolveLapReset ? { resolveLapReset: this.lapPolicy.resolveLapReset } : {}),
-      ...(this.lapPolicy.isRunningStart ? { isRunningStart: this.lapPolicy.isRunningStart } : {}),
-      ...(this.lapPolicy.resolveIncompleteLapTime ? { resolveIncompleteLapTime: this.lapPolicy.resolveIncompleteLapTime } : {}),
       log: (message) => console.log(message),
       createSession: async (packet) => {
         const created = await this.startNewSession(packet);
@@ -180,15 +174,6 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         this.pendingIncompleteLapId = null;
         await this.db.deleteLap(id);
         return "retain";
-      },
-      pitTransition: (previous, next, raceOffObserved) => {
-        const evidence = forzaPitTransitionEvidence(previous, next, raceOffObserved);
-        if (evidence.detected) {
-          this.currentPitCycleReason = mergePitCycleReason(this.currentPitCycleReason, "inlap");
-          this.nextPitCycleReason = mergePitCycleReason(this.nextPitCycleReason, "outlap");
-          console.log(`[Lap] FM pit transition: raceOff=${evidence.raceOffObserved} timingGap=${evidence.timingGap} fuel=${evidence.fuelIncreased} tires=${evidence.tireWearRefreshed}`);
-        }
-        return evidence.detected;
       },
       finalizeLap: (packet) => this.onLapComplete(packet),
       finalizeIncompleteLap: (_state, lapTime) => this.finalizeLapIfNeeded(lapTime),
@@ -222,7 +207,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       },
       finalizeSession: async () => { this.currentSession = null; },
-    }, { bypassPacketRateFilter: this.bypassPacketRateFilter });
+    }, { bypassPacketRateFilter: this.bypassPacketRateFilter, policy: this.lapPolicy });
   }
   clampCurrentLapOwnership(endOrdinal: number): void { this.engine.clampCurrentLapOwnership(endOrdinal); }
 
@@ -610,7 +595,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       tireWearAtLapStart: this.tireWearAtLapStart,
       currentPitCycleReason: this.currentPitCycleReason,
       nextPitCycleReason: this.nextPitCycleReason,
-      forzaRaceOffObserved: this.forzaRaceOffObserved,
+      raceOffObserved: this.raceOffObserved,
       tireWearHistoryLength: this._tireWearHistory?.length ?? 0,
     };
   }

@@ -17,12 +17,13 @@ raw frame offsets for replay.
 Factories live in each `packages/backend-core/games/<game>/index.ts`. Detector IDs are stored
 with sessions; changing an ID marks older recordings eligible for reprocessing.
 
-## FM and F1: `LapDetector`
+## Shared ordinal lifecycle
 
-`packages/backend-core/lap-detection/detector.ts` uses the pure decisions in
-`packages/backend-core/lap-detection/boundaries.ts`:
+`LapDetector` (`packages/game-sdk/src/lap-detection/detector.ts`) drives
+`OrdinalDetectorEngine` in `packages/telemetry-core/src/processor/`. The pure
+decisions in `boundaries.ts`:
 
-- `detectSessionBoundary()` handles car/track changes, F1 session UID changes,
+- `detectSessionBoundary()` handles car/track changes, session UID changes,
   lap/distance resets, and silence.
 - `detectLapBoundary()` handles normal increments, skipped lap numbers, and
   backward movement.
@@ -32,6 +33,23 @@ with sessions; changing an ID marks older recordings eligible for reprocessing.
 A decreasing `TimestampMS` within one lap marks that lap as `rewind`. A
 packet-rate filter suppresses low-rate menu/post-race trickle. The detector also
 tracks fuel and tyre-wear history and can report debug state.
+
+### Game lifecycle policy
+
+The shared engine has no game branches. Rules that differ per game belong to the
+game's `lapPolicy` (`LapLifecyclePolicy`). Live capture, reprocessing, and
+checkpoint prediction read the same object. Every hook is optional:
+
+| Hook | Default | Overridden by |
+| --- | --- | --- |
+| `resolveLapReset` | `detectLapReset()` | F1 (flashback), AMS2 (untimed line crossing) |
+| `continuesSession` | every boundary reason starts a new session | F1 (same-UID lap reset), Forza (silence) |
+| `isRepeatedFinish` | never | F1 |
+| `retainLapOnSilence` | off: a lap silent for 10 s is flushed | Forza |
+| `pitTransition` | none | Forza |
+| `isRunningStart` | lap timer restarts after more than 5 s | AMS2 |
+| `resolveIncompleteLapTime` | native lap timer of at least 10 s | AMS2 |
+| `replayPackets` | every captured packet | F1 |
 
 ## ACC: `LapDetectorAcc`
 
@@ -120,8 +138,10 @@ so a trailing partial lap is saved invalid rather than treated as complete.
 
 ## Tests
 
-- `apps/backend/test/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure FM/F1
+- `apps/backend/test/lap-analysis/detection/lap-boundary-reset.test.ts` covers pure
   boundary decisions.
+- `packages/telemetry-core/test/processor/lifecycle-policy.test.ts` covers the default
+  lifecycle rules and policy hooks.
 - `apps/backend/test/lap-analysis/lap-detector-ac.test.ts` covers ACC timing, partial starts,
   pit laps, session restarts, and duplicate protection.
 - `packages/game-iracing/test/iracing-sdk-lap-sectors.test.ts` covers iRacing timing-gate

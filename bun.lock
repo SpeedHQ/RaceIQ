@@ -572,10 +572,12 @@
     "packages/game-fm-2023": {
       "name": "@raceiq/game-fm-2023",
       "dependencies": {
+        "@raceiq/analysis-core": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
       },
       "devDependencies": {
         "@raceiq/backend-core": "workspace:*",

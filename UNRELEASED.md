@@ -32,6 +32,7 @@
 
 ### Internal
 
+- Game-specific lap lifecycle rules now live in each game's lap policy instead of the shared lap engine; long Forza pauses no longer log a false new session.
 - Race Engineer coverage no longer lists callouts that cannot fire in ACC, Automobilista 2, F1 25, Forza Motorsport, and iRacing, and a test fails when a supported callout depends on telemetry the live frame does not carry.
 - Isolate the legacy LMU opponent-removal integration test from background indexing and keep seeded LMU opponent-index dependencies stable across Playwright lanes. Stabilize Playwright checks for Forza tune cloning and F1 Spectate layout.
 - Test recordings and other files of 5 MB or more now live in the public SpeedHQ/raceiq-fixtures repository and are downloaded only when needed.

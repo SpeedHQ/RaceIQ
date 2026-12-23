@@ -15,6 +15,7 @@ import { initServerGameAdapters } from "../../src/games/init";
 import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
+import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -175,6 +176,16 @@ describe("LiveTelemetryPipeline live issue gating", () => {
     await detector.flushStaleLap?.();
     expect(db.laps).toHaveLength(0);
 
+    clockState.lastPacketTime = Date.now() - 10 * 60_000;
+    await pipeline.processPacket(pkt({
+      TimestampMS: 2_000,
+      CurrentLap: 31,
+      DistanceTraveled: 2_120,
+    }));
+    expect(db.sessions).toHaveLength(1);
+    expect((detector as unknown as { lapBuffer: TelemetryPacket[] }).lapBuffer).toHaveLength(61);
+    expect(db.laps).toHaveLength(0);
+
     await pipeline.finalizeCurrentSession();
     expect(db.laps).toHaveLength(1);
     expect(db.laps[0]).toMatchObject({
@@ -182,6 +193,36 @@ describe("LiveTelemetryPipeline live issue gating", () => {
       isValid: false,
       invalidReason: "incomplete",
     });
+  });
+
+  test("tags FM in-lap and out-lap when a race-off gap precedes the next lap", async () => {
+    const { pipeline, db } = makePipeline();
+    for (let index = 0; index < 60; index++) {
+      await pipeline.processPacket(pkt({
+        TimestampMS: 1_000 + index * 16,
+        CurrentLap: 30 + index / 60,
+        DistanceTraveled: 2_000 + index * 2,
+      }));
+    }
+    await pipeline.snapshotIncompleteLap();
+
+    // No timing, fuel, or tire evidence: only the observed race-off marks the pit.
+    for (let index = 0; index < 40; index++) {
+      await pipeline.processPacket(pkt({
+        LapNumber: 2,
+        LastLap: 31.5,
+        TimestampMS: 3_000 + index * 16,
+        CurrentLap: 0.1 + index * 0.5,
+        DistanceTraveled: 2_200 + index * 10,
+      }));
+    }
+    await pipeline.finalizeCurrentSession();
+
+    expect(db.sessions).toHaveLength(1);
+    expect(db.laps.map((lap) => [lap.lapNumber, lap.classification])).toEqual([
+      [1, "in_lap"],
+      [2, "out_lap"],
+    ]);
   });
 
   test("recognizes FM race-off packets without treating silence as race-off", () => {
@@ -197,7 +238,7 @@ describe("LiveTelemetryPipeline live issue gating", () => {
 
   test("finalizes retained Forza snapshot ownership without inserting a duplicate lap", async () => {
     const db = new CapturingDbAdapter();
-    const detector = new LapDetector({ db, bypassPacketRateFilter: true });
+    const detector = new LapDetector({ db, bypassPacketRateFilter: true, policy: FM_2023_LAP_DETECTOR_POLICY });
     const ownership: Array<{ kind: string; window: { status: string; startOffset: number | null; frameCount: number } | null }> = [];
     detector.subscribeOwnership((transition) => ownership.push({
       kind: transition.kind,
