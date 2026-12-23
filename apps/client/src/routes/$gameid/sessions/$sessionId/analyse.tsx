@@ -1,4 +1,4 @@
-import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { AnalyseRoute, SessionProcessingShell } from "@raceiq/session-analyse/ui";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { validateAnalyseSearch } from "@raceiq/session-analyse/contracts";
@@ -7,10 +7,9 @@ import { useSessions } from "../../../../hooks/session-queries";
 
 function GameSessionAnalyseRoute() {
   const { gameid, sessionId } = Route.useParams();
-  const { session: querySessionId } = useSearch({ strict: false }) as { session?: number };
   const gameId = gameIdForRoutePrefix(gameid);
   if (!gameId) throw new Error(`Unsupported Analyse route: ${gameid}`);
-  return <SessionAnalyseReadiness gameId={gameId} sessionId={querySessionId ?? Number(sessionId)} />;
+  return <SessionAnalyseReadiness gameId={gameId} sessionId={Number(sessionId)} />;
 }
 
 function SessionAnalyseReadiness({ gameId, sessionId }: { gameId: GameId; sessionId: number }) {

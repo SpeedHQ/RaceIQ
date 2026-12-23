@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cloud, CloudLightning, CloudOff, CloudRain, CloudSun, Flag, Gauge, Sun, Timer } from "lucide-react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ProcessingMetadata, SessionRecap as SessionRecapDto } from "@raceiq/shared/racing/sessions/types";
-import { indexProcessingById, useSessionRecap, useSessions } from "../hooks/session-queries";
+import { indexProcessingById, useSessionRecapWithEvidence, useSessions } from "../hooks/session-queries";
 import { ProcessingStatus } from "./ProcessingStatus";
 import { m } from "@/paraglide/messages";
 import { useTrackOutline, useTrackSectorBoundaries } from "../hooks/track-queries";
@@ -353,7 +353,7 @@ export function SessionRecap({ sessionId, gameId: gameIdProp, linkToAnalyse = fa
   const processing = sessionProcessingStatus.byId.get(sessionId);
   const processingLoading = sessionProcessingStatus.isLoading || processing == null;
   const processingReady = !processingLoading && processing?.state === "ready";
-  const { data: recap, isLoading, isError } = useSessionRecap(processingReady ? sessionId : null, gameId);
+  const { data: recap, isLoading, isError } = useSessionRecapWithEvidence(processingReady ? sessionId : null, gameId);
   const refreshProcessing = useCallback(() => { void sessionMetadataQuery.refetch(); }, [sessionMetadataQuery.refetch]);
   const { data: outlineData } = useTrackOutline(processingReady ? recap?.trackId : undefined, recap?.gameId ?? gameId);
   const { data: bounds } = useTrackSectorBoundaries(processingReady ? recap?.trackId : undefined, recap?.gameId ?? gameId);

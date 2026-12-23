@@ -1,5 +1,7 @@
 ### Features
 
+- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace, with detected issues, tires and stint trends on the same page.
+- Opening Analyse from a session now lets you choose up to 10 laps first, in a clearer lap picker with one-click fastest-lap options.
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: Infers cars who skip track or have had few incidents with graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 - Race Engineer: set the spotter, race engineer and flag callouts separately for each game; in Le Mans Ultimate, also choose yellow flags for all sectors, your sector and the next, or your sector only.
@@ -10,6 +12,8 @@
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
+- Pages and session tabs now open immediately while telemetry is still loading.
+- Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
 - Reprocessing a session that is still recording is now refused, instead of failing or dropping its newest laps.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
@@ -47,7 +51,7 @@
 - Race Engineer: iRacing: yellow, blue, and black flags are now called out.
 - Race Engineer: Assetto Corsa Competizione: penalty and rain callouts now work.
 - Race Engineer: Automobilista 2: the finish callout now works.
-- Race Engineer: Forza Motorsport, Automobilista 2, and Le Mans Ultimate: each completed lap is now called once, with the correct lap number.
+- Race Engineer: Forza Motorsport, Automobilista 2, and Le Mans Ultimate: lap times are now called once per lap, pit laps without a time stay silent, and in Automobilista 2 and Le Mans Ultimate invalid laps get their time too.
 - Race Engineer: Assetto Corsa Competizione and F1 25: tyres that are already hot on the first lap are now called out.
 - Race Engineer: F1 25 and iRacing: final-lap and green-flag callouts no longer play outside races.
 - Race Engineer: Le Mans Ultimate: formation and green-flag callouts now work at race starts.
@@ -66,6 +70,7 @@
 ### Internal
 
 - Game-specific lap lifecycle rules now live in each game's lap policy instead of the shared lap engine; long Forza pauses no longer log a false new session.
+- UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
 - `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
 - The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.
 - Client warnings and errors in the server log now include `clientSource`, the file, line and function they came from.
