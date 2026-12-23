@@ -1,5 +1,7 @@
 ### Features
 
+- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace, with detected issues, tires and stint trends on the same page.
+- Opening Analyse from a session now lets you choose up to 10 laps first, in a clearer lap picker with one-click fastest-lap options.
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: Infers cars who skip track or have had few incidents with graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 - Race Engineer: set the spotter, race engineer and flag callouts separately for each game; in Le Mans Ultimate, also choose yellow flags for all sectors, your sector and the next, or your sector only.
@@ -10,6 +12,8 @@
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
+- Pages and session tabs now open immediately while telemetry is still loading.
+- Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
@@ -64,6 +68,7 @@
 
 ### Internal
 
+- UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
 - `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
 - The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.
 - Client warnings and errors in the server log now include `clientSource`, the file, line and function they came from.

@@ -44,7 +44,7 @@ async function sessionFor(api: APIRequestContext, carId: string): Promise<Strate
   return session!;
 }
 
-test("session Overview ends with stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
+test("session Debrief shows stint trends and preserves optional comparison", async ({ browser, playwright }, testInfo) => {
   const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-session-stints"));
   const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
@@ -53,8 +53,9 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await ingestNativeRun({ carId: 642, laps: [measuredLap, measuredLap, measuredLap] }, runtime.udpPort);
     const session = await sessionFor(api, "642");
     await expect.poll(async () => (await stints(api, session.id))[0]?.fuel.value).toBeCloseTo(0.02, 5);
-    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse`;
+    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse/debrief`;
     await page.goto(url);
+    await expect(page.getByTestId("session-debrief")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Stint trends", exact: true })).toBeVisible();
     const analysis = page.getByTestId("stint-analysis");
@@ -68,11 +69,6 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(analysis.getByRole("group", { name: "Tire temperature" })).toHaveCount(0);
     await expect(cards.getByRole("checkbox")).toHaveCount(0);
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    const tires = await page.getByText("Tires at end of lap", { exact: true }).boundingBox();
-    const statistics = await analysis.boundingBox();
-    expect(tires).not.toBeNull();
-    expect(statistics).not.toBeNull();
-    expect(statistics!.y).toBeGreaterThan(tires!.y + tires!.height);
     await analysis.scrollIntoViewIfNeeded();
     await analysis.screenshot({ path: testInfo.outputPath("single-stint-desktop.png") });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -101,9 +97,10 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await expect(page.locator("html")).toHaveAttribute("data-navigation-probe", "retained");
     await selection.nth(1).uncheck();
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
-    await page.getByRole("button", { name: "Analyse", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Analyse", exact: true }).click();
     await expect(analysis).toHaveCount(0);
-    await page.getByRole("button", { name: "Overview", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true }).click();
     await expect(stintCards).toHaveCount(2);
 
     await runtime.crash();
@@ -114,6 +111,46 @@ test("session Overview ends with stint trends and preserves optional comparison"
     await page.reload();
     await expect(cards).toHaveCount(0);
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
+  } finally {
+    await context.close();
+    await api.dispose();
+    await runtime.stop();
+  }
+});
+
+test("stint trends state that fuel was not recorded instead of showing zero rates", async ({ browser, playwright }, testInfo) => {
+  const runtime = await StrategyRuntime.start(testInfo.outputPath("test-data-stint-zero-fuel"));
+  const api = await playwright.request.newContext({ baseURL: runtime.apiURL });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  try {
+    const unfuelledLap: NativeLap = { ...measuredLap, fuelUsed: 0 };
+    await ingestNativeRun({ carId: 642, laps: [unfuelledLap, unfuelledLap, unfuelledLap] }, runtime.udpPort);
+    const session = await sessionFor(api, "642");
+    await expect.poll(async () => (await stints(api, session.id))[0]?.completedLaps).toBeGreaterThan(0);
+    await page.route(`**/api/sessions/${session.id}/stints`, async (route) => {
+      const response = await route.fetch();
+      const body = StintsResponseSchema.parse(await response.json());
+      const zero = { p50: 0, p95: 0 };
+      const unfuelled = body.stints.map((stint) => ({
+        ...stint,
+        fuel: { ...stint.fuel, value: 0, unit: "L/lap" },
+        fuelUnit: "L",
+        measuredFuelUsed: 0,
+        rateStatistics: stint.rateStatistics && { ...stint.rateStatistics, fuel: zero },
+        coldRateStatistics: zero,
+      }));
+      const [first] = unfuelled;
+      await route.fulfill({ response, json: { ...body, stints: [first!, { ...first!, id: `${first!.id}-second`, ordinal: first!.ordinal + 1 }] } });
+    });
+    await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
+    const analysis = page.getByTestId("stint-analysis");
+    await expect(analysis.getByText("Fuel use was not recorded for this session.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/(?<![\d.])0\.00 L\/lap/)).toHaveCount(0);
+    for (const checkbox of await analysis.getByRole("article").getByRole("checkbox").all()) await checkbox.check();
+    const comparison = page.getByTestId("stint-comparison");
+    await expect(comparison.getByRole("rowheader", { name: "FL", exact: true })).toBeVisible();
+    await expect(comparison.getByText(/fuel/i)).toHaveCount(0);
   } finally {
     await context.close();
     await api.dispose();
@@ -184,6 +221,9 @@ test("full-stint p50/p95 fuel and wear render and survive reload with per-metric
     await expect(chart.getByRole("status").filter({ hasText: /Select a lap/i })).toBeVisible();
     const firstPoint = plots.first().locator("[data-lap-id]").first();
     await expect(firstPoint).toHaveAttribute("aria-pressed", "false");
+    const lastPoint = plots.first().locator("[data-lap-id]").last();
+    await plots.first().hover({ position: { x: Number(await lastPoint.getAttribute("cx")), y: 2 } });
+    await expect(lastPoint, "hovering the chart away from a dot selects the nearest lap").toHaveAttribute("aria-pressed", "true");
     await firstPoint.hover();
     await expect(chart.locator("h3").filter({ hasText: "Lap 1" })).toBeVisible();
     await expect(firstPoint).toHaveAttribute("aria-pressed", "true");
@@ -262,6 +302,9 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     await ingestNativeRun({ carId: 639, timestampMs: 501_250, laps: [measuredLap, measuredLap] }, runtime.udpPort);
     const otherSession = await sessionFor(api, "639");
     await expect.poll(async () => (await lapMetrics(api, otherSession.id)).length).toBe(2);
+    // The capture is flushed once per second. A crash before that flush makes startup replay a shorter capture,
+    // which drops the last lap and the edits below. An idle packet window proves the flush ran.
+    await expect.poll(async () => z.object({ packetsPerSec: z.number() }).parse(await (await api.get("/api/status")).json()).packetsPerSec).toBe(0);
 
     await runtime.crash();
     for (const sessionId of [session.id, otherSession.id]) {
@@ -349,7 +392,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     const comparison = page.getByTestId("stint-comparison");
     await expect(comparison).toBeVisible();
     await expect(comparison).toBeFocused();
-    await expect(page.getByRole("button", { name: "View comparison", exact: true })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "View comparison", exact: true })).toHaveCount(1);
 
     const p50 = dashboard.getByLabel("p50", { exact: true });
     const p95 = dashboard.getByLabel("p95", { exact: true });
@@ -426,7 +469,7 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
         const bounds = plot.getBoundingClientRect();
         const viewport = plot.parentElement!.getBoundingClientRect();
         const chart = plot.closest('[data-testid="stint-summary-chart"]')!;
-        return bounds.width >= 560 && plot.parentElement!.scrollWidth >= bounds.width && viewport.width <= chart.clientWidth;
+        return bounds.width > 0 && bounds.width <= viewport.width && viewport.width <= chart.clientWidth;
       }),
     )).toBe(true);
     const articles = cards.getByRole("article");
@@ -544,7 +587,7 @@ test("E4 plots valid zero and partial per-lap metrics; filters tire compounds wi
     await page.goto(`${runtime.baseURL}/fm23/sessions/${session.id}/analyse`);
     const dashboard = page.getByTestId("stint-summary-chart");
     const plots = dashboard.getByTestId("stint-lap-scatter-plot");
-    await expect(plots).toHaveCount(9);
+    await expect(plots).toHaveCount(5);
     await expect(plots.first().locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     await expect(plots.nth(1).locator('[data-lap-id][data-value="0"]')).toHaveCount(1);
     const filter = dashboard.getByLabel("Compounds", { exact: true });
@@ -789,7 +832,7 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
     await expect(otherEvidence).toContainText(/· Historical evidence/i);
     await page.screenshot({ path: testInfo.outputPath("historical-evidence-desktop.png"), fullPage: true });
     const historySection = await openProjectionSection(page, "Projection history");
-    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse#stint-"]`) }).first();
+    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse/debrief#stint-"]`) }).first();
     await historyEntry.locator("summary").click();
     const historyLink = historyEntry.getByRole("link").first();
     const historyHref = await historyLink.getAttribute("href");

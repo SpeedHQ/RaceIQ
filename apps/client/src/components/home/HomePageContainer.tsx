@@ -109,7 +109,7 @@ export function HomePageContainer() {
   const sessionForNavigation = (session: DashboardRecentSession) => {
     if (sessionProcessing.isLoading || sessionProcessing.byId.get(session.id)?.state !== "ready") return;
     // A free-roam run is a single lap, not a session to analyse: open its replay.
-    const path = session.run ? `sessions/${session.id}/replay/${session.run.lapId}` : `sessions/${session.id}/analyse`;
+    const path = session.run ? `sessions/${session.id}/replay/${session.run.lapId}` : `sessions/${session.id}/analyse/debrief`;
     void navigate({ to: `${getGameRoute(session.gameId)}/${path}` as never });
   };
 

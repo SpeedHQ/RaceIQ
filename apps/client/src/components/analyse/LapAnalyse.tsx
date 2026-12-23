@@ -210,7 +210,7 @@ function LapAnalyseInner({ sessionId, initialLapId }: { sessionId?: number; init
   const handleAnalyseSession = useCallback(() => {
     if (analyseSessionProcessing?.state !== "ready") return;
     const routePrefix = routePrefixForGameId(gameId);
-    if (routePrefix && analyseSessionId != null) void navigate({ to: `/${routePrefix}/sessions/${analyseSessionId}/analyse` as never });
+    if (routePrefix && analyseSessionId != null) void navigate({ to: `/${routePrefix}/sessions/${analyseSessionId}/analyse/debrief` as never });
   }, [analyseSessionId, analyseSessionProcessing, gameId, navigate]);
   return (
     <div data-testid="lap-analyse-workspace" className="flex min-h-full min-w-0 flex-col @5xl/workspace:h-full @5xl/workspace:min-h-0 @5xl/workspace:overflow-hidden">

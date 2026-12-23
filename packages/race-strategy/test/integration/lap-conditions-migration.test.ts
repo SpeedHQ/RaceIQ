@@ -26,7 +26,7 @@ describe("v97 lap conditions migration", () => {
       const indexes = await client.execute("SELECT name FROM sqlite_master WHERE type='index' AND name IN ('lap_conditions_identity_wetness_idx','pit_stop_measurements_identity_idx')");
       expect(indexes.rows.map((row) => String(row.name)).sort()).toEqual(["lap_conditions_identity_wetness_idx", "pit_stop_measurements_identity_idx"]);
       expect(await runMigrations(client)).toBe(0);
-      expect((await client.execute("SELECT MAX(version) AS version FROM schema_migrations")).rows[0]?.version).toBe(100);
+      expect((await client.execute("SELECT MAX(version) AS version FROM schema_migrations")).rows[0]?.version).toBe(101);
     } finally {
       client.close();
     }
@@ -35,7 +35,7 @@ describe("v97 lap conditions migration", () => {
   test("v98 upgrades an existing v97 database with execution tables and derived_from", async () => {
     const client = await newMigratedClient(97);
     try {
-      expect(await runMigrations(client)).toBe(3);
+      expect(await runMigrations(client)).toBe(4);
       expect(await getAppliedVersions(client)).toContain(98);
       expect(await columns(client, "race_plans")).toContain("derived_from");
       const tables = await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('race_plan_executions','pit_lane_entries','race_strategy_states') ORDER BY name");
@@ -50,7 +50,7 @@ describe("v97 lap conditions migration", () => {
   test("v99 upgrades an existing v98 database with the events table", async () => {
     const client = await newMigratedClient(98);
     try {
-      expect(await runMigrations(client)).toBe(2);
+      expect(await runMigrations(client)).toBe(3);
       expect(await getAppliedVersions(client)).toContain(99);
       expect(await columns(client, "events")).toEqual(["created_at", "dedupe_key", "id", "lap", "payload", "session_id", "source", "type"]);
       expect(await runMigrations(client)).toBe(0);
@@ -66,7 +66,7 @@ describe("v97 lap conditions migration", () => {
       const sessionId = Number((await client.execute("SELECT id FROM sessions LIMIT 1")).rows[0]!.id);
       await client.execute({ sql: "INSERT INTO laps (session_id, lap_number, lap_time, is_valid) VALUES (?,?,?,?)", args: [sessionId, 1, 90, 1] });
       expect(await tableNames(client)).toEqual([]);
-      expect(await runMigrations(client)).toBe(4);
+      expect(await runMigrations(client)).toBe(5);
       expect(await getAppliedVersions(client)).toContain(97);
       expect(await getAppliedVersions(client)).toContain(98);
       expect(await tableNames(client)).toEqual(["lap_conditions", "pit_stop_measurements"]);
