@@ -57,19 +57,25 @@ function buildAxis(stints: StintSummary[], laps: StrategyLapMetric[]): LapAxis {
 }
 
 /** Percentiles stay per stint, so laps from different drivers, setups or compounds are never pooled. */
+function plottedSample(lap: StrategyLapMetric, metric: StintMetric, population: ThermalPopulation, selectedCompound: string) {
+  const tire = metric === "fuel" ? null : lap.tires[metric]!;
+  if (!inPopulation(lap, population) || tire && !matchesCompound(tire.compound, selectedCompound)) return null;
+  const { value, unit } = tire ?? lap.fuel;
+  if (value == null || !Number.isFinite(value)) return null;
+  return { value, unit, compound: tire?.compound ?? null };
+}
+
 function buildPlots({ laps, bands }: LapAxis, metric: StintMetric, population: ThermalPopulation, selectedCompound: string): Plot[] {
   const plots = new Map<RateUnit, Plot>();
   for (const { stint, start, end } of bands) {
     const pointsByUnit = new Map<RateUnit, Point[]>();
     for (let position = start; position <= end; position++) {
       const lap = laps[position]!;
-      const measurement = metric === "fuel" ? lap.fuel : lap.tires[metric]!;
-      const compound = metric === "fuel" ? null : lap.tires[metric]!.compound;
-      if (!inPopulation(lap, population) || metric !== "fuel" && !matchesCompound(compound, selectedCompound)) continue;
-      if (measurement.value == null || !Number.isFinite(measurement.value)) continue;
-      const points = pointsByUnit.get(measurement.unit) ?? [];
-      points.push({ lap, position, value: measurement.value, compound });
-      pointsByUnit.set(measurement.unit, points);
+      const sample = plottedSample(lap, metric, population, selectedCompound);
+      if (!sample) continue;
+      const points = pointsByUnit.get(sample.unit) ?? [];
+      points.push({ lap, position, value: sample.value, compound: sample.compound });
+      pointsByUnit.set(sample.unit, points);
     }
     for (const [unit, points] of pointsByUnit) {
       const values = points.map((point) => point.value);

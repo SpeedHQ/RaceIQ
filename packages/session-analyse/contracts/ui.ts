@@ -25,6 +25,8 @@ export interface SectorRangeModel { sectors: Record<CornerKey, Range>[]; domain:
 export interface ReviewExperiment { kind: VersionKind; experimentId: number; driverComment?: string | null; notes?: string | null }
 export interface SessionCarImage { url: string; studio?: boolean }
 interface TireSnapshot { tempC?: number; coreTempC?: number; carcassTempC?: number; wear?: number; pressure?: number; brakeTemp?: number }
+// Exported so hooks returning host queries can name their inferred type (TS4058).
+// fallow-ignore-next-line unused-type
 export interface QueryState<T> { data?: T; isLoading: boolean; isError: boolean; refetch: () => Promise<unknown> }
 
 export interface SessionAnalyseHost {

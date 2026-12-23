@@ -16,9 +16,9 @@ import { useFocusLapDetail } from "./useFocusLapDetail";
 import type { LapReview } from "./useLapReview";
 
 export function SessionDebriefRoute() {
-  const { sessionId, review, focusLap, basePath } = useSessionReview();
+  const { sessionId, review, focusLap } = useSessionReview();
   const { gameId, laps, displayedLaps, aligned } = review;
-  const { m, IRacingIncidentReport, useSessionRecap, useLapInsights, useUnits, CORNERS, tuneMetricValue, sectorIndexForTelemetryIndex } = useSessionAnalyseHost();
+  const { IRacingIncidentReport, useSessionRecap, useLapInsights, useUnits, CORNERS } = useSessionAnalyseHost();
   const recapQuery = useSessionRecap(sessionId, gameId);
   const recap = recapQuery.data;
   const bestLapId = recap?.bestLapId ?? null;
@@ -26,19 +26,10 @@ export function SessionDebriefRoute() {
   const { path, corners, sectorStarts, priorities } = useDebriefTrackData(recap, gameId, aligned.data, insightsQuery.data);
   const detail = useFocusLapDetail(review);
   const units = useUnits(gameId);
-  const [hoverFraction, setHoverFraction] = useState<number | null>(null);
-  const [pin, setPin] = useState<string | null>(null);
-  const pinnedIssue = detail.issues?.find((issue) => issueKey(issue) === pin);
-  const activeFraction = hoverFraction ?? pinnedIssue?.distanceFrac ?? null;
+  const { activeFraction, pinnedIssue, setHoverFraction, togglePin } = useIssueFocus(detail.issues);
 
-  const { telemetry, sectorTimes, sectorCount, metric } = detail;
-  const cursorIndex = activeFraction == null || telemetry.length === 0 ? undefined : Math.round(activeFraction * (telemetry.length - 1));
-  const cursor = cursorIndex === undefined ? undefined : Object.fromEntries(CORNERS.flatMap((corner, index) => {
-    const value = tuneMetricValue(telemetry[cursorIndex]!, metric, index);
-    return value === undefined ? [] : [[corner, value]];
-  }));
-  const cursorSector = cursorIndex === undefined || !sectorTimes ? undefined : sectorIndexForTelemetryIndex(cursorIndex, sectorTimes.boundaryIndices, sectorCount);
-  const formatValue = (value: number) => (metric.quantity === "temperature" ? `${units.temp(value).toFixed(1)} ${units.tempLabel}` : `${value.toFixed(metric.key === "wear" ? 0 : 1)} ${metric.unit}`);
+  const { metric } = detail;
+  const { cursor, cursorSector, formatValue } = useDebriefCursor(detail, activeFraction, units);
   const showMap = path != null || recap?.sectors != null;
 
   return (
@@ -46,24 +37,14 @@ export function SessionDebriefRoute() {
       {recap ? <KpiStrip recap={recap} /> : <SectionStatus isError={recapQuery.isError} onRetry={() => void recapQuery.refetch()} />}
       <div className="grid grid-cols-1 gap-3 @4xl/workspace:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <FindingsPanel
-          workOnNext={
-            !recap ? (
-              <p role="status" className="py-2 text-app-subtext text-app-text-muted">{recapQuery.isError ? m.review_debrief_load_error() : m.review_loading()}</p>
-            ) : bestLapId == null ? (
-              <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_valid_laps()}</p>
-            ) : !insightsQuery.data ? (
-              <div className="py-2"><SectionStatus isError={insightsQuery.isError} onRetry={() => void insightsQuery.refetch()} /></div>
-            ) : (
-              <PriorityList gameId={gameId} sessionId={sessionId} lapId={bestLapId} priorities={priorities} analysePath={`${basePath}/track`} activeFraction={activeFraction} onHover={setHoverFraction} />
-            )
-          }
+          workOnNext={<WorkOnNext recap={recap} recapQuery={recapQuery} insightsQuery={insightsQuery} priorities={priorities} activeFraction={activeFraction} onHover={setHoverFraction} />}
           detail={detail}
           corners={corners}
           issuesLap={bestLapId != null && bestLapId !== focusLap.id ? focusLap.lapNumber : null}
           activeFraction={activeFraction}
           pinnedIssue={pinnedIssue}
           onHover={setHoverFraction}
-          onTogglePin={(issue) => setPin(issue === pinnedIssue ? null : issueKey(issue))}
+          onTogglePin={togglePin}
           className={path ? "@4xl/workspace:h-[28rem]" : "@4xl/workspace:col-span-2 @4xl/workspace:max-h-[28rem]"}
         />
         {showMap && (
@@ -104,6 +85,46 @@ export function SessionDebriefRoute() {
       {gameId === "iracing" && <IRacingIncidentReport sessionId={sessionId} />}
     </div>
   );
+}
+
+type Host = ReturnType<typeof useSessionAnalyseHost>;
+
+function WorkOnNext({ recap, recapQuery, insightsQuery, priorities, activeFraction, onHover }: {
+  recap: SessionRecap | undefined;
+  recapQuery: ReturnType<Host["useSessionRecap"]>;
+  insightsQuery: ReturnType<Host["useLapInsights"]>;
+  priorities: Priority[];
+  activeFraction: number | null;
+  onHover: (fraction: number | null) => void;
+}) {
+  const { sessionId, review, basePath } = useSessionReview();
+  const { m } = useSessionAnalyseHost();
+  if (!recap) return <p role="status" className="py-2 text-app-subtext text-app-text-muted">{recapQuery.isError ? m.review_debrief_load_error() : m.review_loading()}</p>;
+  if (recap.bestLapId == null) return <p className="py-2 text-app-subtext text-app-text-muted">{m.review_no_valid_laps()}</p>;
+  if (!insightsQuery.data) return <div className="py-2"><SectionStatus isError={insightsQuery.isError} onRetry={() => void insightsQuery.refetch()} /></div>;
+  return <PriorityList gameId={review.gameId} sessionId={sessionId} lapId={recap.bestLapId} priorities={priorities} analysePath={`${basePath}/track`} activeFraction={activeFraction} onHover={onHover} />;
+}
+
+function useIssueFocus(issues: ReturnType<typeof useFocusLapDetail>["issues"]) {
+  const [hoverFraction, setHoverFraction] = useState<number | null>(null);
+  const [pin, setPin] = useState<string | null>(null);
+  const pinnedIssue = issues?.find((issue) => issueKey(issue) === pin);
+  const activeFraction = hoverFraction ?? pinnedIssue?.distanceFrac ?? null;
+  const togglePin = (issue: NonNullable<typeof issues>[number]) => setPin(issue === pinnedIssue ? null : issueKey(issue));
+  return { activeFraction, pinnedIssue, setHoverFraction, togglePin };
+}
+
+function useDebriefCursor(detail: ReturnType<typeof useFocusLapDetail>, activeFraction: number | null, units: ReturnType<Host["useUnits"]>) {
+  const { CORNERS, tuneMetricValue, sectorIndexForTelemetryIndex } = useSessionAnalyseHost();
+  const { telemetry, sectorTimes, sectorCount, metric } = detail;
+  const cursorIndex = activeFraction == null || telemetry.length === 0 ? undefined : Math.round(activeFraction * (telemetry.length - 1));
+  const cursor = cursorIndex === undefined ? undefined : Object.fromEntries(CORNERS.flatMap((corner, index) => {
+    const value = tuneMetricValue(telemetry[cursorIndex]!, metric, index);
+    return value === undefined ? [] : [[corner, value]];
+  }));
+  const cursorSector = cursorIndex === undefined || !sectorTimes ? undefined : sectorIndexForTelemetryIndex(cursorIndex, sectorTimes.boundaryIndices, sectorCount);
+  const formatValue = (value: number) => (metric.quantity === "temperature" ? `${units.temp(value).toFixed(1)} ${units.tempLabel}` : `${value.toFixed(metric.key === "wear" ? 0 : 1)} ${metric.unit}`);
+  return { cursor, cursorSector, formatValue };
 }
 
 function useDebriefTrackData(recap: SessionRecap | undefined, gameId: GameId, alignedSet: LapReview["aligned"]["data"], insights: LapInsight[] | undefined) {
