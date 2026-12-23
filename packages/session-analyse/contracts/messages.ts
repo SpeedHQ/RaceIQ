@@ -4,7 +4,6 @@ export interface SessionAnalyseMessages {
   recording_processing_running: () => string;
   recording_processing_failed: (inputs: { error: string }) => string;
   recording_processing_refresh: () => string;
-  analyse_lap_button: (inputs: { lap: string | number }) => string;
   analyse_tires_end_of_lap: () => string;
   label_analyse: () => string;
   label_speed: () => string;
@@ -126,7 +125,15 @@ export interface SessionAnalyseMessages {
   review_spread: () => string;
   review_status: () => string;
   review_time: () => string;
-  review_track: () => string;
+  review_replay_lap: (inputs: { lap: string | number }) => string;
+  review_issue_brake_lockup: () => string;
+  review_issue_bottoming: () => string;
+  review_issue_tyre_pressure: () => string;
+  review_issue_tyre_temp: () => string;
+  label_tires: () => string;
+  analyse_lap_number: (inputs: { lap: string | number }) => string;
+  dynamics_state_understeer: () => string;
+  dynamics_state_oversteer: () => string;
   review_track_fallback: (inputs: { ordinal: string | number }) => string;
   review_typical_lap_difference: () => string;
   review_valid_lap: () => string;

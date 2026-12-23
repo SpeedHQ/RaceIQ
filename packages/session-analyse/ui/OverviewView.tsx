@@ -1,7 +1,6 @@
-import { type SemanticTuneSample, wheelValue } from "@raceiq/analysis-core/racing/laps/semantic-tune";
+import { type SemanticTuneSample } from "@raceiq/analysis-core/racing/laps/semantic-tune";
 import { stintStats } from "@raceiq/analysis-core/racing/laps/stint-stats";
 import { SECTOR_COLOR_VARS } from "@raceiq/scene-3d/colors";
-import { tryGetGame } from "@raceiq/shared/games/registry";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import type { CornerKey, SessionAnalyseHost } from "../contracts/ui";
 import { useSessionAnalyseHost } from "./host";
@@ -20,11 +19,10 @@ interface OverviewViewProps {
 }
 
 export function OverviewView({ review, detail, sessionLabel, children }: OverviewViewProps) {
-  const { m, Button, SectorMap, sectorIndexForTelemetryIndex, metricDisplayValue, useTirePressureOptimal, useUnits } = useSessionAnalyseHost();
+  const { m, Button, SectorMap, sectorIndexForTelemetryIndex, metricDisplayValue, useUnits } = useSessionAnalyseHost();
   const { gameId, displayedLaps, focusLap, aligned } = review;
-  const { telemetry, sectorTimes, sectorCount, corners, metrics, metric, metricKey, setMetricKey, ranges, issues } = detail;
+  const { telemetry, sectorTimes, sectorCount, metrics, metric, metricKey, setMetricKey, ranges, issues } = detail;
   const units = useUnits(gameId);
-  const pressureOptimal = useTirePressureOptimal(gameId, focusLap?.carId);
   const reviewStats = useMemo(() => stintStats(displayedLaps), [displayedLaps]);
   // Only the hovered sector's bars show the cursor line.
   const [hoverPos, setHoverPos] = useState<{ sector: number; idx: number } | null>(null);
@@ -34,13 +32,13 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
   const readout = useMetricReadout(metric, units);
 
   return (
-    <>
+    <div className="space-y-3">
       <ReviewTrackStats stats={reviewStats} issueCount={issues?.length ?? 0} />
       {children}
-      <div className="border-b border-app-border">
-        <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-app-border">
-          <span className="text-app-compact font-semibold text-app-text-muted uppercase tracking-wider">{sessionLabel}</span>
-          <div className="flex gap-1 flex-wrap justify-end">
+      <section className="min-w-0 overflow-hidden rounded-lg border border-app-border bg-app-surface-alt/30">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-app-border px-4 py-2.5">
+          <span className="text-app-compact font-semibold uppercase tracking-wider text-app-text-muted">{sessionLabel}</span>
+          <div className="flex flex-wrap justify-end gap-1">
             {metrics.map((option) => (
               <Button
                 key={option.key}
@@ -54,7 +52,7 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
             ))}
           </div>
         </div>
-        <div className="border-b border-app-border px-3 py-2 text-app-micro text-app-text-dim">
+        <div className="border-b border-app-border px-4 py-2 text-app-micro text-app-text-dim">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold uppercase tracking-wider text-app-text-muted">{m.review_legend()}</span>
             <span className="inline-flex items-center gap-1">
@@ -71,8 +69,8 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
             </span>
           </div>
         </div>
-        <div className="grid grid-cols-1 @3xl/workspace:grid-cols-2">
-          <div className="min-w-0 border-b border-app-border @3xl/workspace:border-b-0 @3xl/workspace:border-r">
+        <div className="grid grid-cols-1 @4xl/workspace:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="min-w-0 border-b border-app-border p-2 @4xl/workspace:border-b-0 @4xl/workspace:border-r">
             {telemetry.length > 0 ? (
               <SectorMap
                 gameId={gameId}
@@ -97,17 +95,18 @@ export function OverviewView({ review, detail, sessionLabel, children }: Overvie
               <div className="p-4 text-xs text-app-text-dim">{aligned.isLoading ? m.review_loading() : m.review_no_telemetry()}</div>
             )}
           </div>
-          <SectorBreakdown detail={detail} units={units} hoveredSector={hoverPos?.sector} cursor={cursor} />
+          <div className="min-w-0 p-2">
+            <SectorBreakdown detail={detail} units={units} hoveredSector={hoverPos?.sector} cursor={cursor} />
+          </div>
         </div>
         {ranges && (
-          <div className="px-4 py-1.5 text-app-compact text-app-text-dim border-t border-app-border">
+          <div className="border-t border-app-border px-4 py-1.5 text-app-compact text-app-text-dim">
             {metric.label}: bars span min→max, tick = average · shared scale {Math.round(metricDisplayValue(metric, ranges.domain[0], units.temperatureUnit))}–
             {Math.round(metricDisplayValue(metric, ranges.domain[1], units.temperatureUnit))} {metric.quantity === "temperature" ? units.tempLabel : metric.unit}
           </div>
         )}
-      </div>
-      {gameId !== "iracing" && <EndOfLapTires review={review} corners={corners} telemetry={telemetry} pressureOptimal={pressureOptimal} />}
-    </>
+      </section>
+    </div>
   );
 }
 
@@ -192,31 +191,3 @@ function SectorBreakdown({ detail, units, hoveredSector, cursor }: {
   );
 }
 
-function EndOfLapTires({ review, corners, telemetry, pressureOptimal }: {
-  review: LapReview;
-  corners: FocusLapDetail["corners"];
-  telemetry: FocusLapDetail["telemetry"];
-  pressureOptimal: ReturnType<SessionAnalyseHost["useTirePressureOptimal"]>;
-}) {
-  const { m, TireGrid } = useSessionAnalyseHost();
-  const { gameId, aligned } = review;
-  const game = tryGetGame(gameId);
-  const healthAvailable = telemetry.some((sample) => wheelValue(sample, "tireWearFraction", 0) != null);
-  return (
-    <div>
-      {corners ? (
-        <TireGrid
-          title={m.analyse_tires_end_of_lap()}
-          corners={corners}
-          healthThresholds={game?.tireHealthThresholds ?? { green: 0.85, yellow: 0.7 }}
-          tempThresholds={{ blue: 70, orange: 100, red: 110 }}
-          pressureOptimal={pressureOptimal}
-          brakeTempThresholds={game?.brakeTempThresholds}
-          healthAvailable={healthAvailable}
-        />
-      ) : (
-        <div className="p-3 text-xs text-app-text-dim">{aligned.isLoading ? m.review_loading_tyre_state() : m.review_no_stored_telemetry()}</div>
-      )}
-    </div>
-  );
-}

@@ -23,8 +23,9 @@ export interface SectorTimes { times: number[]; boundaryIndices: number[] }
 export interface Range { min: number; avg: number; max: number; n: number }
 export interface SectorRangeModel { sectors: Record<CornerKey, Range>[]; domain: [number, number] }
 export interface ReviewExperiment { kind: VersionKind; experimentId: number; driverComment?: string | null; notes?: string | null }
+export interface SessionCarImage { url: string; studio?: boolean }
 interface TireSnapshot { tempC?: number; coreTempC?: number; carcassTempC?: number; wear?: number; pressure?: number; brakeTemp?: number }
-interface QueryState<T> { data?: T; isLoading: boolean; isError: boolean; refetch: () => Promise<unknown> }
+export interface QueryState<T> { data?: T; isLoading: boolean; isError: boolean; refetch: () => Promise<unknown> }
 
 export interface SessionAnalyseHost {
   m: SessionAnalyseMessages;
@@ -39,6 +40,7 @@ export interface SessionAnalyseHost {
   SearchSelect: ComponentType<{ value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; ariaLabel?: string; className?: string }>;
   LapAnalyse: ComponentType<{ sessionId?: number }>;
   IRacingIncidentReport: ComponentType<{ sessionId: number }>;
+  LapTimeChart: ComponentType<{ sessionLaps: LapMeta[]; height?: number; yTicks?: number; maxLaps?: number }>;
   TireGrid: ComponentType<{
     title?: string;
     corners: Record<CornerKey, TireSnapshot>;
@@ -75,7 +77,7 @@ export interface SessionAnalyseHost {
   useSessions: () => QueryState<SessionMeta[]>;
   useSessionLaps: (sessionId: number | null) => QueryState<LapMeta[]>;
   useAlignedTelemetry: (lapIds: readonly number[], request: { step: 1 } | { step: 0.1; start: number; end: number } | null) => QueryState<AlignedLapSet>;
-  useLapIssues: (lapId: number | null) => { data?: TuneIssue[] };
+  useLapIssues: (lapId: number | null) => QueryState<TuneIssue[]>;
   useSessionRecap: (sessionId: number | null, gameId: GameId) => QueryState<SessionRecap>;
   useLapInsights: (lapId: number | null) => QueryState<LapInsight[]>;
   useTrackOutline: (trackId: string | undefined, gameId: GameId) => QueryState<{ points?: { x: number; z: number }[] } | { x: number; z: number }[] | null>;
@@ -86,6 +88,7 @@ export interface SessionAnalyseHost {
   usePersonalRacingLine: (gameId: GameId, trackId: string | undefined, carId: string | undefined) => QueryState<PersonalRacingLine>;
   useLapRacingLines: (gameId: GameId, lapIds: readonly number[], personalLapSetHash?: string) => QueryState<LapRacingLineComparison>[];
   useCarName: (carId: string | undefined) => QueryState<string>;
+  useCarImage: (gameId: GameId | null | undefined, carId: string | null | undefined) => SessionCarImage | undefined;
   useTrackName: (trackId: string | undefined) => QueryState<string>;
   useResolveNames: (trackIds: string[], carIds: string[]) => QueryState<{ trackNames: Record<string, string>; carNames: Record<string, string> }>;
   fetchReviewLaps: (gameId: GameId, trackId: string, carId: string, limit: number) => Promise<LapMeta[]>;

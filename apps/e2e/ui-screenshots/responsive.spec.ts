@@ -62,15 +62,16 @@ async function closeClassificationNotice(page: Page) {
 
 async function waitForSessionView(page: Page, view: SessionView) {
   const workspace = page.locator("[data-responsive-workspace]");
-  await expectBranchFeature(workspace.getByRole("navigation", { name: "Analyse", exact: true }).locator('a[aria-current="page"]').filter({ hasText: view }));
   if (view === "Debrief") {
+    await expect(workspace.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
     await expect(workspace.getByTestId("debrief-track-map")).toBeVisible({ timeout: 30_000 });
-  } else if (view === "Issues") {
-    await expect(workspace.getByText("Detected from telemetry", { exact: true })).toBeVisible();
-  } else if (view === "Analyse") {
-    await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
-  } else if (view === "Coaching") {
-    await expect(workspace.getByTestId("racing-line-trend-corner").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+  } else {
+    await expectBranchFeature(workspace.getByRole("navigation", { name: "Analyse", exact: true }).locator('a[aria-current="page"]').filter({ hasText: view }));
+    if (view === "Track") {
+      await expect(workspace.locator("[data-track-telemetry-lane] .u-over").first()).toBeVisible({ timeout: 30_000 });
+    } else if (view === "Coaching") {
+      await expect(workspace.getByTestId("racing-line-trend-corner").first()).toBeVisible({ timeout: RACING_LINE_TIMEOUT });
+    }
   }
   await page.waitForLoadState("networkidle");
   await expect(workspace.getByText(/^Loading/)).toHaveCount(0, { timeout: 30_000 });

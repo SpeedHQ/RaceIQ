@@ -1,6 +1,8 @@
-import { SessionOverviewRoute } from "@raceiq/session-analyse/ui";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/analyse/overview")({
-  component: SessionOverviewRoute,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/$gameid/sessions/$sessionId/analyse", params, search: true, replace: true });
+  },
+  component: () => null,
 });

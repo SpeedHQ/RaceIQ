@@ -38,7 +38,7 @@ export function cornerLabelsAt(corners: readonly { label: string; distanceStart:
   return [...new Set(labels)];
 }
 
-interface TrackPath {
+export interface TrackPath {
   viewBox: string;
   /** Longest side of the drawing, for sizing markers in track units. */
   span: number;

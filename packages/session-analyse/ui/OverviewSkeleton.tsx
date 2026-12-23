@@ -86,13 +86,13 @@ export function ReviewTrackStats({
   ];
 
   return (
-    <div className="grid flex-none grid-cols-2 gap-2 px-4 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6">
+    <div className="grid flex-none grid-cols-2 gap-3 @3xl/workspace:grid-cols-3 @5xl/workspace:grid-cols-6">
       {cells.map((cell) => (
-        <div key={cell.label} className="rounded bg-app-surface border border-t-0 border-app-border px-3 py-2" title={cell.title}>
+        <div key={cell.label} className="min-w-0 rounded-lg border border-app-border bg-app-bg px-3 py-2.5" title={cell.title}>
           <div className="text-app-caption uppercase tracking-wider text-app-text-dim">{cell.label}</div>
-          <div className="text-base font-mono tabular-nums text-app-text">
+          <div className="mt-1 text-base font-mono tabular-nums text-app-text">
             {cell.value}
-            {cell.unit && <span className="text-app-caption text-app-text-dim ml-1">{cell.unit}</span>}
+            {cell.unit && <span className="ml-1 text-app-caption text-app-text-dim">{cell.unit}</span>}
           </div>
         </div>
       ))}
@@ -116,7 +116,7 @@ export function ReviewOverviewSkeleton({ trackName, onBack }: { trackName?: stri
         <div className="flex gap-1">
           {(["overview", "s1", "s2", "s3", "track"] as const).map((v) => (
             <span key={v} className={`px-2.5 py-1 text-xs rounded border ${v === "overview" ? "border-app-accent text-app-accent bg-app-accent/10" : "border-app-border text-app-text-dim"}`}>
-              {v === "overview" ? m.review_overview() : v === "track" ? m.review_track() : m.review_sector({ sector: v.slice(1) })}
+              {v === "overview" ? m.review_overview() : v === "track" ? m.label_analyse() : m.review_sector({ sector: v.slice(1) })}
             </span>
           ))}
         </div>

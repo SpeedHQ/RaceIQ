@@ -173,7 +173,7 @@ function ReviewToolbar({ gameId, view, sectorCount, focusLap, evaluationLaps, be
 
 function ReviewBody({ test, experimentId, ...props }: Omit<ComponentProps<typeof ReviewDetailView>, "experimentId"> & { test: ReviewExperiment | undefined; experimentId: number | null | undefined }) {
   const notes = <ReviewNotes test={test} />;
-  if (props.view === "overview") return <OverviewView review={props.review} detail={props.detail}>{notes}</OverviewView>;
+  if (props.view === "overview") return <div className="p-3 @3xl/workspace:p-4"><OverviewView review={props.review} detail={props.detail}>{notes}</OverviewView></div>;
   return (
     <>
       {notes}

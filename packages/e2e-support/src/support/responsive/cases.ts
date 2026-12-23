@@ -19,7 +19,7 @@ interface ResponsivePage {
   sessionView?: SessionView;
 }
 
-export type SessionView = "Debrief" | "Overview" | "Issues" | "Analyse" | "Coaching";
+export type SessionView = "Debrief" | "Track" | "Coaching";
 
 const DESKTOP_ONLY = ["desktop"] as const;
 
@@ -31,9 +31,7 @@ export const RESPONSIVE_PAGES: readonly ResponsivePage[] = [
   { name: "fm23-sessions", path: "/fm23/sessions" },
   { name: "fm23-analyse", path: "/fm23/sessions/analyse" },
   { name: "acc-session-debrief", path: "/acc/sessions/{sessionId}/analyse", sessionView: "Debrief" },
-  { name: "acc-session-overview", path: "/acc/sessions/{sessionId}/analyse/overview", viewports: DESKTOP_ONLY, sessionView: "Overview" },
-  { name: "acc-session-issues", path: "/acc/sessions/{sessionId}/analyse/issues", viewports: DESKTOP_ONLY, sessionView: "Issues" },
-  { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Analyse" },
+  { name: "acc-session-track", path: "/acc/sessions/{sessionId}/analyse/track", viewports: DESKTOP_ONLY, sessionView: "Track" },
   { name: "acc-session-coaching", path: "/acc/sessions/{sessionId}/analyse/coaching", viewports: DESKTOP_ONLY, sessionView: "Coaching" },
   { name: "fm23-compare", path: "/fm23/compare" },
   { name: "fm23-cars", path: "/fm23/cars" },

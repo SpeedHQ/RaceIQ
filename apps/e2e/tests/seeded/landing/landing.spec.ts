@@ -41,8 +41,9 @@ test("global landing cards, period filters, and recent sessions navigate", async
     await expect(page.getByText("No valid laps are available for review.", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to Sessions", exact: true })).toBeVisible();
   } else {
-    await expect(page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: `Analyse lap ${reviewLaps[0].lapNumber}`, exact: true }).click();
+    await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+    await page.getByRole("button", { name: `Replay lap ${reviewLaps[0].lapNumber}`, exact: true }).click();
     await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/replay\/\d+(?:\?|$)/);
     await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
   }
@@ -118,9 +119,10 @@ for (const game of SEEDED_GAME_CASES) {
       await expect(page.getByText("No valid laps are available for review.", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Back to Sessions", exact: true })).toBeVisible();
     } else {
-      await expect(page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true })).toBeVisible();
+      await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
       const targetLap = reviewLaps[0];
-      await page.getByRole("button", { name: `Analyse lap ${targetLap.lapNumber}`, exact: true }).click();
+      await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+      await page.getByRole("button", { name: `Replay lap ${targetLap.lapNumber}`, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${targetLap.id}(?:\\?|$)`));
       await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
     }

@@ -1,10 +1,11 @@
 ### Features
 
-- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace; the previous landing page is still available under Overview.
+- Session analysis now opens on a Debrief showing your result, what to work on next, where you lost time, and your pace, with detected issues, tires and stint trends on the same page.
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+- Pages and session tabs now open immediately while telemetry is still loading.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
@@ -21,6 +22,6 @@
 
 ### Internal
 
-- UI change comments on pull requests now cover the session Debrief, Overview, Issues, Analyse, and Coaching pages.
+- UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
 - Isolate the legacy LMU opponent-removal integration test from background indexing and keep seeded LMU opponent-index dependencies stable across Playwright lanes. Stabilize Playwright checks for Forza tune cloning and F1 Spectate layout.
 - Test recordings and other files of 5 MB or more now live in the public SpeedHQ/raceiq-fixtures repository and are downloaded only when needed.
