@@ -66,6 +66,7 @@
 - Race Engineer: battles between cars ahead are now called out only when they are within 10 seconds; further away, you hear the gap to the next car instead.
 - AC Evo: the opening lap of a race is now saved as its own lap instead of being merged into lap 2.
 - Proximity radar and spotter: F1 25, AC Evo, and Le Mans Ultimate: cars on another track level, such as a bridge, are now ignored.
+- AI: RaceIQ now tells you when OpenRouter needs an API key, and when an API key could not be saved.
 
 ### Internal
 
