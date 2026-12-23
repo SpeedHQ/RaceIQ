@@ -37,7 +37,7 @@ export type LiveEngineerEventPhraseId =
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
   | `damage-group.${1 | 2 | 3}`
-  | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked" | "invalid"}`;
+  | `lap-completed.${"personal-best" | "faster-prefix" | "faster-suffix" | "faster-unmarked"}`;
 export type LiveEngineerPhraseId =
   | LiveEngineerEventPhraseId
   | "lap-time"
@@ -460,9 +460,8 @@ const FLAG_CALLOUTS: Readonly<Record<string, { flag: FlagKey; segment: string }>
 const damageCalloutsByComponent = new Map(damageCallouts.map((signal) => [signal.component, signal]));
 const DAMAGE_STAGE_SEGMENT = { 1: "", 2: "heavy-", 3: "severe-" } as const;
 const FASTER_LAP_PLACEMENTS = ["prefix", "suffix", "none"] as const;
-function qualifyLap(lapText: string, { improvement, invalid }: Readonly<Record<string, unknown>>, seed: string | undefined, locale: CalloutLocale): { text: string; phraseId: LiveEngineerEventPhraseId } {
+function encourageLap(lapText: string, improvement: unknown, seed: string | undefined, locale: CalloutLocale): { text: string; phraseId: LiveEngineerEventPhraseId } {
   const { personalBest, fasterPrefix, fasterSuffix } = locale.encouragement;
-  if (invalid === true) return { text: `${lapText} ${pickVariant(RACE_ENGINEER_EVENT_VARIANTS["lap-invalidated"]!({}, locale)!.variants, seed, "lap-invalidated")}`, phraseId: "lap-completed.invalid" };
   if (improvement === "personal-best") return { text: `${pickVariant(personalBest, seed, "lap-improvement/personal-best")} ${lapText}`, phraseId: "lap-completed.personal-best" };
   if (improvement !== "faster") return { text: lapText, phraseId: "lap-completed" };
   switch (pickVariant(FASTER_LAP_PLACEMENTS, seed, "lap-improvement/faster/placement")) {
@@ -546,8 +545,8 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
   if (lapTimeMs !== undefined) {
     const lap = renderLapTime(lapTimeMs, options.seed, { language: options.language });
     if (lap.segmentIds.length) {
-      const qualified = qualifyLap(lap.text, event.payload, options.seed, locale);
-      return { textKey: `live_engineer_${event.eventKey}`, phraseId: qualified.phraseId, text: qualified.text, segmentIds: lap.segmentIds, voiceMode };
+      const encouraged = encourageLap(lap.text, event.payload.improvement, options.seed, locale);
+      return { textKey: `live_engineer_${event.eventKey}`, phraseId: encouraged.phraseId, text: encouraged.text, segmentIds: lap.segmentIds, voiceMode };
     }
   }
   return { textKey: `live_engineer_${event.eventKey}`, phraseId, text, segmentIds: [segmentId], voiceMode };

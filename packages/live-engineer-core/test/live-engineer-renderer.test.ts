@@ -49,12 +49,6 @@ test("renders compound v3 pace and lap recipes", () => {
   });
 });
 
-test("an invalid lap is called with its time and that it does not count", () => {
-  const rendered = renderRaceEngineerEvent(eventOf("lap-completed", { lap: 2, time: 95.47, invalid: true }, "LapTimes"), { seed: "s" })!;
-  expect(rendered.phraseId).toBe(phrase("lap-completed.invalid"));
-  expect(rendered.text).toMatch(/one thirty-five point five\. (Lap invalidated\.|That lap won't count\.|Lap deleted\.)$/);
-});
-
 test("personal bests always get encouragement; faster laps vary its placement", () => {
   const seeds = Array.from({ length: 40 }, (_, index) => `s${index}`);
   for (const seed of seeds) {

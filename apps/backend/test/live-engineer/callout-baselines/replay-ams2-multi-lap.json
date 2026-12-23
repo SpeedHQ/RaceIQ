@@ -24,7 +24,6 @@
 [1659,"Position","position-changed",{"position":3,"previous":4,"scope":"overall"}],
 [1701,"Position","position-changed",{"position":2,"previous":3,"scope":"overall"}],
 [1709,"Position","position-changed",{"position":1,"previous":2,"scope":"overall"}],
-[2605,"LapTimes","lap-completed",{"lap":3}],
 [3262,"LapTimes","lap-completed",{"lap":4,"time":70.1697998046875,"improvement":"personal-best"}],
 [3835,"Fuel","fuel-low",{"remainingLaps":1.9992085739363035,"remainingVolume":1.8802911341190338,"fuelPerLap":0.9405177421867847}],
 [3882,"LapTimes","lap-completed",{"lap":5,"time":66.8199462890625,"improvement":"personal-best"}],
