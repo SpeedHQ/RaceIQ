@@ -59,6 +59,15 @@ describe("race-finished placement", () => {
     }
   });
 
+  test("AMS2 string finish status: finished fires once, retired and disqualified do not", () => {
+    for (const [status, expected] of [["1", ["race-finished"]], ["2", []], ["3", []]] as const) {
+      const step = harness("ams2", { ...race, "race.finish-status": "0", "race.race-position": 6 });
+      step(0);
+      expect(keysOf(step(1, { "race.finish-status": status }), "SessionEndMessages")).toEqual([...expected]);
+      expect(keysOf(step(2, { "race.finish-status": status }), "SessionEndMessages")).toEqual([]);
+    }
+  });
+
   test("a DNF or non-race session is not a finish", () => {
     const dnf = harness("lmu", { ...race, "race.finish-status": 0 });
     dnf(0);
@@ -78,6 +87,19 @@ describe("race start and final lap", () => {
     expect(keysOf(step(3, { "session.game-phase": 5 }), "LapCounter")).toEqual(["green-flag"]);
     expect(keysOf(step(4, { "session.game-phase": 6 }), "LapCounter")).toEqual([]);
     expect(keysOf(step(5, { "session.game-phase": 5 }), "LapCounter")).toEqual([]);
+  });
+
+  test.each(["race", "race-2"])("LMU %s: string game phases announce formation and green once", (sessionType) => {
+    const step = harness("lmu", { "session.session-type": sessionType, "session.game-phase": "2", "timing.lap-number": 0 });
+    step(0);
+    const calls = ["3", "3", "4", "5", "5"].flatMap((phase, index) => keysOf(step(index + 1, { "session.game-phase": phase }), "LapCounter"));
+    expect(calls).toEqual(["pre-lights", "green-flag"]);
+  });
+
+  test("LMU practice stays silent through formation and green", () => {
+    const step = harness("lmu", { "session.session-type": "practice-1", "session.game-phase": "2", "timing.lap-number": 0 });
+    step(0);
+    expect(["3", "5"].flatMap((phase, index) => keysOf(step(index + 1, { "session.game-phase": phase }), "LapCounter"))).toEqual([]);
   });
 
   test("F1 announces green at lights out", () => {

@@ -12,6 +12,13 @@ export interface SessionAnalyseMessages {
   view_2d: () => string;
   view_3d: () => string;
   review_apply: () => string;
+  review_search_laps: () => string;
+  review_search_laps_placeholder: () => string;
+  review_no_laps_match: () => string;
+  review_fastest_lap_only: () => string;
+  review_fastest_five_laps: () => string;
+  review_laps_selected: (inputs: { count: string | number; max: string | number }) => string;
+  review_set_primary: () => string;
   review_back_to_session: () => string;
   review_back_to_sessions: () => string;
   review_best: () => string;
@@ -21,8 +28,6 @@ export interface SessionAnalyseMessages {
   review_choose_at_least_one_lap: () => string;
   review_choose_laps_description: () => string;
   review_choose_laps_title: () => string;
-  review_choose_max_five_laps: () => string;
-  review_choose_primary_displayed_lap: () => string;
   review_choose_track_and_car: () => string;
   review_close: () => string;
   review_consistency: () => string;
@@ -61,7 +66,6 @@ export interface SessionAnalyseMessages {
   review_median: () => string;
   review_no_issues: () => string;
   review_no_issues_detected: () => string;
-  review_no_laps_match: () => string;
   review_no_laps_yet: () => string;
   review_no_stored_telemetry: () => string;
   review_no_telemetry: () => string;
@@ -109,8 +113,6 @@ export interface SessionAnalyseMessages {
   review_primary_lap: (inputs: { lap: string | number }) => string;
   review_primary_lap_label: (inputs: { lap: string | number }) => string;
   review_range: () => string;
-  review_search_laps: () => string;
-  review_search_laps_placeholder: () => string;
   review_sector: (inputs: { sector: string | number }) => string;
   review_sectors: () => string;
   review_select_lap: () => string;

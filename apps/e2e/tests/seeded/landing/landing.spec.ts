@@ -31,8 +31,8 @@ test("global landing cards, period filters, and recent sessions navigate", async
     .getByRole("button", { name: /^Analyse Session:/ }).first();
   await expect(recentSession).toBeVisible();
   await recentSession.click();
-  await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/analyse(?:\?|$)/);
-  const sessionId = Number(new URL(page.url()).pathname.match(/\/sessions\/(\d+)\/analyse$/)?.[1]);
+  await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/analyse\/debrief(?:\?|$)/);
+  const sessionId = Number(new URL(page.url()).pathname.match(/\/sessions\/(\d+)\/analyse\/debrief$/)?.[1]);
   expect(sessionId, "recent session destination ID").toBeGreaterThan(0);
   const reviewResponse = await page.request.get(`/api/laps/review?gameId=acc&sessionId=${sessionId}&limit=5`);
   expect(reviewResponse.ok()).toBe(true);
@@ -43,6 +43,7 @@ test("global landing cards, period filters, and recent sessions navigate", async
   } else {
     await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
     await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Analyse", exact: true }).click();
     await page.getByRole("button", { name: `Replay lap ${reviewLaps[0].lapNumber}`, exact: true }).click();
     await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/replay\/\d+(?:\?|$)/);
     await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });
@@ -110,7 +111,7 @@ for (const game of SEEDED_GAME_CASES) {
     const latestSessionAction = page.getByRole("link", { name: new RegExp(`Analyse Session: ${latestSession!.track.name ?? ""}`) });
     await expect(latestSessionAction).toBeVisible();
     await latestSessionAction.click();
-    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/analyse(?:\\?|$)`));
+    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/analyse/debrief(?:\\?|$)`));
     if (reviewLaps.length === 0) {
       const inventoryResponse = await request.get(`/api/laps?gameId=${game.gameId}`);
       expect(inventoryResponse.ok()).toBe(true);
@@ -122,6 +123,7 @@ for (const game of SEEDED_GAME_CASES) {
       await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
       const targetLap = reviewLaps[0];
       await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Analyse", exact: true }).click();
       await page.getByRole("button", { name: `Replay lap ${targetLap.lapNumber}`, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${targetLap.id}(?:\\?|$)`));
       await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 20_000 });

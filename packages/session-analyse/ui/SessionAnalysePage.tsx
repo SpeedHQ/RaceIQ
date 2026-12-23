@@ -172,7 +172,7 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
           selectedLapIds={[]}
           primaryLapId={0}
           onApply={({ lapIds, primaryLapId }) =>
-            void navigate({ search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: primaryLapId }) } as never)
+            void navigate({ to: `${getGameRoute(gameId)}/sessions/${sessionId}/analyse/track`, search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: primaryLapId }) } as never)
           }
         />
       </div>

@@ -122,8 +122,7 @@ const TIMING_CLOSERS: Record<string, Closer[]> = {
   ],
   iracing: [
     { name: "session state is not 4", values: { "session.session-state": 5 } },
-    { name: "the green flag bit is absent", values: { "session.session-flags": 0 } },
-    { name: "a yellow flag bit (0x8) is set", values: { "session.session-flags": 0x4 | 0x8 } },
+    { name: "a red flag bit (0x10) is set", values: { "session.session-flags": 0x4 | 0x10 } },
     { name: "a caution bit (0x4000) is set", values: { "session.session-flags": 0x4 | 0x4000 } },
     { name: "session flags are missing", values: { "session.session-flags": undefined } },
     { name: "on pit road", values: { "race.on-pit-road": true } },
@@ -606,6 +605,9 @@ describe("opponents area: cells", () => {
   test("not-built cells are the events today's code has no branch for", () => {
     expect(cellsWith("not-built")).toEqual([
       "ac-evo:driver-changed",
+      "acc:hazard", "acc:incident", "acc:risky-driver-near",
+      "f1-2025:hazard", "f1-2025:incident", "f1-2025:risky-driver-near",
+      "iracing:hazard", "iracing:heavy-traffic-ahead", "iracing:incident", "iracing:risky-driver-near",
       "ams2:battle-ahead",
       "ams2:driver-changed", "ams2:gap-trend", "ams2:hazard", "ams2:heavy-traffic-ahead", "ams2:incident", "ams2:multiclass-traffic",
       "ams2:opponent-lap-completed", "ams2:risky-driver-near",

@@ -7,6 +7,10 @@ import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
 
 const REVIEW_GAMES = SEEDED_GAME_CASES.filter((game) => game.gameId === "acc" || game.gameId === "ac-evo");
 
+const openAnalyse = async (page: Page) => {
+  await viewLink(page, "Analyse").click();
+  await page.getByRole("dialog", { name: "Choose laps to analyse" }).getByRole("button", { name: "Analyse", exact: true }).click();
+};
 const viewLink = (page: Page, name: "Debrief" | "Analyse" | "Coaching") =>
   page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name, exact: true });
 
@@ -63,7 +67,7 @@ for (const game of REVIEW_GAMES.filter((game) => game.gameId === "acc")) {
     await page.goto(`/${game.prefix}/sessions/analyse?session=${sessionId}`, { waitUntil: "domcontentloaded" });
     expect((await baseResponse).ok()).toBe(true);
     await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
-    await viewLink(page, "Analyse").click();
+    await openAnalyse(page);
     await expect(page).toHaveURL(/\/analyse\/track(?:\?|$)/);
     const baseRequests = alignedRequests.filter((entry) => entry.step === 1);
     expect(baseRequests.length).toBeGreaterThan(0);
@@ -73,10 +77,10 @@ for (const game of REVIEW_GAMES.filter((game) => game.gameId === "acc")) {
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
     await expect(page.getByTestId("stint-analysis")).toHaveCount(0);
     await viewLink(page, "Debrief").click();
-    await expect(page).toHaveURL(/\/analyse(?:\?|$)/);
+    await expect(page).toHaveURL(/\/analyse\/debrief(?:\?|$)/);
     await expect(page.getByTestId("debrief-issues")).toBeVisible();
     await expect(page.getByTestId("stint-analysis")).toBeVisible();
-    await viewLink(page, "Analyse").click();
+    await openAnalyse(page);
     await expect(viewLink(page, "Analyse")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: "Consistency", exact: true })).toBeVisible();
 
@@ -121,7 +125,7 @@ for (const game of REVIEW_GAMES) {
     await page.goto(`/${game.prefix}/sessions/${targetLap.sessionId}/analyse?track=${encodeURIComponent(targetLap.trackId)}&car=${encodeURIComponent(targetLap.carId)}&lap=${targetLap.id}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Analyse Session", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${targetLap.sessionId}/analyse(?:\\?|$)`));
+    await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${targetLap.sessionId}/analyse/debrief(?:\\?|$)`));
     const sessionUrl = new URL(page.url());
     for (const parameter of ["lap", "track", "car"]) {
       expect(sessionUrl.searchParams.has(parameter), `Analyse Session clears explicit ${parameter} selection`).toBe(false);
@@ -134,8 +138,9 @@ for (const game of REVIEW_GAMES) {
       expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
     } else {
       await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
-      await expect.poll(() => new URL(page.url()).searchParams.get("laps")?.split(",").sort())
-        .toEqual(eligibleLaps.map((lap) => String(lap.id)).sort());
+      await page.waitForLoadState("networkidle");
+      expect(new URL(page.url()).searchParams.has("laps")).toBe(false);
+      expect(new URL(page.url()).searchParams.has("primary")).toBe(false);
     }
   });
 
@@ -174,18 +179,13 @@ test("Analyse session review excludes invalid defaults but preserves explicit ac
   const alignedResponse = page.waitForResponse((response) => alignedBody(response.request())?.step === 1);
   await page.goto(`/ac-evo/sessions/${sessionId}/analyse?${query}`, { waitUntil: "domcontentloaded" });
   expect((await alignedResponse).ok()).toBe(true);
-  await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/analyse\/track\?/);
   await expect(page).toHaveURL(new RegExp(`primary=${expectedLaps[0]!.id}(?:&|$)`));
-  await expect(page.getByRole("region", { name: "Work on next" })).toContainText("No valid laps are available for review.");
-  await expect(page.getByTestId("debrief-best-lap")).toHaveText("—");
   const picker = page.getByRole("button", { name: new RegExp(`^Laps: ${expectedLaps.length} · Primary: Lap \\d+`) });
-  await expect(picker).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^Replay lap / })).toHaveCount(0);
-  await viewLink(page, "Analyse").click();
   await expect(picker).toContainText(`Primary: Lap ${expectedLaps[0]!.lapNumber}`);
   await expect(picker).toContainText("Invalid");
   await picker.click();
-  const dialog = page.getByRole("dialog", { name: "Choose laps to display" });
+  const dialog = page.getByRole("dialog", { name: "Choose laps to analyse" });
   await expect(dialog).toBeVisible();
   for (const lap of expectedLaps) {
     await expect(dialog.getByRole("checkbox", { name: `Display Lap ${lap.lapNumber}`, exact: true })).toBeChecked();
@@ -232,7 +232,7 @@ test("seeded iRacing IBT debrief shows incident report and overview omits end-of
   await expect(report.locator("dd").first()).toHaveText(incidentReport.observedIncidentPoints === null ? "—" : String(incidentReport.observedIncidentPoints));
   await expect(page.getByText("Tires at end of lap", { exact: true })).toHaveCount(0);
   await expect(page.getByTestId("debrief-issues")).toBeVisible();
-  await viewLink(page, "Analyse").click();
+  await openAnalyse(page);
   await expect(page).toHaveURL(/\/analyse\/track(?:\?|$)/);
   await expect(report).toHaveCount(0);
   await viewLink(page, "Debrief").click();
@@ -295,7 +295,7 @@ test("Session Analyse selection cancel, apply and reload preserve primary lap", 
   await expect.poll(() => new URL(page.url()).searchParams.has("primary")).toBe(true);
   const initialUrl = page.url();
   await selectionButton.click();
-  const dialog = page.getByRole("dialog", { name: "Choose laps to display" });
+  const dialog = page.getByRole("dialog", { name: "Choose laps to analyse" });
   await expect(dialog).toBeVisible();
   const firstCheckbox = dialog.getByRole("checkbox", { name: `Display Lap ${first.lapNumber}`, exact: true });
   await firstCheckbox.setChecked(!(await firstCheckbox.isChecked()));
@@ -326,7 +326,7 @@ test("Session Analyse rejects malformed selections and reports missing sessions"
   for (const search of [
     "session=-1",
     "session=1&laps=1,1&primary=1",
-    "session=1&laps=1,2,3,4,5,6&primary=1",
+    "session=1&laps=1,2,3,4,5,6,7,8,9,10,11&primary=1",
     "session=1&laps=1,2&primary=3",
     "session=1&laps=bad&primary=1",
   ]) {
@@ -352,26 +352,16 @@ async function reviewableAccLaps(request: import("@playwright/test").APIRequestC
   throw new Error(`ACC seed needs a session with ${count} reviewable laps`);
 }
 
-test("Session Analyse Coaching view maps the personal racing line and compares each selected lap against it", async ({ page, request }) => {
+test("Session Analyse Coaching compares the session's best laps against the personal racing line", async ({ page, request }) => {
   test.setTimeout(120_000);
-  const selected = await reviewableAccLaps(request, 2);
-  const byLapNumber = [...selected].sort((a, b) => a.lapNumber - b.lapNumber);
-  const [first, second] = selected as [LapMeta, LapMeta];
-  await page.goto(`/acc/sessions/${first.sessionId}/analyse/track`, { waitUntil: "domcontentloaded" });
-  const selectionButton = page.getByRole("button", { name: /^Laps: \d+ · Primary: Lap / });
-  await expect(selectionButton).toBeVisible();
-  await selectionButton.click();
-  const dialog = page.getByRole("dialog", { name: "Choose laps to display" });
-  for (const checkbox of await dialog.getByRole("checkbox").all()) await checkbox.uncheck();
-  await dialog.getByRole("checkbox", { name: `Display Lap ${first.lapNumber}`, exact: true }).check();
-  await dialog.getByRole("checkbox", { name: `Display Lap ${second.lapNumber}`, exact: true }).check();
-  await dialog.getByRole("radio", { name: `Primary Lap ${first.lapNumber}`, exact: true }).check();
-  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(dialog).toBeHidden();
-
-  await viewLink(page, "Coaching").click();
-  await expect(page).toHaveURL(/\/analyse\/coaching(?:\?|$)/);
-  await expect(page.getByTestId("coaching-view")).toBeVisible();
+  const [first] = await reviewableAccLaps(request, 2);
+  const review = await request.get(`/api/laps/review?gameId=acc&sessionId=${first!.sessionId}&limit=5`);
+  expect(review.ok()).toBe(true);
+  const byLapNumber = (await review.json() as LapMeta[]).sort((a, b) => a.lapNumber - b.lapNumber);
+  await page.goto(`/acc/sessions/${first!.sessionId}/analyse/coaching?laps=%22${first!.id}%22&primary=${first!.id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("coaching-view")).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/analyse\/coaching$/);
+  await expect(page.getByRole("button", { name: /^Laps: \d+ · Primary: Lap / })).toHaveCount(0);
 
   const trend = page.getByTestId("racing-line-trend");
   const status = page.getByTestId("racing-line-trend-status");
@@ -416,13 +406,6 @@ test("Session Analyse Coaching view maps the personal racing line and compares e
   await expect(mapGroup).toHaveCount(1);
   await corners.first().getByTestId("racing-line-trend-corner-header").click();
   await expect(mapGroup).toHaveCount(0);
-
-  await selectionButton.click();
-  await dialog.getByRole("checkbox", { name: `Display Lap ${second.lapNumber}`, exact: true }).uncheck();
-  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect.poll(async () => rowIds(corners.first())).toEqual([String(first.id)]);
-  await expect(page.getByTestId("racing-line-trend")).toBeVisible();
 });
 
 test("Session Analyse offers no Coaching view for iRacing", async ({ page, request }) => {
@@ -431,8 +414,8 @@ test("Session Analyse offers no Coaching view for iRacing", async ({ page, reque
   const sessionId = ((await response.json()) as LapMeta[]).find((lap) => lap.source === "ibt")?.sessionId;
   if (sessionId == null) throw new Error("Seed is missing the Navarra IBT session");
   await page.goto(`/iracing/sessions/${sessionId}/analyse/coaching`, { waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(new RegExp(`/iracing/sessions/${sessionId}/analyse(?:\\?|$)`));
-  await viewLink(page, "Analyse").click();
+  await expect(page).toHaveURL(new RegExp(`/iracing/sessions/${sessionId}/analyse/debrief(?:\\?|$)`));
+  await openAnalyse(page);
   await expect(page.getByTestId("track-tab-consistency")).toBeVisible({ timeout: 30_000 });
   await expect(viewLink(page, "Coaching")).toHaveCount(0);
 });
@@ -564,31 +547,31 @@ test("Session Debrief sector times and page fit phone, tablet and desktop widths
   }
 });
 
-test("Session Analyse views are deep-linkable routes that keep the lap selection", async ({ page, request }) => {
+test("Session Analyse views are deep-linkable routes and only Analyse carries a lap selection", async ({ page, request }) => {
   const [lap] = await reviewableAccLaps(request, 1);
   const base = `/acc/sessions/${lap!.sessionId}/analyse`;
   await page.goto(`${base}/overview`, { waitUntil: "domcontentloaded" });
-  await expect.poll(() => new URL(page.url()).pathname).toBe(base);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`${base}/debrief`);
   await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => new URL(page.url()).searchParams.has("primary")).toBe(true);
-  const selected = () => ["laps", "primary"].map((key) => new URL(page.url()).searchParams.get(key));
-  const selection = selected();
+  const hasSelection = () => ["laps", "primary"].map((key) => new URL(page.url()).searchParams.has(key));
+  expect(hasSelection()).toEqual([false, false]);
   const links = page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link");
-  await expect(links).toHaveText(["Debrief", "Analyse", "Coaching"]);
-  for (const [path, name] of [["/track", "Analyse"], ["/coaching", "Coaching"], ["", "Debrief"]] as const) {
-    await viewLink(page, name).click();
+  await expect(links).toHaveText(["Debrief", "Coaching", "Analyse"]);
+  for (const [path, name] of [["/track", "Analyse"], ["/coaching", "Coaching"], ["/debrief", "Debrief"]] as const) {
+    if (name === "Analyse") await openAnalyse(page);
+    else await viewLink(page, name).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe(`${base}${path}`);
     await expect(viewLink(page, name)).toHaveAttribute("aria-current", "page");
     await expect(links.and(page.locator('[aria-current="page"]'))).toHaveCount(1);
-    expect(selected()).toEqual(selection);
+    expect(hasSelection()).toEqual([name === "Analyse", name === "Analyse"]);
   }
   await page.goBack();
   await expect(viewLink(page, "Coaching")).toHaveAttribute("aria-current", "page");
-  await page.goto(`${base}/issues?${new URL(page.url()).searchParams}`, { waitUntil: "domcontentloaded" });
-  await expect.poll(() => new URL(page.url()).pathname).toBe(base);
+  await page.goto(`${base}/issues?laps=%22${lap!.id}%22&primary=${lap!.id}`, { waitUntil: "domcontentloaded" });
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`${base}/debrief`);
   await expect(page.getByTestId("debrief-issues")).toBeVisible({ timeout: 30_000 });
   await expect(viewLink(page, "Debrief")).toHaveAttribute("aria-current", "page");
-  expect(selected()).toEqual(selection);
+  expect(hasSelection()).toEqual([false, false]);
   await page.getByRole("button", { name: "← Session", exact: true }).click();
   await expect(page).toHaveURL(/\/acc\/sessions(?:\?|$)/);
 });
@@ -600,11 +583,11 @@ async function sessionWithPositionedIssues(request: APIRequestContext) {
   for (const sessionId of new Set(laps.filter((lap) => lap.isValid).map((lap) => lap.sessionId))) {
     const review = await request.get(`/api/laps/review?gameId=acc&sessionId=${sessionId}&limit=5`);
     expect(review.ok()).toBe(true);
-    for (const lap of await review.json() as LapMeta[]) {
+    for (const lap of (await review.json() as LapMeta[]).slice(0, 1)) {
       const issuesResponse = await request.get(`/api/laps/${lap.id}/issues`, { headers: { "X-Game-Id": "acc" } });
       expect(issuesResponse.ok()).toBe(true);
       const positioned = (await issuesResponse.json() as TuneIssue[]).filter((issue) => issue.distanceFrac != null);
-      if (positioned.length > 0) return { path: `/acc/sessions/${sessionId}/analyse?laps=%22${lap.id}%22&primary=${lap.id}`, positioned };
+      if (positioned.length > 0) return { path: `/acc/sessions/${sessionId}/analyse/debrief?laps=%22${lap.id}%22&primary=${lap.id}`, positioned };
     }
   }
   throw new Error("ACC seed needs a reviewable lap with positioned issues");
@@ -615,6 +598,7 @@ test("Session Debrief lists positioned issues and pins one at a time on click", 
   await page.goto(path, { waitUntil: "domcontentloaded" });
   const issues = page.getByTestId("debrief-issues");
   await expect(issues.getByRole("button", { pressed: false })).toHaveCount(positioned.length, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/analyse\/debrief$/);
   const issue = issues.getByRole("button", { name: positioned[0]!.detail }).first();
   await issue.click();
   await expect(issue).toHaveAttribute("aria-pressed", "true");
@@ -654,23 +638,10 @@ test("Session Debrief links issues to the map, keeps same-corner pins apart, and
   await expect(issues.getByRole("button", { pressed: true })).toHaveAccessibleName("T1: Understeer on entry");
 });
 
-test("Session Debrief keeps priority markers when the best lap is not selected", async ({ page, request }) => {
-  const laps = await reviewableAccLaps(request, 2);
-  const sessionId = laps[0]!.sessionId;
-  const recapResponse = await request.get(`/api/sessions/${sessionId}/recap?gameId=acc`);
-  expect(recapResponse.ok()).toBe(true);
-  const { bestLapId } = await recapResponse.json() as SessionRecap;
-  const other = laps.find((lap) => lap.id !== bestLapId)!;
-  await page.route("**/api/laps/*/insights", (route) => route.fulfill({ json: { insights: [debriefInsight("large", "info", 0.18)] } }));
-  await page.goto(`/acc/sessions/${sessionId}/analyse?laps=%22${other.id}%22&primary=${other.id}`, { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("debrief-priority-marker")).toHaveCount(1, { timeout: 30_000 });
-});
-
 test("Session analyse tabs open while the backend is too busy to answer the access check", async ({ page, request }) => {
   const [lap] = await reviewableAccLaps(request, 1);
   await page.goto(`/acc/sessions/${lap!.sessionId}/analyse`, { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("session-debrief")).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/laps=/);
   const stalled = Promise.withResolvers<void>();
   await page.route("**/api/auth/status", async (route) => {
     await stalled.promise;

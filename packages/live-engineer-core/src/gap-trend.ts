@@ -424,6 +424,9 @@ export class GapTrendTracker {
     if (!gaps) return;
     const paceCars = this.array(frame, "race.competitor.is-pace-car");
     const pits = this.array(frame, "race.competitor.pit-status");
+    // Gap rows are CarIdx; pit status is compact and aligned to competitor car indexes.
+    const carIndexes = this.array(frame, "race.competitor.car-index");
+    const inPit = (carIdx: number): boolean => isPitStatus(pits?.[carIndexes?.indexOf(carIdx) ?? -1]);
     let aheadRow = -1;
     let behindRow = -1;
     const cars: LiveGapTrendCarAhead[] = [];
@@ -431,7 +434,7 @@ export class GapTrendTracker {
       const gap = gaps[row];
       if (!finite(gap) || gap === 0 || paceCars?.[row] === true) continue;
       if (gap < 0) {
-        if (!isPitStatus(pits?.[row])) insertCarAhead(cars, carIdOf(row), -gap);
+        if (!inPit(row)) insertCarAhead(cars, carIdOf(row), -gap);
         if (aheadRow < 0 || gap > (gaps[aheadRow] as number)) aheadRow = row;
       } else if (behindRow < 0 || gap < (gaps[behindRow] as number)) behindRow = row;
     }
@@ -439,12 +442,12 @@ export class GapTrendTracker {
     if (aheadRow >= 0) {
       this.aheadId = carIdOf(aheadRow);
       this.aheadGap = -(gaps[aheadRow] as number);
-      this.aheadBlocked = isPitStatus(pits?.[aheadRow]);
+      this.aheadBlocked = inPit(aheadRow);
     }
     if (behindRow >= 0) {
       this.behindId = carIdOf(behindRow);
       this.behindGap = gaps[behindRow] as number;
-      this.behindBlocked = isPitStatus(pits?.[behindRow]);
+      this.behindBlocked = inPit(behindRow);
     }
   }
 

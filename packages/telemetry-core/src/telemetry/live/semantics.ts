@@ -84,10 +84,10 @@ export function liveEngineerPaceRequiredSemanticIds(gameId: GameId): readonly st
 
 const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["identity.player-car-index", "session.session-state", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.pit-status", "race.competitor.car-index", "race.competitor.connected", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed", "race.competitor.pit-status"],
-  "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x", "motion.competitor.position-z"],
+  "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z"],
   lmu: [
-    "identity.player-car-index", "motion.position-x", "motion.position-z", "motion.yaw", "motion.speed", "race.on-pit-road",
-    "race.competitor.car-index", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+    "identity.player-car-index", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "race.on-pit-road",
+    "race.competitor.car-index", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
     "race.competitor.in-pits",
   ],
   iracing: ["identity.car-left-right"],
@@ -101,7 +101,7 @@ const RADAR_CAUTION_SEMANTIC_IDS = ["race.safety-car-status", "race.flag-status"
 const RADAR_POSITION_SEMANTIC_IDS = [
   "identity.player-car-index", "session.session-state", "motion.speed", "race.pit-status", "race.on-pit-road",
   "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.is-pace-car",
-  "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+  "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
   ...RADAR_CAUTION_SEMANTIC_IDS,
 ];
 const GAP_TREND_PACE_SEMANTIC_IDS = [

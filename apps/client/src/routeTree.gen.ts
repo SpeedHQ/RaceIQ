@@ -94,6 +94,7 @@ import { Route as AccSetupsEditTuneIdRouteImport } from './routes/acc/setups/edi
 import { Route as Fm23SetupsEditTuneIdRouteImport } from './routes/fm23/setups/edit.$tuneId'
 import { Route as GameidSessionsSessionIdAnalyseIndexRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/index'
 import { Route as GameidSessionsSessionIdAnalyseCoachingRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/coaching'
+import { Route as GameidSessionsSessionIdAnalyseDebriefRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/debrief'
 import { Route as GameidSessionsSessionIdAnalyseIssuesRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/issues'
 import { Route as GameidSessionsSessionIdAnalyseOverviewRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/overview'
 import { Route as GameidSessionsSessionIdAnalyseTrackRouteImport } from './routes/$gameid/sessions/$sessionId/analyse/track'
@@ -534,6 +535,12 @@ const GameidSessionsSessionIdAnalyseCoachingRoute =
     path: '/coaching',
     getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
   } as any)
+const GameidSessionsSessionIdAnalyseDebriefRoute =
+  GameidSessionsSessionIdAnalyseDebriefRouteImport.update({
+    id: '/debrief',
+    path: '/debrief',
+    getParentRoute: () => GameidSessionsSessionIdAnalyseRoute,
+  } as any)
 const GameidSessionsSessionIdAnalyseIssuesRoute =
   GameidSessionsSessionIdAnalyseIssuesRouteImport.update({
     id: '/issues',
@@ -661,6 +668,7 @@ export interface FileRoutesByFullPath {
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/': typeof GameidTracksListIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
@@ -737,6 +745,7 @@ export interface FileRoutesByTo {
   '/fm23/setups/edit/$tuneId': typeof Fm23SetupsEditTuneIdRoute
   '/$gameid/tracks/$trackId': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
@@ -832,6 +841,7 @@ export interface FileRoutesById {
   '/$gameid/tracks/$trackId/': typeof GameidTracksTrackIdIndexRoute
   '/$gameid/tracks/_list/': typeof GameidTracksListIndexRoute
   '/$gameid/sessions/$sessionId/analyse/coaching': typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  '/$gameid/sessions/$sessionId/analyse/debrief': typeof GameidSessionsSessionIdAnalyseDebriefRoute
   '/$gameid/sessions/$sessionId/analyse/issues': typeof GameidSessionsSessionIdAnalyseIssuesRoute
   '/$gameid/sessions/$sessionId/analyse/overview': typeof GameidSessionsSessionIdAnalyseOverviewRoute
   '/$gameid/sessions/$sessionId/analyse/track': typeof GameidSessionsSessionIdAnalyseTrackRoute
@@ -927,6 +937,7 @@ export interface FileRouteTypes {
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
     | '/$gameid/sessions/$sessionId/analyse/track'
@@ -1003,6 +1014,7 @@ export interface FileRouteTypes {
     | '/fm23/setups/edit/$tuneId'
     | '/$gameid/tracks/$trackId'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
     | '/$gameid/sessions/$sessionId/analyse/track'
@@ -1097,6 +1109,7 @@ export interface FileRouteTypes {
     | '/$gameid/tracks/$trackId/'
     | '/$gameid/tracks/_list/'
     | '/$gameid/sessions/$sessionId/analyse/coaching'
+    | '/$gameid/sessions/$sessionId/analyse/debrief'
     | '/$gameid/sessions/$sessionId/analyse/issues'
     | '/$gameid/sessions/$sessionId/analyse/overview'
     | '/$gameid/sessions/$sessionId/analyse/track'
@@ -1728,6 +1741,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GameidSessionsSessionIdAnalyseCoachingRouteImport
       parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
     }
+    '/$gameid/sessions/$sessionId/analyse/debrief': {
+      id: '/$gameid/sessions/$sessionId/analyse/debrief'
+      path: '/debrief'
+      fullPath: '/$gameid/sessions/$sessionId/analyse/debrief'
+      preLoaderRoute: typeof GameidSessionsSessionIdAnalyseDebriefRouteImport
+      parentRoute: typeof GameidSessionsSessionIdAnalyseRoute
+    }
     '/$gameid/sessions/$sessionId/analyse/issues': {
       id: '/$gameid/sessions/$sessionId/analyse/issues'
       path: '/issues'
@@ -1798,6 +1818,7 @@ const GameidExperimentsRouteWithChildren =
 
 interface GameidSessionsSessionIdAnalyseRouteChildren {
   GameidSessionsSessionIdAnalyseCoachingRoute: typeof GameidSessionsSessionIdAnalyseCoachingRoute
+  GameidSessionsSessionIdAnalyseDebriefRoute: typeof GameidSessionsSessionIdAnalyseDebriefRoute
   GameidSessionsSessionIdAnalyseIssuesRoute: typeof GameidSessionsSessionIdAnalyseIssuesRoute
   GameidSessionsSessionIdAnalyseOverviewRoute: typeof GameidSessionsSessionIdAnalyseOverviewRoute
   GameidSessionsSessionIdAnalyseTrackRoute: typeof GameidSessionsSessionIdAnalyseTrackRoute
@@ -1808,6 +1829,8 @@ const GameidSessionsSessionIdAnalyseRouteChildren: GameidSessionsSessionIdAnalys
   {
     GameidSessionsSessionIdAnalyseCoachingRoute:
       GameidSessionsSessionIdAnalyseCoachingRoute,
+    GameidSessionsSessionIdAnalyseDebriefRoute:
+      GameidSessionsSessionIdAnalyseDebriefRoute,
     GameidSessionsSessionIdAnalyseIssuesRoute:
       GameidSessionsSessionIdAnalyseIssuesRoute,
     GameidSessionsSessionIdAnalyseOverviewRoute:

@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/analyse/issues")({
   beforeLoad: ({ params }) => {
-    throw redirect({ to: "/$gameid/sessions/$sessionId/analyse", params, search: true, replace: true });
+    throw redirect({ to: "/$gameid/sessions/$sessionId/analyse/debrief", params, search: true, replace: true });
   },
   component: () => null,
 });

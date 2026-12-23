@@ -1,6 +1,8 @@
-import { SessionDebriefRoute } from "@raceiq/session-analyse/ui";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/$gameid/sessions/$sessionId/analyse/")({
-  component: SessionDebriefRoute,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: search.laps == null ? "/$gameid/sessions/$sessionId/analyse/debrief" : "/$gameid/sessions/$sessionId/analyse/track", params, search: true, hash: true, replace: true });
+  },
+  component: () => null,
 });

@@ -53,7 +53,7 @@ test("session Debrief shows stint trends and preserves optional comparison", asy
     await ingestNativeRun({ carId: 642, laps: [measuredLap, measuredLap, measuredLap] }, runtime.udpPort);
     const session = await sessionFor(api, "642");
     await expect.poll(async () => (await stints(api, session.id))[0]?.fuel.value).toBeCloseTo(0.02, 5);
-    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse`;
+    const url = `${runtime.baseURL}/fm23/sessions/${session.id}/analyse/debrief`;
     await page.goto(url);
     await expect(page.getByTestId("session-debrief")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Sector \d+$/ })).toHaveCount(0);
@@ -98,6 +98,7 @@ test("session Debrief shows stint trends and preserves optional comparison", asy
     await selection.nth(1).uncheck();
     await expect(page.getByTestId("stint-comparison")).toHaveCount(0);
     await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Analyse", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Analyse", exact: true }).click();
     await expect(analysis).toHaveCount(0);
     await page.getByRole("navigation", { name: "Analyse", exact: true }).getByRole("link", { name: "Debrief", exact: true }).click();
     await expect(stintCards).toHaveCount(2);
@@ -301,6 +302,10 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     await ingestNativeRun({ carId: 639, timestampMs: 501_250, laps: [measuredLap, measuredLap] }, runtime.udpPort);
     const otherSession = await sessionFor(api, "639");
     await expect.poll(async () => (await lapMetrics(api, otherSession.id)).length).toBe(2);
+    // The capture is flushed once per second. A crash before that flush makes startup replay a shorter capture,
+    // which drops the last lap and the edits below. An idle packet window proves the flush ran.
+    await expect.poll(async () => z.object({ packetsPerSec: z.number() }).parse(await (await api.get("/api/status")).json()).packetsPerSec).toBe(0);
+
     await runtime.crash();
     for (const sessionId of [session.id, otherSession.id]) {
       const rows = z.array(z.object({ lap_id: z.number(), payload: z.string() })).parse(
@@ -827,7 +832,7 @@ test("E3/E4/E7 persisted prior-session evidence seeds matching identities and re
     await expect(otherEvidence).toContainText(/· Historical evidence/i);
     await page.screenshot({ path: testInfo.outputPath("historical-evidence-desktop.png"), fullPage: true });
     const historySection = await openProjectionSection(page, "Projection history");
-    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse#stint-"]`) }).first();
+    const historyEntry = historySection.locator("article").filter({ has: page.locator(`a[href*="/sessions/${source.id}/analyse/debrief#stint-"]`) }).first();
     await historyEntry.locator("summary").click();
     const historyLink = historyEntry.getByRole("link").first();
     const historyHref = await historyLink.getAttribute("href");

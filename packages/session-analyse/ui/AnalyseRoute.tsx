@@ -1,7 +1,7 @@
 import { useSessionAnalyseHost } from "./host";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { Navigate, useNavigate, useSearch } from "@tanstack/react-router";
-import { parseAnalyseLapIds, type AnalyseSearch } from "../contracts/search";
+import { MAX_ANALYSE_LAPS, parseAnalyseLapIds, type AnalyseSearch } from "../contracts/search";
 import { SessionAnalysePage } from "./SessionAnalysePage";
 
 function InvalidAnalyseSelection({ message, gameId }: { message: string; gameId: GameId }) {
@@ -43,12 +43,12 @@ export function AnalyseRoute({ gameId, sessionId }: { gameId: GameId; sessionId?
     if (selectedSessionId == null || !Number.isInteger(selectedSessionId) || selectedSessionId <= 0 || hasTrack || hasCar || hasLap) {
       return <InvalidAnalyseSelection gameId={gameId} message={m.review_invalid_session_id_selection()} />;
     }
-    if (hasComparison !== hasPrimary || (hasComparison && (comparisonLapIds == null || comparisonLapIds.length === 0 || comparisonLapIds.length > 5 || !comparisonLapIds.includes(search.primary!)))) {
+    if (hasComparison !== hasPrimary || (hasComparison && (comparisonLapIds == null || comparisonLapIds.length === 0 || comparisonLapIds.length > MAX_ANALYSE_LAPS || !comparisonLapIds.includes(search.primary!)))) {
       return <InvalidAnalyseSelection gameId={gameId} message={m.review_invalid_session_laps_selection()} />;
     }
     if (!hasComparison && hasPrimary) return <InvalidAnalyseSelection gameId={gameId} message={m.review_invalid_laps_primary_pair()} />;
     if (search.session != null) {
-      return <Navigate to={`${getGameRoute(gameId)}/sessions/${selectedSessionId}/analyse` as never} search={{ laps: search.laps, primary: search.primary } as never} replace />;
+      return <Navigate to={`${getGameRoute(gameId)}/sessions/${selectedSessionId}/analyse/${hasComparison ? "track" : "debrief"}` as never} search={{ laps: search.laps, primary: search.primary } as never} replace />;
     }
     return <SessionAnalysePage gameId={gameId} sessionId={selectedSessionId} />;
   }

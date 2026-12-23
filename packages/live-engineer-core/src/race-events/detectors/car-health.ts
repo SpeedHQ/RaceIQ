@@ -15,15 +15,20 @@ const createTyreState = (): TyreState => ({ armed: false });
 const fourCornerAverage = (raw: unknown): number | undefined =>
   Array.isArray(raw) && raw.length === 4 && raw.every(finite) ? raw.reduce((a, b) => a + b, 0) / 4 : undefined;
 
-type CoreTyreFrame = HandlerFrame<"timing.lap-number" | "timing.sector.current-index" | "tire.temperature.core", never>;
+type CoreTyreFrame = HandlerFrame<"timing.lap-number" | "tire.temperature.core", never>;
 type SurfaceTyreFrame = HandlerFrame<"timing.lap-number" | "tire.temperature.surface.representative", never>;
 type CoreTyreEmit = Emit<"tyre-temperature", "tyres-cold" | "tyres-hot" | "tyres-cooking">;
 type SurfaceTyreEmit = Emit<"tyre-temperature", "tyres-cold" | "tyres-hot" | "tyres-cooking" | "tyres-normal">;
 
-const CORE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core"];
+const SECTOR_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.sector.current-index", "tire.temperature.core"];
+const MID_LAP_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "timing.lap-fraction", "tire.temperature.core"];
 const SURFACE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "tire.temperature.surface.representative"];
 const MIN_LAPS_BETWEEN_CORE_CALLS = 2;
 const CORE_MEASUREMENT_SECTOR = 2;
+
+interface CoreMeasurement { sector?: number; evidence: TelemetryVariableId[] }
+const SECTOR_MEASUREMENT: CoreMeasurement = { sector: CORE_MEASUREMENT_SECTOR, evidence: SECTOR_TYRE_EVIDENCE };
+const MID_LAP_MEASUREMENT: CoreMeasurement = { evidence: MID_LAP_TYRE_EVIDENCE };
 
 const freshOk = <Id extends TelemetryVariableId>(frame: HandlerFrame<Id, never>, id: Id): unknown =>
   frame.hasFresh(id) ? frame.ok(id) : undefined;
@@ -41,22 +46,30 @@ const coreCallDue = (previous: TyreState["previous"], bucket: TyreBucket, lap: n
 function stepCoreTyres(
   { frame, context }: { frame: CoreTyreFrame; context: { pit: boolean } },
   state: TyreState,
+  measurement: CoreMeasurement | undefined,
   emit: CoreTyreEmit,
 ): void {
   const lap = freshOk(frame, "timing.lap-number");
-  const sector = freshOk(frame, "timing.sector.current-index");
   const temps = fourCornerAverage(freshOk(frame, "tire.temperature.core"));
   const previous = state.previous;
-  if (armTyres(state, lap, temps)) return;
-  if (!finite(lap) || sector !== CORE_MEASUREMENT_SECTOR || context.pit || !finite(temps)) return;
-  observeCoreTyres(state, previous, lap, temps, emit);
+  if (armTyres(state, lap, undefined)) return;
+  if (!finite(lap) || !measurement || context.pit || !finite(temps)) return;
+  observeCoreTyres(state, previous, lap, temps, measurement, emit);
 }
 
-function observeCoreTyres(state: TyreState, previous: TyreState["previous"], lap: number, temps: number, emit: CoreTyreEmit): void {
+function observeCoreTyres(
+  state: TyreState,
+  previous: TyreState["previous"],
+  lap: number,
+  temps: number,
+  { sector, evidence }: CoreMeasurement,
+  emit: CoreTyreEmit,
+): void {
   const bucket = tyreBucket(temps);
+  if (!coreCallDue(previous, bucket, lap)) return;
   state.previous = { startLap: previous?.startLap, bucket };
-  if (bucket === "normal" || !coreCallDue(previous, bucket, lap)) return;
-  emit(`tyres-${bucket}`, { lap, temperature: temps, sector: CORE_MEASUREMENT_SECTOR }, CORE_TYRE_EVIDENCE);
+  if (bucket === "normal") return;
+  emit(`tyres-${bucket}`, sector === undefined ? { lap, temperature: temps } : { lap, temperature: temps, sector }, evidence);
 }
 
 
@@ -83,7 +96,25 @@ export const tyreTemperatureFromCore = defineHandler({
   optional: [],
   emits: ["tyres-cold", "tyres-hot", "tyres-cooking"],
   createState: createTyreState,
-  run: (input, state, emit) => stepCoreTyres(input, state, emit),
+  run: (input, state, emit) => {
+    const inSector = freshOk(input.frame, "timing.sector.current-index") === CORE_MEASUREMENT_SECTOR;
+    stepCoreTyres(input, state, inSector ? SECTOR_MEASUREMENT : undefined, emit);
+  },
+});
+
+const inMiddleThird = (fraction: unknown): boolean => finite(fraction) && fraction >= 1 / 3 && fraction < 2 / 3;
+
+export const tyreTemperatureFromCoreAtMidLap = defineHandler({
+  event: "tyre-temperature", method: "core temperature bucket at mid-lap",
+  requires: ["timing.lap-number", "timing.lap-fraction", "tire.temperature.core"],
+  readiness: ["race.pit-status"],
+  optional: [],
+  emits: ["tyres-cold", "tyres-hot", "tyres-cooking"],
+  createState: createTyreState,
+  run: (input, state, emit) => {
+    const midLap = inMiddleThird(freshOk(input.frame, "timing.lap-fraction"));
+    stepCoreTyres(input, state, midLap ? MID_LAP_MEASUREMENT : undefined, emit);
+  },
 });
 
 export const tyreTemperatureFromSurface = defineHandler({

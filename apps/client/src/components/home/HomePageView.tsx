@@ -61,7 +61,7 @@ export function HomePageView({
   const recapDestination = latestSession && latestRun && latestProcessingReady
     ? `${getGameRoute(latestSession.gameId)}/sessions/${latestSession.id}/replay/${latestRun.lapId}` as never
     : latestSession && latestRecap && !latestRecapLoading && !latestRecapError && latestProcessingReady
-      ? `${getGameRoute(latestRecap.gameId)}/sessions/${latestRecap.sessionId}/analyse` as never
+      ? `${getGameRoute(latestRecap.gameId)}/sessions/${latestRecap.sessionId}/analyse/debrief` as never
       : null;
   const latestSessionLoading = latestRecapLoading || sessionsLoading || latestProcessingLoading;
   const showFinishPlaceholder = !latestSession || /^(race|sprint)/i.test(latestSession.sessionType?.trim() ?? "");

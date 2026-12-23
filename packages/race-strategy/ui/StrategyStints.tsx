@@ -259,7 +259,7 @@ function ComparisonTable({ gameId, a, b, rows, m }: { gameId: GameId; a: StintSu
       </tr>)}</tbody>
     </table>
     <div className="mt-2 text-app-compact">
-      <Link className={`rounded text-app-accent hover:underline ${focusRing}`} to="/$gameid/sessions/$sessionId/analyse" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(a.sessionId) }} search={true} hash={`stint-${encodeURIComponent(a.id)}`}>{m.strategy_evidence_link({ session: a.sessionId, stint: a.ordinal })}</Link>
+      <Link className={`rounded text-app-accent hover:underline ${focusRing}`} to="/$gameid/sessions/$sessionId/analyse/debrief" params={{ gameid: getGame(gameId).routePrefix, sessionId: String(a.sessionId) }} search={true} hash={`stint-${encodeURIComponent(a.id)}`}>{m.strategy_evidence_link({ session: a.sessionId, stint: a.ordinal })}</Link>
     </div>
   </>;
 }
