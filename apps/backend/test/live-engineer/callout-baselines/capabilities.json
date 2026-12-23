@@ -1731,13 +1731,16 @@
     },
     "Penalties": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "all",
+        "ids": [
+          "identity.track-limits-steps",
+          "timing.lap-number"
+        ]
       }
     },
     "PitStops": {
@@ -1921,13 +1924,24 @@
     },
     "MulticlassWarnings": {
       "capability": {
-        "state": "unavailable",
+        "state": "active",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "none",
-        "ids": []
+        "mode": "all",
+        "ids": [
+          "identity.player-car-index",
+          "motion.position-x",
+          "motion.position-z",
+          "race.competitor.car-index",
+          "race.competitor.in-pits",
+          "race.competitor.car-class-id",
+          "motion.competitor.position-x",
+          "motion.competitor.position-z",
+          "motion.yaw",
+          "race.on-pit-road"
+        ]
       }
     },
     "DriverSwaps": {
