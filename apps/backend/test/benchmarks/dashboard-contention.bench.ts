@@ -5,6 +5,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { readUdpDump } from "@raceiq/test-support/recordings/udp";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 const CHILD = resolve(import.meta.dir, "dashboard-contention-child.ts");

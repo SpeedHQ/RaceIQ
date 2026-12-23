@@ -110,6 +110,36 @@ test.describe("overlay layout preview", () => {
     await expect(editor.editor.getByRole("switch", { name: "Enabled: Fuel", exact: true })).toBeVisible();
   });
 
+  test("radar widget inspector persists sensitivity and max beep frequency and updates its ring", async ({ page, request }) => {
+    const settings = (await (await request.get("/api/settings")).json()) as Record<string, unknown>;
+    const originalSensitivity = settings.radioProximityRadarSensitivity;
+    const originalMaxFrequency = settings.radioProximityBeepMaxFrequencyHz;
+    setStoredLayout(layoutOf([placement("radar", 100, 100, 300, 300)]));
+    try {
+      const editor = await openEditor(page);
+      await editor.box("Proximity radar").click();
+      const sensitivity = editor.editor.getByLabel(/^Proximity radar sensitivity/);
+      const frequency = editor.editor.getByLabel(/^Maximum beep frequency/);
+      await expect(sensitivity).toHaveValue("90");
+      await expect(frequency).toHaveValue("14");
+      await expect(editor.preview.getByTestId("radar-range-ring")).toHaveAttribute("r", "18");
+
+      await sensitivity.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(editor.editor.getByLabel(/^Proximity radar sensitivity/)).toHaveValue("85");
+      await expect.poll(async () => ((await (await request.get("/api/settings")).json()) as Record<string, unknown>).radioProximityRadarSensitivity).toBe(0.85);
+      await expect(editor.preview.getByTestId("radar-range-ring")).toHaveAttribute("r", "17");
+
+      await frequency.focus();
+      await page.keyboard.press("ArrowLeft");
+      await expect(editor.editor.getByLabel(/^Maximum beep frequency/)).toHaveValue("13");
+      await expect.poll(async () => ((await (await request.get("/api/settings")).json()) as Record<string, unknown>).radioProximityBeepMaxFrequencyHz).toBe(13);
+      await expect(editor.preview.getByTestId("radar-range-ring")).toHaveAttribute("r", "17");
+    } finally {
+      await request.put("/api/settings", { data: { radioProximityRadarSensitivity: originalSensitivity, radioProximityBeepMaxFrequencyHz: originalMaxFrequency } });
+    }
+  });
+
   test("arrow keys nudge the selected box and Shift moves ten times further; Save persists", async ({ page, request }) => {
     setStoredLayout(layoutOf([placement("delta", 100, 100), placement("fuel", 700, 100)]));
     const editor = await openEditor(page);

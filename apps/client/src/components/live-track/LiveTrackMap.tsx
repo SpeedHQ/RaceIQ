@@ -1,7 +1,9 @@
 import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
+import type { LiveGapTrendData } from "@raceiq/shared/telemetry/live/gap-trend";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { client } from "@/lib/rpc";
+import { useTelemetryStore } from "@/stores/telemetry";
 import { advanceLiveTrackPosition, type LiveTrackSample, liveTrackSampleFromView } from "./live-track-sample";
 import { drawLiveTrack, type Point, type TrackBoundaryData } from "./draw-live-track";
 import type { PitLine } from "@/lib/canvas/draw-track";
@@ -10,6 +12,8 @@ import { createHeadingState, type HeadingState } from "@raceiq/overlays/track-ma
 
 interface Props {
   view: LiveTelemetryView | null;
+  /** Overrides the live store risk context, e.g. for an overlay sample preview. */
+  gapTrend?: LiveGapTrendData | null;
   /** Live Tuning Dashboard issues positioned by canonical lap fraction. */
   issues?: TuneIssue[];
   /** Fills the parent's height, for broadcast overlays. */
@@ -17,9 +21,13 @@ interface Props {
   zoom?: TrackMapZoom;
 }
 
-export function LiveTrackMap({ view, issues, embedded = false, zoom = "full" }: Props) {
+export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = "full" }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const sample = useMemo(() => (view ? liveTrackSampleFromView(view) : null), [view]);
+  const liveGapTrend = useTelemetryStore((state) => state.telemetryFrame?.context.gapTrend ?? null);
+  const sample = useMemo(
+    () => (view ? liveTrackSampleFromView(view, gapTrend === undefined ? liveGapTrend : gapTrend) : null),
+    [view, gapTrend, liveGapTrend],
+  );
   const gameId = sample?.simulator ?? null;
   const [outline, setOutline] = useState<Point[] | null>(null);
   const [outlineClosed, setOutlineClosed] = useState(true);

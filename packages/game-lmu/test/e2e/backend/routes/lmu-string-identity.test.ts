@@ -47,12 +47,25 @@ afterEach(async () => {
 });
 
 describe("LMU string identity routes", () => {
-  test("optional maps preserve unavailable legacy identity without guessing a Spa layout", async () => {
+  test("resolves legacy Spa display names to the shared WEC layout", async () => {
     const path = `/api/track-outline/${encodeURIComponent("Circuit de Spa-Francorchamps")}?gameId=lmu`;
-    expect((await trackRoutes.request(path)).status).toBe(404);
+    const outline = await trackRoutes.request(path);
+    expect(outline.status).toBe(200);
+    const outlineBody = (await outline.json()) as { points: unknown[] };
+    expect(outlineBody.points.length).toBeGreaterThan(10);
     const optional = await trackRoutes.request(`${path}&optional=1`);
     expect(optional.status).toBe(200);
-    expect(await optional.json()).toEqual({ points: [], source: "unavailable" });
+    const optionalBody = (await optional.json()) as { points: unknown[] };
+    expect(optionalBody.points.length).toBeGreaterThan(10);
+    const sectors = await trackRoutes.request(`/api/track-sectors/${encodeURIComponent("Circuit de Spa-Francorchamps")}?gameId=lmu`);
+    expect(sectors.status).toBe(200);
+    const sectorsBody = (await sectors.json()) as { segments: unknown[] };
+    expect(sectorsBody.segments.length).toBeGreaterThan(0);
+    const sectorBounds = await trackRoutes.request(`/api/track-sector-boundaries/${encodeURIComponent("Circuit de Spa-Francorchamps")}?gameId=lmu`);
+    expect(sectorBounds.status).toBe(200);
+    const sectorBoundsBody = (await sectorBounds.json()) as { s1End?: number; s2End?: number };
+    expect(sectorBoundsBody.s1End).toBeGreaterThan(0);
+    expect(sectorBoundsBody.s2End).toBeGreaterThan(0);
     const known = await trackRoutes.request("/api/track-outline/spa_2023%2Fspawec?gameId=lmu&optional=1");
     expect(known.status).toBe(200);
     expect(((await known.json()) as { points: unknown[] }).points.length).toBeGreaterThan(10);

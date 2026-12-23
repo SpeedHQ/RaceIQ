@@ -1,9 +1,11 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
-import { defineHandler, type Emit, type HandlerContext, type HandlerFrame } from "../types";
+import { enumCode } from "../common";
+import { IRSDK_FLAGS } from "../status";
+import { defineHandler, type Emit, type HandlerContext, type HandlerFrame, type Payload } from "../types";
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
-const ACC_PENALTY_CODE_MAX = 21;
+const ACC_PENALTY_CODE_MAX = 22;
 
 interface PenaltyCodeState { armed: boolean; previous?: number }
 interface PenaltyCountState { armed: boolean; previous?: unknown }
@@ -14,8 +16,8 @@ export const penaltyIssuedFromCode = defineHandler({
   emits: ["penalty-issued"],
   createState: (): PenaltyCodeState => ({ armed: false }),
   run({ frame }, state, emit) {
-    const code = frame.ok("race.penalty-code");
-    if (!finite(code) || !Number.isInteger(code) || code < 0 || code > ACC_PENALTY_CODE_MAX) {
+    const code = enumCode(frame.ok("race.penalty-code"));
+    if (code === undefined || code < 0 || code > ACC_PENALTY_CODE_MAX) {
       state.armed = false;
       state.previous = undefined;
       return;
@@ -43,7 +45,6 @@ export const penaltyIssuedFromCount = defineHandler({
   },
 });
 
-const IRACING_REPAIR_FLAG = 0x00100000;
 const LMU_YELLOW_STATES: Record<number, true> = { 1: true, 2: true, 3: true, 4: true, 5: true };
 const LMU_RACE_HALT_STATE = 7;
 const LMU_PRIMARY_BLUE = 6;
@@ -62,20 +63,37 @@ interface FlagStepInput {
 interface FlagState {
   armed: boolean;
   observed?: unknown;
+  observedSectorKey?: string;
+  observedSectors?: readonly number[];
   lost?: boolean;
 }
-interface FlagReading { flag: unknown; evidence: TelemetryVariableId[] }
+interface FlagReading { flag: unknown; evidence: TelemetryVariableId[]; sector?: number; sectors?: readonly number[] }
 type FlagEmit = Emit<"flag-change", "flag-change">;
 
 const createFlagState = (): FlagState => ({ armed: false });
 
+// LMU writes 1 for an active local yellow and 11 (plus 0 in older captures) when clear.
+const LMU_LOCAL_YELLOW = 1;
+
+const lmuActiveSectors = (sectors: unknown): readonly number[] => {
+  if (!Array.isArray(sectors)) return [];
+  const active: number[] = [];
+  for (const [index, value] of sectors.entries()) {
+    if (enumCode(value) === LMU_LOCAL_YELLOW) active.push(index + 1);
+  }
+  return active;
+};
+
 const lmuReading = (frame: FlagFrame): FlagReading => {
-  const state = frame.ok("race.yellow-flag-state");
+  const active = lmuActiveSectors(frame.ok("race.sector-flags"));
+  const sectorFields = active.length === 0 ? {} : active.length === 1 ? { sector: active[0]! } : { sectors: active };
+  const state = enumCode(frame.ok("race.yellow-flag-state"));
   if (state === LMU_RACE_HALT_STATE) return { flag: "red", evidence: ["race.yellow-flag-state"] };
-  if (finite(state) && Object.hasOwn(LMU_YELLOW_STATES, state)) return { flag: "yellow", evidence: ["race.yellow-flag-state"] };
-  const sectors = frame.ok("race.sector-flags");
-  if (Array.isArray(sectors) && sectors.some((value) => finite(value) && value > 0)) return { flag: "yellow", evidence: ["race.sector-flags"] };
-  const primary = frame.ok("race.primary-flag");
+  if (state !== undefined && Object.hasOwn(LMU_YELLOW_STATES, state)) {
+    return { flag: "yellow", evidence: ["race.yellow-flag-state"], ...sectorFields };
+  }
+  if (active.length > 0) return { flag: "yellow", evidence: ["race.sector-flags"], ...sectorFields };
+  const primary = enumCode(frame.ok("race.primary-flag"));
   if (primary === LMU_PRIMARY_BLUE) return { flag: "blue", evidence: ["race.primary-flag"] };
   if (primary === LMU_PRIMARY_GREEN) return { flag: "green", evidence: ["race.primary-flag"] };
   return { flag: undefined, evidence: ["race.primary-flag"] };
@@ -86,27 +104,71 @@ const statusReading = (frame: FlagFrame): FlagReading => {
   if (status !== undefined) return { flag: status, evidence: ["race.flag-status"] };
   const sessionFlags = frame.ok("session.session-flags");
   return {
-    flag: finite(sessionFlags) ? (sessionFlags & IRACING_REPAIR_FLAG ? "repair" : "none") : undefined,
+    flag: finite(sessionFlags) ? (sessionFlags & IRSDK_FLAGS.repair ? "repair" : "none") : undefined,
     evidence: ["session.session-flags"],
   };
 };
 
+// When several bits are set, the first matching entry wins: stop orders, then personal orders, then track state.
+const IRACING_FLAG_PRIORITY: readonly (readonly [flag: string, mask: number])[] = [
+  ["red", IRSDK_FLAGS.red],
+  ["black", IRSDK_FLAGS.black | IRSDK_FLAGS.disqualify],
+  ["repair", IRSDK_FLAGS.repair],
+  ["yellow", IRSDK_FLAGS.yellow | IRSDK_FLAGS.yellowWaving | IRSDK_FLAGS.caution | IRSDK_FLAGS.cautionWaving],
+  ["blue", IRSDK_FLAGS.blue],
+  ["checkered", IRSDK_FLAGS.checkered],
+  ["white", IRSDK_FLAGS.white],
+];
+
+const iracingReading = (frame: HandlerFrame<"session.session-flags" | "session.session-type", never>): FlagReading => {
+  const bits = frame.ok("session.session-flags");
+  const evidence: TelemetryVariableId[] = ["session.session-flags"];
+  if (!finite(bits)) return { flag: undefined, evidence };
+  // In a race, white and checkered are already announced by the final-lap and race-finished callouts.
+  const race = frame.ok("session.session-type") === "race";
+  const match = IRACING_FLAG_PRIORITY.find(([flag, mask]) => (bits & mask) !== 0 && !(race && (flag === "white" || flag === "checkered")));
+  return { flag: match?.[0] ?? "none", evidence };
+};
+
+const flagActiveSectors = (sector: number | undefined, sectors: readonly number[] | undefined): readonly number[] =>
+  sectors ?? (sector === undefined ? [] : [sector]);
+
+const clearedYellowSectors = (
+  current: unknown, previous: unknown, previousSectors: readonly number[], activeSectors: readonly number[],
+): readonly number[] =>
+  current === "yellow" && previous === "yellow" ? previousSectors.filter((value) => !activeSectors.includes(value)) : [];
+
+const flagChangePayload = (
+  previous: unknown, current: unknown, sector: number | undefined, sectors: readonly number[] | undefined, clearedSectors: readonly number[],
+): Payload<"flag-change", "flag-change"> => ({
+  previous: String(previous), current: String(current),
+  ...(sector === undefined ? {} : { sector }),
+  ...(sectors === undefined ? {} : { sectors }),
+  ...(clearedSectors.length === 1 ? { clearedSector: clearedSectors[0]! } : clearedSectors.length > 1 ? { clearedSectors } : {}),
+});
+
+const emitLostFlag = (state: FlagState, emit: FlagEmit, evidence: readonly TelemetryVariableId[]): void => {
+  if (state.observed === undefined || state.lost) return;
+  state.lost = true;
+  state.observedSectorKey = undefined;
+  state.observedSectors = undefined;
+  emit("flag-change", { previous: String(state.observed), current: null }, evidence);
+};
 
 function stepFlagChange(input: FlagStepInput, state: FlagState, emit: FlagEmit, read: (frame: FlagFrame) => FlagReading): void {
-  const { flag: current, evidence } = read(input.frame);
-  if (!state.armed) { state.armed = true; state.observed = current; return; }
-  if (current === undefined) {
-    if (state.observed !== undefined && !state.lost) {
-      state.lost = true;
-      emit("flag-change", { previous: String(state.observed), current: null }, evidence);
-    }
-    return;
-  }
-  if (Object.is(current, state.observed) && !state.lost) return;
+  const { flag: current, evidence, sector, sectors } = read(input.frame);
+  const activeSectors = flagActiveSectors(sector, sectors);
+  const sectorKey = activeSectors.join(",");
+  if (!state.armed) { state.armed = true; state.observed = current; state.observedSectorKey = sectorKey; state.observedSectors = activeSectors; return; }
+  if (current === undefined) { emitLostFlag(state, emit, evidence); return; }
+  if (Object.is(current, state.observed) && state.observedSectorKey === sectorKey && !state.lost) return;
   const previous = state.observed;
+  const clearedSectors = clearedYellowSectors(current, previous, state.observedSectors ?? [], activeSectors);
   state.observed = current;
+  state.observedSectorKey = sectorKey;
+  state.observedSectors = activeSectors;
   state.lost = false;
-  emit("flag-change", { previous: String(previous), current: String(current) }, evidence);
+  emit("flag-change", flagChangePayload(previous, current, sector, sectors, clearedSectors), evidence);
 }
 
 export const flagChangeFromFlagStatus = defineHandler({
@@ -127,10 +189,10 @@ export const flagChangeFromFlagStatusInSession = defineHandler({
 
 export const flagChangeFromSessionFlags = defineHandler({
   event: "flag-change", method: "session flags change",
-  requires: ["session.session-flags"], readiness: [], optional: ["race.flag-status"],
+  requires: ["session.session-flags"], readiness: [], optional: ["session.session-type"],
   emits: ["flag-change"],
   createState: createFlagState,
-  run: (input, state, emit) => stepFlagChange(input, state, emit, statusReading),
+  run: (input, state, emit) => stepFlagChange(input, state, emit, () => iracingReading(input.frame)),
 });
 
 export const flagChangeFromLmuState = defineHandler({

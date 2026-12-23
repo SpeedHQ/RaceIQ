@@ -8,7 +8,6 @@
 [703,"Position","position-changed",{"position":13,"previous":14,"scope":"overall"}],
 [721,"Position","position-changed",{"position":12,"previous":13,"scope":"overall"}],
 [753,"Position","position-changed",{"position":11,"previous":12,"scope":"overall"}],
-[855,"LapCounter","lap-completed",{"lap":2}],
 [855,"LapTimes","lap-completed",{"lap":1,"time":84.8502197265625}],
 [857,"Position","position-changed",{"position":12,"previous":11,"scope":"overall"}],
 [866,"Position","position-changed",{"position":11,"previous":12,"scope":"overall"}],
@@ -21,7 +20,6 @@
 [1058,"Position","position-changed",{"position":6,"previous":7,"scope":"overall"}],
 [1280,"Position","position-changed",{"position":5,"previous":6,"scope":"overall"}],
 [1316,"Position","position-changed",{"position":4,"previous":5,"scope":"overall"}],
-[1556,"LapCounter","lap-completed",{"lap":3}],
 [1556,"LapTimes","lap-completed",{"lap":2,"time":72.64512634277344,"improvement":"personal-best"}],
 [1659,"Position","position-changed",{"position":3,"previous":4,"scope":"overall"}],
 [1701,"Position","position-changed",{"position":2,"previous":3,"scope":"overall"}],
@@ -44,10 +42,9 @@
 [2304,"Position","position-changed",{"position":18,"previous":17,"scope":"overall"}],
 [2311,"Position","position-changed",{"position":19,"previous":18,"scope":"overall"}],
 [2318,"Position","position-changed",{"position":20,"previous":19,"scope":"overall"}],
-[2605,"LapCounter","lap-completed",{"lap":4}],
-[3262,"LapCounter","lap-completed",{"lap":5}],
+[2605,"LapTimes","lap-completed",{"lap":3}],
 [3262,"LapTimes","lap-completed",{"lap":4,"time":70.1697998046875,"improvement":"personal-best"}],
 [3835,"Fuel","fuel-low",{"remainingLaps":1.9992085739363035,"remainingVolume":1.8802911341190338,"fuelPerLap":0.9405177421867847}],
-[3882,"LapCounter","lap-completed",{"lap":6}],
-[3882,"LapTimes","lap-completed",{"lap":5,"time":66.8199462890625,"improvement":"personal-best"}]
+[3882,"LapTimes","lap-completed",{"lap":5,"time":66.8199462890625,"improvement":"personal-best"}],
+[3882,"SessionEndMessages","race-finished",{"position":20}]
 ]}

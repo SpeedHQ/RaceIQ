@@ -69,16 +69,16 @@ const trend = (parts: Partial<LiveGapTrendData> = {}): LiveGapTrendData =>
 const hazard = (carId: string | null, distanceM: number, kind: LiveTrafficHazard["kind"]): LiveTrafficHazard =>
   ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 10, kind, side: null, blocking: null, coverage: null, clearSide: null });
 const crash = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
+  ({ id, kind: "crash", carCount: 1, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 const pileup = (id: string, startedAtMs: number): LiveTrackIncident =>
-  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
+  ({ id, kind: "pileup", carCount: 3, cornerLabel: "turn 10", afterCorner: false, lapFraction: 0.5, distanceM: 100, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
 
 const gapStep = (game: GameId, ms: number, gapTrend: LiveGapTrendData | null, values: Values = {}, over: StepContext = {}): HandlerStep =>
   ({ values: raceValues(game, values), sessionTimeMs: ms, context: context(gapTrend, over) });
 
 type Side = "ahead" | "behind";
 type Dir = "closing" | "growing";
-const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.01 } : { perLap: -0.5, perS: -0.01 };
+const rate = (dir: Dir) => dir === "closing" ? { perLap: 0.5, perS: 0.15 } : { perLap: -0.5, perS: -0.15 };
 const sideId = (game: GameId, side: Side): string | null => anonymousNeighbourGames.includes(game) ? null : side === "ahead" ? "6" : "9";
 const sideTrend = (game: GameId, side: Side, dir: Dir, gap = 2): LiveGapTrendData =>
   trend({ [side]: neighbour(sideId(game, side), gap, rate(dir).perLap, rate(dir).perS) });
@@ -94,8 +94,13 @@ const gapDraft = (game: GameId, side: Side, dir: Dir, variant: string, gap = 2):
 type Closer = { name: string; values?: Values; context?: StepContext };
 const TIMING_COMMON: Closer[] = [
   { name: "the player is spectating", context: { spectating: true } },
-  { name: "the session is not a race", values: { "session.session-type": "qualifying" } },
-  { name: "session type is unknown", values: { "session.session-type": undefined } },
+];
+const TIMING_UNKNOWN_SESSION: Closer = { name: "session type is unknown", values: { "session.session-type": undefined } };
+const TIMING_NOT_RACE: Closer = { name: "the session is not a race", values: { "session.session-type": "qualifying" } };
+const timingClosers = (game: GameId): Closer[] => [
+  ...TIMING_COMMON,
+  ...(game === "ac-evo" ? [] : [TIMING_UNKNOWN_SESSION, TIMING_NOT_RACE]),
+  ...TIMING_CLOSERS[game]!,
 ];
 const TIMING_CLOSERS: Record<string, Closer[]> = {
   acc: [
@@ -117,8 +122,7 @@ const TIMING_CLOSERS: Record<string, Closer[]> = {
   ],
   iracing: [
     { name: "session state is not 4", values: { "session.session-state": 5 } },
-    { name: "the green flag bit is absent", values: { "session.session-flags": 0 } },
-    { name: "a yellow flag bit (0x8) is set", values: { "session.session-flags": 0x4 | 0x8 } },
+    { name: "a red flag bit (0x10) is set", values: { "session.session-flags": 0x4 | 0x10 } },
     { name: "a caution bit (0x4000) is set", values: { "session.session-flags": 0x4 | 0x4000 } },
     { name: "session flags are missing", values: { "session.session-flags": undefined } },
     { name: "on pit road", values: { "race.on-pit-road": true } },
@@ -153,11 +157,13 @@ const gapTrendScenarios = (game: GameId): Scenario[] => {
         name: `${first}: first call at a 2 s gap`, steps: [gapStep(game, 1_000, sideTrend(game, side, dir))], emits: [[first]],
         drafts: [[gapDraft(game, side, dir, first)]],
       });
+      const progressed = dir === "closing" ? 2.25 : 2.75;
+      const stillGap = side === "behind" ? Math.min(progressed, 5) : progressed;
       scenarios.push({
         name: `gap-${side}-still-${dir}: repeats after 45 s, silent at 44.999 s`,
-        steps: [1_000, 45_999, 46_000].map((ms) => gapStep(game, ms, sideTrend(game, side, dir, 2.5))),
+        steps: [gapStep(game, 1_000, sideTrend(game, side, dir, 2.5)), gapStep(game, 45_999, sideTrend(game, side, dir, stillGap)), gapStep(game, 46_000, sideTrend(game, side, dir, stillGap))],
         emits: [[first], [], [`gap-${side}-still-${dir}`]],
-        drafts: [[gapDraft(game, side, dir, first, 2.5)], [], [gapDraft(game, side, dir, `gap-${side}-still-${dir}`, 2.5)]],
+        drafts: [[gapDraft(game, side, dir, first, 2.5)], [], [gapDraft(game, side, dir, `gap-${side}-still-${dir}`, stillGap)]],
       });
       scenarios.push({
         name: `gap-${side}-reversed-${other(dir)}: fires after 15 s of the opposite trend`,
@@ -170,15 +176,27 @@ const gapTrendScenarios = (game: GameId): Scenario[] => {
   const id = sideId(game, "ahead");
   scenarios.push({
     name: "both sides announce in one call, ahead first",
-    steps: [gapStep(game, 1_000, trend({ ahead: neighbour(id, 2, 0.5, 0.01), behind: neighbour(sideId(game, "behind"), 1.5, -0.5, -0.01) }))],
+    steps: [gapStep(game, 1_000, trend({ ahead: neighbour(id, 2, 0.5, 0.15), behind: neighbour(sideId(game, "behind"), 1.5, -0.5, -0.15) }))],
     emits: [["gap-ahead-closing", "gap-behind-growing"]],
   });
-  scenarios.push(silentGap("silent just under 0.005 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0049) })));
+  scenarios.push(silentGap("silent just under 0.02 s/s", game, trend({ ahead: neighbour(id, 2, null, 0.0199) })));
   scenarios.push(silentGap("silent under 0.3 s per lap", game, trend({ ahead: neighbour(id, 2, 0.29, null) })));
-  scenarios.push(silentGap("silent at a 5.01 s gap", game, sideTrend(game, "ahead", "closing", 5.01)));
+  scenarios.push(silentGap("silent at a 600.01 s gap", game, sideTrend(game, "ahead", "closing", 601)));
+  scenarios.push(silentGap("silent at a 5.01 s gap behind", game, sideTrend(game, "behind", "closing", 5.01)));
   scenarios.push(silentGap("silent with no trend data", game, null));
   scenarios.push(silentGap("silent while the tracker is waiting", game, trend({ state: "waiting" })));
-  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+  if (game === "ac-evo") {
+    scenarios.push({
+      name: "ac-evo fires when session type is unknown or a practice session",
+      steps: [
+        gapStep(game, 1_000, sideTrend(game, "ahead", "closing"), { "session.session-type": undefined }),
+        gapStep(game, 90_000, sideTrend(game, "ahead", "closing"), { "session.session-type": "practice" }),
+      ],
+      emits: [["gap-ahead-closing"], ["gap-ahead-closing"]],
+      drafts: [[gapDraft(game, "ahead", "closing", "gap-ahead-closing")], [gapDraft(game, "ahead", "closing", "gap-ahead-closing")]],
+    });
+  }
+  for (const closer of timingClosers(game)) {
     scenarios.push(silentGap(`silent when ${closer.name}`, game, sideTrend(game, "ahead", "closing"), closer));
   }
   return scenarios;
@@ -210,7 +228,7 @@ const battleScenarios = (game: GameId): Scenario[] => {
     name: "silent for a single car ahead",
     steps: [1_000, 10_000].map((ms) => gapStep(game, ms, trend({ carsAhead: cars(2) }))), emits: [[], []],
   }];
-  for (const closer of [...TIMING_COMMON, ...TIMING_CLOSERS[game]!]) {
+  for (const closer of timingClosers(game)) {
     scenarios.push({
       name: `silent when ${closer.name}`,
       steps: [1_000, 10_000].map((ms) => gapStep(game, ms, close, closer.values, closer.context)), emits: [[], []],
@@ -222,7 +240,7 @@ const battleScenarios = (game: GameId): Scenario[] => {
 const incidentScenarios = (game: GameId): Scenario[] => {
   const draft = (variant: string, id: string, carCount: number): EmittedDraft => ({
     variant, subjectId: `incident:${id}`, evidenceSemanticIds: INCIDENT_EVIDENCE,
-    payload: { carCount, corner: "turn 10", afterCorner: false, ahead: false },
+    payload: { carCount, corner: "turn 10", afterCorner: false, ahead: true },
   });
   const scenarios: Scenario[] = [{
     name: "incident-crash: a lone crash is announced once it has been stopped 3 s",
@@ -239,6 +257,11 @@ const incidentScenarios = (game: GameId): Scenario[] => {
       steps: [gapStep(game, 1_000, trend({ incidents: [pileup("p1", 1_000)] }))], emits: [["incident-pileup"]], drafts: [[draft("incident-pileup", "p1", 3)]],
     });
   }
+  scenarios.push({
+    name: "incident-crash: an incident behind or past 500 m is not announced",
+    steps: [gapStep(game, 4_000, trend({ incidents: [{ ...crash("c2", 0), distanceM: -10 }, { ...pileup("p2", 0), distanceM: 500.01 }] }))],
+    emits: [[]],
+  });
   scenarios.push({ name: "silent without incidents", steps: [gapStep(game, 4_000, trend())], emits: [[]] });
   for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {
     scenarios.push({
@@ -254,14 +277,23 @@ const hazardScenarios = (game: GameId): Scenario[] => {
     variant, subjectId: "hazard:12", evidenceSemanticIds: HAZARD_EVIDENCE, payload: { carCount: 1, distanceM },
   });
   const scenarios: Scenario[] = [{
-    name: "hazard-stopped-ahead: a stopped car within 400 m with the player above 20 m/s",
+    name: "hazard-stopped-ahead: a stopped car within 8 seconds with the player above 20 m/s",
     steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400, "stopped")] }))], emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 400)]],
   }, {
-    name: "hazard-slow-ahead: a slow car within 300 m",
-    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 300, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 300)]],
+    name: "hazard-stopped-ahead: a stopped car within 8 seconds at higher speed",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 800, "stopped")] }), { "motion.speed": 100 })],
+    emits: [["hazard-stopped-ahead"]], drafts: [[draft("hazard-stopped-ahead", 800)]],
   }, {
-    name: "silent past the stopped and slow ranges",
-    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400.01, "stopped")] })), gapStep(game, 2_000, trend({ trafficAhead: [hazard("12", 300.01, "slow")] }))],
+    name: "hazard-stopped-ahead: carries an off-track location beyond 250 m",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [{ ...hazard("12", 300, "stopped"), side: "right", blocking: false, coverage: 0, clearSide: "left" }] }))],
+    emits: [["hazard-stopped-ahead"]],
+    drafts: [[{ ...draft("hazard-stopped-ahead", 300), payload: { carCount: 1, distanceM: 300, side: "right", blocking: false, coverage: 0, clearSide: "left" } }]],
+  }, {
+    name: "hazard-slow-ahead: a slow car within 8 seconds",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 320, "slow")] }))], emits: [["hazard-slow-ahead"]], drafts: [[draft("hazard-slow-ahead", 320)]],
+  }, {
+    name: "silent beyond 8 seconds to a stopped or slow car",
+    steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 400.01, "stopped")] })), gapStep(game, 2_000, trend({ trafficAhead: [hazard("12", 320.01, "slow")] }))],
     emits: [[], []],
   }, {
     name: "silent below 20 m/s", steps: [gapStep(game, 1_000, trend({ trafficAhead: [hazard("12", 100, "stopped")] }), { "motion.speed": 19.99 })], emits: [[]],
@@ -439,16 +471,24 @@ const lapPaceScenarios = (game: GameId): Scenario[] => {
     variant: "lap-pace-neighbour", subjectId: side, evidenceSemanticIds: GAP_EVIDENCE[game]!, payload: { side, deltaS, source: "native" },
   });
   return [{
-    name: "fires for the car ahead at once and for the car behind when its own last lap changes",
+    name: "a transient missing or below-threshold reading does not repeat the same pace",
+    steps: [
+      gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
+      gapStep(game, 101_000, paced(91, -0.04, null)), gapStep(game, 102_000, paced(91, -0.4, 0.5)),
+    ],
+    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], [], []],
+    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [], []],
+  }, {
+    name: "fires for both cars when the player's last lap changes and again when either neighbour's pace changes",
     steps: [
       gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.4, 0.5)),
       gapStep(game, 101_000, paced(91, -0.4, 0.6)), gapStep(game, 102_000, paced(91, -0.4, 0.7)),
     ],
-    emits: [[], ["lap-pace-neighbour"], ["lap-pace-neighbour"], []],
-    drafts: [[], [draft("ahead", -0.4)], [draft("behind", 0.6)], []],
+    emits: [[], ["lap-pace-neighbour", "lap-pace-neighbour"], ["lap-pace-neighbour"], ["lap-pace-neighbour"]],
+    drafts: [[], [draft("ahead", -0.4), draft("behind", 0.5)], [draft("behind", 0.6)], [draft("behind", 0.7)]],
   }, {
-    name: "silent below 0.3 s, for unknown deltas, on the first observation and without a gap trend",
-    steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.29, null)), gapStep(game, 200_000, null)],
+    name: "silent below 0.05 s, for unknown deltas, on the first observation and without a gap trend",
+    steps: [gapStep(game, 1_000, paced(90, -0.4, 0.5)), gapStep(game, 100_000, paced(91, -0.04, null)), gapStep(game, 200_000, null)],
     emits: [[], [], []],
   }];
 };
@@ -505,6 +545,20 @@ describe("opponents area: handlers fire and stay silent on the characterization 
   }
 });
 
+test("repeated spotter resets emit one reset event", () => {
+  const cell = AREAS["f1-2025"]["proximity-spotter"];
+  const handler = cell.status === "supported" ? frameHandlerOf(cell.handler) : undefined;
+  if (!handler) throw new Error("f1-2025 proximity-spotter handler is missing");
+  const reset = { kind: "none" as const, left: [], right: [], reset: true };
+  const steps = [1_000, 2_000, 3_000].map((sessionTimeMs) => ({
+    values: raceValues("f1-2025"),
+    sessionTimeMs,
+    context: { spotter: reset },
+  }));
+  const { emitted } = runHandlerSteps("f1-2025", handler, steps);
+  expect(emitted.map((drafts) => drafts.map((draft) => draft.variant))).toEqual([[], ["spotter-overlap"], []]);
+});
+
 describe("opponents area: declared variants, ids and speech", () => {
   const byHandler = new Map<FrameHandler, { game: GameId; event: CalloutEventId }[]>();
   for (const { game, event, handler } of supportedFrameCells) {
@@ -551,6 +605,9 @@ describe("opponents area: cells", () => {
   test("not-built cells are the events today's code has no branch for", () => {
     expect(cellsWith("not-built")).toEqual([
       "ac-evo:driver-changed",
+      "acc:hazard", "acc:incident", "acc:risky-driver-near",
+      "f1-2025:hazard", "f1-2025:incident", "f1-2025:risky-driver-near",
+      "iracing:hazard", "iracing:heavy-traffic-ahead", "iracing:incident", "iracing:risky-driver-near",
       "ams2:battle-ahead",
       "ams2:driver-changed", "ams2:gap-trend", "ams2:hazard", "ams2:heavy-traffic-ahead", "ams2:incident", "ams2:multiclass-traffic",
       "ams2:opponent-lap-completed", "ams2:risky-driver-near",

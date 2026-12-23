@@ -28,6 +28,7 @@ test("renders compound v3 pace and lap recipes", () => {
   const base = { relation: "within-class-pace" as const, scope: "class" as const, playerLapNumber: 1, playerLapTimeMs: 60_400, benchmarkLapTimeMs: 60_000, deltaMs: 400, benchmarkKind: "session-best" as const };
   expect(renderOpponentPaceText(base)).toBe("You're four tenths from class pace.");
   expect(renderOpponentPace(base)).toMatchObject({ phraseId: phrase("pace.within-class-pace.class"), textKey: "live_engineer_opponent_within_pace", segmentIds: ["pace.lead.you-are", "number.tenth.4", "pace.tail.seconds-from-class"] });
+  expect(renderOpponentPaceText({ ...base, deltaMs: 141_800 })).toBe("You're two twenty-one point eight from class pace.");
   const off = { ...base, relation: "off-class-pace" as const, scope: "overall" as const, deltaMs: 900 };
   expect(renderOpponentPaceText(off)).toBe("Your lap was nine tenths off overall pace.");
   expect(renderOpponentPace(off)).toMatchObject({ phraseId: phrase("pace.off-class-pace.overall"), segmentIds: ["lap.lead.your-lap-was", "number.tenth.9", "pace.tail.seconds-off-overall"] });
@@ -87,8 +88,30 @@ test("skips green and clear when one follows the other but announces them after 
   expect(flagChange("yellow", "green")).toMatchObject({ phraseId: phrase("flag-change.green"), segmentIds: ["race-engineer.green-flag"] });
 });
 
+test("names the active sector in yellow flag callouts", () => {
+  expect(render("flag-change", { previous: "green", current: "yellow", sector: 2 })).toMatchObject({
+    phraseId: phrase("flag-change.yellow"), text: "Yellow flag in sector two.", segmentIds: ["race-engineer.yellow-flag"],
+  });
+  expect(render("flag-change", { previous: "yellow", current: "yellow", sector: 3 })?.text).toBe("Yellow flag in sector three.");
+  expect(render("flag-change", { previous: "green", current: "yellow", sectors: [1, 2] })?.text).toBe("Yellow flag in sectors one and two.");
+  expect(render("flag-change", { previous: "yellow", current: "yellow", sectors: [1, 2, 3] })?.text).toBe("Yellow flag in sectors one, two and three.");
+  expect(render("flag-change", { previous: "green", current: "yellow" })?.text).toBe("Yellow flag.");
+});
+
+test("shortens a cleared sector while a yellow remains", () => {
+  const event = (cleared: number | readonly number[], remaining: number | readonly number[]) => render("flag-change", {
+    previous: "yellow", current: "yellow",
+    ...(Array.isArray(remaining) ? { sectors: remaining } : { sector: remaining }),
+    ...(Array.isArray(cleared) ? { clearedSectors: cleared } : { clearedSector: cleared }),
+  }, { flagFollowUp: true });
+  expect(event(1, 2)?.text).toBe("Sector one clear, sector two still yellow.");
+  expect(event([1, 3], 2)?.text).toBe("Sectors one and three clear, sector two still yellow.");
+  expect(event(1, [2, 3])?.text).toBe("Sector one clear, sectors two and three still yellow.");
+  expect(event([1, 2], [3])?.text).toBe("Sectors one and two clear, sector three still yellow.");
+});
+
 test("preserves fixed developer preview lines", () => {
-  expect(renderPreviewLine("tires-cold")).toEqual({ lineId: "tires-cold", text: "Tires are cold. Be careful." });
+  expect(renderPreviewLine("tires-cold")).toEqual({ lineId: "tires-cold", text: "Tires are cold." });
   expect(renderPreviewLine("tires-optimal")).toEqual({ lineId: "tires-optimal", text: "Tires are optimal." });
   expect(renderPreviewLine("pit-this-lap")).toEqual({ lineId: "pit-this-lap", text: "Box this lap." });
   expect(renderPreviewLine("pit-pit-pit")).toEqual({ lineId: "pit-pit-pit", text: "Box box box." });
@@ -250,16 +273,16 @@ test("composeRadioMessage joins parts deterministically and preserves identity",
 test("gap callouts append the neighbour's risk context", () => {
   const risky = render("gap-behind-closing", { gapSeconds: 0.8, riskReason: "track-cuts" });
   expect(risky?.phraseId).toBe(phrase("gap-behind-closing.with-gap.risky-medium"));
-  expect(risky?.text).toEndWith("Careful, he keeps cutting the track.");
+  expect(risky?.text).toEndWith("Orange risk.");
   expect(phraseOf("gap-ahead-closing", { riskReason: "incidents" })).toBe(phrase("gap-ahead-closing.generic.risky-medium"));
-  expect(render("gap-ahead-closing", { gapSeconds: 0.8, riskReason: null })?.text).not.toContain("Careful");
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, riskReason: null })?.text).not.toContain("Orange risk");
   const high = render("gap-behind-closing", { gapSeconds: 0.8, riskReason: "incidents", riskLevel: "high" });
   expect(high?.phraseId).toBe(phrase("gap-behind-closing.with-gap.risky-high"));
-  expect(high?.text).toEndWith("Give him plenty of room, he's been in a lot of incidents.");
+  expect(high?.text).toEndWith("Red risk.");
   const standalone = render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "high" });
   expect(standalone?.phraseId).toBe(phrase("risky-driver-behind.named.high"));
-  expect(standalone?.text).toBe("Watch out, Ann behind has been in a lot of incidents. Give him room.");
-  expect(render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "medium" })?.text).toBe("Careful, Ann behind has been in a few incidents.");
+  expect(standalone?.text).toBe("Red risk, Ann behind.");
+  expect(render("risky-driver-behind", { carId: "7", driverName: "Ann", carNumber: null, reason: "incidents", level: "medium" })?.text).toBe("Orange risk, Ann behind.");
 });
 
 test("conversation-context gap keys render pronoun lines, explicit lines when context-free, and battle-ahead", () => {
@@ -276,12 +299,20 @@ test("conversation-context gap keys render pronoun lines, explicit lines when co
     }
   }
   expect(render("gap-behind-still-closing", { gapSeconds: 0.8 }, { contextFree: true })?.text).toBe("The car behind is still closing, eight tenths gap.");
+  expect(render("gap-ahead-still-closing", { gapSeconds: 0.8 }, { contextFree: true })?.text).toBe("Still closing on the car ahead, eight tenths gap.");
+  expect(render("gap-ahead-still-closing", { gapSeconds: 1.4 }, { seed: "any" })?.text).toBe("Now one point four seconds gap.");
+  expect(render("gap-ahead-reversed-closing", { gapSeconds: 1.4 }, { seed: "any" })?.text).toBe("You're catching him again, one point four seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 83.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute twenty-three seconds gap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 60 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute gap.");
   expect(phraseOf("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })).toBe(phrase("gap-ahead-closing.with-gap"));
-  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap. You're gaining four tenths a lap.");
-  expect(render("gap-ahead-growing", { gapSeconds: 0.8, closingSPerLap: -1.2 }, { contextFree: true })?.text).toBe("The car ahead is pulling away, eight tenths gap. You're losing one point two seconds a lap.");
-  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).toMatch(/ You're losing half a second a lap\.$/);
-  expect(render("gap-behind-still-growing", { gapSeconds: 2, closingSPerLap: -0.3 }, { contextFree: true })?.text).toBe("Still pulling away from the car behind, two seconds gap. You're gaining three tenths a lap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap. Reducing the gap by four tenths.");
+  expect(render("gap-ahead-growing", { gapSeconds: 0.8, closingSPerLap: -1.2 }, { contextFree: true })?.text).toBe("The car ahead is pulling away, eight tenths gap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 55.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 25.5, closingSPerLap: 151.1 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, twenty-five point five seconds gap.");
+  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 0.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap. Reducing the gap by half a second.");
+  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).not.toMatch(/You're losing|a lap|Reducing the gap|Gap to the car ahead/);
+  expect(render("gap-behind-still-growing", { gapSeconds: 2, closingSPerLap: -0.3 }, { contextFree: true })?.text).toBe("Still pulling away from the car behind, two seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: null }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
   expect(phraseOf("battle-ahead", { carCount: 2, gapSeconds: 2 })).toBe(phrase("battle-ahead.two-cars.with-gap"));
   expect(phraseOf("battle-ahead", { carCount: 3, gapSeconds: 2 })).toBe(phrase("battle-ahead.three-cars.with-gap"));
@@ -348,7 +379,7 @@ test("a located stopped car names its side, the way around it, and a blocked tra
   expect(spoken({ side: "left", blocking: true, coverage: 0.2, clearSide: "right" })).toBe("Car stopped on the left, two hundred metres ahead. Go right.");
   expect(spoken({ side: "right", blocking: true, coverage: 0.2, clearSide: "left" })).toBe("Car stopped on the right, two hundred metres ahead. Go left.");
   expect(spoken({ side: "centre", blocking: true, coverage: 0.3, clearSide: "left" })).toBe("Car stopped in the middle of the track, two hundred metres ahead. Pick a side.");
-  expect(spoken({ side: "right", blocking: false, coverage: 0, clearSide: "left" })).toBe("Car stopped off track on the right, two hundred metres ahead. Careful.");
+  expect(spoken({ side: "right", blocking: false, coverage: 0, clearSide: "left" })).toBe("Car stopped off track on the right, two hundred metres ahead.");
   expect(spoken({ side: "left", blocking: true, coverage: 0.7, clearSide: "right" })).toBe("Car stopped across the track, two hundred metres ahead. Gap on the right.");
   expect(spoken({ side: "centre", blocking: true, coverage: 0.7, clearSide: "centre" })).toBe("Car stopped across the track, two hundred metres ahead. Gap in the middle.");
   expect(spoken({ side: "left", blocking: true, coverage: 1, clearSide: "none" })).toBe("Track blocked two hundred metres ahead. Slow down now.");
@@ -363,4 +394,23 @@ test("a pileup on the track says whether it blocks the way", () => {
   expect(render("incident-pileup", { ...base, onTrack: true, clearSide: "left" })?.text).toEndWith("Gap on the left.");
   expect(render("incident-pileup", { ...base, onTrack: false, clearSide: "left" })?.text).toEndWith("Cars are off the track.");
   expect(render("incident-pileup", base)?.text).not.toContain("track.");
+});
+
+test("incident callouts name the gap instead of the incident side", () => {
+  const crash = render("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true, side: "left", onTrack: true, clearSide: "right" });
+  expect(crash?.phraseId).toBe(phrase("incident-crash.ahead.at-corner.track-gap"));
+  expect(crash?.text).toBe("Incident ahead at Turn 3. Gap on the right.");
+  const unlocated = render("incident-crash", { carCount: 1, corner: null, ahead: true, side: "right", onTrack: true, clearSide: "left" });
+  expect(unlocated?.phraseId).toBe(phrase("incident-crash.not-ahead.unlocated.track-gap"));
+  expect(unlocated?.text).toBe("Incident on track. Watch out. Gap on the left.");
+  const pileup = render("incident-pileup", { carCount: 3, corner: "Eau Rouge", ahead: true, side: "left", onTrack: true, clearSide: "right" });
+  expect(pileup?.phraseId).toBe(phrase("incident-pileup.ahead.at-corner.involved.track-gap"));
+  expect(pileup?.text).toBe("Three-car incident ahead at Eau Rouge. Watch out. Gap on the right.");
+  const middle = render("incident-pileup", { carCount: 2, corner: null, ahead: true, side: "centre", onTrack: true, clearSide: "centre" });
+  expect(middle?.phraseId).toBe(phrase("incident-pileup.not-ahead.unlocated.involved.track-gap"));
+  expect(middle?.text).toBe("Two-car incident on track. Watch out. Gap in the middle.");
+  const blocked = render("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true, onTrack: true, clearSide: "none" });
+  expect(blocked?.text).toBe("Incident ahead at Turn 3. Track is blocked.");
+  const offTrack = render("incident-pileup", { carCount: 2, corner: "Turn 3", ahead: true, onTrack: false, clearSide: "left" });
+  expect(offTrack?.text).toEndWith("Cars are off the track.");
 });

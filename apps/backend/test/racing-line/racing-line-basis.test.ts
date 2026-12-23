@@ -101,7 +101,7 @@ describe("racing line basis selection", () => {
     expect(ids(selection)).toEqual([1, 3]);
   });
 
-  test("returns a single survivor in car scope for downstream too-few-laps handling", () => {
+  test("returns a single survivor in car scope for single-lap builds", () => {
     const selection = chooseBasisLaps([lap(1, 100), lap(2, 108)], null);
 
     expect(selection.scope).toBe("car");

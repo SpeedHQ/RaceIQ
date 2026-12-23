@@ -136,21 +136,20 @@ test.describe("Forza Motorsport tunes", () => {
       await page.goto("/fm23/setups");
       await waitForTunesList(page);
       await page.getByRole("button", { name: /^community$/i }).click();
-      const communityRow = page.locator("tbody tr").first();
-      if (await communityRow.count()) {
-        await communityRow.click();
-        const cloneButton = page.getByRole("button", { name: "Clone", exact: true });
-        await expect(cloneButton).toBeVisible();
-        await cloneButton.click();
-        await page.getByRole("group", { name: "Setup sources" }).getByRole("button", { name: "Yours", exact: true }).click();
-        await expect(async () => {
-          const response = await page.request.get("/api/tunes?gameId=fm-2023");
-          const payload: unknown = await response.json();
-          if (!Array.isArray(payload)) throw new Error("Expected tune list response");
-          const rows = payload.filter((row): row is { source?: string } => typeof row === "object" && row !== null);
-          expect(rows.some((row) => row.source === "catalog-clone")).toBeTruthy();
-        }).toPass({ timeout: 10_000 });
-      }
+      const communityRow = page.getByRole("row").filter({ hasText: "Road America Circuit" });
+      await expect(communityRow).toHaveCount(1);
+      await communityRow.click();
+      const cloneButton = page.getByRole("button", { name: "Clone", exact: true });
+      await expect(cloneButton).toBeVisible();
+      await cloneButton.click();
+      await page.getByRole("group", { name: "Setup sources" }).getByRole("button", { name: "Yours", exact: true }).click();
+      await expect(async () => {
+        const response = await page.request.get("/api/tunes?gameId=fm-2023");
+        const payload: unknown = await response.json();
+        if (!Array.isArray(payload)) throw new Error("Expected tune list response");
+        const rows = payload.filter((row): row is { source?: string } => typeof row === "object" && row !== null);
+        expect(rows.some((row) => row.source === "catalog-clone")).toBeTruthy();
+      }).toPass({ timeout: 10_000 });
     } finally {
       await resetTunes(page);
     }

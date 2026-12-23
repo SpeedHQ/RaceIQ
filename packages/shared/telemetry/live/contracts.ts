@@ -4,7 +4,7 @@ import type { LivePitData, LiveSectorData, LiveSegmentTiming } from "../../racin
 import type { LiveInputMarkers } from "../../racing/live/input-markers";
 import type { TuneIssue } from "../../racing/tuning/issues";
 import type { MappingStatus } from "../derivations/contracts";
-import { isLmuLiveContextWire, type LmuLiveContextWire, type LmuPacketWire } from "../lmu-context";
+import type { LmuPacketWire } from "../lmu-context";
 import type { FreshnessState, ResolutionState } from "../resolver/contracts";
 import type { CanonicalTelemetryScalar } from "../replay/contracts";
 import type { LiveRadarData } from "./radar";
@@ -16,8 +16,8 @@ export interface OpponentSourceStatusV1 { source: "acc-broadcast"; state: Oppone
 export interface LiveTelemetryDefinitionV1 { semanticId: string; unit: string | null; mappingStatus: MappingStatus; schemaVersion: string; limitations: readonly string[]; }
 export interface LiveTelemetrySchemaMessageV1 { type: "telemetry-schema"; protocolVersion: 1; schemaId: string; simulator: GameId; catalogVersion: string; catalogHash: string; catalogSchemaVersion: string; parserVersion: string; resolverVersion: string; derivationVersion: string; definitions: readonly LiveTelemetryDefinitionV1[]; }
 /** The Time Attack or Sprint route of the free-roam run in progress. */
-export interface LiveRunRoute { mapName: string; routeName: string; }
-export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; }; lmu?: LmuLiveContextWire; }
+export interface LiveRunRoute { mapName: string; routeName: string; routeId?: string; }
+export interface LiveTelemetryFrameMessageV1 { type: "telemetry-frame"; protocolVersion: 1; schemaId: string; streamId: string; sessionId: number | null; sequence: number; observedAt: { domain: "session" | "wall-clock"; milliseconds: number }; receivedAtMs: number; values: readonly CanonicalTelemetryScalar[]; states?: Readonly<Record<number, Exclude<ResolutionState, "ok">>>; freshness?: Readonly<Record<number, Exclude<FreshnessState, "fresh">>>; context: { sectors?: LiveSectorData; segments?: LiveSegmentTiming; pit?: LivePitData; inputMarkers?: LiveInputMarkers; liveIssues?: readonly TuneIssue[]; runRoute?: LiveRunRoute; opponentSource?: OpponentSourceStatusV1 | null; radar?: LiveRadarData | null; gapTrend?: LiveGapTrendData | null; }; }
 export type DevChannelV1 = "dev-telemetry" | "dev-state" | "dev-events";
 export type DevTelemetryControlMessageV1 = { type: "subscribe"; channel: DevChannelV1 } | { type: "unsubscribe"; channel: DevChannelV1 };
 export interface DevTelemetrySubscriptionMessageV1 { type: "subscription"; channel: DevChannelV1; subscribed: boolean; error?: "not-available" | "invalid-message"; }
@@ -79,15 +79,14 @@ const hasValidObservedAt = (value: unknown): boolean => {
 };
 const matchesSchema = (v: Record<string, unknown>, schema?: LiveTelemetrySchemaMessageV1): boolean => {
   if (!schema) return true;
-  const lmuAllowed = v.lmu === undefined || schema.simulator === "lmu";
-  return lmuAllowed && v.schemaId === schema.schemaId && (v.values as readonly unknown[]).length === schema.definitions.length;
+  return v.schemaId === schema.schemaId && (v.values as readonly unknown[]).length === schema.definitions.length;
 };
 export function isLiveTelemetryFrameMessageV1(value: unknown, schema?: LiveTelemetrySchemaMessageV1): value is LiveTelemetryFrameMessageV1 {
   const v = record(value);
   return !!v && v.type === "telemetry-frame" && v.protocolVersion === 1 && isString(v.schemaId) && isString(v.streamId) &&
     (v.sessionId === null || finite(v.sessionId)) && finite(v.sequence) && finite(v.receivedAtMs) && hasValidObservedAt(v.observedAt) &&
     Array.isArray(v.values) && v.values.every(scalar) && sparseStates(v.states) && sparseFreshness(v.freshness) &&
-    (v.lmu === undefined || isLmuLiveContextWire(v.lmu)) && matchesSchema(v, schema);
+    matchesSchema(v, schema);
 }
 export function isDevTelemetryControlMessageV1(value: unknown): value is DevTelemetryControlMessageV1 {
   const v = record(value);

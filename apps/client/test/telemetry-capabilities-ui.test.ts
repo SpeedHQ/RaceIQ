@@ -953,6 +953,17 @@ describe("telemetry capability UI", () => {
     expect(available).toContain("1:33.500");
     expect(available).toContain("-0.523");
   });
+  test("falls back to sector lap times when native timing channels are absent", () => {
+    const view = liveView("ac-evo");
+    const sectors = {
+      estimatedLap: 93.5, deltaToBest: -0.523, lastLapTime: 97.729, bestLapTime: 94.023,
+    } as LiveSectorData;
+    const markup = renderToStaticMarkup(createElement(LapTimes, { view, sectors }));
+    expect(markup).toContain("1:37.729");
+    expect(markup).toContain("1:34.023");
+    expect(markup).toContain("Est. Lap");
+    expect(markup).toContain("-0.523");
+  });
 });
 
 test("AMS2 keeps suspension travel visible without claiming a load distribution",()=>{

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LiveTelemetryFrameMessageV1, LiveTelemetrySchemaMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
+import { isUndamaged } from "@raceiq/frontend-pure/car-damage";
 import { buildLiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { convertPressure, projectOverlayData } from "../../ui/lib/streaming-data";
 import type { OverlayConfig } from "../../ui/lib/streaming-config";
@@ -88,6 +89,14 @@ describe("streaming data", () => {
     expect(project(schema, frame)).toMatchObject({ speed: undefined, gear: "3" });
   });
 
+  it("falls back to sector lap times when timing channels are absent", () => {
+    const schema = makeSchema(["motion.speed"], "ac-evo");
+    const frame = makeFrame(schema, [50], {
+      sectors: { sectorCount: 3, currentSector: 1, currentTimes: [30.1, 0], lastTimes: [0, 0, 0], bestTimes: [0, 0, 0], lastLapTime: 97.729, bestLapTime: 94.023, estimatedLap: 93.5, deltaToBest: -0.523 } as never,
+    });
+    expect(project(schema, frame)).toMatchObject({ lastLapS: 97.729, bestLapS: 94.023, deltaToBestS: -0.523 });
+  });
+
   it("requires a valid sector projection reference for delta, including zero", () => {
     const schema = makeSchema(["inputs.accel"]);
     const invalid = makeFrame(schema, [0], { sectors: { estimatedLap: 0, bestLapTime: 90, deltaToBest: 0 } as never });
@@ -134,6 +143,22 @@ describe("streaming data", () => {
       variant: "open-wheel", frontLeftWingPct: 1, frontRightWingPct: 2, rearWingPct: 3, floorPct: 4, diffuserPct: 5, sidepodPct: 6,
       tyresPct: { fl: 7, fr: 8, rl: 9, rr: 10 }, brakesPct: { fl: 11, fr: 12, rl: 13, rr: 14 }, enginePct: 15, drsFault: 1, ersFault: 0,
     });
+    const lmu = makeSchema(["damage.dent-severity"], "lmu", { "damage.dent-severity": "unitless" });
+    const lmuData = project(lmu, makeFrame(lmu, [[0, 1, 0, 2, 0, 0, 1, 0]]));
+    expect(lmuData.damageDataStatus).toBe("available");
+    expect(lmuData.damage).toEqual({ variant: "closed-wheel", front: 0, rear: 0, left: 2, right: 1 });
+    expect(project(lmu, makeFrame(lmu, [[]])).damageDataStatus).toBe("waiting");
+    const lmuWheels = makeSchema(["damage.dent-severity", "tires.wheel-flat", "tires.wheel-detached"], "lmu");
+    const wheelData = project(lmuWheels, makeFrame(lmuWheels, [[0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0], [1, 0, 0, 1]]));
+    expect(wheelData.damage).toEqual({ variant: "closed-wheel", front: 0, rear: 0, left: 0, right: 0, wheels: { fl: "detached", fr: "flat", rl: "ok", rr: "detached" } });
+    expect(wheelData.damage && isUndamaged(wheelData.damage)).toBe(false);
+    const bothFlags = project(lmuWheels, makeFrame(lmuWheels, [[0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]]));
+    expect(bothFlags.damage).toMatchObject({ wheels: { fl: "detached", fr: "ok", rl: "ok", rr: "ok" } });
+    const wheelsOnly = makeSchema(["tires.wheel-flat"], "lmu");
+    const wheelsOnlyData = project(wheelsOnly, makeFrame(wheelsOnly, [[0, 0, 0, 0]]));
+    expect(wheelsOnlyData.damageDataStatus).toBe("available");
+    expect(wheelsOnlyData.damage && isUndamaged(wheelsOnlyData.damage)).toBe(true);
+    expect(project(makeSchema([], "lmu"), makeFrame(makeSchema([], "lmu"), [])).damageDataStatus).toBe("unsupported");
     const unsupported = makeSchema(["damage.car-damage-front"], "fm-2023", { "damage.car-damage-front": "unitless" });
     expect(project(unsupported, makeFrame(unsupported, [8])).damageDataStatus).toBe("unsupported");
     const sparse = makeFrame(acc, [0, 10, 20, 30, 40]);

@@ -53,7 +53,7 @@ test("accepts V3 voice metadata and rejects missing expiry", () => {
   expect(isLiveEngineerVoiceLineMessageV3({ ...v3Voice, expiresSessionTimeMs: undefined })).toBe(false);
 });
 
-test("accepts pinned Race Engineer callouts", () => {
+test("accepts RaceIQ Race Engineer callouts and rejects invalid sources", () => {
   expect(isLiveEngineerCalloutMessageV3(raceEngineerCallout)).toBe(true);
   expect(isLiveEngineerCalloutMessageV3({
     ...raceEngineerCallout,
@@ -61,7 +61,7 @@ test("accepts pinned Race Engineer callouts", () => {
       ...raceEngineerCallout.render,
       parameters: {
         ...raceEngineerCallout.render.parameters,
-        source: { ...raceEngineerCallout.render.parameters.source, commit: "unpinned" },
+        source: { ...raceEngineerCallout.render.parameters.source, path: "" },
       },
     },
   })).toBe(false);

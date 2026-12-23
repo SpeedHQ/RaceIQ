@@ -20,10 +20,12 @@ export const LIVE_GAME_SEMANTIC_IDS = {
     "race.competitor.pit-status", "race.competitor.connected", "timing.competitor.last-lap-time", "timing.competitor.last-lap-valid",
     "electronics.traction-control-level", "electronics.tc-cut", "electronics.abs-level", "electronics.tc-intervention", "electronics.abs-intervention",
   ],
-  "ac-evo": ["damage.brake-pad-wear", "damage.car-damage-front", "damage.car-damage-rear", "damage.car-damage-left", "damage.car-damage-right", "damage.car-damage-centre", "race.flag-status", "race.pit-status", "timing.lap-fraction", "session.session-type", "tire.temperature.core", "tire.temperature.surface.representative", "tires.tire-compound-name", "tires.tire-radius", "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer", "timing.gap-ahead-ms", "timing.gap-behind-ms", "timing.session-time-left-ms", "timing.total-laps", "identity.player-car-index", "motion.competitor.position-x", "motion.competitor.position-z", "electronics.traction-control-level", "electronics.tc-cut", "electronics.abs-level", "electronics.tc-intervention", "electronics.abs-intervention", "aero.drs-active", "fuel.battery-charge-fraction"],
+  "ac-evo": ["damage.brake-pad-wear", "damage.car-damage-front", "damage.car-damage-rear", "damage.car-damage-left", "damage.car-damage-right", "damage.car-damage-centre", "race.flag-status", "race.pit-status", "timing.lap-fraction", "session.session-type", "tire.temperature.core", "tire.temperature.surface.representative", "tires.tire-compound-name", "tires.tire-radius", "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer", "timing.gap-ahead-ms", "timing.gap-behind-ms", "timing.session-time-left-ms", "timing.total-laps", "identity.player-car-index", "race.competitor.car-index", "race.competitor.car-number", "motion.competitor.position-x", "motion.competitor.position-z", "electronics.traction-control-level" , "electronics.tc-cut", "electronics.abs-level", "electronics.tc-intervention", "electronics.abs-intervention", "aero.drs-active", "fuel.battery-charge-fraction"],
   iracing: ["race.on-pit-road", "timing.lap-fraction", "inputs.clutch", "suspension.suspension-travel-m", "tire.temperature.carcass.left", "tire.temperature.carcass.middle", "tire.temperature.carcass.right", "session.session-type", "timing.total-laps", "timing.session-time-remain", "session.laps-remaining", "session.session-flags", "race.competitor.position", "race.competitor.driver-name", "race.competitor.track-location", "race.competitor.is-pace-car", "timing.competitor.lap-fraction", "timing.competitor.estimated-time", "timing.competitor.relative-gap"],
   lmu: [
-    "identity.car-id", "identity.track-id", "race.on-pit-road", "session.session-type", "timing.lap-fraction",
+    "identity.car-id", "identity.track-id", "identity.player-car-index", "race.on-pit-road", "session.session-type", "timing.lap-fraction", "damage.dent-severity", "tires.wheel-flat", "tires.wheel-detached",
+    "race.competitor.car-index", "race.competitor.position", "race.competitor.driver-name", "race.competitor.car-class-id", "race.competitor.laps-complete",
+    "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed", "race.competitor.in-pits", "timing.competitor.last-lap-time",
     "tire.temperature.surface.inner", "tire.temperature.surface.middle", "tire.temperature.surface.outer",
     "fuel.battery-charge-fraction", "fuel.state-of-charge", "fuel.virtual-energy", "diagnostics.regen-kw",
     "engine.rpm", "engine.water-temperature", "engine.oil-temperature", "engine.ignition-starter", "engine.overheating",
@@ -82,7 +84,12 @@ export function liveEngineerPaceRequiredSemanticIds(gameId: GameId): readonly st
 
 const LIVE_ENGINEER_SPOTTER_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["identity.player-car-index", "session.session-state", "motion.position-x", "motion.position-z", "motion.speed", "motion.yaw", "race.pit-status", "race.competitor.car-index", "race.competitor.connected", "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.speed", "race.competitor.pit-status"],
-  "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.competitor.position-x", "motion.competitor.position-z"],
+  "ac-evo": ["identity.player-car-index", "motion.speed", "race.pit-status", "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z"],
+  lmu: [
+    "identity.player-car-index", "motion.position-x", "motion.position-y", "motion.position-z", "motion.yaw", "motion.speed", "race.on-pit-road",
+    "race.competitor.car-index", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+    "race.competitor.in-pits",
+  ],
   iracing: ["identity.car-left-right"],
 };
 
@@ -94,7 +101,7 @@ const RADAR_CAUTION_SEMANTIC_IDS = ["race.safety-car-status", "race.flag-status"
 const RADAR_POSITION_SEMANTIC_IDS = [
   "identity.player-car-index", "session.session-state", "motion.speed", "race.pit-status", "race.on-pit-road",
   "race.competitor.car-index", "race.competitor.connected", "race.competitor.pit-status", "race.competitor.is-pace-car",
-  "motion.competitor.position-x", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
+  "motion.position-y", "motion.competitor.position-x", "motion.competitor.position-y", "motion.competitor.position-z", "motion.competitor.yaw", "motion.competitor.speed",
   ...RADAR_CAUTION_SEMANTIC_IDS,
 ];
 const GAP_TREND_PACE_SEMANTIC_IDS = [
@@ -103,10 +110,13 @@ const GAP_TREND_PACE_SEMANTIC_IDS = [
 ] as const;
 const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   acc: ["timing.last-lap", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.position", ...GAP_TREND_PACE_SEMANTIC_IDS],
-  "ac-evo": ["timing.last-lap", "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.position", "race.competitor.pit-status"],
+  "ac-evo": ["timing.last-lap", "timing.best-lap", "timing.lap-fraction", "timing.gap-ahead-ms", "timing.gap-behind-ms", "race.competitor.car-index", "race.competitor.car-number", "race.competitor.position", "race.competitor.pit-status"],
   "f1-2025": ["timing.last-lap", "race.race-position", "race.competitor.position", "timing.competitor.gap-to-ahead", ...GAP_TREND_PACE_SEMANTIC_IDS],
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status", ...GAP_TREND_PACE_SEMANTIC_IDS],
-  lmu: ["timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position", ...GAP_TREND_PACE_SEMANTIC_IDS],
+  lmu: [
+    "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
+    "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", ...GAP_TREND_PACE_SEMANTIC_IDS,
+  ],
 };
 const withGapTrendIds = (gameId: GameId, ids: readonly string[]): readonly string[] => [...new Set([...ids, ...(GAP_TREND_SEMANTIC_IDS[gameId] ?? [])])];
 const LIVE_RADAR_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {

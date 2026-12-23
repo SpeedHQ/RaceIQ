@@ -15,15 +15,13 @@
     },
     "LapCounter": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "timing.lap-number"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Timings": {
@@ -314,7 +312,8 @@
         "mode": "all",
         "ids": [
           "timing.lap-number",
-          "timing.total-laps"
+          "timing.total-laps",
+          "session.session-type"
         ]
       }
     },
@@ -1021,10 +1020,10 @@
       "gate": {
         "mode": "all",
         "ids": [
-          "session.session-type",
           "race.flag-status",
           "race.pit-status",
-          "motion.speed"
+          "motion.speed",
+          "session.session-type"
         ]
       }
     },
@@ -1161,7 +1160,7 @@
         "mode": "all",
         "ids": [
           "timing.lap-number",
-          "timing.sector.current-index",
+          "timing.lap-fraction",
           "tire.temperature.core",
           "race.pit-status"
         ]
@@ -1357,9 +1356,10 @@
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
+        "mode": "all",
         "ids": [
-          "session.session-state"
+          "session.session-state",
+          "session.session-type"
         ]
       }
     },
@@ -1976,15 +1976,13 @@
     },
     "LapCounter": {
       "capability": {
-        "state": "active",
+        "state": "unavailable",
         "reasonCode": "semantic-not-projected"
       },
       "implementationStatus": "implemented",
       "gate": {
-        "mode": "single",
-        "ids": [
-          "timing.lap-number"
-        ]
+        "mode": "none",
+        "ids": []
       }
     },
     "Timings": {

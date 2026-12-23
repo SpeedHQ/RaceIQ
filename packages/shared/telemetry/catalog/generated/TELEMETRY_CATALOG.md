@@ -7,8 +7,8 @@
 - Catalog version: `v7`
 - Schema version: `v7`
 - Generator: `RaceIQ telemetry-catalog generator`
-- Generator source SHA-256: `9b9f0b26e7bbaa74b2d8dca4889f054869d8fb99afa5de12a89692c08808c2c1`
-- Content SHA-256: `cf6d9641c0ed813f5d856e87b3289cccf22ec0be726ec0feba2dcb24116ec863`
+- Generator source SHA-256: `deb9fa83c6182255e61f0b960069cb026ed98bf389e216779ad93a3a32e4ba10`
+- Content SHA-256: `85e402a49cd3d13fb7cfae4b3b1d22f4676f6b965fe206412c1583234d563ef3`
 
 ## Coverage
 
@@ -17,9 +17,9 @@
 | fm-2023 | 96 | 96 | 95 | 1 | 0 | 0 | 0 |
 | f1-2025 | 340 | 340 | 119 | 221 | 0 | 0 | 0 |
 | acc | 241 | 208 | 125 | 83 | 0 | 0 | 33 |
-| ac-evo | 301 | 269 | 127 | 142 | 0 | 0 | 32 |
+| ac-evo | 305 | 273 | 127 | 146 | 0 | 0 | 32 |
 | iracing | 981 | 731 | 116 | 42 | 328 | 495 | 0 |
-| lmu | 268 | 268 | 127 | 141 | 0 | 0 | 0 |
+| lmu | 274 | 274 | 127 | 147 | 0 | 0 | 0 |
 | ams2 | 118 | 118 | 109 | 9 | 0 | 0 | 0 |
 | gt7 | 97 | 97 | 96 | 1 | 0 | 0 | 0 |
 
@@ -357,7 +357,7 @@
 | `motion.competitor.position.x` | Competitor world position X | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.y` | Competitor world position Y | number | length | m | scalar |  |  |  |
 | `motion.competitor.position.z` | Competitor world position Z | number | length | m | scalar |  |  |  |
-| `motion.competitor.speed` | Competitor derived speed | number | length × time^-1 | m/s | scalar |  |  |  |
+| `motion.competitor.speed` | Competitor derived speed | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-x` | Competitor velocity X | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-y` | Competitor velocity Y | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `motion.competitor.velocity-z` | Competitor velocity Z | structured | length × time^-1 | m/s | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
@@ -432,7 +432,7 @@
 | `race.competitor.estimated-lap-time` | Competitor estimated lap time | number | time | s | scalar |  |  |  |
 | `race.competitor.fast-repairs-used` | Competitor fast repairs used | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.helmet-design` | Competitor helmet design | structured | dimensionless | text | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:string |  |
-| `race.competitor.in-pits` | Competitor reported in pits | boolean | dimensionless | boolean | scalar |  |  |  |
+| `race.competitor.in-pits` | Competitor reported in pits | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.incidents` | Competitor incidents | structured | dimensionless | count | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:number |  |
 | `race.competitor.is-ai` | Competitor AI status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |
 | `race.competitor.is-pace-car` | Competitor pace-car status | structured | dimensionless | boolean | variable:0-64 | competitor-index:numeric-ascending | indices: competitor-index (variable:0-64, numeric-ascending); fields: value:boolean |  |

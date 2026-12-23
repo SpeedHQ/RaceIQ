@@ -10,6 +10,7 @@ export type TireCarcassBand = "left" | "middle" | "right";
 export type TireTemperatureProfile<Band extends string> = WheelValues<Readonly<Partial<Record<Band, number>>>>;
 export interface LiveCompetitorView {
   carIndex?: number;
+  carNumber?: string;
   classId?: number | string;
   className?: string;
   lapsComplete?: number;
@@ -307,6 +308,7 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
   );
   const competitorFields = [
     ["carIndex", "race.competitor.car-index"],
+    ["carNumber", "race.competitor.car-number"],
     ["name", "race.competitor.driver-name"],
     ["classId", "race.competitor.car-class-id"],
     ["className", "race.competitor.car-class-name"],
@@ -486,7 +488,6 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
     session: { type: numberOrString("session.session-type") },
     race: { pitStatus },
     competitors,
-    ...(frame.lmu ? { lmu: frame.lmu } : {}),
     statusBySemanticId,
     valuesBySemanticId,
     unitsBySemanticId,

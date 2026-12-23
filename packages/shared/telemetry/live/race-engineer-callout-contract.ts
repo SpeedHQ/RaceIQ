@@ -1,15 +1,6 @@
 import type { TelemetryVariableId } from "../catalog/generated/telemetry-catalog.types";
 
-export const RACE_ENGINEER_REFERENCE = {
-  host: "gitlab.com",
-  project: "mr_belowski/CrewChiefV4",
-  commit: "97dc39c219b94de1099242fb8a5958869083603c",
-} as const;
-
 export type RaceEngineerSourceRef = {
-  host: typeof RACE_ENGINEER_REFERENCE.host;
-  project: typeof RACE_ENGINEER_REFERENCE.project;
-  commit: typeof RACE_ENGINEER_REFERENCE.commit;
   path: string;
   symbols: readonly string[];
 };
@@ -48,7 +39,7 @@ export const RACE_ENGINEER_SEMANTIC_GROUPS = {
   SESSION_TIMING: ids(
     "session.session-type", "session.session-state", "session.phase", "session.session-flags", "session.is-spectating",
     "timing.session-time-remain", "timing.session-time-total", "session.laps-remaining", "timing.lap-number",
-    "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap-valid", "timing.last-lap",
+    "timing.last-completed-lap-number", "timing.lap-fraction", "timing.current-lap", "timing.current-lap-valid", "timing.last-lap",
     "timing.predicted-lap-time", "timing.sector.current-index", "timing.track-length", "timing.total-laps", "race.race-position",
     "timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on", "timing.is-last-lap",
     "race.player-class-position", "race.race-start-at", "session.game-phase", "race.result-status", "race.finish-status",
@@ -147,21 +138,8 @@ export const RACE_ENGINEER_EVENT_GROUPS = {
 } as const;
 
 export const RACE_ENGINEER_EVENT_SOURCES: Record<string, readonly RaceEngineerSourceRef[]> = Object.fromEntries(
-  ["event-factory", ...RACE_ENGINEER_AUTOMATIC_EVENTS].map((family) => {
-    const isFactory = family === "event-factory";
-    return [family, [{
-      host: RACE_ENGINEER_REFERENCE.host,
-      project: RACE_ENGINEER_REFERENCE.project,
-      commit: RACE_ENGINEER_REFERENCE.commit,
-      path: isFactory ? "CrewChiefV4/CrewChief.cs" : `CrewChiefV4/Events/${family}.cs`,
-      symbols: [isFactory ? "createListOfAllEvents" : family === "SessionEndMessages" ? "trigger" : "triggerInternal"],
-    }]];
-  }),
+  ["event-factory", ...RACE_ENGINEER_AUTOMATIC_EVENTS, "Spotter"].map((family) => [family, [{
+    path: family === "Spotter" ? "packages/live-engineer-core/src/race-engineer/policy/spotter.ts" : "packages/live-engineer-core/src/race-events/detectors",
+    symbols: [family],
+  }]]),
 );
-RACE_ENGINEER_EVENT_SOURCES.Spotter = [{
-  host: RACE_ENGINEER_REFERENCE.host,
-  project: RACE_ENGINEER_REFERENCE.project,
-  commit: RACE_ENGINEER_REFERENCE.commit,
-  path: "CrewChiefV4/Events/Spotter.cs",
-  symbols: ["trigger"],
-}];

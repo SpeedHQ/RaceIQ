@@ -60,6 +60,7 @@ const AMS2_PACKET_SOURCES: Record<string, string[]> = {
   DistanceTraveled: ["AMS2.mParticipantInfo.mCurrentLapDistance", "AMS2.mParticipantInfo.mLapsCompleted", "AMS2.mTrackLength"],
   nativeInputs: ["AMS2.mUnfilteredSteering", "AMS2.mUnfilteredThrottle", "AMS2.mUnfilteredBrake"],
   carId: ["AMS2.mCarName"],
+  CarClass: ["AMS2.mCarClassName"],
   trackId: ["AMS2.mTrackLocation", "AMS2.mTrackVariation"],
   sessionUID: ["AMS2.SharedMemory.connectionEpoch", "AMS2.mSessionState", "AMS2.mCarName", "AMS2.mTrackLocation", "AMS2.mTrackVariation"],
 };
@@ -550,6 +551,7 @@ function packetNativeMetadata(
       nativeUnit: "ratio",
       normalization: key === "Steer" ? "clamp to -1..1, multiply by 127 and round" : "clamp to 0..1, multiply by 255 and round",
     };
+    if (key === "CarClass") return { nativeUnit: "text", normalization: "stable RaceIQ ID from the native class name; zero when unavailable or colliding" };
     if (key === "Fuel") return { nativeUnit: "fraction and L", normalization: "native fuel fraction * capacity litres" };
     if (key === "carId" || key === "trackId") return { nativeUnit: "text", normalization: "UTF-8 FNV-1a hash of the native car name or joined circuit and layout names, masked to a positive 31-bit integer and represented as a string" };
   }
@@ -650,7 +652,7 @@ function isPacketRepresentationNormalization(
     return true;
   }
   return expressions.some((expression) =>
-    /input255|canonicalGear|clamp|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
+    /input255|canonicalGear|clamp|positiveOrUndefined|Math\.(?:round|trunc)|Boolean\(|===|!==|\?/.test(
       expression,
     ),
   );

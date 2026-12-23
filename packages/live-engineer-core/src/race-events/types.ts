@@ -100,7 +100,7 @@ export type EventPayloads = DefinePayloads<{
   "race-start": { "pre-lights": { sessionPhase: "formation" }; "green-flag": { sessionPhase: "green" } };
   "final-lap": { "final-lap": { lap?: number; totalLaps?: number } };
   "lap-count": { "lap-completed": { lap?: number; totalLaps?: number } };
-  "lap-time": { "lap-completed": { lap: number; time: number; improvement?: Scalar } };
+  "lap-time": { "lap-completed": { lap: number; time?: number; improvement?: Scalar } };
   "pace-update": { "pace-update": { lap: number; deltaMs: number } };
   "race-time-remaining": { "race-time-remaining": { remainingSeconds: number; milestoneSeconds: number; minutesRemaining: number } };
   "race-finished": { "race-finished": { position?: number } };
@@ -114,7 +114,7 @@ export type EventPayloads = DefinePayloads<{
   "fuel-to-finish": { "fuel-save-required": Finish; "fuel-to-finish": Finish };
   "push-now": { "push-now": Finish & { reason: "fuel-backed-finish" } };
   "pit-lane": { "pit-entry": { status: "in-pit" }; "pit-exit": { status: "out-of-pit" } };
-  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true } };
+  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
   drs: { "drs-open": { active: boolean }; "drs-closed": { active: boolean } };

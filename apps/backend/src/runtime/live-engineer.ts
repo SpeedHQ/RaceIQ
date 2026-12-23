@@ -2,6 +2,7 @@ import { getLiveEngineerCalloutLanguage } from "@raceiq/runtime-config/settings"
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { resolveTrackBoundaryReference } from "@raceiq/backend-core/lap-analysis/insights";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import {
   LiveEngineerReplaySourceError,
@@ -59,7 +60,12 @@ export const liveEngineerTtsRoutes = createLiveEngineerTtsRoutes(liveEngineerTts
 export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
   broadcast: (message) => wsManager.broadcastNotification(message),
 });
+const replayTrackCorridor = (gameId: GameId, trackId: string | undefined) => {
+  const boundary = gameId === "ac-evo" ? resolveTrackBoundaryReference(gameId, trackId) : null;
+  return boundary?.source === "track-data" ? boundary.corridor : null;
+};
 export const liveEngineerReplayRoutes = createLiveEngineerReplayRoutes({
   readRecording: readRecordedTelemetry,
   loadSession,
+  trackCorridor: replayTrackCorridor,
 });

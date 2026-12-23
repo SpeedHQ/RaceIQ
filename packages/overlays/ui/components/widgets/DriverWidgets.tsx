@@ -121,17 +121,16 @@ export function LapsWidget({ data }: { data: OverlayData }) {
   );
 }
 
-function sectorColor(time: number, best: number | undefined, last: number | undefined): string {
-  if (best === undefined || time <= best + 0.0005) return "var(--lap-record)";
-  if (last !== undefined && time < last) return "var(--delta-gain)";
-  return "var(--severity-caution)";
+function sectorColor(time: number, best: number | undefined): string {
+  if (best === undefined || !(best > 0) || !Number.isFinite(best)) return "var(--app-text)";
+  return time <= best + 0.0005 ? "var(--lap-record)" : "var(--delta-loss)";
 }
 
 function SectorCell({ sectors, index }: { sectors: NonNullable<OverlayData["sectors"]>; index: number }) {
   const active = index === sectors.current;
   const time = index < sectors.current ? sectors.currentTimes[index] : undefined;
   const best = sectors.bestTimes[index];
-  const color = time === undefined ? undefined : sectorColor(time, best, sectors.lastTimes[index]);
+  const color = time === undefined ? undefined : sectorColor(time, best);
   return (
     <div className={cn("flex min-w-0 flex-col overflow-hidden border bg-app-bg", active ? "border-app-accent" : "border-app-border")}>
       <span aria-hidden="true" className="h-1 w-full" style={{ backgroundColor: active ? "var(--app-accent)" : color ?? "var(--app-surface-alt)" }} />

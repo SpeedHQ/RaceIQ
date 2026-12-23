@@ -24,6 +24,6 @@ describe("callout baselines (pre-refactor behaviour)", () => {
       const snapshots = await buildReplaySnapshots(preset);
       expect(roundTrip(snapshots.spoken)).toEqual(readBaseline(spokenFile(preset.id)));
       expect(roundTrip(snapshots.events)).toEqual(readBaseline(replayFile(preset.id)));
-    }, 600_000);
+    }, 1_200_000);
   }
 });

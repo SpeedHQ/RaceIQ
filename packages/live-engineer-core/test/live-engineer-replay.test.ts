@@ -11,11 +11,11 @@ const profile = (gameId: "fm-2023" | "acc", captured = false): LiveEngineerRepla
 
 test("replay availability retains loss and recovery at their original frames", () => {
   const packets = [1, 2, undefined, 3, 4].map((lap, index) => ({
-    gameId: "fm-2023", TimestampMS: index * 10, LapNumber: lap, Speed: 20,
+    gameId: "fm-2023", TimestampMS: index * 10, LapNumber: lap, LastLap: 90, Speed: 20,
   } as TelemetryPacket));
   const replay = runLiveEngineerSessionReplay({ session: { id: 1, gameId: "fm-2023" }, laps: [], packets, sourceProfile: profile("fm-2023") });
-  const lapCounter = replay.systems.find((system) => system.systemId === "race-engineer:LapCounter")!;
-  expect(lapCounter.transitions.map(({ frameIndex, lifecycle }) => [frameIndex, lifecycle])).toEqual([
+  const lapTimes = replay.systems.find((system) => system.systemId === "race-engineer:LapTimes")!;
+  expect(lapTimes.transitions.map(({ frameIndex, lifecycle }) => [frameIndex, lifecycle])).toEqual([
     [0, "baseline"], [1, "ready"], [2, "unavailable"], [3, "baseline"], [4, "ready"],
   ]);
   expect(replay.frames.map((frame) => frame.values["timing.lap-number"])).toEqual([1, 2, null, 3, 4]);
@@ -43,4 +43,33 @@ test("captured ACC replay preserves wall clock deltas and source loss evidence",
   expect(replay.frames[0]!.values["identity.player-car-index"]).toBe(7);
   expect(replay.frames[1]!.values["identity.player-car-index"]).toBeNull();
   expect(replay.frames[1]!.states["identity.player-car-index"]).toBe("missing");
+});
+
+test("LMU replay speaks multi-sector yellow and the sector that clears", () => {
+  const sectorFlags = [[11, 11, 11], [1, 1, 11], [1, 1, 11], [11, 1, 11], [11, 1, 11]];
+  const packets = sectorFlags.map((flags, index) => ({
+    gameId: "lmu", TimestampMS: index * 1000, LapNumber: 1, Speed: 20,
+    lmu: {
+      carId: "car", trackId: "track", gameVersion: 1, sessionType: "race", sessionTypeOrdinal: 1,
+      driverName: "Driver", carName: "Car", carModel: "Car", vehicleClass: 1, trackName: "Track", trackLengthM: 1000,
+      primaryFlag: index === 0 ? 0 : 6, yellowFlagState: 0, sectorFlags: flags,
+      telemetryElapsedTime: index, scoringElapsedTime: index,
+    },
+  } as unknown as TelemetryPacket));
+  const replay = runLiveEngineerSessionReplay({
+    session: { id: 1, gameId: "lmu" }, laps: [], packets,
+    sourceProfile: {
+      gameId: "lmu", captureKind: "capture", limitations: [], sourceClockCaptured: false,
+      opponentSourceCapture: null, segmentCount: 1, skippedMalformedFrames: 0, nativeSessionInfo: false, retainedPrefix: true,
+    },
+  });
+  const triggers = replay.annotations.filter((annotation) => annotation.stage === "trigger" && annotation.family === "FlagsMonitor");
+  expect(triggers.map((annotation) => annotation.payload)).toMatchObject([
+    { current: "yellow", sectors: [1, 2] },
+    { current: "yellow", sector: 2, clearedSector: 1 },
+  ]);
+  const callouts = replay.annotations
+    .filter((annotation) => annotation.stage === "callout" && annotation.family === "FlagsMonitor")
+    .map((annotation) => annotation.renderedText);
+  expect(callouts).toEqual(["Yellow flag in sectors one and two.", "Sector one clear, sector two still yellow."]);
 });

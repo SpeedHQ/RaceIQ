@@ -359,6 +359,7 @@ export async function buildTelemetryCatalog(): Promise<{
     ["motion.competitor.local-velocity.z", "m/s", "localVelocity.z", false],
     ["motion.competitor.speed", "m/s", "localVelocity", true],
     ["motion.competitor.orientation", "matrix", "orientation", false],
+    ["motion.competitor.yaw", "rad", "orientation", true],
     ["race.competitor.pit-stop-count", "count", "pitStopCount", false],
     ["race.competitor.time-behind-next", "s", "timeBehindNext", false],
     ["race.competitor.time-behind-leader", "s", "timeBehindLeader", false],
@@ -374,6 +375,7 @@ export async function buildTelemetryCatalog(): Promise<{
     "race.competitor.lap-fraction": "lapDistance / trackLength when both are finite and lapDistance is within track length",
     "fuel.competitor.ambiguous-fuel-fraction": "unsigned 8-bit native value / 255",
     "motion.competitor.speed": "magnitude of local velocity vector",
+    "motion.competitor.yaw": "atan2(-orientation[2], orientation[8]) when finite and nonzero",
   };
   for (const [id, unit, nativeFields, derived] of lmuOpponentChannels) {
     const definition = SEMANTIC_DEFINITIONS[id];
@@ -403,7 +405,9 @@ export async function buildTelemetryCatalog(): Promise<{
                       ? "byteFraction: native byte / 255"
                       : id === "motion.competitor.speed"
                         ? "localVelocityMagnitude: hypot of finite velocity components"
-                        : undefined,
+                        : id === "motion.competitor.yaw"
+                          ? "yawFromOrientationMatrix: atan2(-orientation[2], orientation[8]) when orientation is finite and nonzero"
+                          : undefined,
           }
         : {}),
       description: `${derived ? "Derived from" : "Read from"} native LMU scoring data: ${nativeFields}.`,
@@ -718,7 +722,7 @@ export async function buildTelemetryCatalog(): Promise<{
   const finishStatus = variables.get("race.finish-status");
   if (finishStatus) {
     const description = "AMS2 mRaceState mapped to finish status: finished 1, retired or DNF 2, disqualified 3, otherwise 0.";
-    finishStatus.games.ams2 = normalizedLink("enum", ["ams2.finishStatus"], "mRaceState 3 -> 1, 5|6 -> 2, 4 -> 3, else 0", description);
+    finishStatus.games.ams2 = { kind: "direct", nativeUnit: "enum", sources: ["ams2.finishStatus"], freshness: "continuous", description };
     addSource(inventories, "ams2", {path: "ams2.finishStatus", label: "ams2.finishStatus", semanticId: "race.finish-status", unit: "enum", dataType: "number", description, sourceKind: "extension", recordedByRaceIQ: true, retention: "exact"});
   }
 

@@ -42,16 +42,20 @@ export function makeWheelGeometries(radius: number, width: number) {
   return { tire, surfaceBands, carcass, core, rim };
 }
 
-/** Convert steering telemetry to wheel yaw before applying view-specific transforms. */
+/** Canonical right-positive steering angle in radians. */
 export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
-  const { id, steeringCenter, steeringRange } = steering;
+  const { steeringCenter, steeringRange } = steering;
   if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
   const normalized = (input - steeringCenter) / (steeringRange / 2);
-  return Math.max(-0.35, Math.min(0.35, normalized * kunosSteeringDirection(id) * 0.35));
+  return Math.max(-0.35, Math.min(0.35, normalized * 0.35));
 }
 
-// Kunos wheel direction kept as displayed before ACC Steer became right-positive.
-const kunosSteeringDirection = (id: GameId): 1 | -1 => id === "acc" || id === "ac-evo" ? -1 : 1;
+/** Three.js rotates local +X toward -Z for positive Y rotation.
+ * Cars use +X forward and +Z right, so right-positive steering needs negative Y rotation.
+ */
+export function steeringWheelYaw(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
+  return -steeringAngleRadians(input, steering);
+}
 
 /** Top-down wheel yaw in clockwise-positive degrees (right-positive steer turns the wheel clockwise on screen). */
 export function steeringTopDownDegrees(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {

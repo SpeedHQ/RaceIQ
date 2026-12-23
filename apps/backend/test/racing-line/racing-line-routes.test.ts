@@ -10,8 +10,9 @@ import {
   setTuneAssignment,
   updateLapTune,
 } from "@raceiq/db/tune-queries";
-import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
+import { deleteLapOnly, insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
+import { loadRacingLineReference } from "@raceiq/backend-core/live-strategy/racing-line-markers";
 import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import {
   clearRacingLineCache,
@@ -49,10 +50,9 @@ describe("racing line route contract", () => {
     for (const id of sessionIds) await deleteSession(id);
   });
 
-  test("too few laps is insufficient-data/too-few-laps without a cache row", async () => {
+  test("no laps is insufficient-data/too-few-laps without a cache row", async () => {
     const sessionId = await insertSession("lonely-car", "lonely-track", "fm-2023");
     sessionIds.push(sessionId);
-    await insertLap(sessionId, 1, 61, true, null, 0, null, null, null, null, null);
     expect(await fetchRacingLine("fm-2023", "lonely-track", "lonely-car")).toEqual({ status: "insufficient-data", reason: "too-few-laps" });
     expect(await getRacingLineCache("fm-2023", "lonely-track", "lonely-car")).toBeNull();
   });
@@ -194,12 +194,15 @@ describe("racing line basis scope and confidence (ac-evo)", () => {
     }
   }, 120_000);
 
-  test("raising the slower lap beyond 107% leaves too few laps and returns insufficient-data", async () => {
+  test("raising the slower lap beyond 107% rebuilds from the remaining laps", async () => {
     const { fastest, basis } = basisPaceLaps(fixture);
     const slowerLap = basis.reduce((slowest, lap) => (lap.lapTime > slowest.lapTime ? lap : slowest));
+    const remaining = basis.filter((lap) => lap.lapId !== slowerLap.lapId).map((lap) => lap.lapId);
     try {
       await db.update(laps).set({ lapTime: fastest * 1.2 }).where(eq(laps.id, slowerLap.lapId)).run();
-      expect(await fetchRacingLine(fixture.gameId, fixture.trackId, fixture.carId)).toEqual({ status: "insufficient-data", reason: "too-few-laps" });
+      expect((await fetchRacingLine(fixture.gameId, fixture.trackId, fixture.carId)).status).toBe("computing");
+      const rebuilt = await pollReady(fixture);
+      expect(sortedLapIds(rebuilt.basis.lapIds)).toEqual(sortedLapIds(remaining));
     } finally {
       await db.update(laps).set({ lapTime: slowerLap.lapTime }).where(eq(laps.id, slowerLap.lapId)).run();
     }
@@ -212,4 +215,19 @@ describe("racing line basis scope and confidence (ac-evo)", () => {
       expect(corner.confidence === "high" || corner.confidence === "low").toBe(true);
     }
   }, 120_000);
+
+  test("a single clean lap builds a ready line and wakes the marker loader", async () => {
+    const { basis } = basisPaceLaps(fixture);
+    const keep = basis[0]!;
+    for (const lap of fixture.laps) {
+      if (lap.lapId !== keep.lapId) await deleteLapOnly(lap.lapId);
+    }
+    await clearRacingLineCache(fixture.gameId, fixture.trackId, fixture.carId);
+    const reference = await loadRacingLineReference(fixture.gameId, fixture.trackId, fixture.carId);
+    expect(reference?.line.basis.lapIds).toEqual([keep.lapId]);
+    const line = await fetchRacingLine(fixture.gameId, fixture.trackId, fixture.carId);
+    expect(line.status).toBe("ready");
+    if (line.status !== "ready") return;
+    expect(line.basis.lapIds).toEqual([keep.lapId]);
+  }, 180_000);
 });

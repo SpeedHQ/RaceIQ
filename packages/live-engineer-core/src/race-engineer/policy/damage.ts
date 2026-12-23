@@ -5,7 +5,7 @@ import { settledEventId } from "./event-id";
 import type { CalloutFilter, FilterEmission } from "./types";
 
 type DamageSignal = (typeof damageCallouts)[number];
-interface DamageZone { reported: number; current: number | null; value: number; pending?: number; since?: number }
+interface DamageZone { reported: number; reportedValue: number; current: number | null; value: number; pending?: number; since?: number }
 type DamageZones = Record<string, DamageZone>;
 interface DamagePick { signal: DamageSignal; priority: number }
 interface DamageState { zones: DamageZones }
@@ -18,39 +18,37 @@ const resetPending = (zone: DamageZone): void => {
   zone.since = undefined;
 };
 
-const suppressedBodywork = (signal: DamageSignal, zone: DamageZone, mechanicalDamage: boolean): boolean =>
-  signal.kind === "bodywork" && mechanicalDamage && zone.current !== null && zone.current > zone.reported;
-
 const zoneBlocked = (signal: DamageSignal, zones: DamageZones): boolean => {
   const detached = signal.component.endsWith("-tyre-flat") && zones[signal.component.replace("-tyre-flat", "-wheel-detached")]?.current === 1;
   const engineFailure = signal.component === "engine" && (zones["engine-blown"]?.current === 1 || zones["engine-seized"]?.current === 1);
   return detached || engineFailure;
 };
 
+const needsReport = (signal: DamageSignal, zone: DamageZone, current: number): boolean => {
+  if (current === 0) return false;
+  if (signal.kind === "bodywork") return zone.reported === 0 || zone.value >= zone.reportedValue * 2;
+  return current > zone.reported;
+};
+
 const settleZone = (signal: DamageSignal, zones: DamageZones, zone: DamageZone, now: number, settleMs: number): boolean => {
-  if (zone.current === 0) zone.reported = 0;
-  if (zone.current === null || zone.current <= zone.reported || zoneBlocked(signal, zones)) {
+  const current = zone.current;
+  if (current === 0) {
+    zone.reported = 0;
+    zone.reportedValue = 0;
+  }
+  if (current === null || !needsReport(signal, zone, current) || zoneBlocked(signal, zones)) {
     resetPending(zone);
     return false;
   }
-  if (zone.pending !== zone.current) {
-    zone.pending = zone.current;
+  if (zone.pending !== current) {
+    zone.pending = current;
     zone.since = now;
   }
   return !(now - zone.since! < settleMs);
 };
 
-const confirmZone = (signal: DamageSignal, zones: DamageZones, zone: DamageZone, now: number, mechanicalDamage: boolean, settleMs: number): boolean => {
-  if (suppressedBodywork(signal, zone, mechanicalDamage)) {
-    zone.reported = zone.current!;
-    resetPending(zone);
-    return false;
-  }
-  return settleZone(signal, zones, zone, now, settleMs);
-};
-
 const signalPriority = (signal: DamageSignal, wheelDetachedRank: number): number =>
-  signal.component.endsWith("-wheel-detached") ? wheelDetachedRank : Number(signal.critical ?? false);
+  signal.component.endsWith("-wheel-detached") ? wheelDetachedRank : signal.kind === "bodywork" ? -1 : Number(signal.critical ?? false);
 
 const winsTie = (signal: DamageSignal, zone: DamageZone, other: DamagePick, otherZone: DamageZone): boolean =>
   zone.pending! > otherZone.pending! ||
@@ -63,11 +61,10 @@ const outranks = (signal: DamageSignal, priority: number, zone: DamageZone, pick
 };
 
 const selectDamage = (signals: readonly DamageSignal[], zones: DamageZones, now: number, settleMs: number, wheelDetachedRank: number): DamagePick | undefined => {
-  const mechanicalDamage = signals.some((signal) => signal.kind !== "bodywork" && (zones[signal.component]!.current ?? 0) > 0);
   let pick: DamagePick | undefined;
   for (const signal of signals) {
     const zone = zones[signal.component]!;
-    if (!confirmZone(signal, zones, zone, now, mechanicalDamage, settleMs)) continue;
+    if (!settleZone(signal, zones, zone, now, settleMs)) continue;
     const priority = signalPriority(signal, wheelDetachedRank);
     if (outranks(signal, priority, zone, pick, zones)) pick = { signal, priority };
   }
@@ -102,13 +99,14 @@ export const damageFilter: CalloutFilter<DamageState> = {
   step({ rule, events, batch, nowMs }, state) {
     const signals = damageSignalsByGame(batch.context.simulator);
     const zones = state.zones;
-    for (const signal of signals) zones[signal.component] ??= { reported: 0, current: 0, value: 0 };
+    for (const signal of signals) zones[signal.component] ??= { reported: 0, reportedValue: 0, current: 0, value: 0 };
     for (const event of events) applyReading(zones, event);
     if (!signals.length) return [];
     const pick = selectDamage(signals, zones, nowMs, rule.settleMs!, rule.wheelDetachedRank!);
     if (!pick) return [];
     const zone = zones[pick.signal.component]!;
     zone.reported = zone.pending!;
+    zone.reportedValue = zone.value;
     resetPending(zone);
     const emission: FilterEmission = { event: spokenEvent(batch, pick.signal, zone), priority: pick.signal.critical ? "high" : "normal" };
     return [emission];

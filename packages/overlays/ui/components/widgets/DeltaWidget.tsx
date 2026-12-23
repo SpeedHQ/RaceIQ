@@ -20,7 +20,9 @@ export function DeltaWidget({ unit }: { unit: "metric" | "imperial" }) {
       {projection?.state === "live" && (
         <section className={`${TIMING_PANEL} flex w-full items-center gap-3 px-3 py-2`} aria-label={m.overlays_timing_delta_title()}>
           <div className="w-24 shrink-0">
-            <div className="text-app-caption uppercase tracking-wide text-app-text-muted">{m.overlays_timing_delta_best_lap()}</div>
+            <div className="text-app-caption uppercase tracking-wide text-app-text-muted">
+              {projection.reference === "last" ? m.streaming_last_lap() : m.overlays_timing_delta_best_lap()}
+            </div>
             <div className="text-sm font-semibold tabular-nums">{formatLapTime(projection.bestLapS)}</div>
           </div>
           <div className="relative h-6 min-w-0 flex-1 overflow-hidden bg-app-surface-alt">
