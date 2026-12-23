@@ -1,3 +1,4 @@
+import { ams2IdentityId } from "./identity";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 import { ams2CarCatalog, ams2TrackCatalog, findAMS2CatalogTrack, findAMS2TrackByTelemetryName } from "./catalog";
 export { ams2CarCatalog, ams2TrackCatalog } from "./catalog";
@@ -23,9 +24,23 @@ export function injectDiscoveredAMS2Identity(carRows: Iterable<{ ordinal?: numbe
   for (const car of carRows) cars.set(String(car.carId ?? car.ordinal), car.name);
   for (const track of trackRows) tracks.set(String(track.trackId ?? track.ordinal), track.name);
 }
+// Native class names are text. Use a stable RaceIQ identifier for the numeric
+// packet field and retain the original name for display and replay.
+export const ams2CarClassNames: Record<number, string> = {};
+for (const car of ams2CarCatalog) for (const name of car.classes) {
+  ams2CarClassNames[Number(ams2IdentityId(name))] = name;
+}
+export function registerAMS2CarClass(name: string): number {
+  if (!name) return 0;
+  const id = Number(ams2IdentityId(name));
+  if (ams2CarClassNames[id] && ams2CarClassNames[id] !== name) return 0;
+  ams2CarClassNames[id] = name;
+  return id;
+}
 const unavailable = { source: "unavailable", reason: "source-limitation" } as const;
 export const ams2Adapter: GameAdapter = {
   id: "ams2", displayName: "Automobilista 2", shortName: "AMS2", routePrefix: "ams2",
+  carClassNames: ams2CarClassNames,
   coordSystem: "ams2-world", nativeSectors: false, appendsDelayedFinishFrame: false,
   // The sector being driven keeps counting, so only splits before the running one are complete.
   getNativeSectorSplits: packet => {

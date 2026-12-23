@@ -5,6 +5,10 @@ import { ams2Adapter, ams2CarCatalog, ams2TrackCatalog, getAMS2CatalogTrack, get
 import { ams2IdentityId } from "@raceiq/game-ams2-metadata/identity";
 import { matchAMS2Layout, parseAMS2TrackSvg } from "@raceiq/game-ams2-metadata/track-boundaries";
 import { ams2TrackGeometry } from "@raceiq/game-ams2/track-geometry";
+import { normalizeAMS2Frame } from "../src/normalizer";
+import { encodeAMS2Frame } from "../src/frame";
+import { AMS2_LAYOUT as L, AMS2_MEMORY_SIZE } from "../src/layout";
+
 
 const assets = resolve(import.meta.dir, "../assets");
 const catalog = JSON.parse(readFileSync(resolve(assets, "tracks.json"), "utf8")) as {
@@ -34,8 +38,8 @@ test("AMS2 Indy boundaries stay in the canonical telemetry frame with paired edg
 });
 
 test("all bundled original layouts load by exact discovered variation", () => {
-  expect(catalog.tracks).toHaveLength(235);
-  expect(new Set(catalog.tracks.map(entry => entry.layout.toLowerCase())).size).toBe(235);
+  expect(catalog.tracks).toHaveLength(236);
+  expect(new Set(catalog.tracks.map(entry => entry.layout.toLowerCase())).size).toBe(236);
   for (const [index, entry] of catalog.tracks.entries()) {
     const ordinal = 900000000 + index;
     registerAMS2Identity(1, "Test car", ordinal, `Test location - ${entry.layout}`, entry.lengthM);
@@ -103,10 +107,10 @@ test("server inventory preserves recorded IDs and keeps historical and layout fa
   expect(ams2IdentityId("Volkswagen Polo")).toBe("325487790");
   expect(ams2IdentityId("Porsche 911 GT3 R")).toBe("854916192");
   expect(ams2IdentityId("BrandsHatch - BrandsHatch_Indy")).toBe("165370945");
-  expect(ams2CarCatalog).toHaveLength(260);
-  expect(ams2TrackCatalog).toHaveLength(222);
-  expect(new Set(ams2CarCatalog.map(car => car.id)).size).toBe(260);
-  expect(new Set(ams2TrackCatalog.map(track => track.id)).size).toBe(222);
+  expect(ams2CarCatalog).toHaveLength(264);
+  expect(ams2TrackCatalog).toHaveLength(223);
+  expect(new Set(ams2CarCatalog.map(car => car.id)).size).toBe(264);
+  expect(new Set(ams2TrackCatalog.map(track => track.id)).size).toBe(223);
   const p217 = ams2CarCatalog.find(car => car.name === "Ligier JS P217")!;
   expect(p217.serverIds).toHaveLength(2);
   expect(p217.classes).toEqual(["LMP2", "LMP2_Gen1"]);
@@ -162,6 +166,45 @@ test("unsupported or malformed SVG geometry stays unavailable", () => {
   for (const invalid of [svg.replace(path("left"), ""), svg.replace("L 10 0", "L NaN 0"), svg.replace("L 10 0", "C 1 2 3 4 5 6"), svg.replace("<svg>", '<svg transform="translate(5)">'), svg.replace("</svg>", `${path("left")}</svg>`)]) {
     expect(parseAMS2TrackSvg(invalid)).toBeNull();
   }
+});
+
+test("AMS2 1.7 catalog entries retain separate identities without invented assets", () => {
+  for (const [name, className] of [
+    ["McLaren MP4/5", "F-Classic_Gen3"],
+    ["McLaren MP4/16", "F-V10_Gen2"],
+    ["McLaren MP4/20", "F-V10_Gen3"],
+    ["McLaren MP4/23", "F-V8_Gen2"],
+  ]) {
+    const car = ams2CarCatalog.find(entry => entry.name === name)!;
+    expect(car.id).toBe(ams2IdentityId(name!));
+    expect(car.classes).toEqual([className]);
+    expect(car.serverIds).toEqual([]);
+  }
+  const track = ams2TrackCatalog.find(entry => entry.layout === "Istanbul Park")!;
+  expect(track.name).toBe("Istanbul Park GP");
+  expect(track.serverId).toBeNull();
+  expect(track.geometryLayout).toBe("Istanbul_GP");
+  expect(ams2TrackGeometry.outline(track.id)?.length).toBeGreaterThan(600);
+});
+
+test("Istanbul native telemetry resolves to its catalog identity and geometry", () => {
+  const nativeName = "Istanbul - Istanbul_GP";
+  const track = ams2TrackCatalog.find(entry => entry.layout === "Istanbul Park")!;
+  expect(ams2IdentityId(nativeName)).toBe("1005364016");
+  expect(ams2IdentityId("Istanbul Park")).toBe("580246233");
+  expect(track).toMatchObject({ id: "1005364016", telemetryName: nativeName, serverId: null });
+  expect(getAMS2CatalogTrack("1005364016")).toEqual(track);
+  const memory = Buffer.alloc(AMS2_MEMORY_SIZE);
+  memory.writeUInt32LE(14, L.mVersion);
+  memory.writeInt32LE(1, L.mNumParticipants);
+  memory.write("McLaren MP4/23", L.mCarName);
+  memory.write("Istanbul", L.mTrackLocation);
+  memory.write("Istanbul_GP", L.mTrackVariation);
+  memory.writeFloatLE(5338.5888671875, L.mTrackLength);
+  const packet = normalizeAMS2Frame(encodeAMS2Frame(memory, 1, 1))!;
+  expect(packet.trackId).toBe(track.id);
+  expect(packet.ams2?.trackName).toBe(nativeName);
+  expect(ams2TrackGeometry.outline(packet.trackId)?.length).toBeGreaterThan(600);
 });
 
 test("punctuation-only AMS2 catalog matches retain IDs and native geometry", () => {
@@ -501,8 +544,9 @@ test("AMS2 catalog coverage and CSV mirror remain consistent", () => {
   const csv = readFileSync(resolve(import.meta.dir, "../../game-ams2-metadata/src/tracks.csv"), "utf8").trimEnd().split(/\r?\n/);
   const fields = ["id", "serverId", "layout", "telemetryName", "name", "variant", "nativeLengthM", "lengthM", "geometryLayout", "commonTrackName", "gridSize"] as const;
   const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-  expect(ams2TrackCatalog).toHaveLength(222);
-  expect(ams2TrackCatalog.filter(track => track.geometryLayout)).toHaveLength(222);
+  expect(ams2TrackCatalog).toHaveLength(223);
+  expect(ams2TrackCatalog.filter(track => track.geometryLayout)).toHaveLength(223);
   expect(csv[0]).toBe(fields.join(","));
   expect(csv.slice(1)).toEqual(ams2TrackCatalog.map(track => fields.map(field => quote(track[field])).join(",")));
+
 });

@@ -3,8 +3,8 @@
   "game": "ams2",
   "artifactKind": "raceiq-ams2-assets",
   "counts": {
-    "tracks": 235,
-    "trackAssets": 235
+    "tracks": 236,
+    "trackAssets": 236
   },
   "files": {
     "tracks/adelaide-historic.track.svg": {
@@ -946,6 +946,10 @@
     "tracks/watkins-glen-stt.track.svg": {
       "bytes": 92494,
       "sha256": "977a8e1d6be8a4f15781d3def31c732a6e26ad98fa20a53a196daac99ada30d5"
+    },
+    "tracks/istanbul-gp.track.svg": {
+      "bytes": 52203,
+      "sha256": "63fa4e36cad7c8206862fc5df5b078b351250c39bbabbbda6da12ded8bcdfd55"
     }
   }
 }

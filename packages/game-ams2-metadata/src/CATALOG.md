@@ -1,8 +1,9 @@
 # AMS2 catalog
 
-The catalog supplies choices before live capture: 260 distinct car names from
-262 server vehicle records, 222 layouts, 198 mapped geometry matches, and 36
-reviewed common circuit mappings. The other 24 layouts retain unavailable
+The catalog supplies choices before live capture: 264 distinct car names from
+262 server vehicle records plus four official 1.7 additions, 223 layouts with
+223 mapped geometry outlines, and 36 reviewed common circuit mappings.
+
 geometry. Existing captured IDs and world coordinates are preserved.
 
 ## Source and coverage
@@ -62,7 +63,7 @@ browser-safe runtime lookup. Runtime does not fetch or update catalogs.
 ## Validation and manual build
 
 Focused checks cover conversion, identity repair, import persistence across a
-fresh process, all 235 existing geometry assets and the real AMS2 fixtures.
+fresh process, all 236 bundled geometry assets and the real AMS2 fixtures.
 Browser checks use a disposable seed profile and separate ports. They do not
 alter racing data or establish compiled packaging or live acquisition behavior.
 
@@ -75,7 +76,18 @@ bun run build
 Expect successful tasks and `dist/raceiq.exe`. Use the existing AMS2 shortcut
 to preserve the AMS2 profile selection. Check Cars and Tracks, then open a
 known AMS2 replay: its identity and matched native edges should resolve.
-Unverified layouts may still lack maps or curated corner segments.
+Some layouts may still lack curated corner segments.
+
+## AMS2 1.7 additions
+
+The four McLarens and Istanbul Park are listed from Reiza release notes in
+catalog-supplement-1-7.json. Istanbul uses the observed telemetry name
+`Istanbul - Istanbul_GP` for its RaceIQ ID. Its server ID is unavailable.
+Native telemetry confirms McLaren MP4/23 and F-V8_Gen2. The MP4/5, MP4/16 and
+MP4/20 native names and class identifiers remain provisional. All four car
+server IDs are unavailable. Istanbul geometry comes from the installed AIW.
+When a newer server snapshot includes these entries, reconcile names and IDs
+before removing the corresponding supplemental entries.
 
 ## Stage 2 geometry reconciliation
 

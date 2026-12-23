@@ -23,9 +23,10 @@
   ],
   "coverage": {
     "serverVehicles": 262,
-    "cars": 260,
-    "tracks": 222,
-    "geometryMatches": 222,
+    "cars": 264,
+    "tracks": 223,
+    "geometryMatches": 223,
     "commonMappings": 36
-  }
+  },
+  "supplement": "catalog-supplement-1-7.json"
 }
