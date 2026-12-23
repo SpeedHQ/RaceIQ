@@ -121,6 +121,7 @@ export interface LMUExtendedData {
   competitorLastLapTime?: readonly number[];
   competitorBestLapTime?: readonly number[];
   competitorPositionX?: readonly number[];
+  competitorPositionY?: readonly (number | null)[];
   competitorPositionZ?: readonly number[];
   competitorSpeed?: readonly (number | null)[];
   competitorInPits?: readonly (boolean | null)[];

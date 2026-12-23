@@ -257,6 +257,9 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     await ingestNativeRun({ carId: 639, timestampMs: 501_250, laps: [measuredLap, measuredLap] }, runtime.udpPort);
     const otherSession = await sessionFor(api, "639");
     await expect.poll(async () => (await lapMetrics(api, otherSession.id)).length).toBe(2);
+    // The capture is flushed once per second. A crash before that flush makes startup replay a shorter capture,
+    // which drops the last lap and the edits below. An idle packet window proves the flush ran.
+    await expect.poll(async () => z.object({ packetsPerSec: z.number() }).parse(await (await api.get("/api/status")).json()).packetsPerSec).toBe(0);
 
     await runtime.crash();
     for (const sessionId of [session.id, otherSession.id]) {

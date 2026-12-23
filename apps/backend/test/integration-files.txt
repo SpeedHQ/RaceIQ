@@ -139,4 +139,5 @@ apps/backend/test/live-strategy/segment-identity-backfill.test.ts
 apps/backend/test/routes/e2e-migrated-compare-api.test.ts
 apps/backend/test/routes/e2e-migrated-dev-routes.test.ts
 apps/backend/test/live-engineer/callout-baselines.test.ts
+apps/backend/test/live-engineer/multi-game-callouts-replay.test.ts
 apps/backend/test/live-engineer/race-events-independence.test.ts

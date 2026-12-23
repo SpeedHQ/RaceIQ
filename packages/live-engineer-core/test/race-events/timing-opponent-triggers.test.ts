@@ -150,7 +150,7 @@ describe("ACC Race Engineer timing and opponent triggers", () => {
     let sequence = 0;
     let lastLap = 0;
     const paceUpdates = (values: Record<string, unknown>) =>
-      events(catalog, frame(sequence++, { "timing.last-lap": lastLap, "timing.current-lap-valid": true, ...values }))
+      events(catalog, { ...frame(sequence++, { "timing.last-lap": lastLap, "timing.current-lap-valid": true, ...values }), simulator: "ac-evo" })
         .filter((event) => event.eventKey === "pace-update").map((event) => event.payload);
     const drive = (lap: number, midLapTime: number, lapTime: number) => {
       const updates = [
@@ -272,7 +272,7 @@ describe("source-backed timing and driver changes", () => {
       acc: { simulator: "acc", values: {}, broken: [{ "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "session.session-state": 3 }, { "session.session-type": "qualifying" }, { "session.is-spectating": true }] },
       "ac-evo": { simulator: "ac-evo", values: { "race.flag-status": "none" }, broken: [{ "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "race.flag-status": undefined }] },
       "f1-2025": { simulator: "f1-2025", values: { "race.safety-car-status": 0, "race.flag-status": "none" }, broken: [{ "race.safety-car-status": 3 }, { "race.safety-car-status": 1 }, { "race.flag-status": "yellow" }, { "race.pit-status": "in_pit" }, { "session.session-type": "qualifying" }] },
-      iracing: { simulator: "iracing", values: { "session.session-state": 4, "session.session-flags": 0x4, "race.on-pit-road": false }, broken: [{ "session.session-state": 3 }, { "session.session-flags": 0x4 | 0x8 }, { "session.session-flags": 0x4 | 0x4000 }, { "session.session-flags": 0 }, { "race.on-pit-road": true }, { "session.session-type": "practice" }] },
+      iracing: { simulator: "iracing", values: { "session.session-state": 4, "session.session-flags": 0x4, "race.on-pit-road": false }, broken: [{ "session.session-state": 3 }, { "session.session-flags": 0x4 | 0x10 }, { "session.session-flags": 0x4 | 0x4000 }, { "race.on-pit-road": true }, { "session.session-type": "practice" }] },
     };
     for (const [game, { simulator, values, broken }] of Object.entries(green)) {
       expect(runTimings(createPreviousValueState(), 0, closing, timingValues(values), simulator).map(event => event.eventKey), game).toEqual(["gap-ahead-closing"]);
@@ -290,21 +290,21 @@ describe("source-backed timing and driver changes", () => {
 
   test("gap callout carries the risk reason of a risky neighbour", () => {
     const riskyCars = [{ carId: "7", level: "high" as const, incidentCount: 2, trackCutCount: 3, driverName: null, carNumber: null }];
-    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5), behind: neighbour("9", 2, "closing", 0.8) }), riskyCars }, timingValues());
+    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5), behind: neighbour("9", 2, "closing", 0.8) }), riskyCars }, timingValues({ "race.flag-status": "none" }), "ac-evo");
     expect(events.map((event) => [event.eventKey, event.payload.riskReason ?? null, event.payload.riskLevel ?? null])).toEqual([["gap-ahead-closing", "both", "high"], ["gap-behind-closing", null, null], ["risky-driver-ahead", null, null]]);
   });
 
   test("gap callout omits risk context beyond five seconds", () => {
     const riskyCars = [{ carId: "7", level: "high" as const, incidentCount: 2, trackCutCount: 3, driverName: null, carNumber: null }];
-    const atFive = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 5, "closing", 0.5) }), riskyCars }, timingValues());
+    const atFive = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 5, "closing", 0.5) }), riskyCars }, timingValues({ "race.flag-status": "none" }), "ac-evo");
     expect(atFive.map((event) => [event.eventKey, event.payload.riskReason ?? null, event.payload.riskLevel ?? null])).toEqual([["gap-ahead-closing", "both", "high"]]);
-    const overFive = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 5.01, "closing", 0.5) }), riskyCars, riskTracked: true }, timingValues());
+    const overFive = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 5.01, "closing", 0.5) }), riskyCars, riskTracked: true }, timingValues({ "race.flag-status": "none" }), "ac-evo");
     expect(overFive.map((event) => [event.eventKey, event.payload.riskReason ?? null, event.payload.riskLevel ?? null])).toEqual([["gap-ahead-closing", null, null]]);
   });
 
   test("gap callout ignores a low-risk neighbour", () => {
     const riskyCars = [{ carId: "7", level: "low" as const, incidentCount: 1, trackCutCount: 0, driverName: null, carNumber: null }];
-    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), riskyCars }, timingValues());
+    const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), riskyCars }, timingValues({ "race.flag-status": "none" }), "ac-evo");
     expect(events.map((event) => [event.payload.riskReason, event.payload.riskLevel])).toEqual([[null, null]]);
   });
 
@@ -525,7 +525,7 @@ describe("source-backed timing and driver changes", () => {
   describe("traffic hazards ahead", () => {
     const hazard = (carId: string | null, distanceM: number, kind: "stopped" | "slow") => ({ carId, distanceM, speedMps: kind === "stopped" ? 0 : 20, kind, side: null, blocking: null, coverage: null, clearSide: null });
     const hazards = (state: PreviousValueState, seconds: number, trafficAhead: ReturnType<typeof hazard>[], values: Record<string, unknown> = {}) =>
-      runTimings(state, seconds, { ...trend({}), trafficAhead }, timingValues({ "session.session-type": "practice", ...values }))
+      runTimings(state, seconds, { ...trend({}), trafficAhead }, timingValues({ "session.session-type": "practice", "race.flag-status": "none", ...values }), "ac-evo")
         .filter(event => event.eventKey.startsWith("hazard-"));
 
     test("a stopped car within 8 seconds is a warning in any session type, with the nearest car as subject", () => {
@@ -577,7 +577,7 @@ describe("source-backed timing and driver changes", () => {
     });
 
     test("hazards do not disturb race gap events in the same frame", () => {
-      const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), trafficAhead: [hazard("9", 100, "stopped")] }, timingValues());
+      const events = runTimings(createPreviousValueState(), 0, { ...trend({ ahead: neighbour("7", 3, "closing", 0.5) }), trafficAhead: [hazard("9", 100, "stopped")] }, timingValues({ "race.flag-status": "none" }), "ac-evo");
       expect(events.map(event => event.eventKey)).toEqual(["gap-ahead-closing", "hazard-stopped-ahead"]);
     });
   });
@@ -586,7 +586,7 @@ describe("source-backed timing and driver changes", () => {
     const incident = (id: string, kind: "crash" | "pileup", startedAtMs: number, carCount = kind === "crash" ? 1 : 4, cornerLabel: string | null = "Turn 3", lapFraction: number | null = null, distanceM: number | null = 100): LiveTrackIncident =>
       ({ id, kind, carCount, cornerLabel, afterCorner: false, lapFraction, distanceM, startedAtMs, onTrack: null, side: null, coverage: null, clearSide: null });
     const incidents = (state: PreviousValueState, seconds: number, list: ReturnType<typeof incident>[], values: Record<string, unknown> = {}) =>
-      runTimings(state, seconds, { ...trend({}), incidents: list }, timingValues({ "session.session-type": "practice", ...values }))
+      runTimings(state, seconds, { ...trend({}), incidents: list }, timingValues({ "session.session-type": "practice", "race.flag-status": "none", ...values }), "ac-evo")
         .filter(event => event.eventKey.startsWith("incident-"));
 
     test("a lone crash waits 3 s, then is announced once with the corner and its own subject", () => {

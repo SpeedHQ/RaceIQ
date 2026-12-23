@@ -281,12 +281,13 @@ function competitorFlagChannel(competitor: LMUContextCompetitor, id: string): bo
   return resolved?.state === "ok" && typeof resolved.value === "boolean" ? resolved.value : null;
 }
 
-function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionZ" | "competitorSpeed" | "competitorClassPosition" | "competitorYaw" | "competitorDriverName" | "competitorCarClassId" | "competitorLastLapTime" | "competitorBestLapTime" | "competitorInPits"> {
+function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExtendedData, "playerCarIndex" | "competitorCarIndex" | "competitorPosition" | "competitorLapsComplete" | "competitorPositionX" | "competitorPositionY" | "competitorPositionZ" | "competitorSpeed" | "competitorClassPosition" | "competitorYaw" | "competitorDriverName" | "competitorCarClassId" | "competitorLastLapTime" | "competitorBestLapTime" | "competitorInPits"> {
   if (!context?.competitors?.length) return {};
   const carIndex: number[] = [];
   const position: number[] = [];
   const laps: number[] = [];
   const x: number[] = [];
+  const y: (number | null)[] = [];
   const z: number[] = [];
   const driverName: string[] = [];
   const classId: string[] = [];
@@ -306,6 +307,7 @@ function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExt
     position.push(place);
     laps.push(totalLaps);
     x.push(posX);
+    y.push(competitorNumberChannel(competitor, "motion.competitor.position.y"));
     z.push(0 - posZ);
     driverName.push(competitorTextChannel(competitor, "identity.competitor.driver-name"));
     classId.push(competitorTextChannel(competitor, "identity.competitor.vehicle-class"));
@@ -320,7 +322,7 @@ function lmuCompetitorArrays(context: LMUSourceFrame["lmuContext"]): Pick<LMUExt
   const player = context.playerVehicleId;
   return {
     ...(player !== null && carIndex.includes(player) ? { playerCarIndex: player } : {}),
-    competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionZ: z,
+    competitorCarIndex: carIndex, competitorPosition: position, competitorLapsComplete: laps, competitorPositionX: x, competitorPositionY: y, competitorPositionZ: z,
     competitorSpeed: speed, competitorClassPosition: classPosition, competitorYaw: yaw, competitorInPits: inPits,
     competitorDriverName: driverName, competitorCarClassId: classId, competitorLastLapTime: lastLap, competitorBestLapTime: bestLap,
   };

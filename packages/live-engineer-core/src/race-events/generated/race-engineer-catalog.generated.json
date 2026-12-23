@@ -411,8 +411,9 @@
         "f1-2025": {
           "status": "supported",
           "source": "frame",
-          "method": "lap number reaches the total lap count",
+          "method": "lap number reaches the total lap count in an F1 race or sprint",
           "requires": [
+            "session.session-type",
             "timing.lap-number",
             "timing.total-laps"
           ],
@@ -580,7 +581,7 @@
           ],
           "readiness": [],
           "optional": [
-            "race.flag-status"
+            "session.session-type"
           ],
           "variants": {
             "flag-change": {
@@ -1216,61 +1217,14 @@
           "why": "no gap-trend source feeds this game"
         },
         "f1-2025": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped or slow car within eight seconds ahead",
-          "requires": [
-            "motion.speed",
-            "race.competitor.position",
-            "race.pit-status",
-            "race.safety-car-status",
-            "timing.competitor.gap-to-ahead"
-          ],
-          "readiness": [
-            "race.flag-status",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "hazard-stopped-ahead": {
-              "status": "supported"
-            },
-            "hazard-slow-ahead": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "acc": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped or slow car within eight seconds ahead",
-          "requires": [
-            "motion.speed",
-            "race.pit-status",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "readiness": [
-            "identity.player-car-index",
-            "race.competitor.car-index",
-            "race.competitor.connected",
-            "race.competitor.driver-id",
-            "race.competitor.pit-status",
-            "race.competitor.position",
-            "session.session-state",
-            "session.session-type",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "optional": [],
-          "variants": {
-            "hazard-stopped-ahead": {
-              "status": "supported"
-            },
-            "hazard-slow-ahead": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "ac-evo": {
           "status": "supported",
@@ -1298,28 +1252,9 @@
           }
         },
         "iracing": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped or slow car within eight seconds ahead",
-          "requires": [
-            "motion.speed",
-            "race.on-pit-road",
-            "timing.competitor.relative-gap"
-          ],
-          "readiness": [
-            "session.session-flags",
-            "session.session-state",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "hazard-stopped-ahead": {
-              "status": "supported"
-            },
-            "hazard-slow-ahead": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "gap trends are never fed: iracing publishes no opponent positions"
         },
         "lmu": {
           "status": "supported",
@@ -1443,25 +1378,9 @@
           }
         },
         "iracing": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "three or more cars close ahead on track",
-          "requires": [
-            "motion.speed",
-            "race.on-pit-road",
-            "timing.competitor.relative-gap"
-          ],
-          "readiness": [
-            "session.session-flags",
-            "session.session-state",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "heavy-traffic-ahead": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "gap trends are never fed: iracing publishes no opponent positions"
         },
         "lmu": {
           "status": "supported",
@@ -1509,61 +1428,14 @@
           "why": "no gap-trend source feeds this game"
         },
         "f1-2025": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped car or group on track ahead",
-          "requires": [
-            "race.competitor.position",
-            "race.pit-status",
-            "race.safety-car-status",
-            "timing.competitor.gap-to-ahead"
-          ],
-          "readiness": [
-            "motion.speed",
-            "race.flag-status",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "incident-crash": {
-              "status": "supported"
-            },
-            "incident-pileup": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "acc": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped car or group on track ahead",
-          "requires": [
-            "race.pit-status",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "readiness": [
-            "identity.player-car-index",
-            "motion.speed",
-            "race.competitor.car-index",
-            "race.competitor.connected",
-            "race.competitor.driver-id",
-            "race.competitor.pit-status",
-            "race.competitor.position",
-            "session.session-state",
-            "session.session-type",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "optional": [],
-          "variants": {
-            "incident-crash": {
-              "status": "supported"
-            },
-            "incident-pileup": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "ac-evo": {
           "status": "supported",
@@ -1591,28 +1463,9 @@
           }
         },
         "iracing": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "stopped car or group on track ahead",
-          "requires": [
-            "race.on-pit-road",
-            "timing.competitor.relative-gap"
-          ],
-          "readiness": [
-            "motion.speed",
-            "session.session-flags",
-            "session.session-state",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "incident-crash": {
-              "status": "supported"
-            },
-            "incident-pileup": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "gap trends are never fed: iracing publishes no opponent positions"
         },
         "lmu": {
           "status": "partial",
@@ -1660,19 +1513,9 @@
       "group": "session",
       "games": {
         "fm-2023": {
-          "status": "supported",
-          "source": "frame",
-          "method": "lap number increases",
-          "requires": [
-            "timing.lap-number"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "lap-completed": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "the lap-time callout announces every completed lap, timed or untimed"
         },
         "f1-2025": {
           "status": "not-built",
@@ -1695,34 +1538,14 @@
           "why": "iRacing has no lap-completed callout"
         },
         "lmu": {
-          "status": "supported",
-          "source": "frame",
-          "method": "lap number increases",
-          "requires": [
-            "timing.lap-number"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "lap-completed": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "the lap-time callout announces every completed lap, timed or untimed"
         },
         "ams2": {
-          "status": "supported",
-          "source": "frame",
-          "method": "lap number increases",
-          "requires": [
-            "timing.lap-number"
-          ],
-          "readiness": [],
-          "optional": [],
-          "variants": {
-            "lap-completed": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "the lap-time callout announces every completed lap, timed or untimed"
         },
         "gt7": {
           "status": "not-built",
@@ -1878,16 +1701,14 @@
         "fm-2023": {
           "status": "supported",
           "source": "frame",
-          "method": "completed lap time, pit state ignored",
+          "method": "every completed lap once, timed when a lap time is published",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1906,9 +1727,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1927,9 +1746,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1948,9 +1765,7 @@
           ],
           "readiness": [],
           "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1969,10 +1784,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -1983,7 +1795,7 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "completed lap time, skipped when on pit road",
+          "method": "every completed lap once, untimed on pit road or without a lap time",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -1991,10 +1803,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -2005,7 +1814,7 @@
         "ams2": {
           "status": "supported",
           "source": "frame",
-          "method": "completed lap time, skipped when on pit road",
+          "method": "every completed lap once, untimed on pit road or without a lap time",
           "requires": [
             "timing.lap-number",
             "timing.last-lap"
@@ -2013,10 +1822,7 @@
           "readiness": [],
           "optional": [
             "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
+            "timing.current-lap-valid"
           ],
           "variants": {
             "lap-completed": {
@@ -2224,33 +2030,17 @@
       "group": "session",
       "games": {
         "fm-2023": {
-          "status": "supported",
-          "source": "frame",
-          "method": "mid-lap pace against last lap, pit state ignored",
-          "requires": [
-            "timing.lap-number",
-            "timing.last-lap"
-          ],
-          "readiness": [],
-          "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
-          ],
-          "variants": {
-            "pace-update": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "not-applicable",
+          "why": "timing.lap-fraction is not published"
         },
         "f1-2025": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
           "requires": [
             "race.pit-status",
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2265,34 +2055,17 @@
           }
         },
         "acc": {
-          "status": "supported",
-          "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
-          "requires": [
-            "race.pit-status",
-            "timing.lap-number",
-            "timing.last-lap"
-          ],
-          "readiness": [],
-          "optional": [
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
-          ],
-          "variants": {
-            "pace-update": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "not-applicable",
+          "why": "timing.lap-fraction is not published"
         },
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
           "requires": [
             "race.pit-status",
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2309,10 +2082,9 @@
         "iracing": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or on pit road",
           "requires": [
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2331,10 +2103,9 @@
         "lmu": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when on pit road",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or on pit road",
           "requires": [
-            "timing.lap-number",
-            "timing.last-lap"
+            "timing.lap-number"
           ],
           "readiness": [],
           "optional": [
@@ -2351,30 +2122,13 @@
           }
         },
         "ams2": {
-          "status": "supported",
-          "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when on pit road",
-          "requires": [
-            "timing.lap-number",
-            "timing.last-lap"
-          ],
-          "readiness": [],
-          "optional": [
-            "race.on-pit-road",
-            "race.pit-status",
-            "timing.current-lap",
-            "timing.current-lap-valid",
-            "timing.lap-fraction"
-          ],
-          "variants": {
-            "pace-update": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "not-applicable",
+          "why": "timing.lap-fraction is not published"
         },
         "gt7": {
           "status": "no-data",
-          "method": "mid-lap pace against last lap, skipped when pit status is set",
+          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
           "missing": [
             "race.pit-status"
           ]
@@ -2689,9 +2443,11 @@
             "identity.player-car-class-id",
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-class-id",
             "race.competitor.car-index",
@@ -2731,6 +2487,7 @@
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-class-id",
             "race.competitor.car-index",
@@ -2767,7 +2524,9 @@
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
+            "motion.position-y",
             "motion.speed",
             "race.competitor.car-index",
             "race.competitor.car-number",
@@ -2831,10 +2590,12 @@
           "requires": [
             "identity.player-car-index",
             "motion.competitor.position-x",
+            "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
             "motion.competitor.yaw",
             "motion.position-x",
+            "motion.position-y",
             "motion.position-z",
             "motion.speed",
             "motion.yaw",
@@ -3170,7 +2931,8 @@
           "source": "frame",
           "method": "session state enters formation or green",
           "requires": [
-            "session.session-state"
+            "session.session-state",
+            "session.session-type"
           ],
           "readiness": [],
           "optional": [],
@@ -3386,61 +3148,14 @@
           "why": "no gap-trend source feeds this game"
         },
         "f1-2025": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
-          "requires": [
-            "motion.speed",
-            "race.competitor.position",
-            "race.pit-status",
-            "race.safety-car-status",
-            "timing.competitor.gap-to-ahead"
-          ],
-          "readiness": [
-            "race.flag-status",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "risky-driver-ahead": {
-              "status": "supported"
-            },
-            "risky-driver-behind": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "acc": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
-          "requires": [
-            "motion.speed",
-            "race.pit-status",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "readiness": [
-            "identity.player-car-index",
-            "race.competitor.car-index",
-            "race.competitor.connected",
-            "race.competitor.driver-id",
-            "race.competitor.pit-status",
-            "race.competitor.position",
-            "session.session-state",
-            "session.session-type",
-            "timing.gap-ahead-ms",
-            "timing.gap-behind-ms"
-          ],
-          "optional": [],
-          "variants": {
-            "risky-driver-ahead": {
-              "status": "supported"
-            },
-            "risky-driver-behind": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "no incident or hazard source feeds this game"
         },
         "ac-evo": {
           "status": "supported",
@@ -3468,28 +3183,9 @@
           }
         },
         "iracing": {
-          "status": "supported",
-          "source": "trigger",
-          "method": "car graded medium or high risk (score of three or more) within three seconds ahead or behind",
-          "requires": [
-            "motion.speed",
-            "race.on-pit-road",
-            "timing.competitor.relative-gap"
-          ],
-          "readiness": [
-            "session.session-flags",
-            "session.session-state",
-            "session.session-type"
-          ],
-          "optional": [],
-          "variants": {
-            "risky-driver-ahead": {
-              "status": "supported"
-            },
-            "risky-driver-behind": {
-              "status": "supported"
-            }
-          }
+          "status": "not-built",
+          "reasonCode": "detector-not-implemented",
+          "why": "gap trends are never fed: iracing publishes no opponent positions"
         },
         "lmu": {
           "status": "supported",
@@ -3680,10 +3376,10 @@
         "ac-evo": {
           "status": "partial",
           "source": "frame",
-          "method": "core temperature bucket in sector 2",
+          "method": "core temperature bucket at mid-lap",
           "requires": [
+            "timing.lap-fraction",
             "timing.lap-number",
-            "timing.sector.current-index",
             "tire.temperature.core"
           ],
           "readiness": [
