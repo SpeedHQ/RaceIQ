@@ -3,7 +3,7 @@ import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle
 import { getPacketTireCompound, getTireCoreTempRange } from "@raceiq/shared/racing/live/tire-thresholds";
 import type { FourWheels } from "@raceiq/shared/racing/live/strategy";
 
-export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v6";
+export const STRATEGY_ALGORITHM_VERSION = "stint-metrics-v7";
 export interface LapMetricContribution {
   fuelUsed: number | null;
   fuelExcludedReason: string | null;
@@ -50,7 +50,7 @@ export function fuelRefillThreshold(fuelUnit: "L" | "tankFraction"): number {
 
 interface LapMetricOptions {
   valid: boolean; lapTimeSeconds: number; fuelUnit: "L" | "tankFraction";
-  allowContinuousWear: boolean; serviceBoundary?: boolean;
+  allowContinuousWear: boolean; serviceBoundary?: boolean; partial?: boolean;
 }
 interface IntervalTally { measured: number; reliable: number; rise: number; complete: boolean; reason: string | null }
 type FuelValidator = (value: number) => boolean;
@@ -204,7 +204,8 @@ export function aggregateLapMetrics(packets: readonly TelemetryPacket[], options
   }
   const exclusion = discontinuous ? "discontinuous-lap" : initialExclusion(packets, options);
   // Track limits do not change consumption, so an invalid lap still measures fuel, energy and wear.
-  const resourceExclusion = exclusion === "invalid-lap" ? null : exclusion;
+  // A partial recording holds only a fraction of the lap's consumption.
+  const resourceExclusion = exclusion === "invalid-lap" && !options.partial ? null : exclusion;
   const fuelReason = resourceExclusion ?? fuel.reason;
   const tireWear = finalTireWear(tireReasons, resourceExclusion, first, last);
   return {

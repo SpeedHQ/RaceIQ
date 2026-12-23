@@ -192,6 +192,19 @@ test("LMU competitor position, speed and yaw arrays drive the radar", () => {
   expect(result.radar?.cars[0]?.id).toBe("1");
 });
 
+test("muting drops cars and clears the spotter, and unmuting starts again from motion", () => {
+  const radar = new ProximityRadar();
+  const alongside = (step: number) => makeFrame(step, { x: 0, z: step * 10 }, [{ x: 2.2, z: step * 10 }], {}, "lmu");
+  const run = (step: number, muted: boolean) => radar.feed(alongside(step), step * 1000, undefined, muted);
+  run(0, false);
+  expect(run(1, false).radar?.cars).toHaveLength(1);
+  const muted = run(2, true);
+  expect(muted.radar).toMatchObject({ state: "waiting", cars: [], left: 0, right: 0 });
+  expect(muted.spotter).toEqual({ kind: "none", left: [], right: [], reset: true });
+  expect(run(3, false).radar?.state).toBe("waiting");
+  expect(run(4, false).radar?.cars).toHaveLength(1);
+});
+
 test("a stream change forgets the heading", () => {
   const radar = new ProximityRadar();
   feed(radar, makeFrame(0, { x: 0, z: 0 }, []));

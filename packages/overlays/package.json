@@ -9,6 +9,8 @@
     "./contracts": "./contracts/index.ts",
     "./timing-common": "./ui/lib/overlay-widgets/timing-common.ts",
     "./track-map": "./ui/lib/overlay-widgets/track-map.ts",
+    "./flags": "./ui/lib/overlay-widgets/flags.ts",
+    "./relative": "./ui/lib/overlay-widgets/relative.ts",
     "./contracts/layout": "./contracts/layout.ts",
     "./contracts/presets": "./contracts/presets.ts"
   },

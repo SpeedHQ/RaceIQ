@@ -24,10 +24,10 @@ const event: LiveEngineerReplayAnnotationV1 = {
 
 test("audio event duration is the playback lead plus an estimate from the spoken text", () => {
   expect(audioEventSlices(event).map(({ kind, durationMs }) => [kind, durationMs])).toEqual([
-    ["lead", 250],
+    ["lead", 20],
     ["speech", 10 * 380],
   ]);
-  expect(audioEventDurationMs(event)).toBe(250 + 3_800);
+  expect(audioEventDurationMs(event)).toBe(20 + 3_800);
   expect(audioEventSlices({ ...event, renderedText: null })[1]?.durationMs).toBe(1_500);
 });
 

@@ -63,8 +63,11 @@ waits for the relaunched app to report the new version.
 `bun run dev:tauri [--onboarding <value>] [--dump <game-id>]` (or
 `bun run dev:tauri:dump` for an LMU dump) runs the native
 debug host against the development servers: Vite serves the dashboard and
-overlays with hot reload, and the host supervises `bun --watch` on the backend
-sources. Native source changes make the script ask the host to quit gracefully,
+overlays, and the host supervises `bun --watch` on the backend
+sources. Vite serves production React without devtools so overlays stay smooth
+beside a game; client edits reload the whole page. Use `bun run dev` for Fast
+Refresh, React warnings, and devtools.
+Native source changes make the script ask the host to quit gracefully,
 then rerun `tauri dev --no-watch`, so restarts leave no stale tray icon or
 backend. With `--dump <game-id>`, the host launches the unwatched backend with
 `--record=<game-id> --dump-only`; raw capture is written to that game's dump

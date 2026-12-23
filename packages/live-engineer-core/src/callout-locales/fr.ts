@@ -1,7 +1,5 @@
 import { capitalize, fillPart, gapLine, joinWords, present, sectorClearLine, spokenLapTime, uncapitalize } from "./shared";
-import type { CalloutLocale, TrackSide } from "./types";
-
-const sideWhere = (side: TrackSide): string => side === "left" ? "à gauche" : side === "right" ? "à droite" : "au milieu";
+import type { CalloutLocale } from "./types";
 
 const ONES = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"] as const;
 const TENS = ["", "", "vingt", "trente", "quarante", "cinquante", "soixante"] as const;
@@ -91,6 +89,7 @@ export const fr: CalloutLocale = {
     "green-flag": ["Drapeau vert.", "On est au vert.", "Vert, vert, vert."],
     "lap-completed": ["Tour terminé.", "Tour bouclé.", "Voilà le tour."],
     "lap-invalidated": ["Tour invalidé.", "Ce tour ne comptera pas.", "Tour annulé."],
+    "track-cut": ["Limites de piste. Reste propre.", "Tu as coupé là. Garde des tours propres.", "Tu étais hors piste. Reste entre les lignes."],
     "opponent-lap-completed": ["Un adversaire a terminé un tour.", "Un adversaire vient de passer la ligne."],
     "multiclass-traffic": ["Trafic multiclasse devant.", "Trafic devant, autre classe.", "Attention, trafic multiclasse devant."],
     "heavy-traffic-ahead": ["Trafic dense devant.", "Le trafic s'accumule devant.", "Attention, trafic dense devant."],
@@ -174,8 +173,8 @@ export const fr: CalloutLocale = {
     withPosition: (position) => [`Drapeau à damier. Tu termines ${position}.`, `Voilà le drapeau, ${position}.`, `Course terminée, tu es ${position}. Belle performance.`, `${position} sur la ligne. On y retournera la prochaine fois.`, `Drapeau à damier, ${position}. Ramène-la à la maison.`],
   },
   gapRate: {
-    gaining: (delta) => `Écart réduit de ${delta}.`,
-    losing: (delta) => `Écart avec la voiture devant augmente de ${delta}.`,
+    gaining: (rate, gap) => gap ? `Tu reprends ${rate} à la voiture de devant, écart ${gap}.` : `Tu reprends ${rate} à la voiture de devant.`,
+    losing: (rate, gap) => gap ? `Tu perds ${rate} sur la voiture de devant, écart ${gap}.` : `Tu perds ${rate} sur la voiture de devant.`,
   },
   gapRepeat: (gap) => `Maintenant ${gap} d'écart.`,
   gaps: {
@@ -200,6 +199,7 @@ export const fr: CalloutLocale = {
     "gap-behind-reversed-closing": gapLine("Il revient sur toi, à {gap}.", "Il revient sur toi.", "Il se rapproche de nouveau."),
     "gap-behind-reversed-closing-explicit": gapLine("La voiture derrière revient sur toi, à {gap}.", "La voiture derrière revient sur toi.", "La voiture derrière revient sur toi."),
   },
+  nextCarGap: (gap) => `Écart avec la voiture devant : ${gap}.`,
   battleAhead: (threeCars, gap) => {
     const lead = threeCars ? "Les trois voitures devant se battent" : "Les deux voitures devant se disputent la place";
     return present(gap ? `${lead}, à ${gap} devant toi. Va les chercher.` : undefined, `${lead}. Va les chercher.`);
@@ -209,6 +209,8 @@ export const fr: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Tu es ${delta} plus rapide qu'au tour précédent.`, `C'est ${delta} plus rapide que le tour précédent.`, `Tu gagnes ${delta} sur le tour précédent.`]
     : [`Tu es ${delta} plus lent qu'au tour précédent.`, `C'est ${delta} en dessous du rythme du tour précédent.`, `Tu perds ${delta} sur le tour précédent.`],
+  multiclassBehind: ["Trafic multiclasse derrière.", "Trafic derrière, autre catégorie.", "Attention, trafic multiclasse derrière."],
+  multiclassFasterBehind: ["Catégorie plus rapide derrière.", "Voiture plus rapide qui arrive derrière, autre catégorie.", "Attention, une catégorie plus rapide revient par derrière."],
   gapRisk: {
     medium: "Risque orange.",
     high: "Risque rouge.",
@@ -222,33 +224,18 @@ export const fr: CalloutLocale = {
       : [`Risque orange, voiture ${number} ${ahead ? "devant" : "derrière"}.`],
   },
   hazards: {
-    located: {
-      stoppedSide: (side, blocking, distance) => {
-        if (side === "centre") return [distance ? `Voiture arrêtée au milieu de la piste, ${distance} mètres devant. Choisis un côté.` : "Voiture arrêtée au milieu de la piste devant. Choisis un côté."];
-        if (!blocking) return [distance ? `Voiture arrêtée hors piste ${sideWhere(side)}, ${distance} mètres devant.` : `Voiture arrêtée hors piste ${sideWhere(side)} devant.`];
-        if (side === "left") return [distance ? `Voiture arrêtée à gauche, ${distance} mètres devant. Passe à droite.` : "Voiture arrêtée à gauche devant. Passe à droite."];
-        return [distance ? `Voiture arrêtée à droite, ${distance} mètres devant. Passe à gauche.` : "Voiture arrêtée à droite devant. Passe à gauche."];
-      },
-      stoppedAcross: (clear, distance) => [distance ? `Voiture en travers de la piste, ${distance} mètres devant. Passage ${sideWhere(clear)}.` : `Voiture en travers de la piste devant. Passage ${sideWhere(clear)}.`],
-      stoppedBlocked: (distance) => [distance ? `Piste bloquée, ${distance} mètres devant. Ralentis maintenant.` : "Piste bloquée devant. Ralentis maintenant."],
-      manySide: (side) => [`Voitures arrêtées devant, la plus proche ${sideWhere(side)}. Attention.`],
-      manyGap: (clear) => [`Voitures arrêtées devant, passage ${sideWhere(clear)}. Attention.`],
-      manyBlocked: ["Voitures arrêtées devant, piste bloquée. Ralentis maintenant."],
-    },
-    stoppedMany: ["Voitures arrêtées sur la piste devant, accident possible. Attention."],
-    stopped: (distance) => present(distance ? `Voiture arrêtée sur la piste à ${distance} mètres, peut-être un accident. Attention.` : undefined, "Voiture arrêtée sur la piste devant, peut-être un accident. Attention."),
-    slow: (distance) => present(distance ? `Voiture lente devant, ${distance} mètres.` : undefined, "Voiture lente devant."),
+    caution: { ahead: "Attention devant", left: "Attention à gauche", centre: "Attention au milieu", right: "Attention à droite" },
+    metres: { 50: "cinquante mètres", 100: "cent mètres", 200: "deux cents mètres", 300: "trois cents mètres", 400: "quatre cents mètres", 500: "cinq cents mètres" },
+    blocked: "Piste bloquée devant. Ralentis.",
+    gap: { left: "Voiture arrêtée devant. Passage à gauche.", centre: "Voiture arrêtée devant. Passage au milieu.", right: "Voiture arrêtée devant. Passage à droite." },
+    manyGap: { left: "Voitures arrêtées devant. Passage à gauche.", centre: "Voitures arrêtées devant. Passage au milieu.", right: "Voitures arrêtées devant. Passage à droite." },
   },
   incident: {
-    track: {
-      blocked: "Piste bloquée.",
-      gap: (clear) => `Passage ${sideWhere(clear)}.`,
-      offTrack: "Voitures hors piste.",
-    },
-    crash: (ahead, corner, after) => [`Incident ${ahead ? "plus loin " : ""}${after ? "après" : "à"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`${involved ? `Incident à ${involved} voitures` : "Incident multiple"} ${ahead ? "plus loin " : ""}${after ? "après" : "à"} ${corner}${ahead ? ". Attention." : "."}`],
-    crashUnlocated: () => ["Incident sur la piste. Attention."],
-    pileupUnlocated: (involved) => [`${involved ? `Incident à ${involved} voitures` : "Incident multiple"} sur la piste. Attention.`],
+    crash: "Incident devant.",
+    pileup: "Incident multiple devant.",
+    trackBlocked: "Piste bloquée.",
+    offTrack: "Voitures hors piste.",
+    gap: { left: "Passage à gauche.", centre: "Passage au milieu.", right: "Passage à droite." },
   },
   flags: {
     black: ["Drapeau noir. Drapeau noir."],
@@ -268,6 +255,8 @@ export const fr: CalloutLocale = {
     ? `${line} dans le secteur ${sectors[0]}.`
     : `${line} dans les secteurs ${joinWords(sectors, "et")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Secteur {cleared} dégagé.",
+    many: "Secteurs {cleared} dégagés.",
     oneOne: "Secteur {cleared} dégagé, secteur {remaining} toujours jaune.",
     oneMany: "Secteur {cleared} dégagé, secteurs {remaining} toujours jaunes.",
     manyOne: "Secteurs {cleared} dégagés, secteur {remaining} toujours jaune.",
@@ -275,6 +264,13 @@ export const fr: CalloutLocale = {
   }, cleared, remaining, "et"),
   flagFollowUp: (line) => `Maintenant ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "l'avant", "rear-bodywork": "l'arrière", "left-bodywork": "le côté gauche", "right-bodywork": "le côté droit", bodywork: "la carrosserie" },
+    grouped: {
+      1: (parts) => `Dégâts légers : ${joinWords(parts, "et")}. Continue.`,
+      2: (parts) => `Gros dégâts : ${joinWords(parts, "et")}.`,
+      3: (parts) => `Dégâts critiques : ${joinWords(parts, "et")}. Rentre au stand pour réparer.`,
+    },
+    allOver: { 1: "Dégâts légers sur toute la voiture. Continue.", 2: "Gros dégâts sur toute la voiture.", 3: "Dégâts critiques sur toute la voiture. Rentre au stand pour réparer." },
     parts: {
       "left side of the front wing": "la partie gauche de l'aileron avant",
       "right side of the front wing": "la partie droite de l'aileron avant",

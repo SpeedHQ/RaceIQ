@@ -27,6 +27,7 @@ import { queryClient } from "../lib/queryClient";
 import { queryKeys } from "../hooks/query-keys";
 import { telemetryStore, useTelemetryStore } from "../stores/telemetry";
 import { RadioPlaybackController, useLiveEngineerVoicePackMutation, useLiveEngineerVoicePackStatus } from "@raceiq/live-engineer/ui";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { useFeatureFlag } from "@raceiq/runtime-config/feature-flags-react";
 import { gameIdForPathname } from "../lib/game-routes";
 import { uiStore, useUiStore } from "../stores/ui";
@@ -201,10 +202,11 @@ function AppShell() {
   const liveSpotterEngineer = useFeatureFlag("liveSpotterEngineer");
   // The desktop host plays radio audio in its hidden radio window; the main window must stay silent.
   const desktopHost = displaySettings.launchOnLoginOwner === "desktop";
-  const packageStatus = useLiveEngineerVoicePackStatus(liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled));
+  const radioEnabled = liveSpotterEngineer && isRadioEnabledForAnyGame(displaySettings);
+  const packageStatus = useLiveEngineerVoicePackStatus(radioEnabled);
   const [dismissedPackageRevision, setDismissedPackageRevision] = useLocalStorage<string | null>("raceiq-dismissed-live-engineer-package", null);
   const offeredRevision = packageStatus.data?.latestVersion ?? null;
-  const showPackageUpdate = liveSpotterEngineer && Boolean(displaySettings.radioSpotterEnabled || displaySettings.radioRaceEngineerEnabled) && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
+  const showPackageUpdate = radioEnabled && packageStatus.data?.updateAvailable === true && offeredRevision !== null && dismissedPackageRevision !== offeredRevision;
   const packageInstall = useLiveEngineerVoicePackMutation("install");
   const showSettings = useUiStore((s) => s.settingsOpen);
   const settingsSection = useUiStore((s) => s.settingsSection);

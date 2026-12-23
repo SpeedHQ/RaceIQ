@@ -3,9 +3,9 @@ import { convertTemp } from "@raceiq/frontend-pure/temperature";
 import type { OverlayConfig } from "../../lib/streaming-config";
 import type { OverlayData } from "../../lib/streaming-data";
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
-import { PROXIMITY_RADIUS_M, buildTrackGeometry, headingUpRotation, lapFractionMarker, selectTrackOutline, trackMapSource } from "../../lib/overlay-widgets/track-map";
+import { buildTrackGeometry, headingUpRotation, lapFractionMarker, proximityRadiusM, selectTrackOutline, trackMapSource } from "../../lib/overlay-widgets/track-map";
 import { useOverlaySample } from "../../lib/overlay-widgets/sample";
-import type { TrackMapZoom } from "../../../contracts/layout";
+import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "../../../contracts/layout";
 import { DASH, OverlayLabel, OverlayMeter, OverlayNotice, OverlayPanel, OverlayStat } from "../overlay-ui";
 import { LapTimeChart, LiveTrackMap, WeatherIcon, m, useTelemetryStore, useTrackBoundaries, useTrackOutline } from "../../host";
 
@@ -26,14 +26,14 @@ function useLapFractionOutline(view: LiveTelemetryView) {
   return { outline, geometry, loading };
 }
 
-function LapFractionTrackMap({ view, zoom }: { view: LiveTelemetryView; zoom: TrackMapZoom }) {
+function LapFractionTrackMap({ view, zoom, zoomLevel }: { view: LiveTelemetryView; zoom: TrackMapZoom; zoomLevel: number }) {
   const { outline, geometry, loading } = useLapFractionOutline(view);
   if (!outline || !geometry) return <OverlayNotice>{loading ? m.streaming_waiting() : m.streaming_unavailable_game()}</OverlayNotice>;
   const lapFraction = view.timing.lapFraction;
   const marker = lapFractionMarker(lapFraction, outline);
   const markerAt = marker ? geometry.toCanvas(marker) : null;
   const proximity = zoom === "proximity" && markerAt !== null;
-  const windowSize = proximity ? PROXIMITY_RADIUS_M * 2 * geometry.scale : LAP_FRACTION_MAP_SIZE;
+  const windowSize = proximity ? proximityRadiusM(zoomLevel) * 2 * geometry.scale : LAP_FRACTION_MAP_SIZE;
   const viewBox = proximity
     ? `${markerAt.x - windowSize / 2} ${markerAt.y - windowSize / 2} ${windowSize} ${windowSize}`
     : `0 0 ${LAP_FRACTION_MAP_SIZE} ${LAP_FRACTION_MAP_SIZE}`;
@@ -53,7 +53,7 @@ function LapFractionTrackMap({ view, zoom }: { view: LiveTelemetryView; zoom: Tr
   );
 }
 
-export function TrackMapWidget({ data, zoom = "full" }: { data: OverlayData; zoom?: TrackMapZoom }) {
+export function TrackMapWidget({ data, zoom = "full", zoomLevel = DEFAULT_TRACK_MAP_ZOOM_LEVEL }: { data: OverlayData; zoom?: TrackMapZoom; zoomLevel?: number }) {
   const sample = useOverlaySample();
   const liveView = useTelemetryStore((state) => state.telemetryView);
   const liveSchema = useTelemetryStore((state) => state.telemetrySchema);
@@ -63,7 +63,7 @@ export function TrackMapWidget({ data, zoom = "full" }: { data: OverlayData; zoo
   const meta = data.racePosition === undefined ? undefined : `P${data.racePosition}`;
   const content = !view || !schema || data.status !== "live" ? <OverlayNotice>{m.streaming_waiting()}</OverlayNotice>
     : source === undefined ? <OverlayNotice>{m.streaming_unavailable_game()}</OverlayNotice>
-      : source === "position" ? <LiveTrackMap view={view} gapTrend={sample?.frame.context.gapTrend} embedded zoom={zoom} /> : <LapFractionTrackMap view={view} zoom={zoom} />;
+      : source === "position" ? <LiveTrackMap view={view} gapTrend={sample?.frame.context.gapTrend} embedded zoom={zoom} zoomLevel={zoomLevel} /> : <LapFractionTrackMap view={view} zoom={zoom} zoomLevel={zoomLevel} />;
   if (zoom === "proximity") {
     return (
       <section aria-label={m.streaming_trackmap_title()} className="flex size-full items-center justify-center text-app-text" style={{ containerType: "size" }}>

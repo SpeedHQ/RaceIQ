@@ -45,7 +45,10 @@ import { canHandleLMUSourceFrame, LMU_SOURCE_FRAME_SIZE } from "@raceiq/capture-
 import {
   decodeLMUSourceFrame,
   encodeLMUSourceFrame,
+  createLMUSourceFrameDecoder,
 } from "@raceiq/capture-formats/lmu/source-frame";
+import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
+import { LMUPartitionContextCache, partitionLMUSourceFrame } from "@raceiq/capture-formats/lmu/partition";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 
@@ -590,16 +593,83 @@ describe("LMU adapter", () => {
     }
   });
 
-  test("rate-limits running-loop reads and reacts to frequency changes", async () => {
+  test("a reused opponent grid encodes, partitions and decodes identically to a freshly built one", () => {
+    const memory = lmuSharedMemoryFixture();
+    const playerId = memory.readInt32LE(LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.id);
+    const shared = new LmuOpponentIdentityTracker().snapshot(memory, "s", 1n, playerId)!;
+    const cache = new LMUPartitionContextCache();
+    const decoder = createLMUSourceFrameDecoder();
+    const encode = (sequence: number, competitors: typeof shared) => encodeLMUSourceFrame(memory, 1_800_000_000_000 + sequence, { context: {
+      schemaVersion: 1, key: { sessionKey: "s:1", captureSequence: String(sequence), frameTime: { domain: "session", milliseconds: sequence * 10 } },
+      playerVehicleId: playerId, status: "active", supplemental: [], competitors,
+    } })!;
+    for (const sequence of [1, 2, 10]) {
+      const reused = encode(sequence, shared);
+      const reusedDecoded = decoder.decode(reused);
+      const reusedPartition = partitionLMUSourceFrame(reused, true, cache);
+      const fresh = encode(sequence, [...shared]);
+      expect(reused.equals(fresh)).toBe(true);
+      expect(reusedPartition).toEqual(partitionLMUSourceFrame(fresh));
+      expect(reusedDecoded).toEqual(decodeLMUSourceFrame(fresh));
+    }
+    const tampered = encode(11, shared);
+    const vehicle = tampered.lastIndexOf('"vehicleId":42');
+    expect(vehicle).toBeGreaterThan(0);
+    tampered.write('"vehicleId":43', vehicle);
+    expect(createLMUSourceFrameDecoder().decode(tampered)).toBeNull();
+    expect(partitionLMUSourceFrame(tampered)).toBeNull();
+  });
+
+  test("captures every 100Hz frame when LMU publishes 6-14ms apart and timers run late", async () => {
+    let nowMs = 0;
+    let tick: (() => Promise<void>) | undefined;
+    let timerMs = 0;
+    const delivered: number[] = [];
+    const snapshot = lmuSharedMemoryFixture();
+    const intervalSpy = spyOn(globalThis, "setInterval").mockImplementation(((callback: TimerHandler, delay?: number, ..._args: unknown[]) => {
+      tick = callback as () => Promise<void>;
+      timerMs = delay!;
+      return 1 as never;
+    }) as unknown as typeof setInterval);
+    const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
+    const clockSpy = spyOn(performance, "now").mockImplementation(() => nowMs);
+    const source = new LMUTelemetrySource({
+      ports: backendGameHostPorts,
+      rest: false,
+      reader: {
+        start() {}, async stop() {},
+        readLatest() {
+          const memory = Buffer.from(snapshot);
+          const step = Math.floor(nowMs / 20);
+          const publishedFrame = step * 2 + (nowMs - step * 20 >= 6 ? 1 : 0);
+          memory.writeDoubleLE(321.5 + publishedFrame / 100, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+          return memory;
+        },
+      },
+      dispatchRawFrame: async (frame) => {
+        delivered.push(decodeLMUSourceFrame(frame)!.telemetry.readDoubleLE(LMU_TELEMETRY.elapsedTime));
+      },
+    });
+    try {
+      source.start();
+      for (; nowMs < 1000; nowMs += timerMs + 0.7) await tick!();
+      expect(delivered).toEqual(Array.from({ length: 100 }, (_, frame) => 321.5 + frame / 100));
+    } finally {
+      await source.stop();
+      intervalSpy.mockRestore(); clearSpy.mockRestore(); clockSpy.mockRestore();
+    }
+  });
+
+  test("rate-limits captured frames by game time and reacts to frequency changes", async () => {
     const originalFrequency = 100 as const;
     let nowMs = 0;
-    let tick: (() => void) | undefined;
+    let tick: (() => Promise<void>) | undefined;
     let stopped = false;
     let reads = 0;
     const delivered: number[] = [];
     const snapshot = lmuSharedMemoryFixture();
     const intervalSpy = spyOn(globalThis, "setInterval").mockImplementation(((callback: TimerHandler, ..._args: unknown[]) => {
-      tick = callback as () => void;
+      tick = callback as () => Promise<void>;
       return 1 as never;
     }) as typeof setInterval);
     const clearSpy = spyOn(globalThis, "clearInterval").mockImplementation(() => {});
@@ -614,7 +684,7 @@ describe("LMU adapter", () => {
         readLatest() {
           reads++;
           const memory = Buffer.from(snapshot);
-          memory.writeDoubleLE(321.5 + reads, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
+          memory.writeDoubleLE(321.5 + nowMs / 1000, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.elapsedTime);
           return memory;
         },
       },
@@ -626,21 +696,20 @@ describe("LMU adapter", () => {
       source.start();
       for (let t = 0; t < 1_000; t += 10) {
         nowMs = t;
-        tick!();
+        await tick!();
       }
-      expect(reads).toBe(100);
+      expect(delivered).toHaveLength(100);
 
       setRecordingFrequencyHz(50);
       for (let t = 1_000; t < 2_000; t += 10) {
         nowMs = t;
-        tick!();
+        await tick!();
       }
-      expect(reads).toBe(150);
+      expect(delivered).toHaveLength(150);
 
       setRecordingFrequencyHz(100);
       nowMs = 2_000;
-      tick!();
-      expect(reads).toBe(151);
+      await tick!();
       await source.stop();
       stopped = true;
       expect(delivered).toHaveLength(151);

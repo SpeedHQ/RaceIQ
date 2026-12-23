@@ -1,7 +1,9 @@
 const DEFAULT_RADIO_FILTER = { lowCutHz: 250, highCutHz: 3000 } as const;
 const DEFAULT_RADIO_COMPRESSOR = { thresholdDb: -24, ratio: 6 } as const;
-const AUDIO_START_LEAD_MS = 250;
-const CHAINED_START_LEAD_MS = 120;
+export const AUDIO_START_LEAD_MS = 20;
+const SILENCE_PEAK_RATIO = 0.01;
+const SPEECH_LEAD_MARGIN_S = 0.03;
+const SPEECH_TAIL_MARGIN_S = 0.08;
 const RADIO_KEYUP_MS = 90;
 const RADIO_RELEASE_MS = 40;
 
@@ -18,7 +20,7 @@ export class LiveTtsAudioError extends Error {
   constructor(code: LiveTtsAudioErrorCode, message: string) { super(message); this.code = code; }
 }
 
-export interface RadioStatics { keyup: boolean; release: boolean; chained?: boolean }
+export interface RadioStatics { keyup: boolean; release: boolean }
 
 export interface LiveTtsAudioPort {
   decode(wav: ArrayBuffer): Promise<AudioBuffer>;
@@ -50,6 +52,22 @@ function createStaticBuffer(context: AudioContext): AudioBuffer {
     data[index] = smoothed;
   }
   return buffer;
+}
+
+/** The voice engine pads every line with up to a second of silence, which would hold back the next callout. */
+function speechBounds(buffer: AudioBuffer): { offsetS: number; durationS: number } {
+  const samples = buffer.getChannelData(0);
+  let peak = 0;
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+  if (peak === 0) return { offsetS: 0, durationS: buffer.duration };
+  const threshold = peak * SILENCE_PEAK_RATIO;
+  let first = 0;
+  while (Math.abs(samples[first]!) < threshold) first += 1;
+  let last = samples.length - 1;
+  while (Math.abs(samples[last]!) < threshold) last -= 1;
+  const offsetS = Math.max(0, first / buffer.sampleRate - SPEECH_LEAD_MARGIN_S);
+  const endS = Math.min(buffer.duration, (last + 1) / buffer.sampleRate + SPEECH_TAIL_MARGIN_S);
+  return { offsetS, durationS: endS - offsetS };
 }
 
 /** Plays synthesized WAV audio through its own copy of the Live Engineer radio chain. */
@@ -102,16 +120,16 @@ export class LiveTtsAudioPlayer implements LiveTtsAudioPort {
     }
     if (generation !== this.generation) throw new LiveTtsAudioError("superseded", "Playback superseded");
     if (this.context.state !== "running") throw new LiveTtsAudioError("audio-blocked", "Audio context is not running");
-    const leadMs = Math.max(statics.chained ? CHAINED_START_LEAD_MS : AUDIO_START_LEAD_MS, ((this.context.baseLatency ?? 0) + (this.context.outputLatency ?? 0)) * 2000);
-    const keyupStart = this.context.currentTime + leadMs / 1000;
+    const { offsetS, durationS } = speechBounds(buffer);
+    const keyupStart = this.context.currentTime + AUDIO_START_LEAD_MS / 1000;
     const voiceStart = statics.keyup ? keyupStart + RADIO_KEYUP_MS / 1000 : keyupStart;
-    const voiceEnd = voiceStart + buffer.duration;
+    const voiceEnd = voiceStart + durationS;
     return new Promise<void>((resolve) => {
       this.completion = resolve;
       const voice = this.context.createBufferSource();
       voice.buffer = buffer;
       voice.connect(this.gainNode);
-      voice.start(voiceStart);
+      voice.start(voiceStart, offsetS, durationS);
       this.track(voice, generation);
       if (statics.keyup) this.scheduleStatic(keyupStart, RADIO_KEYUP_MS / 1000, KEYUP_PEAK, generation);
       if (statics.release) this.release = this.scheduleStatic(voiceEnd, RADIO_RELEASE_MS / 1000, RELEASE_PEAK, generation);

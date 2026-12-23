@@ -12,6 +12,8 @@ const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const BASELINE_DIR = resolve(import.meta.dir, "../../test/live-engineer/callout-baselines");
 export const CAPABILITIES_FILE = "capabilities.json";
 export const replayFile = (presetId: string) => `replay-${presetId}.json`;
+/** Written once from the original recording and never regenerated: list intended new calls in callout-baselines.test.ts. */
+export const FROZEN_PRESETS: ReadonlySet<string> = new Set(["ac-evo-multi-lap"]);
 export const spokenFile = (presetId: string) => `spoken-${presetId}.json`;
 const SPOKEN_STAGES: Readonly<Record<string, true>> = { selected: true, callout: true, "voice-line": true };
 
@@ -107,6 +109,7 @@ async function main(): Promise<void> {
   mkdirSync(BASELINE_DIR, { recursive: true });
   writeFileSync(resolve(BASELINE_DIR, CAPABILITIES_FILE), serializeCapabilities(buildCapabilitySnapshot()));
   for (const preset of ENGINEER_REPLAY_PRESETS) {
+    if (FROZEN_PRESETS.has(preset.id)) continue;
     const snapshots = await buildReplaySnapshots(preset);
     const events = serializeReplay(snapshots.events);
     const spoken = serializeReplay(snapshots.spoken);

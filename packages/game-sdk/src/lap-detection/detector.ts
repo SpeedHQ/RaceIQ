@@ -17,7 +17,7 @@ import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { ILapDetector, LapDetectorOptions, LapOwnershipSource, LapOwnershipTransition, DetectorOwnershipState } from "./types";
-import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
+import { DEFAULT_LAP_DETECTOR_POLICY, assessLapRecording, isPartialLapReason, mergePitCycleReason, type LapDetectorPolicy } from "@raceiq/telemetry-core/processor/lap-policy";
 import { forzaPitTransitionEvidence, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { persistLapMetrics } from "../lap-analysis/lap-fuel-tyre";
 import { reconcileAutoExclusionsForLap } from "../experiments/auto-exclude";
@@ -79,6 +79,8 @@ export interface LapCompleteEvent {
   lapDistStart: number;
   lapTime: number;
   isValid: boolean;
+  /** The recording covers only part of the lap. */
+  isPartial?: boolean;
   classification: LapClassification | null;
   sectors: number[] | null;
 }
@@ -407,6 +409,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         lapDistStart: this.lapBuffer[0].DistanceTraveled,
         lapTime,
         isValid: valid,
+        isPartial: isPartialLapReason(policyReason) || isPartialLapReason(quality.reason),
         classification,
         sectors,
       });

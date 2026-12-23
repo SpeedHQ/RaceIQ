@@ -3,7 +3,7 @@
   "events": [
     {
       "id": "battle-ahead",
-      "description": "Tells you when the cars ahead of you are fighting each other.",
+      "description": "Tells you when the cars ahead of you are fighting each other, or the gap to the next car when they are more than 10 seconds ahead.",
       "family": "Timings",
       "group": "opponents",
       "games": {
@@ -447,7 +447,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "last-lap flag rises in a race",
+          "method": "last lap by race clock at the line, otherwise the last-lap flag, in a race",
           "requires": [
             "race.pit-status",
             "session.session-type",
@@ -455,7 +455,11 @@
           ],
           "readiness": [],
           "optional": [
+            "race.is-timed-race",
+            "race.race-position",
             "timing.lap-number",
+            "timing.last-lap",
+            "timing.session-time-left-ms",
             "timing.total-laps"
           ],
           "variants": {
@@ -599,7 +603,8 @@
           ],
           "readiness": [],
           "optional": [
-            "race.sector-flags"
+            "race.sector-flags",
+            "timing.sector.current-index"
           ],
           "variants": {
             "flag-change": {
@@ -782,7 +787,7 @@
         "ac-evo": {
           "status": "partial",
           "source": "frame",
-          "method": "fuel volume ÷ fuel per lap",
+          "method": "fuel volume ÷ fuel per lap, once low for three seconds",
           "requires": [
             "fuel.fuel-per-lap",
             "fuel.remaining-volume"
@@ -1449,10 +1454,11 @@
             "race.pit-status"
           ],
           "readiness": [
-            "motion.speed",
             "session.session-type"
           ],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1477,12 +1483,13 @@
             "timing.gap.car-behind"
           ],
           "readiness": [
-            "motion.speed",
             "session.session-type",
             "timing.gap.car-ahead",
             "timing.gap.car-behind"
           ],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "incident-crash": {
               "status": "supported"
@@ -1757,7 +1764,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "completed lap time, skipped when pit status is set",
+          "method": "completed lap time, skipped when pit status is set, comparing invalid laps in a race",
           "requires": [
             "race.pit-status",
             "timing.lap-number",
@@ -1765,6 +1772,7 @@
           ],
           "readiness": [],
           "optional": [
+            "session.session-type",
             "timing.current-lap-valid"
           ],
           "variants": {
@@ -1841,7 +1849,7 @@
     },
     {
       "id": "multiclass-traffic",
-      "description": "Warns when a car from a different class closes within 25 m.",
+      "description": "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away.",
       "family": "MulticlassWarnings",
       "group": "opponents",
       "games": {
@@ -1910,9 +1918,31 @@
           ]
         },
         "lmu": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "multiclass traffic has no LMU gate"
+          "status": "supported",
+          "source": "frame",
+          "method": "different-class car closes within 25 m, or a faster-class car behind closes within three seconds",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.position-x",
+            "motion.position-z",
+            "motion.yaw",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.in-pits",
+            "race.on-pit-road"
+          ],
+          "readiness": [],
+          "optional": [
+            "motion.competitor.speed",
+            "motion.competitor.yaw"
+          ],
+          "variants": {
+            "multiclass-traffic": {
+              "status": "supported"
+            }
+          }
         },
         "ams2": {
           "status": "not-built",
@@ -2062,7 +2092,7 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "mid-lap pace against last lap, skipped when either lap was invalid or pit status was set",
+          "method": "mid-lap pace against last lap, skipped when pit status was set",
           "requires": [
             "race.pit-status",
             "timing.lap-number"
@@ -2070,7 +2100,6 @@
           "readiness": [],
           "optional": [
             "timing.current-lap",
-            "timing.current-lap-valid",
             "timing.lap-fraction"
           ],
           "variants": {
@@ -2314,7 +2343,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2331,7 +2362,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2348,7 +2381,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2356,12 +2391,27 @@
           }
         },
         "ac-evo": {
-          "status": "no-data",
-          "method": "position change when every competitor shares the player's class",
-          "missing": [
-            "identity.player-car-class-id",
-            "race.competitor.car-class-id"
-          ]
+          "status": "supported",
+          "source": "frame",
+          "method": "overall position change once the race is running, ignoring brief jumps of many places, or lap-time ranking change after an own lap in practice and qualifying",
+          "requires": [
+            "race.race-position",
+            "session.session-type",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "motion.speed",
+            "race.is-timed-race",
+            "timing.current-lap",
+            "timing.session-time-left-ms",
+            "timing.total-laps"
+          ],
+          "variants": {
+            "position-changed": {
+              "status": "supported"
+            }
+          }
         },
         "iracing": {
           "status": "supported",
@@ -2373,7 +2423,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2390,7 +2442,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2405,7 +2459,9 @@
             "race.race-position"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "motion.speed"
+          ],
           "variants": {
             "position-changed": {
               "status": "supported"
@@ -2589,10 +2645,12 @@
           "method": "competitor positions around the player's car",
           "requires": [
             "identity.player-car-index",
+            "motion.competitor.path-lateral",
             "motion.competitor.position-x",
             "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
+            "motion.competitor.track-edge",
             "motion.competitor.yaw",
             "motion.position-x",
             "motion.position-y",
@@ -2607,6 +2665,7 @@
             "race.on-pit-road",
             "timing.best-lap",
             "timing.competitor.best-lap-time",
+            "timing.competitor.estimated-time",
             "timing.competitor.last-lap-time",
             "timing.gap.car-ahead",
             "timing.gap.car-behind",
@@ -3016,14 +3075,19 @@
         "ac-evo": {
           "status": "supported",
           "source": "frame",
-          "method": "millisecond session clock crosses a time milestone in a timed race",
+          "method": "millisecond session clock crosses a time milestone in a race run to time",
           "requires": [
             "race.is-race-on",
             "race.is-timed-race",
             "timing.session-time-left-ms"
           ],
           "readiness": [],
-          "optional": [],
+          "optional": [
+            "race.pit-status",
+            "session.session-type",
+            "timing.lap-number",
+            "timing.total-laps"
+          ],
           "variants": {
             "race-time-remaining": {
               "status": "supported"
@@ -3279,6 +3343,80 @@
           "status": "not-built",
           "reasonCode": "no-game-branch",
           "why": "Gran Turismo 7 has no session-over branch"
+        }
+      }
+    },
+    {
+      "id": "track-cut",
+      "description": "Tells you when you cut the track or break track limits, once per lap.",
+      "family": "Penalties",
+      "group": "race-control",
+      "games": {
+        "fm-2023": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "fm-2023 has no track-cut callout"
+        },
+        "f1-2025": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "f1-2025 has no track-cut callout"
+        },
+        "acc": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "acc has no track-cut callout"
+        },
+        "ac-evo": {
+          "status": "supported",
+          "source": "frame",
+          "method": "current lap turns invalid on track, once per lap",
+          "requires": [
+            "timing.current-lap-valid",
+            "timing.lap-number"
+          ],
+          "readiness": [
+            "race.pit-status"
+          ],
+          "optional": [],
+          "variants": {
+            "track-cut": {
+              "status": "supported"
+            }
+          }
+        },
+        "iracing": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "iracing has no track-cut callout"
+        },
+        "lmu": {
+          "status": "supported",
+          "source": "frame",
+          "method": "track-limits steps rise or the current lap turns invalid, once per lap",
+          "requires": [
+            "identity.track-limits-steps",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap-valid"
+          ],
+          "variants": {
+            "track-cut": {
+              "status": "supported"
+            }
+          }
+        },
+        "ams2": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "ams2 has no track-cut callout"
+        },
+        "gt7": {
+          "status": "not-built",
+          "reasonCode": "no-game-branch",
+          "why": "gt7 has no callout branches"
         }
       }
     },

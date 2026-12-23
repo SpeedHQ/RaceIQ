@@ -84,7 +84,7 @@ export class NativeLmuMemory {
     const scoring = LMU_SCORING_VEHICLES_OFFSET;
     if (input.rainIntensity !== undefined) this.memory.writeDoubleLE(input.rainIntensity, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.raining);
     this.clockOffset += input.advanceSeconds ?? 0;
-    const clockOffset = 1 + this.clockOffset + ++this.command * 0.001;
+    const clockOffset = 1 + this.clockOffset + ++this.command * 0.05;
     this.memory.writeUInt32LE(this.event, LMU_SESSION_EVENT_OFFSET);
     this.memory.writeUInt8(input.inPits ? 1 : 0, scoring + LMU_SCORING_VEHICLE.inPits);
     for (let frame = 0; frame <= input.laps * 120; frame++) {

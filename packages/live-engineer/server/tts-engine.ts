@@ -1,6 +1,6 @@
 import { POCKET_TTS_LANGUAGE, type LiveEngineerCalloutLanguage, resolveCalloutLanguage, type LiveEngineerCalloutLanguageSetting } from "@raceiq/shared/platform/i18n/callout-languages";
 import { createServer } from "node:net";
-import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { urgentPhrases } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { stretchWavTempo } from "./wav-time-stretch";
 import { resolvePocketTtsExecutable } from "./pocket-tts-executable";
@@ -24,7 +24,6 @@ export interface LiveEngineerTtsEngineOptions {
   startupTimeoutMs?: number;
   requestTimeoutMs?: number;
   buildCommand?: (executable: string, args: string[]) => string[];
-  pinnedPhrases?: readonly string[];
 }
 
 export interface LiveEngineerTtsEngine {
@@ -85,7 +84,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
   let failure: { reason: LiveEngineerTtsUnavailableReason; detail?: string } | null = null;
   let starting: Promise<void> | null = null;
   let lastConfigKey: string | null = null;
-  const pinnedPhrases = new Set(options.pinnedPhrases ?? SPOTTER_PHRASES);
+  let pinnedPhrases = new Set<string>();
   const synthesized = new Map<string, ArrayBuffer>();
   const pinned = new Map<string, ArrayBuffer>();
 
@@ -178,6 +177,7 @@ export function createLiveEngineerTtsEngine(options: LiveEngineerTtsEngineOption
       failure = null;
       synthesized.clear();
       pinned.clear();
+      pinnedPhrases = new Set(urgentPhrases(language));
     }
     return { configured, voice, language };
   }

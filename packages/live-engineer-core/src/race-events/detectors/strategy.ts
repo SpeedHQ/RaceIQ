@@ -1,5 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { defineHandler, type Emit, type HandlerContext } from "../types";
+import { createTimedRaceClock, runsToTime, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -11,6 +12,7 @@ interface FuelState {
   armed: boolean;
   lowLatched: boolean;
   criticalLatched: boolean;
+  lowSinceMs?: number;
   pitAfterLap?: number;
   advisedLap?: number;
 }
@@ -43,17 +45,18 @@ const nextVolumeCall = (state: FuelState, laps: number): "fuel-critical" | "fuel
   return "fuel-low";
 };
 
-export const fuelFromVolume = defineHandler({
-  event: "fuel-warning", method: "fuel volume ÷ fuel per lap",
+const fuelVolumeHandler = (method: string, settleMs: number) => defineHandler({
+  event: "fuel-warning", method,
   requires: ["fuel.remaining-volume", "fuel.fuel-per-lap"], readiness: [], optional: [],
   emits: ["fuel-low", "fuel-critical"],
   createState: createFuelState,
-  run({ frame }, state, emit) {
+  run({ frame, sessionTimeMs }, state, emit) {
     const volume = frame.ok<number>("fuel.remaining-volume");
     const perLap = frame.ok<number>("fuel.fuel-per-lap");
     const laps = fuelLapsFromVolume(volume, perLap);
     if (!finite(laps) || (volume as number) <= 0) {
       state.armed = false;
+      state.lowSinceMs = undefined;
       clearLatches(state);
       return;
     }
@@ -64,13 +67,21 @@ export const fuelFromVolume = defineHandler({
       return;
     }
     if (laps >= 2) {
+      state.lowSinceMs = undefined;
       clearLatches(state);
       return;
     }
+    state.lowSinceMs ??= sessionTimeMs;
+    if (sessionTimeMs - state.lowSinceMs < settleMs) return;
     const call = nextVolumeCall(state, laps);
     if (call) emit(call, { remainingLaps: laps, remainingVolume: volume as number, fuelPerLap: perLap as number }, volumeEvidence);
   },
 });
+
+export const fuelFromVolume = fuelVolumeHandler("fuel volume ÷ fuel per lap", 0);
+
+// AC Evo drains and refills the tank to the race setup on the grid within two seconds.
+export const fuelFromSteadyVolume = fuelVolumeHandler("fuel volume ÷ fuel per lap, once low for three seconds", 3_000);
 
 const expirePitAfter = (state: FuelState, laps: number, lap: unknown, context: FuelContext): void => {
   if (state.pitAfterLap !== undefined && (laps >= 1 || context.pit || !finite(lap) || lap < state.pitAfterLap)) state.pitAfterLap = undefined;
@@ -207,16 +218,20 @@ const lapRaceProjection = (fuelLaps: number, lap: unknown, total: unknown): Proj
   return { basis: "laps", estimatedRaceLapsRemaining: remaining, fuelLapsRemaining: fuelLaps, finalPushWindow: remaining <= 2, evidence: lapsRaceEvidence };
 };
 
+interface ClockedFlagState extends FlagState { clock: TimedRaceClock }
+const createClockedFlagState = (): ClockedFlagState => ({ ...createFlagState(), clock: createTimedRaceClock() });
+
 const projectFromLapsRemaining = (
-  frame: OkFrame<"fuel.laps-remaining" | "race.is-timed-race" | "timing.lap-number" | "timing.total-laps" | "timing.session-time-left-ms" | "timing.last-lap">,
+  frame: OkFrame<"fuel.laps-remaining" | "race.is-timed-race" | "timing.lap-number" | "timing.total-laps" | "timing.last-lap">,
+  timeLeftMs: number | undefined,
 ): Projection | null => {
   const fuelLaps = frame.ok("fuel.laps-remaining");
   if (!finite(fuelLaps) || fuelLaps < 0) return null;
-  const timedRace = frame.ok("race.is-timed-race");
-  if (timedRace === false) return lapRaceProjection(fuelLaps, frame.ok("timing.lap-number"), frame.ok("timing.total-laps"));
-  if (timedRace !== true) return null;
-  const timeLeftMs = frame.ok("timing.session-time-left-ms");
-  return timedProjection(fuelLaps, finite(timeLeftMs) ? timeLeftMs / 1000 : timeLeftMs, frame.ok("timing.last-lap"), lapsTimedEvidence);
+  if (runsToTime(frame as OkFrame<TelemetryVariableId>)) {
+    return timedProjection(fuelLaps, timeLeftMs === undefined ? undefined : timeLeftMs / 1000, frame.ok("timing.last-lap"), lapsTimedEvidence);
+  }
+  if (frame.ok("race.is-timed-race") !== false) return null;
+  return lapRaceProjection(fuelLaps, frame.ok("timing.lap-number"), frame.ok("timing.total-laps"));
 };
 
 type FuelToFinishEmit = Emit<"fuel-to-finish", "fuel-save-required" | "fuel-to-finish">;
@@ -290,9 +305,10 @@ export const fuelToFinishFromLapsRemaining = defineHandler({
   ],
   readiness: ["race.pit-status", "race.flag-status"], optional: [],
   emits: ["fuel-save-required", "fuel-to-finish"],
-  createState: createFlagState,
+  createState: createClockedFlagState,
   run({ frame, context }, state, emit) {
-    stepFuelToFinish(state, raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame) : null, emit);
+    const timeLeftMs = stepTimedRaceClock(state.clock, frame);
+    stepFuelToFinish(state, raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame, timeLeftMs) : null, emit);
   },
 });
 
@@ -321,9 +337,10 @@ export const pushNowFromLapsRemaining = defineHandler({
   ],
   readiness: ["race.pit-status", "race.flag-status"], optional: [],
   emits: ["push-now"],
-  createState: createFlagState,
+  createState: createClockedFlagState,
   run({ frame, context }, state, emit) {
-    stepPushNow(state, raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame) : null, emit);
+    const timeLeftMs = stepTimedRaceClock(state.clock, frame);
+    stepPushNow(state, raceRunning(frame, context, () => true) ? projectFromLapsRemaining(frame, timeLeftMs) : null, emit);
   },
 });
 

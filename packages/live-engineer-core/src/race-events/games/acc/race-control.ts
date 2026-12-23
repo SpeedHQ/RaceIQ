@@ -4,5 +4,6 @@ import { notBuilt, supported, type AreaCallouts } from "../../types";
 export const accRaceControl: AreaCallouts<"acc", "race-control"> = {
   "flag-change": supported(flagChangeFromFlagStatus),
   "penalty-issued": supported(penaltyIssuedFromCode),
+  "track-cut": notBuilt("no-game-branch", "acc has no track-cut callout"),
   drs: notBuilt("no-game-branch", "acc has no DRS callout"),
 };

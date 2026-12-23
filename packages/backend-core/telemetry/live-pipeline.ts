@@ -34,7 +34,7 @@ import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenanc
 import { publishTransient } from "@raceiq/event-pipeline";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
-import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
+import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
@@ -44,7 +44,7 @@ import { enqueueSessionCaptureSplit } from "../db/session-queries";
 import { liveNativeValuesFor, materializeParserInitializationPlan, subscribeParserSource, type ParserSourceInput, type ParserReplayLocator } from "../games/packet-dispatch";
 import { DirectSessionRecorderAdapter, type DirectCaptureRecording } from "../session-capture/direct-recorder";
 import { getPacketTireCompound, getTireThresholds, type TireThresholdOverrides, type TireThresholds } from "@raceiq/shared/racing/live/tire-thresholds";
-import { getProximityBeepSettings, getStationaryCalloutsEnabled, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
+import { getProximityBeepSettings, getStationaryCalloutsEnabled, getFlagCalloutMode, getLiveEngineerCalloutLanguage, getTireThresholdOverrides, loadSettings } from "@raceiq/runtime-config/settings";
 import { ProximityBeeper } from "@raceiq/live-engineer-core/proximity-beeper";
 import type { ProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
@@ -233,8 +233,9 @@ export class LiveTelemetryPipeline {
     this._enqueueSessionCaptureSplits = options?.enqueueSessionCaptureSplits ?? true;
     this._onSessionFinalized = options?.onSessionFinalized;
     this._voiceEngine = new LiveEngineerVoiceEngine({
-      emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, sentAtUnixMs: Date.now() } : { ...message }),
+      emit: (message) => this.ws.broadcastNotification(message.type === "live-engineer-voice-line" ? { ...message, gameId: this._lapDetectorGameId ?? undefined, sentAtUnixMs: Date.now() } : { ...message }),
       isEnabled: () => !!this._lapDetectorGameId && this._isEngineerEnabled(this._lapDetectorGameId),
+      flagCalloutsEnabled: () => !this._lapDetectorGameId || getFlagCalloutMode(this._lapDetectorGameId) !== "off",
       calloutLanguage: getLiveEngineerCalloutLanguage,
       onQueueChange: (snapshot) => publishTransient("race-engineer", "queue-snapshot", snapshot),
     });
@@ -1088,8 +1089,8 @@ export class LiveTelemetryPipeline {
       receivedAtMs: Date.now(),
     });
     const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();
-    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity) : null;
-    this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled());
+    const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity, isProximityMuted(packet)) : null;
+    this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
     if ((radarResult?.radar || gapTrend) && projection.frame) {
       projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) } };
@@ -1097,6 +1098,8 @@ export class LiveTelemetryPipeline {
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
+        const flagMode = getFlagCalloutMode(packet.gameId as GameId);
+        this._raceEventDetector.setFlagSectorScope(flagMode === "off" ? "all" : flagMode);
         publishTransient("race-events", "batch", this._raceEventDetector.detect(projection.semanticFrame, undefined, gapTrend, radarResult?.radar, radarResult?.spotter));
       } catch (error) {
         logger.error({ err: error }, "Live engineer voice engine failed");
