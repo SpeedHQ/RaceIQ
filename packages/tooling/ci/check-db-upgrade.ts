@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 
 const baseRef = process.env.GITHUB_BASE_REF;
 const upgradeDataDir = process.env.UPGRADE_DATA_DIR;
@@ -35,7 +36,8 @@ if (changed.exitCode !== 1) throw new Error("Unable to compare migration script 
 
 const fixtureTool = "packages/test-support/src/data/remote-fixtures.ts";
 const upgradeFixture = "packages/test-fixtures/artifacts/sessions/iracing-navarra-mx5-2026-10-19.ibt";
-run([process.execPath, fixtureTool, upgradeFixture]);
+const upgradeTest = "apps/backend/test/db/database-path.test.ts";
+run([process.execPath, fixtureTool, upgradeFixture, ...createFixtureNeeds(process.cwd())([upgradeTest]).external]);
 
 const baseDir = join(runnerTemp, "raceiq-base");
 try {
@@ -47,7 +49,7 @@ try {
     cwd: baseDir,
     env: { ...process.env, DATA_DIR: upgradeDataDir },
   });
-  run([process.execPath, "test", "./apps/backend/test/db/database-path.test.ts", "--timeout", "120000"], {
+  run([process.execPath, "test", `./${upgradeTest}`, "--timeout", "120000"], {
     env: {
       ...process.env,
       RACEIQ_DB_UPGRADE_TESTS: "1",
