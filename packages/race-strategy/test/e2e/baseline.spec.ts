@@ -73,8 +73,8 @@ test("active baseline invalidates and restores across source rebuild, correction
     await pulse(runtime, 639, 200_000);
     await expect.poll(async () => String((await sessionFromStatus(api)).carId)).toBe("639");
     await pulse(runtime, 642, 210_000);
+    await expect.poll(async () => String((await sessionFromStatus(api)).carId)).toBe("642");
     const b = await sessionFromStatus(api);
-    expect(String(b.carId)).toBe("642");
     expect(b.id).not.toBe(a.id);
     targetId = b.id;
     await expect.poll(async () => (await stints(api, b.id)).length > 0).toBe(true);

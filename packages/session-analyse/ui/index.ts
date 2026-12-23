@@ -1,5 +1,8 @@
 export { AnalyseRoute } from "./AnalyseRoute";
 export { SessionAnalysePage } from "./SessionAnalysePage";
 export { SessionProcessingShell } from "./SessionAnalysePage";
-export { SessionReviewDashboard } from "./SessionReviewDashboard";
+export { ExperimentReviewDashboard } from "./ExperimentReviewDashboard";
+export { SessionDebriefRoute } from "./SessionDebrief";
+export { supportsCoaching } from "./CoachingView";
+export { SessionCoachingRoute, SessionTrackRoute } from "./session-routes";
 export { SessionAnalyseProvider, useSessionAnalyseHost } from "./host";

@@ -105,7 +105,7 @@ export function SessionsPage() {
       if (session.processing.state !== "ready" || !gameId) return;
       const routePrefix = routePrefixForGameId(gameId);
       if (!routePrefix) return;
-      void navigate({ to: `/${routePrefix}/sessions/${session.id}/analyse` as never });
+      void navigate({ to: `/${routePrefix}/sessions/${session.id}/analyse/debrief` as never });
     },
     [gameId, navigate],
   );

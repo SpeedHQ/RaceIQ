@@ -9,7 +9,7 @@ export function IRacingIncidentReport({ sessionId }: { sessionId: number }) {
   const query = useIRacingIncidentReport(sessionId);
   const report = query.data;
   return (
-    <section aria-labelledby="iracing-incident-report-heading" className="m-3 min-w-0 rounded-lg border border-app-border bg-app-surface p-4 sm:m-4">
+    <section aria-labelledby="iracing-incident-report-heading" className="m-3 min-w-0 rounded-lg border border-app-border p-4 sm:m-4">
       <h2 id="iracing-incident-report-heading" className="text-lg font-semibold text-app-text">{m.iracing_incident_report_heading()}</h2>
       {query.isLoading ? <p role="status" className="mt-3 text-sm text-app-text-muted">{m.iracing_incident_report_loading()}</p> : query.isError ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -23,7 +23,7 @@ export function IRacingIncidentReport({ sessionId }: { sessionId: number }) {
             [m.iracing_incident_report_spans(), report.offTrackSpans === null ? "—" : String(report.offTrackSpans)],
             [m.iracing_incident_report_duration(), formatIncidentTime(report.observedOffTrackSeconds)],
             [m.iracing_incident_report_streak(), report.longestCleanLapStreak === null ? "—" : String(report.longestCleanLapStreak)],
-          ].map(([label, value]) => <div key={label} className="min-w-0 rounded-md border border-app-border bg-app-surface-alt p-3">
+          ].map(([label, value]) => <div key={label} className="min-w-0 rounded-md border border-app-border p-3">
             <dt className="text-xs text-app-text-muted">{label}</dt>
             <dd className="mt-1 break-words font-mono text-2xl font-semibold tabular-nums text-app-text">{value}</dd>
           </div>)}
