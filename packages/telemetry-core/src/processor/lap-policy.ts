@@ -1,10 +1,10 @@
-import { classifyLMUPitCycle, resolveLMULapTime, resolveLMUInvalidReason } from "./kunos-policy";
 import { classifyPitCycleLap, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { carriedLapFrames } from "@raceiq/analysis-core/racing/laps/lap-clock";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LapLifecyclePolicy } from "./lifecycle-policy";
+import type { NativeSectorPolicy } from "./sectors";
 
-export interface LapDetectorPolicy extends LapLifecyclePolicy {
+export interface LapDetectorPolicy extends LapLifecyclePolicy, NativeSectorPolicy {
   resolveLapTime(packets: readonly TelemetryPacket[], newLapFirstPacket: TelemetryPacket): number;
   classifyPitCycle(packets: readonly TelemetryPacket[], completedLapCount: number): PitCycleReason | null;
   invalidReason?(packets: readonly TelemetryPacket[], completedLapCount: number): string | null;
@@ -32,12 +32,6 @@ export const DEFAULT_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
   classifyPitCycle(packets) {
     return classifyPitCycleLap(packets);
   },
-};
-
-export const LMU_LAP_DETECTOR_POLICY: LapDetectorPolicy = {
-  resolveLapTime: resolveLMULapTime,
-  classifyPitCycle: classifyLMUPitCycle,
-  invalidReason: resolveLMUInvalidReason,
 };
 
 export function mergePitCycleReason(current: PitCycleReason | null, next: PitCycleReason | null): PitCycleReason | null {

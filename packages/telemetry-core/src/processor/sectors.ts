@@ -90,7 +90,17 @@ export function computeNativeSectorTimeline(
   return { sectorCount: starts.length, times, boundaryIndices, sectorStarts: [...starts] };
 }
 
+export interface NativeSectorPolicy {
+  /**
+   * Sector times the game reported for the lap. `null` means the lap has no usable sectors;
+   * `undefined` falls back to track geometry. Defaults to track geometry.
+   */
+  resolveNativeSectors?(packets: readonly TelemetryPacket[], lapTime: number): number[] | null | undefined;
+}
+
 export interface SectorComputationOptions {
+  /** Required so a caller cannot silently replace game-reported sectors with geometry splits. */
+  policy: NativeSectorPolicy | undefined;
   /** Optional host-resolved geometry sectors; otherwise packaged RaceIQ ordinal fallback. */
   sectors?: TrackSectors;
   accLiveSectors?: { s1: number; s2: number };
@@ -103,7 +113,7 @@ export function getPackagedTrackSectorsByOrdinal(ordinal: number): TrackSectors 
 }
 
 /** Pure sector computation. Explicit host geometry sectors take precedence over packaged fallback. */
-export function computeLapSectors(trackId: string, gameId: GameId, packets: TelemetryPacket[], lapTime: number, options: SectorComputationOptions = {}): number[] | null {
+export function computeLapSectors(trackId: string, gameId: GameId, packets: TelemetryPacket[], lapTime: number, options: SectorComputationOptions): number[] | null {
   if (packets.length < 50) return null;
   const packagedSectors = /^\d+$/.test(trackId) ? getPackagedTrackSectorsByOrdinal(Number(trackId)) : DEFAULT_SECTORS;
   const { s1End, s2End } = options.sectors ?? packagedSectors;
@@ -113,37 +123,9 @@ export function computeLapSectors(trackId: string, gameId: GameId, packets: Tele
     const starts = [0, s1End, s2End];
     return computeNativeSectorTimeline(packets, lapTime, (packet) => ({ starts, lapFraction: packet.iracing?.lapDistancePct }))?.times ?? null;
   }
-  if (gameId === "lmu") {
-    const native = packets.findLast((packet) => (packet.lmu?.lastSector1 ?? 0) > 0 && (packet.lmu?.lastSector2 ?? 0) > 0);
-    if (native?.lmu?.lastSector1 !== undefined && native.lmu.lastSector2 !== undefined) {
-      const s1 = native.lmu.lastSector1;
-      const s2 = native.lmu.lastSector2 - s1;
-      const s3 = lapTime - native.lmu.lastSector2;
-      if (Number.isFinite(lapTime) && s2 > 0 && s3 > 0) return [s1, s2, s3];
-    }
-  }
+  const native = options.policy?.resolveNativeSectors?.(packets, lapTime);
+  if (native !== undefined) return native;
   let s1 = 0, s2 = 0;
-  if (gameId === "f1-2025") {
-    let completedLapNum = 0;
-    for (const packet of packets) completedLapNum = Math.max(completedLapNum, packet.LapNumber ?? 0);
-    if (completedLapNum > 0) {
-      for (let i = packets.length - 1; i >= 0; i--) {
-        const entry = packets[i].f1?.lapSectors?.[completedLapNum];
-        if (entry && entry.s1 > 0 && entry.s2 > 0 && entry.s3 > 0) { s1 = entry.s1; s2 = entry.s2; break; }
-      }
-    }
-    if (s1 === 0 || s2 === 0) {
-      for (const p of packets) {
-        if (p.LapNumber !== completedLapNum) continue;
-        if ((p.f1?.sector1Time ?? 0) > 0) s1 = p.f1!.sector1Time;
-        if ((p.f1?.sector2Time ?? 0) > 0) s2 = p.f1!.sector2Time;
-      }
-    }
-    if (s1 === 0 || s2 === 0) return null;
-    const s3 = lapTime - s1 - s2;
-    if (s3 <= 0) return null;
-    return [s1, s2, s3];
-  }
   const accLiveSectors = options.accLiveSectors;
   const clock = lapClockSeconds(packets);
   if (s1 === 0 && s2 === 0 && gameId === "acc" && accLiveSectors && accLiveSectors.s1 > 0 && accLiveSectors.s2 > 0) { s1 = accLiveSectors.s1; s2 = accLiveSectors.s2; }

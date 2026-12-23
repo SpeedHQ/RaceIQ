@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
@@ -23,19 +24,19 @@ describe("LMU scoring sectors", () => {
   test("converts cumulative scoring splits to individual sector times", async () => {
     const packets = makeLapPackets(100);
     packets.at(-1)!.lmu = { lastSector1: 30, lastSector2: 65 } as TelemetryPacket["lmu"];
-    expect(await computeLapSectors("", "lmu", packets, 100)).toEqual([30, 35, 35]);
+    expect(await computeLapSectors("", "lmu", packets, 100, { policy: LMU_LAP_DETECTOR_POLICY })).toEqual([30, 35, 35]);
   });
   test("falls back to distance sectors when cumulative splits are inconsistent", async () => {
     const packets = makeLapPackets(100);
-    const fallback = await computeLapSectors("", "lmu", packets, 100);
+    const fallback = await computeLapSectors("", "lmu", packets, 100, { policy: LMU_LAP_DETECTOR_POLICY });
     expect(fallback).not.toBeNull();
     packets.at(-1)!.lmu = { lastSector1: 30, lastSector2: 20 } as TelemetryPacket["lmu"];
-    expect(await computeLapSectors("", "lmu", packets, 100)).toEqual(fallback);
+    expect(await computeLapSectors("", "lmu", packets, 100, { policy: LMU_LAP_DETECTOR_POLICY })).toEqual(fallback);
   });
   test("rejects native splits that leave no final sector", async () => {
     const packets = makeLapPackets(100);
     packets[0]!.CurrentLap = 20;
     packets.at(-1)!.lmu = { lastSector1: 30, lastSector2: 100 } as TelemetryPacket["lmu"];
-    expect(await computeLapSectors("", "lmu", packets, 100)).toBeNull();
+    expect(await computeLapSectors("", "lmu", packets, 100, { policy: LMU_LAP_DETECTOR_POLICY })).toBeNull();
   });
 });

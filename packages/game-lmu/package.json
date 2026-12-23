@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./track-geometry": "./src/track-geometry.ts",
     "./import-duckdb": "./src/import-duckdb.ts",
+    "./lap-policy": "./src/lap-policy.ts",
     "./normalizer": "./src/normalizer.ts",
     "./source": "./src/source.ts",
     "./test-support/duckdb": "./src/test-support/duckdb.ts",
@@ -22,6 +23,7 @@
   "dependencies": {
     "@raceiq/game-catalogs": "workspace:*",
     "@duckdb/node-api": "2.0.1-r.1",
+    "@raceiq/analysis-core": "workspace:*",
     "@raceiq/capture-formats": "workspace:*",
     "@raceiq/shared": "workspace:*",
     "@raceiq/game-lmu-metadata": "workspace:*",

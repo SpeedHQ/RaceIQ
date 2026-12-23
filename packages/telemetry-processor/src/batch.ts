@@ -3,6 +3,7 @@ import type { LapClassification } from "@raceiq/shared/racing/lap-classification
 import { AMS2_LAP_DETECTOR_POLICY } from "@raceiq/game-ams2/lap-policy";
 import { F1_2025_LAP_DETECTOR_POLICY } from "@raceiq/game-f1-2025/lap-policy";
 import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 import type { SectorComputationOptions } from "@raceiq/telemetry-core/processor/sectors";
 import { computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -10,7 +11,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { OrdinalDetectorEngine } from "@raceiq/telemetry-core/processor/ordinal-engine";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
-import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, LMU_LAP_DETECTOR_POLICY, type LapDetectorPolicy, type LapQualityResult } from "@raceiq/telemetry-core/processor/lap-policy";
+import { mergePitCycleReason, assessLapRecording, DEFAULT_LAP_DETECTOR_POLICY, type LapDetectorPolicy, type LapQualityResult } from "@raceiq/telemetry-core/processor/lap-policy";
 import { classifyKunosTrackLimits, resolveAccRecordedLapValidity } from "@raceiq/telemetry-core/processor/kunos-policy";
 import { classifyPitCycleLap, PIT_CYCLE_REASONS, type PitCycleReason } from "@raceiq/analysis-core/racing/laps/pit-cycle";
 import { getGameParser } from "./routing";
@@ -20,6 +21,10 @@ const LAP_DETECTOR_POLICIES: Partial<Record<GameId, LapDetectorPolicy>> = {
   ams2: AMS2_LAP_DETECTOR_POLICY,
   lmu: LMU_LAP_DETECTOR_POLICY,
 };
+
+export function batchLapPolicy(gameId: GameId): LapDetectorPolicy {
+  return LAP_DETECTOR_POLICIES[gameId] ?? DEFAULT_LAP_DETECTOR_POLICY;
+}
 
 const asPitCycleReason = (reason: string | null): PitCycleReason | null =>
   reason && (PIT_CYCLE_REASONS as readonly string[]).includes(reason) ? reason as PitCycleReason : null;
@@ -105,14 +110,14 @@ export async function processTelemetryBatch(gameId: GameId, frames: readonly Tel
   const result: TelemetryBatchResult = { sessions: [], laps: [] };
   let nextSessionKey = 0;
   const now = options.now ?? (() => 1);
-  const policy = options.policies?.[gameId] ?? LAP_DETECTOR_POLICIES[gameId] ?? DEFAULT_LAP_DETECTOR_POLICY;
+  const policy = options.policies?.[gameId] ?? batchLapPolicy(gameId);
   const sessionFromPacket = (p: TelemetryPacket): TelemetryBatchSession => {
     const value: TelemetryBatchSession = { sessionKey: ++nextSessionKey, gameId, carId: p.carId, trackId: p.trackId };
     if (p.sessionUID !== undefined) value.sessionUID = p.sessionUID;
     return value;
   };
   const push = (sessionKey: number, lapNumber: number, lapTime: number, lapPackets: readonly TelemetryPacket[], valid: boolean, reason: string | null, byteOffset: number | null, frameCount: number, complete: boolean, classification: LapClassification | null = null) => {
-    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, options.sectors ? { sectors: options.sectors } : {}) : null;
+    const sectors = complete ? computeLapSectors(lapPackets.at(-1)?.trackId ?? "", gameId, lapPackets as TelemetryPacket[], lapTime, options.sectors ? { sectors: options.sectors, policy } : { policy }) : null;
     result.laps.push({ sessionKey, lapNumber, lapTime, packets: lapPackets, sectors, valid, invalidReason: reason, classification, byteOffset, frameCount, complete });
   };
   const offsets = new Map<TelemetryPacket, number>();

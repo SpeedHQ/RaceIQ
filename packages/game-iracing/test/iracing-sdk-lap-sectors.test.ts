@@ -92,7 +92,7 @@ describe("iRacing lap timing and native sectors", () => {
         } as TelemetryPacket;
       });
 
-      const sectors = await computeLapSectors("99", "iracing", packets, 32, { sectors: { s1End: 1 / 3, s2End: 2 / 3 } });
+      const sectors = await computeLapSectors("99", "iracing", packets, 32, { sectors: { s1End: 1 / 3, s2End: 2 / 3 }, policy: undefined });
       expect(sectors).toHaveLength(3);
       expect(sectors!.reduce((sum, time) => sum + time, 0)).toBeCloseTo(32, 6);
 
