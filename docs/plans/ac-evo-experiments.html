@@ -1,0 +1,3083 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plan</title>
+<style id="plan-theme">:root {
+  /* shadcn base tokens. RaceIQ has one dark visual contract. */
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: var(--app-accent);
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --radius: 0.5rem;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: var(--app-accent);
+
+  /* Morph app chrome */
+  --app-bg: #000000;
+  --app-surface: #0d0d0d;
+  --app-surface-alt: #141414;
+  --app-surface-hover: #1e1e1e;
+  --app-progress-track: #1a1a1a;
+  --app-dropdown: #141414;
+  --app-border: #2a2a2a;
+  --app-border-input: #333333;
+  --app-border-hover: #444444;
+  --app-text: #f5f5f5;
+  --app-text-secondary: #aaaaaa;
+  --app-text-muted: #999999;
+  --app-text-dim: #7b7b7b;
+  --app-on-filled: #000000;
+  --app-accent: #22d3ee;
+  --app-accent-hover: #67e8f9;
+  --app-highlight: #06b6d4;
+  --app-podium-gold: #d4af37;
+  --app-podium-silver: #c0c0c0;
+  --app-podium-bronze: #cd7f32;
+  --ai-accent: var(--color-amber-500);
+  --ai-accent-hover: var(--color-amber-400);
+
+  --app-scrollbar-track: rgba(255, 255, 255, 0.05);
+  --app-scrollbar-thumb: rgba(255, 255, 255, 0.25);
+  --app-scrollbar-thumb-hover: rgba(255, 255, 255, 0.4);
+  --app-glow-accent: 0 0 6px color-mix(in srgb, var(--app-accent) 50%, transparent);
+
+  /* Reference-led latest-session card; intentionally independent of flat app surfaces. */
+  --recap-background: var(--app-bg);
+  --recap-panel: #031016;
+  --recap-label: #a3bac8;
+  --recap-timing: #c49cff;
+
+  /* UI state. Do not use these to encode telemetry values. */
+  --status-success: #34d399;
+  --status-success-hover: var(--color-emerald-300);
+  --status-warning: #fbbf24;
+  --status-danger: #ef4444;
+  --status-danger-foreground: #ffffff;
+  --status-danger-hover: var(--color-red-400);
+  --status-info: #22d3ee;
+  --status-unavailable: #7b7b7b;
+  --flag-black: #000000;
+  --flag-white: #ffffff;
+  --flag-orange: #f97316;
+  --flag-edge: #ffffff99;
+  --overlay-scrim: #00000066;
+
+  /* Ordered telemetry scale. Runtime code selects a level, never a hue. */
+  --severity-nominal: #34d399;
+  --severity-caution: #fbbf24;
+  --severity-warning: #fb923c;
+  --severity-critical: #ef4444;
+  --operating-cold: #3b82f6;
+
+  /* Driver risk grade: clean to high. */
+  --risk-clean: #22c55e;
+  --risk-low: #eab308;
+  --risk-medium: #f97316;
+  --risk-high: #ef4444;
+
+  /* Proximity radar car sprites. */
+  --radar-car-wheel: #111827;
+  --radar-car-outline: #0000008c;
+  --radar-car-cockpit: #0f172abf;
+
+  /* Distinct vehicle-state roles that do not fit the shared scale. */
+  --tire-temperature-hot: var(--color-amber-500);
+
+  /* Driver input channels. */
+  --ch-throttle: #34d399;
+  --ch-brake: #ef4444;
+  --ch-steer: #0891b2;
+
+  /* Stable chart and comparison identities. */
+  --comparison-lap-a: var(--color-orange-500);
+  --comparison-lap-b: var(--color-blue-500);
+  --telemetry-speed: var(--color-cyan-400);
+  --telemetry-rpm: var(--color-purple-500);
+  --telemetry-drs: var(--color-green-500);
+  --telemetry-steering: var(--color-amber-400);
+  --telemetry-ers-store: var(--color-blue-500);
+  --telemetry-ers-deployed: var(--color-amber-500);
+  --telemetry-ers-mode-none: var(--color-slate-400);
+  --telemetry-ers-mode-medium: var(--color-blue-400);
+  --telemetry-ers-mode-hotlap: var(--color-purple-400);
+  --telemetry-ers-mode-overtake: var(--color-red-400);
+  --telemetry-power: var(--color-orange-400);
+  --telemetry-torque: var(--color-amber-400);
+  --metric-tire-temperature: var(--color-emerald-400);
+  --metric-brake-temperature: var(--color-orange-400);
+  --metric-pressure: var(--color-cyan-400);
+  --metric-wear: var(--color-amber-400);
+  --metric-fuel: var(--color-amber-400);
+  --metric-rain: var(--color-blue-400);
+  --metric-track-temperature: var(--color-orange-400);
+  --metric-air-temperature: var(--color-cyan-400);
+
+  /* Ordered visualization series. Renderers import the order; the theme owns the colors. */
+  --visualization-series-1: var(--color-red-400);
+  --visualization-series-2: var(--color-blue-400);
+  --visualization-series-3: var(--color-emerald-400);
+  --visualization-series-4: var(--color-amber-400);
+  --visualization-series-5: var(--color-purple-400);
+  --visualization-series-6: var(--color-pink-400);
+  --visualization-series-7: var(--color-teal-400);
+  --visualization-series-8: var(--color-orange-400);
+
+  /* Shared visualization roles. */
+  --activity-fill: var(--color-violet-500);
+  --attitude-sky: var(--color-blue-500);
+  --attitude-ground: var(--color-amber-700);
+  --attitude-indicator: var(--color-amber-400);
+  --compass-north: var(--color-red-500);
+  --compass-marker: var(--color-slate-400);
+  --lap-record: var(--color-purple-400);
+  --lap-pace-best: var(--color-purple-500);
+  --lap-pace-average: var(--color-amber-400);
+  --lap-pace-on-target: var(--color-emerald-400);
+  --lap-pace-off-target: var(--color-orange-400);
+  --telemetry-wear: var(--color-orange-500);
+  --delta-gain: var(--color-emerald-400);
+  --delta-loss: var(--color-red-500);
+  --delta-focus: var(--color-amber-500);
+  --tune-current: var(--color-cyan-400);
+  --tune-target: var(--color-amber-400);
+  --balance-positive: var(--color-blue-500);
+  --balance-neutral: var(--color-emerald-400);
+  --balance-negative: var(--color-red-500);
+  --surface-curb: var(--color-orange-400);
+  --surface-wet: var(--color-blue-500);
+  --dimension-secondary: var(--color-blue-500);
+  --map-highlight: var(--color-amber-400);
+  --storage-compressed: var(--color-blue-500);
+  --setup-range-limit: var(--color-rose-400);
+  --setup-range-median: var(--color-amber-400);
+  --setup-range-selected: var(--color-emerald-400);
+  --input-device-wheel: var(--color-purple-300);
+  --input-device-controller: var(--color-orange-300);
+  --review-drill: var(--color-sky-300);
+  --review-setup: var(--color-purple-300);
+  --focus-driver: var(--color-sky-300);
+  --focus-setup: var(--color-purple-300);
+  --tune-condition-dry: var(--color-amber-400);
+  --tune-condition-wet: var(--color-cyan-400);
+  --tune-category-circuit: var(--color-blue-400);
+  --tune-category-wet: var(--color-cyan-400);
+  --tune-category-low-drag: var(--color-red-400);
+  --tune-category-stable: var(--color-green-400);
+  --tune-category-track-specific: var(--color-orange-400);
+  --tune-source-community: var(--color-pink-400);
+  --tune-source-user: var(--color-emerald-400);
+  --wireframe-structure: var(--color-slate-400);
+  --wireframe-alert: var(--color-red-500);
+  --load-distribution: var(--color-red-500);
+
+  /* Sector and vehicle-corner identities. */
+  --sector-1: var(--color-red-400);
+  --sector-2: var(--color-blue-400);
+  --sector-3: var(--color-yellow-400);
+  --sector-4: var(--color-emerald-400);
+  --sector-5: var(--color-purple-400);
+  --sector-6: var(--color-orange-400);
+  --wheel-fl: var(--color-sky-400);
+  --wheel-fr: var(--color-pink-400);
+  --wheel-rl: var(--color-yellow-400);
+  --wheel-rr: var(--color-emerald-400);
+
+  /* Track-map identities. */
+  --track-start: var(--color-emerald-500);
+  --track-position: var(--color-red-500);
+  --track-position-text: var(--color-white);
+  --track-position-outline: var(--color-slate-900);
+  --track-competitor: var(--color-white);
+  --track-competitor-text: var(--color-slate-900);
+  --track-surface: var(--color-slate-700);
+  --track-edge: var(--color-slate-500);
+  --track-outline: var(--color-slate-700);
+  --track-outline-strong: var(--color-slate-600);
+  --track-label-background: var(--color-slate-900);
+  --track-label-text: var(--color-slate-50);
+  --track-muted: var(--color-slate-400);
+  --track-centerline: var(--color-slate-400);
+  --track-racing-line: var(--color-purple-400);
+  --track-boundary-left: var(--color-red-400);
+  --track-boundary-right: var(--color-blue-400);
+  --track-pit-lane: var(--color-cyan-400);
+  --track-pit-road: var(--color-red-500);
+  --track-pit-exit: var(--color-blue-500);
+  --track-curb-left: var(--color-red-400);
+  --track-curb-right: var(--color-orange-400);
+  --track-curb-unknown: var(--color-amber-400);
+  --track-corner-marker: var(--color-amber-400);
+  --track-straight-marker: var(--color-slate-400);
+  --track-corner-overlay: var(--color-red-500);
+  --track-straight-overlay: var(--color-blue-500);
+  --track-corner-series-1: var(--color-red-400);
+  --track-corner-series-2: var(--color-blue-400);
+  --track-corner-series-3: var(--color-emerald-400);
+  --track-corner-series-4: var(--color-amber-400);
+  --track-straight-series-1: var(--color-purple-400);
+  --track-straight-series-2: var(--color-pink-400);
+  --track-straight-series-3: var(--color-teal-400);
+  --track-straight-series-4: var(--color-orange-400);
+  --track-speed-low: var(--color-blue-500);
+  --track-speed-mid: var(--color-emerald-400);
+  --track-speed-high: var(--color-red-500);
+
+  /* Instrument-only encodings. */
+  --rev-normal: #22d172;
+  --rev-high: #ffd400;
+  --rev-warning: #ff6a00;
+  --rev-limit: #ff2d2d;
+  --rev-shift: #3b82f6;
+  --brake-warm: #ff9933;
+  --brake-hot: #cc0000;
+}@font-face{font-family:"Geist Variable";src:url(data:font/woff2;base64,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) format("woff2");font-weight:100 900;font-display:swap}:root{color-scheme:dark;--p-bg:var(--app-bg);--p-surface:var(--app-surface);--p-surface-alt:var(--app-surface-alt);--p-track:var(--app-progress-track);--p-border:var(--app-border);--p-input:var(--app-border-input);--p-text:var(--app-text);--p-secondary:var(--app-text-secondary);--p-muted:var(--app-text-muted);--p-dim:var(--app-text-dim);--p-accent:var(--app-accent);--p-accent-hover:var(--app-accent-hover);--p-success:var(--status-success);--p-warning:var(--status-warning);--p-danger:var(--status-danger);--p-info:var(--status-info);--p-sans:"Geist Variable", sans-serif;--p-mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;--p-radius:4px;--p-radius-lg:8px;--p-radius-xl:11px;--p-btn-size:12px;--p-btn-pad:6px 12px;--p-btn-bg:transparent;--p-btn-text:var(--app-text-secondary);--p-btn-border:var(--app-border-input);--p-primary-bg:var(--app-surface-alt);--p-primary-text:var(--app-accent);--p-primary-border:var(--app-border)}</style>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:64px}
+body{margin:0;background:var(--p-bg);color:var(--p-text);font:14px/1.5 var(--p-sans)}
+h1,h2,h3,h4,h5,h6,p{margin:0;font-weight:inherit}button,input{font:inherit;color:inherit}
+a{color:var(--p-accent)}:focus-visible{outline:2px solid var(--p-accent);outline-offset:2px}
+.nav{position:sticky;top:0;z-index:9;display:flex;gap:20px;overflow-x:auto;padding:12px 16px;background:var(--p-bg);border-bottom:1px solid var(--p-border);white-space:nowrap}
+main{max-width:1024px;margin:auto;padding:32px 16px 80px}h1{font-size:26px;font-weight:600}.intro{color:var(--p-muted);font-size:15px;margin-top:4px}
+.group{margin-top:36px}.group>h2{font-size:21px;font-weight:600;margin-bottom:24px}
+.screen{margin-bottom:56px}.screen>h3{font-size:18px;font-weight:600}.screen>p{color:var(--p-muted);margin:2px 0 14px}.frame{container-type:inline-size;margin:auto}
+/* blocks */
+.stack{display:flex;flex-direction:column;gap:12px;min-width:0}.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.grow{flex:1 1 200px;min-width:0}
+.grid{display:grid;gap:12px}.split{display:grid;gap:12px}
+@container (min-width:640px){.grid{grid-template-columns:repeat(var(--n),minmax(0,1fr))}}
+@container (min-width:760px){.split{grid-template-columns:minmax(0,1fr) 300px}}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}.head h4{font-size:18px;font-weight:600}.head p{color:var(--p-dim)}
+.section{font-size:14px;font-weight:600}.text{font-size:12px;color:var(--p-muted)}.text.body{font-size:14px;color:var(--p-secondary)}
+.label{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--p-muted)}
+.success{color:var(--p-success)}.warning{color:var(--p-warning)}.danger{color:var(--p-danger)}.info{color:var(--p-info)}
+.card{border:1px solid var(--p-border);border-radius:var(--p-radius-lg);padding:16px;min-width:0}
+.card.success,.card.warning,.card.danger,.card.info{color:inherit;border-color:color-mix(in srgb,var(--c) 40%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.success{--c:var(--p-success)}.warning{--c:var(--p-warning)}.danger{--c:var(--p-danger)}.info{--c:var(--p-info)}
+.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;border-radius:var(--p-radius);font-weight:500;font-size:var(--p-btn-size);padding:var(--p-btn-pad);background:var(--p-btn-bg);color:var(--p-btn-text);border:1px solid var(--p-btn-border)}
+.btn:hover{color:var(--p-text)}.btn.primary{background:var(--p-primary-bg);color:var(--p-primary-text);border-color:var(--p-primary-border)}.btn.primary:hover{color:var(--p-accent-hover)}
+.btn.small{padding:2px 8px}.btn.large{padding:8px 16px;font-size:14px}.btn:disabled{opacity:.5;cursor:default}.icon{border:0;background:none;color:var(--p-muted);cursor:pointer;padding:2px 8px}
+.badge{display:inline-flex;width:fit-content;border:1px solid var(--p-border);border-radius:99px;padding:2px 8px;font-size:10px;font-weight:500;background:var(--p-surface-alt);color:var(--p-muted)}
+.badge.success,.badge.warning,.badge.danger,.badge.info{color:var(--c);border-color:color-mix(in srgb,var(--c) 30%,transparent);background:color-mix(in srgb,var(--c) 15%,transparent)}
+.field{display:flex;flex-direction:column;gap:4px;flex:1 1 220px;min-width:0}.control{display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--p-bg);border:1px solid var(--p-input);border-radius:var(--p-radius);padding:8px 12px;font-size:14px}.control.empty,.control::placeholder{color:var(--p-dim)}
+.choices{display:grid;gap:8px}.choices.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.choice{display:flex;align-items:center;gap:12px;border:1px solid var(--p-border);border-radius:var(--p-radius);padding:12px}.choice:has(:checked){border-color:var(--p-accent);background:color-mix(in srgb,var(--p-accent) 10%,transparent)}.choice input{accent-color:var(--p-accent)}.choice label{flex:1;min-width:0;cursor:pointer}.choice b{display:block;font-size:12px;font-weight:600}.choice small{font-size:11px;color:var(--p-muted)}
+.step{display:flex;gap:12px}.step>.stack{flex:1;gap:4px}.step>span{color:var(--p-dim)}.step>.success{color:var(--p-success)}
+.scroll{overflow-x:auto;border:1px solid var(--p-border);border-radius:var(--p-radius-lg)}table{width:100%;border-collapse:collapse;font-size:12px}th{padding:8px 12px;text-align:left;font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--p-muted);background:var(--p-surface)}td{padding:10px 12px;vertical-align:top;border-top:1px solid var(--p-border);color:var(--p-secondary)}.scroll.ui table{min-width:560px}.ui td:first-child{color:var(--p-text);font-weight:600}
+.bar{display:flex;gap:4px}.bar i{height:6px;flex:1;border-radius:9px;background:var(--p-track)}.bar .on{background:var(--p-success)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;width:fit-content;background:var(--p-surface-alt);padding:4px;border-radius:var(--p-radius)}.tabs button{border:0;border-radius:var(--p-radius);background:none;color:var(--p-muted);font-size:12px;font-weight:600;padding:6px 12px}.tabs [aria-selected=true]{background:var(--p-surface);color:var(--p-text)}
+.dialog{max-width:672px;margin:auto;border:1px solid var(--p-border);border-radius:var(--p-radius-xl);background:var(--p-bg);box-shadow:0 24px 48px #0008}.dialog>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px}.dialog.tabbed>header{border-bottom:1px solid var(--p-border)}.dialog>.stack{padding:4px 16px 16px;gap:18px}.dialog.tabbed>.stack{padding-top:16px}
+.widget{border:1px solid var(--p-border);border-radius:var(--p-radius-lg);min-height:172px;background:var(--p-bg)}.widget>header{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-bottom:1px solid var(--p-border);font-size:12px}.widget>header::before{content:"";height:14px;width:2px;background:var(--p-accent)}.widget h5{font-size:12px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;color:var(--p-secondary)}.widget header span{margin-left:auto;font-family:var(--p-mono)}.widget>.stack{padding:12px;gap:8px}.value{font-size:22px;font-weight:700;line-height:1.25}
+code{font-family:var(--p-mono);font-size:.92em;overflow-wrap:anywhere}
+.widget>.stack>.row{margin-top:2px}[hidden]{display:none!important}
+/* documents */
+.doc{border-top:1px solid var(--p-border);margin-top:56px;padding-top:32px;font-size:15px;line-height:1.6}.doc h2{font-size:21px;font-weight:600;margin-bottom:12px}.doc h3{font-size:18px;font-weight:600;margin:32px 0 8px}.doc h4,.doc h5{font-size:15px;font-weight:600;margin:24px 0 6px}.doc p,.doc ul,.doc ol{margin:10px 0;max-width:75ch}.doc li{margin:5px 0}.doc .scroll{margin:16px 0}.doc table{font-size:13px}.doc td{min-width:64px;overflow-wrap:break-word}.doc code{background:var(--p-surface-alt);padding:1px 4px;border-radius:3px}.doc pre{overflow-x:auto;background:var(--p-surface);border:1px solid var(--p-border);border-radius:var(--p-radius-lg);padding:14px}.doc pre code{background:none;padding:0;overflow-wrap:normal}
+</style>
+</head>
+<body>
+<div id="app"></div><noscript>Turn on JavaScript to view this plan.</noscript>
+<script type="application/json" id="plan-data">{
+ "title": "AC Evo experiments",
+ "intro": "Start with any car, run a clear test, and follow it from the page, the overlay or the Race Engineer.",
+ "out": "docs/plans/ac-evo-experiments.html",
+ "theme": "raceiq",
+ "screens": [
+  {
+   "id": "w1",
+   "title": "1. Experiment list",
+   "note": "The open run stays on top. Each experiment shows its next step.",
+   "blocks": [
+    {
+     "type": "heading",
+     "text": "Experiments",
+     "note": "Test one change at a time and see what makes you faster.",
+     "actions": [
+      {
+       "type": "button",
+       "text": "+ New experiment",
+       "primary": true
+      }
+     ]
+    },
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "badge",
+         "text": "Recording",
+         "tone": "success"
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "section",
+           "text": "M4 GT3 @ Brands Hatch Indy · v2"
+          },
+          {
+           "type": "text",
+           "text": "2 of 5 clean laps"
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "button",
+         "text": "Open"
+        },
+        {
+         "type": "button",
+         "text": "End run"
+        }
+       ]
+      }
+     ],
+     "tone": "success"
+    },
+    {
+     "type": "table",
+     "columns": [
+      "Name",
+      "Focus",
+      "Base setup",
+      "Next step"
+     ],
+     "rows": [
+      [
+       "M4 GT3 @ Brands Hatch Indy",
+       "Setup",
+       "race_v1.carsetup",
+       "Finish run: 3 laps left"
+      ],
+      [
+       "296 GT3 @ Monza",
+       "Setup",
+       "None yet",
+       "Add a setup"
+      ],
+      [
+       "GT4 RS @ Spa",
+       "Driver",
+       "Optional",
+       "Start a run"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w1-empty",
+   "title": "When there are no experiments",
+   "note": "The empty page explains the test and has its own create button.",
+   "blocks": [
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "heading",
+       "text": "Find out which change makes you faster"
+      },
+      {
+       "type": "grid",
+       "columns": 3,
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "section",
+           "text": "1. Pick car and track"
+          },
+          {
+           "type": "text",
+           "text": "No setup needed to begin"
+          }
+         ]
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "section",
+           "text": "2. Drive at least 3 clean laps"
+          },
+          {
+           "type": "text",
+           "text": "RaceIQ keeps matching laps"
+          }
+         ]
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "section",
+           "text": "3. Compare versions"
+          },
+          {
+           "type": "text",
+           "text": "See if the difference is real"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "button",
+         "text": "Create experiment",
+         "primary": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w2",
+   "title": "2. New experiment",
+   "note": "Any car and track can be picked. A missing setup no longer blocks the driver.",
+   "blocks": [
+    {
+     "type": "dialog",
+     "title": "New experiment",
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "1. What do you want to improve?"
+        },
+        {
+         "type": "choices",
+         "label": "Focus",
+         "columns": 2,
+         "options": [
+          {
+           "title": "Setup",
+           "note": "Test changes to the car",
+           "selected": true
+          },
+          {
+           "title": "Driver",
+           "note": "Test changes to your driving"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "2. Car and track"
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "label",
+           "text": "Recent"
+          },
+          {
+           "type": "button",
+           "text": "M4 GT3 · Brands Hatch Indy",
+           "size": "small"
+          },
+          {
+           "type": "button",
+           "text": "296 GT3 · Monza",
+           "size": "small"
+          }
+         ]
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "select",
+           "label": "Car",
+           "value": "Ferrari 296 GT3 · no setups yet"
+          },
+          {
+           "type": "select",
+           "label": "Track and layout",
+           "value": "Brands Hatch Indy"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "3. Base setup"
+        },
+        {
+         "type": "choices",
+         "label": "Base setup",
+         "options": [
+          {
+           "title": "Saved in game",
+           "note": "No setups for this car yet. In AC Evo, save one from the setup screen."
+          },
+          {
+           "title": "RaceIQ library",
+           "note": "2 setups for this car. RaceIQ copies your choice to the game folder.",
+           "action": "Choose"
+          },
+          {
+           "title": "Setup file",
+           "note": "Drop a .carsetup file here",
+           "action": "Browse"
+          },
+          {
+           "title": "Add later",
+           "note": "Start now. RaceIQ will tell you when it finds a saved setup.",
+           "selected": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "text",
+           "text": "Ready. You can add a setup from the workspace.",
+           "tone": "success"
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "button",
+         "text": "Cancel"
+        },
+        {
+         "type": "button",
+         "text": "Create experiment",
+         "primary": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w3",
+   "title": "3. Workspace without a setup",
+   "note": "A setup saved in the game appears here without a refresh.",
+   "blocks": [
+    {
+     "type": "heading",
+     "text": "296 GT3 @ Brands Hatch Indy",
+     "note": "Ferrari 296 GT3 · Brands Hatch Indy",
+     "actions": [
+      {
+       "type": "tabs",
+       "items": [
+        "Setup",
+        "Driver"
+       ],
+       "active": "Setup"
+      }
+     ]
+    },
+    {
+     "type": "split",
+     "main": [
+      {
+       "type": "card",
+       "items": [
+        {
+         "type": "heading",
+         "text": "Add your base setup",
+         "note": "Or drive without one: laps stay unassigned until you add a base."
+        },
+        {
+         "type": "steps",
+         "items": [
+          {
+           "title": "Save a setup in AC Evo",
+           "note": "`Saved Games\\ACE\\Car Setups\\ferrari_296_gt3`",
+           "done": true
+          },
+          {
+           "title": "RaceIQ found it",
+           "done": true,
+           "items": [
+            {
+             "type": "card",
+             "items": [
+              {
+               "type": "row",
+               "items": [
+                {
+                 "type": "stack",
+                 "items": [
+                  {
+                   "type": "text",
+                   "text": "`quali_soft.carsetup`",
+                   "body": true
+                  },
+                  {
+                   "type": "text",
+                   "text": "Saved just now · Brands Hatch folder, shared by GP and Indy"
+                  }
+                 ],
+                 "grow": true
+                },
+                {
+                 "type": "button",
+                 "text": "Use as base",
+                 "primary": true
+                }
+               ]
+              }
+             ],
+             "tone": "success"
+            }
+           ]
+          },
+          {
+           "title": "Start your first run",
+           "note": "Choose a base first, or drive without one"
+          }
+         ]
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "button",
+           "text": "RaceIQ library"
+          },
+          {
+           "type": "button",
+           "text": "Browse files"
+          },
+          {
+           "type": "button",
+           "text": "Drive without a base"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "side": [
+      {
+       "type": "card",
+       "items": [
+        {
+         "type": "section",
+         "text": "Race engineer"
+        },
+        {
+         "type": "text",
+         "text": "Tell me what the car is doing. I can suggest changes once you add a setup.",
+         "body": true
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "button",
+           "text": "Add setup"
+          }
+         ]
+        },
+        {
+         "type": "input",
+         "label": "Message",
+         "placeholder": "Describe the car…",
+         "hideLabel": true
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w4",
+   "title": "4. Test run states",
+   "note": "One panel, shown in each of its four states.",
+   "blocks": [
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "badge",
+           "text": "Waiting for setup",
+           "tone": "warning"
+          },
+          {
+           "type": "section",
+           "text": "Load v2 in the garage: race_v2.carsetup"
+          },
+          {
+           "type": "text",
+           "text": "Change: front anti-roll bar 3 → 2"
+          },
+          {
+           "type": "text",
+           "text": "2 laps driven so far are unassigned",
+           "tone": "warning"
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "button",
+           "text": "I've loaded it",
+           "primary": true
+          },
+          {
+           "type": "button",
+           "text": "End run"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "badge",
+           "text": "Recording",
+           "tone": "success"
+          },
+          {
+           "type": "section",
+           "text": "v2 · 2 of 5 clean laps"
+          },
+          {
+           "type": "text",
+           "text": "Last lap `46.655` did not count: track limits"
+          },
+          {
+           "type": "progress",
+           "value": 2,
+           "max": 5
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "button",
+           "text": "Add 2 laps to v2"
+          },
+          {
+           "type": "button",
+           "text": "End run"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "badge",
+           "text": "Paused",
+           "tone": "warning"
+          },
+          {
+           "type": "section",
+           "text": "v2 · 2 of 5 clean laps"
+          },
+          {
+           "type": "text",
+           "text": "RaceIQ restarted. Return to Brands Hatch Indy in the 296 GT3 to continue."
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "button",
+           "text": "Resume",
+           "primary": true
+          },
+          {
+           "type": "button",
+           "text": "End run"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "type": "card",
+     "items": [
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "badge",
+           "text": "Run complete",
+           "tone": "info"
+          },
+          {
+           "type": "section",
+           "text": "v2 is faster than v1"
+          },
+          {
+           "type": "text",
+           "text": "Average `0.180` s faster · 5 clean laps each"
+          },
+          {
+           "type": "text",
+           "text": "Under 3 laps this reads: Not enough laps to compare"
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "button",
+           "text": "Review laps",
+           "primary": true
+          },
+          {
+           "type": "button",
+           "text": "Try next change"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w5",
+   "title": "5. Setups page",
+   "note": "Shows whether the game can use a setup, and why not when it can't.",
+   "blocks": [
+    {
+     "type": "heading",
+     "text": "Setups",
+     "actions": [
+      {
+       "type": "button",
+       "text": "Import file"
+      },
+      {
+       "type": "button",
+       "text": "+ New setup",
+       "primary": true
+      }
+     ]
+    },
+    {
+     "type": "table",
+     "columns": [
+      "Setup",
+      "Car and track",
+      "Status",
+      "Action"
+     ],
+     "rows": [
+      [
+       "quali_soft",
+       "296 GT3 · Brands Hatch",
+       {
+        "type": "badge",
+        "text": "In game folder",
+        "tone": "success"
+       },
+       {
+        "type": "button",
+        "text": "Start experiment",
+        "primary": true
+       }
+      ],
+      [
+       "League Monza",
+       "296 GT3 · Monza",
+       [
+        {
+         "type": "badge",
+         "text": "Library only",
+         "tone": "info"
+        },
+        {
+         "type": "text",
+         "text": "Will be copied to the game folder"
+        }
+       ],
+       {
+        "type": "button",
+        "text": "Copy and start",
+        "primary": true
+       }
+      ],
+      [
+       "My baseline",
+       "M4 GT3 · Spa",
+       [
+        {
+         "type": "badge",
+         "text": "Can't copy",
+         "tone": "warning"
+        },
+        {
+         "type": "text",
+         "text": "Typed in by hand, so there is no game file"
+        }
+       ],
+       {
+        "type": "button",
+        "text": "Copy and start",
+        "disabled": true,
+        "reason": "Typed in by hand, so there is no game file"
+       }
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "w6",
+   "title": "6. Game overlay",
+   "note": "Try it: the buttons in the widget and the menu work. In the game, clicks beside the widget still reach AC Evo.",
+   "blocks": [
+    {
+     "type": "label",
+     "text": "Progress widget: clickable"
+    },
+    {
+     "type": "flow",
+     "start": "waiting",
+     "states": {
+      "waiting": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Waiting · v2",
+          "tone": "warning",
+          "value": "Load v2",
+          "lines": [
+           "Front ARB 3 → 2",
+           "File: `race_v2.carsetup`"
+          ],
+          "actions": [
+           {
+            "type": "button",
+            "text": "I've loaded it",
+            "primary": true,
+            "go": "rec0"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "wconfirm"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "wconfirm": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Waiting · v2",
+          "tone": "warning",
+          "value": "End this run?",
+          "lines": [
+           "No laps recorded yet"
+          ],
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end0"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "waiting"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec0": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "0 / 5 laps",
+          "lines": [
+           "Drive a clean lap to start"
+          ],
+          "progress": {
+           "value": 0,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm0"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec1"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad0"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause0"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "bad0": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "0 / 5 laps",
+          "lines": [
+           "Drive a clean lap to start",
+           "Last lap did not count: track limits"
+          ],
+          "progress": {
+           "value": 0,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm0"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec1"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad0"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause0"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm0": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "End this run?",
+          "lines": [
+           "0 of 5 clean laps. Too few to compare versions."
+          ],
+          "progress": {
+           "value": 0,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end0"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec0"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "pause0": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Paused · v2",
+          "tone": "warning",
+          "value": "0 / 5 laps",
+          "lines": [
+           "RaceIQ restarted"
+          ],
+          "progress": {
+           "value": 0,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "Resume",
+            "primary": true,
+            "go": "rec0"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm0"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end0": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Ended · v2",
+          "tone": "info",
+          "value": "Not enough laps",
+          "lines": [
+           "0 clean laps. Drive at least 3 to compare"
+          ],
+          "progress": {
+           "value": 0,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec1": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "1 / 5 laps",
+          "lines": [
+           "Best `46.910` · v1 best `46.812`"
+          ],
+          "progress": {
+           "value": 1,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm1"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec2"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad1"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause1"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "bad1": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "1 / 5 laps",
+          "lines": [
+           "Best `46.910` · v1 best `46.812`",
+           "Last lap did not count: track limits"
+          ],
+          "progress": {
+           "value": 1,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm1"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec2"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad1"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause1"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm1": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "End this run?",
+          "lines": [
+           "1 of 5 clean laps. Too few to compare versions."
+          ],
+          "progress": {
+           "value": 1,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end1"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec1"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "pause1": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Paused · v2",
+          "tone": "warning",
+          "value": "1 / 5 laps",
+          "lines": [
+           "RaceIQ restarted"
+          ],
+          "progress": {
+           "value": 1,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "Resume",
+            "primary": true,
+            "go": "rec1"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm1"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end1": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Ended · v2",
+          "tone": "info",
+          "value": "Not enough laps",
+          "lines": [
+           "1 clean laps. Drive at least 3 to compare"
+          ],
+          "progress": {
+           "value": 1,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec2": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "2 / 5 laps",
+          "lines": [
+           "Best `46.702` · v1 best `46.812`"
+          ],
+          "progress": {
+           "value": 2,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm2"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec3"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad2"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause2"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "bad2": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "2 / 5 laps",
+          "lines": [
+           "Best `46.702` · v1 best `46.812`",
+           "Last lap did not count: track limits"
+          ],
+          "progress": {
+           "value": 2,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm2"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec3"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad2"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause2"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm2": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "End this run?",
+          "lines": [
+           "2 of 5 clean laps. Too few to compare versions."
+          ],
+          "progress": {
+           "value": 2,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end2"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec2"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "pause2": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Paused · v2",
+          "tone": "warning",
+          "value": "2 / 5 laps",
+          "lines": [
+           "RaceIQ restarted"
+          ],
+          "progress": {
+           "value": 2,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "Resume",
+            "primary": true,
+            "go": "rec2"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm2"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end2": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Ended · v2",
+          "tone": "info",
+          "value": "Not enough laps",
+          "lines": [
+           "2 clean laps. Drive at least 3 to compare"
+          ],
+          "progress": {
+           "value": 2,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec3": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "3 / 5 laps",
+          "lines": [
+           "Best `46.655` · v1 best `46.812`"
+          ],
+          "progress": {
+           "value": 3,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm3"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec4"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad3"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause3"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "bad3": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "3 / 5 laps",
+          "lines": [
+           "Best `46.655` · v1 best `46.812`",
+           "Last lap did not count: track limits"
+          ],
+          "progress": {
+           "value": 3,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm3"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "rec4"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad3"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause3"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm3": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "End this run?",
+          "lines": [
+           "3 of 5 clean laps. Enough to compare versions."
+          ],
+          "progress": {
+           "value": 3,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end3"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec3"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "pause3": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Paused · v2",
+          "tone": "warning",
+          "value": "3 / 5 laps",
+          "lines": [
+           "RaceIQ restarted"
+          ],
+          "progress": {
+           "value": 3,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "Resume",
+            "primary": true,
+            "go": "rec3"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm3"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end3": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Ended · v2",
+          "tone": "info",
+          "value": "Run ended",
+          "lines": [
+           "3 clean laps. Review them in RaceIQ"
+          ],
+          "progress": {
+           "value": 3,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec4": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "4 / 5 laps",
+          "lines": [
+           "Best `46.655` · v1 best `46.812`"
+          ],
+          "progress": {
+           "value": 4,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm4"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "complete"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad4"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause4"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "bad4": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "4 / 5 laps",
+          "lines": [
+           "Best `46.655` · v1 best `46.812`",
+           "Last lap did not count: track limits"
+          ],
+          "progress": {
+           "value": 4,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm4"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Drive a clean lap",
+              "go": "complete"
+             },
+             {
+              "type": "button",
+              "text": "Break track limits",
+              "go": "bad4"
+             },
+             {
+              "type": "button",
+              "text": "Restart RaceIQ",
+              "go": "pause4"
+             },
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm4": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Recording · v2",
+          "tone": "success",
+          "value": "End this run?",
+          "lines": [
+           "4 of 5 clean laps. Enough to compare versions."
+          ],
+          "progress": {
+           "value": 4,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end4"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec4"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "pause4": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Paused · v2",
+          "tone": "warning",
+          "value": "4 / 5 laps",
+          "lines": [
+           "RaceIQ restarted"
+          ],
+          "progress": {
+           "value": 4,
+           "max": 5
+          },
+          "actions": [
+           {
+            "type": "button",
+            "text": "Resume",
+            "primary": true,
+            "go": "rec4"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm4"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end4": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Ended · v2",
+          "tone": "info",
+          "value": "Run ended",
+          "lines": [
+           "4 clean laps. Review them in RaceIQ"
+          ],
+          "progress": {
+           "value": 4,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "complete": [
+       {
+        "type": "grid",
+        "columns": 2,
+        "items": [
+         {
+          "type": "widget",
+          "title": "Experiment",
+          "status": "Complete · v2",
+          "tone": "info",
+          "value": "Faster than v1",
+          "lines": [
+           "`0.180` s on average",
+           "Box when ready"
+          ],
+          "progress": {
+           "value": 5,
+           "max": 5
+          }
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "label",
+            "text": "Simulate the game"
+           },
+           {
+            "type": "row",
+            "items": [
+             {
+              "type": "button",
+              "text": "Start over",
+              "go": "waiting"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "type": "label",
+     "text": "Overlay menu: same actions"
+    },
+    {
+     "type": "flow",
+     "start": "waiting",
+     "states": {
+      "waiting": [
+       {
+        "type": "dialog",
+        "tabs": {
+         "items": [
+          "Fuel",
+          "Planner",
+          "Experiment"
+         ],
+         "active": "Experiment"
+        },
+        "items": [
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "section",
+            "text": "296 GT3 @ Brands Hatch Indy"
+           },
+           {
+            "type": "badge",
+            "text": "Waiting for setup",
+            "tone": "warning"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "section",
+            "text": "Load race_v2.carsetup in the garage"
+           },
+           {
+            "type": "text",
+            "text": "Front anti-roll bar 3 → 2"
+           }
+          ]
+         },
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "button",
+            "text": "I've loaded it",
+            "primary": true,
+            "go": "rec",
+            "size": "large"
+           },
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "wconfirm",
+            "size": "large"
+           },
+           {
+            "type": "text",
+            "text": "Laps count toward v2 after you confirm"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "wconfirm": [
+       {
+        "type": "dialog",
+        "tabs": {
+         "items": [
+          "Fuel",
+          "Planner",
+          "Experiment"
+         ],
+         "active": "Experiment"
+        },
+        "items": [
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "section",
+            "text": "296 GT3 @ Brands Hatch Indy"
+           },
+           {
+            "type": "badge",
+            "text": "Waiting for setup",
+            "tone": "warning"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "section",
+            "text": "End this run?"
+           },
+           {
+            "type": "text",
+            "text": "No laps recorded yet"
+           }
+          ]
+         },
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end",
+            "size": "large"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "waiting",
+            "size": "large"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "rec": [
+       {
+        "type": "dialog",
+        "tabs": {
+         "items": [
+          "Fuel",
+          "Planner",
+          "Experiment"
+         ],
+         "active": "Experiment"
+        },
+        "items": [
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "section",
+            "text": "296 GT3 @ Brands Hatch Indy"
+           },
+           {
+            "type": "badge",
+            "text": "Recording",
+            "tone": "success"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "section",
+            "text": "v2 · 0 of 5 clean laps"
+           },
+           {
+            "type": "text",
+            "text": "Drive a clean lap to start"
+           }
+          ]
+         },
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "confirm",
+            "size": "large"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "confirm": [
+       {
+        "type": "dialog",
+        "tabs": {
+         "items": [
+          "Fuel",
+          "Planner",
+          "Experiment"
+         ],
+         "active": "Experiment"
+        },
+        "items": [
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "section",
+            "text": "296 GT3 @ Brands Hatch Indy"
+           },
+           {
+            "type": "badge",
+            "text": "Recording",
+            "tone": "success"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "section",
+            "text": "End this run?"
+           },
+           {
+            "type": "text",
+            "text": "0 of 5 clean laps. Too few to compare versions."
+           }
+          ]
+         },
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "button",
+            "text": "End run",
+            "go": "end",
+            "size": "large"
+           },
+           {
+            "type": "button",
+            "text": "Keep going",
+            "primary": true,
+            "go": "rec",
+            "size": "large"
+           }
+          ]
+         }
+        ]
+       }
+      ],
+      "end": [
+       {
+        "type": "dialog",
+        "tabs": {
+         "items": [
+          "Fuel",
+          "Planner",
+          "Experiment"
+         ],
+         "active": "Experiment"
+        },
+        "items": [
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "section",
+            "text": "296 GT3 @ Brands Hatch Indy"
+           },
+           {
+            "type": "badge",
+            "text": "Ended",
+            "tone": "info"
+           }
+          ]
+         },
+         {
+          "type": "stack",
+          "items": [
+           {
+            "type": "section",
+            "text": "Not enough laps to compare"
+           },
+           {
+            "type": "text",
+            "text": "0 clean laps. Drive at least 3 to compare"
+           }
+          ]
+         },
+         {
+          "type": "row",
+          "items": [
+           {
+            "type": "button",
+            "text": "Start over",
+            "go": "waiting",
+            "size": "large"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "w7",
+   "title": "7. Narrow layout",
+   "note": "The same form at 360 px, with a track still to choose.",
+   "width": 360,
+   "blocks": [
+    {
+     "type": "dialog",
+     "title": "New experiment",
+     "items": [
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "1. What do you want to improve?"
+        },
+        {
+         "type": "choices",
+         "label": "Focus",
+         "columns": 2,
+         "options": [
+          {
+           "title": "Setup",
+           "note": "Test changes to the car",
+           "selected": true
+          },
+          {
+           "title": "Driver",
+           "note": "Test changes to your driving"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "2. Car and track"
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "label",
+           "text": "Recent"
+          },
+          {
+           "type": "button",
+           "text": "M4 GT3 · Brands Hatch Indy",
+           "size": "small"
+          },
+          {
+           "type": "button",
+           "text": "296 GT3 · Monza",
+           "size": "small"
+          }
+         ]
+        },
+        {
+         "type": "row",
+         "items": [
+          {
+           "type": "select",
+           "label": "Car",
+           "value": "Ferrari 296 GT3 · no setups yet"
+          },
+          {
+           "type": "select",
+           "label": "Track and layout",
+           "placeholder": "Choose a track"
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "stack",
+       "items": [
+        {
+         "type": "section",
+         "text": "3. Base setup"
+        },
+        {
+         "type": "choices",
+         "label": "Base setup",
+         "options": [
+          {
+           "title": "Saved in game",
+           "note": "No setups for this car yet. In AC Evo, save one from the setup screen."
+          },
+          {
+           "title": "RaceIQ library",
+           "note": "2 setups for this car. RaceIQ copies your choice to the game folder.",
+           "action": "Choose"
+          },
+          {
+           "title": "Setup file",
+           "note": "Drop a .carsetup file here",
+           "action": "Browse"
+          },
+          {
+           "title": "Add later",
+           "note": "Start now. RaceIQ will tell you when it finds a saved setup.",
+           "selected": true
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "type": "row",
+       "items": [
+        {
+         "type": "stack",
+         "items": [
+          {
+           "type": "text",
+           "text": "Choose a track to continue",
+           "tone": "warning"
+          }
+         ],
+         "grow": true
+        },
+        {
+         "type": "button",
+         "text": "Cancel"
+        },
+        {
+         "type": "button",
+         "text": "Create experiment",
+         "primary": true,
+         "disabled": true,
+         "reason": "Choose a track to continue"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "docs": [
+  {
+   "id": "contract",
+   "title": "Contract",
+   "path": "docs/plans/ac-evo-experiments-contract.md",
+   "html": "\u003ch2>AC Evo experiments contract\u003c/h2>\n\u003cp>Status: implemented. M1 (Windows with AC Evo running) is still open.\u003c/p>\n\u003cp>ADR: \u003ca href=\"#decision\">Decision record\u003c/a>\u003c/p>\n\u003cp>Implementation plans: \u003ca href=\"#ui\">UI\u003c/a>, \u003ca href=\"#backend\">backend\u003c/a>\u003c/p>\n\u003ch3>Problem\u003c/h3>\n\u003cp>A driver cannot select a car in the new-experiment form until a setup file exists for it, and the form does not say why. Driver-focus experiments are blocked the same way although they need no setup. Recording also depends on the workspace page staying open, and any lap saved meanwhile joins the experiment, whatever its game, car or track.\u003c/p>\n\u003ch3>Scope\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Game\u003c/th>\u003cth>Included\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>AC Evo\u003c/td>\u003ctd>Start flow, runs, setup detection, overlay widget and menu tab, Race Engineer callouts\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>ACC\u003c/td>\u003ctd>Shared start flow and server-owned runs. No overlay or voice\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>F1 25\u003c/td>\u003ctd>Server-owned runs only, because page activation is removed for every game. The form and telemetry setup capture stay as they are\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cp>Not included: Forza, comparison statistics, the setup value editor, AI prompts, voice input, automatic detection of the setup loaded in the game.\u003c/p>\n\u003ch3>Terms\u003c/h3>\n\u003cul>\n\u003cli>\u003cstrong>Experiment:\u003c/strong> one car on one exact track layout.\u003c/li>\n\u003cli>\u003cstrong>Base:\u003c/strong> a version with a setup and no parent. The first base is v1.\u003c/li>\n\u003cli>\u003cstrong>Run:\u003c/strong> a period in which matching laps are collected for one version.\u003c/li>\n\u003cli>\u003cstrong>Unassigned lap:\u003c/strong> a lap that belongs to a run but to no version.\u003c/li>\n\u003cli>\u003cstrong>Clean lap:\u003c/strong> a valid pace lap from an allowed session. Pit, out and in laps are not clean.\u003c/li>\n\u003c/ul>\n\u003ch3>Decisions\u003c/h3>\n\u003col>\n\u003cli>\u003cstrong>Run length.\u003c/strong> The minimum is 3 clean laps. Suggest 5 when the estimated lap time is 90 seconds or less, otherwise 3. The driver can end a run at any time. Fewer than 3 laps never gives a verdict.\u003c/li>\n\u003cli>\u003cstrong>Setup copies.\u003c/strong> Every setup version stores its file bytes and SHA-256. A changed file never alters an existing version.\u003c/li>\n\u003cli>\u003cstrong>Confirming the setup.\u003c/strong> RaceIQ cannot read which setup is loaded. A run for a setup version waits until the driver selects \u003cstrong>I've loaded it\u003c/strong>. Laps before that are unassigned.\u003c/li>\n\u003cli>\u003cstrong>Sessions.\u003c/strong> Practice, time attack and hot stint laps count. Qualifying, race and cruise laps can only be added manually. When the session type is unknown, ask at run start.\u003c/li>\n\u003cli>\u003cstrong>Start and end.\u003c/strong> The driver starts a run. It ends manually or when the car, track or layout changes. Pitting, a session restart or a lost game connection does not end it.\u003c/li>\n\u003cli>\u003cstrong>Voice.\u003c/strong> Speak at run start, rejected laps, target reached and setup found. Per-lap counting is a separate option, off by default. Voice follows the existing Race Engineer setting.\u003c/li>\n\u003cli>\u003cstrong>Overlay.\u003c/strong> Offer the widget once. Never add it to a layout automatically. The widget has buttons to confirm the setup, resume and end the run. Clicks outside interactive widgets still reach the game.\u003c/li>\n\u003cli>\u003cstrong>Writes to the game folder.\u003c/strong> RaceIQ adds or restores a file only after an explicit click. It never overwrites a file silently.\u003c/li>\n\u003c/ol>\n\u003ch3>Run state\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>From\u003c/th>\u003cth>To\u003c/th>\u003cth>When\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>Start\u003c/td>\u003ctd>Waiting setup\u003c/td>\u003ctd>start with a setup version\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Start\u003c/td>\u003ctd>Recording\u003c/td>\u003ctd>start without a setup\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Waiting setup\u003c/td>\u003ctd>Recording\u003c/td>\u003ctd>setup confirmed\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Recording\u003c/td>\u003ctd>Waiting setup\u003c/td>\u003ctd>HEAD changes\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Waiting setup\u003c/td>\u003ctd>Paused\u003c/td>\u003ctd>game lost or server restarted\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Recording\u003c/td>\u003ctd>Paused\u003c/td>\u003ctd>game lost or server restarted\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Paused\u003c/td>\u003ctd>Waiting setup\u003c/td>\u003ctd>same identity, setup not confirmed\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Paused\u003c/td>\u003ctd>Recording\u003c/td>\u003ctd>same identity, setup confirmed\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Waiting setup\u003c/td>\u003ctd>Ended\u003c/td>\u003ctd>End run or identity changed\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Recording\u003c/td>\u003ctd>Ended\u003c/td>\u003ctd>End run or identity changed\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Paused\u003c/td>\u003ctd>Ended\u003c/td>\u003ctd>End run or identity changed\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cul>\n\u003cli>Only one run can be open in the app.\u003c/li>\n\u003cli>State is stored in SQLite, so leaving the page has no effect.\u003c/li>\n\u003cli>After a server restart the run is \u003ccode>paused\u003c/code>. It resumes when live game, car and exact track match. If identity cannot be confirmed, the driver chooses \u003cstrong>Resume\u003c/strong> or \u003cstrong>End run\u003c/strong>.\u003c/li>\n\u003cli>Drill versions and runs without a base start in \u003ccode>recording\u003c/code>. F1 also starts in \u003ccode>recording\u003c/code>, because its setup comes from telemetry.\u003c/li>\n\u003c/ul>\n\u003ch3>API\u003c/h3>\n\u003cp>Existing app authentication applies. Errors are \u003ccode>{ &quot;error&quot;: string, &quot;code&quot;: string }\u003c/code>. The UI translates by \u003ccode>code\u003c/code>.\u003c/p>\n\u003ch4>Run view\u003c/h4>\n\u003cpre>\u003ccode class=\"language-ts\">type RunState = &quot;waiting-setup&quot; | &quot;recording&quot; | &quot;paused&quot; | &quot;ended&quot;;\ntype LapRejectReason =\n  | &quot;track-limits&quot; | &quot;car-reset&quot; | &quot;incomplete&quot; | &quot;game-invalid&quot;\n  | &quot;pit-lap&quot; | &quot;session-type&quot; | &quot;unknown&quot;;\n\ninterface ExperimentRunView {\n  id: number;\n  revision: number;             // increases on every change\n  experimentId: number;\n  experimentName: string;\n  gameId: &quot;ac-evo&quot; | &quot;acc&quot; | &quot;f1-2025&quot;;\n  version: {\n    id: number; label: string; kind: &quot;setup&quot; | &quot;drill&quot;;\n    setupFileName: string | null; bestLapSec: number | null;\n  } | null;\n  comparedVersion: { id: number; label: string; bestLapSec: number | null } | null;\n  state: RunState;\n  pauseReason: &quot;game-disconnected&quot; | &quot;restarted&quot; | &quot;identity-unknown&quot; | null;\n  endReason: &quot;driver&quot; | &quot;identity-changed&quot; | null;\n  targetLaps: number;\n  cleanLaps: number;            // confirmed clean laps on this version\n  unassignedLapIds: number[];\n  lastLap: { id: number; lapTimeSec: number; counted: boolean; reason: LapRejectReason | null } | null;\n  changes: { label: string; from: string | null; to: string }[];\n  verdict: &quot;faster&quot; | &quot;slower&quot; | &quot;no-difference&quot; | &quot;not-enough-data&quot; | null;\n  verdictDeltaSec: number | null; // mean of version minus comparedVersion\n  startedAt: string;\n  endedAt: string | null;\n}\n\u003c/code>\u003c/pre>\n\u003cp>\u003ccode>verdict\u003c/code> describes \u003ccode>version\u003c/code> against \u003ccode>comparedVersion\u003c/code> and is null when there is nothing to compare. It comes from the existing comparison code and is calculated when the target is reached and when the run ends.\u003c/p>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Operation\u003c/th>\u003cth>Request\u003c/th>\u003cth>Success\u003c/th>\u003cth>Errors\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>\u003ccode>GET /api/experiments/run\u003c/code>\u003c/td>\u003ctd>none\u003c/td>\u003ctd>\u003ccode>200 { run: ExperimentRunView | null }\u003c/code>, open run only\u003c/td>\u003ctd>none\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/:id/runs\u003c/code>\u003c/td>\u003ctd>\u003ccode>{ versionId?: number, targetLaps?: number, allowUnknownSession?: boolean }\u003c/code>; version defaults to HEAD, target is 3–20\u003c/td>\u003ctd>\u003ccode>201 { run }\u003c/code>\u003c/td>\u003ctd>\u003ccode>404 experiment-not-found\u003c/code>, \u003ccode>409 run-open\u003c/code>, \u003ccode>409 session-type-unknown\u003c/code>, \u003ccode>409 identity-mismatch\u003c/code>, \u003ccode>409 car-required\u003c/code>, \u003ccode>409 layout-required\u003c/code>\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/runs/:runId/confirm-setup\u003c/code>\u003c/td>\u003ctd>\u003ccode>{ versionId: number }\u003c/code>\u003c/td>\u003ctd>\u003ccode>200 { run }\u003c/code>\u003c/td>\u003ctd>\u003ccode>404 run-not-found\u003c/code>, \u003ccode>409 version-changed\u003c/code>, \u003ccode>409 run-ended\u003c/code>\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/runs/:runId/resume\u003c/code>\u003c/td>\u003ctd>none\u003c/td>\u003ctd>\u003ccode>200 { run }\u003c/code>\u003c/td>\u003ctd>\u003ccode>404 run-not-found\u003c/code>, \u003ccode>409 identity-mismatch\u003c/code>, \u003ccode>409 run-ended\u003c/code>\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/runs/:runId/end\u003c/code>\u003c/td>\u003ctd>none\u003c/td>\u003ctd>\u003ccode>200 { run }\u003c/code>; repeating it returns the ended run\u003c/td>\u003ctd>\u003ccode>404 run-not-found\u003c/code>\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/runs/:runId/assign-laps\u003c/code>\u003c/td>\u003ctd>\u003ccode>{ versionId: number, lapIds: number[] }\u003c/code>\u003c/td>\u003ctd>\u003ccode>200 { run }\u003c/code>\u003c/td>\u003ctd>\u003ccode>404 run-not-found\u003c/code>, \u003ccode>409 lap-not-unassigned\u003c/code>\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cp>WebSocket sends \u003ccode>{ &quot;type&quot;: &quot;experiment-run-updated&quot;, &quot;run&quot;: ExperimentRunView }\u003c/code> after each committed change. Clients ignore a revision that is not newer for the same run, and fetch \u003ccode>GET /api/experiments/run\u003c/code> after reconnecting. An ended run is sent once.\u003c/p>\n\u003cp>\u003ccode>POST /api/experiments/:id/activate\u003c/code> and \u003ccode>/deactivate\u003c/code> are removed with all callers.\u003c/p>\n\u003ch4>Experiment identity\u003c/h4>\n\u003cp>\u003ccode>POST /api/experiments\u003c/code> requires \u003ccode>carId\u003c/code> and \u003ccode>trackId\u003c/code> for AC Evo. Brands Hatch GP and Indy share a setup folder, so a folder name is not a track identity. An experiment saved with names only (older rows and the F1 form) resolves its IDs from those names when a run starts. If the live session has another car or track, starting returns \u003ccode>identity-mismatch\u003c/code> and the experiment is not changed. A live session fills only what the names cannot resolve. Without one, starting returns \u003ccode>car-required\u003c/code> when the car is unknown and \u003ccode>layout-required\u003c/code> when the name maps to several layouts, and the UI asks for the layout. \u003ccode>POST /api/experiments\u003c/code> returns \u003ccode>400 wrong-car\u003c/code> when an AC Evo base setup names another car.\u003c/p>\n\u003ch4>Setup files\u003c/h4>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Operation\u003c/th>\u003cth>Behavior\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>\u003ccode>GET /api/tunes/setup-files\u003c/code>\u003c/td>\u003ctd>Adds \u003ccode>expectedDir: string\u003c/code>. Each car adds \u003ccode>carId\u003c/code>. Adds \u003ccode>trackOptions: { trackId, folder, name }[]\u003c/code>, one per layout\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/tunes/place-setup\u003c/code>\u003c/td>\u003ctd>Same name and same bytes: \u003ccode>200\u003c/code>, \u003ccode>placed: false\u003c/code>. Same name and different bytes: save as \u003ccode>name (2).ext\u003c/code>, \u003ccode>201\u003c/code>, \u003ccode>placed: true\u003c/code>, returning the actual name\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/tunes/:id/place\u003c/code>\u003c/td>\u003ctd>Copies a library setup to \u003ccode>{ trackFolder }\u003c/code>. Returns the \u003ccode>place-setup\u003c/code> response. \u003ccode>409 no-source-file\u003c/code> or \u003ccode>409 edits-not-exportable\u003c/code>, the latter with \u003ccode>fields: string[]\u003c/code>; \u003ccode>{ useOriginal: true }\u003c/code> copies the unedited import\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>GET /api/tunes\u003c/code>\u003c/td>\u003ctd>Adds \u003ccode>gameFile: &quot;present&quot; | &quot;library-only&quot; | &quot;not-exportable&quot;\u003c/code> to AC Evo and ACC rows\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>GET /api/experiments/:id/setup-candidates\u003c/code>\u003c/td>\u003ctd>\u003ccode>{ candidates: { path, fileName, trackFolder, modifiedAt, match: &quot;exact&quot; | &quot;shared-folder&quot; | &quot;other-track&quot;, change: &quot;new&quot; | &quot;modified&quot;, versionId: number | null }[] }\u003c/code>. Only files for this car, changed since the experiment was created\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>\u003ccode>POST /api/experiments/:id/versions/:versionId/restore-setup\u003c/code>\u003c/td>\u003ctd>Writes the stored copy back beside the changed file under a new name. Returns \u003ccode>{ path }\u003c/code>. \u003ccode>409 no-stored-copy\u003c/code> for older versions whose file was already gone\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cp>A \u003ccode>modified\u003c/code> candidate becomes a version through the existing \u003ccode>POST /api/experiments/:id/bases\u003c/code> or as a child of the changed version with \u003ccode>{ parentVersionId }\u003c/code>. The first base becomes HEAD even if \u003ccode>setHead\u003c/code> is omitted.\u003c/p>\n\u003ch4>Example\u003c/h4>\n\u003cpre>\u003ccode class=\"language-json\">{\n  &quot;type&quot;: &quot;experiment-run-updated&quot;,\n  &quot;run&quot;: {\n    &quot;id&quot;: 12, &quot;revision&quot;: 7, &quot;experimentId&quot;: 4, &quot;experimentName&quot;: &quot;M4 GT3 @ Brands Hatch Indy&quot;,\n    &quot;gameId&quot;: &quot;ac-evo&quot;,\n    &quot;version&quot;: { &quot;id&quot;: 31, &quot;label&quot;: &quot;v2&quot;, &quot;kind&quot;: &quot;setup&quot;, &quot;setupFileName&quot;: &quot;race_v2.carsetup&quot;, &quot;bestLapSec&quot;: 46.702 },\n    &quot;comparedVersion&quot;: { &quot;id&quot;: 30, &quot;label&quot;: &quot;v1&quot;, &quot;bestLapSec&quot;: 46.812 },\n    &quot;state&quot;: &quot;recording&quot;, &quot;pauseReason&quot;: null, &quot;endReason&quot;: null,\n    &quot;targetLaps&quot;: 5, &quot;cleanLaps&quot;: 2, &quot;unassignedLapIds&quot;: [901],\n    &quot;lastLap&quot;: { &quot;id&quot;: 904, &quot;lapTimeSec&quot;: 46.655, &quot;counted&quot;: false, &quot;reason&quot;: &quot;track-limits&quot; },\n    &quot;changes&quot;: [{ &quot;label&quot;: &quot;Front anti-roll bar&quot;, &quot;from&quot;: &quot;3&quot;, &quot;to&quot;: &quot;2&quot; }],\n    &quot;verdict&quot;: null, &quot;verdictDeltaSec&quot;: null, &quot;startedAt&quot;: &quot;2026-12-23T10:00:00.000Z&quot;, &quot;endedAt&quot;: null\n  }\n}\n\u003c/code>\u003c/pre>\n\u003ch3>Acceptance criteria\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>ID\u003c/th>\u003cth>Observable result\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>A1\u003c/td>\u003ctd>A car with no setup files can start an experiment in either focus\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A2\u003c/td>\u003ctd>A setup saved in the game appears while the checklist waits; \u003cstrong>Use as base\u003c/strong> creates v1 as HEAD\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A3\u003c/td>\u003ctd>A library setup starts an experiment and its file exists in the game folder\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A4\u003c/td>\u003ctd>A dropped file works in the start flow and in Add base\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A5\u003c/td>\u003ctd>Setup chat without a base offers \u003cstrong>Add setup\u003c/strong> and does not show an error\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A6\u003c/td>\u003ctd>Every blocked action shows its reason as text; keyboard and 360 px layouts work\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A7\u003c/td>\u003ctd>Deferred: F1 checklist. Existing F1 create and capture must still work\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A8\u003c/td>\u003ctd>Leaving or closing the workspace does not stop a run\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A9\u003c/td>\u003ctd>A lap from another game, car or track is never added\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A10\u003c/td>\u003ctd>Page, overlay and voice use the same clean-lap count\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A11\u003c/td>\u003ctd>Safety and spotter calls are always spoken before experiment calls\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A12\u003c/td>\u003ctd>After a server restart, a run resumes on matching identity or is visibly paused\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A13\u003c/td>\u003ctd>A missing setup folder shows the path RaceIQ actually reads\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A14\u003c/td>\u003ctd>A GP lap never joins an Indy experiment\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A15\u003c/td>\u003ctd>Laps before \u003cstrong>I've loaded it\u003c/strong> do not count toward the version\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A16\u003c/td>\u003ctd>Overwriting a setup file does not change an existing version; the driver can save it as a new version or restore the original\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A17\u003c/td>\u003ctd>Qualifying, race and cruise laps are not added automatically\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A18\u003c/td>\u003ctd>No verdict appears before 3 clean laps on both versions\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A19\u003c/td>\u003ctd>Unassigned laps can be added to the confirmed version\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>A20\u003c/td>\u003ctd>The driver can confirm the setup, resume and end a run from the overlay widget. Clicks outside interactive widgets reach the game\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003ch3>Edge cases\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>ID\u003c/th>\u003cth>Case\u003c/th>\u003cth>Handling\u003c/th>\u003cth>Criteria\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>X1\u003c/td>\u003ctd>Setup folder missing\u003c/td>\u003ctd>Show \u003ccode>expectedDir\u003c/code>; \u003cstrong>Add later\u003c/strong> works; keep checking\u003c/td>\u003ctd>A1, A13\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X2\u003c/td>\u003ctd>Setup saved for another track\u003c/td>\u003ctd>Offer \u003cstrong>Copy to this track\u003c/strong>; never use it silently\u003c/td>\u003ctd>A2, A4\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X3\u003c/td>\u003ctd>Wrong game, corrupt file or wrong car\u003c/td>\u003ctd>Reject with the reason; keep the form's other values\u003c/td>\u003ctd>A4, A6\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X4\u003c/td>\u003ctd>Dropped file does not name its car\u003c/td>\u003ctd>Ask for the car\u003c/td>\u003ctd>A4\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X5\u003c/td>\u003ctd>Same filename, different content\u003c/td>\u003ctd>Save under a new name and show that name\u003c/td>\u003ctd>A3, A4\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X6\u003c/td>\u003ctd>Library setup was edited\u003c/td>\u003ctd>Patch writable fields; otherwise list the blocked fields and offer the original\u003c/td>\u003ctd>A3\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X7\u003c/td>\u003ctd>Library setup was typed in by hand\u003c/td>\u003ctd>Show why it cannot be copied\u003c/td>\u003ctd>A3, A6\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X8\u003c/td>\u003ctd>HEAD changes during a run\u003c/td>\u003ctd>Return to \u003ccode>waiting-setup\u003c/code>; count starts again for the new version\u003c/td>\u003ctd>A15\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X9\u003c/td>\u003ctd>Confirm sent for an old version\u003c/td>\u003ctd>\u003ccode>409 version-changed\u003c/code>; show the current version\u003c/td>\u003ctd>A15\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X10\u003c/td>\u003ctd>Second run is started\u003c/td>\u003ctd>\u003ccode>409 run-open\u003c/code>; link to the open run\u003c/td>\u003ctd>A8\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X11\u003c/td>\u003ctd>Car, track or layout changes\u003c/td>\u003ctd>End the run before the new session's first lap is saved\u003c/td>\u003ctd>A9, A14\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X12\u003c/td>\u003ctd>Invalid lap has no specific reason\u003c/td>\u003ctd>Say &quot;That lap doesn't count&quot;\u003c/td>\u003ctd>A10\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X13\u003c/td>\u003ctd>WebSocket misses an update\u003c/td>\u003ctd>Refetch on reconnect; ignore old revisions\u003c/td>\u003ctd>A10\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X14\u003c/td>\u003ctd>Setup file is still being written\u003c/td>\u003ctd>Offer it only after size and hash are stable across two scans\u003c/td>\u003ctd>A2\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X15\u003c/td>\u003ctd>Laps were driven before the base existed\u003c/td>\u003ctd>Stay unassigned until the driver adds them\u003c/td>\u003ctd>A15, A19\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X16\u003c/td>\u003ctd>Stored copy is missing for an old version\u003c/td>\u003ctd>At startup, copy the current file only if it has not changed since the version was created; otherwise the version has no stored copy\u003c/td>\u003ctd>A16\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X17\u003c/td>\u003ctd>\u003cstrong>End run\u003c/strong> is clicked in the widget by accident\u003c/td>\u003ctd>Ask in the widget: \u003cstrong>End run\u003c/strong> or \u003cstrong>Keep going\u003c/strong>. The run stays open until the driver confirms\u003c/td>\u003ctd>A20\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X18\u003c/td>\u003ctd>A widget action fails or RaceIQ is not connected\u003c/td>\u003ctd>Keep the current state, show the reason in the widget and enable the button again\u003c/td>\u003ctd>A20\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003ch3>E2E scenarios\u003c/h3>\n\u003cp>These run through the real server and browser with an isolated \u003ccode>DATA_DIR\u003c/code> and setup folder. Telemetry comes from replayed AC Evo recordings. Existing recordings cover identity and laps; the implementer must confirm that one contains a practice-type session with at least 3 clean laps, or add one through \u003ccode>raceiq-fixtures\u003c/code>.\u003c/p>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>ID\u003c/th>\u003cth>Setup and action\u003c/th>\u003cth>Expected\u003c/th>\u003cth>Covers\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>E1\u003c/td>\u003ctd>Empty and missing setup folder; create in both focuses\u003c/td>\u003ctd>Workspace opens with checklist; real path shown\u003c/td>\u003ctd>A1, A5, A6, A13, X1\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E2\u003c/td>\u003ctd>Leave checklist open; write a file in two parts, then another for a different track\u003c/td>\u003ctd>Only the finished file appears; base becomes v1 and HEAD; other-track file offers a copy\u003c/td>\u003ctd>A2, X2, X14\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E3\u003c/td>\u003ctd>Start from original, edited, non-exportable and hand-entered library setups\u003c/td>\u003ctd>Correct file in folder, or a visible reason\u003c/td>\u003ctd>A3, X5, X6, X7\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E4\u003c/td>\u003ctd>Drop valid, corrupt, wrong-game, wrong-car and carless files in both places\u003c/td>\u003ctd>Valid files work; others explain the problem\u003c/td>\u003ctd>A4, X3, X4, X5\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E5\u003c/td>\u003ctd>Start a run, leave the workspace, replay laps\u003c/td>\u003ctd>Laps are stored in the run\u003c/td>\u003ctd>A8, A10, X10\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E6\u003c/td>\u003ctd>Replay another car, another track and another layout of the same circuit\u003c/td>\u003ctd>No lap joins; run ends\u003c/td>\u003ctd>A9, A14, X11\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E7\u003c/td>\u003ctd>Restart the server during a run; reconnect with matching, then unknown identity\u003c/td>\u003ctd>Resumes; then stays paused with both actions\u003c/td>\u003ctd>A12, X13\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E8\u003c/td>\u003ctd>Drive before confirming, confirm, add the earlier laps, then change HEAD\u003c/td>\u003ctd>Counts change only after each driver action\u003c/td>\u003ctd>A15, A19, X8, X9, X15\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E9\u003c/td>\u003ctd>Overwrite v1's file; save as a new version; restore the original\u003c/td>\u003ctd>v1 copy is unchanged; both files exist\u003c/td>\u003ctd>A16, X16\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E10\u003c/td>\u003ctd>Replay practice, race and unknown sessions; end one run at 2 laps and one at 3\u003c/td>\u003ctd>Correct laps counted; no early verdict\u003c/td>\u003ctd>A17, A18, X12\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E11\u003c/td>\u003ctd>Open page and overlay together; capture spoken lines; trigger a spotter call at target lap\u003c/td>\u003ctd>Same count everywhere; spotter line first\u003c/td>\u003ctd>A10, A11\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E12\u003c/td>\u003ctd>Create ACC and F1 experiments and record a run\u003c/td>\u003ctd>Existing creation and F1 capture still work\u003c/td>\u003ctd>A1, A7, A8\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E13\u003c/td>\u003ctd>Complete E1 and E4 by keyboard, and at 360 px\u003c/td>\u003ctd>Every step reachable; reasons visible\u003c/td>\u003ctd>A6\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E14\u003c/td>\u003ctd>In the overlay page: confirm setup, resume, choose \u003cstrong>End run\u003c/strong>, keep going, then end. Repeat one action with the server stopped. Check the clickable area with the widget enabled, disabled and hidden\u003c/td>\u003ctd>Run state changes once per action; failure shows a reason; only visible interactive widgets take clicks\u003c/td>\u003ctd>A20, X17, X18\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>M1\u003c/td>\u003ctd>Windows, AC Evo running: confirm setup and end a run from the widget, then from the menu tab; click beside the widget\u003c/td>\u003ctd>Buttons work, the game keeps or regains focus, and other clicks reach the game\u003c/td>\u003ctd>A10, A15, A20\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cp>M1 is a manual check by the user. The widget buttons and the menu tab do not ship until it passes. The widget may ship first without buttons.\u003c/p>\n\u003ch3>Completion\u003c/h3>\n\u003cul>\n\u003cli>E1–E13 pass against the real UI and backend. Results are recorded below.\u003c/li>\n\u003cli>\u003ccode>bun run typecheck\u003c/code> and \u003ccode>bun run lint\u003c/code> pass.\u003c/li>\n\u003cli>Mocked UI checks do not count as completion.\u003c/li>\n\u003c/ul>\n\u003cp>Results:\u003c/p>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Scenarios\u003c/th>\u003cth>Evidence\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>E1–E5, E9, E12–E14\u003c/td>\u003ctd>Pass in \u003ccode>packages/setups/test/e2e/ac-evo-start-and-run.spec.ts\u003c/code>, against the real UI and server\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E5–E8, E10, E11\u003c/td>\u003ctd>Pass in \u003ccode>apps/backend/test/experiments/runs/run-pipeline.test.ts\u003c/code>, with real routes, pipeline and database\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E11\u003c/td>\u003ctd>Speech priority is tested in \u003ccode>packages/live-engineer-core/test/\u003c/code>. The page and overlay are not compared side by side; both read the same run view\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>E14\u003c/td>\u003ctd>The clickable area is covered by the Rust overlay tests. Clicking through to the running game is part of M1\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cul>\n\u003cli>The run pipeline tests use generated laps on a recorded AC Evo packet. No available AC Evo recording has a practice session with three clean laps.\u003c/li>\n\u003cli>M1 is not done. The overlay buttons stay off in release builds until it passes.\u003c/li>\n\u003c/ul>\n"
+  },
+  {
+   "id": "ui",
+   "title": "UI plan",
+   "path": "docs/plans/ac-evo-experiments-ui-plan.md",
+   "omit": [
+    "Wireframes"
+   ],
+   "html": "\u003ch2>AC Evo experiments UI plan\u003c/h2>\n\u003cp>Status: implemented. See \u003ca href=\"#contract\">Completion\u003c/a> for results; M1 is still open.\u003c/p>\n\u003cp>Contract: \u003ca href=\"#contract\">shared behavior and API\u003c/a>\u003c/p>\n\u003cp>Backend plan: \u003ca href=\"#backend\">server work\u003c/a>\u003c/p>\n\u003cp>ADR: \u003ca href=\"#decision\">Decision record\u003c/a>\u003c/p>\n\u003cp>Outcome: a driver can start with any car, always knows the next step, and can follow a test from the page or the game overlay.\u003c/p>\n\u003ch3>Behavior\u003c/h3>\n\u003ch4>Start flow (W2, W7)\u003c/h4>\n\u003cul>\n\u003cli>List recently driven car and track pairs first. Show setup counts beside names, without disabling anything.\u003c/li>\n\u003cli>Track options are exact layouts.\u003c/li>\n\u003cli>Preselect the most recently saved exact match. A setup from a shared layout folder is labeled with its folder, not presented as an exact match.\u003c/li>\n\u003cli>\u003cstrong>Add later\u003c/strong> is preselected when there is no match.\u003c/li>\n\u003cli>Dropping a file fills in the car when known and keeps the chosen track.\u003c/li>\n\u003cli>Text beside the create button names what is missing. Do not rely on a tooltip.\u003c/li>\n\u003cli>ACC uses the same form. F1 keeps \u003ccode>NewF1ExperimentModal\u003c/code>.\u003c/li>\n\u003c/ul>\n\u003ch4>Workspace (W3, W4)\u003c/h4>\n\u003cul>\n\u003cli>Show the checklist only when a Setup-focus experiment has no base. Driver focus goes straight to the run panel, with \u003cstrong>Add setup\u003c/strong> as a secondary action.\u003c/li>\n\u003cli>Poll setup candidates only while the checklist or run panel is visible.\u003c/li>\n\u003cli>After a base is chosen, move focus to \u003cstrong>Start run\u003c/strong>.\u003c/li>\n\u003cli>Announce state changes through a polite live region. Do not announce every telemetry update.\u003c/li>\n\u003cli>Navigating away never ends a run. Remove the activation query and unmount cleanup.\u003c/li>\n\u003cli>Show a changed setup file with \u003cstrong>Save as new version\u003c/strong> and \u003cstrong>Restore original\u003c/strong>.\u003c/li>\n\u003cli>When unassigned laps exist after confirmation, offer \u003cstrong>Add 2 laps to v3\u003c/strong>.\u003c/li>\n\u003cli>Verdict text comes from the contract. Below 3 clean laps, show &quot;Not enough laps to compare&quot;.\u003c/li>\n\u003c/ul>\n\u003ch4>Overlay (W6)\u003c/h4>\n\u003cul>\n\u003cli>Add \u003ccode>experiment\u003c/code> to \u003ccode>OVERLAY_WIDGETS\u003c/code>, with a default size of 420 × 210. It is available only for AC Evo.\u003c/li>\n\u003cli>Add \u003ccode>experiment\u003c/code> to \u003ccode>INTERACTIVE_OVERLAY_WIDGETS\u003c/code> and to its copy, \u003ccode>INTERACTIVE_WIDGETS\u003c/code>, in the desktop host. The host already makes only those areas clickable and keeps the game in the foreground.\u003c/li>\n\u003cli>Show \u003cstrong>I've loaded it\u003c/strong> while waiting, \u003cstrong>Resume\u003c/strong> while paused, and \u003cstrong>End run\u003c/strong> while a run is open. \u003cstrong>End run\u003c/strong> asks for confirmation in the widget (X17). Disable buttons while a request is pending, and show failures in place (X18).\u003c/li>\n\u003cli>Use the same actions and labels in the widget and the menu tab.\u003c/li>\n\u003cli>Outside edit mode, hide the widget when there is no open run. Show an ended run for 30 seconds.\u003c/li>\n\u003cli>Add an \u003cstrong>Experiment\u003c/strong> tab to \u003ccode>OverlayMenu\u003c/code>. Select it by default when a run needs an action.\u003c/li>\n\u003cli>Offer the widget once after the first AC Evo run starts. Keep the dismissal in existing UI settings.\u003c/li>\n\u003cli>Keep the widget buttons and the menu tab out of a release until M1 passes.\u003c/li>\n\u003c/ul>\n\u003ch3>Tasks\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>ID\u003c/th>\u003cth>Deliverable\u003c/th>\u003cth>Write scope\u003c/th>\u003cth>Needs\u003c/th>\u003cth>Criteria\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>U1\u003c/td>\u003ctd>Run panel, open-run banner and live state\u003c/td>\u003ctd>\u003ccode>packages/setups/ui/tunes/ExperimentWorkspace.tsx\u003c/code>, new \u003ccode>packages/setups/ui/tunes/run/\u003c/code>, \u003ccode>ExperimentList.tsx\u003c/code>, \u003ccode>ExperimentTable.tsx\u003c/code>, \u003ccode>apps/client/src/hooks/experiments.ts\u003c/code>, \u003ccode>useWebSocket.ts\u003c/code>\u003c/td>\u003ctd>B1: shared types\u003c/td>\u003ctd>A8, A10, A12, A15, A17–A19\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>U2\u003c/td>\u003ctd>Start flow, setup source step, checklist and Add base\u003c/td>\u003ctd>\u003ccode>NewExperimentModal.tsx\u003c/code>, \u003ccode>SetupFilePicker.tsx\u003c/code>, \u003ccode>AddBaseModal.tsx\u003c/code>, new \u003ccode>packages/setups/ui/tunes/start/\u003c/code>, \u003ccode>apps/client/src/hooks/setup-queries.ts\u003c/code>\u003c/td>\u003ctd>U1: checklist slot in workspace\u003c/td>\u003ctd>A1, A2, A4–A6, A13, A16\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>U3\u003c/td>\u003ctd>Setups page status and start action\u003c/td>\u003ctd>\u003ccode>packages/setups/ui/setup-tune/\u003c/code>, \u003ccode>packages/setups/ui/tune/browser/\u003c/code>\u003c/td>\u003ctd>U2: start flow accepts an initial setup\u003c/td>\u003ctd>A3, A6, A13\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>U4\u003c/td>\u003ctd>Interactive overlay widget and menu tab\u003c/td>\u003ctd>\u003ccode>packages/overlays/\u003c/code>, \u003ccode>apps/desktop/src-tauri/src/overlay.rs\u003c/code>\u003c/td>\u003ctd>B1: shared types\u003c/td>\u003ctd>A10, A15, A20\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>U5\u003c/td>\u003ctd>Messages, stories, user guide and release notes\u003c/td>\u003ctd>\u003ccode>apps/client/messages/\u003c/code>, setup and overlay message contracts, \u003ccode>ExperimentFlow.stories.tsx\u003c/code>, \u003ccode>user-docs/guides/experiments.md\u003c/code>, \u003ccode>UNRELEASED.md\u003c/code>\u003c/td>\u003ctd>U1–U4: final English copy\u003c/td>\u003ctd>A6\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cul>\n\u003cli>U1 owns \u003ccode>packages/setups/contracts/\u003c/code> and \u003ccode>apps/client/src/features/setups-host.tsx\u003c/code>. U2 and U3 pass their needs to U1.\u003c/li>\n\u003cli>U1 and U4 can start together with fixtures that match the contract. Fixtures never become production fallbacks.\u003c/li>\n\u003cli>File reading, base64 conversion and validation now live in both \u003ccode>NewExperimentModal\u003c/code> and \u003ccode>ImportSetupFile\u003c/code>. U2 moves them into one helper, which U3 uses.\u003c/li>\n\u003cli>Add every message to all 16 locale files through the \u003ccode>locale-translator\u003c/code> flow.\u003c/li>\n\u003cli>Use existing \u003ccode>Dialog\u003c/code>, \u003ccode>SearchSelect\u003c/code>, \u003ccode>Button\u003c/code>, \u003ccode>Badge\u003c/code> and table components. Navigation uses TanStack Router.\u003c/li>\n\u003c/ul>\n\u003ch3>Edge cases\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Cases\u003c/th>\u003cth>Owner and display\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>X1–X4, X14\u003c/td>\u003ctd>U2: inline reason in the setup step or checklist\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X5–X7\u003c/td>\u003ctd>U2 and U3: actual filename, or why copying is unavailable\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X8, X9, X11, X12, X15\u003c/td>\u003ctd>U1 and U4: current state, never an old count\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X10\u003c/td>\u003ctd>U1: name the open experiment and link to it\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X13\u003c/td>\u003ctd>U1 and U4: refetch and compare revisions\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X16\u003c/td>\u003ctd>U1: &quot;The original file was not saved&quot; with no restore button\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003ch3>Verification\u003c/h3>\n\u003cp>Use shared scenarios E1–E14 in the real app. Extend the existing experiment E2E files, \u003ccode>packages/setups/test/e2e/catalogue.spec.ts\u003c/code> for W5, and \u003ccode>packages/overlays/test/e2e/\u003c/code> for W6.\u003c/p>\n\u003cp>Compare the running screens with W1–W7 at desktop width and 360 px. Check keyboard order, visible focus, dialog focus return and screen-reader names.\u003c/p>\n\u003cp>M1 is a user check on Windows with AC Evo running. An automated overlay-page test does not replace it.\u003c/p>\n"
+  },
+  {
+   "id": "backend",
+   "title": "Backend plan",
+   "path": "docs/plans/ac-evo-experiments-backend-plan.md",
+   "html": "\u003ch2>AC Evo experiments backend plan\u003c/h2>\n\u003cp>Status: implemented. See \u003ca href=\"#contract\">Completion\u003c/a> for results; M1 is still open.\u003c/p>\n\u003cp>Contract: \u003ca href=\"#contract\">shared behavior and API\u003c/a>\u003c/p>\n\u003cp>UI plan: \u003ca href=\"#ui\">UI and wireframes\u003c/a>\u003c/p>\n\u003cp>ADR: \u003ca href=\"#decision\">Decision record\u003c/a>\u003c/p>\n\u003cp>Outcome: the server owns experiment runs, only stores matching laps, protects setup history, and feeds the same run state to the page, overlay and Race Engineer.\u003c/p>\n\u003ch3>Current behavior\u003c/h3>\n\u003cul>\n\u003cli>\u003ccode>packages/db/active-experiment.ts\u003c/code> holds one ID in memory. \u003ccode>ExperimentWorkspace.tsx\u003c/code> sets it every 5 seconds and clears it on unmount.\u003c/li>\n\u003cli>\u003ccode>doInsertLap\u003c/code> in \u003ccode>packages/backend-core/db/lap-mutation-queries.ts\u003c/code> stamps every saved lap with that ID and the HEAD version. It does not compare game, car or track.\u003c/li>\n\u003cli>Versions store \u003ccode>setup_path\u003c/code> only. Overwriting the file changes history.\u003c/li>\n\u003cli>\u003ccode>POST /api/experiments\u003c/code> already accepts an experiment without a base.\u003c/li>\n\u003cli>\u003ccode>POST /api/tunes/place-setup\u003c/code> treats an existing filename as success without comparing content.\u003c/li>\n\u003cli>AC Evo library imports keep the source in \u003ccode>settings.carSetupBase64\u003c/code>. \u003ccode>patchCarSetup\u003c/code> can write only the fields in \u003ccode>WRITABLE_CARSETUP_KNOBS\u003c/code>.\u003c/li>\n\u003cli>AC Evo reports \u003ccode>car reset\u003c/code>, \u003ccode>track limits\u003c/code>, \u003ccode>incomplete\u003c/code> and \u003ccode>game reported invalid\u003c/code> as lap reasons.\u003c/li>\n\u003cli>The latest migration is version 100.\u003c/li>\n\u003c/ul>\n\u003ch3>Tasks\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>ID\u003c/th>\u003cth>Deliverable\u003c/th>\u003cth>Write scope\u003c/th>\u003cth>Needs\u003c/th>\u003cth>Criteria\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>B1\u003c/td>\u003ctd>Shared run types and migration\u003c/td>\u003ctd>\u003ccode>packages/shared/racing/experiments/run.ts\u003c/code>, \u003ccode>packages/db/schema.ts\u003c/code>, \u003ccode>packages/db/migrations.ts\u003c/code>, \u003ccode>packages/db/experiment-run-queries.ts\u003c/code>\u003c/td>\u003ctd>none\u003c/td>\u003ctd>A8, A12, A16\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>B2\u003c/td>\u003ctd>Run service and lap matching\u003c/td>\u003ctd>\u003ccode>packages/backend-core/experiments/\u003c/code>, \u003ccode>packages/backend-core/db/lap-mutation-queries.ts\u003c/code>, \u003ccode>packages/setups/server/experiments/run-routes.ts\u003c/code>, \u003ccode>lifecycle-routes.ts\u003c/code>, \u003ccode>index.ts\u003c/code>; removes \u003ccode>packages/db/active-experiment.ts\u003c/code>\u003c/td>\u003ctd>B1: tables and types\u003c/td>\u003ctd>A8–A10, A12, A14, A15, A17–A19\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>B3\u003c/td>\u003ctd>Setup copies, detection and placement\u003c/td>\u003ctd>\u003ccode>packages/setups/server/experiments/version-routes.ts\u003c/code>, \u003ccode>packages/setups/server/tunes/\u003c/code>, \u003ccode>packages/db/experiment-version-queries.ts\u003c/code>, AC Evo track catalog queries\u003c/td>\u003ctd>B1: copy columns\u003c/td>\u003ctd>A1–A4, A13, A16\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>B4\u003c/td>\u003ctd>Setup chat without a base\u003c/td>\u003ctd>\u003ccode>apps/backend/src/experiments/\u003c/code>, \u003ccode>apps/backend/src/routes/tune-chat-routes.ts\u003c/code>\u003c/td>\u003ctd>none\u003c/td>\u003ctd>A5\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>B5\u003c/td>\u003ctd>Race Engineer callouts\u003c/td>\u003ctd>\u003ccode>packages/live-engineer-core/\u003c/code>, \u003ccode>apps/backend/src/runtime/live-engineer.ts\u003c/code>\u003c/td>\u003ctd>B2: run events\u003c/td>\u003ctd>A10, A11\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>B6\u003c/td>\u003ctd>Server integration tests and E2E fixtures\u003c/td>\u003ctd>\u003ccode>packages/setups/test/\u003c/code>, \u003ccode>apps/e2e/tests/tunes/experiments.spec.ts\u003c/code>\u003c/td>\u003ctd>B2, B3, UI tasks: real integration\u003c/td>\u003ctd>all\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003cp>B3 and B4 can run beside B2. B1 owns the only migration. Tasks report changed paths and gaps to the main session, which runs the checks and owns integration.\u003c/p>\n\u003ch4>B1: types and migration\u003c/h4>\n\u003cul>\n\u003cli>Export the contract's run types and Zod request schemas from \u003ccode>run.ts\u003c/code>. Clients and server import these; do not copy them.\u003c/li>\n\u003cli>Append migration 101 and update the Drizzle schema. Never edit released migrations.\n\u003cul>\n\u003cli>\u003ccode>experiment_runs\u003c/code>: experiment, version, state, pause and end reasons, target, revision, setup confirmation time, unknown-session permission, start and end times.\u003c/li>\n\u003cli>A partial unique index allows one row whose state is not \u003ccode>ended\u003c/code>.\u003c/li>\n\u003cli>\u003ccode>laps.experiment_run_id\u003c/code>, nullable.\u003c/li>\n\u003cli>\u003ccode>experiment_versions.setup_content\u003c/code> BLOB and \u003ccode>setup_sha256\u003c/code>, nullable. F1 keeps using \u003ccode>setup_snapshot\u003c/code>.\u003c/li>\n\u003c/ul>\n\u003c/li>\n\u003cli>On first start after the migration, copy readable setup files into versions that have none. A missing file must not block startup (X16).\u003c/li>\n\u003c/ul>\n\u003ch4>B2: runs and lap matching\u003c/h4>\n\u003cul>\n\u003cli>Read the open run and the lap's session inside \u003ccode>doInsertLap\u003c/code>. Compare game, \u003ccode>car_id\u003c/code> and exact \u003ccode>track_id\u003c/code>, then check session type and state.\u003c/li>\n\u003cli>Matching lap, confirmed setup: set experiment, run and version.\u003c/li>\n\u003cli>Matching lap, waiting for setup: set experiment and run, leave version empty.\u003c/li>\n\u003cli>Any mismatch: save the lap normally with no experiment fields.\u003c/li>\n\u003cli>End the run when a new live session has a different known identity. Do this at session start, before its first lap.\u003c/li>\n\u003cli>Pause on lost game data and on server start. Never end for a pit stop or a session restart with the same identity.\u003c/li>\n\u003cli>Change state and revision in one database write. Broadcast only after it commits.\u003c/li>\n\u003cli>When HEAD moves through any existing route, return the open run to \u003ccode>waiting-setup\u003c/code>.\u003c/li>\n\u003cli>Map existing lap reasons to contract reasons. Pace-lap and pit rules reuse \u003ccode>isPaceLap\u003c/code> and \u003ccode>isPitCycleLap\u003c/code>.\u003c/li>\n\u003cli>Use the existing arm comparison for \u003ccode>verdict\u003c/code>; do not add another statistic.\u003c/li>\n\u003cli>Remove \u003ccode>/activate\u003c/code> and \u003ccode>/deactivate\u003c/code>. The UI removes its callers in U1, in the same change.\u003c/li>\n\u003cli>Use Effect for new asynchronous service code, following the installed version and \u003ccode>effect-solutions\u003c/code> guidance.\u003c/li>\n\u003c/ul>\n\u003ch4>B3: setup files\u003c/h4>\n\u003cul>\n\u003cli>Return one track option per layout with its exact ID and setup folder.\u003c/li>\n\u003cli>Compare bytes before reusing a filename. Pick the next free \u003ccode>(n)\u003c/code> suffix without a race: create the file exclusively and retry on conflict.\u003c/li>\n\u003cli>Keep the existing real-path guard on every read and write.\u003c/li>\n\u003cli>Patch an edited library setup with \u003ccode>patchCarSetup\u003c/code>. Compare it with the original's decoded values to find edits that cannot be written.\u003c/li>\n\u003cli>Offer a detected file only after size and hash match across two scans. The client polls while the checklist or run panel is visible; do not add a permanent file watcher.\u003c/li>\n\u003cli>Store file bytes whenever a setup version is created, including versions written by the Setup Engineer.\u003c/li>\n\u003cli>Correct the AC Evo folder source: \u003ccode>Saved Games/ACE/Car Setups\u003c/code>.\u003c/li>\n\u003c/ul>\n\u003ch4>B4: chat without a base\u003c/h4>\n\u003cul>\n\u003cli>Give the Setup Engineer a normal &quot;no setup yet&quot; context. It may discuss symptoms and must not offer \u003ccode>apply_changes\u003c/code>.\u003c/li>\n\u003cli>\u003ccode>loadActiveExperimentContext\u003c/code> keeps returning a failure to tools that need a setup.\u003c/li>\n\u003cli>Driver Coach appears not to require a setup. Prove this in E1 and change it only if that fails.\u003c/li>\n\u003c/ul>\n\u003ch4>B5: Race Engineer\u003c/h4>\n\u003cul>\n\u003cli>Add an Experiment callout family with: run started, lap rejected, target reached, setup found, and optional lap counted.\u003c/li>\n\u003cli>The run service supplies these events. Telemetry detectors do not calculate experiment state.\u003c/li>\n\u003cli>Rank every experiment event below spotter, safety, flag, damage and fuel events. Drop an experiment line that is no longer current when its turn comes.\u003c/li>\n\u003cli>Add fixed lines for \u003ccode>en\u003c/code>, \u003ccode>de\u003c/code>, \u003ccode>es\u003c/code>, \u003ccode>fr\u003c/code>, \u003ccode>it\u003c/code>, \u003ccode>nl\u003c/code> and \u003ccode>pt\u003c/code>. No model call.\u003c/li>\n\u003cli>Read the count from the event's run view. Do not count laps in the voice engine.\u003c/li>\n\u003cli>Update the callout registry and run \u003ccode>bun run race-engineer:catalog\u003c/code>. Only AC Evo is marked supported.\u003c/li>\n\u003c/ul>\n\u003ch3>Edge cases\u003c/h3>\n\u003cdiv class=\"scroll\" tabindex=\"0\">\u003ctable>\n\u003cthead>\n\u003ctr>\u003cth>Cases\u003c/th>\u003cth>Owner\u003c/th>\u003c/tr>\n\u003c/thead>\n\u003ctbody>\n\u003ctr>\u003ctd>X8–X13, X15\u003c/td>\u003ctd>B2\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>X1–X7, X14, X16\u003c/td>\u003ctd>B3, with migration support from B1\u003c/td>\u003c/tr>\n\u003ctr>\u003ctd>Spoken fallback for X12\u003c/td>\u003ctd>B5\u003c/td>\u003c/tr>\n\u003c/tbody>\n\u003c/table>\u003c/div>\n\u003ch3>Verification\u003c/h3>\n\u003cp>Use shared scenarios E1–E12. Extend \u003ccode>packages/setups/test/e2e/disposable-lifecycle.spec.ts\u003c/code>, \u003ccode>f1-lifecycle.spec.ts\u003c/code> and \u003ccode>apps/e2e/tests/tunes/experiments.spec.ts\u003c/code>.\u003c/p>\n\u003cp>Add focused integration tests for concurrent starts, HEAD changing while a lap is saved, exclusive filename creation, and migration from version 100. Run the backfill twice to prove it does not replace a stored copy.\u003c/p>\n\u003cp>After all writers stop: \u003ccode>bun run typecheck\u003c/code>, \u003ccode>bun run lint\u003c/code>, the focused tests, \u003ccode>bun run race-engineer:catalog:check\u003c/code>, then the shared E2E scenarios.\u003c/p>\n\u003ch3>Risks\u003c/h3>\n\u003cul>\n\u003cli>\u003cstrong>Page activation is removed for all games.\u003c/strong> ACC and F1 therefore need the run controls in the same release.\u003c/li>\n\u003cli>\u003cstrong>Setup copies grow the database.\u003c/strong> Files are small, but record their total size during E9.\u003c/li>\n\u003cli>\u003cstrong>Old experiments may lack an exact layout.\u003c/strong> They must ask instead of guessing.\u003c/li>\n\u003c/ul>\n"
+  },
+  {
+   "id": "decision",
+   "title": "Decision record",
+   "path": "docs/adr/0025-server-owned-experiment-runs.md",
+   "html": "\u003ch2>The server owns experiment runs and stores each version's setup\u003c/h2>\n\u003cp>An open workspace page currently decides whether laps join an experiment. Closing the page stops recording, and laps are not checked against the experiment's game, car or track. Versions refer to a setup file by path, so overwriting that file changes what an old result appears to describe.\u003c/p>\n\u003cp>Decision: the server stores one explicit run and applies its state when each lap is saved. A lap joins only when game, car and exact track layout match. The page, overlay and Race Engineer read the same run state. Each setup version also keeps a copy of its file. Because the loaded setup cannot be read from the game, the driver confirms it before laps count toward a version.\u003c/p>\n\u003cp>Rationale: a run must continue while the driver is in the game, and several surfaces must show the same count. Stored copies keep old comparisons true.\u003c/p>\n\u003cp>Alternatives: keeping page activation and adding lap checks would still lose laps when the page closes. Starting runs automatically could collect laps the driver did not mean to test. Storing only a file hash would reveal a changed file but could not restore it.\u003c/p>\n\u003cp>Consequences: page activation is removed for every game with experiments, a database migration is required, and drivers take one extra step after loading a setup.\u003c/p>\n\u003cp>Plan: \u003ca href=\"#contract\">Contract\u003c/a>, \u003ca href=\"#backend\">backend\u003c/a>, \u003ca href=\"#ui\">UI\u003c/a>\u003c/p>\n"
+  }
+ ]
+}</script>
+<script>
+const data = JSON.parse(document.getElementById("plan-data").textContent);
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const rich = (v) => esc(v).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+const all = (items) => (items ?? []).map(block).join("");
+let uid = 0;
+const bar = (p) => p ? `<div class="bar" role="img" aria-label="${esc(p.value)} of ${esc(p.max)}">${Array.from({ length: p.max }, (_, i) => `<i class="${i < p.value ? "on" : ""}"></i>`).join("")}</div>` : "";
+const cell = (c) => Array.isArray(c) ? `<div class="stack" style="gap:4px">${all(c)}</div>` : typeof c === "object" && c ? block(c) : rich(c);
+const tabs = (b) => `<div class="tabs" role="tablist">${b.items.map((t) => `<button type="button" role="tab" aria-selected="${t === b.active}">${esc(t)}</button>`).join("")}</div>`;
+const BLOCKS = {
+  heading: (b) => `<div class="head"><div><h4>${rich(b.text)}</h4>${b.note ? `<p>${rich(b.note)}</p>` : ""}</div>${b.actions ? `<div class="row">${all(b.actions)}</div>` : ""}</div>`,
+  section: (b) => `<h5 class="section">${rich(b.text)}</h5>`,
+  label: (b) => `<span class="label">${rich(b.text)}</span>`,
+  text: (b) => `<p class="text ${b.body ? "body" : ""} ${esc(b.tone)}">${rich(b.text)}</p>`,
+  stack: (b) => `<div class="stack ${b.grow ? "grow" : ""}">${all(b.items)}</div>`,
+  row: (b) => `<div class="row">${all(b.items)}</div>`,
+  grid: (b) => `<div class="grid" style="--n:${Number(b.columns ?? 2)}">${all(b.items)}</div>`,
+  split: (b) => `<div class="split"><div class="stack">${all(b.main)}</div><div class="stack">${all(b.side)}</div></div>`,
+  card: (b) => `<div class="card stack ${esc(b.tone)}">${all(b.items)}</div>`,
+  button: (b) => `<button type="button" class="btn ${b.primary ? "primary" : ""} ${esc(b.size)}"${b.go ? ` data-go="${esc(b.go)}"` : ""}${b.disabled ? " disabled" : ""}>${esc(b.text)}</button>`,
+  badge: (b) => `<span class="badge ${esc(b.tone)}">${esc(b.text)}</span>`,
+  select: (b) => `<div class="field"><span class="label">${esc(b.label)}</span><button type="button" aria-label="${esc(b.label)}: ${esc(b.value ?? b.placeholder)}" class="control ${b.value ? "" : "empty"}"><span>${esc(b.value ?? b.placeholder)}</span><span aria-hidden="true">▾</span></button></div>`,
+  input: (b) => `<label class="field">${b.hideLabel ? "" : `<span class="label">${esc(b.label)}</span>`}<input class="control" aria-label="${esc(b.label)}" value="${esc(b.value)}" placeholder="${esc(b.placeholder)}"></label>`,
+  choices: (b) => { const n = `c${++uid}`; return `<div class="choices ${b.columns === 2 ? "grid2" : ""}" role="radiogroup" aria-label="${esc(b.label)}">${b.options.map((o, i) => `<div class="choice"><input type="radio" id="${n}-${i}" name="${n}"${o.selected ? " checked" : ""}><label for="${n}-${i}"><b>${esc(o.title)}</b><small>${rich(o.note)}</small></label>${o.action ? block({ type: "button", size: "small", text: o.action }) : ""}</div>`).join("")}</div>`; },
+  steps: (b) => b.items.map((s) => `<div class="step"><span class="${s.done ? "success" : ""}" role="img" aria-label="${s.done ? "Done" : "To do"}">${s.done ? "✓" : "○"}</span><div class="stack"><h5 class="section">${rich(s.title)}</h5>${s.note ? `<p class="text">${rich(s.note)}</p>` : ""}${all(s.items)}</div></div>`).join(""),
+  table: (b) => `<div class="scroll ui" tabindex="0"><table><thead><tr>${b.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${cell(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`,
+  progress: bar,
+  tabs,
+  dialog: (b) => `<div class="dialog ${b.tabs ? "tabbed" : ""}"><header>${b.tabs ? tabs(b.tabs) : `<h4 class="section">${esc(b.title)}</h4>`}<button type="button" class="icon" aria-label="Close">✕</button></header><div class="stack">${all(b.items)}</div></div>`,
+  widget: (b) => `<section class="widget"><header><h5>${esc(b.title)}</h5><span class="${esc(b.tone)}">${esc(b.status)}</span></header><div class="stack"><div class="value">${esc(b.value)}</div>${(b.lines ?? []).map((l) => `<p class="text">${rich(l)}</p>`).join("")}${bar(b.progress)}${b.actions ? `<div class="row">${all(b.actions)}</div>` : ""}</div></section>`,
+  flow: (b) => `<div class="flow">${Object.entries(b.states).map(([name, items]) => `<div class="stack" data-state="${esc(name)}"${name === b.start ? "" : " hidden"}>${all(items)}</div>`).join("")}</div>`,
+};
+function block(b) { return BLOCKS[b.type](b); }
+document.title = data.title;
+document.getElementById("app").innerHTML = `<nav class="nav" aria-label="Sections">${data.screens?.length ? '<a href="#wireframes">Wireframes</a>' : ""}${(data.docs ?? []).map((d) => `<a href="#${esc(d.id)}">${esc(d.title)}</a>`).join("")}</nav><main><h1>${esc(data.title)}</h1><p class="intro">${rich(data.intro)}</p>${data.screens?.length ? `<section id="wireframes" class="group"><h2>Wireframes</h2>${data.screens.map((s) => `<article class="screen" id="${esc(s.id)}"><h3>${esc(s.title)}</h3><p>${rich(s.note)}</p><div class="frame"${s.width ? ` style="max-width:${Number(s.width)}px"` : ""}><div class="stack">${all(s.blocks)}</div></div></article>`).join("")}</section>` : ""}${(data.docs ?? []).map((d) => `<section class="doc" id="${esc(d.id)}">${d.html}</section>`).join("")}</main>`;
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-go]");
+  if (!button) return;
+  const label = button.textContent;
+  const states = [...button.closest(".flow").children];
+  for (const state of states) state.hidden = state.dataset.state !== button.dataset.go;
+  const buttons = [...states.find((state) => !state.hidden).querySelectorAll("button:not(:disabled)")];
+  (buttons.find((next) => next.textContent === label) ?? buttons[0])?.focus({ preventScroll: true });
+});
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+</script>
+</body>
+</html>
