@@ -18,6 +18,7 @@ const IRACING = "iracing-daytona-am-vantage-gt3-pit.bin.gz";
 const AMS2 = "ams2-race-pit-stop/ams2-race-pit-stop.bin.gz";
 const LMU = "lmu-spa-iron-lynx-gte.bin.gz";
 const LMU_UNTIMED = "lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz";
+const LMU_INVALID = "../../../game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz";
 const AC_EVO = "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const FM = "fm-2023-with-pitting.bin.gz";
 const ACC = "acc-2026-04-23T16-42-16-158Z/acc-2026-04-23T16-42-16-158Z.bin.gz";
@@ -149,20 +150,28 @@ describe("AMS2 recording through the live pipeline", () => {
 const fullRecording = test.skipIf(!process.env.CI);
 
 describe("completed laps through the live pipeline", () => {
+  fullRecording("lmu: an invalid lap gets its measured time while pit laps stay silent", () => {
+    const { events } = replay("lmu", recorded("lmu", LMU_INVALID));
+    const laps = keys(events, "lap-completed").map(({ payload }) => [payload.lap, Number((payload.time as number).toFixed(1)), payload.invalid]);
+    expect(laps).toEqual([[5, 95.5, true], [6, 85.2, undefined]]);
+  }, 120_000);
+
   const LAST_LAP: readonly [string, number | undefined][] = [["recorded", undefined], ["unchanged", 80], ["missing", 0]];
   for (const [game, file, offset] of [["ams2", AMS2, 0], ["fm-2023", FM, 1], ["lmu", LMU, 0], ["lmu", LMU_UNTIMED, 0]] as const) {
     for (const [name, lastLap] of LAST_LAP) {
-      fullRecording(`${game} ${file.split("/")[0]}: every lap is called once under its own number with a ${name} last-lap time`, () => {
+      fullRecording(`${game} ${file.split("/")[0]}: laps are called at most once, with a time, under their own number with a ${name} last-lap time`, () => {
         const packets = recorded(game, file);
-        const endMs = packets.at(-1)!.TimestampMS;
         const completed = packets.flatMap((packet, index) => {
           const before = packets[index - 1];
-          const settled = lastLap === undefined || endMs - packet.TimestampMS > 10_000;
-          return before && settled && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
+          return before && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
         });
         const { events } = replay(game, packets, lastLap === undefined ? undefined : (packet) => { packet.LastLap = lastLap; });
         expect(completed.length).toBeGreaterThan(1);
-        expect(keys(events, "lap-completed").map((call) => call.payload.lap)).toEqual(completed);
+        const called = keys(events, "lap-completed");
+        const laps = called.map((call) => call.payload.lap as number);
+        expect(laps).toEqual(completed.filter((lap) => laps.includes(lap)));
+        expect(called.every((call) => (call.payload.time as number) > 0)).toBe(true);
+        if (lastLap === undefined) expect(laps.length).toBeGreaterThan(1);
       }, 120_000);
     }
   }

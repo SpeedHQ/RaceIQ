@@ -58,7 +58,37 @@ describe("LMU / AMS2 / iRacing Race Engineer families", () => {
     expect(done.map((event) => event.eventKey)).toEqual(["lap-completed"]);
     expect(done[0]!.evidenceSemanticIds).toContain("race.on-pit-road");
     expect(done[0]!.evidenceSemanticIds).not.toContain("race.pit-status");
-    expect(h.keys(h.step(120, { "timing.lap-number": 3, "timing.last-lap": 91, "race.on-pit-road": true }), "LapTimes")).toEqual(game === "iracing" ? [] : ["lap-completed"]);
+    expect(h.keys(h.step(120, { "timing.lap-number": 3, "timing.last-lap": 91, "race.on-pit-road": true }), "LapTimes")).toEqual([]);
+  });
+
+  describe("laps the game publishes no time for", () => {
+    const secondLap = (game: GameId, lastLap: number, during: Record<string, unknown> = {}) => {
+      const h = harness(game, { "timing.lap-number": 1, "timing.last-lap": lastLap, "timing.current-lap": 80, "race.on-pit-road": false });
+      h.step(0);
+      h.step(10, { "timing.lap-number": 2, "timing.current-lap": 0.1 });
+      h.step(50, { "timing.lap-number": 2, "timing.current-lap": 40, ...during });
+      h.step(105, { "timing.lap-number": 2, "timing.current-lap": 95.5 });
+      const events = [105.1, 106, 107.2, 108, 120].flatMap((at) => h.step(at, { "timing.lap-number": 3, "timing.current-lap": at - 105.05 }));
+      return events.filter((event) => event.eventKey === "lap-completed").map((event) => event.payload);
+    };
+
+    test.each(["lmu", "ams2"] as const)("%s calls an invalid lap once with its measured time", (game) => {
+      expect(secondLap(game, 0)).toEqual([{ lap: 2, time: 95.5, invalid: true }]);
+    });
+
+    test("an unchanged published time is not called invalid", () => {
+      expect(secondLap("lmu", 95.5)).toEqual([{ lap: 2, time: 95.5 }]);
+    });
+
+    test("a lap that touched pit road stays silent", () => {
+      expect(secondLap("lmu", 0, { "race.on-pit-road": true })).toEqual([]);
+    });
+
+    test("a lap joined part-way stays silent", () => {
+      const h = harness("lmu", { "timing.lap-number": 1, "timing.last-lap": 0, "timing.current-lap": 40, "race.on-pit-road": false });
+      h.step(0);
+      expect([1, 4, 12].flatMap((at) => h.step(at, { "timing.lap-number": 2, "timing.current-lap": at }))).toEqual([]);
+    });
   });
 
   test.each(["lmu", "iracing"] as const)("%s emits pace-update from lap fraction", (game) => {
