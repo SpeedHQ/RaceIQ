@@ -1,3 +1,4 @@
+packages/live-engineer-core/test/experiment-callouts.test.ts
 packages/live-engineer-core/test/live-engineer-renderer.test.ts
 packages/live-engineer-core/test/live-engineer-runtime.test.ts
 packages/live-engineer-core/test/live-engineer-voice-engine.test.ts

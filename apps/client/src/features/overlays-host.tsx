@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCarName } from "@/hooks/catalog-queries";
+import { useConfirmExperimentRunSetup, useEndExperimentRun, useExperimentRun, useResumeExperimentRun } from "@/hooks/experiments";
 import { useSessionRecap, useSessions } from "@/hooks/session-queries";
 import { useSaveSettings, useSettings } from "@/hooks/settings";
 import { useTrackBoundaries, useTrackName, useTrackOutline } from "@/hooks/track-queries";
@@ -36,6 +37,7 @@ const overlaysHost: OverlaysHost = {
   RaceInfo, CarDamageDiagram, WheelCard, LiveTrackMap, LapTimeChart, WeatherIcon,
   useTelemetryStore, useGameStore, useGameId, useSettings, useSaveSettings,
   useCarName, useTrackName, useTrackBoundaries, useTrackOutline, useSessions, useSessionRecap,
+  useExperimentRun, useConfirmExperimentRunSetup, useResumeExperimentRun, useEndExperimentRun,
 };
 
 /** Binds the app services the overlay feature UI renders with; runs once from the feature host module. */

@@ -34,6 +34,15 @@ import {
   useImportableLaps,
   useImportLaps,
   useLineSpread,
+  useAssignExperimentRunLaps,
+  useConfirmExperimentRunSetup,
+  useEndExperimentRun,
+  useExperimentRun,
+  useRestoreSetup,
+  useResumeExperimentRun,
+  useSaveSetupVersion,
+  useSetExperimentTrack,
+  useStartExperimentRun,
   useSetExperimentFocus,
   useSetHead,
   useSetTestNote,
@@ -56,9 +65,13 @@ import { m } from "@/paraglide/messages";
 import { getLocale } from "@/paraglide/runtime";
 import { useRequiredGameId } from "@/stores/game";
 import { useTelemetryStore } from "@/stores/telemetry";
+import { startHost } from "./setups-start-host";
 import { useUiStore } from "@/stores/ui";
 
 const setupsHost: SetupsHost = {
+  ...startHost,
+  useExperimentRun, useStartExperimentRun, useConfirmExperimentRunSetup, useResumeExperimentRun, useEndExperimentRun, useAssignExperimentRunLaps,
+  useRestoreSetup, useSaveSetupVersion, useSetExperimentTrack,
   m, Button, Badge, Card, CardContent, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SortableTableHead, Tabs, TabsContent, TabsList, TabsTrigger, AppInput, SearchSelect, ToggleGroup03,
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -73,11 +86,6 @@ const setupsHost: SetupsHost = {
   fetchAccCars: async () => (await client.api.acc.cars.$get()).json() as Promise<{ id: number; name: string; class?: string }[]>,
   fetchAcEvoCars: async () => (await client.api["ac-evo"].cars.$get()).json() as Promise<GameCarOption[]>,
   fetchTuneUsage: async (id) => rpcJson<TuneUsage>(await client.api.tunes[":id"].usage.$get({ param: { id: String(id) } })),
-  activateExperiment: async (experimentId) => {
-    const res = await client.api.experiments[":id"].activate.$post({ param: { id: String(experimentId) } });
-    return res.json() as Promise<{ active: number | null }>;
-  },
-  deactivateExperiment: (experimentId) => client.api.experiments[":id"].deactivate.$post({ param: { id: String(experimentId) } }),
   useLaps: () => useLaps(), useSetLapExcluded, useLapIssues, useLapInsights, useAlignedTelemetry, useResolveNames, useAccCarName,
   useTracks, useTracksForGame, useTrackOutline,
   // trackBoundariesOptions types its data as unknown; the endpoint returns TrackMapBoundaries | null.

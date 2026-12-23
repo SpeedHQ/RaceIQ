@@ -26,6 +26,9 @@ const seconds = (count: number): string => count === 1 ? "un secondo" : `${words
 const lapWords = { words, minutes, digits: DIGITS, point: "virgola", flat: "precisi" };
 const rhythm = (scope: "class" | "overall"): string => `ritmo ${scope === "class" ? "della classe" : "assoluto"}`;
 
+const COUNT_WORDS = ["zero", "uno", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici", "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove", "venti"];
+const word = (count: number): string => COUNT_WORDS[count] ?? String(count);
+
 export const it: CalloutLocale = {
   integerWords: words,
   digitWords: DIGITS,
@@ -326,5 +329,24 @@ export const it: CalloutLocale = {
       "rear-right-tyre-flat": ["La gomma posteriore destra è a terra.", "Foratura posteriore destra."],
       "rear-right-wheel-detached": ["La ruota posteriore destra si è staccata.", "Ruota posteriore destra persa."],
     },
+  },
+  experiment: {
+    version: (label) => {
+      const number = /^v(\d+)$/i.exec(label)?.[1];
+      return number === undefined ? `${label}.` : `Versione ${number}.`;
+    },
+    cleanLaps: (count) => `${capitalize(word(count))} giri puliti.`,
+    rejected: {
+      "track-limits": "Quello non conta. Limiti della pista.",
+      "car-reset": "Quello non conta. L'auto è stata riposizionata.",
+      "incomplete": "Quello non conta. Giro incompleto.",
+      "game-invalid": "Quello non conta. Il gioco l'ha annullato.",
+      "pit-lap": "Quello non conta. Giro dei box.",
+      "session-type": "Quello non conta. Tipo di sessione sbagliato.",
+      "unknown": "Questo giro non conta.",
+    },
+    targetReached: (count) => `Sono ${word(count)}. Rientra quando vuoi.`,
+    setupFound: "Assetto trovato.",
+    lapCounted: (count, target) => `Giro valido. ${capitalize(word(count))} di ${word(target)}.`,
   },
 };

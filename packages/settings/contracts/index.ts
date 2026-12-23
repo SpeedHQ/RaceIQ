@@ -116,6 +116,8 @@ export interface DisplaySettings {
   pitRepairSeconds?: number | null;
   /** Create a race plan automatically during races when none is selected. */
   autoRacePlanEnabled?: boolean;
+  experimentLapCallouts: boolean;
+  experimentWidgetOfferDismissed?: boolean;
 }
 
 export interface ReleaseInfo {

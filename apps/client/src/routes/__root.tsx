@@ -1,3 +1,4 @@
+import { ExperimentWidgetOffer } from "@raceiq/overlays/ui";
 import { SparseSplitMigration } from "../components/SparseSplitMigration";
 import { useCallback, useEffect, useLayoutEffect, useState, type ComponentProps } from "react";
 import { RecordingLayoutMigration } from "../components/RecordingLayoutMigration";
@@ -272,6 +273,7 @@ function AppShell() {
               <Menu className="size-6" />
             </Button>
           </header>
+          <ExperimentWidgetOffer />
           <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
             <ResponsiveWorkspace>
               <Outlet key={uiLocale} />

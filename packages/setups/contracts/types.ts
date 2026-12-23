@@ -50,6 +50,7 @@ export interface ExperimentVersion {
   createdAt: string;
   lapCount: number;
   bestLapMs: number | null;
+  setupSha256?: string | null;
 }
 
 export interface ExperimentArmComparison {
@@ -84,6 +85,13 @@ export interface ExperimentActionRow {
   inversePayload: unknown;
   undone: boolean;
   createdAt: string;
+}
+
+export interface StartExperimentRunInput {
+  experimentId: number;
+  versionId?: number;
+  targetLaps?: number;
+  allowUnknownSession?: boolean;
 }
 
 export interface CreateExperimentInput {

@@ -473,7 +473,7 @@ export const NewExperimentDroppedSetup: StoryObj = {
 
 /** Car focus: two setup arms, the applied knob change on v2, driver comment. */
 export const WorkspaceCarFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
+  render: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -489,7 +489,7 @@ export const WorkspaceCarFocus: StoryObj = {
  * `AppliedChangesList` the car-focus variant uses.
  */
 export const WorkspaceDriverFocus: StoryObj = {
-  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} manageActivation={false} />,
+  render: () => <ExperimentWorkspace gameId="acc" experimentId={DRIVER_ID} />,
   decorators: [(Story) => withProviders(Story)],
 };
 
@@ -535,7 +535,7 @@ export const ReturnedToBaseReview: StoryObj = {
     const workspaceRoute = createRoute({
       getParentRoute: () => rootRoute,
       path: "/acc/experiments/$experimentId",
-      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} manageActivation={false} />,
+      component: () => <ExperimentWorkspace gameId="acc" experimentId={CAR_ID} />,
     });
     const reviewRoute = createRoute({
       getParentRoute: () => rootRoute,

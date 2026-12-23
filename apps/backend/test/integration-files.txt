@@ -25,6 +25,8 @@ apps/backend/test/driver-profile/load-insights.test.ts
 apps/backend/test/driver-profile/runner.test.ts
 apps/backend/test/driver-profile/runs.test.ts
 apps/backend/test/experiments/arms/lap-link.test.ts
+apps/backend/test/experiments/runs/run-pipeline.test.ts
+apps/backend/test/experiments/runs/run-service.test.ts
 apps/backend/test/experiments/drills/branching.test.ts
 apps/backend/test/experiments/drills/experiments.test.ts
 apps/backend/test/experiments/drills/focus.test.ts
@@ -88,6 +90,7 @@ apps/backend/test/setups/ac-evo/place-setup-carsetup.test.ts
 apps/backend/test/setups/ac-evo/setup-file-formats.test.ts
 apps/backend/test/setups/catalog.test.ts
 apps/backend/test/setups/engineer/setup-artifact-ownership.test.ts
+apps/backend/test/setups/experiment-setup-files.test.ts
 apps/backend/test/setups/engineer/setup-engineer-apply-guard.test.ts
 apps/backend/test/setups/tuning/community-tunes-sync.test.ts
 apps/backend/test/setups/tuning/tune-queries.test.ts

@@ -38,6 +38,7 @@ import { createUIMessageStreamResponse } from "ai";
 import { sessionAgentForFocus } from "../ai/agents";
 import { DEFAULT_EXPERIMENT_FOCUS, type ExperimentFocus } from "@raceiq/shared/racing/experiments/focus";
 import { buildSetupEngineerSystemPrompt } from "../mastra/agents/setup-engineer";
+import { NO_SETUP_CONTEXT_KEY } from "@raceiq/assistant/mastra/agents/setup-engineer";
 import { RequestContext } from "@mastra/core/request-context";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { setupEngineerTurnWorkflow } from "../mastra/workflows/setup-engineer-turn";
@@ -261,6 +262,7 @@ export const tuneChatRoutes = new Hono()
       reqCtx.set("sessionId", id);
       reqCtx.set(EXPERIMENT_CHAT_BRANCH_CONTEXT_KEY, branch);
       bindLapScope(reqCtx, branch.lapIds, gameId);
+      reqCtx.set(NO_SETUP_CONTEXT_KEY, !branch.setupContext.ok);
       if (focus === "driver") bindCornerCoaching(reqCtx, { branchLaps: branch.laps });
       let gatheredContext: string;
       try {

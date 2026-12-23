@@ -19,6 +19,7 @@ export interface LiveEngineerDisplaySettings {
   radioProximityBeepMaxFrequencyHz: number;
   radioStationaryCalloutsEnabled: boolean;
   radioGameCallouts: Partial<Record<GameId, RadioGameCallouts>>;
+  experimentLapCallouts: boolean;
   radioFlagCallouts: Partial<Record<GameId, FlagCalloutMode>>;
   pocketTtsPath: string;
   liveEngineerCalloutLanguage: LiveEngineerCalloutLanguageSetting;

@@ -1,3 +1,4 @@
+import type { LapRejectReason } from "@raceiq/shared/racing/experiments/run";
 import type { SpotterStateV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 
 export type RiskyLevel = "medium" | "high";
@@ -58,7 +59,17 @@ export interface FuelLines {
   withLaps(laps: string): readonly [string, string];
 }
 
+export interface ExperimentLines {
+  version(label: string): string;
+  cleanLaps(count: number): string;
+  rejected: Readonly<Record<LapRejectReason, string>>;
+  targetReached(count: number): string;
+  setupFound: string;
+  lapCounted(count: number, target: number): string;
+}
+
 export interface CalloutLocale {
+  experiment: ExperimentLines;
   integerWords(value: number): string;
   digitWords: readonly string[];
   scopeTitle: Readonly<Record<CalloutScope, string>>;

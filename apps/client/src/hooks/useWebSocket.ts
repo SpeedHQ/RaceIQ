@@ -17,6 +17,8 @@ import { devEventsStore } from "../stores/dev-events";
 import { playProximityBeep, useLiveEngineerStore } from "@raceiq/live-engineer/ui";
 import { isProximityBeepMessageV1 } from "@raceiq/live-engineer-core/contracts/spotter-contracts";
 import { queryKeys } from "./query-keys";
+import { applyExperimentRun, experimentRunKey } from "./experiments";
+import { EXPERIMENT_RUN_UPDATED, type ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { buildWebSocketUrl, type DevWebSocketTarget } from "./websocket-url";
 import { invalidateDashboardQueries as invalidateDashboard } from "./dashboard";
 import { noteStrategyHistoryRevision } from "@raceiq/race-strategy/ui";
@@ -208,6 +210,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         queryClient.invalidateQueries({ queryKey: ["strategy-stints"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-estimates"] });
         queryClient.invalidateQueries({ queryKey: ["strategy-baseline"] });
+        queryClient.invalidateQueries({ queryKey: experimentRunKey });
         startVersionRequest();
         flushLiveEngineerOutbound(ws);
         void refreshClassificationMigration();
@@ -364,6 +367,10 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
             queryClient.invalidateQueries({ queryKey: ["review-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.userTunes });
             invalidateDashboard();
+          } else if (data.type === EXPERIMENT_RUN_UPDATED) {
+            const run = data.run as ExperimentRunView;
+            applyExperimentRun(queryClient, run);
+            useLiveEngineerStore.getState().noteExperimentRun(run);
           } else if (data.type === "experiment-updated") {
             const sid = data.sessionId as number;
             queryClient.invalidateQueries({ queryKey: ["experiment-tests", sid] });

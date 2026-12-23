@@ -1,7 +1,9 @@
 import type { ExperimentFocus, VersionKind } from "@raceiq/shared/racing/experiments/focus";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { ClientResponse } from "hono/client";
 import { client } from "../lib/rpc";
 import { errorFromResponse } from "../lib/rpc-error";
 import { rpcJson } from "../lib/rpc-json";
@@ -116,6 +118,7 @@ export function useExperiment(id: number | null | undefined) {
 }
 
 export interface ExperimentVersion {
+  setupSha256?: string | null;
   id: number;
   experimentId: number;
   version: number;
@@ -205,6 +208,7 @@ export function useSetHead() {
     onSuccess: (_data, { sessionId }) => {
       qc.invalidateQueries({ queryKey: ["experiment", sessionId] });
       qc.invalidateQueries({ queryKey: ["experiment-tests", sessionId] });
+      qc.invalidateQueries({ queryKey: experimentRunKey });
       qc.invalidateQueries({ queryKey: ["experiment-chat-history", sessionId] });
     },
   });
@@ -237,6 +241,7 @@ export function useAddBase() {
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ["experiment", t.experimentId] });
       qc.invalidateQueries({ queryKey: ["experiment-tests", t.experimentId] });
+      qc.invalidateQueries({ queryKey: experimentRunKey });
       qc.invalidateQueries({ queryKey: ["experiment-chat-history", t.experimentId] });
     },
   });
@@ -285,5 +290,123 @@ export function useExperimentLapMetrics(id: number | null | undefined) {
     queryFn: async () => rpcJson<ExperimentLapMetric[]>(await (client.api as any).experiments[":id"]["lap-metrics"].$get({ param: { id: String(id!) } })),
     enabled: id != null,
     staleTime: 5_000,
+  });
+}
+
+export const experimentRunKey = ["experiment-run"] as const;
+
+/** Newest run wins, and a run only moves forward through revisions. */
+function mergeExperimentRun(current: ExperimentRunView | null | undefined, incoming: ExperimentRunView): ExperimentRunView {
+  if (current && (incoming.id < current.id || (incoming.id === current.id && incoming.revision <= current.revision))) return current;
+  return incoming;
+}
+
+export function applyExperimentRun(qc: QueryClient, run: ExperimentRunView): void {
+  const current = qc.getQueryData<ExperimentRunView | null>(experimentRunKey);
+  const next = mergeExperimentRun(current, run);
+  if (next === current) return;
+  qc.setQueryData(experimentRunKey, next);
+  qc.invalidateQueries({ queryKey: ["experiment", next.experimentId] });
+  qc.invalidateQueries({ queryKey: ["experiment-tests", next.experimentId] });
+  qc.invalidateQueries({ queryKey: ["experiment-lap-metrics", next.experimentId] });
+  qc.invalidateQueries({ queryKey: ["laps"] });
+}
+
+export function useExperimentRun() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: experimentRunKey,
+    queryFn: async (): Promise<ExperimentRunView | null> => {
+      const { run } = await rpcJson<{ run: ExperimentRunView | null }>(await client.api.experiments.run.$get());
+      const current = qc.getQueryData<ExperimentRunView | null>(experimentRunKey);
+      if (run) return mergeExperimentRun(current, run);
+      return current?.state === "ended" ? current : null;
+    },
+    gcTime: Number.POSITIVE_INFINITY,
+    staleTime: 5_000,
+  });
+}
+
+async function runFromResponse(res: Response | ClientResponse<unknown>): Promise<ExperimentRunView> {
+  if (!res.ok) throw await errorFromResponse(res);
+  return ((await res.json()) as { run: ExperimentRunView }).run;
+}
+
+function useRunMutation<TVars>(mutationFn: (vars: TVars) => Promise<ExperimentRunView>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (run) => applyExperimentRun(qc, run),
+    onError: () => qc.invalidateQueries({ queryKey: experimentRunKey }),
+  });
+}
+
+export function useStartExperimentRun() {
+  return useRunMutation(async ({ experimentId, ...json }: { experimentId: number; versionId?: number; targetLaps?: number; allowUnknownSession?: boolean }) =>
+    runFromResponse(await client.api.experiments[":id"].runs.$post({ param: { id: String(experimentId) }, json })),
+  );
+}
+
+export function useConfirmExperimentRunSetup() {
+  return useRunMutation(async ({ runId, versionId }: { runId: number; versionId: number }) =>
+    runFromResponse(await client.api.experiments.runs[":runId"]["confirm-setup"].$post({ param: { runId: String(runId) }, json: { versionId } })),
+  );
+}
+
+export function useResumeExperimentRun() {
+  return useRunMutation(async (runId: number) => runFromResponse(await client.api.experiments.runs[":runId"].resume.$post({ param: { runId: String(runId) } })));
+}
+
+export function useEndExperimentRun() {
+  return useRunMutation(async (runId: number) => runFromResponse(await client.api.experiments.runs[":runId"].end.$post({ param: { runId: String(runId) } })));
+}
+
+export function useAssignExperimentRunLaps() {
+  return useRunMutation(async ({ runId, versionId, lapIds }: { runId: number; versionId: number; lapIds: number[] }) =>
+    runFromResponse(await client.api.experiments.runs[":runId"]["assign-laps"].$post({ param: { runId: String(runId) }, json: { versionId, lapIds } })),
+  );
+}
+
+export function useRestoreSetup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ experimentId, versionId }: { experimentId: number; versionId: number }) => {
+      const res = await client.api.experiments[":id"].versions[":versionId"]["restore-setup"].$post({ param: { id: String(experimentId), versionId: String(versionId) } });
+      if (!res.ok) throw await errorFromResponse(res);
+      return (await res.json()) as { path: string };
+    },
+    onSuccess: (_data, { experimentId }) => Promise.all([
+      qc.invalidateQueries({ queryKey: ["experiment-setup-candidates", experimentId] }),
+      qc.invalidateQueries({ queryKey: ["experiment-tests", experimentId] }),
+      qc.invalidateQueries({ queryKey: experimentRunKey }),
+    ]),
+  });
+}
+
+export function useSaveSetupVersion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ experimentId, setupPath, parentVersionId }: { experimentId: number; setupPath: string; parentVersionId: number }) => {
+      const res = await (client.api as any).experiments[":id"].bases.$post({ param: { id: String(experimentId) }, json: { setupPath, parentVersionId, setHead: true } });
+      if (!res.ok) throw await errorFromResponse(res);
+      return (await res.json()) as ExperimentVersion;
+    },
+    onSuccess: (_data, { experimentId }) => {
+      qc.invalidateQueries({ queryKey: ["experiment", experimentId] });
+      qc.invalidateQueries({ queryKey: ["experiment-tests", experimentId] });
+      qc.invalidateQueries({ queryKey: ["experiment-setup-candidates", experimentId] });
+      qc.invalidateQueries({ queryKey: ["experiment-chat-history", experimentId] });
+    },
+  });
+}
+
+export function useSetExperimentTrack() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ experimentId, trackId }: { experimentId: number; trackId: string }) => {
+      const res = await (client.api as any).experiments[":id"].$patch({ param: { id: String(experimentId) }, json: { trackId } });
+      if (!res.ok) throw await errorFromResponse(res);
+    },
+    onSuccess: (_data, { experimentId }) => qc.invalidateQueries({ queryKey: ["experiment", experimentId] }),
   });
 }

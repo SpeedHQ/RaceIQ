@@ -73,6 +73,8 @@ export type ZeroArgMessageKey =
   | "settings_radio_flag_sectors_next"
   | "settings_radio_flags"
   | "settings_radio_flags_desc"
+  | "settings_radio_experiment_laps"
+  | "settings_radio_experiment_laps_desc"
   | "settings_radio_save_failed"
   | "settings_radio_spotter"
   | "settings_radio_spotter_desc"

@@ -22,6 +22,7 @@ import { isFirstRun, loadSettings } from "@raceiq/runtime-config/settings";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-manager";
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { initExperimentRuns } from "./experiment-runs";
 import { udpListener } from "./udp-listener";
 import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
@@ -111,6 +112,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   await initDb();
   await interruptActiveStrategyStints();
+  await initExperimentRuns();
   subscribeStrategyHistory((event) => wsManager.broadcastNotification({ ...event }));
   subscribePipelineEvents({ durable: true }, (event) => wsManager.broadcastNotification({ type: "pipeline-event", event }));
   subscribePipelineEvents({}, (event) => wsManager.broadcastDevEvent(event));

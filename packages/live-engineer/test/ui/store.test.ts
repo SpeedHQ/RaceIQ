@@ -1,3 +1,4 @@
+import type { ExperimentRunView } from "@raceiq/shared/racing/experiments/run";
 import { expect, test } from "bun:test";
 import { useLiveEngineerStore } from "../../ui/store";
 
@@ -116,4 +117,31 @@ test("session-relative voice survives receipt but not a delayed transport", () =
   store.finishVoiceLine("live");
   store.receiveVoiceLine({ ...line, sentAtUnixMs: Date.now() - 2000 });
   expect(store.takeOutbound()).toMatchObject({ status: "failed", reason: "expired" });
+});
+
+const spokenLine = (deliveryId: string, family: "spotter" | "race-engineer", segmentId: string, revision = 1) => ({
+  type: "live-engineer-voice-line" as const, protocolVersion: 3 as const, deliveryId, decisionId: deliveryId, family, mode: "automatic" as const,
+  priority: "low" as const, sourceSequence: 1, sessionId: "experiment-run:12", timelineEpoch: revision, createdSessionTimeMs: 0, expiresSessionTimeMs: 60_000, segmentIds: [segmentId], text: deliveryId,
+});
+
+test("a spotter call goes before an experiment line in either arrival order", () => {
+  for (const spotterFirst of [true, false]) {
+    useLiveEngineerStore.getState().resetVoice();
+    const lines = [spokenLine("spotter", "spotter", "spotter.car-left"), spokenLine("target", "race-engineer", "race-engineer.experiment-target-reached")];
+    for (const line of spotterFirst ? lines : lines.reverse()) useLiveEngineerStore.getState().receiveVoiceLine(line, 0);
+    expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("spotter");
+    useLiveEngineerStore.getState().finishVoiceLine("spotter");
+    expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe("target");
+  }
+});
+
+test("a waiting experiment line is dropped once its run moves on or ends", () => {
+  for (const [revision, state] of [[8, "recording"], [7, "ended"]] as const) {
+    useLiveEngineerStore.getState().resetVoice();
+    useLiveEngineerStore.getState().receiveVoiceLine(spokenLine("spotter", "spotter", "spotter.car-left"), 0);
+    useLiveEngineerStore.getState().receiveVoiceLine(spokenLine("target", "race-engineer", "race-engineer.experiment-target-reached", 7), 0);
+    useLiveEngineerStore.getState().noteExperimentRun({ id: 12, revision, state } as ExperimentRunView);
+    useLiveEngineerStore.getState().finishVoiceLine("spotter");
+    expect(useLiveEngineerStore.getState().voiceCurrent).toBeNull();
+  }
 });

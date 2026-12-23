@@ -156,5 +156,5 @@ const meta: Meta<typeof ExperimentWorkspace> = {
 export default meta;
 type Story = StoryObj<typeof ExperimentWorkspace>;
 export const Default: Story = {
-  args: { gameId: "acc", experimentId: sessionId, manageActivation: false },
+  args: { gameId: "acc", experimentId: sessionId },
 };

@@ -129,7 +129,8 @@
     "./integrations/ai/chat-vision": "./integrations/ai/chat-vision.ts",
     "./racing/tracks/racing-line": "./racing/tracks/racing-line.ts",
     "./racing/tracks/racing-line-contract": "./racing/tracks/racing-line-contract.ts",
-    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts"
+    "./racing/tracks/racing-line-overlay": "./racing/tracks/racing-line-overlay.ts",
+    "./racing/experiments/run": "./racing/experiments/run.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

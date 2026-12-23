@@ -8,6 +8,10 @@
 - Race Engineer: Cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
 - Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
 - Track details: the map now shows the track edges when the racing line is on.
+- Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
+- Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
+- Experiments: in Assetto Corsa EVO, saving over a tested setup in the game no longer loses the original; restore it or keep the change as a new version.
+- Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
 
 ### Fixes
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.

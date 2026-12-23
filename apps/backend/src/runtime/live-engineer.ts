@@ -1,4 +1,9 @@
-import { getLiveEngineerCalloutLanguage } from "@raceiq/runtime-config/settings";
+import { onExperimentRunEvent } from "@raceiq/backend-core/experiments/run-events";
+import { createExperimentCallouts } from "@raceiq/live-engineer-core/experiment-callouts";
+import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { getLiveEngineerCalloutLanguage, loadSettings } from "@raceiq/runtime-config/settings";
+import { isLiveEngineerSubsystemEnabled } from "@raceiq/shared/platform/runtime/release-feature-flags";
+import { radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getSessions } from "@raceiq/backend-core/db/session-queries";
 import { getSessionRawFile, getSessionTelemetryReplaySource } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -20,6 +25,18 @@ import {
 } from "@raceiq/live-engineer/server";
 import type { GameId } from "@raceiq/shared/games/ids";
 import { readRecordedTelemetry } from "../session-capture/replay-packets";
+
+onExperimentRunEvent(createExperimentCallouts({
+  emit: (line) => wsManager.broadcastNotification({ ...line }),
+  settings: () => {
+    const settings = loadSettings({ syncLaunchOnLogin: false });
+    return {
+      raceEngineer: isLiveEngineerSubsystemEnabled(featureFlags(), "ac-evo", "race-engineer") && radioCalloutsForGame(settings, "ac-evo").raceEngineer,
+      lapCounted: settings.experimentLapCallouts,
+    };
+  },
+  language: getLiveEngineerCalloutLanguage,
+}));
 
 async function loadSession(gameId: GameId, sessionId: number) {
   const session = (await getSessions(gameId)).find((candidate) => candidate.id === sessionId);
