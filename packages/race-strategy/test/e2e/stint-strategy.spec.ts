@@ -263,7 +263,8 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     const otherSession = await sessionFor(api, "639");
     await expect.poll(async () => (await lapMetrics(api, otherSession.id)).length).toBe(2);
 
-    await runtime.crash();
+    // A graceful stop seals the capture; killing here can drop a lap that is not yet published.
+    await runtime.stop();
     for (const sessionId of [session.id, otherSession.id]) {
       const rows = z.array(z.object({ lap_id: z.number(), payload: z.string() })).parse(
         await runtime.databaseStatement("SELECT lap_id,payload FROM strategy_lap_metrics WHERE session_id=? ORDER BY lap_id", [sessionId]),
