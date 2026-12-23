@@ -24,7 +24,7 @@ const noCarsPassed = (): number => 0;
 
 const createShared = (): PolicyShared => ({
   spotterQuietUntilMs: 0, riskWarnedAtMs: new Map(),
-  slowCarCalledAtMs: Number.NEGATIVE_INFINITY, whiteFlagCalledAtMs: Number.NEGATIVE_INFINITY,
+  slowCarCalledAtMs: Number.NEGATIVE_INFINITY,
   stoppedCarsCalled: { atMs: Number.NEGATIVE_INFINITY, many: false },
 });
 

@@ -1,6 +1,6 @@
 import type { RaceEventBatchV1, RaceEventV1 } from "../../race-events/contracts";
 import { settledEventId } from "./event-id";
-import { SLOW_CAR_WARNING_WINDOW_MS, type CalloutFilter, type FilterEmission, type PolicyShared } from "./types";
+import { SLOW_CAR_WARNING_WINDOW_MS, type CalloutFilter, type FilterEmission } from "./types";
 
 const MECHANICAL_FLAGS: ReadonlySet<string> = new Set(["orange", "orange_circle", "repair"]);
 
@@ -40,6 +40,21 @@ const sectorsBeforeFirstEvent = (previous: string, fields: FlagPayloadFields): r
     ? activeSectorsOf(fields.clearedSector, fields.clearedSectors)
     : [];
 
+/** Yellows outside the chosen sectors are only worth a word when they end one the driver was told about. */
+const clearsAnnounced = (announced: readonly number[], fields: FlagPayloadFields): boolean =>
+  fields.current === "yellow" && activeSectorsOf(fields.clearedSector, fields.clearedSectors).some((sector) => announced.includes(sector));
+
+/** A sector the player drove out of is still yellow: forget it without calling it clear. */
+const forgetOutOfScope = (state: FlagState, outOfScope: unknown): void => {
+  if (!Array.isArray(outOfScope)) return;
+  const kept = state.announcedSectors!.filter((sector) => !outOfScope.includes(sector));
+  if (kept.length === state.announcedSectors!.length) return;
+  state.announcedSectors = kept;
+  if (state.baseline !== "yellow") return;
+  state.baseline = kept.length > 0 ? "yellow" : "green";
+  state.baselineKey = `${state.baseline}|${kept.join(",")}`;
+};
+
 const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void => {
   state.template = event;
   state.baseline ??= String(event.payload.previous);
@@ -47,6 +62,7 @@ const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void
   const fields = parseFlagPayload(event.payload);
   const { current, sector, sectors } = fields;
   state.announcedSectors ??= sectorsBeforeFirstEvent(state.baseline, fields);
+  forgetOutOfScope(state, event.payload.outOfScopeSectors);
   const observed = current === null || current === undefined ? null : String(current);
   state.observed = observed;
   if (observed === null) {
@@ -54,8 +70,16 @@ const observeEvent = (state: FlagState, event: RaceEventV1, nowMs: number): void
     state.pending = undefined;
     return;
   }
-  const observedKey = `${observed}|${activeSectorsOf(sector, sectors).join(",")}`;
+  const scopedOut = event.payload.scopedOut === true;
+  const observedKey = `${observed}|${activeSectorsOf(sector, sectors).join(",")}${scopedOut ? "*" : ""}`;
   state.observedKey = observedKey;
+  if (scopedOut && !clearsAnnounced(state.announcedSectors, fields)) {
+    state.baseline = "green";
+    state.baselineKey = "green|";
+    state.announcedSectors = [];
+    state.pending = undefined;
+    return;
+  }
   if (observedKey === state.baselineKey) {
     state.pending = undefined;
     return;
@@ -90,6 +114,7 @@ const settle = (state: FlagState, pending: PendingFlag, batch: RaceEventBatchV1,
         ...(pending.sector === undefined ? {} : { sector: pending.sector }),
         ...(pending.sectors === undefined ? {} : { sectors: pending.sectors }),
         ...(cleared.length === 1 ? { clearedSector: cleared[0]! } : cleared.length > 1 ? { clearedSectors: cleared } : {}),
+        ...(pending.event.payload.scopedOut === true ? { scopedOut: true } : {}),
       },
     },
   };
@@ -117,13 +142,6 @@ const remind = (state: FlagState, batch: RaceEventBatchV1, nowMs: number): Filte
 const settledFlag = (pending: PendingFlag, rule: { settleMs?: number; urgentFlags?: readonly string[] }, nowMs: number): boolean =>
   nowMs - pending.since >= rule.settleMs! || rule.urgentFlags!.includes(pending.current);
 
-const repeatsSlowCarCall = (flag: string, shared: PolicyShared, nowMs: number): boolean => {
-  if (flag !== "white") return false;
-  if (nowMs - shared.slowCarCalledAtMs < SLOW_CAR_WARNING_WINDOW_MS) return true;
-  shared.whiteFlagCalledAtMs = nowMs;
-  return false;
-};
-
 export const flagFilter: CalloutFilter<FlagState> = {
   family: "FlagsMonitor",
   placement: "family",
@@ -134,7 +152,8 @@ export const flagFilter: CalloutFilter<FlagState> = {
     const pending = state.pending;
     if (pending && !blocked && settledFlag(pending, rule, nowMs)) {
       const emission = settle(state, pending, batch, nowMs);
-      return repeatsSlowCarCall(pending.current, shared, nowMs) ? [] : [emission];
+      const repeatsSlowCarCall = pending.current === "white" && nowMs - shared.slowCarCalledAtMs < SLOW_CAR_WARNING_WINDOW_MS;
+      return repeatsSlowCarCall ? [] : [emission];
     }
     return pending || blocked ? [] : remind(state, batch, nowMs);
   },

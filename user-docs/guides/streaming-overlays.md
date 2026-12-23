@@ -33,16 +33,16 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Tires | Per-wheel temperature, pressure, wear and brake temperature. Core and carcass temperatures show when the game reports them, and pressure follows your **Speed units** (kPa or psi) | 420 × 320 | All, but each game shows only what it reports |
 | Fuel | Fuel level, tank capacity, use per lap and laps remaining. Litres show as gallons with imperial units | 420 × 200 | All |
 | Car damage | Damage per part of the car, when the game provides it | 420 × 360 | Games that report damage |
-| ERS | Battery charge, deploy mode, energy used and recovered, and DRS state | 420 × 200 | F1 25 |
-| Track map | Track outline with your position. iRacing places your car by lap fraction | 420 × 420 | All |
+| ERS | Battery charge. F1 25 adds deploy mode, energy used and recovered, and DRS state; Le Mans Ultimate adds virtual energy and regenerative power | 420 × 200 | F1 25, Le Mans Ultimate |
+| Track map | Track outline with your position. Set **Map zoom** to **Proximity** to follow your car, and use the slider to zoom in or out. iRacing places your car by lap fraction | 420 × 420 | All |
 | G-force | Friction circle for cornering and braking load | 300 × 340 | All |
 | Weather | Air and track temperature with rain chance | 420 × 160 | All |
 | Distance driven | Distance covered while the widget is open | 420 × 160 | All |
 | Recap | Full-screen breakdown of your latest finished session | 1920 × 1080 | All |
-| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing |
+| Relative | Nearest cars on track with the gap in seconds | 420 × 260 | F1 25, AC Evo, iRacing, Le Mans Ultimate |
 | Delta | Live delta bar against your best lap | 640 × 80 | All |
 | Session | Session type with time or laps remaining | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
-| Flags | The flag the game is showing | 420 × 120 | F1 25, ACC, AC Evo, iRacing |
+| Flags | The flag the game is showing. In Le Mans Ultimate, local yellows show only in the sector you are in | 420 × 120 | F1 25, ACC, AC Evo, iRacing, Le Mans Ultimate |
 | Brake points | Countdown to the next braking point of a reference lap, its entry speed and peak brake, then how much earlier or later and faster or slower you braked | 420 × 160 | F1 25, AC Evo, iRacing |
 | Throttle pickup | Countdown to where a reference lap gets back on the throttle, then how much earlier or later and faster or slower you did | 420 × 160 | F1 25, AC Evo, iRacing |
 | Pit estimate | Laps until your pit stop, the lap it falls on, and whether fuel or tires limit the stint | 420 × 200 | All |

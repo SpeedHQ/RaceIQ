@@ -15,6 +15,7 @@ function note(event: string): void {
 }
 
 export function probeMessage(type: unknown): void {
+  if (!import.meta.env.DEV) return;
   if (type === "lap-saved" || type === "lap-capture-ready") note(String(type));
   if (type !== "telemetry-frame") return;
   const now = performance.now();
@@ -23,7 +24,7 @@ export function probeMessage(type: unknown): void {
   if (gap > FRAME_GAP_MS && gap < IDLE_GAP_MS) note(`frame gap ${Math.round(gap)}ms`);
 }
 
-if (PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
+if (import.meta.env.DEV && PerformanceObserver.supportedEntryTypes?.includes("longtask")) {
   new PerformanceObserver((list) => {
     for (const task of list.getEntries()) note(`window busy ${Math.round(task.duration)}ms, started ${Math.round(performance.now() - task.startTime)}ms ago`);
   }).observe({ type: "longtask" });

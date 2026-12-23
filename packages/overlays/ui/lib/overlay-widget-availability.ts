@@ -43,7 +43,7 @@ export const OVERLAY_WIDGET_REQUIRED_SEMANTICS: Partial<Record<OverlayWidget, Wi
     "session.laps-remaining",
     "timing.total-laps",
   ],
-  flags: ["race.flag-status", "diagnostics.vehicle-fia-flags", "session.session-flags"],
+  flags: ["race.flag-status", "diagnostics.vehicle-fia-flags", "session.session-flags", "race.sector-flags"],
   brakepoints: { allOf: BRAKE_MARKER_SEMANTICS },
   throttlepoints: { allOf: THROTTLE_MARKER_SEMANTICS },
   pit: PIT_WIDGET_SEMANTICS,

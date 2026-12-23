@@ -9,11 +9,10 @@ export interface PolicyShared {
   spotterQuietUntilMs: number;
   readonly riskWarnedAtMs: Map<string, number>;
   slowCarCalledAtMs: number;
-  whiteFlagCalledAtMs: number;
   stoppedCarsCalled: { readonly atMs: number; readonly many: boolean };
 }
 
-/** A white flag means a slow car ahead, so the flag and the slow-car call within this window are one warning. */
+/** A white flag this soon after a slow-car call adds nothing. The reverse still speaks, because only the slow-car call says where the car is. */
 export const SLOW_CAR_WARNING_WINDOW_MS = 5_000;
 
 interface FilterInput {

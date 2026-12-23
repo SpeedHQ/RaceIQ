@@ -1,15 +1,16 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type PointerEvent } from "react";
-import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, type OverlayPlacement } from "../../contracts/layout";
+import { DEFAULT_MENU_WINDOW_SIZE, OVERLAY_MAX_OPACITY, OVERLAY_MIN_OPACITY, hasTrackMapZoom, type OverlayPlacement, type TrackMapZoom } from "../../contracts/layout";
 import { useOverlayData } from "../hooks/useOverlayData";
 import { useOverlayHost } from "../hooks/useOverlayHost";
 import { useOverlayLayoutDraft } from "../hooks/useOverlayLayout";
 import { boundsFromRect, centerRect, placementRect, rectJoins, resizeRect, snapRect, type CanvasMonitor, type CanvasRect, type RectJoins, type ResizeEdges, type SnapGuide } from "../lib/overlay-canvas";
-import { bringPlacementToFront, removePlacement, setPlacementMenuWindow, updatePlacement, updatePlacements } from "../lib/overlay-layout-edit";
+import { bringPlacementToFront, removePlacement, setPlacementMapZoom, setPlacementMapZoomLevel, setPlacementMenuWindow, updatePlacement, updatePlacements } from "../lib/overlay-layout-edit";
 import { OverlayEditToolbar } from "./OverlayEditToolbar";
 import { OverlayMenu } from "./OverlayMenu";
 import { MenuButton } from "./widgets/MenuWidget";
 import { overlayWidgetCopy } from "./overlay-widget-copy";
 import { StreamOverlay } from "./StreamOverlay";
+import { TrackMapZoomSelect } from "./TrackMapZoomSelect";
 import { ContextMenu, client, m } from "../host";
 
 /** Smallest size, in physical pixels, a resize gesture previews; the stored value is clamped on commit. */
@@ -74,7 +75,7 @@ interface GroupControls {
   onCancel: () => void;
 }
 
-function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing, monitors, windowTitle, groupControls, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity }: {
+function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing, monitors, windowTitle, groupControls, onCommit, onDisable, onDelete, onOpenMenu, onBringToFront, onOpacity, onMapZoom, onMapZoomLevel }: {
   placement: OverlayPlacement;
   windowTitle?: string;
   unit: "metric" | "imperial";
@@ -91,6 +92,8 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
   onOpenMenu: () => void;
   onBringToFront?: () => void;
   onOpacity?: (opacity: number) => void;
+  onMapZoom?: (zoom: TrackMapZoom) => void;
+  onMapZoomLevel?: (level: number) => void;
 }) {
   const config = { widget: placement.widget, unit, opacity: placement.opacity };
   const data = useOverlayData(config);
@@ -203,7 +206,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
         ? <div aria-hidden="true" className="size-full border border-app-border bg-app-surface/40" />
         : placement.widget === "menu" && !editing
           ? <MenuButton onOpen={onOpenMenu} />
-          : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} />}
+          : <StreamOverlay config={config} data={data} sample={sample} editing={editing} reference={placement.reference} audibleCountdown={placement.audibleCountdown === true} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />}
 
       {editing ? <>
         <span aria-hidden="true" className="pointer-events-none absolute left-1 top-1 rounded bg-app-surface/90 px-1 text-app-caption font-medium text-app-accent">{sample ? `${title} · ${m.streaming_sample_data()}` : title}</span>
@@ -217,7 +220,7 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
               { key: "delete", label: m.overlays_canvas_delete(), onClick: onDelete },
             ] : []),
           ]}
-          footer={windowTitle === undefined && onOpacity ? (
+          footer={windowTitle === undefined && onOpacity ? <div className="space-y-3">
             <label className="flex flex-col gap-1 text-sm">
               <span className="flex justify-between"><span>{m.overlays_canvas_transparency()}</span><span>{Math.round((1 - placement.opacity) * 100)}%</span></span>
               <input type="range" min={1 - OVERLAY_MAX_OPACITY} max={1 - OVERLAY_MIN_OPACITY} step={0.05} value={1 - placement.opacity}
@@ -225,7 +228,10 @@ function PlacementBox({ placement, unit, base, snapTargets, joins, dpr, editing,
                 onChange={(event) => onOpacity(Math.min(OVERLAY_MAX_OPACITY, Math.max(OVERLAY_MIN_OPACITY, Math.round((1 - Number(event.target.value)) * 100) / 100)))}
                 onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} />
             </label>
-          ) : undefined}
+            {hasTrackMapZoom(placement.widget) && onMapZoom && onMapZoomLevel && <div onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+              <TrackMapZoomSelect widgetTitle={title} value={placement.mapZoom} onChange={onMapZoom} level={placement.mapZoomLevel} onLevelChange={onMapZoomLevel} />
+            </div>}
+          </div> : undefined}
           trigger={<div role="button" tabIndex={0} aria-label={m.overlays_canvas_move({ widget: title })}
             className="absolute inset-0 cursor-move touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-app-accent"
             onPointerDown={beginMove} onKeyDown={nudge} {...gestureProps} />} />
@@ -423,6 +429,8 @@ export function OverlayCanvas({ monitors }: { monitors: CanvasMonitor[] }) {
               onDisable={() => edit((current) => updatePlacement(current, placement.id, { enabled: false }))}
               onDelete={() => edit((current) => removePlacement(current, placement.id))}
               onOpacity={(opacity) => edit((current) => updatePlacement(current, placement.id, { opacity }))}
+              onMapZoom={(zoom) => edit((current) => setPlacementMapZoom(current, placement.id, zoom))}
+              onMapZoomLevel={(level) => edit((current) => setPlacementMapZoomLevel(current, placement.id, level))}
               onOpenMenu={() => setMenuOpen(placement.id)}
               onBringToFront={placement.id === layout.placements.at(-1)?.id ? undefined : () => edit((current) => bringPlacementToFront(current, placement.id))} />
           </Fragment>

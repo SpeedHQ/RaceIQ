@@ -805,6 +805,7 @@ export const fakeAllDataTelemetryView: LiveTelemetryView = {
   },
   weather: { kind: 0, airTemperatureC: 28, trackTemperatureC: 42, rainPercent: 15 },
   aero: { drsActive: false, drsAvailable: true },
+  hybrid: {},
   ers: { storeJ: 2800000, deployMode: 1, deployedThisLapJ: 800000, harvestedThisLapJ: 400000 },
   damage: {
     frontLeftWingPct: 0,

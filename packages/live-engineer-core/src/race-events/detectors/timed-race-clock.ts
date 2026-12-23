@@ -41,8 +41,9 @@ export const stepTimedRaceClock = (clock: TimedRaceClock, frame: Reader): number
   clock.previousMs = leftMs;
   const racedALap = (clock.lap ?? 0) >= 2;
   const wentGreen = restarted && leftMs >= MIN_RACE_LENGTH_MS;
-  if (racedALap && clock.started && (restarted || leftMs <= EXPIRED_MS)) clock.expired = true;
+  const timed = runsToTime(frame);
+  if (timed && racedALap && clock.started && (restarted || leftMs <= EXPIRED_MS)) clock.expired = true;
   if (!racedALap && leftMs <= EXPIRED_MS) clock.started = false;
   clock.started ||= racedALap || wentGreen || frame.ok("race.is-timed-race") === true;
-  return clock.started && !clock.expired && leftMs > 0 && runsToTime(frame) ? leftMs : undefined;
+  return timed && clock.started && !clock.expired && leftMs > 0 ? leftMs : undefined;
 };

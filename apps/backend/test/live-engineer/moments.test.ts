@@ -30,7 +30,7 @@ describe("Race Engineer on moments from real AC Evo sessions", () => {
     expect(carWarnings("spun-car-ahead")).toEqual(["hazard-slow-ahead"]);
   });
 
-  test("a car that slows and stops on track is called once, with its side", () => {
+  test("a car that slows and then stops is called once, while still slow, with its side", () => {
     expect(textsOf("stopped-car-ahead", "hazard-")).toEqual([expect.stringMatching(/^Caution left side/)]);
   });
 

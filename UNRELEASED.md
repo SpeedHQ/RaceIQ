@@ -2,15 +2,27 @@
 
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
+- Race Engineer: set the spotter, race engineer and flag callouts separately for each game; in Le Mans Ultimate, also choose yellow flags for all sectors, your sector and the next, or your sector only.
+- Race Engineer: Le Mans Ultimate: cars from another class closing in from ahead or behind are now called out, and a faster class coming up behind is called from about three seconds away.
+- Race Engineer: Le Mans Ultimate: slow and stopped cars ahead are now called with their side of the track, and every game gives a distance down to 50 metres.
 - Race Engineer: AC Evo: cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
 - Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
 
 ### Fixes
+- Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
 - Le Mans Ultimate: Track Map, Segments, and Car Damage overlays now load on tracks that share a display name across layouts, and Car Damage marks flat and detached wheels.
-- Race Engineer: Le Mans Ultimate hazard and spotter callouts now work in practice, qualifying, and race sessions.
+- Le Mans Ultimate: the Relative and Flags overlays now work; Relative names the cars next to you and Flags shows the colour for the sector you are in.
+- Le Mans Ultimate: the ERS overlay now shows battery charge, virtual energy and regenerative power.
+- Track Map overlay: the **Proximity** view is now zoomed in twice as far by default, and a slider sets how close it is.
+- Le Mans Ultimate: recordings now reach the selected recording frequency, up to 100 Hz.
+- Le Mans Ultimate: other cars now move smoothly on the live track map and radar.
+- Le Mans Ultimate: the proximity radar, its beeps, and spotter callouts are now off during qualifying.
+- Fuel and tyre laps-left estimates no longer jump to huge numbers after a lap that was only partly recorded.
+- Race Engineer: Le Mans Ultimate: your track cuts are now called out, opponents who cut the track are graded for risk, and gap callouts for the car ahead now work.
+- Race Engineer: Le Mans Ultimate hazard callouts now work in practice, qualifying, and race sessions, and spotter callouts in practice and race sessions.
 - Race Engineer: Le Mans Ultimate yellow flag callouts now name active sectors and call out a cleared sector.
 - The home dashboard no longer flickers after each lap, and the session list loads faster when you have many saved sessions.
 - AC Evo: sector times and the Segments overlay now work when a session starts while the track is still loading.
@@ -41,7 +53,7 @@
 - Race Engineer: AC Evo, Le Mans Ultimate, F1 25, and iRacing: pace callouts now compare your current lap with your previous one, skipping invalid and pit laps; AC Evo races still count laps with a track cut.
 - Race Engineer: AC Evo: gap callouts now use the time between cars at the same point on track, so slow corners no longer trigger false gap changes.
 - Race Engineer: AC Evo: low-fuel warnings no longer play while the car is being fuelled on the grid, and save-fuel advice no longer plays after race time runs out.
-- Race Engineer: a slow car ahead and its white flag are now one call instead of two.
+- Race Engineer: a white flag right after a slow-car warning is no longer called separately.
 - Race Engineer: damage to several parts in one crash is now a single call instead of one per part.
 - Race Engineer: time-remaining and final-lap callouts no longer play while you are in the pits.
 - Race Engineer: places gained while you are parked or in the pits are no longer called out, and places gained because other cars left the race are called without "nice pass" praise. Automobilista 2 and Forza Motorsport do not report other cars, so they always get just the position.

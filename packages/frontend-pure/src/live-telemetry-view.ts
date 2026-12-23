@@ -116,7 +116,8 @@ export interface LiveTelemetryView {
   };
   inputs: { throttle?: number; brake?: number; clutch?: number; steer?: number; gear?: number };
   engine: { rpm?: number; idleRpm?: number; maxRpm?: number; powerW?: number; torqueNm?: number; boost?: number };
-  fuel: { amount?: number; capacity?: number; batteryChargeFraction?: number };
+  fuel: { amount?: number; capacity?: number; batteryChargeFraction?: number; virtualEnergyFraction?: number };
+  hybrid: { motorState?: number; regenKw?: number };
   timing: {
     lapNumber?: number;
     currentLapS?: number;
@@ -391,6 +392,11 @@ export function buildLiveTelemetryView(schema: LiveTelemetrySchemaMessageV1, fra
       amount: number("fuel.fuel"),
       capacity: number("fuel.fuel-capacity"),
       batteryChargeFraction: number("fuel.battery-charge-fraction"),
+      virtualEnergyFraction: number("fuel.virtual-energy"),
+    },
+    hybrid: {
+      motorState: number("hybrid.motor.state"),
+      regenKw: number("diagnostics.regen-kw"),
     },
     timing: {
       lapNumber: number("timing.lap-number"),

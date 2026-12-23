@@ -32,6 +32,8 @@ export type LiveEngineerEventPhraseId =
   | `hazard-stopped-ahead.${"blocked" | `${"gap" | "many-gap"}.${TrackSide}`}`
   | `incident-${"crash" | "pileup"}${IncidentTrackSuffix}`
   | `risky-driver-${"ahead" | "behind"}.${"named" | "numbered"}.${"medium" | "high"}`
+  | "multiclass-traffic.behind"
+  | "multiclass-traffic.faster-behind"
   | `flag-change.${FlagKey}`
   | `damage.${string}.${1 | 2 | 3}`
   | `damage-group.${1 | 2 | 3}`
@@ -369,8 +371,9 @@ const HAZARD_ACROSS_COVERAGE = 0.5;
 const cautionLine = (where: string, distance?: string): string => (distance ? `${where}, ${distance}.` : `${where}.`);
 /** Rounded down, because the car gets closer while the line plays. */
 function cautionDistance(distanceM: number | undefined, { metres }: CalloutLocale["hazards"]): string | undefined {
-  const hundreds = Math.min(5, Math.floor((distanceM ?? 0) / 100)) * 100;
-  return hundreds in metres ? metres[hundreds as keyof typeof metres] : undefined;
+  const metresAway = distanceM ?? 0;
+  const rounded = metresAway < 100 ? Math.floor(metresAway / 50) * 50 : Math.min(5, Math.floor(metresAway / 100)) * 100;
+  return rounded in metres ? metres[rounded as keyof typeof metres] : undefined;
 }
 function hazardCaution(kind: "slow" | "stopped", payload: EventPayload, { hazards }: CalloutLocale): EventSpeech {
   const where = trackSide(payload.side) ?? "ahead";
@@ -430,6 +433,12 @@ const RACE_ENGINEER_EVENT_VARIANTS: Readonly<Record<string, EventVariants>> = {
   "incident-pileup": incidentVariants("pileup"),
   "risky-driver-ahead": riskyDriverVariants(true),
   "risky-driver-behind": riskyDriverVariants(false),
+  "multiclass-traffic": (payload, locale) => {
+    if (payload.behind !== true) return speech("multiclass-traffic", locale.fixed["multiclass-traffic"]);
+    return payload.faster === true
+      ? speech("multiclass-traffic.faster-behind", locale.multiclassFasterBehind)
+      : speech("multiclass-traffic.behind", locale.multiclassBehind);
+  },
   "fuel-save-required": fuelSaveVariants,
   "fuel-to-finish": fuelToFinishVariants,
 };
@@ -521,7 +530,7 @@ export function renderRaceEngineerEvent(event: RaceEventV1, options: { voiceMode
   const sectors = [...new Set(rawSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
   const rawClearedSectors = Array.isArray(event.payload.clearedSectors) ? event.payload.clearedSectors : [event.payload.clearedSector];
   const clearedSectors = [...new Set(rawClearedSectors.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999))];
-  const isSectorClear = flagCallout?.flag === "yellow" && clearedSectors.length > 0 && sectors.length > 0;
+  const isSectorClear = flagCallout?.flag === "yellow" && clearedSectors.length > 0 && (sectors.length > 0 || event.payload.scopedOut === true);
   const flagText = isSectorClear
     ? locale.flagSectorClearLine(clearedSectors.map((sector) => locale.integerWords(sector)), sectors.map((sector) => locale.integerWords(sector)))
     : flagCallout && flagCallout.flag !== "none" && sectors.length > 0

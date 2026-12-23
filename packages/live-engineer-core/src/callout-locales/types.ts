@@ -117,11 +117,13 @@ export interface CalloutLocale {
   nextCarGap(gap: string): string;
   lapPaceNeighbour(side: "ahead" | "behind", faster: boolean, delta: string, estimated: boolean): Variants;
   paceUpdate(faster: boolean, delta: string): Variants;
+  multiclassBehind: Variants;
+  multiclassFasterBehind: Variants;
   gapRisk: Readonly<Record<RiskyLevel, string>>;
   riskyDriver: { named(name: string, ahead: boolean, level: RiskyLevel): Variants; numbered(number: string, ahead: boolean, level: RiskyLevel): Variants };
   hazards: {
     caution: SideLines & { ahead: string };
-    metres: Readonly<Record<100 | 200 | 300 | 400 | 500, string>>;
+    metres: Readonly<Record<50 | 100 | 200 | 300 | 400 | 500, string>>;
     blocked: string;
     gap: SideLines;
     manyGap: SideLines;

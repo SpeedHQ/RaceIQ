@@ -208,6 +208,8 @@ export const nl: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Je bent ${delta} sneller dan de vorige ronde.`, `Dat is ${delta} sneller dan de vorige ronde.`, `Je staat ${delta} voor op de vorige ronde.`]
     : [`Je bent ${delta} langzamer dan de vorige ronde.`, `Dat is ${delta} onder het tempo van de vorige ronde.`, `Je staat ${delta} achter op de vorige ronde.`],
+  multiclassBehind: ["Multiclass-verkeer achter je.", "Verkeer achter je, andere klasse.", "Let op, multiclass-verkeer achter je."],
+  multiclassFasterBehind: ["Snellere klasse achter je.", "Snellere auto komt van achteren, andere klasse.", "Let op, snellere klasse nadert van achteren."],
   gapRisk: {
     medium: "Oranje risico.",
     high: "Rood risico.",
@@ -222,7 +224,7 @@ export const nl: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Pas op voor je", left: "Pas op links", centre: "Pas op midden", right: "Pas op rechts" },
-    metres: { 100: "honderd meter", 200: "tweehonderd meter", 300: "driehonderd meter", 400: "vierhonderd meter", 500: "vijfhonderd meter" },
+    metres: { 50: "vijftig meter", 100: "honderd meter", 200: "tweehonderd meter", 300: "driehonderd meter", 400: "vierhonderd meter", 500: "vijfhonderd meter" },
     blocked: "Baan voor je geblokkeerd. Rustig aan.",
     gap: { left: "Stilstaande auto voor je. Ruimte links.", centre: "Stilstaande auto voor je. Ruimte in het midden.", right: "Stilstaande auto voor je. Ruimte rechts." },
     manyGap: { left: "Stilstaande auto's voor je. Ruimte links.", centre: "Stilstaande auto's voor je. Ruimte in het midden.", right: "Stilstaande auto's voor je. Ruimte rechts." },
@@ -252,6 +254,8 @@ export const nl: CalloutLocale = {
     ? `${line} in sector ${sectors[0]}.`
     : `${line} in sectoren ${joinWords(sectors, "en")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sector {cleared} vrij.",
+    many: "Sectoren {cleared} vrij.",
     oneOne: "Sector {cleared} vrij, sector {remaining} nog geel.",
     oneMany: "Sector {cleared} vrij, sectoren {remaining} nog geel.",
     manyOne: "Sectoren {cleared} vrij, sector {remaining} nog geel.",

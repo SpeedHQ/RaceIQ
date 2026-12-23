@@ -210,6 +210,8 @@ export const it: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Sei ${delta} più veloce del giro precedente.`, `È ${delta} più veloce del giro precedente.`, `Hai ${delta} di vantaggio sul giro precedente.`]
     : [`Sei ${delta} più lento del giro precedente.`, `È ${delta} sotto il ritmo del giro precedente.`, `Hai ${delta} di svantaggio rispetto al giro precedente.`],
+  multiclassBehind: ["Traffico multiclasse dietro.", "Traffico dietro, classe diversa.", "Attenzione, traffico multiclasse dietro."],
+  multiclassFasterBehind: ["Classe più veloce dietro.", "Auto più veloce in arrivo da dietro, classe diversa.", "Occhio, classe più veloce in avvicinamento da dietro."],
   gapRisk: {
     medium: "Rischio arancione.",
     high: "Rischio rosso.",
@@ -224,7 +226,7 @@ export const it: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Attento avanti", left: "Attento a sinistra", centre: "Attento al centro", right: "Attento a destra" },
-    metres: { 100: "cento metri", 200: "duecento metri", 300: "trecento metri", 400: "quattrocento metri", 500: "cinquecento metri" },
+    metres: { 50: "cinquanta metri", 100: "cento metri", 200: "duecento metri", 300: "trecento metri", 400: "quattrocento metri", 500: "cinquecento metri" },
     blocked: "Pista bloccata davanti. Rallenta.",
     gap: { left: "Auto ferma davanti. Varco a sinistra.", centre: "Auto ferma davanti. Varco in mezzo.", right: "Auto ferma davanti. Varco a destra." },
     manyGap: { left: "Auto ferme davanti. Varco a sinistra.", centre: "Auto ferme davanti. Varco in mezzo.", right: "Auto ferme davanti. Varco a destra." },
@@ -254,6 +256,8 @@ export const it: CalloutLocale = {
     ? `${line} nel settore ${sectors[0]}.`
     : `${line} nei settori ${joinWords(sectors, "e")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Settore {cleared} libero.",
+    many: "Settori {cleared} liberi.",
     oneOne: "Settore {cleared} libero, settore {remaining} ancora giallo.",
     oneMany: "Settore {cleared} libero, settori {remaining} ancora gialli.",
     manyOne: "Settori {cleared} liberi, settore {remaining} ancora giallo.",

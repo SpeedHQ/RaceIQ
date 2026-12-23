@@ -219,6 +219,8 @@ export const en: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`You're ${delta} quicker than last lap.`, `That's ${delta} faster than last lap.`, `You're ${delta} up on last lap.`]
     : [`You're ${delta} slower than last lap.`, `That's ${delta} off last lap pace.`, `You're ${delta} down on last lap.`],
+  multiclassBehind: ["Multiclass traffic behind.", "Traffic behind, different class.", "Heads up, multiclass traffic behind."],
+  multiclassFasterBehind: ["Faster class behind.", "Faster car coming up behind, different class.", "Heads up, faster class closing from behind."],
   gapRisk: {
     medium: "Orange risk.",
     high: "Red risk.",
@@ -229,7 +231,7 @@ export const en: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Caution ahead", left: "Caution left side", centre: "Caution in the middle", right: "Caution right side" },
-    metres: { 100: "one hundred metres", 200: "two hundred metres", 300: "three hundred metres", 400: "four hundred metres", 500: "five hundred metres" },
+    metres: { 50: "fifty metres", 100: "one hundred metres", 200: "two hundred metres", 300: "three hundred metres", 400: "four hundred metres", 500: "five hundred metres" },
     blocked: "Track blocked ahead. Slow down.",
     gap: { left: "Stopped car ahead. Gap on the left.", centre: "Stopped car ahead. Gap in the middle.", right: "Stopped car ahead. Gap on the right." },
     manyGap: { left: "Cars stopped ahead. Gap on the left.", centre: "Cars stopped ahead. Gap in the middle.", right: "Cars stopped ahead. Gap on the right." },
@@ -259,6 +261,8 @@ export const en: CalloutLocale = {
     ? `${line} in sector ${sectors[0]}.`
     : `${line} in sectors ${joinWords(sectors, "and")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sector {cleared} clear.",
+    many: "Sectors {cleared} clear.",
     oneOne: "Sector {cleared} clear, sector {remaining} still yellow.",
     oneMany: "Sector {cleared} clear, sectors {remaining} still yellow.",
     manyOne: "Sectors {cleared} clear, sector {remaining} still yellow.",

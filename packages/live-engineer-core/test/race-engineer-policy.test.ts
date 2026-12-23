@@ -36,8 +36,8 @@ describe("white flag and slow car", () => {
   const slow = (time: number) => raceEvent("Timings", "hazard-slow-ahead", time, { carCount: 1, distanceM: 200 });
   const spoken = (steps: Step[]) => run("ac-evo", steps).flat().map(([key]) => key);
 
-  test("one slow car gets one call whichever signal comes first", () => {
-    expect(spoken([{ time: 0, events: [flag(0, "green", "white")] }, { time: 500 }, { time: 1_500, events: [slow(1_500)] }])).toEqual(["flag-change"]);
+  test("a white flag does not repeat a slow-car call, but never hides where the slow car is", () => {
+    expect(spoken([{ time: 0, events: [flag(0, "green", "white")] }, { time: 500 }, { time: 1_500, events: [slow(1_500)] }])).toEqual(["flag-change", "hazard-slow-ahead"]);
     expect(spoken([{ time: 0, events: [slow(0)] }, { time: 1_000, events: [flag(1_000, "green", "white")] }, { time: 1_500 }])).toEqual(["hazard-slow-ahead"]);
   });
 

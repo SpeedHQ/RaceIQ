@@ -8,7 +8,7 @@ import type { LiveResolvedSemanticFrame } from "@raceiq/telemetry-core/telemetry
 import { RACE_EVENT_DETECTORS, RaceEventDetector, evaluateRaceEngineerAvailability, gameRequirements, type RaceEventDetectorDescriptor } from "./race-events/detector";
 import { LiveEngineerVoiceEngine } from "./live-engineer-voice-engine";
 import { GapTrendTracker } from "./gap-trend";
-import { ProximityRadar, semanticFrameTimeMs } from "./proximity-radar";
+import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "./proximity-radar";
 import { renderOpponentPace } from "./live-engineer-renderer";
 import type { LiveEngineerRuntimeCandidate } from "./live-engineer-runtime";
 import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
@@ -245,7 +245,7 @@ export function runLiveEngineerSessionReplay(input: LiveEngineerSessionReplayInp
     const messageCount = messages.length;
     const radarFrame = projection.radarFrame ? { ...projection.radarFrame, sequence: index } : undefined;
     const gapTrend = radarFrame ? gapTrends.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
-    const radarResult = radarFrame ? radar.feed(radarFrame, semanticFrameTimeMs(radarFrame)) : null;
+    const radarResult = radarFrame ? radar.feed(radarFrame, semanticFrameTimeMs(radarFrame), undefined, isProximityMuted(packet)) : null;
     const batch = detector.detect(semanticFrame, simulatedFuel ? simulatedPitEntryM - packet.DistanceTraveled : undefined, gapTrend, radarResult?.radar, radarResult?.spotter);
     for (const event of batch.events) addAnnotation("trigger", event.eventKey, semanticFrame, { family: event.family, candidateId: event.eventId, lapNumber: event.eventKey === "lap-completed" && typeof event.payload.lap === "number" ? event.payload.lap : Number.isFinite(packet.LapNumber) ? packet.LapNumber : undefined, payload: event.payload, evidence: event.evidenceSemanticIds });
     engine.consume(batch);

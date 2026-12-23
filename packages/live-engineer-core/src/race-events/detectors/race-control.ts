@@ -1,3 +1,4 @@
+import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { enumCode } from "../common";
 import { IRSDK_FLAGS } from "../status";
@@ -75,6 +76,31 @@ export const trackCutOnInvalidLap = defineHandler({
   },
 });
 
+interface LmuTrackCutState { lap?: unknown; steps?: unknown; valid?: unknown; reported: boolean }
+
+export const trackCutFromLmuLimits = defineHandler({
+  event: "track-cut", method: "track-limits steps rise or the current lap turns invalid, once per lap",
+  requires: ["identity.track-limits-steps", "timing.lap-number"], readiness: [], optional: ["timing.current-lap-valid"],
+  emits: ["track-cut"],
+  createState: (): LmuTrackCutState => ({ reported: false }),
+  run({ frame, context }, state, emit) {
+    const lap = frame.ok("timing.lap-number");
+    const steps = frame.ok("identity.track-limits-steps");
+    const valid = frame.ok("timing.current-lap-valid");
+    const stepped = finite(steps) && finite(state.steps) && steps > state.steps;
+    const invalidated = state.valid === true && valid === false;
+    state.steps = steps;
+    state.valid = valid;
+    if (lap !== state.lap) {
+      state.lap = lap;
+      state.reported = false;
+    }
+    if (!(stepped || invalidated) || state.reported || context.pit || context.formation || !finite(lap)) return;
+    state.reported = true;
+    emit("track-cut", { lap }, [stepped ? "identity.track-limits-steps" : "timing.current-lap-valid", "timing.lap-number"]);
+  },
+});
+
 const LMU_YELLOW_STATES: Record<number, true> = { 1: true, 2: true, 3: true, 4: true, 5: true };
 const LMU_RACE_HALT_STATE = 7;
 const LMU_PRIMARY_BLUE = 6;
@@ -82,7 +108,7 @@ const LMU_PRIMARY_GREEN = 0;
 
 type FlagFrame = HandlerFrame<
   "race.flag-status" | "session.session-flags" | "timing.lap-number"
-  | "race.yellow-flag-state" | "race.sector-flags" | "race.primary-flag",
+  | "race.yellow-flag-state" | "race.sector-flags" | "race.primary-flag" | "timing.sector.current-index",
   never
 >;
 interface FlagStepInput {
@@ -96,8 +122,24 @@ interface FlagState {
   observedSectorKey?: string;
   observedSectors?: readonly number[];
   lost?: boolean;
+  /** Yellows are out, but none the driver asked to hear about. */
+  scopedOut?: boolean;
+  /** The last reading was a red flag or full-course yellow. */
+  raceWide?: boolean;
+  /** Yellows named only because a race-wide flag ended with none in scope. */
+  carriedSectors?: readonly number[];
 }
-interface FlagReading { flag: unknown; evidence: TelemetryVariableId[]; sector?: number; sectors?: readonly number[] }
+interface FlagReading {
+  flag: unknown;
+  evidence: TelemetryVariableId[];
+  sector?: number;
+  sectors?: readonly number[];
+  scopedOut?: true;
+  /** Yellow, or named until this frame, but outside what the driver chose to hear about. */
+  outOfScopeSectors?: readonly number[];
+  raceWide?: true;
+  carriedSectors?: readonly number[];
+}
 type FlagEmit = Emit<"flag-change", "flag-change">;
 
 const createFlagState = (): FlagState => ({ armed: false });
@@ -114,17 +156,43 @@ const lmuActiveSectors = (sectors: unknown): readonly number[] => {
   return active;
 };
 
-const lmuReading = (frame: FlagFrame): FlagReading => {
+const LMU_SECTOR_COUNT = 3;
+
+const lmuSectorFields = (sectors: readonly number[]): Pick<FlagReading, "sector" | "sectors"> =>
+  sectors.length === 0 ? {} : sectors.length === 1 ? { sector: sectors[0]! } : { sectors };
+
+/** One-based sectors in scope for the player, or undefined when every sector is. */
+const lmuSectorsInScope = (frame: FlagFrame, scope: FlagSectorScope): readonly number[] | undefined => {
+  if (scope === "all") return undefined;
+  const index = frame.ok("timing.sector.current-index");
+  if (!finite(index) || !Number.isInteger(index) || index < 0 || index >= LMU_SECTOR_COUNT) return undefined;
+  return scope === "current" ? [index + 1] : [index + 1, ((index + 1) % LMU_SECTOR_COUNT) + 1];
+};
+
+const without = (sectors: readonly number[], excluded: readonly number[]): readonly number[] => sectors.filter((sector) => !excluded.includes(sector));
+
+const outOfScopeField = (sectors: readonly number[]): Pick<FlagReading, "outOfScopeSectors"> => sectors.length === 0 ? {} : { outOfScopeSectors: sectors };
+
+const lmuReading = (frame: FlagFrame, scope: FlagSectorScope, last: FlagState): FlagReading => {
   const active = lmuActiveSectors(frame.ok("race.sector-flags"));
-  const sectorFields = active.length === 0 ? {} : active.length === 1 ? { sector: active[0]! } : { sectors: active };
+  const inScope = lmuSectorsInScope(frame, scope);
   const state = enumCode(frame.ok("race.yellow-flag-state"));
-  if (state === LMU_RACE_HALT_STATE) return { flag: "red", evidence: ["race.yellow-flag-state"] };
+  if (state === LMU_RACE_HALT_STATE) return { flag: "red", evidence: ["race.yellow-flag-state"], raceWide: true };
   if (state !== undefined && Object.hasOwn(LMU_YELLOW_STATES, state)) {
-    return { flag: "yellow", evidence: ["race.yellow-flag-state"], ...sectorFields };
+    const named = inScope === undefined ? lmuSectorFields(active) : outOfScopeField(active);
+    return { flag: "yellow", evidence: ["race.yellow-flag-state"], raceWide: true, ...named };
   }
-  if (active.length > 0) return { flag: "yellow", evidence: ["race.sector-flags"], ...sectorFields };
+  const scoped = inScope === undefined ? active : active.filter((sector) => inScope.includes(sector));
+  // With no yellow in scope, the end of a race-wide stop or caution still has to say where the track is not green.
+  const carried = scoped.length > 0 ? [] : last.raceWide ? active : active.filter((sector) => last.carriedSectors?.includes(sector));
+  const relevant = scoped.length > 0 ? scoped : carried;
+  // A sector left and cleared in the same frame counts as left, so its clear stays unspoken too.
+  const left = inScope === undefined ? [] : without(last.observedSectors ?? [], [...inScope, ...(last.carriedSectors ?? []), ...active]);
+  const outOfScope = outOfScopeField([...without(active, relevant), ...left]);
+  if (relevant.length > 0) return { flag: "yellow", evidence: ["race.sector-flags"], ...lmuSectorFields(relevant), ...outOfScope, carriedSectors: carried };
   const primary = enumCode(frame.ok("race.primary-flag"));
   if (primary === LMU_PRIMARY_BLUE) return { flag: "blue", evidence: ["race.primary-flag"] };
+  if (primary === LMU_PRIMARY_GREEN && active.length > 0) return { flag: last.observed === "yellow" ? "yellow" : "green", evidence: ["race.sector-flags"], scopedOut: true, ...outOfScope };
   if (primary === LMU_PRIMARY_GREEN) return { flag: "green", evidence: ["race.primary-flag"] };
   return { flag: undefined, evidence: ["race.primary-flag"] };
 };
@@ -186,19 +254,22 @@ const emitLostFlag = (state: FlagState, emit: FlagEmit, evidence: readonly Telem
 };
 
 function stepFlagChange(input: FlagStepInput, state: FlagState, emit: FlagEmit, read: (frame: FlagFrame) => FlagReading): void {
-  const { flag: current, evidence, sector, sectors } = read(input.frame);
+  const { flag: current, evidence, sector, sectors, scopedOut, outOfScopeSectors, raceWide, carriedSectors } = read(input.frame);
+  if (current !== undefined) Object.assign(state, { raceWide, carriedSectors });
   const activeSectors = flagActiveSectors(sector, sectors);
   const sectorKey = activeSectors.join(",");
-  if (!state.armed) { state.armed = true; state.observed = current; state.observedSectorKey = sectorKey; state.observedSectors = activeSectors; return; }
+  if (!state.armed) { state.armed = true; state.observed = current; state.observedSectorKey = sectorKey; state.observedSectors = activeSectors; state.scopedOut = scopedOut; return; }
   if (current === undefined) { emitLostFlag(state, emit, evidence); return; }
-  if (Object.is(current, state.observed) && state.observedSectorKey === sectorKey && !state.lost) return;
+  const sameYellow = current !== "yellow" || state.scopedOut === scopedOut;
+  if (Object.is(current, state.observed) && state.observedSectorKey === sectorKey && sameYellow && !state.lost) { state.scopedOut = scopedOut; return; }
   const previous = state.observed;
-  const clearedSectors = clearedYellowSectors(current, previous, state.observedSectors ?? [], activeSectors);
+  const clearedSectors = without(clearedYellowSectors(current, previous, state.observedSectors ?? [], activeSectors), outOfScopeSectors ?? []);
   state.observed = current;
   state.observedSectorKey = sectorKey;
   state.observedSectors = activeSectors;
+  state.scopedOut = scopedOut;
   state.lost = false;
-  emit("flag-change", flagChangePayload(previous, current, sector, sectors, clearedSectors), evidence);
+  emit("flag-change", { ...flagChangePayload(previous, current, sector, sectors, clearedSectors), ...(scopedOut ? { scopedOut } : {}), ...(outOfScopeSectors ? { outOfScopeSectors } : {}) }, evidence);
 }
 
 export const flagChangeFromFlagStatus = defineHandler({
@@ -227,10 +298,10 @@ export const flagChangeFromSessionFlags = defineHandler({
 
 export const flagChangeFromLmuState = defineHandler({
   event: "flag-change", method: "lmu flag state changes",
-  requires: ["race.primary-flag", "race.yellow-flag-state"], readiness: [], optional: ["race.sector-flags"],
+  requires: ["race.primary-flag", "race.yellow-flag-state"], readiness: [], optional: ["race.sector-flags", "timing.sector.current-index"],
   emits: ["flag-change"],
   createState: createFlagState,
-  run: (input, state, emit) => stepFlagChange(input, state, emit, lmuReading),
+  run: (input, state, emit) => stepFlagChange(input, state, emit, (frame) => lmuReading(frame, input.context.flagSectorScope ?? "all", state)),
 });
 
 interface DrsState { armed: boolean; previous?: unknown }

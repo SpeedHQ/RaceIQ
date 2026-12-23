@@ -209,6 +209,8 @@ export const fr: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Tu es ${delta} plus rapide qu'au tour précédent.`, `C'est ${delta} plus rapide que le tour précédent.`, `Tu gagnes ${delta} sur le tour précédent.`]
     : [`Tu es ${delta} plus lent qu'au tour précédent.`, `C'est ${delta} en dessous du rythme du tour précédent.`, `Tu perds ${delta} sur le tour précédent.`],
+  multiclassBehind: ["Trafic multiclasse derrière.", "Trafic derrière, autre catégorie.", "Attention, trafic multiclasse derrière."],
+  multiclassFasterBehind: ["Catégorie plus rapide derrière.", "Voiture plus rapide qui arrive derrière, autre catégorie.", "Attention, une catégorie plus rapide revient par derrière."],
   gapRisk: {
     medium: "Risque orange.",
     high: "Risque rouge.",
@@ -223,7 +225,7 @@ export const fr: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Attention devant", left: "Attention à gauche", centre: "Attention au milieu", right: "Attention à droite" },
-    metres: { 100: "cent mètres", 200: "deux cents mètres", 300: "trois cents mètres", 400: "quatre cents mètres", 500: "cinq cents mètres" },
+    metres: { 50: "cinquante mètres", 100: "cent mètres", 200: "deux cents mètres", 300: "trois cents mètres", 400: "quatre cents mètres", 500: "cinq cents mètres" },
     blocked: "Piste bloquée devant. Ralentis.",
     gap: { left: "Voiture arrêtée devant. Passage à gauche.", centre: "Voiture arrêtée devant. Passage au milieu.", right: "Voiture arrêtée devant. Passage à droite." },
     manyGap: { left: "Voitures arrêtées devant. Passage à gauche.", centre: "Voitures arrêtées devant. Passage au milieu.", right: "Voitures arrêtées devant. Passage à droite." },
@@ -253,6 +255,8 @@ export const fr: CalloutLocale = {
     ? `${line} dans le secteur ${sectors[0]}.`
     : `${line} dans les secteurs ${joinWords(sectors, "et")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Secteur {cleared} dégagé.",
+    many: "Secteurs {cleared} dégagés.",
     oneOne: "Secteur {cleared} dégagé, secteur {remaining} toujours jaune.",
     oneMany: "Secteur {cleared} dégagé, secteurs {remaining} toujours jaunes.",
     manyOne: "Secteurs {cleared} dégagés, secteur {remaining} toujours jaune.",

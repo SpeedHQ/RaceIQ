@@ -603,7 +603,8 @@
           ],
           "readiness": [],
           "optional": [
-            "race.sector-flags"
+            "race.sector-flags",
+            "timing.sector.current-index"
           ],
           "variants": {
             "flag-change": {
@@ -1848,7 +1849,7 @@
     },
     {
       "id": "multiclass-traffic",
-      "description": "Warns when a car from a different class closes within 25 m.",
+      "description": "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away.",
       "family": "MulticlassWarnings",
       "group": "opponents",
       "games": {
@@ -1917,9 +1918,31 @@
           ]
         },
         "lmu": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "multiclass traffic has no LMU gate"
+          "status": "supported",
+          "source": "frame",
+          "method": "different-class car closes within 25 m, or a faster-class car behind closes within three seconds",
+          "requires": [
+            "identity.player-car-index",
+            "motion.competitor.position-x",
+            "motion.competitor.position-z",
+            "motion.position-x",
+            "motion.position-z",
+            "motion.yaw",
+            "race.competitor.car-class-id",
+            "race.competitor.car-index",
+            "race.competitor.in-pits",
+            "race.on-pit-road"
+          ],
+          "readiness": [],
+          "optional": [
+            "motion.competitor.speed",
+            "motion.competitor.yaw"
+          ],
+          "variants": {
+            "multiclass-traffic": {
+              "status": "supported"
+            }
+          }
         },
         "ams2": {
           "status": "not-built",
@@ -2622,10 +2645,12 @@
           "method": "competitor positions around the player's car",
           "requires": [
             "identity.player-car-index",
+            "motion.competitor.path-lateral",
             "motion.competitor.position-x",
             "motion.competitor.position-y",
             "motion.competitor.position-z",
             "motion.competitor.speed",
+            "motion.competitor.track-edge",
             "motion.competitor.yaw",
             "motion.position-x",
             "motion.position-y",
@@ -2640,6 +2665,7 @@
             "race.on-pit-road",
             "timing.best-lap",
             "timing.competitor.best-lap-time",
+            "timing.competitor.estimated-time",
             "timing.competitor.last-lap-time",
             "timing.gap.car-ahead",
             "timing.gap.car-behind",
@@ -3365,9 +3391,22 @@
           "why": "iracing has no track-cut callout"
         },
         "lmu": {
-          "status": "not-built",
-          "reasonCode": "no-game-branch",
-          "why": "lmu has no track-cut callout"
+          "status": "supported",
+          "source": "frame",
+          "method": "track-limits steps rise or the current lap turns invalid, once per lap",
+          "requires": [
+            "identity.track-limits-steps",
+            "timing.lap-number"
+          ],
+          "readiness": [],
+          "optional": [
+            "timing.current-lap-valid"
+          ],
+          "variants": {
+            "track-cut": {
+              "status": "supported"
+            }
+          }
         },
         "ams2": {
           "status": "not-built",

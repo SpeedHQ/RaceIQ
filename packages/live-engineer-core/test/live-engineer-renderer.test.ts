@@ -109,6 +109,8 @@ test("shortens a cleared sector while a yellow remains", () => {
   expect(event([1, 3], 2)?.text).toBe("Sectors one and three clear, sector two still yellow.");
   expect(event(1, [2, 3])?.text).toBe("Sector one clear, sectors two and three still yellow.");
   expect(event([1, 2], [3])?.text).toBe("Sectors one and two clear, sector three still yellow.");
+  expect(render("flag-change", { previous: "yellow", current: "yellow", clearedSector: 2, scopedOut: true })?.text).toBe("Sector two clear.");
+  expect(render("multiclass-traffic", { competitorIndex: 7, behind: true })?.text).toMatch(/behind/i);
 });
 
 test("preserves fixed developer preview lines", () => {
@@ -332,7 +334,8 @@ test("a stopped or slow car is called by side and distance, rounded down to 100 
     expect(spoken({ side: "right", distanceM: 299 })).toBe("Caution right side, two hundred metres.");
     expect(spoken({ side: "centre", distanceM: 100 })).toBe("Caution in the middle, one hundred metres.");
     expect(spoken({ distanceM: 640 })).toBe("Caution ahead, five hundred metres.");
-    expect(spoken({ side: "left", distanceM: 99 })).toBe("Caution left side.");
+    expect(spoken({ side: "left", distanceM: 99 })).toBe("Caution left side, fifty metres.");
+    expect(spoken({ side: "left", distanceM: 49 })).toBe("Caution left side.");
     expect(spoken({})).toBe("Caution ahead.");
   }
   expect(phraseOf("hazard-slow-ahead", { carCount: 1, side: "left" })).toBe(phrase("hazard-slow-ahead.left"));

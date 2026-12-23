@@ -213,6 +213,8 @@ export const de: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Du bist ${delta} schneller als in der letzten Runde.`, `Das ist ${delta} schneller als letzte Runde.`, `Du liegst ${delta} vor der letzten Runde.`]
     : [`Du bist ${delta} langsamer als in der letzten Runde.`, `Das ist ${delta} langsamer als das Tempo der letzten Runde.`, `Du liegst ${delta} hinter der letzten Runde.`],
+  multiclassBehind: ["Mehrklassen-Verkehr hinter dir.", "Verkehr hinter dir, andere Klasse.", "Achtung, Mehrklassen-Verkehr hinter dir."],
+  multiclassFasterBehind: ["Schnellere Klasse hinter dir.", "Von hinten kommt ein schnelleres Auto, andere Klasse.", "Achtung, schnellere Klasse nähert sich von hinten."],
   gapRisk: {
     medium: "Oranges Risiko.",
     high: "Rotes Risiko.",
@@ -227,7 +229,7 @@ export const de: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Vorsicht voraus", left: "Vorsicht links", centre: "Vorsicht Mitte", right: "Vorsicht rechts" },
-    metres: { 100: "hundert Meter", 200: "zweihundert Meter", 300: "dreihundert Meter", 400: "vierhundert Meter", 500: "fünfhundert Meter" },
+    metres: { 50: "fünfzig Meter", 100: "hundert Meter", 200: "zweihundert Meter", 300: "dreihundert Meter", 400: "vierhundert Meter", 500: "fünfhundert Meter" },
     blocked: "Strecke voraus blockiert. Langsam.",
     gap: { left: "Stehendes Auto voraus. Lücke links.", centre: "Stehendes Auto voraus. Lücke in der Mitte.", right: "Stehendes Auto voraus. Lücke rechts." },
     manyGap: { left: "Stehende Autos voraus. Lücke links.", centre: "Stehende Autos voraus. Lücke in der Mitte.", right: "Stehende Autos voraus. Lücke rechts." },
@@ -257,6 +259,8 @@ export const de: CalloutLocale = {
     ? `${line} in Sektor ${sectors[0]}.`
     : `${line} in Sektoren ${joinWords(sectors, "und")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sektor {cleared} frei.",
+    many: "Sektoren {cleared} frei.",
     oneOne: "Sektor {cleared} frei, Sektor {remaining} noch gelb.",
     oneMany: "Sektor {cleared} frei, Sektoren {remaining} noch gelb.",
     manyOne: "Sektoren {cleared} frei, Sektor {remaining} noch gelb.",

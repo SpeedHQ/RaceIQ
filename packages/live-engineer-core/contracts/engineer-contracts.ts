@@ -1,3 +1,4 @@
+import type { GameId } from "@raceiq/shared/games/ids";
 import { isSpotterRenderParametersV1, type SpotterRenderParametersV1 } from "./spotter-contracts";
 import { RACE_ENGINEER_AUTOMATIC_EVENTS, type RaceEngineerEventFamily, type RaceEngineerSourceRef } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 export const LIVE_ENGINEER_PROTOCOL_VERSION = 3 as const;
@@ -51,7 +52,7 @@ export interface RaceEngineerCalloutMessageV3 extends LiveEngineerCalloutCommonV
   }};
 }
 export type LiveEngineerVoiceLineOptions = { mode: "automatic" } | { mode: "exact-response"; requestId: string };
-export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
+export interface LiveEngineerVoiceLineMessageV3 { type: "live-engineer-voice-line"; protocolVersion: 3; gameId?: GameId; deliveryId: string; decisionId: string; requestId?: string; family: "opponent-pace" | "spotter" | "race-engineer"; mode: "automatic" | "exact-response"; priority: LiveEngineerPriorityV1; sourceSequence: number; sessionId: string; timelineEpoch: number; createdSessionTimeMs: number; expiresSessionTimeMs: number; issuedSessionTimeMs?: number; sentAtUnixMs?: number; segmentIds: readonly string[]; text: string; }
 export const RACE_ENGINEER_FLAGS_CLEARED_SEGMENT = "race-engineer.flags-cleared";
 export const isRaceEngineerFlagSegment = (id: string): boolean => id.endsWith("-flag") || id === RACE_ENGINEER_FLAGS_CLEARED_SEGMENT;
 export const LAP_TIME_LEAD_SEGMENT = "lap.lead.your-lap-was";

@@ -33,6 +33,13 @@ describe("relative projection", () => {
     expect(projectRelative(schema, makeFrame(schema, [undefined, [1, 2], [0, 1]]))).toEqual({ state: "waiting" });
   });
 
+  it("LMU: keeps the native negative gap ahead and drops an empty side", () => {
+    const schema = makeSchema([{ id: "timing.gap.car-ahead", unit: "s" }, { id: "timing.gap.car-behind", unit: "s" }, { id: "race.competitor.position", unit: null }], "lmu");
+    expect(projectRelative(schema, makeFrame(schema, [-2.34, 2.59, [1, 2]]))).toMatchObject({ state: "live", rows: [{ role: "ahead", gapS: -2.34 }, { role: "behind", gapS: 2.59 }] });
+    expect(projectRelative(schema, makeFrame(schema, [0, 2.59, [1, 2]]))).toMatchObject({ state: "live", rows: [{ gapS: undefined }, { gapS: 2.59 }] });
+    expect(projectRelative(schema, makeFrame(schema, [0, 0, [1]]))).toEqual({ state: "waiting" });
+  });
+
   it("AC Evo: two role rows, ahead negative, converted from the declared unit; no names", () => {
     const schema = makeSchema([{ id: "timing.gap-ahead-ms", unit: "ms" }, { id: "timing.gap-behind-ms", unit: "ms" }], "ac-evo");
     const result = projectRelative(schema, makeFrame(schema, [1500, 2250]));

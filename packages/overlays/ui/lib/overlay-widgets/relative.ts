@@ -140,20 +140,40 @@ function projectF1(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFra
   return rows.length > 1 ? { state: "live", rows } : { state: "waiting" };
 }
 
-function neighbourRow(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, side: "ahead" | "behind"): RelativeRow {
+interface NeighbourChannels { ahead: string; behind: string }
+const PLACE_GAP_CHANNELS: NeighbourChannels = { ahead: "timing.gap-ahead-ms", behind: "timing.gap-behind-ms" };
+const TRACK_GAP_CHANNELS: NeighbourChannels = { ahead: "timing.gap.car-ahead", behind: "timing.gap.car-behind" };
+
+function nativeNeighbourGap(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, channels: NeighbourChannels, side: "ahead" | "behind"): number | undefined {
+  const gap = readSeconds(schema, frame, channels[side]);
+  // LMU signs the gap to the car ahead negative.
+  return gap !== undefined && channels === TRACK_GAP_CHANNELS && side === "ahead" ? Math.abs(gap) : gap;
+}
+
+function driverNameOf(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, carId: string | null): string | undefined {
+  if (carId === null) return undefined;
+  const row = array(readSemantic(schema, frame, "race.competitor.car-index"))?.findIndex((car) => String(car) === carId) ?? -1;
+  const name = row < 0 ? undefined : array(readSemantic(schema, frame, "race.competitor.driver-name"))?.[row];
+  return typeof name === "string" && name ? name : undefined;
+}
+
+function neighbourRow(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, channels: NeighbourChannels, side: "ahead" | "behind"): RelativeRow {
   const sign = side === "ahead" ? -1 : 1;
   const row: RelativeRow = { key: side, role: side, gapS: undefined, isPlayer: false, risk: null };
-  const native = readSeconds(schema, frame, `timing.gap-${side}-ms`);
-  // Kunos games write 0 when there is no gap to report; AC Evo always does.
-  if (native !== undefined && native > 0) return { ...row, gapS: sign * native };
+  const native = nativeNeighbourGap(schema, frame, channels, side);
+  // Kunos games and LMU write 0 when there is no gap to report; AC Evo always does.
   const derived = frame.context.gapTrend?.[side];
+  if (native !== undefined && native > 0) {
+    if (channels !== TRACK_GAP_CHANNELS || !derived) return { ...row, gapS: sign * native };
+    return { ...row, gapS: sign * native, name: driverNameOf(schema, frame, derived.carId), trend: { ...derived, side } };
+  }
   return derived ? { ...row, gapS: sign * derived.gapS, trend: { ...derived, side } } : row;
 }
 
-function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
+function projectNeighbours(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1, channels: NeighbourChannels): RelativeProjection {
   const rows = (["ahead", "behind"] as const)
-    .filter((side) => hasSemantic(schema, `timing.gap-${side}-ms`))
-    .map((side) => neighbourRow(schema, frame, side));
+    .filter((side) => hasSemantic(schema, channels[side]))
+    .map((side) => neighbourRow(schema, frame, channels, side));
   return rows.some((row) => row.gapS !== undefined) ? { state: "live", rows } : { state: "waiting" };
 }
 
@@ -168,7 +188,9 @@ export function projectRelative(schema: LiveTelemetrySchemaMessageV1, frame: Liv
 
 function projectVariant(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): RelativeProjection {
   if (hasSemantic(schema, "timing.competitor.relative-gap")) return projectIracing(schema, frame);
-  if (hasSemantic(schema, "timing.gap-ahead-ms") || hasSemantic(schema, "timing.gap-behind-ms")) return projectNeighbours(schema, frame);
+  for (const channels of [PLACE_GAP_CHANNELS, TRACK_GAP_CHANNELS]) {
+    if (hasSemantic(schema, channels.ahead) || hasSemantic(schema, channels.behind)) return projectNeighbours(schema, frame, channels);
+  }
   if (hasSemantic(schema, "race.competitor.position") && hasSemantic(schema, "timing.competitor.gap-to-ahead")) return projectF1(schema, frame);
   return { state: "unsupported" };
 }

@@ -32,6 +32,7 @@ export interface LiveEngineerVoiceEngineOptions {
   emit: (message: LiveEngineerCalloutMessageV3 | LiveEngineerVoiceLineMessageV3) => void;
   allowUnsupportedGame?: boolean;
   isEnabled?: () => boolean;
+  flagCalloutsEnabled?: () => boolean;
   spotterTiming?: Partial<SpotterTiming>;
   policyFactory?: typeof policyFor;
   calloutLanguage?: () => LiveEngineerCalloutLanguage;
@@ -194,7 +195,11 @@ export class LiveEngineerVoiceEngine {
     this.passes.feed(this.freshReader(frame), batch.sessionTimeMs);
     const decision = this.policy!.evaluate(batch, (radiusM) => this.carsCloseAhead(frame, radiusM), () => this.passes.take(batch.sessionTimeMs));
     for (const event of decision.noRule) this.options.onNoRule?.(event, frame);
-    for (const { event, rule, priority } of decision.submissions) this.submitCandidate(event, rule, priority, frame);
+    const muteFlags = this.options.flagCalloutsEnabled?.() === false;
+    for (const { event, rule, priority } of decision.submissions) {
+      if (muteFlags && event.eventKey === "flag-change") continue;
+      this.submitCandidate(event, rule, priority, frame);
+    }
     this.pendingSpotter = decision.spotter;
     this.emitSelected(this.runtime.selectReady(this.runtimeClockMs, MAX_MERGED_CALLOUTS), frame);
   }

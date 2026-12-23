@@ -28,6 +28,7 @@
   "crash-ahead": [
     "480.0 damage-reported",
     "484.4 flag-change",
+    "485.0 hazard-slow-ahead",
     "486.1 flag-change",
     "486.5 incident-crash",
     "489.6 flag-change"

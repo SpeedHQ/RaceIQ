@@ -45,6 +45,10 @@ const MULTICLASS_EVIDENCE = [
   "identity.player-car-class-id", "motion.position-x", "motion.position-z", "race.competitor.car-index", "race.competitor.connected",
   "race.competitor.pit-status", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z",
 ];
+const PLAYER_ROW_MULTICLASS_EVIDENCE = [
+  "identity.player-car-index", "motion.position-x", "motion.position-z", "race.competitor.car-index",
+  "race.competitor.in-pits", "race.competitor.car-class-id", "motion.competitor.position-x", "motion.competitor.position-z", "motion.yaw",
+];
 const anonymousNeighbourGames: readonly GameId[] = ["ac-evo", "lmu"];
 
 const RACE_BASE: Values = {
@@ -331,21 +335,56 @@ const opponentLapScenarios = (game: GameId): Scenario[] => [{
   steps: [plainStep(game, lapsFrame([1, 2], [3, 3]), 1_000), plainStep(game, lapsFrame([1, 2], [3, 3]), 2_000)], emits: [[], []],
 }];
 
-const multiValues = (distance: number, over: Values = {}): Values => ({
-  "identity.player-car-class-id": "gt3", "motion.position-x": 0, "motion.position-z": 0,
-  "race.competitor.car-class-id": ["hypercar"], "race.competitor.car-index": [7], "race.competitor.connected": [true],
-  "race.competitor.pit-status": ["out"], "motion.competitor.position-x": [distance], "motion.competitor.position-z": [0], ...over,
-});
-const multiclassScenarios = (game: GameId): Scenario[] => [{
-  name: "fires when a different-class car closes to within 25 m",
-  steps: [plainStep(game, multiValues(40), 1_000), plainStep(game, multiValues(24), 2_000)],
-  emits: [[], ["multiclass-traffic"]],
-  drafts: [[], [{ variant: "multiclass-traffic", subjectId: "7", payload: { competitorIndex: 7 }, evidenceSemanticIds: MULTICLASS_EVIDENCE }]],
-}, {
-  name: "silent for a same-class car at the same distance",
-  steps: [plainStep(game, multiValues(40, { "race.competitor.car-class-id": ["gt3"] }), 1_000), plainStep(game, multiValues(24, { "race.competitor.car-class-id": ["gt3"] }), 2_000)],
-  emits: [[], []],
-}];
+const multiValues = (game: GameId, distance: number, rival: { classId?: string; inPits?: boolean | null; playerClass?: string; speed?: number; yaw?: number; lateral?: number } = {}): Values => {
+  const { classId = "hypercar", inPits = false, playerClass = "gt3", speed, yaw = Math.PI / 2, lateral = 0 } = rival;
+  const position = { "motion.position-x": 0, "motion.position-z": 0 };
+  if (game === "lmu") return {
+    ...position, "motion.yaw": Math.PI / 2, "identity.player-car-index": 3,
+    "race.competitor.car-index": [3, 7], "race.competitor.car-class-id": [playerClass, classId], "race.competitor.in-pits": [false, inPits],
+    "motion.competitor.position-x": [0, distance], "motion.competitor.position-z": [0, lateral],
+    ...(speed === undefined ? {} : { "motion.competitor.speed": [50, speed], "motion.competitor.yaw": [Math.PI / 2, yaw] }),
+  };
+  return {
+    ...position, "identity.player-car-class-id": playerClass,
+    "race.competitor.car-class-id": [classId], "race.competitor.car-index": [7], "race.competitor.connected": [true],
+    "race.competitor.pit-status": [inPits ? "in_pit" : "out"], "motion.competitor.position-x": [distance], "motion.competitor.position-z": [0],
+  };
+};
+const multiclassScenarios = (game: GameId): Scenario[] => {
+  const steps = (distances: number[], rival: Parameters<typeof multiValues>[2] = {}): HandlerStep[] =>
+    distances.map((distance, i) => plainStep(game, multiValues(game, distance, rival), (i + 1) * 1_000));
+  const draft: EmittedDraft = { variant: "multiclass-traffic", subjectId: "7", payload: { competitorIndex: 7 }, evidenceSemanticIds: game === "lmu" ? PLAYER_ROW_MULTICLASS_EVIDENCE : MULTICLASS_EVIDENCE };
+  const scenarios: Scenario[] = [{
+    name: "fires once when a different-class car closes to within 25 m",
+    steps: steps([40, 24, 20]), emits: [[], ["multiclass-traffic"], []], drafts: [[], [draft], []],
+  }, {
+    name: "silent for a same-class car at the same distance", steps: steps([40, 24], { classId: "gt3" }), emits: [[], []],
+  }];
+  if (game !== "lmu") return scenarios;
+  scenarios.push(
+    { name: "silent for a different-class car in the pits", steps: steps([40, 24], { inPits: true }), emits: [[], []] },
+    { name: "silent for a car with unknown pit state", steps: steps([40, 24], { inPits: null }), emits: [[], []] },
+    { name: "says when the car closes from behind", steps: steps([-40, -24]), emits: [[], ["multiclass-traffic"]], drafts: [[], [{ ...draft, payload: { competitorIndex: 7, behind: true, faster: true } }]] },
+    { name: "says a slower class behind without calling it faster", steps: steps([-40, -24], { classId: "GT3", playerClass: "LMP2_ELMS", speed: 60 }), emits: [[], ["multiclass-traffic"]], drafts: [[], [{ ...draft, payload: { competitorIndex: 7, behind: true } }]] },
+    { name: "calls a faster class once from three seconds behind until it has passed and gone", steps: steps([-200, -179, -190, -150, -20, 20, 200, 280, -200, -170], { classId: "Hyper", speed: 60 }), emits: [[], ["multiclass-traffic"], [], [], [], [], [], [], [], ["multiclass-traffic"]], drafts: [[], [{ ...draft, payload: { competitorIndex: 7, behind: true, faster: true } }], [], [], [], [], [], [], [], [{ ...draft, payload: { competitorIndex: 7, behind: true, faster: true } }]] },
+    { name: "silent for a faster class far ahead", steps: steps([200, 150], { speed: 60 }), emits: [[], []] },
+    { name: "silent for a faster class on a parallel stretch", steps: steps([-170, -150], { speed: 60, lateral: 40 }), emits: [[], []] },
+    { name: "silent for a faster class driving the other way", steps: steps([-170, -150], { speed: 60, yaw: -Math.PI / 2 }), emits: [[], []] },
+    { name: "silent for a far car of an unrecognised class", steps: steps([-170, -150], { speed: 60, classId: "cup" }), emits: [[], []] },
+    { name: "silent while the distance opens", steps: steps([10, 20]), emits: [[], []] },
+    { name: "silent when the player class is unknown", steps: steps([40, 24], { playerClass: "" }), emits: [[], []] },
+    { name: "silent when the rival class is unknown", steps: steps([40, 24], { classId: "" }), emits: [[], []] },
+    { name: "re-arms after the car leaves range", steps: steps([40, 24, 40, 24]), emits: [[], ["multiclass-traffic"], [], ["multiclass-traffic"]], drafts: [[], [draft], [], [draft]] },
+  );
+  for (const closer of [...TRAFFIC_COMMON, ...TRAFFIC_CLOSERS[game]!]) {
+    scenarios.push({
+      name: `silent when ${closer.name}`,
+      steps: [40, 24].map((distance, i) => ({ values: raceValues(game, { ...multiValues(game, distance), ...closer.values }), sessionTimeMs: (i + 1) * 1_000, context: context(undefined, closer.context) })),
+      emits: [[], []],
+    });
+  }
+  return scenarios;
+};
 
 const heavyTrafficScenarios = (game: GameId): Scenario[] => {
   const close = (ms: number, count: number, values: Values = {}, over: StepContext = {}) => gapStep(game, ms, trend({ carsCloseAhead: count }), values, over);
@@ -625,7 +664,7 @@ describe("opponents area: cells", () => {
       "gt7:battle-ahead", "gt7:driver-changed", "gt7:gap-trend", "gt7:hazard", "gt7:heavy-traffic-ahead", "gt7:incident", "gt7:multiclass-traffic",
       "gt7:opponent-lap-completed", "gt7:proximity-spotter", "gt7:risky-driver-near",
       "iracing:driver-changed",
-      "lmu:driver-changed", "lmu:multiclass-traffic",
+      "lmu:driver-changed",
       "ams2:lap-pace-neighbour", "fm-2023:lap-pace-neighbour", "gt7:lap-pace-neighbour",
     ].sort());
   });

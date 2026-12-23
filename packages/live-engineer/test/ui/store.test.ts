@@ -29,6 +29,21 @@ test("a slow car or incident cuts off a line that can wait", () => {
   }
 });
 
+test("a flag never cancels a waiting lap time, and a lap time never cancels a waiting flag", () => {
+  for (const [first, second] of [["lap", "yellow"], ["yellow", "lap"]] as const) {
+    const store = resetStore();
+    const line = (id: "lap" | "yellow") => id === "lap" ? lapLine(id) : flagLine(id, "yellow");
+    store.receiveVoiceLine(flagLine("blue", "blue"), 500);
+    store.receiveVoiceLine(line(first), 500);
+    store.receiveVoiceLine(line(second), 500);
+    expect(store.takeOutbound()).toBeUndefined();
+    store.finishVoiceLine("blue");
+    expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe(first);
+    store.finishVoiceLine(first);
+    expect(useLiveEngineerStore.getState().voiceCurrent?.deliveryId).toBe(second);
+  }
+});
+
 test("a hazard waits for the spotter or another hazard, ahead of queued lines", () => {
   const store = resetStore();
   store.receiveVoiceLine(hazardLine("first"), 500);

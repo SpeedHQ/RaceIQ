@@ -6,7 +6,7 @@ import { decompressIfGzipSync } from "@raceiq/capture-formats/session/framing";
 import { GapTrendTracker } from "@raceiq/live-engineer-core/gap-trend";
 import { renderSpotter } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { LiveEngineerVoiceEngine } from "@raceiq/live-engineer-core/live-engineer-voice-engine";
-import { ProximityRadar, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
+import { ProximityRadar, isProximityMuted, semanticFrameTimeMs } from "@raceiq/live-engineer-core/proximity-radar";
 import { RaceEventDetector } from "@raceiq/live-engineer-core/race-events/detector";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
@@ -60,7 +60,7 @@ export function replayMoment(name: string): MomentCallout[] {
     atS = (packet.TimestampMS - moment.startMs) / 1000;
     const gapFrame = radarFrame ?? semanticFrame;
     const timeMs = semanticFrameTimeMs(gapFrame);
-    const nearby = radar.feed(gapFrame, timeMs);
+    const nearby = radar.feed(gapFrame, timeMs, undefined, isProximityMuted(packet));
     engine.consume(detector.detect(semanticFrame, undefined, gapTrends.feed(gapFrame, timeMs), nearby?.radar, nearby?.spotter));
   }
   return callouts;

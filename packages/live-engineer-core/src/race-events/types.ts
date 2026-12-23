@@ -1,5 +1,6 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryAvailableId, TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
+import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import type { RaceEngineerEventFamily } from "@raceiq/shared/telemetry/live/race-engineer-callout-contract";
 import type { LapTimeSource, RiskyDriverReason } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { ResolvedValue } from "@raceiq/shared/telemetry/resolver/contracts";
@@ -57,7 +58,7 @@ export const CALLOUTS = {
   incident: { description: "Calls crashes and pileups elsewhere on track.", family: "Timings", source: "gap-trend", variants: { "incident-crash": {}, "incident-pileup": {} } },
   hazard: { description: "Warns of slow or stopped cars on the road ahead.", family: "Timings", source: "gap-trend", variants: { "hazard-stopped-ahead": {}, "hazard-slow-ahead": {} } },
   "opponent-lap-completed": { description: "Silent marker when a rival crosses the line; never voiced.", family: "Opponents", source: "frame", variants: { "opponent-lap-completed": {} } },
-  "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
+  "multiclass-traffic": { description: "Warns when a car from a different class closes within 25 m; in LMU, a faster class behind is called from three seconds away.", family: "MulticlassWarnings", source: "frame", variants: { "multiclass-traffic": {} } },
   "heavy-traffic-ahead": { description: "Warns when three or more cars are close ahead on track.", family: "Timings", source: "gap-trend", variants: { "heavy-traffic-ahead": {} } },
   "risky-driver-near": { description: "Warns when a driver who has been in several incidents or keeps cutting the track is close ahead or behind.", family: "Timings", source: "gap-trend", variants: { "risky-driver-ahead": {}, "risky-driver-behind": {} } },
   "driver-changed": { description: "Confirms a driver swap in endurance races.", family: "DriverSwaps", source: "frame", variants: { "driver-changed": {} } },
@@ -115,7 +116,7 @@ export type EventPayloads = DefinePayloads<{
   "fuel-to-finish": { "fuel-save-required": Finish; "fuel-to-finish": Finish };
   "push-now": { "push-now": Finish & { reason: "fuel-backed-finish" } };
   "pit-lane": { "pit-entry": { status: "in-pit" }; "pit-exit": { status: "out-of-pit" } };
-  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[] } };
+  "flag-change": { "flag-change": { previous: string; current: string | null; reminder?: true; sector?: number; sectors?: readonly number[]; clearedSector?: number; clearedSectors?: readonly number[]; scopedOut?: true; outOfScopeSectors?: readonly number[] } };
   "penalty-issued": { "penalty-issued": Penalty };
   "track-cut": { "track-cut": { lap: number } };
   "rain-changed": { "rain-changed": { intensity: Scalar; bucket: string } };
@@ -129,7 +130,7 @@ export type EventPayloads = DefinePayloads<{
   incident: { "incident-crash": IncidentPayload; "incident-pileup": IncidentPayload };
   hazard: { "hazard-stopped-ahead": HazardPayload; "hazard-slow-ahead": HazardPayload };
   "opponent-lap-completed": { "opponent-lap-completed": { competitorIndex: number; lap: number } };
-  "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number } };
+  "multiclass-traffic": { "multiclass-traffic": { competitorIndex: number; behind?: true; faster?: true } };
   "heavy-traffic-ahead": { "heavy-traffic-ahead": Record<string, never> };
   "risky-driver-near": { [V in Variant<"risky-driver-near">]: { carId: string; driverName: Scalar; carNumber: Scalar; reason: RiskyDriverReason; level: "medium" | "high" } };
   "driver-changed": { "driver-changed": { competitorIndex: number; previousDriverId: Scalar; driverId: Scalar } };
@@ -153,6 +154,7 @@ export interface HandlerFrame<Req extends TelemetryVariableId, Opt extends Telem
 /** No `simulator`. `gapTrend` exists only for events whose source is "gap-trend". */
 export type HandlerContext<E extends CalloutEventId> =
   Omit<RaceEventContextV1, "simulator" | "gapTrend">
+  & { flagSectorScope?: FlagSectorScope }
   & ((typeof CALLOUTS)[E]["source"] extends "gap-trend" ? Pick<RaceEventContextV1, "gapTrend"> : unknown);
 
 /** Type-only view of RaceEventInputV1: same object at runtime. */

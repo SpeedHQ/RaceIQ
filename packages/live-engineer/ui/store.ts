@@ -10,6 +10,11 @@ interface LiveEngineerState { voiceCurrent: ScheduledVoiceLine | null; voiceQueu
 type VoiceLine = LiveEngineerVoiceLineMessageV3;
 const hasDamageSegment = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerDamageSegment);
 const isHazardLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerHazardSegment);
+const isFlagLine = (line: VoiceLine): boolean => line.segmentIds.some(isRaceEngineerFlagSegment);
+const isLapTimeLine = (line: VoiceLine): boolean => line.segmentIds.includes(LAP_TIME_LEAD_SEGMENT);
+/** A newer flag says nothing about a waiting lap time, and the other way round, so each replaces only its own kind. */
+const replacesLine = (line: VoiceLine, pending: VoiceLine): boolean =>
+  !hasDamageSegment(pending) && !isHazardLine(pending) && (isFlagLine(line) || !isFlagLine(pending)) && (isLapTimeLine(line) || !isLapTimeLine(pending));
 const holdableSegment = (id: string): boolean => id === LAP_TIME_LEAD_SEGMENT || isRaceEngineerFlagSegment(id) || isRaceEngineerDamageSegment(id);
 const isHoldableLine = (line: VoiceLine): boolean => line.family === "race-engineer" && line.segmentIds.some(holdableSegment);
 
@@ -37,15 +42,12 @@ function holdHazardLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine)
 
 function holdVoiceLine(state: LiveEngineerState, scheduled: ScheduledVoiceLine, line: VoiceLine): Partial<LiveEngineerState> {
   if (hasDamageSegment(line)) return holdDamageLine(state, scheduled);
-  const last = state.voiceQueue[state.voiceQueue.length - 1];
-  if (last && !hasDamageSegment(last)) {
-    return {
-      ...state,
-      voiceQueue: [...state.voiceQueue.slice(0, -1), scheduled],
-      outbound: appended(state.outbound, failed(last.deliveryId, "superseded")),
-    };
-  }
-  return { ...state, voiceQueue: [...state.voiceQueue, scheduled] };
+  const outdated = state.voiceQueue.filter((pending) => replacesLine(line, pending));
+  return {
+    ...state,
+    voiceQueue: [...state.voiceQueue.filter((pending) => !outdated.includes(pending)), scheduled],
+    outbound: outdated.reduce((acc, pending) => appended(acc, failed(pending.deliveryId, "superseded")), state.outbound),
+  };
 }
 
 function updateVoiceLine(state: LiveEngineerState, line: VoiceLine, now: number): Partial<LiveEngineerState> {

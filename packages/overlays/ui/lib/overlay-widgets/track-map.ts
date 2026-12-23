@@ -37,7 +37,11 @@ export function selectTrackOutline(
 }
 
 /** Half the world window shown by the proximity zoom: the shorter canvas side spans twice this. */
-export const PROXIMITY_RADIUS_M = 300;
+export function proximityRadiusM(zoomLevel: number): number {
+  return 300 / zoomLevel;
+}
+
+const HEADING_JUMP_M = 300;
 
 /**
  * Direction of travel in map coordinates. `target` is re-measured once the car has moved HEADING_MIN_STEP_M
@@ -61,7 +65,7 @@ export function advanceHeading(state: HeadingState, point: MapPoint | null, nowM
     const dz = point.z - state.anchor.z;
     const step = Math.hypot(dx, dz);
     if (step >= HEADING_MIN_STEP_M) {
-      if (step < PROXIMITY_RADIUS_M) state.target = Math.atan2(dz, dx);
+      if (step < HEADING_JUMP_M) state.target = Math.atan2(dz, dx);
       state.anchor = point;
     }
   }
@@ -90,21 +94,21 @@ export interface TrackWindowTransform {
 
 /**
  * World-to-canvas transform (`canvas = offset + (world - min) * scale`). Full fits the bounds with padding;
- * proximity centres `center` and maps the shorter canvas side to 2 * PROXIMITY_RADIUS_M.
+ * proximity centres `proximity.center` and maps the shorter canvas side to twice `radiusM`.
  */
 export function trackWindowTransform(
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
   width: number,
   height: number,
   padding: number,
-  proximityCenter?: MapPoint | null,
+  proximity?: { center: MapPoint; radiusM: number } | null,
 ): TrackWindowTransform {
-  if (proximityCenter) {
-    const scale = Math.min(width, height) / (PROXIMITY_RADIUS_M * 2);
+  if (proximity) {
+    const scale = Math.min(width, height) / (proximity.radiusM * 2);
     return {
       scale,
-      offsetX: width / 2 - (proximityCenter.x - bounds.minX) * scale,
-      offsetZ: height / 2 - (proximityCenter.z - bounds.minZ) * scale,
+      offsetX: width / 2 - (proximity.center.x - bounds.minX) * scale,
+      offsetZ: height / 2 - (proximity.center.z - bounds.minZ) * scale,
     };
   }
   const rangeX = bounds.maxX - bounds.minX || 1;

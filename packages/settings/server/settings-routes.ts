@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { PUBLIC_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 
 import { GameIdQuerySchema } from "@raceiq/shared/platform/http/route-schemas";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
@@ -462,8 +463,7 @@ export function createSettingsRoutes({ udpListener, chatGptAccounts, isTrustedLo
       if (calloutLanguage !== resolveCalloutLanguage(current.liveEngineerCalloutLanguage, current.language)) {
         wsManager.broadcastNotification({ type: "live-engineer-radio-greeting", language: calloutLanguage });
       }
-      const audioJustEnabled = !(current.radioSpotterEnabled || current.radioRaceEngineerEnabled) &&
-        (merged.radioSpotterEnabled || merged.radioRaceEngineerEnabled);
+      const audioJustEnabled = !isRadioEnabledForAnyGame(current) && isRadioEnabledForAnyGame(merged);
       if (audioJustEnabled) void checkAutomaticLiveEngineerVoicePackUpdate().catch(() => {});
       if (provided.onboardingComplete) {
         wsManager.broadcastNotification({ type: "onboarding_complete" });

@@ -1,6 +1,7 @@
 import { type LiveTrackIncident, type LiveTrafficHazard } from "@raceiq/shared/telemetry/live/gap-trend";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { StoppedCar, TrackCorridorIndex } from "./track-corridor";
+import { CUT_ACTIVE, CUT_INSIDE, nextCutState } from "./track-cut";
 
 const CELL_M = 8;
 const CELL_OFFSET = 1 << 20;
@@ -55,13 +56,6 @@ const PILEUP_CARS = 2;
 const PILEUP_RADIUS_M = 150;
 const PILEUP_WINDOW_MS = 30_000;
 const INCIDENT_MAX_MS = 60_000;
-// Car centre this far past the edge puts all four wheels off for a ~2 m wide car.
-const CUT_MARGIN_M = 2;
-const CUT_MIN_MPS = CRASH_FAST_MPS;
-const CUT_MAX_MS = 4000;
-const CUT_INSIDE = 0;
-const CUT_ACTIVE = 1;
-const CUT_SPOILED = 2;
 const RACING_SURFACE_MPS = 30;
 const STOP_SURFACE_CELLS = 3;
 const PATH_SURFACE_CELLS = 2;
@@ -700,18 +694,19 @@ export class AcEvoGapDeriver {
     this.markRisky(carId);
   }
 
-  // A cut is an excursion fully past a track edge that keeps racing speed and rejoins; a stop out there is an incident instead.
+  // A stop past the edge is an incident instead of a cut.
   private trackCut(row: number, x: number, z: number, timeMs: number, input: AcEvoGapInputs): boolean {
     const fix = this.corridor?.locate(x, z);
     if (fix === undefined) return false;
     const beyondM = fix === null ? Number.POSITIVE_INFINITY : Math.max(-fix.t, fix.t - 1) * fix.widthM;
     const returning = this.updateOffTrackBeyond(row, beyondM);
-    const state = this.cutState[row];
-    if (beyondM <= 0) {
-      this.closeTrackCut(row, state, input);
-      return false;
-    }
-    this.advanceTrackCut(row, state, beyondM, this.speed[row]! >= CUT_MIN_MPS && this.stopped[row] === 0 && fix !== null, timeMs);
+    const state = this.cutState[row]!;
+    const next = nextCutState(state, this.cutStartMs[row]!, {
+      beyondM, speedMps: this.speed[row]!, eligible: this.stopped[row] === 0 && fix !== null, timeMs,
+    });
+    if (state === CUT_INSIDE && next !== CUT_INSIDE) this.cutStartMs[row] = timeMs;
+    if (state === CUT_ACTIVE && next === CUT_INSIDE) this.countTrackCut(carIdOf(input, row));
+    this.cutState[row] = next;
     return returning;
   }
 
@@ -719,23 +714,6 @@ export class AcEvoGapDeriver {
     const previousBeyond = this.offTrackBeyond[row]!;
     this.offTrackBeyond[row] = beyondM > 0 ? beyondM : 0;
     return beyondM > STOP_BOUNDARY_MARGIN_M && previousBeyond > beyondM && this.speed[row]! >= STOPPED_MPS;
-  }
-
-  private closeTrackCut(row: number, state: number, input: AcEvoGapInputs): void {
-    if (state === CUT_ACTIVE) this.countTrackCut(carIdOf(input, row));
-    this.cutState[row] = CUT_INSIDE;
-  }
-
-  private advanceTrackCut(row: number, state: number, beyondM: number, racing: boolean, timeMs: number): void {
-    if (state === CUT_INSIDE) {
-      if (beyondM < CUT_MARGIN_M) return;
-      this.cutState[row] = racing ? CUT_ACTIVE : CUT_SPOILED;
-      this.cutStartMs[row] = timeMs;
-      return;
-    }
-    if (state === CUT_ACTIVE && (!racing || timeMs - this.cutStartMs[row]! > CUT_MAX_MS)) {
-      this.cutState[row] = CUT_SPOILED;
-    }
   }
 
   private countTrackCut(carId: string): void {

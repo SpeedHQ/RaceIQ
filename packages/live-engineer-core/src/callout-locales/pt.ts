@@ -204,6 +204,8 @@ export const pt: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`Está ${delta} mais rápido que na volta anterior.`, `Isso é ${delta} mais rápido que a volta anterior.`, `Está ${delta} à frente da volta anterior.`]
     : [`Está ${delta} mais lento que na volta anterior.`, `Isso é ${delta} abaixo do ritmo da volta anterior.`, `Está ${delta} atrás da volta anterior.`],
+  multiclassBehind: ["Tráfego multiclasse atrás.", "Tráfego atrás, de outra classe.", "Atenção, tráfego multiclasse atrás."],
+  multiclassFasterBehind: ["Classe mais rápida atrás.", "Carro mais rápido chegando por trás, de outra classe.", "Atenção, classe mais rápida se aproximando por trás."],
   gapRisk: {
     medium: "Risco laranja.",
     high: "Risco vermelho.",
@@ -218,7 +220,7 @@ export const pt: CalloutLocale = {
   },
   hazards: {
     caution: { ahead: "Cuidado à frente", left: "Cuidado à esquerda", centre: "Cuidado ao meio", right: "Cuidado à direita" },
-    metres: { 100: "cem metros", 200: "duzentos metros", 300: "trezentos metros", 400: "quatrocentos metros", 500: "quinhentos metros" },
+    metres: { 50: "cinquenta metros", 100: "cem metros", 200: "duzentos metros", 300: "trezentos metros", 400: "quatrocentos metros", 500: "quinhentos metros" },
     blocked: "Pista bloqueada à frente. Abranda.",
     gap: { left: "Carro parado à frente. Espaço à esquerda.", centre: "Carro parado à frente. Espaço no meio.", right: "Carro parado à frente. Espaço à direita." },
     manyGap: { left: "Carros parados à frente. Espaço à esquerda.", centre: "Carros parados à frente. Espaço no meio.", right: "Carros parados à frente. Espaço à direita." },
@@ -248,6 +250,8 @@ export const pt: CalloutLocale = {
     ? `${line} no setor ${sectors[0]}.`
     : `${line} nos setores ${joinWords(sectors, "e")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Setor {cleared} livre.",
+    many: "Setores {cleared} livres.",
     oneOne: "Setor {cleared} livre, setor {remaining} ainda em amarelo.",
     oneMany: "Setor {cleared} livre, setores {remaining} ainda em amarelo.",
     manyOne: "Setores {cleared} livres, setor {remaining} ainda em amarelo.",

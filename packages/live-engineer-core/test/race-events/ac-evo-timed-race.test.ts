@@ -69,6 +69,18 @@ describe("AC Evo online timed race", () => {
     expect(keys(step(400, { ...clock(262_000), "timing.lap-number": 7 }))).not.toContain("final-lap");
   });
 
+  test.each([0, 500, -1, 3_600_000])("a race run to laps calls only its last lap with the clock at %d ms", (leftMs) => {
+    const step = race({ ...clock(leftMs), "timing.total-laps": 5 });
+    const called: number[] = [];
+    for (let lap = 1; lap <= 5; lap += 1) {
+      for (let part = 0; part < 4; part += 1) {
+        const events = step(lap * 100 + part * 25, { "timing.lap-number": lap, "timing.last-lap": lap > 1 ? 100 : 0, "timing.is-last-lap": lap === 5 });
+        if (keys(events).includes("final-lap")) called.push(lap);
+      }
+    }
+    expect(called).toEqual([5]);
+  });
+
   test("nothing about time or laps is called while parked in the garage", () => {
     const step = race({ "timing.lap-number": 2, "timing.last-lap": 141, "race.pit-status": "in_pit" });
     step(0, clock(700_000));

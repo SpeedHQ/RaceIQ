@@ -1,7 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
-import { loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
+import { getFlagCalloutMode, getStationaryCalloutsEnabled, loadSettings, saveSettings, PartialSettingsSchema } from "@raceiq/runtime-config/settings";
 import { createSettingsRoutes } from "../../server";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
@@ -96,6 +97,30 @@ describe("desktop startup ownership", () => {
     expect(migrated).not.toHaveProperty("liveEngineerVoiceId");
     writeFileSync(SETTINGS_PATH, JSON.stringify({ liveEngineerVoiceId: "", liveEngineerVoiceIds: { de: "de-lena" } }));
     expect(loadSettings().liveEngineerVoiceIds).toEqual({ de: "de-lena" });
+  });
+
+  test("keeps flag callouts per game and calls every flag by default", () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({}));
+    loadSettings();
+    expect([getFlagCalloutMode("lmu"), getFlagCalloutMode("acc")]).toEqual(["all", "all"]);
+    writeFileSync(SETTINGS_PATH, JSON.stringify({ radioFlagCallouts: { lmu: "current", acc: "off" } }));
+    loadSettings();
+    expect([getFlagCalloutMode("lmu"), getFlagCalloutMode("acc"), getFlagCalloutMode("iracing")]).toEqual(["current", "off", "all"]);
+  });
+
+  test("keeps radio callouts per game and inherits the app-wide choice elsewhere", () => {
+    writeFileSync(SETTINGS_PATH, JSON.stringify({
+      radioSpotterEnabled: true,
+      radioRaceEngineerEnabled: false,
+      radioGameCallouts: { lmu: { spotter: false, raceEngineer: true }, "ac-evo": { stationaryCallouts: false } },
+    }));
+    const settings = loadSettings();
+    expect(radioCalloutsForGame(settings, "lmu")).toEqual({ spotter: false, raceEngineer: true, stationaryCallouts: true });
+    expect(radioCalloutsForGame(settings, "acc")).toEqual({ spotter: true, raceEngineer: false, stationaryCallouts: true });
+    expect([getStationaryCalloutsEnabled("ac-evo"), getStationaryCalloutsEnabled("lmu")]).toEqual([false, true]);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false }, "raceEngineer")).toBe(true);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false, radioGameCallouts: {} })).toBe(false);
+    expect(isRadioEnabledForAnyGame({ ...settings, radioSpotterEnabled: false, radioGameCallouts: { "fm-2023": { spotter: true } } })).toBe(false);
   });
 
   test("reconciles a legacy preference without consulting or changing OS startup", () => {
