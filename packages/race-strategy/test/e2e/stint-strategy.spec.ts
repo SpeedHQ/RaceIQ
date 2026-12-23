@@ -306,7 +306,8 @@ test("E2/E5 persisted per-lap thermal population, percentile overlays, focus and
     // which drops the last lap and the edits below. An idle packet window proves the flush ran.
     await expect.poll(async () => z.object({ packetsPerSec: z.number() }).parse(await (await api.get("/api/status")).json()).packetsPerSec).toBe(0);
 
-    await runtime.crash();
+    // A graceful stop seals the capture; killing here can drop a lap that is not yet published.
+    await runtime.stop();
     for (const sessionId of [session.id, otherSession.id]) {
       const rows = z.array(z.object({ lap_id: z.number(), payload: z.string() })).parse(
         await runtime.databaseStatement("SELECT lap_id,payload FROM strategy_lap_metrics WHERE session_id=? ORDER BY lap_id", [sessionId]),

@@ -7,7 +7,7 @@ import {
 import { LmuOpponentIdentityTracker } from "@raceiq/capture-formats/lmu/opponent-snapshot";
 import { decodeLMUSourceFrame, encodeLMUSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
-import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/game-lmu/lap-policy";
 import { normalizeLMUSourceFrame } from "@raceiq/game-lmu/normalizer";
 import { makeLmuOpponentCapture } from "@raceiq/game-lmu/test-support/opponents";
 import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";

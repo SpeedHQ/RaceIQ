@@ -99,6 +99,7 @@
     "@raceiq/race-strategy-core": "workspace:*"
   },
   "devDependencies": {
+    "@raceiq/telemetry-processor": "workspace:*",
     "@raceiq/test-support": "workspace:*"
   },
   "raceiq": {

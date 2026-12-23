@@ -15,6 +15,7 @@
 - Pages and session tabs now open immediately while telemetry is still loading.
 - Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
+- Reprocessing a session that is still recording is now refused, instead of failing or dropping its newest laps.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
@@ -68,6 +69,7 @@
 
 ### Internal
 
+- Game-specific lap lifecycle rules now live in each game's lap policy instead of the shared lap engine; long Forza pauses no longer log a false new session.
 - UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
 - `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
 - The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.

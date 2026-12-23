@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { runDecodeJobsInline } from "../../server/scene-engine/decode-pool";
 import { sceneDecoders } from "../../server/scene-engine/decoders";
+import { decodeWorkerServerAdapters } from "../../server/scene-engine/server-adapters";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -9,6 +11,7 @@ import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { replayRoutes } from "../../server";
 
 initGameAdapters();
+decodeWorkerServerAdapters.forEach(registerServerGame);
 beforeAll(() => runDecodeJobsInline(sceneDecoders));
 
 const MISSING_LAP_ID = 2_147_483_647;
