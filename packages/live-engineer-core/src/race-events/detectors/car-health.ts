@@ -26,9 +26,9 @@ const SURFACE_TYRE_EVIDENCE: TelemetryVariableId[] = ["timing.lap-number", "tire
 const MIN_LAPS_BETWEEN_CORE_CALLS = 2;
 const CORE_MEASUREMENT_SECTOR = 2;
 
-interface CoreMeasurement { sector?: number; evidence: TelemetryVariableId[] }
+interface CoreMeasurement { sector?: number; coldFromFirstLap?: boolean; evidence: TelemetryVariableId[] }
 const SECTOR_MEASUREMENT: CoreMeasurement = { sector: CORE_MEASUREMENT_SECTOR, evidence: SECTOR_TYRE_EVIDENCE };
-const MID_LAP_MEASUREMENT: CoreMeasurement = { evidence: MID_LAP_TYRE_EVIDENCE };
+const MID_LAP_MEASUREMENT: CoreMeasurement = { coldFromFirstLap: true, evidence: MID_LAP_TYRE_EVIDENCE };
 
 const freshOk = <Id extends TelemetryVariableId>(frame: HandlerFrame<Id, never>, id: Id): unknown =>
   frame.hasFresh(id) ? frame.ok(id) : undefined;
@@ -62,11 +62,12 @@ function observeCoreTyres(
   previous: TyreState["previous"],
   lap: number,
   temps: number,
-  { sector, evidence }: CoreMeasurement,
+  { sector, coldFromFirstLap, evidence }: CoreMeasurement,
   emit: CoreTyreEmit,
 ): void {
   const bucket = tyreBucket(temps);
-  if (!coreCallDue(previous, bucket, lap)) return;
+  const firstCold = coldFromFirstLap === true && bucket === "cold" && previous?.bucket === undefined;
+  if (!firstCold && !coreCallDue(previous, bucket, lap)) return;
   state.previous = { startLap: previous?.startLap, bucket };
   if (bucket === "normal") return;
   emit(`tyres-${bucket}`, sector === undefined ? { lap, temperature: temps } : { lap, temperature: temps, sector }, evidence);

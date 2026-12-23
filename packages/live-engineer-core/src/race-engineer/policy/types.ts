@@ -5,7 +5,15 @@ import type { RaceEventBatchV1, RaceEventV1 } from "../../race-events/contracts"
 export type CalloutPriority = "high" | "normal" | "low";
 type PriorityRule = CalloutPriority | ((event: RaceEventV1) => CalloutPriority);
 
-export interface PolicyShared { spotterQuietUntilMs: number; readonly riskWarnedAtMs: Map<string, number> }
+export interface PolicyShared {
+  spotterQuietUntilMs: number;
+  readonly riskWarnedAtMs: Map<string, number>;
+  slowCarCalledAtMs: number;
+  stoppedCarsCalled: { readonly atMs: number; readonly many: boolean };
+}
+
+/** A white flag this soon after a slow-car call adds nothing. The reverse still speaks, because only the slow-car call says where the car is. */
+export const SLOW_CAR_WARNING_WINDOW_MS = 5_000;
 
 interface FilterInput {
   readonly rule: CalloutRule;
@@ -14,6 +22,8 @@ interface FilterInput {
   readonly nowMs: number;
   readonly shared: PolicyShared;
   readonly carsCloseAhead: (radiusM: number) => number;
+  /** Cars driven past on track since the last call; calling it uses them up. */
+  readonly takeCarsPassed: () => number;
 }
 
 export type FilterEmission =

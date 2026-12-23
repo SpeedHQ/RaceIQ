@@ -36,7 +36,11 @@ const firstDraftByVariant = new Map<string, { event: CalloutEventId; draft: Emit
 
 const drive = (game: GameId, event: CalloutEventId, steps: readonly { values?: Values; context?: HandlerStep["context"] }[]): EmittedDraft[][] => {
   const handler = handlerOf(game, event);
-  const { emitted, readIds } = runHandlerSteps(game, handler, steps.map((step, index) => ({ values: step.values ?? {}, sessionTimeMs: index * 1000, context: step.context })));
+  const heldFrames = game === "ac-evo" && event === "fuel-warning" ? 2 : 1;
+  const stepMs = heldFrames === 1 ? 1000 : 4000;
+  const { emitted: frames, readIds } = runHandlerSteps(game, handler, steps.flatMap((step) => Array.from({ length: heldFrames }, () => step))
+    .map((step, index) => ({ values: step.values ?? {}, sessionTimeMs: index * stepMs, context: step.context })));
+  const emitted = steps.map((_, index) => frames.slice(index * heldFrames, (index + 1) * heldFrames).flat());
   const reads = readsByHandler.get(handler) ?? new Set<string>();
   for (const id of readIds) reads.add(id);
   readsByHandler.set(handler, reads);

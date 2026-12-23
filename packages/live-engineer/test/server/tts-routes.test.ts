@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { urgentPhrases } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine } from "../../server/tts-engine";
 import { createLiveEngineerTtsRoutes } from "../../server/tts-routes";
 
@@ -57,20 +57,21 @@ test("a repeated line replays the first take until the voice changes", async () 
   expect(requested).toEqual(["Box this lap.", "Box this lap."]);
 });
 
-test("spotter phrases are prewarmed once and served from the pinned cache", async () => {
-  const h = await harness({ pocketTtsPath: fakeExecutable });
+test("spotter and hazard phrases are prepared once, in the callout language, and served without a new request", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable, liveEngineerCalloutLanguage: "de" });
   await h.post({ text: "Box this lap." });
+  const prepared = urgentPhrases("de");
   const requestLog = join(h.dataDir, "requests.log");
   const requests = async () => (await readFile(requestLog, "utf8")).trim().split("\n");
   const requestsSeen = new Set<string>();
   const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline && !SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))) {
+  while (Date.now() < deadline && !prepared.every((phrase) => requestsSeen.has(phrase))) {
     for (const line of await requests()) requestsSeen.add(line);
     await Bun.sleep(25); // prewarm runs in a child process; only its request log is observable
   }
-  expect(SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))).toBe(true);
+  expect(prepared.every((phrase) => requestsSeen.has(phrase))).toBe(true);
   const before = (await requests()).length;
-  for (const phrase of SPOTTER_PHRASES) expect((await h.post({ text: phrase })).status).toBe(200);
+  for (const phrase of prepared) expect((await h.post({ text: phrase })).status).toBe(200);
   expect((await requests()).length).toBe(before);
 });
 

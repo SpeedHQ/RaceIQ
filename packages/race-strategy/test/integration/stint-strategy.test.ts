@@ -178,6 +178,15 @@ describe("durable stint strategy contract", () => {
     expect(invalid.measuredFuelUsed).toBeCloseTo(0.02, 6);
     expect(invalid.tireWear).toEqual([null, null, null, null]);
   });
+  test("a partly recorded lap contributes no fuel or tire rate", () => {
+    const options = { valid: false, lapTimeSeconds: 138, fuelUnit: "tankFraction" as const, allowContinuousWear: true };
+    const laps = [packet(0.8), packet(0.7999, 0.100002, 2_000)];
+    const partial = aggregateLapMetrics(laps, { ...options, partial: true });
+    expect(partial.exclusionReason).toBe("invalid-lap");
+    expect(partial.fuelUsed).toBeNull();
+    expect(partial.tireWear).toEqual([null, null, null, null]);
+    expect(aggregateLapMetrics(laps, options).fuelUsed).toBeCloseTo(0.0001, 6);
+  });
   test("LMU lap-distance corrections retain rates while timestamp gaps remain excluded", () => {
     const start = { ...packet(0.8), gameId: "lmu" as const, DistanceTraveled: 16007.048 };
     const end = { ...packet(0.78, 0.108, 2_000), gameId: "lmu" as const, DistanceTraveled: 16004.037 };

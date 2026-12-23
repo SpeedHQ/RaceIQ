@@ -984,16 +984,45 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
       .all()
     : [];
   const elapsedBySession = new Map(elapsedRows.map(({ sessionId, elapsedSeconds }) => [sessionId, elapsedSeconds]));
-  // Get lap counts and best lap per session
+  const sessionIds = rows.map(({ id }) => id);
+  const lapSummaries = new Map<number, { count: number; best: number }>();
+  const lapRows = await readDb
+    .select({ sessionId: laps.sessionId, lapTime: laps.lapTime, isValid: laps.isValid, classification: laps.classification })
+    .from(laps)
+    .where(inArray(laps.sessionId, sessionIds))
+    .all();
+  for (const lap of lapRows) {
+    const summary = lapSummaries.get(lap.sessionId) ?? { count: 0, best: Number.POSITIVE_INFINITY };
+    summary.count++;
+    if (lap.isValid && isPaceLap(lap.classification)) summary.best = Math.min(summary.best, lap.lapTime);
+    lapSummaries.set(lap.sessionId, summary);
+  }
+  const resultRows = await readDb.select({
+    id: sessionResults.id,
+    sessionId: sessionResults.sessionId,
+    classification: sessionResults.classification,
+    finishingPosition: sessionResults.finishingPosition,
+    qualifyingPosition: sessionResults.qualifyingPosition,
+    outcomeStatus: sessionResults.outcomeStatus,
+    isPodium: sessionResults.isPodium,
+    isFastestLap: sessionResults.isFastestLap,
+    pitCount: sessionResults.pitCount,
+  })
+    .from(sessionResults)
+    .where(inArray(sessionResults.sessionId, sessionIds))
+    .orderBy(desc(sessionResults.id))
+    .all();
+  const resultBySession = new Map(resultRows.map((row) => [row.sessionId, row]));
+  const pitDurationRows = await readDb
+    .select({ resultId: pitEvents.resultId, duration: sql<number | null>`sum(${pitEvents.durationSeconds})` })
+    .from(pitEvents)
+    .where(inArray(pitEvents.resultId, resultRows.map(({ id }) => id)))
+    .groupBy(pitEvents.resultId)
+    .all();
+  const pitDurationByResult = new Map(pitDurationRows.map(({ resultId, duration }) => [resultId, duration]));
   const result: SessionMeta[] = [];
   for (const session of rows) {
-    const lapRows = await readDb
-      .select({ id: laps.id, lapTime: laps.lapTime, isValid: laps.isValid, classification: laps.classification })
-      .from(laps)
-      .where(eq(laps.sessionId, session.id))
-      .all();
-    const validLapTimes = lapRows.filter((lap) => Boolean(lap.isValid) && isPaceLap(lap.classification)).map((lap) => lap.lapTime);
-    const bestLapTime = validLapTimes.length > 0 ? Math.min(...validLapTimes) : 0;
+    const lapSummary = lapSummaries.get(session.id);
 
     const { rawFile: _rawFile, captureManifestFile: _captureManifestFile, ...sessionMetadata } = session;
     const splitJob = splitJobs.get(session.id);
@@ -1019,30 +1048,12 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
         }
         : undefined,
     };
-    const resultRow = await readDb.select({
-      id: sessionResults.id,
-      classification: sessionResults.classification,
-      finishingPosition: sessionResults.finishingPosition,
-      qualifyingPosition: sessionResults.qualifyingPosition,
-      outcomeStatus: sessionResults.outcomeStatus,
-      isPodium: sessionResults.isPodium,
-      isFastestLap: sessionResults.isFastestLap,
-      pitCount: sessionResults.pitCount,
-    })
-      .from(sessionResults)
-      .where(eq(sessionResults.sessionId, session.id))
-      .get();
-    const pitDurationRow = resultRow
-      ? await readDb.select({ duration: sql<number | null>`sum(${pitEvents.durationSeconds})` })
-        .from(pitEvents)
-        .where(eq(pitEvents.resultId, resultRow.id))
-        .get()
-      : null;
+    const resultRow = resultBySession.get(session.id);
     result.push({
       ...normalizedSession,
       elapsedSeconds: elapsedBySession.get(session.id) ?? null,
-      lapCount: lapRows.length,
-      bestLapTime,
+      lapCount: lapSummary?.count ?? 0,
+      bestLapTime: lapSummary && Number.isFinite(lapSummary.best) ? lapSummary.best : 0,
       resultClassification: resultRow?.classification ?? null,
       finishingPosition: resultRow?.finishingPosition ?? null,
       qualifyingPosition: resultRow?.qualifyingPosition ?? null,
@@ -1050,7 +1061,7 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
       isPodium: resultRow?.isPodium ?? null,
       isFastestLap: resultRow?.isFastestLap ?? null,
       pitCount: resultRow?.pitCount ?? null,
-      pitDurationSeconds: pitDurationRow?.duration ?? null,
+      pitDurationSeconds: resultRow ? pitDurationByResult.get(resultRow.id) ?? null : null,
       notes: session.notes ?? undefined,
       source: session.source ?? undefined,
       gameId: session.gameId as GameId,

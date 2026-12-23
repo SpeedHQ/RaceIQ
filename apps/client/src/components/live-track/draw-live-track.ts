@@ -6,8 +6,8 @@ import { pointForLiveTrackSample, type LiveTrackSample } from "./live-track-samp
 import { getSemanticCanvasContext } from "@raceiq/scene-3d/rendering/css-canvas";
 
 import { drawPitLines, type PitLine } from "@/lib/canvas/draw-track";
-import { advanceHeading, headingUpRotation, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
-import type { TrackMapZoom } from "@raceiq/overlays/contracts";
+import { advanceHeading, headingUpRotation, proximityRadiusM, trackWindowTransform, type HeadingState } from "@raceiq/overlays/track-map";
+import { DEFAULT_TRACK_MAP_ZOOM_LEVEL, type TrackMapZoom } from "@raceiq/overlays/contracts";
 export interface Point {
   x: number;
   z: number;
@@ -155,8 +155,8 @@ function resolvePlayerProjection(
   return { point, proximity, rotation: heading === null ? 0 : headingUpRotation(heading) };
 }
 
-function createCanvasTransform(bounds: TrackBounds, w: number, h: number, rotation: number, proximity: Point | null): ToCanvas {
-  const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, w, h, 20, proximity);
+function createCanvasTransform(bounds: TrackBounds, w: number, h: number, rotation: number, proximity: Point | null, zoomLevel: number): ToCanvas {
+  const { scale, offsetX, offsetZ } = trackWindowTransform(bounds, w, h, 20, proximity && { center: proximity, radiusM: proximityRadiusM(zoomLevel) });
   const cos = Math.cos(rotation);
   const sin = Math.sin(rotation);
   // Transform world-space to canvas pixels. Coords normalized server-side.
@@ -398,6 +398,7 @@ export function drawLiveTrack({
   lapDistRef,
   headingRef,
   zoom = "full",
+  zoomLevel = DEFAULT_TRACK_MAP_ZOOM_LEVEL,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   sample: LiveTrackSample | null;
@@ -413,6 +414,7 @@ export function drawLiveTrack({
   lapDistRef: MutableRefObject<{ startDist: number; totalDist: number; lastLap: number }>;
   headingRef: MutableRefObject<HeadingState>;
   zoom?: TrackMapZoom;
+  zoomLevel?: number;
 }) {
   const prepared = prepareCanvas(canvasRef);
   if (!prepared) return;
@@ -441,7 +443,7 @@ export function drawLiveTrack({
     sample, displayOutline, isLiveTrace, isRecorded, hasGameCoordinates,
     deadReckonedPosRef, lapDistRef, headingRef, zoom,
   );
-  const toCanvas = createCanvasTransform(bounds, w, h, projection.rotation, projection.proximity);
+  const toCanvas = createCanvasTransform(bounds, w, h, projection.rotation, projection.proximity, zoomLevel);
   drawPitLines(ctx, pitLines, toCanvas);
 
   const { worldDists, jumpThreshold } = measureOutlineDistances(displayOutline);

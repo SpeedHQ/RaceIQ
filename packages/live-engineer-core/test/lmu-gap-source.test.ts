@@ -80,8 +80,64 @@ describe("LMU native gap trend", () => {
     expect(none?.behind).toBeNull();
   });
 
+  test("reads the native negative gap to the car ahead", () => {
+    const result = run((t) => [-(3 - 0.02 * t), 2]);
+    expect(result?.ahead?.direction).toBe("closing");
+    expect(result?.ahead?.gapS).toBeCloseTo(2.6, 3);
+  });
+
+  describe("opponent track cuts", () => {
+    interface Step { lateral: number | null; speed?: number; pits?: boolean }
+    const drive = (steps: readonly Step[], stepMs = 500): LiveGapTrendData | null => {
+      const tracker = new GapTrendTracker();
+      let result: LiveGapTrendData | null = null;
+      steps.forEach(({ lateral, speed = 40, pits = false }, index) => {
+        const base = lmuTrafficFrame("race", 1);
+        const extra: [string, unknown][] = [
+          ["motion.competitor.speed", [40, speed]], ["race.competitor.in-pits", [false, pits]],
+          ["motion.competitor.path-lateral", [9, lateral]], ["motion.competitor.track-edge", [5, lateral === null ? null : Math.sign(lateral) * 5]],
+        ];
+        const replaced = new Set(extra.map(([id]) => id));
+        const kept = base.ids.flatMap((id, slot) => replaced.has(id) ? [] : [[id, base.values[slot]!] as const]);
+        result = tracker.feed({
+          ...base, ids: [...kept.map(([id]) => id), ...extra.map(([id]) => id)],
+          values: [...kept.map(([, value]) => value), ...extra.map(([id, value]) => resolved(id, value))],
+        }, 1000 + index * stepMs);
+      });
+      return result;
+    };
+
+    test("counts an excursion past either edge that rejoins at speed, never the player", () => {
+      const result = drive([{ lateral: 3 }, { lateral: 8 }, { lateral: 3 }, { lateral: -8 }, { lateral: -3 }]);
+      expect(result?.riskTracked).toBe(true);
+      expect(result?.riskyCars).toMatchObject([{ carId: "2", trackCutCount: 2, incidentCount: 0, driverName: "Stopped" }]);
+    });
+
+    test.each<{ name: string; steps: readonly Step[]; stepMs?: number }>([
+      { name: "running wide with wheels on track", steps: [{ lateral: 3 }, { lateral: 6.5 }, { lateral: 3 }] },
+      { name: "slowing off track", steps: [{ lateral: 3 }, { lateral: 8 }, { lateral: 8, speed: 5 }, { lateral: 3 }] },
+      { name: "the pit lane", steps: [{ lateral: 12, pits: true }, { lateral: 12 }, { lateral: 3 }] },
+      { name: "a long excursion", steps: [{ lateral: 8 }, { lateral: 8 }, { lateral: 3 }], stepMs: 5000 },
+    ])("ignores $name", ({ steps, stepMs }) => {
+      expect(drive(steps, stepMs)?.riskyCars).toEqual([]);
+    });
+
+    test("does not grade risk when the capture has no track edge", () => {
+      expect(drive([{ lateral: null }, { lateral: null }])?.riskTracked).toBe(false);
+    });
+  });
+
   test("player in the pit lane blocks the trend", () => {
     expect(run((t) => [3 - 0.02 * t, 2], true)?.ahead?.direction).toBeNull();
+  });
+
+  test.each([
+    { lateral: -4, edge: -6, side: "left" }, { lateral: 1, edge: 6, side: "centre" }, { lateral: 9, edge: 6, side: "right" }, { lateral: null, edge: null, side: null },
+  ])("a stopped car $lateral m from the centre path is on the $side", ({ lateral, edge, side }) => {
+    const entry = lmuTrafficFrame("race", 1);
+    const extra = [resolved("motion.competitor.path-lateral", [0, lateral]), resolved("motion.competitor.track-edge", [6, edge])];
+    const result = new GapTrendTracker().feed({ ...entry, ids: [...entry.ids, "motion.competitor.path-lateral", "motion.competitor.track-edge"], values: [...entry.values, ...extra] }, 1000);
+    expect(result?.trafficAhead).toMatchObject([{ carId: "2", side }]);
   });
 
   test("derives stopped cars ahead from LMU positions for hazard callouts", () => {

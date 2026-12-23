@@ -4,7 +4,7 @@ Start local development services.
 
 | Command | Purpose |
 |---|---|
-| `bun packages/tooling/dev/tauri.ts [--onboarding <value>] [--dump <game-id>]` | Start Vite and the Tauri debug host; the host runs the watched backend from source and loads the dashboard from Vite, or launches the unwatched dump-only backend when `--dump <game-id>` is set. `bun run dev:tauri:dump` is the LMU dump shortcut; use `bun run dev:tauri --dump <game-id>` for other games. |
+| `bun packages/tooling/dev/tauri.ts [--onboarding <value>] [--dump <game-id>]` | Start Vite and the Tauri debug host; the host runs the watched backend from source and loads the dashboard from Vite with production React and no devtools, or launches the unwatched dump-only backend when `--dump <game-id>` is set. `bun run dev:tauri:dump` is the LMU dump shortcut; use `bun run dev:tauri --dump <game-id>` for other games. |
 | `bun packages/tooling/dev/dev.ts [--onboarding <value>]` | Share portless proxy, assign backend port, and start watched server and client. Linked worktrees also receive separate UDP ports. |
 | `bun packages/tooling/dev/dump.ts <game-id>` | Start an unwatched dump-only backend and client; await cooperative recorder shutdown on Ctrl+C. Used by all `dev:dump:*` commands after proxy startup. |
 | `bun clean` | Delete the repository-local `data/` directory, including databases, settings, logs, and captures. Stop development services first. Ignores `DATA_DIR` overrides; safe to repeat when the directory is absent. |

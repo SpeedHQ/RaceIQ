@@ -48,7 +48,12 @@ function spawn(command: string[], cwd = process.cwd(), env: Record<string, strin
 const prepareExitCode = await spawn(["bun", "packages/tooling/dev/paraglide-dev.ts", "--once", "--js-only"]).exited;
 if (prepareExitCode !== 0) process.exit(prepareExitCode);
 spawn(["bun", "packages/tooling/dev/paraglide-dev.ts"]);
-const vite = spawn(["bun", "run", "dev", "--host", "127.0.0.1", "--port", vitePort, "--strictPort"], join(process.cwd(), "apps", "client"));
+// React's development build starves the overlay of frames while a game is running.
+const vite = spawn(
+  ["bun", "run", "dev", "--host", "127.0.0.1", "--port", vitePort, "--strictPort"],
+  join(process.cwd(), "apps", "client"),
+  { ...environment, NODE_ENV: "production" },
+);
 
 const deadline = Date.now() + 60_000;
 while (!(await fetch(viteUrl).then((response) => response.ok, () => false))) {

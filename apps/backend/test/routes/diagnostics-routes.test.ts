@@ -13,7 +13,7 @@ describe("diagnostics export", () => {
     const clientResponse = await diagnosticsRoutes.request("/api/client-log", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ level: "info", scope: "route-test", message: "client event", occurredAtMs, detail: { useful: true } }),
+      body: JSON.stringify({ level: "info", scope: "route-test", message: "client event", occurredAtMs, source: "apps/client/src/a.tsx:12:3 (Widget)", detail: { useful: true } }),
     });
     expect(clientResponse.status).toBe(200);
 
@@ -29,6 +29,7 @@ describe("diagnostics export", () => {
     expect(JSON.parse(clientLine!.slice(clientLine!.indexOf("\t") + 1))).toMatchObject({
       clientOccurredAt: "2026-09-17T12:34:56.000Z",
       clientScope: "route-test",
+      clientSource: "apps/client/src/a.tsx:12:3 (Widget)",
       clientDetail: { useful: true },
     });
   });

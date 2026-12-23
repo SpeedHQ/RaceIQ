@@ -117,7 +117,7 @@ test("live player decodes and plays through the radio chain with keyup and relea
     createDynamicsCompressor: () => ({ ...node(), threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 } }),
     createWaveShaper: () => ({ ...node(), curve: null, oversample: "none" }),
     destination: {}, state: "running", currentTime: 0, sampleRate: 48000,
-    decodeAudioData: async () => ({ duration: 0.1 }),
+    decodeAudioData: async () => ({ duration: 0.1, sampleRate: 1000, getChannelData: () => new Float32Array(100).fill(0.5) }),
     createBufferSource: () => {
       const source = { ...node(), buffer: null, onended: () => {}, start: () => { queueMicrotask(() => source.onended()); }, stop: () => {} };
       sources.push(source);

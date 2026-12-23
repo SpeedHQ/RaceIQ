@@ -23,6 +23,7 @@ import { playerMemory } from "../../support/player-memory";
 describe("LMU Phase 1 player pipeline", () => {
   test("projects independent native energy and double-precision player channels with honest invalid and zero states", () => {
     const memory = playerMemory();
+    memory.writeInt32LE(1, LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY.currentSector);
     const frame = decodeLMUSourceFrame(encodeLMUSourceFrame(memory, 1000)!)!;
     const packet = normalizeLMUSourceFrame(frame)!;
     const projector = new LiveTelemetryProjector();
@@ -43,6 +44,7 @@ describe("LMU Phase 1 player pipeline", () => {
     expect(value("electronics.traction-control-level")).toBe(0);
     expect(value("electronics.abs-level")).toBe(0);
     expect(value("race.penalty-count")).toBe(2);
+    expect(value("timing.sector.current-index")).toBe(1);
     expect(schema.definitions.find((entry) => entry.semanticId === "fuel.state-of-charge")?.unit).toBe("%");
     expect(schema.definitions.find((entry) => entry.semanticId === "fuel.virtual-energy")?.unit).toBe("fraction");
     expect(schema.definitions.find((entry) => entry.semanticId === "diagnostics.regen-kw")?.unit).toBe("kW");
@@ -79,6 +81,31 @@ describe("LMU Phase 1 player pipeline", () => {
     const projection = new LiveTelemetryProjector().project({ packet, receivedAtMs: 1000 });
     const gap = new GapTrendTracker().feed(projection.radarFrame!, 1000);
     expect(gap?.trafficAhead.map((hazard) => hazard.carId)).toEqual(["3", "4"]);
+  });
+
+  test("opponents follow per-car telemetry between scoring updates and fall back to scoring without it", () => {
+    const memory = playerMemory();
+    const entry = LMU_TELEMETRY_INFO_OFFSET + LMU_TELEMETRY_INFO_SIZE;
+    memory.writeUInt8(2, LMU_TELEMETRY_HEADER_OFFSET);
+    memory.writeInt32LE(2, entry + LMU_TELEMETRY.id);
+    [101, 5, 202].forEach((value, axis) => memory.writeDoubleLE(value, entry + LMU_TELEMETRY.position + axis * 8));
+    memory.writeInt32LE(2, LMU_SCORING_INFO_OFFSET + LMU_SCORING_INFO.numberOfVehicles);
+    const scoring = LMU_SCORING_VEHICLES_OFFSET + LMU_SCORING_VEHICLE_SIZE;
+    memory.writeInt32LE(2, scoring + LMU_SCORING_VEHICLE.id);
+    memory.writeDoubleLE(-7.5, scoring + LMU_SCORING_VEHICLE.pathLateral);
+    memory.writeDoubleLE(-5, scoring + LMU_SCORING_VEHICLE.trackEdge);
+    const frame = decodeLMUSourceFrame(encodeLMUSourceFrame(memory, 1000)!)!;
+    const channels = Object.fromEntries(Object.entries({
+      "race.competitor.position": 2, "race.competitor.total-laps": 1,
+      "motion.competitor.position.x": 90, "motion.competitor.position.y": 4, "motion.competitor.position.z": 190,
+    }).map(([id, value]) => [id, { state: "ok", value }]));
+    const lmuContext = { playerVehicleId: 1, competitors: [2, 9].map((vehicleId) => ({ vehicleId, isPlayer: false, channels })), supplemental: [] } as unknown as NonNullable<typeof frame.lmuContext>;
+    const lmu = normalizeLMUSourceFrame({ ...frame, lmuContext })!.lmu!;
+    expect(lmu.competitorPositionX).toEqual([101, 90]);
+    expect(lmu.competitorPositionY).toEqual([5, 4]);
+    expect(lmu.competitorPositionZ).toEqual([-202, -190]);
+    expect(lmu.competitorPathLateral).toEqual([-7.5, null]);
+    expect(lmu.competitorTrackEdge).toEqual([-5, null]);
   });
 
   test("native lap fraction resolves boundaries and rejects invalid distance without inventing zero", () => {

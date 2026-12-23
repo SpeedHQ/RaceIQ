@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { isRadioEnabledForAnyGame } from "@raceiq/shared/racing/radio-callouts";
 import { readFile, rm, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
@@ -66,8 +67,7 @@ function defaultFeatureEnabled(): boolean {
   return featureFlags().liveSpotterEngineer;
 }
 function defaultAutomaticEnabled(): boolean {
-  const settings = loadSettings();
-  return settings.radioSpotterEnabled || settings.radioRaceEngineerEnabled;
+  return isRadioEnabledForAnyGame(loadSettings());
 }
 function parseLatestTag(location: string | null, locale: LiveEngineerCalloutLanguage): Candidate | null {
   const tag = location?.split("/").pop() ?? "";

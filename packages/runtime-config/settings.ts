@@ -5,7 +5,9 @@ import { normalizeHudHostname } from "@raceiq/shared/platform/network/hud-hostna
 import { resolveDataDir } from "./data-dir";
 import { isDesktopStartupOwned, isLaunchOnLoginEnabled } from "./platform/launch-on-login";
 import { LOCALE_CODES } from "@raceiq/shared/platform/i18n/locales";
-import { GameIdSchema } from "@raceiq/shared/games/ids";
+import { GameIdSchema, type GameId } from "@raceiq/shared/games/ids";
+import { FLAG_CALLOUT_MODES, type FlagCalloutMode } from "@raceiq/shared/racing/flag-sector-scope";
+import { radioCalloutsForGame } from "@raceiq/shared/racing/radio-callouts";
 import type { TireThresholdOverrides } from "@raceiq/shared/racing/live/tire-thresholds";
 import { DEFAULT_RECORDING_FREQUENCY_HZ, isRecordingRetentionPolicyValid } from "@raceiq/shared/platform/runtime/recording-frequency";
 import { DEFAULT_RADAR_SENSITIVITY, DEFAULT_BEEP_MAX_FREQUENCY_HZ, RADAR_SENSITIVITY_MIN, RADAR_SENSITIVITY_MAX, BEEP_MAX_FREQUENCY_HZ_MIN, BEEP_MAX_FREQUENCY_HZ_MAX } from "@raceiq/shared/telemetry/live/radar";
@@ -82,6 +84,12 @@ const AppSettingsSchema = z.object({
   radioProximityRadarSensitivity: z.number().min(RADAR_SENSITIVITY_MIN).max(RADAR_SENSITIVITY_MAX).default(DEFAULT_RADAR_SENSITIVITY),
   radioProximityBeepMaxFrequencyHz: z.number().min(BEEP_MAX_FREQUENCY_HZ_MIN).max(BEEP_MAX_FREQUENCY_HZ_MAX).default(DEFAULT_BEEP_MAX_FREQUENCY_HZ),
   radioStationaryCalloutsEnabled: z.boolean().default(true),
+  radioGameCallouts: z.partialRecord(GameIdSchema, z.object({
+    spotter: z.boolean().optional(),
+    raceEngineer: z.boolean().optional(),
+    stationaryCallouts: z.boolean().optional(),
+  })).default({}),
+  radioFlagCallouts: z.partialRecord(GameIdSchema, z.enum(FLAG_CALLOUT_MODES)).default({}),
   pocketTtsPath: z.string().default(""),
   liveEngineerVoiceIds: z.partialRecord(z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGES), z.string()).default({}),
   liveEngineerCalloutLanguage: z.enum(LIVE_ENGINEER_CALLOUT_LANGUAGE_SETTINGS).default("default"),
@@ -153,8 +161,13 @@ export function getProximityBeepSettings(): { volume: number; sensitivity: numbe
 }
 
 /** In-memory flag for keeping race engineer callouts running while the player car is stationary; never performs filesystem I/O. */
-export function getStationaryCalloutsEnabled(): boolean {
-  return cachedSettings.radioStationaryCalloutsEnabled;
+export function getStationaryCalloutsEnabled(gameId: GameId): boolean {
+  return radioCalloutsForGame(cachedSettings, gameId).stationaryCallouts;
+}
+
+/** In-memory flag callout mode for a game; never performs filesystem I/O. */
+export function getFlagCalloutMode(gameId: GameId): FlagCalloutMode {
+  return cachedSettings.radioFlagCallouts[gameId] ?? "all";
 }
 
 /** In-memory callout language for the live engineer; never performs filesystem I/O. */

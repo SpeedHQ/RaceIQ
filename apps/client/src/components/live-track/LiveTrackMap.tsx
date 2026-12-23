@@ -19,9 +19,10 @@ interface Props {
   /** Fills the parent's height, for broadcast overlays. */
   embedded?: boolean;
   zoom?: TrackMapZoom;
+  zoomLevel?: number;
 }
 
-export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = "full" }: Props) {
+export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = "full", zoomLevel }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const liveGapTrend = useTelemetryStore((state) => state.telemetryFrame?.context.gapTrend ?? null);
   const sample = useMemo(
@@ -161,7 +162,7 @@ export function LiveTrackMap({ view, gapTrend, issues, embedded = false, zoom = 
   }, [sample]);
 
   const drawRef = useRef(() => {});
-  drawRef.current = () => drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom });
+  drawRef.current = () => drawLiveTrack({ canvasRef, sample, outline, closed: outlineClosed, pitLines, noOutline, isRecorded, boundaries, issues, liveTraceRef, deadReckonedPosRef, lapDistRef, headingRef, zoom, zoomLevel });
 
   // Redraw
   useEffect(() => {
