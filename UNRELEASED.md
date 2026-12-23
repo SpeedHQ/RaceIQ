@@ -12,6 +12,7 @@
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
+- RaceIQ now uses less memory at startup while it processes saved sessions after an update.
 - Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
 - Pages and session tabs now open immediately while telemetry is still loading.
 - Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
