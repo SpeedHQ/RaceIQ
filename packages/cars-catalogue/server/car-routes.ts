@@ -19,7 +19,7 @@ import { ams2CarCatalog } from "@raceiq/game-ams2-metadata/index";
 // ─── Car model config paths ────────────────────────────────────────────────────
 
 import { gameCatalogDir } from "@raceiq/shared/platform/runtime/data-paths";
-// Optional local thumbnails extracted from the user's AMS2 installation.
+// Optional AMS2 thumbnails bundled under packages/game-ams2/assets/cars.
 function ams2CarImagePath(carId: string): string | null {
   if (!/^\d{1,10}$/.test(carId)) return null;
   const file = resolve(gameAssetsDir("ams2"), "cars", `${carId}.webp`);
