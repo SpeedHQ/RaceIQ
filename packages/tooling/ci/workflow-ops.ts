@@ -164,6 +164,8 @@ switch (operation) {
   }
   case "smoke-server": {
     const executable = join(process.cwd(), "dist", process.platform === "win32" ? "raceiq.exe" : "raceiq");
+    // Fails the job when the packaged binary cannot download and load the native speech library.
+    run([executable, "speech-check"]);
     const server = Bun.spawn([executable], { cwd: "dist", stdout: "inherit", stderr: "inherit" });
     try {
       let ready = false;

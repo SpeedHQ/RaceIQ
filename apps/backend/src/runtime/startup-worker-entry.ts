@@ -118,10 +118,10 @@ function formatFailure(error: unknown): string {
 const startupStages = {
   "replay-stale": registerStartupStage({
     name: "Stale session replay",
-    async run() {
+    async run(signal) {
       const counts = await replayStaleSessions((reprocessed) => {
         if (!stopping) port.postMessage({ type: "lap-reprocessed", reprocessed });
-      }, sessionIdHighWater);
+      }, sessionIdHighWater, signal);
       const stale = await countStaleSessions(ALL_DETECTOR_IDS, getAllServerGames().map((adapter) => adapter.id));
       return { ...counts, stale };
     },

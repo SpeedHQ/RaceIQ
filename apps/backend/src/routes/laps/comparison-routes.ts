@@ -216,7 +216,7 @@ export const comparisonRoutes = new Hono()
 
   .post("/api/laps/:id1/compare/:id2/chat", zValidator("param", CompareParamsSchema), zValidator("json", ChatBodySchema), async (c) => {
     const { id1, id2 } = c.req.valid("param");
-    const { messages } = c.req.valid("json");
+    const { messages, voice } = c.req.valid("json");
     if (id1 === id2) return c.json({ error: "Cannot compare a lap with itself" }, 400);
 
     const [lapA, lapB] = await loadComparisonLaps(id1, id2);
@@ -286,7 +286,7 @@ export const comparisonRoutes = new Hono()
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
         },
       );
 

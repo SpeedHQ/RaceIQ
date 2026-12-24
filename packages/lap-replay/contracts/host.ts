@@ -39,6 +39,7 @@ export interface ReplayComparisonAiProps {
   headerTarget?: HTMLDivElement | null;
   segments?: { name: string; startFrac: number; endFrac: number }[];
   onJumpToFrac?: (fraction: number) => void;
+  keyTerms?: string[];
 }
 export type ReplayButtonProps = BaseButton.Props & { variant?: "plain" | "app-outline" | "app-ghost"; size?: "content" | "icon-xs" };
 export type ReplayTabsProps = Omit<BaseTabs.Root.Props, "value" | "defaultValue" | "onValueChange"> & {
