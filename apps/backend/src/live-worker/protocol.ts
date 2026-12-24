@@ -1,7 +1,7 @@
+import type { MessagePort } from "node:worker_threads";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -106,7 +106,8 @@ export type MainToWorker =
   | { type: "settings-saved" }
   | { type: "active-experiment"; id: number | null }
   | { type: "live-issues"; enabled: boolean }
-  | { type: "engineer-message"; message: LiveEngineerDeliveryStatusV3 }
+  /** Direct channel to the radio worker; null while there is none. */
+  | { type: "radio-port"; port: MessagePort | null }
   | { type: "strategy-history"; event: StrategyHistoryUpdatedMessage }
   | { type: "race-plans"; gameId: GameId }
   | { type: "inputs"; inputs: LiveInputs }

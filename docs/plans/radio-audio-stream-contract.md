@@ -23,13 +23,13 @@ Clients never receive line text, priorities or deadlines for playback, and keep 
 
 1. The client opens `ws(s)://<backend>/api/live-engineer/audio?client=desktop|browser`.
 2. The backend sends `{ "type": "audio-endpoint", "protocolVersion": 1, "port": 53140 }`. `port` is `null` when the direct socket is unavailable.
-3. The client tries `ws://<same host>:<port>/audio?client=...`. On success it closes the first socket. If that fails within 1 s, `port` is `null`, or the page is served over HTTPS, it stays on the first socket, where the main thread relays the same stream.
+3. The client tries `ws://<same host>:<port>/audio?client=...`. On success it closes the first socket once the direct one has sent `audio-format`. If that fails within 1 s, `port` is `null`, or the page is served over HTTPS, it stays on the first socket, where the main thread relays the same stream.
 
 Rules:
 
-- Both sockets apply the backend's Host, Origin and cross-site checks. Same-PC callers with a loopback address need no sign-in, which the native client depends on. Every other caller must be signed in.
+- Both sockets apply the backend's Host, Origin and cross-site checks. Same-PC callers with a loopback address need no sign-in, which the native client depends on. Every other caller must be signed in. A proxy on the same PC must send `X-Forwarded-*` headers, otherwise its remote callers look local.
 - An unknown `client` value is rejected with HTTP 400. Unknown message types are ignored.
-- The endpoint exists even when `liveSpotterEngineer` is off, because proximity beeps do not depend on that flag.
+- The endpoint always exists. `liveSpotterEngineer` keeps gating lines and proximity beeps where they are produced, so with it off only previews and test lines are heard.
 - A browser opens the socket only where it registers as a radio sink today: in the app shell, when the desktop app does not own startup.
 
 ## Messages
@@ -39,7 +39,7 @@ Server to client:
 | Frame | Shape | Meaning |
 |---|---|---|
 | Text | `{ "type": "audio-endpoint", "protocolVersion": 1, "port": number \| null }` | First message on the main socket only |
-| Text | `{ "type": "audio-format", "protocolVersion": 1, "sampleRate": 48000, "channels": 2, "encoding": "s16le", "packetMs": 20 }` | Sent once before any audio, on whichever socket carries it |
+| Text | `{ "type": "audio-format", "protocolVersion": 1, "sampleRate": 48000, "channels": 2, "encoding": "s16le", "packetMs": 20 }` | Sent once per socket before any audio. On the main socket it follows `audio-endpoint` at once, even when a port is offered |
 | Binary | 3840 bytes: 960 interleaved stereo frames, signed 16-bit little-endian | One 20 ms packet |
 
 Client to server:
@@ -61,7 +61,7 @@ There are no played, started or completed messages. A client that receives an un
 
 ## Active client
 
-Exactly one ready client receives audio. A ready `desktop` client wins; otherwise the longest-connected ready `browser` client. When the active client disconnects or becomes not ready, the next packet goes to the next candidate.
+Exactly one ready client receives audio. A ready `desktop` client wins; otherwise the longest-connected ready `browser` client. When the active client disconnects or becomes not ready, the next packet goes to the next candidate. A gap of up to 50 ms without a ready client does not fail a line, so a client can change sockets.
 
 ## Lines and delivery status
 

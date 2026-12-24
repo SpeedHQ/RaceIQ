@@ -21,7 +21,7 @@ export interface RadioStationOptions {
 
 /** Queues, renders, mixes and paces all radio audio. It owns its own wake-up timer. */
 export interface RadioStation {
-  receiveLine(line: LiveEngineerVoiceLineMessageV3, currentSessionTimeMs?: number): void;
+  receiveLine(line: LiveEngineerVoiceLineMessageV3): void;
   playAnnouncement(text: string, volume: number): void;
   playBeep(pan: number, volume: number): void;
   applySettings(settings: RadioStationSettings): void;
