@@ -5,7 +5,6 @@
 @import "tw-shimmer";
 @import "./styles/theme.css";
 @import "./styles/branding.css";
-@import "./components/SessionRecap.css";
 @plugin "@tailwindcss/typography";
 @import "@raceiq/tracks-catalogue/tailwind.css";
 @import "@raceiq/cars-catalogue/tailwind.css";

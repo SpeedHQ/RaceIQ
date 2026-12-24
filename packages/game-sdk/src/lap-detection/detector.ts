@@ -30,6 +30,10 @@ import {
   type OrdinalEngineState,
 } from "@raceiq/telemetry-core/processor/ordinal-engine";
 
+function sourceEventIdOf(packet: TelemetryPacket): string | null {
+  const id = packet.f1?.weekendLinkIdentifier ?? packet.iracing?.subSessionId;
+  return id ? String(id) : null;
+}
 
 export interface SessionState {
   sessionId: number;
@@ -38,6 +42,7 @@ export interface SessionState {
   carPI: number;
   gameId: GameId;
   sessionUID?: string; // F1 session UID for reliable session boundary detection
+  sourceEventId?: string | null;
   bestLapTime: number; // best valid lap time in current session (0 = none yet)
 }
 
@@ -264,18 +269,35 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this._loggedFeedOnce = true;
     }
     await this.engine.feed(packet, rawByteOffset, rawOrdinal);
+    await this.fillSourceEventId(packet);
+  }
+
+  // Some games report the event ID only after the session row already exists.
+  private async fillSourceEventId(packet: TelemetryPacket): Promise<void> {
+    const session = this.currentSession;
+    if (!session || session.sourceEventId || session.gameId !== packet.gameId || session.sessionUID !== packet.sessionUID) return;
+    const sourceEventId = sourceEventIdOf(packet);
+    if (!sourceEventId) return;
+    session.sourceEventId = sourceEventId;
+    try {
+      await this.db.fillSessionSourceEventId?.(session.sessionId, sourceEventId);
+    } catch (err) {
+      console.error(`[LapDetector] Failed to store event ID:`, (err as Error).message);
+    }
   }
 
 
 
   private async startNewSession(packet: TelemetryPacket): Promise<SessionState | null> {
     const gameId = packet.gameId;
-    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType;
+    const iracingType = packet.iracing?.sessionType === "unknown" ? undefined : packet.iracing?.sessionType;
+    const sessionType = packet.f1?.sessionType ?? packet.lmu?.sessionType ?? packet.ams2?.sessionType ?? iracingType;
+    const sourceEventId = sourceEventIdOf(packet);
     const carId = packet.carId;
     const trackId = packet.trackId;
     let sessionId: number;
     try {
-      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType);
+      sessionId = await this.db.insertSession(carId, trackId, gameId, sessionType, undefined, undefined, sourceEventId);
     } catch (err) {
       console.error(`[LapDetector] Failed to insert session:`, (err as Error).message);
       return null;
@@ -287,6 +309,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       carPI: packet.CarPerformanceIndex,
       gameId,
       sessionUID: packet.sessionUID,
+      sourceEventId,
       bestLapTime: 0,
     };
     console.log(

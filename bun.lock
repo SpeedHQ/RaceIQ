@@ -340,9 +340,7 @@
     "packages/cars-catalogue": {
       "name": "@raceiq/cars-catalogue",
       "dependencies": {
-        "@base-ui/react": "^1.9.0",
         "@hono/zod-validator": "0.9.1",
-        "@raceiq/frontend-pure": "workspace:*",
         "@raceiq/game-ac-evo-metadata": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/game-ams2-metadata": "workspace:*",
@@ -352,7 +350,6 @@
         "@raceiq/game-iracing-metadata": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",
         "@raceiq/shared": "workspace:*",
-        "@tanstack/react-query": "^5.108.7",
         "@tanstack/react-router": "^1.171.0",
         "hono": "5.0.3",
         "react": "^19.3.1",

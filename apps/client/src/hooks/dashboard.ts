@@ -68,9 +68,9 @@ export function useDashboard(period: PeriodKey) {
       const response = await client.api.dashboard.$get({ query: { from, to } }, gameId ? { headers: { "X-Game-Id": gameId } } : undefined);
       return rpcJson<DashboardResponse>(response);
     },
-    // Each refresh moves the time window, so the key changes; without this the page falls back to skeletons.
+    // A refresh or another period changes the key; without this the whole page falls back to skeletons.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === gameId && previousQuery.queryKey[2] === period ? previous : undefined,
+      previousQuery?.queryKey[1] === gameId ? previous : undefined,
   });
   return { ...query, gameId, from, to };
 }

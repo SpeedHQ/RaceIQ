@@ -173,6 +173,9 @@ export const createCarRoutes = ({ getDiscoveredCarName, listDiscoveredCars, tryG
     const cars = Array.from(fmCarCatalog.entries()).map(([ordinal, car]) => ({
       id: String(ordinal),
       name: `${car.year} ${car.make} ${car.model}`,
+      year: car.year,
+      make: car.make,
+      model: car.model,
       specs: getFmCarSpecs(ordinal),
     }));
     cars.sort((a, b) => a.name.localeCompare(b.name));

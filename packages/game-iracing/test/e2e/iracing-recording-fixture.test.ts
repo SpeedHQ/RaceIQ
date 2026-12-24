@@ -34,6 +34,7 @@ describe("committed iRacing recorder fixture", () => {
         carId: "42",
         trackId: "99",
         gameId: "iracing",
+        sourceEventId: "456",
       },
     ]);
     expect(roadAmericaRecording.carModel).toBe("GT3 Test Car");
@@ -95,6 +96,7 @@ describe("committed iRacing seed fixture", () => {
         carId: "206",
         trackId: "192",
         gameId: "iracing",
+        sourceEventId: "456",
       },
     ]);
     expect(recording.carModel).toBe("Aston Martin Vantage GT3 EVO");

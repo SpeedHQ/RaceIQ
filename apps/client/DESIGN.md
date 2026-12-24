@@ -161,7 +161,7 @@ A near-black instrument-panel base with one cyan accent doing all the signaling;
 
 ### Branding Palette
 
-- Product, vehicle-manufacturer, and F1-team colors are editable in `src/styles/branding.css`. Components select identity with `data-game-brand`, `data-car-brand`, or `data-team-brand`; React and game adapters do not own brand color values.
+- Product colors are editable in `src/styles/branding.css`. Components select identity with `data-game-brand`; React and game adapters do not own brand color values.
 
 ### Named Rules
 

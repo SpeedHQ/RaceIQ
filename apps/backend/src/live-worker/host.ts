@@ -1,0 +1,369 @@
+import { Worker } from "node:worker_threads";
+import { Effect, Fiber } from "effect";
+import { IS_COMPILED } from "@raceiq/runtime-config/paths";
+import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
+import { client } from "@raceiq/db";
+import { getActiveExperiment, subscribeActiveExperiment } from "@raceiq/db/active-experiment";
+import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
+import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
+import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
+import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
+import { isSessionActive, liveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
+import { setRemoteLivePipeline, type RemoteLivePipeline, type RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyChanges, setActiveStrategySession, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
+import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
+import { notifyDriverProfileLap } from "../driver-profile/runner";
+import { httpAccess } from "../runtime/http-access";
+import { iracingCaptureManager } from "../runtime/iracing-capture";
+import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
+import { enqueueLmuOpponentIndex } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { registerActiveLmuOpponentSource } from "@raceiq/backend-core/session-capture/storage-activity";
+import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
+import { answerCall, createCaller } from "./calls";
+import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
+
+const INITIAL_RESTART_DELAY_MS = 250;
+const MAX_RESTART_DELAY_MS = 10_000;
+const STABLE_RUN_MS = 60_000;
+/** Longer than a pit stop, when Forza sends nothing. */
+const UDP_QUIET_MS = 120_000;
+const STOP_TIMEOUT_MS = 30_000;
+const IDLE_STATE: RemoteLiveState = { session: null, fuelHistory: [], tireWearHistory: [], sessionLaps: [], active: false, recordingSessionIds: [] };
+
+interface LiveWorkerHostOptions {
+  createWorker?(data: LiveWorkerData): Worker;
+  /** Port clients use for `/ws`. */
+  mainHttpPort?: number;
+}
+
+type PipelineMessage = Exclude<WorkerToMain, WriteLeaseRequest>;
+type PipelineMessageHandlers = { [Type in PipelineMessage["type"]]: (message: Extract<PipelineMessage, { type: Type }>) => void };
+
+function createLiveWorker(workerData: LiveWorkerData): Worker {
+  return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
+}
+
+/** Runs one worker until it exits. */
+class LiveWorkerRun {
+  readonly exited: Promise<void>;
+  private readonly worker: Worker;
+  readonly calls;
+  private readonly authority;
+  private readonly unsubscribes: (() => void)[];
+  private readonly heldLocks = new Map<number, () => void>();
+  private nextLockId = 0;
+  private alive = true;
+  private stopping = false;
+  private applyingWorkerEvent = false;
+  private identity = "";
+  private socketPort: number | null = null;
+  private advertised = false;
+  private readonly opponentSources = new Map<number, () => void>();
+  private readonly onUdpCounters: (counters: UdpCounters) => void;
+  private strategySessionId: number | null = null;
+
+  constructor(worker: Worker, onUdpCounters: (counters: UdpCounters) => void) {
+    this.worker = worker;
+    this.onUdpCounters = onUdpCounters;
+    this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
+    this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
+    this.unsubscribes = [
+      subscribeSettingsSaved(() => this.post({ type: "settings-saved" })),
+      subscribeActiveExperiment((id) => this.post({ type: "active-experiment", id })),
+      subscribeRacePlans((gameId) => this.post({ type: "race-plans", gameId })),
+      subscribeStrategyHistory((event) => {
+        if (!this.applyingWorkerEvent) this.post({ type: "strategy-history", event });
+      }),
+    ];
+    setRemoteLivePipeline(this.pipeline);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.exited = promise;
+    worker.on("message", (message: WorkerToMain) => this.receive(message));
+    worker.on("error", (error) => console.error("[LiveWorker] Worker failed:", error));
+    worker.on("exit", (code) => { void this.cleanUp(code).then(resolve); });
+  }
+
+  stop(): void {
+    this.stopping = true;
+    this.post({ type: "stop" });
+  }
+
+  terminate(): void {
+    void this.worker.terminate();
+  }
+
+  /** Clients switch to the worker's socket while it is advertised. */
+  advertise(active: boolean): void {
+    this.advertised = active;
+    if (this.alive) wsManager.setLiveSocketPort(active ? this.socketPort : null);
+  }
+
+  post(message: MainToWorker): void {
+    if (this.alive) this.worker.postMessage(message);
+  }
+
+  private readonly pipeline: RemoteLivePipeline & { state: RemoteLiveState } = {
+    state: IDLE_STATE,
+    recoverDeletedSessions: async (sessionIds) =>
+      this.pipeline.state.recordingSessionIds.some((id) => sessionIds.includes(id)) && this.calls.call("recoverDeletedSessions", sessionIds),
+    clearStrategyHistory: (sessionId, driverKey) => this.calls.call("clearStrategyHistory", sessionId, driverKey),
+    awaitSessionCaptureClosed: async (sessionId) =>
+      !this.pipeline.state.recordingSessionIds.includes(sessionId) || this.calls.call("awaitSessionCaptureClosed", sessionId),
+    setLiveIssuesEnabled: (enabled) => this.post({ type: "live-issues", enabled }),
+    handleLiveEngineerMessage: (message) => this.post({ type: "engineer-message", message }),
+  };
+
+  private readonly hostCalls: LiveHostCalls = {
+    acquireMaintenanceLock: () => {
+      const { promise: acquired, resolve: grant } = Promise.withResolvers<number>();
+      void withSessionCaptureMaintenanceLock(async () => {
+        if (!this.alive) return;
+        const { promise: released, resolve: release } = Promise.withResolvers<void>();
+        const lockId = this.nextLockId++;
+        this.heldLocks.set(lockId, release);
+        grant(lockId);
+        await released;
+      });
+      return acquired;
+    },
+    finalizeSessionResult: async (sessionId, gameId) => { await reconcileSessionResult(sessionId, gameId); },
+  };
+
+  private readonly handlers: PipelineMessageHandlers = {
+    reply: (message) => this.calls.receive(message),
+    call: (message) => { void answerCall<LiveHostCalls>(this.hostCalls, message, (reply) => this.post(reply)); },
+    ready: (message) => {
+      this.socketPort = message.socketPort;
+      this.advertise(this.advertised);
+    },
+    "udp-counters": (message) => this.onUdpCounters(message.counters),
+    "opponent-source": (message) => { this.opponentSources.set(message.id, registerActiveLmuOpponentSource(message.path, message.kind)); },
+    "opponent-source-release": (message) => this.releaseOpponentSource(message.id),
+    "opponent-index": (message) => { enqueueLmuOpponentIndex(message.path); },
+    state: (message) => this.applyState(message.state, message.strategySessionId),
+    relay: (message) => {
+      wsManager.recordRemotePackets(message.packets, message.samples);
+      if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
+      if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
+      this.post({
+        type: "relay-ack",
+        demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
+      });
+    },
+    "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
+    log: (message) => console[message.level](message.text),
+    stopped: () => this.terminate(),
+    idle: () => { wsManager.clearRemoteTelemetry(); },
+    notification: (message) => {
+      if (message.payload.type === "session-laps") clearPaceEvidenceCache();
+      wsManager.broadcastNotification(message.payload);
+    },
+    "lmu-context": (message) => { wsManager.publishRemoteLmuContext(message.context); },
+    "iracing-logging": (message) => { iracingCaptureManager.observe(message, message.frameTimeMs); },
+    "iracing-identity": (message) => {
+      void registerLiveIRacingIdentity(backendGameHostPorts.identities, message.identity)
+        .catch((error) => console.error("[LiveWorker] iRacing identity refresh failed:", error));
+    },
+    "dev-state": (message) => { wsManager.broadcastDevState(message.payload); },
+    "pipeline-event": (message) => {
+      if (message.event.durable) wsManager.broadcastNotification({ type: "pipeline-event", event: message.event });
+      wsManager.broadcastDevEvent(message.event);
+    },
+    "strategy-history": (message) => {
+      this.applyingWorkerEvent = true;
+      publishStrategyChanges([message.event]);
+      this.applyingWorkerEvent = false;
+    },
+    "dashboard-updated": () => { wsManager.notifyDashboardUpdated(); },
+    "driver-profile-lap": (message) => { notifyDriverProfileLap(message.gameId); },
+  };
+
+  private receive(message: WorkerToMain): void {
+    const handle = (this.handlers as Partial<Record<string, (message: WorkerToMain) => void>>)[message.type];
+    if (handle) handle(message);
+    else this.authority.receive(message as WriteLeaseRequest);
+  }
+
+  private releaseLock(lockId: number): void {
+    this.heldLocks.get(lockId)?.();
+    this.heldLocks.delete(lockId);
+  }
+
+  private releaseOpponentSource(id: number): void {
+    this.opponentSources.get(id)?.();
+    this.opponentSources.delete(id);
+  }
+
+  private applyState(state: RemoteLiveState, strategySessionId: number | null): void {
+    if (strategySessionId !== this.strategySessionId) {
+      this.strategySessionId = strategySessionId;
+      setActiveStrategySession(strategySessionId);
+    }
+    this.pipeline.state = state;
+    const identity = state.session ? `${state.session.carId}:${state.session.trackId}` : "";
+    if (identity === this.identity) return;
+    this.identity = identity;
+    if (state.session?.gameId !== "ac-evo") return;
+    // The worker may have just named this car or track; main keeps its own catalogue.
+    void Promise.all([hydrateDiscoveredAcEvoCars(), hydrateDiscoveredAcEvoTracks()])
+      .catch((error) => console.error("[LiveWorker] AC Evo identity refresh failed:", error));
+  }
+
+  private async cleanUp(code: number): Promise<void> {
+    this.alive = false;
+    const crashed = !this.stopping;
+    if (crashed) console.error(`[LiveWorker] Worker exited unexpectedly (${code}); restarting`);
+    for (const unsubscribe of this.unsubscribes) unsubscribe();
+    this.calls.close("Live worker exited");
+    setRemoteLivePipeline(null);
+    if (this.strategySessionId !== null) setActiveStrategySession(null);
+    wsManager.setLiveSocketPort(null);
+    wsManager.clearRemoteTelemetry();
+    for (const lockId of [...this.heldLocks.keys()]) this.releaseLock(lockId);
+    for (const id of [...this.opponentSources.keys()]) this.releaseOpponentSource(id);
+    try {
+      await this.authority.workerExited();
+      await this.authority.stop();
+      if (crashed && !isSessionActive()) await interruptActiveStrategyStints();
+    } catch (error) {
+      console.error("[LiveWorker] Cleanup after worker exit failed:", error);
+    }
+  }
+}
+
+function stopRun(run: LiveWorkerRun): Effect.Effect<void> {
+  return Effect.sync(() => run.stop()).pipe(
+    Effect.andThen(Effect.interruptible(Effect.promise(() => run.exited))),
+    Effect.timeoutOrElse({
+      duration: STOP_TIMEOUT_MS,
+      orElse: () => Effect.promise(async () => {
+        console.error("[LiveWorker] Worker did not stop in time; terminating it");
+        run.terminate();
+        await run.exited;
+      }),
+    }),
+  );
+}
+
+/** Keeps the live worker running, and tells it which games and UDP port to read. */
+export class LiveWorkerHost implements UdpSource {
+  counters: UdpCounters = NO_UDP_COUNTERS;
+  private readonly options: LiveWorkerHostOptions;
+  private supervisor: Fiber.Fiber<void> | null = null;
+  private run: LiveWorkerRun | null = null;
+  private nextRun = Promise.withResolvers<LiveWorkerRun>();
+  /** Totals of the runs before this one, so counters never go back. */
+  private earlierCounters: UdpCounters = NO_UDP_COUNTERS;
+  private inputs: LiveInputs = { games: [], runningGameId: null, udp: null };
+  private lastUdpTelemetryAt = -Infinity;
+
+  constructor(options: LiveWorkerHostOptions = {}) {
+    this.options = options;
+  }
+
+  /** Starts the worker. Name the inputs first, or change them at any time. */
+  launch(): void {
+    this.supervisor ??= Effect.runFork(this.supervise());
+  }
+
+  async shutDown(): Promise<void> {
+    if (this.supervisor) await Effect.runPromise(Fiber.interrupt(this.supervisor));
+    this.supervisor = null;
+    this.run = null;
+  }
+
+  /** Repeat while games run: a source that failed to start is tried again. */
+  setGames(games: readonly NativeGame[]): void {
+    if (games.length === 0 && this.inputs.games.length === 0) return;
+    this.updateInputs({ games });
+  }
+
+  gameChanged(runningGameId: string | null): void {
+    this.updateInputs({ runningGameId });
+  }
+
+  async start(port: number, hostname: string): Promise<number> {
+    const udp = { port, hostname };
+    this.inputs = { ...this.inputs, udp };
+    const run = this.run ?? await this.nextRun.promise;
+    return run.calls.call("startUdp", udp);
+  }
+
+  async stop(): Promise<void> {
+    this.inputs = { ...this.inputs, udp: null };
+    await this.run?.calls.call("stopUdp").catch(() => {});
+  }
+
+  async getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null> {
+    const buffers = await this.run?.calls.call("getDebugBuffers", game).catch(() => null);
+    return buffers ? {
+      physics: Buffer.from(buffers.physics),
+      graphics: Buffer.from(buffers.graphics),
+      staticData: Buffer.from(buffers.staticData),
+    } : null;
+  }
+
+  private updateInputs(change: Partial<LiveInputs>): void {
+    this.inputs = { ...this.inputs, ...change };
+    this.run?.post({ type: "inputs", inputs: this.inputs });
+    this.advertise();
+  }
+
+  private receiveCounters(current: UdpCounters): void {
+    const earlier = this.earlierCounters;
+    const counters = {
+      ...current,
+      totalPackets: earlier.totalPackets + current.totalPackets,
+      droppedPackets: earlier.droppedPackets + current.droppedPackets,
+      acceptedPackets: earlier.acceptedPackets + current.acceptedPackets,
+    };
+    if (counters.acceptedPackets > this.counters.acceptedPackets) this.lastUdpTelemetryAt = performance.now();
+    this.counters = counters;
+    this.advertise();
+  }
+
+  /** Clients take telemetry from the worker only while it has some, so replays on this thread reach them too. */
+  private advertise(): void {
+    const { games, runningGameId } = this.inputs;
+    this.run?.advertise(games.length > 0 || runningGameId !== null || performance.now() - this.lastUdpTelemetryAt < UDP_QUIET_MS);
+  }
+
+  private supervise(): Effect.Effect<void> {
+    const startRun = Effect.sync(() => {
+      const createWorker = this.options.createWorker ?? createLiveWorker;
+      this.earlierCounters = this.counters;
+      this.counters = { ...this.counters, forzaRaceActive: false };
+      const run = new LiveWorkerRun(createWorker({
+        mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
+        authenticated: httpAccess.usesSessions,
+        activeExperimentId: getActiveExperiment(),
+        liveIssuesEnabled: liveIssuesEnabled(),
+        inputs: this.inputs,
+      }), (counters) => this.receiveCounters(counters));
+      this.run = run;
+      this.advertise();
+      this.nextRun.resolve(run);
+      return run;
+    });
+    const endRun = Effect.sync(() => {
+      this.run = null;
+      this.nextRun = Promise.withResolvers();
+    });
+    const runOnce = Effect.scoped(Effect.gen(function* () {
+      const run = yield* Effect.acquireRelease(startRun, stopRun);
+      yield* Effect.promise(() => run.exited);
+    })).pipe(Effect.ensuring(endRun));
+    return Effect.gen(function* () {
+      let delayMs = INITIAL_RESTART_DELAY_MS;
+      while (true) {
+        const startedAt = performance.now();
+        yield* runOnce;
+        if (performance.now() - startedAt > STABLE_RUN_MS) delayMs = INITIAL_RESTART_DELAY_MS;
+        yield* Effect.sleep(delayMs);
+        delayMs = Math.min(delayMs * 2, MAX_RESTART_DELAY_MS);
+      }
+    });
+  }
+}

@@ -142,3 +142,10 @@ test("parser publishes session time left in milliseconds", () => {
     },
   ]);
 });
+
+test("decodes the weekend link identifier, 0 when the packet is too short", () => {
+  const body = Buffer.alloc(655);
+  body.writeUInt32LE(2_738_640_918, 645);
+  expect(decodeF1Session(body)?.weekendLinkIdentifier).toBe(2_738_640_918);
+  expect(decodeF1Session(body.subarray(0, 648))?.weekendLinkIdentifier).toBe(0);
+});
