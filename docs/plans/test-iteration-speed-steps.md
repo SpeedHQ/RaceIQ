@@ -1051,6 +1051,8 @@ bun run test:integration
 - `2.7-b`: the three legs together run each file exactly once.
 - `2.7-c`: no job is killed in five consecutive runs of every leg.
 
+**Result.** Integration runs in three legs, balanced by times from ten `main` runs; the files shortened by step 2.6 use new local times. Together the legs run each of the 233 files exactly once, which a test checks over the real lists. Unlike task 3, the whole-recording replays are spread instead of reserved for leg 1: two processes per runner would otherwise replay two F1 recordings at once. A leg runs one file per process, so a killed process names its file. Job time and memory (`2.7-a`, `2.7-c`) still have to be measured in CI.
+
 **Validation.** S9.
 
 **Rollback.** Set the matrix back to one leg.

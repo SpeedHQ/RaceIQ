@@ -222,6 +222,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -256,6 +257,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -289,6 +291,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -322,6 +325,10 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
+        "$TURBO_ROOT$/packages/tooling/test/integration-timings.json",
+        "$TURBO_ROOT$/apps/*/test/integration-files.txt",
+        "$TURBO_ROOT$/packages/*/test/integration-files.txt",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",
@@ -340,11 +347,12 @@
         "RACEIQ_LOG_LEVEL",
         "RACEIQ_TEST_ARCH",
         "RACEIQ_TEST_BUN_VERSION",
+        "RACEIQ_TEST_LEG",
         "RACEIQ_TEST_PLATFORM",
         "BUN_TEST_WORKERS",
         "RACEIQ_TEST_SELECTION_DIGEST"
       ],
-      "passThroughEnv": ["RACEIQ_TEST_SELECTION"],
+      "passThroughEnv": ["RACEIQ_TEST_SELECTION", "RACEIQ_TEST_REPORT_DIR"],
       "outputs": [],
       "cache": true
     },
@@ -355,6 +363,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/tooling/test/run-suite.ts",
+        "$TURBO_ROOT$/packages/tooling/test/suite-legs.ts",
         "$TURBO_ROOT$/packages/tooling/test/check-shards.ts",
         "$TURBO_ROOT$/packages/tooling/test/owners.ts",
         "$TURBO_ROOT$/packages/tooling/test/list-test-files.ts",

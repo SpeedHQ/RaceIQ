@@ -213,6 +213,9 @@ jobs:
       - mars-retry-3
     env:
       BUN_TEST_WORKERS: "1"
+      # Only the integration matrix has legs; elsewhere both stay empty.
+      RACEIQ_TEST_LEG: ${{ matrix.leg && format('{0}/3', matrix.leg) || '' }}
+      RACEIQ_TEST_REPORT_DIR: ${{ matrix.leg && 'test-reports' || '' }}
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
     steps:
@@ -333,7 +336,7 @@ jobs:
         id: turbo-cache
         uses: ./.github/actions/turbo-cache
         with:
-          scope: ${{ matrix.suite }}
+          scope: ${{ matrix.suite }}${{ matrix.leg }}
 
       - name: Set fixture cache path
         shell: bash
@@ -342,8 +345,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}-${{ runner.os }}-
+          key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)
@@ -363,13 +366,25 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
 
+      - name: Upload integration test times
+        if: ${{ !cancelled() && matrix.leg }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: raceiq-integration-times-${{ matrix.leg }}
+          path: test-reports
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
   test-integration:
-    name: test (${{ matrix.suite }})
+    name: test (${{ matrix.suite }} ${{ matrix.leg }}/3)
     timeout-minutes: 30
     needs: plan
     strategy:
+      fail-fast: false
       matrix:
         suite: [integration]
+        leg: [1, 2, 3]
     runs-on: *suite-runner
     env: *suite-env
     steps: *suite-steps

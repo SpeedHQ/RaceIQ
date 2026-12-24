@@ -109,6 +109,8 @@ bun run test:integration -- --filter=@raceiq/game-acc --summarize
 bun packages/tooling/test/run-turbo.ts test:unit test:tooling test:integration --affected
 ```
 
+`RACEIQ_TEST_LEG=2/3` limits the integration suite to one of three parts and runs one file per process; without it every file runs. The split covers all packages together and uses the seconds in `test/integration-timings.json`; a file without a time counts as the median. To refresh the times, download the `raceiq-integration-times-*` artifacts of a `main` run and run `bun packages/tooling/ci/update-integration-timings.ts <directory>`.
+
 In CI, affected packages run whole and passing results are reused from the task cache; choosing single files is local only.
 
 Affected runs require resolvable `TURBO_SCM_BASE` and `TURBO_SCM_HEAD`; otherwise
@@ -141,7 +143,7 @@ libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.
 
 In CI, the unit and tooling suites run in `test-fast` and the integration suite
-in `test-integration`. E2E and visual checks wait for `build`, `test`, and
+in three `test-integration` legs. E2E and visual checks wait for `build`, `test`, and
 `test-fast`, not for `test-integration`. An integration failure can appear while
 they run, and `CI result` is still red.
 Database seeding starts right after planning. The suite jobs set
