@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 to 1.5 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c` and `1.3-a` need CI runs.
+Status: approved, in progress. Steps 1.1 to 1.6 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c`, `1.3-a` and `1.6-a` to `1.6-c` need CI runs. An admin must still require `CI result`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -377,6 +377,7 @@ Three more tests failed in complete runs of the feature and are fixed:
 Repeated alone, `G1` passes 20 of 20, the live card 20 of 20 and `reprocess` 20 of 20.
 
 The repeats with the feature were 2, not 20: one complete run takes over 30 minutes of machine time. The four remaining tests and the three above passed in both. One other test failed once and passed on retry: `E1/E2/E6/E7/E8/E9 native ingestion…` counted 18 fuel laps live and 19 after a server restart. Its cause is not known yet and must be found before step 2.5.
+
 **Validation.** S24.
 
 **Rollback.** Revert the individual spec or product fix.
@@ -508,6 +509,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 - `1.6-a`: AC2. A pull request with a deliberately failing test cannot be merged.
 - `1.6-b`: a documentation-only pull request can be merged.
 - `1.6-c`: AC1. Five `main` runs in a row pass without reruns.
+
+**Result.** `CI result` runs on every pull request and push, and reports one line per job. A failing job, a missing plan and a job that should have run but did not each give exit code 1. `test-recordings`, added in step 1.3, is covered as well. The check is not required yet: tasks 5 and 6 follow after the merge.
 
 **Validation.** S1, S2, S11.
 

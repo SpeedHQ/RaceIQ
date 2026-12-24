@@ -75,6 +75,7 @@
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
+- Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.

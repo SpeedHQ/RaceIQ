@@ -476,3 +476,22 @@ jobs:
       base-ref: ${{ github.event.pull_request.base.sha }}
       responsive: ${{ fromJSON(needs.plan.outputs.verification).responsive }}
       storybook: ${{ fromJSON(needs.plan.outputs.verification).storybook }}
+
+  ci-result:
+    name: CI result
+    if: ${{ always() }}
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-suites, test-recordings, changelog, fallow, playwright-e2e, visual-regression]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: packages/tooling/ci
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Evaluate job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PLANNING_SKIPPED: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || startsWith(github.head_ref, 'release/v')) }}
+        run: bun packages/tooling/ci/ci-result.ts
