@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
 import { availableHttpPort } from "./available-port";
@@ -22,8 +22,10 @@ const dumpGame = parseDumpGame(process.argv.slice(2));
 const serverPort = process.env.SERVER_PORT ?? String(await availableHttpPort());
 const vitePort = String(await availableHttpPort());
 const viteUrl = `http://127.0.0.1:${vitePort}/`;
+const dataDirectory = resolve(process.env.RACEIQ_DESKTOP_DATA_DIR || process.env.DATA_DIR || "data");
 const environment = {
   ...process.env,
+  RACEIQ_DESKTOP_DATA_DIR: dataDirectory,
   SERVER_PORT: serverPort,
   RACEIQ_DEV_SERVER_HOST: "127.0.0.1",
   RACEIQ_DESKTOP_DEV_URL: viteUrl,
@@ -56,7 +58,7 @@ while (!(await fetch(viteUrl).then((response) => response.ok, () => false))) {
   if (Date.now() > deadline) throw new Error(`Vite did not become ready at ${viteUrl}`);
   await Bun.sleep(200);
 }
-console.log(`[Dev] Desktop dashboard: ${viteUrl}; backend HTTP: ${serverPort}`);
+console.log(`[Dev] Desktop dashboard: ${viteUrl}; backend HTTP: ${serverPort}; data: ${dataDirectory}`);
 
 // `tauri dev` kills the host to rebuild, leaving a ghost tray icon per restart on Windows.
 // Watch the native sources here instead and ask the host to quit gracefully first.

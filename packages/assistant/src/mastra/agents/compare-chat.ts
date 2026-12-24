@@ -14,7 +14,7 @@ import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
-import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
   return new Agent({
@@ -31,6 +31,7 @@ export function createCompareChatAgent(resolveLapCorners: ResolveLapCorners, gen
       "\nThe server provides lap IDs and authoritative per-segment timing deltas in context. Use those values; never ask the driver for IDs or recalculate timing deltas." +
       "\nUse only the two selected laps, even for fastest-corner questions. If neither provides a usable reference, say so. Do not use other laps from history or claim a session best." +
       "\nAnswer from measured telemetry without requiring a report. Only generate a report when the driver explicitly requests one." +
+      CHAT_TONE_PROMPT +
       (context ? `\n\n${context}` : "")
     );
   },

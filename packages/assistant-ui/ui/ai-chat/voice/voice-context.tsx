@@ -1,0 +1,126 @@
+import type { AssistantRuntime } from "@assistant-ui/react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useAssistantUiHost } from "../../host";
+import { microphoneSupported } from "./capture";
+import { VoiceSession, type VoiceSnapshot } from "./voice-session";
+
+const STARTED_KEY = "raceiq-voice-chat-started";
+const STATUS_KEY = ["voice-chat-model"];
+
+export interface VoiceControls {
+  snapshot: VoiceSnapshot;
+  session: VoiceSession;
+  disabled: boolean;
+  setup: { open: boolean; status?: VoiceChatModelStatus; failed: boolean; installing: boolean };
+  toggle(): void;
+  begin(): void;
+  install(): void;
+  close(): void;
+}
+
+const VoiceContext = createContext<VoiceControls | null>(null);
+
+export function useVoiceControls(): VoiceControls | null {
+  return useContext(VoiceContext);
+}
+
+function useSessionGuards(session: VoiceSession, calloutActive: boolean, disabled: boolean) {
+  useEffect(() => session.setCallout(calloutActive), [session, calloutActive]);
+  useEffect(() => {
+    if (disabled) session.stop();
+  }, [session, disabled]);
+  useEffect(() => {
+    const stop = () => session.stop();
+    window.addEventListener("pagehide", stop);
+    return () => window.removeEventListener("pagehide", stop);
+  }, [session]);
+}
+
+function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): Pick<VoiceControls, "setup" | "toggle" | "begin" | "install" | "close"> {
+  const { voice } = useAssistantUiHost();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const attemptRef = useRef(0);
+
+  useEffect(() => () => {
+    attemptRef.current += 1;
+    session.stop();
+    setOpen(false);
+  }, [session, api, routeKey]);
+
+  const status = useQuery({
+    queryKey: STATUS_KEY,
+    queryFn: voice.modelStatus,
+    enabled: open,
+    staleTime: 0,
+    retry: false,
+    refetchInterval: (query) => (query.state.data?.state === "installing" ? 1000 : false),
+  });
+  const install = useMutation({
+    mutationFn: voice.installModel,
+    onSuccess: (data) => queryClient.setQueryData(STATUS_KEY, data),
+  });
+
+  const begin = () => {
+    localStorage.setItem(STARTED_KEY, "1");
+    setOpen(false);
+    session.start(session.getSnapshot().mode);
+  };
+
+  const toggle = () => {
+    if (session.active) return session.stop();
+    const attempt = ++attemptRef.current;
+    if (open) return setOpen(false);
+    session.stop();
+    if (!microphoneSupported()) return session.start(session.getSnapshot().mode);
+    install.reset();
+    setOpen(true);
+    void queryClient.fetchQuery({ queryKey: STATUS_KEY, queryFn: voice.modelStatus, staleTime: 0, retry: false }).then((data) => {
+      if (attempt === attemptRef.current && data.state === "installed" && localStorage.getItem(STARTED_KEY)) begin();
+    }, () => {});
+  };
+
+  return {
+    setup: { open, status: status.data, failed: status.isError || install.isError, installing: install.isPending },
+    toggle,
+    begin,
+    install: () => install.mutate(),
+    close: () => {
+      attemptRef.current += 1;
+      session.stop();
+      setOpen(false);
+    },
+  };
+}
+
+export function VoiceProvider({ runtime, api, keyTerms, disabled, activeRef, cancelServerRun, children }: {
+  runtime: AssistantRuntime;
+  api: string;
+  keyTerms: string[];
+  disabled: boolean;
+  /** Read at send time so chat requests carry `voice: true` only while voice mode is on. */
+  activeRef: RefObject<() => boolean>;
+  /** Stops a run that outlives its client stream; resolves once a new turn may be sent. */
+  cancelServerRun: () => Promise<void>;
+  children: ReactNode;
+}) {
+  const { voice } = useAssistantUiHost();
+  const keyTermsRef = useRef(keyTerms);
+  keyTermsRef.current = keyTerms;
+  const cancelServerRunRef = useRef(cancelServerRun);
+  cancelServerRunRef.current = cancelServerRun;
+  const [session] = useState(() => new VoiceSession(voice, runtime.thread, () => keyTermsRef.current, () => cancelServerRunRef.current()));
+  const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot);
+  const calloutActive = voice.useCalloutActive();
+  const routeKey = voice.useRouteKey();
+  activeRef.current = () => session.active;
+
+  useSessionGuards(session, calloutActive, disabled);
+  const setup = useVoiceSetup(session, api, routeKey);
+
+  const controls: VoiceControls = { snapshot, session, disabled, ...setup };
+
+  return <VoiceContext.Provider value={controls}>{children}</VoiceContext.Provider>;
+}

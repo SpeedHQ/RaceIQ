@@ -3,4 +3,6 @@ packages/live-engineer/test/ui/replay-audio-timeline.test.tsx
 packages/live-engineer/test/ui/dev-race-engineer-speech.test.ts
 packages/live-engineer/test/ui/dev-live-tts.test.ts
 packages/live-engineer/test/ui/live-tts-session.test.ts
+packages/live-engineer/test/server/spoken-text.test.ts
 packages/live-engineer/test/server/wav-time-stretch.test.ts
+packages/live-engineer/test/ui/streaming-speech-player.test.ts

@@ -9,5 +9,8 @@ export type {
   AssistantUiModelInfo,
   AssistantUiModelsResponse,
   AssistantUiResponse,
+  AssistantUiSpeechPlayback,
+  AssistantUiSpeechPlayer,
+  AssistantUiVoiceHost,
 } from "./ui";
 export type { AssistantUiMessages } from "./messages";

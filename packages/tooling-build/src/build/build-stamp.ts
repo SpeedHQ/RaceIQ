@@ -20,6 +20,7 @@ const COMPILE_ENTRIES = [
   "apps/backend/src/session-capture/live-worker-entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "packages/voice-chat/server/recognition-worker.ts",
 ];
 
 /** Build-time environment that reaches the compiled binary or the copied files. */

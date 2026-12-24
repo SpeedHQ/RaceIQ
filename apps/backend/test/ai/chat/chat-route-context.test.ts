@@ -1,3 +1,4 @@
+import { VOICE_REPLY_INSTRUCTION } from "@raceiq/assistant/ai/chat-stream-options";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { RequestContext } from "@mastra/core/request-context";
@@ -19,6 +20,8 @@ import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { tuneChatRoutes } from "../../../src/routes/tune-chat-routes";
 import * as settingsModule from "@raceiq/runtime-config/settings";
+import * as lapQueries from "@raceiq/backend-core/db/lap-read-queries";
+import { comparisonRoutes } from "../../../src/routes/laps/comparison-routes";
 import * as providerKeys from "@raceiq/assistant/ai/openai-compatible-provider";
 
 initGameAdapters();
@@ -541,6 +544,35 @@ describe("lap chat route context and targeted removal", () => {
     expect((await memory.recall({ threadId })).messages).toEqual([]);
     expect(await getAnalysis(fixture.id)).toEqual(analysisBeforeClear);
   });
+  test("adds the spoken-style instruction only for voice turns", async () => {
+    const systems: unknown[] = [];
+    const app = createChatRoutes({
+      getLapById: async () => lap({ id: 41, lapNumber: 1, tuneId: 1 }) as never,
+      loadSettings: (() => ({ chatProvider: "openai", chatModel: "gpt-4o-mini", unit: "metric", temperatureUnit: "C", language: "en", chatThinkingBudget: 0 })) as never,
+      resolveLapCorners: (async () => []) as never,
+      resolveActiveThread: (async (base: string) => base) as never,
+      ensureSystemPrompt: (async () => {}) as never,
+      configureAiProviderEnvironment: (async () => {}) as never,
+      getChatMemory: (() => makeMemory()) as never,
+      lapChatAgent: ({
+        stream: async (_messages: unknown, options: { system?: string }) => {
+          systems.push(options.system);
+          return {};
+        },
+      }) as never,
+      streamAgentTurnResponse: (async () => new Response("ok")) as never,
+    });
+    for (const voice of [undefined, false, true]) {
+      const response = await app.request("/api/laps/41/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ id: "turn", role: "user", parts: [{ type: "text", text: "Pace?" }] }], ...(voice === undefined ? {} : { voice }) }),
+      });
+      expect(response.status).toBe(200);
+    }
+    expect(systems).toEqual([undefined, undefined, VOICE_REPLY_INSTRUCTION]);
+  });
+
   test("rejects known text-only image models before provider setup or stream", async () => {
     let providerConfigured = false;
     let streamCalled = false;
@@ -621,6 +653,50 @@ describe("lap chat route context and targeted removal", () => {
     expect((await post([imagePart])).status).toBe(200);
     expect(streamedMessages.filter((messages) => JSON.stringify(messages).includes("data:image/png"))).toHaveLength(1);
   });
+});
+
+function captureModelRequests() {
+  const requests: string[] = [];
+  const spy = spyOn(globalThis, "fetch").mockImplementation((async (_input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(String(init?.body));
+    const chunk = (delta: Record<string, unknown>, finish: string | null) =>
+      `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "fake", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+    return new Response(`${chunk({ role: "assistant", content: "Brake later." }, null)}${chunk({}, "stop")}data: [DONE]\n\n`,
+      { headers: { "Content-Type": "text/event-stream" } });
+  }) as typeof fetch);
+  return { requests, spy };
+}
+
+test("comparison chat adds the spoken-style instruction only for voice turns and never stores it", async () => {
+  const first = await makeLapFixture(71, "VOICE-A");
+  const second = await makeLapFixture(72, "VOICE-B");
+  const settingsSpy = spyOn(settingsModule, "loadSettings").mockReturnValue({
+    ...settingsModule.loadSettings(), chatProvider: "openai-compatible", chatModel: "fake", localEndpoint: "http://127.0.0.1:1234/v1",
+  });
+  const lapSpy = spyOn(lapQueries, "getLapsByIds").mockImplementation((async () => [lap(first), lap(second)]) as never);
+  const model = captureModelRequests();
+  const path = `/api/laps/${first.id}/compare/${second.id}/chat`;
+  try {
+    for (const voice of [undefined, false, true]) {
+      const before = model.requests.length;
+      const response = await comparisonRoutes.request(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ id: `compare-${voice}-${first.id}`, role: "user", parts: [{ type: "text", text: "Where is B faster?" }] }], ...(voice === undefined ? {} : { voice }) }),
+      });
+      expect(response.status).toBe(200);
+      await response.text();
+      expect(model.requests.slice(before).some((body) => body.includes(VOICE_REPLY_INSTRUCTION))).toBe(voice === true);
+    }
+    const history = await (await comparisonRoutes.request(path)).text();
+    expect(history).toContain("Where is B faster?");
+    expect(history).not.toContain(VOICE_REPLY_INSTRUCTION);
+  } finally {
+    await comparisonRoutes.request(path, { method: "DELETE" });
+    model.spy.mockRestore();
+    lapSpy.mockRestore();
+    settingsSpy.mockRestore();
+  }
 });
 
 describe("tune chat image gate", () => {

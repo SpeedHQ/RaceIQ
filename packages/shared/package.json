@@ -25,6 +25,7 @@
     "./integrations/motec": "./integrations/motec.ts",
     "./racing/fuel-calculator": "./racing/fuel-calculator.ts",
     "./platform/http/route-schemas": "./platform/http/route-schemas.ts",
+    "./platform/voice-chat/protocol": "./platform/voice-chat/protocol.ts",
     "./platform/i18n/locales": "./platform/i18n/locales.ts",
     "./platform/i18n/callout-languages": "./platform/i18n/callout-languages.ts",
     "./platform/runtime/app-version": "./platform/runtime/app-version.ts",

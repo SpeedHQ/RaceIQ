@@ -31,6 +31,7 @@ export function RadioPlaybackController() {
       enqueueControl: useLiveEngineerStore.getState().enqueueControl,
       finishVoiceLine: useLiveEngineerStore.getState().finishVoiceLine,
       setPlayback: useLiveEngineerStore.getState().setPlayback,
+      setTestLine: useLiveEngineerStore.getState().setTestLine,
     },
     (text, signal) => tts.synthesize(text, signal),
   ));

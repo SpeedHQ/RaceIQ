@@ -28,9 +28,11 @@ export interface ChatPanelProps {
   /** A function is read at send time, for bodies that track live editor state. */
   extraBody?: Record<string, unknown> | (() => Record<string, unknown>);
   compactThreadId?: string;
+  /** Track, corner and car names that speech recognition should favour. */
+  keyTerms?: string[];
 }
 
-export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled }: ChatPanelProps) {
+export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
   const { m, authenticatedFetch, deleteLapChatMessage, openSettings, isAiChatConfigured } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
@@ -140,6 +142,7 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
       components={components}
       className={className}
       extraBody={extraBody}
+      keyTerms={keyTerms}
       compactThreadId={compactThreadId}
       historyQueryKey={fullHistoryQueryKey}
       generations={generations}

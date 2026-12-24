@@ -8,7 +8,33 @@ import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
+import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { AssistantUiMessages } from "./messages";
+
+export interface AssistantUiSpeechPlayback {
+  received: Promise<void>;
+  started: Promise<void>;
+  ended: Promise<void>;
+  cancel(): void;
+}
+
+export interface AssistantUiSpeechPlayer {
+  unlock(): Promise<void>;
+  play(body: ReadableStream<Uint8Array>): AssistantUiSpeechPlayback;
+  stop(): void;
+  dispose(): void;
+}
+
+export interface AssistantUiVoiceHost {
+  modelStatus: () => Promise<VoiceChatModelStatus>;
+  installModel: () => Promise<VoiceChatModelStatus>;
+  listenUrl: () => string;
+  synthesize: (text: string, signal: AbortSignal) => Promise<Pick<Response, "status" | "ok" | "json" | "body">>;
+  workletUrl: string;
+  createPlayer: () => AssistantUiSpeechPlayer;
+  useCalloutActive: () => boolean;
+  useRouteKey: () => string;
+}
 
 export type AssistantUiButtonVariant = "default" | "outline" | "ghost" | "destructive" | "app-outline" | "app-primary" | "app-ghost" | "ai-action" | "close-action" | "destructive-outline" | "analysis-summary" | "link";
 export type AssistantUiButtonSize = "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg" | "icon-destructive" | "app-sm" | "app-md";
@@ -18,6 +44,7 @@ export interface AssistantUiDisplaySettings {
   aiModel?: string;
   chatProvider?: "" | AiProvider;
   chatModel?: string;
+  localEndpoint?: string;
   chatReasoningLevel?: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel?: OpenAiReasoningLevel | null;
   geminiApiKeySet?: boolean;
@@ -83,6 +110,8 @@ export interface AssistantUiHost {
   localizeChatGptRecovery: (error: unknown) => string | null;
   downloadResponse: (res: Pick<Response, "headers" | "blob">, fallbackName: string) => Promise<void>;
 
+  voice: AssistantUiVoiceHost;
+  formatBytes: (bytes: number) => string;
   authenticatedFetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   fetchCachedLapAnalysis: (lapId: number) => Promise<AssistantUiResponse>;
   deleteLapChatMessage: (lapId: string, messageId: string) => Promise<AssistantUiResponse>;

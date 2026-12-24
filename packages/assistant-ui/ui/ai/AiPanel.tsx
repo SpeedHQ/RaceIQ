@@ -542,6 +542,7 @@ export const AiPanel = forwardRef<AiPanelHandle, AiPanelProps>(function AiPanel(
       {(chatConfigured || aiConfigured) && (
         <div className="flex-1 min-h-0 flex flex-col border-t border-app-border">
           <ChatPanel
+            keyTerms={[trackName, carName, ...cornerFracs.map((corner) => corner.name), ...(segments ?? []).map((segment) => segment.name)].filter((name): name is string => !!name)}
             key={`${lapId}:${chatRemountKey}`}
             api={`/api/laps/${lapId}/chat`}
             clearChatApi={`/api/laps/${lapId}/chat?keepAnalysis=true`}

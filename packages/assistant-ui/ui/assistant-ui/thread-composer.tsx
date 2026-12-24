@@ -1,7 +1,7 @@
 "use client";
 
 import { AuiIf, ComposerPrimitive, MessagePrimitive, useAuiState } from "@assistant-ui/react";
-import { ArrowUpIcon, MicIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, AudioLinesIcon, MicIcon, SquareIcon } from "lucide-react";
 import { type FC, useContext } from "react";
 import { ComposerAddAttachment, ComposerAttachments } from "./attachment";
 import { TooltipIconButton } from "./tooltip-icon-button";
@@ -9,6 +9,8 @@ import { Button } from "../host-components";
 
 import { ImageDisabledContext, ImageNoticeContext, InputDisabledContext } from "./thread-context";
 import { useAssistantUiHost } from "../host";
+import { VoiceBar } from "../ai-chat/voice/voice-bar";
+import { useVoiceControls } from "../ai-chat/voice/voice-context";
 
 export const Composer: FC = () => {
   const { m } = useAssistantUiHost();
@@ -38,6 +40,7 @@ export const Composer: FC = () => {
         }
       }}
     >
+      <VoiceBar />
       {imageNotice && <p role="status" className="px-1 text-app-caption text-app-text-muted">{imageNotice}</p>}
       <ComposerPrimitive.AttachmentDropzone
         render={<div data-slot="aui_composer-shell" className="flex w-full flex-col gap-2 rounded-xl border border-border/60 bg-(--composer-bg) p-1.5 transition-colors focus-within:border-ring data-[dragging=true]:border-dashed data-[dragging=true]:border-ring data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]" />}
@@ -69,6 +72,7 @@ export const Composer: FC = () => {
 const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageNotice?: string }> = ({ imageDisabled, sendDisabled, imageNotice }) => {
   const { m } = useAssistantUiHost();
   const isEmpty = useAuiState((s) => s.composer.isEmpty);
+  const voice = useVoiceControls();
   return (
     <div className="aui-composer-action-wrapper flex shrink-0 items-center gap-1">
       {!imageDisabled && <ComposerAddAttachment />}
@@ -80,6 +84,11 @@ const ComposerAction: FC<{ imageDisabled: boolean; sendDisabled: boolean; imageN
           <ComposerPrimitive.StopDictation render={<TooltipIconButton tooltip={m.ai_chat_stop_dictation()} side="bottom" type="button" variant="destructive" size="icon-destructive" aria-label={m.ai_chat_stop_voice_input()} />}><SquareIcon className="aui-composer-stop-dictation-icon size-3.5 animate-pulse fill-current" /></ComposerPrimitive.StopDictation>
         </AuiIf>
       </AuiIf>
+      {voice && (
+        <TooltipIconButton tooltip={voice.session.active ? m.ai_voice_stop() : m.ai_voice_start()} side="bottom" type="button" variant="ghost" size="icon-sm" aria-label={voice.session.active ? m.ai_voice_stop() : m.ai_voice_start()} aria-pressed={voice.session.active} disabled={voice.disabled} onClick={voice.toggle}>
+          <AudioLinesIcon className="size-4" />
+        </TooltipIconButton>
+      )}
       <AuiIf condition={(s) => !s.thread.isRunning}>
         <ComposerPrimitive.Send render={<TooltipIconButton tooltip={sendDisabled && imageNotice ? imageNotice : m.ai_chat_send_message()} side="bottom" type="button" size="icon-lg" className="aui-composer-send border-transparent bg-app-accent text-app-on-filled hover:bg-app-accent-hover hover:text-app-on-filled disabled:bg-app-surface-alt disabled:text-app-text-muted pointer-coarse:size-11" aria-label={m.ai_chat_send_message()} disabled={isEmpty || sendDisabled} />}><ArrowUpIcon className="aui-composer-send-icon size-4.5" /></ComposerPrimitive.Send>
       </AuiIf>

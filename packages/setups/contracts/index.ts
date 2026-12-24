@@ -100,6 +100,7 @@ export type SetupsUnits = {
 };
 export type SetupsChatPanelProps = {
   api: string;
+  keyTerms?: string[];
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
   historyQueryKey: unknown[];
   remountKey?: string;

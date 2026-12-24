@@ -198,6 +198,7 @@ export default defineConfig(({ command }) => {
         "/api": {
           target: serverTarget,
           changeOrigin: true,
+          ws: true,
           configure: forwardDashboardOrigin,
         },
         // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
@@ -205,6 +206,7 @@ export default defineConfig(({ command }) => {
         "/studio-api": {
           target: serverTarget,
           changeOrigin: true,
+          ws: true,
           configure: forwardDashboardOrigin,
         },
       },

@@ -105,7 +105,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
 
   .post("/api/laps/:id/chat", zValidator("param", IdParamSchema), zValidator("json", ChatBodySchema), async (c) => {
     const { id } = c.req.valid("param");
-    const { messages } = c.req.valid("json");
+    const { messages, voice } = c.req.valid("json");
 
     const lap = await loadLap(id);
     if (!lap) return c.json({ error: "Lap not found" }, 404);
@@ -203,7 +203,7 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
         {
           requestContext,
           memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+          ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, voice),
         },
       );
 

@@ -25,6 +25,7 @@ const SEED_ENTRIES = [
   "apps/backend/src/session-capture/live-worker-entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "packages/voice-chat/server/recognition-worker.ts",
 ];
 
 /** Files taken from a local raceiq-fixtures checkout are not covered by the pin. */

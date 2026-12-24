@@ -32,6 +32,11 @@ const child = Bun.spawn([
   "packages/lap-replay/server/scene-engine/decode-worker.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
+  "packages/voice-chat/server/recognition-worker.ts",
+  // The speech runtime is downloaded on demand and loaded from the data directory.
+  "--external",
+  "sherpa-onnx-node",
+  "--compile-autoload-package-json",
   "--outfile",
   "dist/raceiq.exe",
 ], {

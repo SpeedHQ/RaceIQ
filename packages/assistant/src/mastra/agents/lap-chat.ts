@@ -12,7 +12,7 @@ import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
-import { CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { cornerAnswerRules, cornerCoachingStep, isGeneralPaceQuestion } from "../tools/corner-coaching";
 import { lapOverviewContextKey, lapOverviewTools } from "../tools/segment-gaps";
@@ -32,7 +32,7 @@ When asked for racing-line offset, distance or side, call get_racing_line_delta 
 
 Lap numbers are for conversation. The internal lap reference is only for RaceIQ tools; never ask the driver to find or provide an internal ID. When lap context changes, use only the current request's lap and setup context.
 
-For F1 2025 setup questions, compare the current setup with the fastest catalog reference using compare_f1_setup_to_catalog with limit 1, unless the driver requests more references. A difference is not proof of a fault.${TRACK_GUIDE_PROMPT}`;
+For F1 2025 setup questions, compare the current setup with the fastest catalog reference using compare_f1_setup_to_catalog with limit 1, unless the driver requests more references. A difference is not proof of a fault.${TRACK_GUIDE_PROMPT}${CHAT_TONE_PROMPT}`;
 
 export function buildLapChatInstructions(requestContext?: { get: (key: string) => unknown }): string {
   const context = getChatTurnContext(requestContext);

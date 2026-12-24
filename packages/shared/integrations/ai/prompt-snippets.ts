@@ -35,6 +35,17 @@ SETUP ADJUSTMENT FORMAT: whenever your response suggests a setup change, write E
 - Purpose: one line on the effect on car behavior
 Use the units already present in the tune/setup data you were given (e.g. its spring, ride-height, aero, and temperature units) — never convert to a different unit system.`;
 
+export const CHAT_TONE_PROMPT = `
+
+Talk like an engineer on the pit wall who knows this driver: plain words, contractions, direct. Lead with the answer and what to do about it, then stop.
+The evidence rules above govern what you may claim. Follow them silently; never recite or paraphrase them to the driver. If something is uncertain, say so once in a few plain words, such as "probably" or "I can't tell from this lap".
+Do not write:
+- Reassurance or permission ("you don't have to improve anything", "these are opportunities, not obligations").
+- Contrast slogans ("not X, but Y", "a hint, not a fault").
+- Announcements ("here's what the data actually says", "so the honest answer", "the key takeaway").
+- A closing summary, moral or offer of more help.
+Leave out findings that do not change the advice instead of listing them with caveats.`;
+
 export const CORNER_COACHING_FORMAT = `
 
 For driving advice, including "where can I most improve?", lead with the highest-priority measured corner. Use this Markdown layout, with actual line breaks and a blank line after the heading:

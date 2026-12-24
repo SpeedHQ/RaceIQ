@@ -14,7 +14,7 @@ import { type CompareAiPanelHandle, type CompareAiPanelProps, fetchCompareChatHi
 
 export type { CompareAiPanelHandle } from "./compare-ai-types";
 
-export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelProps>(function CompareAiPanel({ lapA, lapB, panelOpen = false, headerTarget, segments: trackSegments, onJumpToFrac }, ref) {
+export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelProps>(function CompareAiPanel({ lapA, lapB, panelOpen = false, headerTarget, segments: trackSegments, onJumpToFrac, keyTerms = [] }, ref) {
   const { aiConfigured } = useComparisonAiSettings();
   const openSettings = uiStore.actions.openSettings;
   const [viewing, setViewing] = useState<InputsAnalysis | null>(null);
@@ -60,6 +60,7 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
             </Button>
           </div>}
           <ChatPanel
+            keyTerms={[...keyTerms, ...(trackSegments ?? []).map((segment) => segment.name)]}
             key={`${lapA.id}:${lapB.id}:${chatRemountKey}`}
             api={`/api/laps/${lapA.id}/compare/${lapB.id}/chat`}
             fetchHistory={(gen) => fetchCompareChatHistory(lapA.id, lapB.id, gen)}

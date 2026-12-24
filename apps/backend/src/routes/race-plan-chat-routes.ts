@@ -28,6 +28,7 @@ const PlanIdParam = z.object({ id: z.string().min(1).max(200) }).strict();
 const DraftIdParam = z.object({ draftId: z.uuid() }).strict();
 const StrategistChatBody = z.object({
   messages: z.array(z.any()),
+  voice: z.boolean().optional(),
   draft: RacePlanDraftSchema,
   draftRevision: z.number().int().nonnegative(),
 });
@@ -124,7 +125,7 @@ export function createRacePlanChatRoutes(overrides: RacePlanChatOverrides = {}) 
       const stream = await agent.stream(body.messages, {
         requestContext,
         memory: { thread: threadId, resource: CHAT_RESOURCE_ID },
-        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings),
+        ...buildChatStreamOptions(chatProvider, chatModelLabel, settings, body.voice),
       });
       return streamAgentTurnResponse({
         agentStream: stream as never,

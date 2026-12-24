@@ -71,6 +71,8 @@ export interface RaceStrategyChatProps {
   /** Saved plans chat on their id; unsaved plans on a client draft id. */
   planId?: string;
   draftId: string;
+  /** Track and car names for speech recognition. */
+  keyTerms?: string[];
   /** Read at send time so each turn carries the current unsaved draft. */
   body: () => Record<string, unknown>;
   ToolCall: ComponentType<RaceStrategyToolCall>;

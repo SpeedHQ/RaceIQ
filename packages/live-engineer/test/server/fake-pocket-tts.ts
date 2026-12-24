@@ -37,6 +37,29 @@ if (voiceLog) {
   appendFileSync(`${voiceLog}.languages`, `${language}\n`);
 }
 
+async function sendDelayedChunk(controller: ReadableStreamDefaultController<Uint8Array>, mode: string, ended: boolean): Promise<void> {
+  await Bun.sleep(mode === "stream:slow" ? 100 : 300);
+  if (mode === "stream:crash") process.exit(1);
+  if (ended) return controller.close();
+  controller.enqueue(new Uint8Array([1, 0]));
+}
+
+function streamed(mode: string): Response | Promise<Response> {
+  if (mode === "stream:silent") return new Promise<Response>(() => {});
+  let pulls = 0;
+  return new Response(new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      pulls++;
+      if (pulls === 1) return controller.enqueue(wav);
+      if (mode === "stream:stall") return new Promise<void>(() => {});
+      await sendDelayedChunk(controller, mode, mode === "stream:slow" && pulls > 5);
+    },
+    cancel() {
+      if (requestLog) appendFileSync(requestLog, `cancelled ${mode}\n`);
+    },
+  }), { headers: { "content-type": "audio/wav" } });
+}
+
 Bun.serve({
   hostname: "127.0.0.1",
   port,
@@ -47,6 +70,8 @@ Bun.serve({
       const form = await request.formData();
       if (!form.get("text") || form.has("voice_url") || form.has("voice_wav") || !voice) return new Response("bad", { status: 400 });
       if (requestLog) appendFileSync(requestLog, `${form.get("text")}\n`);
+      const text = String(form.get("text"));
+      if (text.startsWith("stream:")) return streamed(text);
       return new Response(wav, { headers: { "content-type": "audio/wav" } });
     }
     return new Response("missing", { status: 404 });

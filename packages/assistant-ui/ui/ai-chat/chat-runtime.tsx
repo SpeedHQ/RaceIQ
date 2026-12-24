@@ -15,6 +15,7 @@ import { cn } from "@raceiq/frontend-pure/class-names";
 
 import type { ChatGeneration } from "./chat-history";
 import { TokenUsageFooter } from "./token-usage";
+import { VoiceProvider } from "./voice/voice-context";
 import { useAssistantUiHost } from "../host";
 
 function PendingRegeneration({ messageId, onSubmitted }: { messageId?: string; onSubmitted: () => void }) {
@@ -81,6 +82,7 @@ export function ChatPanelThread({
   imageNotice,
   onRemoveFailedTurn,
   headerStart,
+  keyTerms = [],
 }: {
   api: string;
   initialMessages: UIMessage[];
@@ -107,6 +109,7 @@ export function ChatPanelThread({
   onRemoveFailedTurn: (messageId: string) => Promise<void>;
   onClearChat: () => void;
   headerStart?: React.ReactNode;
+  keyTerms?: string[];
 }) {
   const { m, authenticatedFetch, compactChatThread, downloadResponse } = useAssistantUiHost();
   const [requestError, setRequestError] = useState<unknown>(null);
@@ -121,10 +124,15 @@ export function ChatPanelThread({
     }
     return response;
   }, fetch);
+  const voiceActiveRef = useRef(() => false);
+  const body = () => {
+    const base = typeof extraBody === "function" ? extraBody() : extraBody;
+    return voiceActiveRef.current() ? { ...base, voice: true } : { ...base };
+  };
   const transport = resumableThreadId
     ? new AssistantChatTransport({
         api,
-        body: extraBody,
+        body,
         fetch: fetchChat,
         resumable: {
           storage: createResumableSessionStorage({ key: `chat-resume-${resumableThreadId}` }),
@@ -133,7 +141,7 @@ export function ChatPanelThread({
       })
     : new AssistantChatTransport({
         api,
-        body: extraBody,
+        body,
         fetch: fetchChat,
       });
   const runtime = useChatRuntime({
@@ -263,6 +271,16 @@ export function ChatPanelThread({
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <TooltipProvider>
+        <VoiceProvider
+          runtime={runtime}
+          api={api}
+          keyTerms={keyTerms}
+          disabled={compacting || readOnly || !!inputDisabled}
+          activeRef={voiceActiveRef}
+          cancelServerRun={async () => {
+            if (resumableThreadId) await authenticatedFetch(`/api/chats/${encodeURIComponent(resumableThreadId)}/run/cancel`, { method: "POST", signal: AbortSignal.timeout(5000) });
+          }}
+        >
         {fullscreen ? (
           <Dialog open onOpenChange={setFullscreen}>
             <DialogContent layout="fullscreen" showCloseButton={false} overlayClassName="bg-app-bg/60" className={surfaceClassName}>
@@ -275,6 +293,7 @@ export function ChatPanelThread({
         ) : (
           <div className={cn(surfaceClassName, "h-full", className)}>{chatSurface}</div>
         )}
+        </VoiceProvider>
       </TooltipProvider>
     </AssistantRuntimeProvider>
   );
