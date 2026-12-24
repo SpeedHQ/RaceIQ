@@ -38,7 +38,8 @@
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
 - CI now runs integration tests on three runners, split by recorded file times.
 - Four live race plan checks that only read the API now run as integration tests instead of browser tests.
-- Six race plan browser tests now share one server, and one that sometimes failed on Windows is fixed.
+- Race strategy tests no longer fail at random on Windows because the test server could not open its telemetry port.
+- Race strategy browser tests start fewer servers, and strategy recalculation checks that never open a page now run as integration tests.
 - The macOS and Windows desktop jobs now run on `main` only when the desktop app or its build inputs changed, as they already do on pull requests.
 - Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
 - In 25 packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.

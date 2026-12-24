@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createSocket } from "node:dgram";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
@@ -12,6 +13,15 @@ async function availablePort(): Promise<number> {
   if (!address || typeof address === "string") throw new Error("Expected allocated TCP port");
   await new Promise<void>((accept, reject) => server.close((error) => error ? reject(error) : accept()));
   return address.port;
+}
+
+/** Windows reserves TCP and UDP ports separately, so a free TCP port can refuse a UDP listener. */
+async function availableUdpPort(): Promise<number> {
+  const socket = createSocket("udp4");
+  await new Promise<void>((accept, reject) => { socket.once("error", reject); socket.bind(0, "127.0.0.1", accept); });
+  const { port } = socket.address();
+  await new Promise<void>((accept) => socket.close(() => accept()));
+  return port;
 }
 
 /** Subprocess controls stay in the runner; the production app gains no test endpoints. */
@@ -62,7 +72,7 @@ export class StrategyRuntime {
   }
   static async start(dataDir: string, binaryPath?: string, extraEnv: Record<string, string> = {}, sourceEntry?: string): Promise<StrategyRuntime> {
     const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availablePort(), binaryPath, extraEnv, sourceEntry);
+    const runtime = new StrategyRuntime(root, dataDir, await availablePort(), await availableUdpPort(), binaryPath, extraEnv, sourceEntry);
     await mkdir(dataDir, { recursive: true });
     await writeFile(resolve(dataDir, "settings.json"), JSON.stringify({ onboardingComplete: true, udpPort: runtime.udpPort }));
     const initialize = runtime.launch(["apps/e2e/support/server/initialize-access.ts"]);
