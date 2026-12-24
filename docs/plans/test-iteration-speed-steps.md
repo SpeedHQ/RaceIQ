@@ -981,6 +981,12 @@ bun packages/tooling/test/run-suite.ts integration --package @raceiq/race-strate
 - `2.6-b`: the time of the changed files before and after is recorded. The target is at least 250 s less in total.
 - `2.6-c`: stored baselines are unchanged.
 
+**Result.** The route comparison went from 366 s to 6 s and the free-roam visit file from 90 s to 45 s, measured on one Windows machine; the baseline replay stayed at about 110 to 125 s. That is about 405 s less, against a target of 250 s, and the stored baselines are unchanged. The route file now replays only the AMS2 preset (0.8 s), four times. Both routes call the same replay function for every game, so more games there proved nothing extra. The Forza fuel and F1 pace checks moved to the baseline replay. The two free-roam tests share one replay.
+
+The route test catches all three faults: a stream that drops the last event, a second replay that keeps state, and a route that returns no evidence. The converted strategy tests take 21 s without a browser build and fail when history changes are no longer published, and when the evidence window takes six sessions instead of five.
+
+The other recordings were not trimmed. The callout replays assert that a call happens at most once in the whole recording, the time attack run is judged by what follows its finish, and the F1 rewind file already stops at lap 4.
+
 **Validation.** S7.
 
 **Rollback.** Each file is its own commit and can be reverted alone.

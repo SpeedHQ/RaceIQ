@@ -78,23 +78,26 @@ async function replayVisitWithGap(): Promise<void> {
   }
 }
 
-test("a free-roam visit stays one session across runs separated by more than the stale timeout", async () => {
+async function recordVisit() {
   initServerGameAdapters();
   const baseline = Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
   await replayVisitWithGap();
-
   const recorded = await newSessions(baseline);
-  expect(recorded.map(session => session.trackId)).toEqual([EIFEL]);
   const sessionLaps = await db.select().from(laps).where(eq(laps.sessionId, recorded[0]!.id)).orderBy(laps.lapNumber).all();
+  return { recorded, sessionLaps };
+}
+let visit: ReturnType<typeof recordVisit> | undefined;
+/** Replays once for both tests; the rows are read before any test changes the session. */
+const recordedVisit = () => visit ??= recordVisit();
+
+test("a free-roam visit stays one session across runs separated by more than the stale timeout", async () => {
+  const { recorded, sessionLaps } = await recordedVisit();
+  expect(recorded.map(session => session.trackId)).toEqual([EIFEL]);
   expect(sessionLaps.map(lap => [lap.isValid, lap.invalidReason])).toEqual([[false, "restarted"], [false, "car reset"]]);
 }, 120_000);
 
 test("reprocessing a free-roam session keeps its runs, including laps the replay detects anew", async () => {
-  initServerGameAdapters();
-  const baseline = Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(row => row.id));
-  await replayVisitWithGap();
-  const [session] = await newSessions(baseline);
-  const before = await db.select().from(laps).where(eq(laps.sessionId, session!.id)).orderBy(laps.lapNumber).all();
+  const { recorded: [session], sessionLaps: before } = await recordedVisit();
   const finished = before[1]!;
   const [run] = await db.select().from(timeAttackRuns).where(eq(timeAttackRuns.lapId, finished.id)).all();
   expect(run).toMatchObject({ map: "eifel", routeId: "ta_verborgene_strecke" });
