@@ -190,6 +190,21 @@ export function stageDisposables(disposables: readonly DisposableImport[], stage
   }
 }
 
+/** Seeded recordings are stamped in import order, so move them to the times a race weekend would have. */
+export function scheduleSessions(starts: readonly { sessionId: number; startedAt: Date }[]): void {
+  const database = new Database(join(runtime.seeded.dataDir, "app.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    for (const { sessionId, startedAt } of starts) {
+      const createdAt = startedAt.toISOString().slice(0, 19).replace("T", " ");
+      database.prepare("UPDATE sessions SET created_at = ? WHERE id = ?").run(createdAt, sessionId);
+      database.prepare("UPDATE laps SET created_at = ? WHERE session_id = ?").run(createdAt, sessionId);
+    }
+  } finally {
+    database.close();
+  }
+}
+
 /** Opens the Sessions page in its List view, one table row per recording. */
 export async function useSessionsListView(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
