@@ -2061,6 +2061,8 @@
   "ai_chat_update": "Оновити",
   "ai_chat_assistant_working": "Помічник працює",
   "ai_chat_engineer_working": "Інженер працює…",
+  "ai_chat_play_reply": "Відтворити відповідь",
+  "ai_chat_stop_reply": "Зупинити відтворення",
   "ai_chat_refresh": "Оновити",
   "ai_chat_more": "Ще",
   "ai_chat_export_markdown": "Експортувати у Markdown",

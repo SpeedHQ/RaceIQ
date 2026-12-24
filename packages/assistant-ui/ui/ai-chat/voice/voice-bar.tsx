@@ -63,14 +63,15 @@ export function VoiceBar() {
   if (!voice) return null;
   const { snapshot, session, setup } = voice;
   const active = session.active;
-  if (!active && !setup.open && snapshot.phase !== "error") return null;
+  const problem = active ? null : (snapshot.error ?? snapshot.notice);
+  if (!active && !setup.open && !problem) return null;
 
   return (
     <div role="group" aria-label={m.ai_voice_title()} className="flex flex-col gap-1.5 rounded-xl border border-border/60 p-2 text-app-caption">
-      {cloud && <p className="text-status-warning">{m.ai_voice_cloud_notice()}</p>}
-      {snapshot.phase === "error" && snapshot.error && (
+      {cloud && (active || setup.open) && <p className="text-status-warning">{m.ai_voice_cloud_notice()}</p>}
+      {problem && (
         <div className="flex items-center justify-between gap-2">
-          <p role="alert" className="text-status-danger">{message(snapshot.error)}</p>
+          <p role="alert" className="text-status-danger">{message(problem)}</p>
           <Button type="button" variant="app-outline" size="icon-xs" aria-label={m.common_close()} title={m.common_close()} onClick={voice.close}><X /></Button>
         </div>
       )}

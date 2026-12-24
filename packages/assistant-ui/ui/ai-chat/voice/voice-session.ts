@@ -21,6 +21,8 @@ export interface VoiceSnapshot extends TurnState {
   muted: boolean;
   talking: boolean;
   notice: SpeechNotice | null;
+  /** The message being played again on request. */
+  replayId: string | null;
 }
 
 type Thread = AssistantRuntime["thread"];
@@ -32,7 +34,7 @@ function replyText(message: ThreadMessage): string {
 }
 
 export class VoiceSession {
-  private snapshot: VoiceSnapshot = { ...INITIAL_TURN, muted: false, talking: false, notice: null };
+  private snapshot: VoiceSnapshot = { ...INITIAL_TURN, muted: false, talking: false, notice: null, replayId: null };
   private readonly listeners = new Set<() => void>();
   private controller: AbortController | null = null;
   private socket: WebSocket | null = null;
@@ -77,6 +79,7 @@ export class VoiceSession {
 
   start(mode: VoiceChatMode): void {
     if (this.active) return;
+    this.stopReplay();
     this.dispatch({ type: "start", mode });
     this.update({ muted: false, talking: false, notice: null });
     if (!microphoneSupported()) {
@@ -85,19 +88,9 @@ export class VoiceSession {
     }
     const controller = new AbortController();
     this.controller = controller;
-    this.player = this.host.createPlayer();
-    void this.player.unlock();
-    this.speech = new SpeechQueue({
-      synthesize: this.host.synthesize,
-      player: this.player,
-      onSpeaking: () => this.dispatch({ type: "reply-audio" }),
-      onDrained: () => { if (!this.thread.getState().isRunning) this.dispatch({ type: "reply-done" }); },
-      onNotice: (notice) => this.update({ notice }),
-    });
-    // Only replies that begin while listening are spoken; an earlier one could not be interrupted.
-    this.speech.cancel();
-    this.speech.setPaused(this.callout);
     this.held = false;
+    // Only replies that begin while listening are spoken; an earlier one could not be interrupted.
+    this.openSpeech().cancel();
     this.quietMs = 0;
     this.running = this.thread.getState().isRunning;
     this.unsubscribeThread = this.thread.subscribe(() => this.readThread());
@@ -106,6 +99,58 @@ export class VoiceSession {
 
   stop(): void {
     this.dispatch({ type: "stop" });
+    this.update({ notice: null });
+  }
+
+  /** Speaks a finished reply again, with or without voice mode. */
+  replay(id: string, sentences: string[]): void {
+    if (this.snapshot.phase === "loading" || this.pendingText !== null || this.thread.getState().isRunning) return;
+    this.stopReplay();
+    if (this.active) {
+      this.dispatch({ type: "interrupt" });
+      this.beginReply();
+    } else {
+      this.held = false;
+      this.openSpeech();
+      this.unsubscribeThread = this.thread.subscribe(() => this.guardReplay(id));
+    }
+    this.update({ replayId: id, notice: null });
+    this.speech?.push(sentences);
+    this.speech?.finish();
+  }
+
+  stopReplay(): void {
+    if (this.snapshot.replayId === null) return;
+    if (this.active) this.dispatch({ type: "interrupt" });
+    else this.release();
+  }
+
+  private guardReplay(id: string): void {
+    const { isRunning, messages } = this.thread.getState();
+    if (isRunning || !messages.some((message) => message.id === id)) this.stopReplay();
+  }
+
+  private openSpeech(): SpeechQueue {
+    this.player = this.host.createPlayer();
+    void this.player.unlock();
+    this.speech = new SpeechQueue({
+      synthesize: this.host.synthesize,
+      player: this.player,
+      onSpeaking: () => this.dispatch({ type: "reply-audio" }),
+      onDrained: () => this.finishSpeech(),
+      onNotice: (notice) => this.update({ notice }),
+    });
+    this.speech.setPaused(this.callout);
+    return this.speech;
+  }
+
+  private finishSpeech(): void {
+    if (!this.active) {
+      this.release();
+      return;
+    }
+    this.update({ replayId: null });
+    if (!this.thread.getState().isRunning) this.dispatch({ type: "reply-done" });
   }
 
   setMode(mode: VoiceChatMode): void {
@@ -262,7 +307,7 @@ export class VoiceSession {
 
   private beginReply(): void {
     this.speech?.begin();
-    this.update({ notice: null });
+    this.update({ notice: null, replayId: null });
     this.dispatch({ type: "run-start" });
   }
 
@@ -285,6 +330,7 @@ export class VoiceSession {
     }
     if (effect.type === "cancel") {
       this.speech?.cancel();
+      this.update({ replayId: null });
       this.pendingText = null;
       if (this.thread.getState().isRunning) this.cancelRun();
       return;
@@ -332,7 +378,7 @@ export class VoiceSession {
     this.pendingText = null;
     this.cancelling = null;
     this.reply = null;
-    this.update({ talking: false });
+    this.update({ talking: false, replayId: null });
   }
 
   private update(patch: Partial<VoiceSnapshot>): void {

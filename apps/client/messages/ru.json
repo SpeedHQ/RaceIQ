@@ -2058,6 +2058,8 @@
   "ai_chat_update": "Обновить",
   "ai_chat_assistant_working": "Ассистент работает",
   "ai_chat_engineer_working": "Инженер работает…",
+  "ai_chat_play_reply": "Воспроизвести ответ",
+  "ai_chat_stop_reply": "Остановить воспроизведение",
   "ai_chat_refresh": "Обновить",
   "ai_chat_more": "Ещё",
   "ai_chat_export_markdown": "Экспортировать в Markdown",

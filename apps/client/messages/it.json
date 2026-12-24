@@ -2061,6 +2061,8 @@
   "ai_chat_update": "Aggiorna",
   "ai_chat_assistant_working": "L'assistente sta lavorando",
   "ai_chat_engineer_working": "L'ingegnere sta lavorando…",
+  "ai_chat_play_reply": "Riproduci risposta",
+  "ai_chat_stop_reply": "Interrompi riproduzione",
   "ai_chat_refresh": "Aggiorna",
   "ai_chat_more": "Altro",
   "ai_chat_export_markdown": "Esporta come Markdown",

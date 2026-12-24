@@ -2052,6 +2052,8 @@
   "ai_chat_update": "Päivitä",
   "ai_chat_assistant_working": "Avustaja työskentelee",
   "ai_chat_engineer_working": "Insinööri työskentelee…",
+  "ai_chat_play_reply": "Toista vastaus",
+  "ai_chat_stop_reply": "Lopeta toisto",
   "ai_chat_refresh": "Päivitä",
   "ai_chat_more": "Lisää",
   "ai_chat_export_markdown": "Vie Markdown-muodossa",

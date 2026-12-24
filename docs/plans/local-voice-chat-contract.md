@@ -100,6 +100,7 @@ An utterance is finalized at 60 seconds. Audio is held in memory only and discar
 | VC-8 | Missing speech model, insecure page, denied microphone and missing engine each show a specific message; typed chat keeps working |
 | VC-9 | Closing voice mode, switching chats or leaving the page releases the microphone and stops audio |
 | VC-11 | Speech recognition does not delay live telemetry |
+| VC-12 | A finished reply can be played again, and stopped, from its footer with voice mode on or off |
 | VC-10 | Text chat behaves as before when voice is off, including embeds and external images |
 
 ## Edge cases
@@ -118,6 +119,8 @@ An utterance is finalized at 60 seconds. Audio is held in memory only and discar
 | EC-10 | Microphone unplugged or sleep | End voice mode with a message | VC-8, VC-9 |
 | EC-13 | App update pins a newer speech runtime | The old runtime counts as missing; offer install again; typed chat keeps working | VC-8 |
 | EC-12 | Speech decoding while a race is live | Decode in a worker with two threads so telemetry is never blocked | VC-11 |
+| EC-14 | New run, removed message or voice mode starting during a replay | Stop the replay | VC-12 |
+| EC-15 | Replay without the speech engine | Show the engine message above the message box until dismissed | VC-12 |
 | EC-11 | Agent runs a tool or asks for approval | Same on-screen flow as text; speech never counts as approval | VC-10 |
 
 ## End-to-end scenarios
@@ -134,6 +137,7 @@ Owner: UI plan. Extend `apps/e2e` with Chromium's fake microphone fed from a WAV
 | E2E-6 | Close voice mode, change route, end the microphone track | Track stopped, audio silent | VC-9, EC-10 |
 | E2E-7 | Silence, then a reply with a table, code and a 700-character sentence | Nothing sent for silence; only prose requested, each request at most 500 characters | EC-2, EC-3, EC-4 |
 | E2E-9 | Voice turns during a telemetry replay | Packet handling and broadcast rate match a replay without voice | VC-11, EC-12 |
+| E2E-10 | Voice off: play a finished reply, stop it, play it to the end | Audio stops at once, then every sentence is spoken; no microphone or chat request | VC-12 |
 | E2E-8 | Voice off: text chat, tool approval, pages with embeds | Unchanged | VC-10, EC-11 |
 
 Echo through real speakers (EC-1) and the packaged Windows and macOS webviews also need a manual hardware check. Automated results do not prove them.

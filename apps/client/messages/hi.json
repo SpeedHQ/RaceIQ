@@ -2054,6 +2054,8 @@
   "ai_chat_update": "अद्यतन",
   "ai_chat_assistant_working": "सहायक कार्य कर रहा है",
   "ai_chat_engineer_working": "इंजीनियर काम कर रहा है...",
+  "ai_chat_play_reply": "जवाब चलाएँ",
+  "ai_chat_stop_reply": "प्लेबैक रोकें",
   "ai_chat_refresh": "ताज़ा करना",
   "ai_chat_more": "अधिक",
   "ai_chat_export_markdown": "मार्कडाउन के रूप में निर्यात करें",

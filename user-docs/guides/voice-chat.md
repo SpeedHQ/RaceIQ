@@ -31,6 +31,10 @@ Select **Mute microphone** to stop listening for a while. Select **Stop voice ch
 
 Radio callouts come first. A reply pauses for the callout, then repeats the sentence that was cut off.
 
+## Hear a reply again
+
+Select **Play reply** under any finished answer. Select **Stop playback** to end it early. This also works for typed chats, with voice chat off.
+
 ## Languages
 
 Voice chat supports English, German, Spanish, French, Italian, Dutch and Portuguese. It uses your Race Engineer language: **Settings** → **Race Engineer** → **Language** → **Callout language**.

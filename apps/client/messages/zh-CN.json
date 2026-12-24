@@ -2052,6 +2052,8 @@
   "ai_chat_update": "更新",
   "ai_chat_assistant_working": "助手正在处理",
   "ai_chat_engineer_working": "工程师正在工作…",
+  "ai_chat_play_reply": "播放回复",
+  "ai_chat_stop_reply": "停止播放",
   "ai_chat_refresh": "刷新",
   "ai_chat_more": "更多",
   "ai_chat_export_markdown": "导出为 Markdown",

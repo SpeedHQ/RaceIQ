@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { startFakeModel, type FakeModel, type Reply } from "./support/llm";
-import { openLapChat, openVoicePage, startVoice, useModel, voiceBar } from "./support/page";
+import { openLapChat, openVoicePage, startVoice, typedChatWorks, useModel, voiceBar } from "./support/page";
 import { startVoiceServer, type VoiceServer } from "./support/server";
 import { microphoneFile, type Phrase } from "./support/speech";
 
@@ -111,6 +111,35 @@ test("E2E-4 a radio callout plays first and the interrupted sentence repeats onc
     expect(audio.played.some((entry) => entry.speech && entry.start >= radioEnd - 100)).toBe(true);
   } finally {
     await close();
+  }
+});
+
+test("E2E-10 a finished reply plays again on request without voice mode", async ({ request }) => {
+  const model = await startFakeModel(() => ANSWER);
+  await useModel(request, server.url, model.url);
+  const voice = await openVoicePage(server);
+  try {
+    await openLapChat(voice, request, server.url);
+    await typedChatWorks(voice, "That should find you two tenths.");
+    const play = voice.page.getByRole("button", { name: "Play reply" });
+    const stop = voice.page.getByRole("button", { name: "Stop playback" });
+    await play.click();
+    await expect.poll(async () => (await voice.audio()).played.filter((entry) => entry.speech).length).toBeGreaterThan(0);
+    await stop.click();
+    await expect(play).toBeVisible();
+    expect((await voice.audio()).played.some((entry) => entry.stoppedAt !== null)).toBe(true);
+
+    voice.spoken.length = 0;
+    await play.click();
+    await expect(stop).toBeVisible();
+    await expect(play).toBeVisible({ timeout: 60_000 });
+    expect(voice.spoken).toEqual(ANSWER.text.match(/[^.]+\./g)!.map((sentence) => sentence.trim()));
+    expect((await voice.audio()).tracks).toEqual({ live: 0, ended: 0 });
+    expect(voice.chatRequests).toHaveLength(1);
+    expect(voice.errors).toEqual([]);
+  } finally {
+    await voice.close();
+    await model.close();
   }
 });
 

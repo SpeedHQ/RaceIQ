@@ -2061,6 +2061,8 @@
   "ai_chat_update": "Bijwerken",
   "ai_chat_assistant_working": "Assistent is bezig",
   "ai_chat_engineer_working": "Engineer is bezig…",
+  "ai_chat_play_reply": "Antwoord afspelen",
+  "ai_chat_stop_reply": "Afspelen stoppen",
   "ai_chat_refresh": "Vernieuwen",
   "ai_chat_more": "Meer",
   "ai_chat_export_markdown": "Exporteren als Markdown",

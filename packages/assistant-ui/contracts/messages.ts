@@ -44,6 +44,8 @@ export interface AssistantUiMessages {
   ai_chat_previous_generation: () => string;
   ai_chat_read_only_notice: () => string;
   ai_chat_reasoning_short: () => string;
+  ai_chat_play_reply: () => string;
+  ai_chat_stop_reply: () => string;
   ai_chat_refresh: () => string;
   ai_chat_regenerate: () => string;
   ai_chat_regenerate_confirmation: () => string;

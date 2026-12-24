@@ -2052,6 +2052,8 @@
   "ai_chat_update": "업데이트",
   "ai_chat_assistant_working": "어시스턴트 작업 중",
   "ai_chat_engineer_working": "엔지니어 작업…",
+  "ai_chat_play_reply": "답변 재생",
+  "ai_chat_stop_reply": "재생 중지",
   "ai_chat_refresh": "새로 고치다",
   "ai_chat_more": "더",
   "ai_chat_export_markdown": "마크다운으로 내보내기",
