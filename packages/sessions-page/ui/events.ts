@@ -182,12 +182,19 @@ export function findOpenRun(event: SessionEvent, sessionId: number | undefined):
   return null;
 }
 
-/** Fastest valid pace lap per track across the driver's own sessions. */
+/** What a lap time is compared on: the circuit, or one route of a free-roam map; an attempt with no route has none. */
+export function lapRecordKey(lap: LapMeta, session?: SessionMeta): string | undefined {
+  if (lap.freeRoamRun) return `${lap.trackId}/${lap.freeRoamRun.routeId}`;
+  return session?.freeRoam ? undefined : lap.trackId;
+}
+
+/** Fastest valid pace lap per circuit or free-roam route across the driver's own sessions. */
 export function trackRecords(laps: readonly LapMeta[]): Map<string, number> {
   const records = new Map<string, number>();
   for (const lap of laps) {
     if ((lap.ownership ?? "mine") !== "mine" || !lap.isValid || lap.lapTime <= 0 || !isPaceLap(lap.classification)) continue;
-    records.set(lap.trackId, Math.min(records.get(lap.trackId) ?? Infinity, lap.lapTime));
+    const key = lapRecordKey(lap)!;
+    records.set(key, Math.min(records.get(key) ?? Infinity, lap.lapTime));
   }
   return records;
 }

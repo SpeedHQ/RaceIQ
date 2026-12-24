@@ -22,11 +22,11 @@ type SessionEventCardProps = Pick<SessionEventListProps, "names" | "records" | "
 };
 
 export function SessionEventCard(props: SessionEventCardProps) {
-  const { event, highlighted, gameId } = props;
+  const { event, highlighted } = props;
   const headingId = useId();
   const Content = highlighted ? HighlightedEvent : ListedEvent;
   return (
-    <article aria-labelledby={headingId} data-session-event={event.id} data-game-brand={gameId ?? undefined} className={highlighted ? "ses-hero" : "ses-ev"}>
+    <article aria-labelledby={headingId} data-session-event={event.id} className={highlighted ? "ses-hero" : "ses-ev"}>
       <Content {...props} headingId={headingId} />
     </article>
   );

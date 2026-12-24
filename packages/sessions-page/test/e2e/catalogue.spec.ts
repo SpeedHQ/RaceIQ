@@ -5,6 +5,22 @@ import { sessionsFor, sessionRows, useSessionsListView } from "@raceiq/e2e-suppo
 
 test.beforeEach(({ context }) => useSessionsListView(context));
 
+test("a session row's track name and outline open the track page without expanding the row", async ({ page }) => {
+  await page.goto("/fm23/sessions", { waitUntil: "domcontentloaded" });
+  const row = (await sessionRows(page)).first();
+  for (const link of [row.locator("h3 a"), row.locator("a:has(.ses-trk)")]) {
+    const href = await link.getAttribute("href");
+    expect(href).toMatch(/^\/fm23\/tracks\/.+/);
+    await link.click();
+    await expect(page).toHaveURL((url) => url.pathname === href);
+    await page.goBack();
+    await expect(row).toBeVisible();
+    await expect(row).not.toHaveAttribute("data-state", "selected");
+  }
+  await row.click();
+  await expect(row).toHaveAttribute("data-state", "selected");
+});
+
 test("sessions filter, analysis, notes, export, deletion confirmation, true-empty tabs and pagination preserve seeded data", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
   const seededBefore = await sessionsFor(request, "fm-2023");

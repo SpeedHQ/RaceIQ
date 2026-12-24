@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
@@ -77,7 +78,7 @@ export function SessionList(props: SessionListProps) {
           )}
           <div className={byDate ? "ses-list" : "ses-list mt-3"}>
             {group.map((row) => row.kind === "run"
-              ? <SessionRunRow key={sessionRowKey(row)} session={row.session} lap={row.lap} names={props.names} selected={props.lapTable.selectedLaps.has(row.lap.id)} toggleLapSelection={props.lapTable.toggleLapSelection} refreshProcessingStatus={props.lapTable.refreshProcessingStatus} showDay={!byDate} />
+              ? <SessionRunRow key={sessionRowKey(row)} session={row.session} lap={row.lap} names={props.names} records={props.records} lapTable={props.lapTable} showDay={!byDate} />
               : <SessionItem key={sessionRowKey(row)} {...props} session={row.session} showDay={!byDate} />)}
           </div>
         </div>
@@ -162,7 +163,8 @@ function SessionItemRow(props: SessionItemRowProps) {
 }
 
 function SessionIdentity({ session, names, selectedSessions, toggleSessionSelection, showDay }: SessionItemProps) {
-  const { m, TrackOutline, getLocale } = useSessionsPageHost();
+  const { m, TrackOutline, getLocale, useGameRoute } = useSessionsPageHost();
+  const trackPath = `${useGameRoute()}/tracks/${encodeURIComponent(session.trackId)}`;
   const startedAt = parseUtcTimestamp(session.createdAt);
   const trackName = sessionTrackName(session, names);
   const day = formatDay(startedAt, getLocale(), "short");
@@ -170,9 +172,9 @@ function SessionIdentity({ session, names, selectedSessions, toggleSessionSelect
   return (
     <>
       <input type="checkbox" aria-label={`${m.sessions_event_select()} ${trackName}, ${day} ${time}`} checked={selectedSessions.has(session.id)} onClick={(event) => event.stopPropagation()} onChange={(event) => toggleSessionSelection(session.id, event)} />
-      <div>{session.trackId && <TrackOutline trackId={session.trackId} className="ses-trk" />}</div>
+      <div>{session.trackId && <Link to={trackPath as never} aria-hidden="true" tabIndex={-1} className="block" onClick={(event) => event.stopPropagation()}><TrackOutline trackId={session.trackId} className="ses-trk" /></Link>}</div>
       <div>
-        <h3>{trackName || "–"}</h3>
+        <h3>{session.trackId ? <Link to={trackPath as never} className="hover:text-app-accent hover:underline" onClick={(event) => event.stopPropagation()}>{trackName}</Link> : "–"}</h3>
         <small>{showDay && `${day} `}{time}, {sessionCarName(session, names)}</small>
       </div>
     </>

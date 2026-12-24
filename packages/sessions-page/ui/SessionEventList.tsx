@@ -6,7 +6,7 @@ import { sessionRowKey, type SessionListItem } from "./helpers";
 import { useSessionsPageHost } from "./host";
 import { SessionEventCard } from "./SessionEventCard";
 import type { LapTableControls } from "./SessionLapPanel";
-import { SessionRunRow } from "./SessionRunRow";
+import { SessionRunCard } from "./SessionRunRow";
 import { SessionsEmpty, type SessionsEmptyState } from "./SessionsEmpty";
 
 export type SessionEventListProps = {
@@ -39,7 +39,7 @@ export function SessionEventList({ items, names, isLoading, sessionsError, empty
       {items.map((item, index) => item.kind === "event" ? (
         <SessionEventCard key={`event-${item.event.id}`} {...card} event={item.event} open={findOpenRun(item.event, openSessionId)} names={names} highlighted={highlightFirst && index === 0} lapTable={lapTable} />
       ) : (
-        <div key={sessionRowKey(item)} className="ses-list"><SessionRunRow session={item.session} lap={item.lap} names={names} selected={lapTable.selectedLaps.has(item.lap.id)} toggleLapSelection={lapTable.toggleLapSelection} refreshProcessingStatus={lapTable.refreshProcessingStatus} showDay /></div>
+        <SessionRunCard key={sessionRowKey(item)} session={item.session} lap={item.lap} names={names} records={card.records} highlighted={highlightFirst && index === 0} lapTable={lapTable} />
       ))}
     </div>
   );

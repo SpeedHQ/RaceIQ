@@ -79,7 +79,7 @@ export interface SessionsPageHost extends IbtImportHost {
   NoteModal: ComponentType<{ value?: string; onSave: (value: string) => void; onClose: () => void }>;
   FavoriteToggleButton: ComponentType<{ target: "lap" | "session"; id: number; isFavorite: boolean }>;
   TyreCompoundIcon: ComponentType<{ compound: string }>;
-  TrackOutline: ComponentType<{ trackId: string; className?: string }>;
+  TrackOutline: ComponentType<{ trackId: string; routeId?: string; className?: string }>;
   SessionCleanupDialog: ComponentType<{ request: SessionCleanupRequest | null; onClose: () => void; onCompleted: (result: SessionCleanupResult) => void }>;
   RaceResultLedger: ComponentType<{ sessionId: number; gameId: GameId; enabled: boolean; laps: readonly LapMeta[] }>;
   SessionIdentityDialog: ComponentType<{ gameId: GameId; initialCarId?: string | null; initialTrackId?: string | null; onSave: (identity: { carId: string; trackId: string }) => Promise<void>; onClose: () => void }>;
