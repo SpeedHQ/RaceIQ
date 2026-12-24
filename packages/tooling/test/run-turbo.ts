@@ -120,14 +120,16 @@ interface TurboRunSummary {
   tasks: Array<{ task: string; command: string; hash: string; cache?: { status?: string; timeSaved?: number } }>;
 }
 
-function readLatestRunSummary(): TurboRunSummary | undefined {
+function readLatestRunSummary(): TurboRunSummary {
   const runs = resolve(root, ".turbo/runs");
-  if (!existsSync(runs)) return undefined;
-  const files = readdirSync(runs)
-    .filter((file) => file.endsWith(".json"))
-    .map((file) => resolve(runs, file))
-    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  return files[0] === undefined ? undefined : JSON.parse(readFileSync(files[0], "utf8")) as TurboRunSummary;
+  const files = existsSync(runs)
+    ? readdirSync(runs)
+      .filter((file) => file.endsWith(".json"))
+      .map((file) => resolve(runs, file))
+      .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+    : [];
+  if (files[0] === undefined) throw new Error("Turbo wrote no run summary");
+  return JSON.parse(readFileSync(files[0], "utf8")) as TurboRunSummary;
 }
 
 function reportReuse(summary: TurboRunSummary, path: string): void {
@@ -150,7 +152,6 @@ function dropUnusedCacheEntries(summary: TurboRunSummary): void {
 function finishCiRun(path: string, passed: boolean): void {
   try {
     const summary = readLatestRunSummary();
-    if (!summary) throw new Error("Turbo wrote no run summary");
     reportReuse(summary, path);
     // After a failure Turbo stops early, so the unused entries may belong to packages it never reached.
     if (passed) dropUnusedCacheEntries(summary);

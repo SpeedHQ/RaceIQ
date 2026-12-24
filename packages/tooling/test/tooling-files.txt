@@ -12,3 +12,4 @@ packages/tooling/test/tests/test-shards.test.ts
 packages/tooling/test/tests/theme-contract.test.ts
 packages/tooling/test/tests/file-selection.test.ts
 packages/tooling/test/tests/suite-legs.test.ts
+packages/tooling/test/tests/tier-scan.test.ts

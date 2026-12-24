@@ -218,20 +218,7 @@ Today's suites mix purpose with cost. `tooling` is a subject area, not a tier, a
 
 ### Tier criteria
 
-A file goes in the first tier whose rules it meets. Files that mix tiers are split.
-
-||Unit|Integration|Smoke|
-|---|---|---|---|
-|Proves|One module's logic|Real components work together|The shipped app starts and its main journeys work|
-|Runs against|Source, in process|Source, or a real server and browser|The compiled build only|
-|Allowed|Pure code, in-memory fakes, small text fixtures|SQLite, files, sockets, processes, recordings, browser|Everything integration may use|
-|Not allowed|Database, network, processes, recordings, real timers, `mock.module`|Live external services|Edge cases, fault injection, visual comparison|
-|Budget|1 s per file, 90 s in total|30 s per file; more needs the `recording` lane|60 s per scenario, 4 min in total, at most 12 scenarios|
-|Selection|Affected files|Affected files; affected features in the browser lane|Always all|
-
-Integration has three lanes, because their costs differ: `core` (Bun tests), `recording` (whole-session replays) and `browser` (Playwright). A lane decides where a test runs; it is not a fourth tier.
-
-Reading a small text fixture is allowed in unit tests. Creating temporary files is not.
+The tier table, the three integration lanes and one good and one bad example per tier are in [Choosing a test tier](../contributing/testing.md).
 
 ### Smoke set
 

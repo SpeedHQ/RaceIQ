@@ -1274,6 +1274,8 @@ bun packages/tooling/test/tier-scan.ts --write docs/plans/test-tier-ledger.csv
 - `3.1-a`: each tracked test file has exactly one ledger row.
 - `3.1-b`: no row has an empty `target_tier`, `target_owner` or `reason`.
 
+**Result.** The tier rules live in `docs/contributing/testing.md`, and the plan links to them. The ledger covers all 940 test files: 494 have target unit, 284 integration `core`, 39 `recording` and 123 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
+
 **Validation.** Compare the ledger with the file list from step 1.5.
 
 **Rollback.** Documentation only; revert.
