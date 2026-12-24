@@ -1,11 +1,13 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderGreeting, urgentPhrases } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { createLiveEngineerTtsEngine } from "@raceiq/live-engineer/server";
+import { USER_DATA_DIR } from "@raceiq/runtime-config/paths";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import type { RadioToMain } from "../../src/radio-worker/protocol";
 import { RadioSpeech } from "../../src/radio-worker/speech";
-import { followRadioSettings } from "../../src/runtime/live-engineer";
+import { followRadioSettings, liveEngineerVoiceLibrary } from "../../src/runtime/live-engineer";
 import { radioWorker } from "../../src/runtime/radio";
 
 const cleanups: (() => void)[] = [];
@@ -70,4 +72,21 @@ test("greets in the new language only when the effective callout language change
   expect(announce).toHaveBeenCalledTimes(2);
   save({ radioRaceEngineerEnabled: false, liveEngineerCalloutLanguage: "en" });
   expect(announce).toHaveBeenCalledTimes(2);
+});
+
+test("choosing a voice speaks a line while the Race Engineer is off", async () => {
+  const saved = loadSettings({ syncLaunchOnLogin: false });
+  const announce = spyOn(radioWorker, "announce").mockImplementation(() => {});
+  const customDir = join(USER_DATA_DIR, "live-engineer", "voices", "custom");
+  cleanups.push(() => { announce.mockRestore(); saveSettings(saved); rmSync(customDir, { recursive: true, force: true }); });
+  mkdirSync(customDir, { recursive: true });
+  writeFileSync(join(customDir, "voices.json"), JSON.stringify([{ voiceId: "custom-test", displayName: "Test", createdAt: "" }]));
+  writeFileSync(join(customDir, "custom-test.safetensors"), "");
+  saveSettings({ ...saved, liveEngineerCalloutLanguage: "en", radioRaceEngineerEnabled: false, radioSpotterEnabled: false, radioGameCallouts: {}, radioVolume: 0.4 });
+
+  expect(await liveEngineerVoiceLibrary.select("custom-test")).toEqual({ ok: true, selectedVoiceId: "custom-test" });
+  expect(announce).toHaveBeenCalledTimes(1);
+  expect(announce.mock.calls[0][1]).toBe(0.4);
+  expect(await liveEngineerVoiceLibrary.select("missing")).toEqual({ ok: false });
+  expect(announce).toHaveBeenCalledTimes(1);
 });

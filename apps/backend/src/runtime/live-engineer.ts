@@ -77,8 +77,8 @@ export const liveEngineerDevRoutes = createLiveEngineerDevRoutes({
 
 let greetingCount = 0;
 function playGreeting(): void {
+  if (!featureFlags().liveSpotterEngineer) return;
   const settings = loadSettings();
-  if (!featureFlags().liveSpotterEngineer || !isRadioEnabledForAnyGame(settings, "raceEngineer")) return;
   greetingCount++;
   radioWorker.announce(renderGreeting({ language: getLiveEngineerCalloutLanguage(), seed: String(greetingCount) }), settings.radioVolume);
 }
@@ -98,7 +98,7 @@ export function followRadioSettings(): () => void {
     const next = getLiveEngineerCalloutLanguage();
     if (next === language) return;
     language = next;
-    playGreeting();
+    if (isRadioEnabledForAnyGame(loadSettings(), "raceEngineer")) playGreeting();
   });
 }
 

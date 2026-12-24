@@ -23,6 +23,7 @@
 - Overlays and live pages no longer freeze while RaceIQ is busy with other work.
 - Assetto Corsa Competizione recordings no longer lose all opponent data when an update arrives while a frame is still being processed.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
+- Choosing a Race Engineer voice now always plays a line in that voice, even while the Race Engineer is turned off.
 - AI voice chat in the desktop app now pauses for spotter and Race Engineer callouts, as it already did in the browser.
 
 ### Internal
