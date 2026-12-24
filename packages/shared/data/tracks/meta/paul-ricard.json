@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Circuit Paul Ricard",
-  "source": "Official Circuit Paul Ricard circuit map",
+  "source": "Formula 1 map (https://media.formula1.com/image/upload/c_fit,h_704/q_auto/v1740000001/content/dam/fom-website/2018-redesign-assets/Circuit%20maps%2016x9/France_Circuit.webp) without the two-turn Mistral chicane, so Signes is T8 here and T10 there; turn positions measured from centerline curvature",
   "corners": [
     {
       "number": 1,
@@ -30,51 +30,55 @@
     },
     {
       "number": 5,
-      "name": "Sainte-Beaume",
-      "direction": "right"
+      "name": "Sainte-Baume",
+      "direction": "right",
+      "group": "Sainte-Baume"
     },
     {
       "number": 6,
+      "name": "Sainte-Baume",
+      "direction": "right",
+      "group": "Sainte-Baume"
+    },
+    {
+      "number": 7,
       "name": "",
       "direction": "left"
     },
     {
-      "number": 7,
-      "name": "Signes",
-      "direction": "right"
-    },
-    {
       "number": 8,
-      "name": "",
+      "name": "Signes",
       "direction": "right"
     },
     {
       "number": 9,
       "name": "Beausset",
-      "direction": "left"
+      "direction": "right"
     },
     {
       "number": 10,
       "name": "Bendor",
-      "direction": "right",
-      "group": "Bendor"
+      "direction": "left"
     },
     {
       "number": 11,
-      "name": "Bendor",
-      "direction": "left",
-      "group": "Bendor"
+      "name": "Garlaban",
+      "direction": "right"
     },
     {
       "number": 12,
-      "name": "Bendor",
-      "direction": "right",
-      "group": "Bendor"
+      "name": "Virage du Lac",
+      "direction": "left"
+    },
+    {
+      "number": 13,
+      "name": "Virage du Pont",
+      "direction": "right"
     }
   ],
   "straights": [
     {
-      "after": 6,
+      "after": 7,
       "name": "Mistral Straight"
     }
   ]

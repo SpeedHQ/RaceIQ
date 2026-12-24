@@ -7,7 +7,7 @@
     {
       "key": "first-curve",
       "name": "First Curve",
-      "numbers": [1, 2],
+      "numbers": [1],
       "type": "fast right-hander (T1)",
       "technique": "Light braking or lift, smooth turn-in at 210-230 km/h. Position well for Second Curve",
       "trap": "Over-slowing loses momentum through the opening sequence"
@@ -16,7 +16,7 @@
       "key": "second-curve",
       "name": "Second Curve",
       "numbers": [2],
-      "type": "medium-speed left (T2)",
+      "type": "medium-speed right (T2)",
       "technique": "Brake firmly, hit a late apex to open up the entry to the Esses",
       "trap": "Early apex compromises the critical S-Curves entry"
     },
@@ -24,7 +24,7 @@
       "key": "s-curves",
       "name": "S Curves",
       "numbers": [3, 4, 5, 6],
-      "type": "fast flowing left-right-left-right-left sequence (T3-T7)",
+      "type": "fast flowing left-right-left-right sequence (T3-T6)",
       "technique": "Rhythm is everything — light braking or lifts between direction changes, carry maximum speed, trust the car",
       "trap": "Over-driving any single apex ruins the whole sequence. Smooth > aggressive here"
     },
@@ -32,23 +32,23 @@
       "key": "dunlop-curve",
       "name": "Dunlop Curve",
       "numbers": [7],
-      "type": "medium-speed right (T8)",
-      "technique": "Moderate braking, late apex, good exit feeds Degner approach",
-      "trap": "Flat-spotting tires under heavy braking on the downhill"
+      "type": "long uphill left (T7)",
+      "technique": "Light brake or lift, hold one smooth line, good exit feeds Degner approach",
+      "trap": "Running wide on exit loses the line into Degner 1"
     },
     {
       "key": "degner-1",
       "name": "Degner 1",
-      "numbers": [8, 9],
-      "type": "fast right-hander (T9)",
+      "numbers": [8],
+      "type": "fast right-hander (T8)",
       "technique": "Quick direction change from Dunlop exit, commit to the speed, clip apex",
       "trap": "Hesitation loses huge time; need trust in the car's grip"
     },
     {
       "key": "degner-2",
       "name": "Degner 2",
-      "numbers": [8, 9],
-      "type": "tight right (T10)",
+      "numbers": [9],
+      "type": "tight right (T9)",
       "technique": "Hard braking, late apex. Exit feeds the straight to the Hairpin",
       "trap": "Carrying too much speed from Degner 1 and over-shooting"
     },
@@ -79,7 +79,7 @@
     {
       "key": "casio-triangle",
       "name": "Casio Triangle",
-      "numbers": [16, 17],
+      "numbers": [16, 17, 18],
       "type": "tight chicane (T16-T18)",
       "technique": "Hard braking from 130R speed, precise through the chicane, clean exit onto start/finish straight",
       "trap": "Braking too late after 130R commitment; losing exit speed onto the main straight"

@@ -21,20 +21,21 @@
       "trap": "Carrying too much speed in and missing the apex"
     },
     {
-      "key": "turn-12-14",
-      "name": "Turn 12-14",
-      "numbers": [12, 13, 14],
+      "key": "turn-12-13",
+      "name": "Turn 12-13",
+      "numbers": [12, 13],
       "type": "technical infield esses",
       "technique": "Smooth, rhythmic direction changes through the sequence",
       "trap": "Over-driving any single apex disrupts the whole complex"
     },
     {
-      "key": "turn-16",
-      "name": "Turn 16",
-      "type": "final corner onto the oval banking",
+      "key": "turn-14",
+      "name": "Turn 14",
+      "numbers": [14],
+      "type": "final corner onto the front straight",
       "technique": "Late apex, clean exit is critical — feeds the run down the front straight",
       "trap": "Compromised exit costs time down the entire straight"
     }
   ],
-  "priorityCorners": ["turn-7","turn-16"]
+  "priorityCorners": ["turn-7","turn-14"]
 }

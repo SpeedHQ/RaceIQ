@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Oulton Park",
-  "source": "Official Oulton Park circuit map",
+  "source": "Corner names per the official International circuit map; sequential numbering of detected corners (the circuit counts 17 but publishes no turn numbers)",
   "corners": [
     {
       "number": 1,
@@ -14,55 +14,53 @@
     {
       "number": 2,
       "name": "Cascades",
-      "direction": "left",
-      "group": "Cascades"
+      "direction": "left"
     },
     {
       "number": 3,
-      "name": "Cascades",
-      "direction": "left",
-      "group": "Cascades"
+      "name": "Island Bend",
+      "direction": "left"
     },
     {
       "number": 4,
-      "name": "Island Bend",
+      "name": "Shell Oils Corner",
       "direction": "right"
     },
     {
       "number": 5,
-      "name": "Lodge Corner",
+      "name": "",
       "direction": "right"
     },
     {
       "number": 6,
-      "name": "",
+      "name": "Brittens",
       "direction": "right"
     },
     {
       "number": 7,
-      "name": "Foulston",
+      "name": "Hislops",
       "direction": "right",
-      "group": "Foulston"
+      "group": "Hislops"
     },
     {
       "number": 8,
-      "name": "Foulston",
+      "name": "",
       "direction": "left",
-      "group": "Foulston"
+      "group": "Hislops"
     },
     {
       "number": 9,
-      "name": "",
+      "name": "Knickerbrook",
       "direction": "right"
     },
     {
       "number": 10,
-      "name": "Deer Leap",
+      "name": "Druids",
       "direction": "right"
     },
     {
       "number": 11,
-      "name": "",
+      "name": "Lodge Corner",
       "direction": "right"
     }
   ]
