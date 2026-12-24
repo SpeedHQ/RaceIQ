@@ -13,14 +13,13 @@ export function SessionProcessingStatus({ processing, onRefresh }: { processing:
   if (processing.state === "ready") return null;
   const pending = processing.state === "queued" || processing.state === "processing";
   return (
-    <div className="mt-1 space-y-1 text-xs text-app-text/90" aria-busy={pending || undefined} data-processing-state={processing.state}>
+    <div aria-busy={pending || undefined} data-processing-state={processing.state}>
       <div className="flex flex-wrap items-center gap-2">
-        {pending && <span aria-hidden="true" className="size-3 shrink-0 rounded-full border border-app-border-input border-t-app-accent motion-safe:animate-spin" />}
-        <span role={pending ? "status" : "alert"} aria-live={pending ? "polite" : "assertive"} aria-atomic="true">
+        <span className={pending ? "ses-proc" : undefined} role={pending ? "status" : "alert"} aria-live={pending ? "polite" : "assertive"} aria-atomic="true">
           {processing.state === "queued"
             ? m.recording_processing_queued()
             : processing.state === "processing"
-              ? m.recording_processing_running()
+              ? m.sessions_processing_laps()
               : processing.error
                 ? m.recording_processing_failed({ error: processing.error })
                 : null}
@@ -28,8 +27,7 @@ export function SessionProcessingStatus({ processing, onRefresh }: { processing:
         {!pending && (
           <Button
             type="button"
-            variant="app-outline"
-            size="app-sm"
+            className="ses-btn"
             onClick={(event) => {
               event.stopPropagation();
               onRefresh();

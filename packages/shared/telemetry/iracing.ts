@@ -25,6 +25,7 @@ export interface IRacingExtendedData {
   sessionTick: number;
   sessionNum: number;
   sessionType: string;
+  subSessionId?: number;
   driverCarIdx: number;
   playerCarClassId?: string;
   trackLengthM: number;

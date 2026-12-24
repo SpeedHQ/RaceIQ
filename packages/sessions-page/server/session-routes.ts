@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { GameIdQuerySchema, IdParamSchema } from "@raceiq/shared/platform/http/route-schemas";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
-import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
+import { getSessions, deleteSession, updateSession, updateSessionCarTrack, countStaleSessions, getSessionNativeSectorStarts, getStoredSessionRecapEvidence, getSessionProcessingById, getSessionRecapData, setSessionFavorite, setSessionEventBoundary, SessionCaptureActiveError } from "@raceiq/backend-core/db/session-queries";
 import { reprocessSession, SessionNotFoundError, SessionRawFileMissingError, SessionRecordingActiveError } from "@raceiq/backend-core/session-capture/reprocess";
 import { reprocessStaleSessionsAfterStartup } from "@raceiq/backend-core/session-capture/reprocess-stale";
 import {
@@ -165,6 +165,12 @@ export const createSessionRoutes = (
     const { favorite } = c.req.valid("json");
     if (!await setSessionFavorite(id, favorite)) return c.json({ error: "Session not found" }, 404);
     return c.json({ ok: true, sessionId: id, favorite });
+  })
+  .patch("/api/sessions/:id/event-boundary", zValidator("param", IdParamSchema), zValidator("json", z.object({ boundary: z.enum(["start", "join"]).nullable() }).strict()), async (c) => {
+    const { id } = c.req.valid("param");
+    const { boundary } = c.req.valid("json");
+    if (!await setSessionEventBoundary(id, boundary)) return c.json({ error: "Session not found" }, 404);
+    return c.json({ ok: true, sessionId: id, boundary });
   })
   .post("/api/sessions/:id/reprocess", zValidator("param", IdParamSchema), async (c) => {
     const { id } = c.req.valid("param");
