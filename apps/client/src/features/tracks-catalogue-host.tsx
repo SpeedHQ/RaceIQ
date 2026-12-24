@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
-import { ConsistencyCard } from "@/components/home/DashboardInsights";
+import { ConsistencyCard } from "@/components/ConsistencyCard";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { SearchMultiSelect } from "@/components/ui/SearchMultiSelect";
 import { SetupSettingsPanel } from "@raceiq/setups/ui";
