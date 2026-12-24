@@ -29,6 +29,7 @@
 
 - The backend now mixes all Race Engineer radio audio and streams it to the browser or the desktop app, which replaces the desktop app's hidden radio window.
 - Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
+- Running tests or a typecheck beside `bun run dev` no longer stalls the app's requests or reloads the page.
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - The 40 recording test files now run on every push to `main`; four faulty tests are fixed.

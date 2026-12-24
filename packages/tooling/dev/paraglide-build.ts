@@ -5,10 +5,11 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { computeParaglideInputHash, type ParaglideHashInput } from "./paraglide-cache";
 import { emitParaglideDeclarations } from "./paraglide-declarations";
+import { PRODUCTION_PARAGLIDE_DIR } from "./paraglide-paths";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 
 const BUILD_PROFILE = "paraglide-build-v2|message-modules|localStorage,baseLocale|native-ts-declarations";
-const OUTPUT_DIR = "src/paraglide";
+const OUTPUT_DIR = PRODUCTION_PARAGLIDE_DIR;
 const BUILD_LOCK = "project.inlang/.cache/raceiq-paraglide-build.lock";
 const MANIFEST = "project.inlang/.cache/raceiq-paraglide-build.json";
 const LOCKFILE = "../../bun.lock";
