@@ -15,7 +15,8 @@ import {
 } from "../db/dashboard-summary-queries";
 import { withDatabaseWrite } from "@raceiq/db/write-coordination";
 import { PARSER_BOOTSTRAP_VERSION } from "@raceiq/capture-formats/session/framing";
-import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, type SessionCaptureSource } from "./source-loader";
+import { iterateImportedPackets, iterateSessionCaptureRecordsFromSource, loadSessionSource, type SessionCaptureSource } from "./source-loader";
+import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { DashboardCaptureObservation } from "./dashboard-observation";
 import { dashboardStints, dashboardDurationAttribution } from "@raceiq/shared/dashboard-input";
 import { getNativeSourceClock } from "@raceiq/game-sdk/lap-detection/native-attribution";
@@ -138,6 +139,15 @@ export async function republishPersistedDashboardCaptureFacts(sessionIds: readon
   return true;
 }
 
+async function openImportedPackets(source: SessionCaptureSource): Promise<{ format: string; packets: AsyncIterable<TelemetryPacket> | Iterable<TelemetryPacket> } | null> {
+  const rawFile = source.rawFile.toLowerCase();
+  if (rawFile.endsWith(".ibt")) return { format: "ibt", packets: iterateImportedPackets(source) };
+  if (!rawFile.endsWith(".motec.zip")) return null;
+  const loaded = await loadSessionSource(source);
+  if (loaded.kind !== "packets") throw new Error("MoTeC source did not decode to packets");
+  return { format: "motec", packets: loaded.packets };
+}
+
 async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promise<DashboardCaptureFacts> {
   const session = candidate.session as SessionInfo | null;
   if (!session?.raw_file) return unavailableCapture(candidate);
@@ -153,10 +163,10 @@ async function readCaptureFacts(candidate: DashboardPublicationCandidate): Promi
   // Frames enter the fingerprint as a 64-bit content hash; SHA-256 over every frame byte dominated large captures.
   const frameHash = Buffer.alloc(8);
   try {
-  if (source.rawFile.toLowerCase().endsWith(".ibt")) {
-    // Original IBT recordings are packet-index sources, not BIN frame streams.
-    captureHasher.update(`ibt:${initialStat.size}`);
-    for await (const packet of iterateImportedPackets(source)) {
+  const importedPackets = await openImportedPackets(source);
+  if (importedPackets) {
+    captureHasher.update(`${importedPackets.format}:${initialStat.size}`);
+    for await (const packet of importedPackets.packets) {
       captureHasher.update(String(packet.CurrentRaceTime));
       observation.observe(packet, frameHash);
     }

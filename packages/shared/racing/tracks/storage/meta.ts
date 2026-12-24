@@ -110,12 +110,20 @@ export function loadTrackSectorsFor(slug: string, gameId: string): (TrackSectors
   return loadTrackGeometry(slug, gameId)?.sectors;
 }
 
+let segmentsRevision = 0;
+
+/** Changes whenever this process saves track facts or geometry; lets owners of other threads notice their copies are stale. */
+export function trackSegmentsRevision(): number {
+  return segmentsRevision;
+}
+
 /** Persist a layout's facts and keep the in-process cache coherent. */
 export function saveTrackFacts(slug: string, facts: TrackFacts): void {
   if (!slug) throw new Error("saveTrackFacts: slug required");
   if (!existsSync(trackFactsDir)) mkdirSync(trackFactsDir, { recursive: true });
   writeFileSync(resolve(trackFactsDir, `${slug}.json`), `${JSON.stringify(facts, null, 2)}\n`);
   factsCache.set(slug, facts);
+  segmentsRevision++;
 }
 
 /** Persist one game's geometry for a layout and keep the cache coherent. */
@@ -126,4 +134,5 @@ export function saveTrackGeometry(slug: string, gameId: string, geometry: TrackG
   writeFileSync(resolve(dir, `${slug}-segments.json`), `${JSON.stringify(geometry, null, 2)}\n`);
   geometryCache.set(`${gameId}:${slug}`, geometry);
   geometrySourceCache.set(`${gameId}:${slug}`, gameId);
+  segmentsRevision++;
 }

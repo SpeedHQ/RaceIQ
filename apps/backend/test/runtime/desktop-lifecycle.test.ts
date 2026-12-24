@@ -1,17 +1,19 @@
 import { expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 
 type Ready = { type: "raceiq-ready"; protocolVersion: number; url: string; udpPort: number; udpListening: boolean };
 
-function launch(directory: string, httpPort = 0) {
+function launch(directory: string, httpPort = 0, hostPid = process.pid) {
   const child = Bun.spawn([process.execPath, "apps/backend/src/bootstrap.ts"], {
     cwd: ROOT_DIR,
     env: {
       ...process.env, DATA_DIR: directory, NODE_ENV: "production", RACEIQ_DESKTOP: "1",
+      RACEIQ_DESKTOP_HOST_PID: String(hostPid),
       SERVER_PORT: String(httpPort), SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "",
       SERVER_ALLOWED_ORIGINS: "", RACEIQ_E2E: "1", RACEIQ_DEV_UDP_PORT: "",
     },
@@ -110,3 +112,70 @@ test("desktop startup refuses a busy HTTP port without terminating its owner", a
     await rm(directory, { recursive: true, force: true });
   }
 }, 20000);
+
+test("backend shuts down gracefully when its desktop host is killed and stdout breaks", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-desktop-host-death-"));
+  const host = Bun.spawn([process.execPath, join(import.meta.dir, "fixtures", "desktop-host.ts")], {
+    cwd: ROOT_DIR,
+    env: { ...process.env, DATA_DIR: directory, NODE_ENV: "production", SERVER_PORT: "0", SERVER_HOST: "127.0.0.1", SERVER_PASSWORD: "", RACEIQ_E2E: "1", RACEIQ_DEV_UDP_PORT: "" },
+    stdout: "pipe", stderr: "inherit",
+  });
+  let backendPid = 0;
+  try {
+    let output = "";
+    for await (const chunk of host.stdout) {
+      output += Buffer.from(chunk).toString();
+      if (output.includes("\n")) break;
+    }
+    backendPid = Number(output.match(/BACKEND (\d+)/)![1]);
+    host.kill("SIGKILL");
+    await host.exited;
+    const deadline = Date.now() + 10_000;
+    while (isRunning(backendPid) && Date.now() < deadline) await Bun.sleep(100);
+    expect(isRunning(backendPid)).toBe(false);
+    const log = await readFile(join(directory, "raceiq.log"), "utf8");
+    expect(log).toContain("Received SIGTERM");
+    expect(log).toContain("Process exiting with code 0");
+    expect(existsSync(join(directory, "crash.log"))).toBe(false);
+  } finally {
+    host.kill("SIGKILL");
+    if (backendPid && isRunning(backendPid)) process.kill(backendPid, "SIGKILL");
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 40_000);
+
+test.skipIf(process.platform !== "win32")("a desktop start stops an orphaned backend gracefully and then launches", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "raceiq-desktop-orphan-"));
+  const host = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 1000)"]);
+  const orphan = launch(directory, 0, host.pid);
+  let next: ReturnType<typeof launch> | undefined;
+  try {
+    await Promise.race([orphan.ready, orphan.child.exited.then(async () => { throw new Error(await orphan.output()); })]);
+    host.kill("SIGKILL");
+    await host.exited;
+    next = launch(directory);
+    const ready = await Promise.race([next.ready, next.child.exited.then(async () => { throw new Error(await next!.output()); })]);
+    expect((await fetch(`${ready.url}/api/auth/status`)).ok).toBe(true);
+    expect(await orphan.child.exited).toBe(0);
+    expect(await orphan.output()).toContain("Received SIGINT");
+    expect(await stop(next.child)).toBe(0);
+    const output = await next.output();
+    expect(output.indexOf("raceiq-startup-waiting")).toBeGreaterThanOrEqual(0);
+    expect(output.indexOf("raceiq-startup-resumed")).toBeGreaterThan(output.indexOf("raceiq-startup-waiting"));
+  } finally {
+    host.kill("SIGKILL");
+    await stop(orphan.child);
+    if (next) await stop(next.child);
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 40_000);
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    if (process.platform !== "linux") return true;
+    // An orphan that exited stays a zombie, and still accepts signal 0, when a container's PID 1 does not reap it.
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+  } catch { return false; }
+}

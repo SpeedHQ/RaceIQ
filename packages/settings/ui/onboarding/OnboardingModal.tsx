@@ -9,6 +9,7 @@ import { AccessSetupForm, Button, LiveEngineerPackageStep, RecordingLayoutMigrat
 import { useSettingsHost } from "../host";
 import { CommunityStep } from "./steps/CommunityStep";
 import { ProfileStep, type ProfileStepHandle } from "./steps/ProfileStep";
+import { RecordingStep } from "./steps/RecordingStep";
 import { SoundStep } from "./steps/SoundStep";
 import { StartupStep } from "./steps/StartupStep";
 import { StorageStep } from "./steps/StorageStep";
@@ -26,6 +27,7 @@ const MODAL_STEPS = [
   { id: "sound", label: "label_sound", Component: SoundStep },
   { id: "live-engineer", label: "label_live_engineer", Component: LiveEngineerPackageStep },
   { id: "startup", label: "step_startup", Component: StartupStep },
+  { id: "recording", label: "step_recording", Component: RecordingStep },
   { id: "storage", label: "label_storage", Component: StorageStep },
   { id: "community", label: "step_community", Component: CommunityStep },
 ] as const satisfies readonly { id: string; label: ZeroArgMessageKey; Component?: ComponentType }[];

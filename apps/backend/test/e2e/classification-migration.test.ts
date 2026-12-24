@@ -72,6 +72,7 @@ beforeAll(async () => {
   for (const dataDir of [baseline, f1Baseline]) {
     const fixture = new Database(join(dataDir, "app.db"));
     fixture.exec("UPDATE laps SET profile_id=1 WHERE profile_id IS NULL;");
+    releaseLapColumns = fixture.prepare("SELECT name FROM pragma_table_info('laps')").all().map((row) => (row as { name: string }).name);
     fixture.close();
   }
   const freshData = join(temporary, "fresh-data");
@@ -88,8 +89,11 @@ afterAll(async () => {
 });
 
 
+let releaseLapColumns: string[] = [];
+
+/** Columns added by later schema migrations are not saved lap data. */
 function preservedLaps(database: InstanceType<typeof Database>) {
-  return database.prepare("SELECT * FROM laps ORDER BY id").all().map((row) => {
+  return database.prepare(`SELECT ${releaseLapColumns.map((name) => `"${name}"`).join(",")} FROM laps ORDER BY id`).all().map((row) => {
     const { classification: _classification, is_valid: _valid, invalid_reason: _reason,
       capture_chunk_id: _captureChunk, source_frame_start: _sourceFrameStart, source_frame_count: _sourceFrameCount,
       tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = row as Record<string, unknown>;
@@ -134,7 +138,7 @@ test("historical MoTeC imports remain unchanged and outside classification inven
     server = running.server;
     const final = await settled(running.address);
     expect(final.completed).toBeGreaterThan(0);
-    const after = database.prepare("SELECT * FROM laps WHERE id=?").all(lapId)[0] as Record<string, unknown>;
+    const after = database.prepare(`SELECT ${Object.keys(before).map((name) => `"${name}"`).join(",")},classification FROM laps WHERE id=?`).all(lapId)[0] as Record<string, unknown>;
     const { classification, capture_chunk_id: _chunk, source_frame_start: _start, source_frame_count: _count,
       tyre_compound: _tyreCompound, native_sector_times: _nativeSectorTimes, ...preserved } = after;
     expect(classification).toBeNull();
@@ -362,11 +366,12 @@ for (const barrier of ["beforeTransaction", "insideTransaction", "afterCommitBef
       expect(recovered.aggregatesPending).toBe(false);
       expect(preservedLaps(database)).toEqual(original);
       expect(database.prepare("SELECT session_id FROM dashboard_summary_state WHERE metadata_dirty<>0 OR source_revision<>published_revision").all()).toEqual([]);
-      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,e.best FROM dashboard_session_summaries s
-        JOIN (SELECT session_id,MIN(lap_time) AS best FROM laps WHERE is_valid=1 AND lap_time>0
-          AND (classification IS NULL OR classification='pace') GROUP BY session_id) e ON e.session_id=s.session_id`).all() as Array<{ session_id: number; best_lap_seconds: number; best: number }>;
+      // Laps saved before driver attribution existed carry no proof of who drove, so they add no personal best.
+      const summaries = database.prepare(`SELECT s.session_id,s.best_lap_seconds,
+        (SELECT COUNT(*) FROM laps l WHERE l.session_id=s.session_id AND l.driver_attribution='Self') AS self_laps
+        FROM dashboard_session_summaries s`).all() as Array<{ session_id: number; best_lap_seconds: number | null; self_laps: number }>;
       expect(summaries.length).toBeGreaterThan(0);
-      for (const summary of summaries) expect(summary.best_lap_seconds).toBeCloseTo(summary.best, 6);
+      for (const summary of summaries) expect(summary).toMatchObject({ best_lap_seconds: null, self_laps: 0 });
       if (barrier === "afterCommitBeforeAggregates") {
         expect(database.prepare("SELECT attempt,state FROM classification_migration_recordings ORDER BY recording_id").all()).toEqual(committed);
       }

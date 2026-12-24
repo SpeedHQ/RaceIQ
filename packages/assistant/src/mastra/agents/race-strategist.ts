@@ -13,6 +13,7 @@ import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import { loadSettings } from "@raceiq/runtime-config/settings";
+import { CHAT_TONE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 
 export const RACE_STRATEGIST_INSTRUCTIONS = `You are a race strategist planning pit stops with a sim racer. You and the driver edit the same race plan in the planner; the current unsaved draft, its measured evidence and the per-lap planning rates are supplied per request.
 
@@ -33,7 +34,7 @@ STYLE
 
 export function buildRaceStrategistInstructions(requestContext?: { get: (key: string) => unknown }): string {
   const context = getChatTurnContext(requestContext);
-  return `${RACE_STRATEGIST_INSTRUCTIONS}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
+  return `${RACE_STRATEGIST_INSTRUCTIONS}${CHAT_TONE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
 const RACE_STRATEGIST_MAX_STEPS = 6;

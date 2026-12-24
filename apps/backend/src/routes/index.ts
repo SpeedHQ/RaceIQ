@@ -38,6 +38,7 @@ import { getOnlineService } from "../integrations/online";
 import { dashboardRoutes } from "./dashboard-routes";
 import { cloudLapImportRoutes } from "./cloud-lap-import-routes";
 import { liveEngineerEngineRoutes, liveEngineerRadioRoutes, liveEngineerTtsRoutes, liveEngineerVoicePack, liveEngineerVoiceRoutes, liveEngineerVoicePackRoutes } from "../runtime/live-engineer";
+import { voiceChatModelRoutes } from "../runtime/voice-chat";
 import { fuelCalculatorRoutes } from "./fuel-calculator-routes";
 import { overlaysHostRoutes, overlaysLayoutRoutes, overlaysPresetsRoutes } from "@raceiq/overlays/server";
 
@@ -79,6 +80,7 @@ const app = new Hono()
   .route("/", liveEngineerRadioRoutes)
   .route("/", liveEngineerTtsRoutes)
   .route("/", liveEngineerVoiceRoutes)
+  .route("/", voiceChatModelRoutes)
   .route("/", overlaysLayoutRoutes)
   .route("/", overlaysPresetsRoutes)
   .route("/", overlaysHostRoutes)

@@ -79,6 +79,8 @@
     "@raceiq/online": "workspace:*",
     "@raceiq/overlays": "workspace:*",
     "@raceiq/race-strategy-core": "workspace:*",
+    "@raceiq/voice-chat": "workspace:*",
+    "@raceiq/event-pipeline": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/session-analyse": "workspace:*",
     "@raceiq/sessions-page": "workspace:*",

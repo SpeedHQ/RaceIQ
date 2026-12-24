@@ -47,10 +47,12 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
+import { driverLapPool } from "../driver-profile/lap-worker-pool";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, getHttpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { readDesktopHostOptions } from "./desktop-host";
+import { setStdoutClosedHandler, writeStdout } from "@raceiq/backend-core/runtime/stdout";
 import { startDesktopUpdateChannel } from "@raceiq/backend-core/runtime/update/check";
 import { chatGptAccounts, directChatGptPilot } from "./chatgpt-subscription-runtime";
 import { getChatGptPricing } from "@raceiq/assistant/ai/chatgpt-chat-pricing";
@@ -194,6 +196,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getStartupWorker: () => startupWorker,
     getOnlineWorker: () => onlineWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopDriverLapPool: () => driverLapPool.close(),
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
@@ -206,6 +209,8 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   const notifyPublication = () => { wsManager.notifyDashboardUpdated(); wakeOnlineWorker(); };
   setDashboardPublicationNotifier(notifyPublication);
+  if (desktop) setStdoutClosedHandler(() => requestShutdown("SIGTERM"));
+  driverLapPool.onActivityChange((active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
     const startupSessionIdHighWater = await getSessionIdHighWater();
@@ -255,7 +260,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   console.log(`[Server] RaceIQ Server is ready! (${memorySnapshot()})`);
   if (desktop) {
     // Unadorned machine-readable stdout, independent of diagnostic log formatting.
-    process.stdout.write(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
+    writeStdout(`${JSON.stringify({ type: "raceiq-ready", protocolVersion: 1, url: `http://${desktop.hostname}:${boundHttpPort}`, udpPort, udpListening })}\n`);
     startDesktopUpdateChannel(() => requestShutdown("SIGTERM"), (message) => {
       if (!applyDesktopWindowHostMessage(message)) handleOverlayHostMessage(message);
     });

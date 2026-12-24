@@ -8,6 +8,7 @@ import { specOwnerErrors, type SpecException } from "./config/spec-owners";
 const EXCEPTIONS: SpecException[] = [
   { path: "apps/e2e/tests/upgrade/", reason: "Runs from upgrade-smoke.config.ts against an installed older release" },
   { path: "apps/e2e/ui-screenshots/", reason: "Runs from responsive-screenshots.config.ts and marketing-screenshots.config.ts" },
+  { path: "apps/e2e/voice-chat/", reason: "Runs locally from voice-chat.config.ts; needs speech models, Pocket TTS and the compiled binary" },
 ];
 
 const root = resolve(import.meta.dir, "../..");

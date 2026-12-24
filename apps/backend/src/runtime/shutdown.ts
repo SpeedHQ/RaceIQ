@@ -15,6 +15,7 @@ interface ShutdownOptions {
   getStartupWorker(): StartupWorkerHandle | null;
   getOnlineWorker(): { stop(): Promise<void> } | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopDriverLapPool(): Promise<void>;
   stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
   stopLiveEngineerVoicePackChecks?(): void;
@@ -25,6 +26,7 @@ export function installShutdown({
   getStartupWorker,
   getOnlineWorker,
   stopClassificationMigrationWorker,
+  stopDriverLapPool,
   stopLiveEngineerVoicePackChecks,
   stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
@@ -44,6 +46,7 @@ export function installShutdown({
     const classificationSettled = Promise.resolve(classificationStop).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     const onlineSettled = Promise.resolve().then(() => getOnlineWorker()?.stop())
       .then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
+    const driverLapPoolSettled = Promise.resolve().then(stopDriverLapPool).then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
     shutdownPromise = (async () => {
       let failed = false;
       const settle = async (owner: string, drain: () => Promise<unknown>) => {
@@ -65,6 +68,8 @@ export function installShutdown({
       if (!classification.ok) { failed = true; console.error("[Server] Classification migration shutdown failed:", classification.error); }
       const online = await onlineSettled;
       if (!online.ok) console.error("[OnlineWorker] Shutdown grace ended; continuing local capture flush");
+      const driverLapPool = await driverLapPoolSettled;
+      if (!driverLapPool.ok) { failed = true; console.error("[Server] Driver lap pool shutdown failed:", driverLapPool.error); }
       await stopDatabaseWriteAuthority();
       await settle("Dashboard read connection", async () => { closeDashboardReadDatabase(); });
       await settle("Database connections", async () => { closeDb(); });
