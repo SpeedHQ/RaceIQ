@@ -15,6 +15,18 @@ const suiteTasks: Record<string, Suite> = {
   "test:e2e:recordings": "e2e",
 };
 
+/** Files a suite reads from packages it does not depend on, for owners whose turbo.json does not configure that suite. */
+const readsOutsideOwner: Record<string, string[]> = {
+  "@raceiq/game-f1-2025#test:unit": ["packages/telemetry-core/test/support-resolver.ts"],
+  "@raceiq/lap-replay#test:integration": ["packages/telemetry-core/test/support-resolver.ts"],
+  "@raceiq/live-engineer-core#test:unit": ["docs/reference/race-engineer-coverage.html"],
+  "@raceiq/session-analyse#test:integration": ["packages/telemetry-core/test/support-resolver.ts"],
+  "@raceiq/tooling-ui#test:tooling": [
+    "packages/tooling/ci/combine-pr-visual-previews.ts",
+    "packages/tooling/ci/comment-pr-screenshots.ts",
+  ],
+};
+
 export function generateTurboInputs(root: string): string {
   checkTestShards(root);
   const config = JSON.parse(readFileSync(resolve(root, "turbo.json"), "utf8")) as Config;
@@ -84,8 +96,13 @@ export function generateTurboInputs(root: string): string {
         const local = relative(resolve(root, owner.root), resolve(root, file)).replaceAll("\\", "/");
         if (!local.startsWith("../")) inputs.push(`!${local}`);
       }
-      const pin = "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json";
-      if (fixtureNeeds(files[suite]).needed.size > 0 && !inputs.includes(pin)) inputs.push(pin);
+      if (fixtureNeeds(files[suite]).needed.size > 0) {
+        // `.gitignore` lists which fixtures are remote.
+        const pin = "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json";
+        if (!inputs.includes(pin)) inputs.push(pin);
+        inputs.push("$TURBO_ROOT$/.gitignore");
+      }
+      inputs.push(...(readsOutsideOwner[`${owner.name}#${taskName}`] ?? []).map((file) => `$TURBO_ROOT$/${file}`));
       inputs.push("$TURBO_ROOT$/packages/tooling/test/turbo-inputs.ts");
       config.tasks[`${owner.name}#${taskName}`] = { ...inherited, ...override, inputs };
     }

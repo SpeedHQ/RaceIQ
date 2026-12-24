@@ -80,3 +80,25 @@ Use this pattern whenever a helper can resolve a production adapter by default.
 A failing assertion that returns control is not a hang. Diagnose current
 failures from their output rather than maintaining a dated exception list in
 documentation.
+
+## Reused results in CI
+
+On a pull request, the unit, tooling, and integration jobs reuse the passing
+result of every package whose inputs did not change since an earlier push or the
+last `main` run. CI runs a package's whole suite or none of it; only local
+`--affected` runs narrow a package to the affected files. Failed results are
+never stored. Runs on `main` and manual runs reuse nothing, and pull requests
+from forks can read stored results but not save new ones.
+
+The job summary shows how many test tasks were reused and how many ran. If a
+test passes on a pull request and fails on `main`, compare the inputs of its task
+first. A test that reads a file outside its package must declare that file, or a
+change to it reuses the old result:
+
+```sh
+CI=true bun packages/tooling/test/run-turbo.ts test:unit --filter=@raceiq/shared --dry=json
+```
+
+List the file under `inputs` of the suite's task in the package's `turbo.json`. If
+the package does not configure that suite, add it to `readsOutsideOwner` in
+`packages/tooling/test/turbo-inputs.ts`.
