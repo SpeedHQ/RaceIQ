@@ -23,6 +23,7 @@ const SEED_ENTRIES = [
   "packages/capture-splitting/src/worker.ts",
   "packages/capture-formats/src/session/source-writer-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
+  "apps/backend/src/driver-profile/lap-worker-entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
   "packages/voice-chat/server/recognition-worker.ts",

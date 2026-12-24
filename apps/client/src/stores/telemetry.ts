@@ -108,6 +108,8 @@ export interface TelemetryState {
   sessionLaps: LapMeta[];
   /** Server-reported lap re-detection progress; null when no run is shown. */
   reprocessProgress: Omit<LapReprocessProgressNotification, "type"> | null;
+  /** True while the server reports background processing. */
+  backgroundProcessing: boolean;
   staleLapDetection: { sessionCount: number; currentVersion: string } | null;
   /** Latest live recording lifecycle per session, retained across reconnects. */
   liveCaptureLifecycles: Record<number, { sessionId: number; gameId: string; captureEpoch: string; phase: "recording" | "finalizing" | "sealed" | "failed"; error?: string }>;
@@ -144,6 +146,7 @@ const initialTelemetryState = {
   versionInfo: null,
   sessionLaps: [],
   reprocessProgress: null,
+  backgroundProcessing: false,
   staleLapDetection: null,
   liveCaptureLifecycles: {},
   liveCaptureError: null,
@@ -173,6 +176,7 @@ export interface TelemetryActions extends StoreActionMap {
   setVersionInfo: (info: VersionInfo) => void;
   setLiveCaptureLifecycle: (lifecycle: NonNullable<TelemetryState["liveCaptureLifecycles"][number]>) => void;
   setReprocessProgress: (progress: TelemetryState["reprocessProgress"]) => void;
+  setBackgroundProcessing: (active: boolean) => void;
   setDevState: (state: unknown) => void;
   toggleDevStatePause: () => void;
   acquireDevState: () => () => void;
@@ -235,6 +239,7 @@ export const telemetryStore = createStore(initialTelemetryState, (store): Teleme
   setStaleLapDetection: (data) => store.setState((prev) => ({ ...prev, staleLapDetection: data })),
 
   setReprocessProgress: (progress) => store.setState((prev) => ({ ...prev, reprocessProgress: progress })),
+  setBackgroundProcessing: (active) => store.setState((prev) => ({ ...prev, backgroundProcessing: active })),
   setUpdateProgress: (progress) => store.setState((prev) => ({ ...prev, updateProgress: progress })),
   setVersionInfo: (info) => store.setState((prev) => ({ ...prev, versionInfo: info })),
   setDevState: (state) => {
