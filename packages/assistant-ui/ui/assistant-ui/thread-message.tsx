@@ -1,7 +1,7 @@
 "use client";
 
 import { ActionBarMorePrimitive, ActionBarPrimitive, AuiIf, BranchPickerPrimitive, ErrorPrimitive, groupPartByType, MessagePrimitive, useAuiState } from "@assistant-ui/react";
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, PencilIcon, PlayIcon, RefreshCwIcon, SquareIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, PencilIcon, RefreshCwIcon, SquareIcon, Volume2Icon } from "lucide-react";
 import { type FC, useContext, useMemo } from "react";
 import { SentenceSplitter } from "../ai-chat/voice/sentences";
 import { useVoiceControls } from "../ai-chat/voice/voice-context";
@@ -177,7 +177,7 @@ const PlayReplyButton: FC = () => {
       disabled={snapshot.phase === "loading"}
       onClick={() => (playing ? session.stopReplay() : session.replay(id, sentences))}
     >
-      {playing ? <SquareIcon /> : <PlayIcon />}
+      {playing ? <SquareIcon /> : <Volume2Icon />}
     </TooltipIconButton>
   );
 };
