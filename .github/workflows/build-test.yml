@@ -328,9 +328,11 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Only the test job saves the Turbo cache; parallel legs would race for one key.
       - name: Restore Turbo task cache
+        id: turbo-cache
         uses: ./.github/actions/turbo-cache
+        with:
+          scope: ${{ matrix.suite }}
 
       - name: Set fixture cache path
         shell: bash
@@ -345,11 +347,20 @@ jobs:
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)
           if [ "$AFFECTED" = true ]; then args+=(--affected); fi
+          if [ "$FORCE" = true ]; then args+=(--force); fi
           bun packages/tooling/test/run-turbo.ts "${args[@]}"
         env:
           SUITE: ${{ matrix.suite }}
           AFFECTED: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.verification_mode == 'affected') }}
-
+          # Only pull requests reuse results. Main runs every test and refreshes the cache for them.
+          FORCE: ${{ github.event_name != 'pull_request' }}
+      # Turbo stores passing tasks only, so a failed run can still save what passed.
+      - name: Save Turbo task cache
+        if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) }}
+        uses: actions/cache/save@v5
+        with:
+          path: .turbo/cache
+          key: ${{ steps.turbo-cache.outputs.key }}
 
 
   # Outside the test-suites matrix because the browser jobs wait for all of it. Pull requests skip it: it takes over 15 minutes.

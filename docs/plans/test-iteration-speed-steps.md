@@ -583,6 +583,8 @@ bun test ./packages/tooling/test/selection/run-turbo.test.ts
 - `2.1-c`: `main` runs report no reused test result.
 - `2.1-d`: hit rate and saved minutes over 20 pull request runs are recorded in the plan.
 
+**Result.** CI runs whole affected packages and saves passing results per suite and pull request, falling back to results from `main`; `main` itself still runs every test. An audit of undeclared reads found that the unit task of the LMU package ignored 16 of its 23 test files. That and the other gaps are now declared. Changing one shared test helper changes the hash of the four unit tasks that read it and of no other. A local run showed a miss, a hit on an unchanged rerun, and no reuse with `--force` or `RACEIQ_FIXTURES_DIR`. The time saved on real pull requests is not measured yet.
+
 **Validation.** S19; the undeclared-read part of S22.
 
 **Rollback.** Remove the save step. Without saved results, every run behaves as it does today.

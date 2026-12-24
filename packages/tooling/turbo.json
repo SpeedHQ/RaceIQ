@@ -24,7 +24,12 @@
         "$TURBO_ROOT$/apps/client/src/**",
         "$TURBO_ROOT$/apps/client/DESIGN.md",
         "$TURBO_ROOT$/apps/client/.impeccable/design.json",
-        "$TURBO_ROOT$/apps/client/.storybook/preview.ts"
+        "$TURBO_ROOT$/apps/client/.storybook/preview.ts",
+        "$TURBO_ROOT$/.github/workflows/build-test.yml",
+        "$TURBO_ROOT$/apps/client/project.inlang/settings.json",
+        "$TURBO_ROOT$/apps/backend/{scripts,src}/**/*.ts",
+        "$TURBO_ROOT$/apps/e2e/support/server/**",
+        "$TURBO_ROOT$/packages/{assistant,e2e-support,game-ac-evo,game-acc,game-ams2,game-f1-2025,game-fm-2023,game-gt7,game-iracing,game-lmu,race-strategy-core,tooling-data,tracks-catalogue}/{contracts,server,src}/**/*.ts"
       ]
     },
     "test:unit": {
@@ -39,7 +44,12 @@
         "$TURBO_ROOT$/apps/client/src/**",
         "$TURBO_ROOT$/apps/client/DESIGN.md",
         "$TURBO_ROOT$/apps/client/.impeccable/design.json",
-        "$TURBO_ROOT$/apps/client/.storybook/preview.ts"
+        "$TURBO_ROOT$/apps/client/.storybook/preview.ts",
+        "$TURBO_ROOT$/.github/workflows/build-test.yml",
+        "$TURBO_ROOT$/apps/client/project.inlang/settings.json",
+        "$TURBO_ROOT$/apps/backend/{scripts,src}/**/*.ts",
+        "$TURBO_ROOT$/apps/e2e/support/server/**",
+        "$TURBO_ROOT$/packages/{assistant,e2e-support,game-ac-evo,game-acc,game-ams2,game-f1-2025,game-fm-2023,game-gt7,game-iracing,game-lmu,race-strategy-core,tooling-data,tracks-catalogue}/{contracts,server,src}/**/*.ts"
       ]
     }
   }
