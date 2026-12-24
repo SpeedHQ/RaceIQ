@@ -159,11 +159,11 @@ function compactTrackPoints(outlineData?: TrackOutlineData): { points: { x: numb
   return { points, viewBox: `${minX} ${minZ} ${maxX - minX} ${maxZ - minZ}` };
 }
 
-export function CompactTrackOutline({ outlineData }: { outlineData?: TrackOutlineData }) {
+export function CompactTrackOutline({ outlineData, className = "h-12 w-16 shrink-0 text-app-text" }: { outlineData?: TrackOutlineData; className?: string }) {
   const track = compactTrackPoints(outlineData);
   if (!track) return null;
   return (
-    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className="h-12 w-16 shrink-0 overflow-visible text-app-text">
+    <svg aria-hidden="true" viewBox={track.viewBox} preserveAspectRatio="xMidYMid meet" className={`overflow-visible ${className}`}>
       <polyline points={track.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );

@@ -36,7 +36,14 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
     createElement(SessionsPageProvider, { host: { ...host, Button }, children: createElement(SessionToolbar, {
       sessions: toolbarSessions,
       allLaps,
+      totalCount: 1,
       filteredCount: 1,
+      view: "events",
+      setView: () => undefined,
+      sortKey: "date",
+      setSortKey: () => undefined,
+      showEmpty: false,
+      setShowEmpty: () => undefined,
       isLoading: false,
       sessionsError: false,
       tab: "mine",
@@ -104,7 +111,12 @@ describe("Sessions toolbar controls", () => {
   });
 
 
-  test.each([{ ids: [] }, { ids: [lap.id] }, { ids: [lap.id, secondLap.id, 103] }])("keeps Compare visible but disabled for selection %j", ({ ids }) => {
+  test("hides the selection bar while nothing is selected", () => {
+    toolbar(new Set(), [lap, secondLap]);
+    expect(capturedButtons.some(({ children }) => children === m.sessions_compare_two())).toBe(false);
+  });
+
+  test.each([{ ids: [lap.id] }, { ids: [lap.id, secondLap.id, 103] }])("keeps Compare visible but disabled for selection %j", ({ ids }) => {
     toolbar(new Set(ids), [lap, secondLap]);
     expect(capturedButtons.find(({ children }) => children === m.sessions_compare_two())?.disabled).toBe(true);
   });

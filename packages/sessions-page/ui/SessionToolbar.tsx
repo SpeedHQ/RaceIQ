@@ -2,13 +2,21 @@ import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types"
 import { useId } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSessionsPageHost } from "./host";
-import type { SessionsActivity, SessionsTab } from "./types";
+import type { SessionsActivity, SessionsTab, SessionsView, SortKey } from "./types";
 type RunExport = (selection: { lapIds?: number[]; sessionIds?: number[] }) => void;
 
 export type SessionToolbarProps = {
   sessions: SessionMeta[];
   allLaps: LapMeta[];
+  /** Events in the Events view, recordings in the List view. */
+  totalCount: number;
   filteredCount: number;
+  view: SessionsView;
+  setView: (view: SessionsView) => void;
+  sortKey: SortKey;
+  setSortKey: (key: SortKey) => void;
+  showEmpty: boolean;
+  setShowEmpty: (value: boolean) => void;
   isLoading: boolean;
   sessionsError: boolean;
   tab: SessionsTab;
@@ -38,7 +46,14 @@ export type SessionToolbarProps = {
 export function SessionToolbar({
   sessions,
   allLaps,
+  totalCount,
   filteredCount,
+  view,
+  setView,
+  sortKey,
+  setSortKey,
+  showEmpty,
+  setShowEmpty,
   isLoading,
   sessionsError,
   tab,
@@ -76,10 +91,21 @@ export function SessionToolbar({
         {m.label_sessions()}
         {!isLoading && !sessionsError && (
           <span className="text-app-subtext text-app-text/90 font-normal ml-2">
-            {filteredCount === sessions.length ? `${sessions.length} ${m.sessions_total()}` : `${filteredCount} ${m.sessions_filtered_count()} ${sessions.length}`}
+            {filteredCount === totalCount ? `${totalCount} ${m.sessions_total()}` : `${filteredCount} ${m.sessions_filtered_count()} ${totalCount}`}
           </span>
         )}
       </h1>
+      <ToggleGroup03
+        ariaLabel={m.sessions_view_label()}
+        value={view}
+        onValueChange={(next) => {
+          if (next === "events" || next === "list") setView(next);
+        }}
+        options={[
+          { value: "events", label: m.sessions_view_events() },
+          { value: "list", label: m.sessions_view_list() },
+        ]}
+      />
       <ToggleGroup03
         ariaLabel={m.label_sessions()}
         value={tab}
@@ -121,6 +147,23 @@ export function SessionToolbar({
       >
         {m.sessions_filter_favorites()}
       </Toggle>
+      <Toggle variant="app-outline" size="app-md" pressed={showEmpty} onPressedChange={setShowEmpty}>
+        {m.sessions_show_empty()}
+      </Toggle>
+      {view === "events" && (
+        <ToggleGroup03
+          ariaLabel={m.sessions_sort_label()}
+          value={sortKey === "best" || sortKey === "track" ? sortKey : "date"}
+          onValueChange={(next) => {
+            if (next === "date" || next === "best" || next === "track") setSortKey(next);
+          }}
+          options={[
+            { value: "date", label: m.sessions_col_date() },
+            { value: "best", label: m.sessions_col_best_lap() },
+            { value: "track", label: m.label_track() },
+          ]}
+        />
+      )}
       <Button variant="app-outline" size="app-md" onClick={() => setImportOpen(true)}>
         {m.sessions_import()}
       </Button>
@@ -131,9 +174,9 @@ export function SessionToolbar({
         placeholder={m.sessions_search_placeholder()}
         className="h-8 min-w-[200px] flex-1 px-2.5 py-1 focus-visible:border-app-accent focus-visible:ring-app-accent @3xl/workspace:w-64 @3xl/workspace:flex-none"
       />
-      <div className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-app-border bg-app-bg p-3 shadow-xl">
+      {(selectedLaps.size > 0 || selectedSessions.size > 0) && <div className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-app-border bg-app-bg p-3 shadow-xl">
         <span className="text-app-caption text-app-text-muted" role="status">{selectedLaps.size || selectedSessions.size} {m.trackdetail_selected()}</span>
-        <Button variant="app-outline" size="app-md" onClick={clearSelection} disabled={isDeleting || (selectedLaps.size === 0 && selectedSessions.size === 0)}>
+        <Button variant="app-outline" size="app-md" onClick={clearSelection} disabled={isDeleting}>
           {m.tunes_deselect_all()}
         </Button>
         {selectedTelemetryLaps.length > 0 && (
@@ -179,8 +222,7 @@ export function SessionToolbar({
             {m.sessions_cleanup_free_space()}
           </Button>
         )}
-        {(selectedSessions.size > 0 || selectedLaps.size > 0) &&
-          (!confirmDelete ? (
+        {!confirmDelete ? (
             <Button variant="app-danger" size="app-md" onClick={() => setConfirmDelete(true)}>
               {m.common_delete()} {selectedSessions.size > 0 ? `${selectedSessions.size} ${m.sessions_count_sessions()}` : ""}
               {selectedSessions.size > 0 && selectedLaps.size > 0 ? " + " : ""}
@@ -196,8 +238,8 @@ export function SessionToolbar({
                 {m.common_cancel()}
               </Button>
             </div>
-          ))}
-      </div>
+          )}
+      </div>}
       {deleteError && (
         <p role="alert" className="text-app-caption text-status-danger">
           {deleteError}

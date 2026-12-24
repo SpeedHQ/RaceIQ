@@ -47,7 +47,7 @@ const noop = () => undefined;
 function render(gameId: GameId, sessionType?: string) {
   const session: SessionMeta = { id: 1, createdAt, carId: "car", trackId: "track", processing, sessionType };
   const shared = {
-    gameId, lapsBySession: new Map([[session.id, [lap]]]), trackNames: {}, carNames: {},
+    gameId, lapsBySession: new Map([[session.id, [lap]]]), records: new Map<string, number>(), trackNames: {}, carNames: {},
     isLoading: false, sessionsError: false, emptyMessage: "Empty",
     expandedSessions: new Set([session.id]), selectedSessions: new Set<number>(), selectedLaps: new Set<number>(),
     sectorCount: 3, lapSortKey: "lap", lapSortDir: "asc",

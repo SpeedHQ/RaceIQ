@@ -11,6 +11,9 @@ import type { OpponentLapCatalog, OpponentSemanticLapTelemetry } from "@raceiq/l
 import { startOpponentColdLoadServer, type OpponentColdLoadServer } from "../../../support/opponent-cold-load-server";
 import { removeProcessDirectory } from "@raceiq/backend/test-support/process";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 interface ImportedLap { lapId: number; sessionId: number }
 interface ImportedCapture { laps?: ImportedLap[] }

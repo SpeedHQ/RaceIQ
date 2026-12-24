@@ -22,6 +22,7 @@ import { SessionIdentityDialog } from "@/components/import/SessionIdentityDialog
 import { MotecImportModal } from "@/components/analyse/MotecImportModal";
 import { OwnershipChoice } from "@/components/import/OwnershipChoice";
 import { ImportSetupFile, useAcEvoCars } from "@raceiq/setups/ui";
+import { SessionTrackOutline } from "@/components/SessionTrackOutline";
 import { useDeleteLap, useLaps } from "@/hooks/laps";
 import { useSessions } from "@/hooks/session-queries";
 import { useResolveNames } from "@/hooks/catalog-queries";
@@ -46,7 +47,7 @@ function useIbtImport() {
 const sessionsPageHost: SessionsPageHost = {
   m, Button, Badge, Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
   SortableTableHead, AppInput, Toggle, ToggleGroup03, Dialog, DialogContent, DialogHeader, DialogTitle,
-  NoteModal, FavoriteToggleButton, TyreCompoundIcon, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
+  NoteModal, FavoriteToggleButton, TyreCompoundIcon, TrackOutline: SessionTrackOutline, SessionTypeBadge, SessionCleanupDialog, RaceResultLedger,
   SessionIdentityDialog, MotecImportModal, OwnershipChoice, ImportSetupFile, useAcEvoCars, IbtImportPreviewModal, useIbtImport,
   useGameId, useGameRoute, useSessions, useLaps, useDeleteLap, useResolveNames,
   useOpponentLapCatalog,
@@ -55,6 +56,7 @@ const sessionsPageHost: SessionsPageHost = {
   storedLapsSectorCount, bestSectorLapIds, formatLapTime, getLocale, routePrefixForGameId,
   deleteSessions: (ids) => client.api.sessions["bulk-delete"].$post({ json: { ids } }),
   deleteLaps: (ids) => client.api.laps["bulk-delete"].$post({ json: { ids } }),
+  patchSessionEventBoundary: (id, boundary) => client.api.sessions[":id"]["event-boundary"].$patch({ param: { id: String(id) }, json: { boundary } }),
   patchSessionNotes: (id, notes) => client.api.sessions[":id"].notes.$patch({ param: { id: String(id) }, json: { notes } }),
   patchLapNotes: (id, notes) => client.api.laps[":id"].notes.$patch({ param: { id: String(id) }, json: { notes } }),
 };

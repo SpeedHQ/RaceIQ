@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
-import { lapsFor, sessionRows, sessionsFor } from "@raceiq/e2e-support/support/session-fixtures";
+import { lapsFor, sessionRows, sessionsFor, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 test("sessions sort laps and compare selected seeded laps", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);

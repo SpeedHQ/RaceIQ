@@ -5,7 +5,9 @@ import { join } from "node:path";
 import type { SessionCleanupPreview, SessionCleanupResult } from "@raceiq/shared/racing/sessions/cleanup";
 import { runtime } from "@raceiq/e2e-support/config/runtime"
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionRows, sessionsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { cleanDisposable, importDisposableLap, lapsFor, sessionRows, sessionsFor, type DisposableImport, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 function captureFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

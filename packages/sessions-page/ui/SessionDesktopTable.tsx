@@ -1,21 +1,23 @@
-import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import { Fragment } from "react";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
+import { fastestPaceLap } from "./events";
 import { sessionCarName, sessionRowKey, sessionTrackName, type SessionRow } from "./helpers";
 import { SessionRunTableRow } from "./SessionRunRow";
 import { NoteCell } from "./NoteCell";
 import { MotecBadge } from "./MotecBadge";
-import { SessionLapTable } from "./SessionLapTable";
+import { LapPaceBars } from "./LapPaceBars";
+import { SessionLapPanel } from "./SessionLapPanel";
+import { RecordGap } from "./RecordGap";
 import { SessionResultMeta } from "./SessionResultMeta";
 import { SessionCaptureSplitStatus } from "./SessionCaptureSplitStatus";
 import type { LapSortKey, SessionSelectionEvent, SortDir, SortKey } from "./types";
 import { useSessionsPageHost } from "./host";
-import { SessionOpponentRecords } from "./SessionOpponentRecords";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
 export type SessionDesktopTableProps = {
   lapsBySession: Map<number, LapMeta[]>;
+  records: ReadonlyMap<string, number>;
   trackNames: Record<string, string>;
   carNames: Record<string, string>;
   isLoading: boolean;
@@ -45,6 +47,7 @@ export type SessionDesktopTableProps = {
 
 export function SessionDesktopTable({
   lapsBySession,
+  records,
   trackNames,
   carNames,
   isLoading,
@@ -72,7 +75,8 @@ export function SessionDesktopTable({
   analyseSession,
 }: SessionDesktopTableProps) {
   const colCount = 9;
-  const { m, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead, FavoriteToggleButton, RaceResultLedger, SessionTypeBadge, formatLapTime, getLocale } = useSessionsPageHost();
+  const { m, Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SortableTableHead, FavoriteToggleButton, TrackOutline, SessionTypeBadge, formatLapTime, getLocale } = useSessionsPageHost();
+  const rowDay = (row: SessionRow) => parseUtcTimestamp(row.kind === "run" ? row.lap.createdAt : row.session.createdAt).toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const pageSessions = pageItems.flatMap((row) => row.kind === "session" ? [row.session] : []);
   const pageLapIds = pageItems.flatMap((row) => row.kind === "run" ? [row.lap.id] : (lapsBySession.get(row.session.id) ?? []).map((lap) => lap.id));
   const allSelected = pageItems.length > 0 && pageSessions.every((session) => selectedSessions.has(session.id)) && pageLapIds.every((id) => selectedLaps.has(id));
@@ -142,25 +146,28 @@ export function SessionDesktopTable({
               </TableCell>
             </TableRow>
           ) : (
-            pageItems.map((row) => {
+            pageItems.map((row, index) => {
+              const day = rowDay(row);
+              const heading = sortKey === "date" && (index === 0 || rowDay(pageItems[index - 1]!) !== day) ? day : null;
+              const dayRow = heading && <TableRow className="hover:bg-transparent"><TableCell colSpan={colCount} className="pt-4 text-app-label font-semibold text-app-text/90">{heading}</TableCell></TableRow>;
               if (row.kind === "run") {
-                return <SessionRunTableRow key={sessionRowKey(row)} session={row.session} lap={row.lap} names={{ trackNames, carNames }} selected={selectedLaps.has(row.lap.id)} toggleLapSelection={toggleLapSelection} refreshProcessingStatus={refreshProcessingStatus} />;
+                return <Fragment key={sessionRowKey(row)}>{dayRow}<SessionRunTableRow session={row.session} lap={row.lap} names={{ trackNames, carNames }} selected={selectedLaps.has(row.lap.id)} toggleLapSelection={toggleLapSelection} refreshProcessingStatus={refreshProcessingStatus} /></Fragment>;
               }
               const { session } = row;
               const isBlocked = session.processing.state !== "ready";
               const isProcessing = session.processing.state === "queued" || session.processing.state === "processing";
               const isExpanded = expandedSessions.has(session.id) && !isBlocked;
               const sessionLaps = lapsBySession.get(session.id) ?? [];
-              const paceLaps = sessionLaps.filter((lap) => lap.isValid && isPaceLap(lap.classification));
-              const bestTime = session.bestLapTime || (paceLaps.length > 0 ? Math.min(...paceLaps.map((lap) => lap.lapTime)) : 0);
+              const bestTime = session.bestLapTime || fastestPaceLap(sessionLaps)?.lapTime || null;
               return (
                 <Fragment key={sessionRowKey(row)}>
+                  {dayRow}
                   <TableRow
                     onClick={() => { if (!isBlocked) toggleExpand(session.id); }}
                     aria-disabled={isBlocked || undefined}
                     aria-busy={isProcessing || undefined}
                     data-state={isExpanded ? "selected" : undefined}
-                    className={`${isBlocked ? "" : "cursor-pointer"}${isExpanded && sessionLaps.length > 0 ? " border-b-0" : ""}`}
+                    className={`${isBlocked ? "" : "cursor-pointer"}${isExpanded ? " border-b-0" : ""}`}
                   >
                     <TableCell className="text-center" onClick={(event) => event.stopPropagation()}>
                       <input type="checkbox" checked={selectedSessions.has(session.id)} onChange={(event) => toggleSessionSelection(session.id, event)} className="accent-app-accent w-4 h-4" />
@@ -168,7 +175,7 @@ export function SessionDesktopTable({
                     <TableCell className="whitespace-nowrap text-app-label">
                       <div className="flex items-center gap-2">
                         <span>
-                          {parseUtcTimestamp(session.createdAt).toLocaleDateString(getLocale())}{" "}
+                          {sortKey !== "date" && `${parseUtcTimestamp(session.createdAt).toLocaleDateString(getLocale())} `}
                           <span className="text-app-text/90">{parseUtcTimestamp(session.createdAt).toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" })}</span>
                         </span>
                         {session.source === "motec" && <MotecBadge />}
@@ -187,9 +194,22 @@ export function SessionDesktopTable({
                         </Button>
                       </div>
                     </TableCell>
-                    <TableCell className="font-mono tabular-nums text-app-label">{session.lapCount ?? 0}</TableCell>
-                    <TableCell className="font-mono tabular-nums text-app-label">{bestTime ? formatLapTime(bestTime) : "—"}</TableCell>
-                    <TableCell className="text-app-label">{sessionTrackName(session, { trackNames, carNames })}</TableCell>
+                    <TableCell className="font-mono tabular-nums text-app-label">
+                      <div className="flex items-end gap-2">
+                        <span className="min-w-5 text-right">{session.lapCount ?? 0}</span>
+                        <LapPaceBars laps={sessionLaps} best={bestTime} className="h-6 w-28" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono tabular-nums text-app-text">
+                      {bestTime ? formatLapTime(bestTime) : "—"}
+                      <RecordGap best={bestTime} record={session.trackId ? records.get(session.trackId) : undefined} />
+                    </TableCell>
+                    <TableCell className="text-app-text">
+                      <div className="flex items-center gap-3">
+                        {session.trackId && <TrackOutline trackId={session.trackId} className="h-8 w-12 shrink-0 text-app-text/90" />}
+                        <span>{sessionTrackName(session, { trackNames, carNames })}</span>
+                      </div>
+                    </TableCell>
                     <TableCell className="text-app-label">{sessionCarName(session, { trackNames, carNames })}</TableCell>
                     <TableCell className="text-app-label">
                       <SessionResultMeta session={session} />
@@ -200,33 +220,13 @@ export function SessionDesktopTable({
                       <NoteCell value={session.notes ?? undefined} onSave={(notes) => saveSessionNotes(session.id, notes)} />
                     </TableCell>
                   </TableRow>
-                  {isExpanded && gameId && (
-                    <TableRow className={sessionLaps.length > 0 ? "border-b-0 hover:bg-transparent" : "hover:bg-transparent"}>
-                      <TableCell colSpan={colCount} className={sessionLaps.length > 0 ? "[&>section]:border-b-0 [&>div]:border-b-0" : undefined}>
-                        <RaceResultLedger sessionId={session.id} gameId={gameId} enabled={isExpanded} laps={sessionLaps} />
-                      </TableCell>
-                    </TableRow>
-                  )}
-                  {isExpanded && sessionLaps.length > 0 && (
+                  {isExpanded && (
                     <TableRow className="hover:bg-transparent">
                       <TableCell colSpan={colCount} className="p-0 max-w-0">
-                        <div className="bg-transparent [&>[data-slot=table-container]]:rounded-none [&>[data-slot=table-container]]:border-0 [&_[data-slot=table-head]]:bg-transparent">
-                          <SessionLapTable
-                            session={session}
-                            laps={sessionLaps}
-                            sectorCount={sectorCount}
-                            lapSortKey={lapSortKey}
-                            lapSortDir={lapSortDir}
-                            toggleLapSort={toggleLapSort}
-                            selectedLaps={selectedLaps}
-                            toggleLapSelection={toggleLapSelection}
-                            refreshProcessingStatus={refreshProcessingStatus}
-                          />
-                        </div>
+                        <SessionLapPanel sessions={[session]} bestLapTime={session.bestLapTime} laps={sessionLaps} gameId={gameId} controls={{ sectorCount, lapSortKey, lapSortDir, toggleLapSort, selectedLaps, toggleLapSelection, refreshProcessingStatus }} />
                       </TableCell>
                     </TableRow>
                   )}
-                  {isExpanded && gameId === "lmu" && <TableRow className="hover:bg-transparent"><TableCell colSpan={colCount} className="p-0 max-w-0"><SessionOpponentRecords session={session} laps={sessionLaps} enabled={isExpanded} /></TableCell></TableRow>}
                 </Fragment>
               );
             })

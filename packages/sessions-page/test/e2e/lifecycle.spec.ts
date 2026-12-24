@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposable, importDisposableLap, sessionRows, sessionsFor, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { cleanDisposable, importDisposableLap, sessionRows, sessionsFor, type DisposableImport, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 test("successful session deletion removes only disposable API-created record", async ({ page, request }) => {
   const seededBefore = await sessionsFor(request, "fm-2023");

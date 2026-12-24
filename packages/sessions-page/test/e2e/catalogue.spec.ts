@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { sessionsFor, sessionRows } from "@raceiq/e2e-support/support/session-fixtures";
+import { sessionsFor, sessionRows, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 test("sessions filter, analysis, notes, export, deletion confirmation, true-empty tabs and pagination preserve seeded data", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);

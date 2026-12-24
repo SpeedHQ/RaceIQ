@@ -1,4 +1,7 @@
-import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
+import { join } from "node:path";
+import Database from "libsql";
+import { runtime } from "../config/runtime";
+import { expect, type APIRequestContext, type APIResponse, type BrowserContext, type Page } from "@playwright/test";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
@@ -163,6 +166,35 @@ export async function cleanDisposables(request: APIRequestContext, disposables: 
 export async function cleanDisposable(request: APIRequestContext, disposable: DisposableImport | undefined, gameId: GameId = "fm-2023"): Promise<void> {
   if (!disposable) return;
   await cleanDisposables(request, [disposable], gameId);
+}
+
+export type DisposableStage = { type: string; minute: number; withoutLaps?: boolean };
+
+const EVENING = Date.UTC(2027, 0, 9, 18, 0);
+const sqlTime = (minute: number) => new Date(EVENING + minute * 60_000).toISOString().slice(0, 19).replace("T", " ");
+
+/** Forza recordings carry no session type, so give each disposable recording a stage and a start time. */
+export function stageDisposables(disposables: readonly DisposableImport[], stages: readonly DisposableStage[], note: string): number[] {
+  const database = new Database(join(runtime.seeded.dataDir, "app.db"));
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    return stages.map(({ type, minute, withoutLaps }, index) => {
+      const id = disposables[index]!.sessionIds[0]!;
+      database.prepare("UPDATE sessions SET session_type = ?, created_at = ?, notes = ? WHERE id = ?").run(type, sqlTime(minute), note, id);
+      database.prepare("UPDATE laps SET created_at = ? WHERE session_id = ?").run(sqlTime(minute + 2), id);
+      if (withoutLaps) database.prepare("DELETE FROM laps WHERE session_id = ?").run(id);
+      return id;
+    });
+  } finally {
+    database.close();
+  }
+}
+
+/** Opens the Sessions page in its List view, one table row per recording. */
+export async function useSessionsListView(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (location.protocol.startsWith("http")) localStorage.setItem("raceiq:sessions-view", "list");
+  });
 }
 
 export function sessionRows(page: Page) {

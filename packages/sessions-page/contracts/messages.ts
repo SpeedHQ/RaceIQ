@@ -129,10 +129,36 @@ export type SessionsMessageKey =
   | "recording_processing_failed"
   | "recording_processing_refresh"
   | "storage_opponents_skip_invalid_source"
-  | "lmu_state_missing";
+  | "lmu_state_missing"
+  | "race_result_dnf"
+  | "race_result_retired"
+  | "race_result_disqualified"
+  | "race_result_not_classified"
+  | "sessions_view_label"
+  | "sessions_view_events"
+  | "sessions_view_list"
+  | "sessions_sort_label"
+  | "sessions_show_empty"
+  | "sessions_only_empty"
+  | "sessions_event_practice"
+  | "sessions_event_qualifying"
+  | "sessions_event_race"
+  | "sessions_event_session"
+  | "sessions_event_attempt"
+  | "sessions_event_attempts"
+  | "sessions_event_select"
+  | "sessions_event_no_time"
+  | "sessions_event_record"
+  | "sessions_event_split"
+  | "sessions_event_merge"
+  | "sessions_event_change_failed";
 
 export type SessionsMessages = Record<Exclude<SessionsMessageKey, "recording_processing_failed">, () => string> & {
   recording_processing_failed: (inputs: { error: string }) => string;
+  sessions_event_gap: (inputs: { gap: string }) => string;
+  sessions_event_finished: (inputs: { position: number }) => string;
+  sessions_event_last_seen: (inputs: { position: number }) => string;
+  sessions_event_joined: (inputs: { count: number }) => string;
   session_imported: (inputs: { count: number; skipped: string }) => string;
   session_skipped: (inputs: { count: number }) => string;
   session_detected: (inputs: { format: string }) => string;

@@ -4,8 +4,10 @@ import { resolve } from "node:path";
 import { z } from "zod";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors"
-import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport } from "@raceiq/e2e-support/support/session-fixtures";
+import { cleanDisposable, importDisposableLap, lapsFor, sessionsFor, sessionRows, type DisposableImport, useSessionsListView } from "@raceiq/e2e-support/support/session-fixtures";
 import { iracingOneLapIbt } from "@raceiq/e2e-support/support/capture-trim";
+
+test.beforeEach(({ context }) => useSessionsListView(context));
 
 // `bytes` is a number array for tiny payloads or a base64 string for large files (far cheaper to serialize into the page).
 async function dropFiles(target: Locator, files: { name: string; bytes: number[] | string }[]) {

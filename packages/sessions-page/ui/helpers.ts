@@ -2,6 +2,7 @@ import type { LapMeta, RacingIdentityFields, SessionMeta } from "@raceiq/shared/
 import type { LapSortKey, SessionsActivity, SessionsTab, SortDir, SortKey } from "./types";
 import type { SessionNames } from "../contracts";
 import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
+import { hasRecordedLaps, type SessionEvent } from "./events";
 
 export const PAGE_SIZE = 25;
 
@@ -115,6 +116,45 @@ export function filterSessionRows(rows: SessionRow[], search: string, tab: Sessi
     const notes = ((row.kind === "run" ? row.lap.notes : session.notes) ?? "").toLowerCase();
     return tokens.every((token) => fuzzyToken(token, track) || fuzzyToken(token, car) || fuzzyToken(token, notes));
   });
+}
+
+export function isEmptySessionRow(row: SessionRow, lapsBySession: ReadonlyMap<number, readonly LapMeta[]>): boolean {
+  return row.kind === "session" && row.session.processing.state === "ready" && !hasRecordedLaps(row.session, lapsBySession.get(row.session.id));
+}
+
+/** The Events view lists events, plus AC EVO free-roam runs, which belong to no event. */
+export type SessionListItem = { kind: "event"; event: SessionEvent } | Extract<SessionRow, { kind: "run" }>;
+
+/** An event is listed when any of its recordings passed the row filters, so filtering never splits an event. */
+export function buildEventItems(events: readonly SessionEvent[], filteredRows: readonly SessionRow[], sortKey: SortKey, names: SessionNames): SessionListItem[] {
+  const listedSessions = new Set<number>();
+  const items: SessionListItem[] = [];
+  for (const row of filteredRows) {
+    if (row.kind === "run") items.push(row);
+    else listedSessions.add(row.session.id);
+  }
+  for (const event of events) if (event.sessions.some((session) => listedSessions.has(session.id))) items.push({ kind: "event", event });
+  const newestFirst = (a: SessionListItem, b: SessionListItem) => itemStartedAt(b) - itemStartedAt(a) || itemId(b) - itemId(a);
+  if (sortKey === "track") {
+    return items.sort((a, b) => itemTrackName(a, names).localeCompare(itemTrackName(b, names)) || newestFirst(a, b));
+  }
+  if (sortKey === "best") {
+    return items.sort((a, b) => {
+      const bestA = itemBestTime(a);
+      const bestB = itemBestTime(b);
+      if (bestA === null || bestB === null) return Number(bestA === null) - Number(bestB === null) || newestFirst(a, b);
+      return bestA - bestB || newestFirst(a, b);
+    });
+  }
+  return items.sort(newestFirst);
+}
+
+const itemId = (item: SessionListItem) => item.kind === "event" ? item.event.id : item.lap.id;
+const itemStartedAt = (item: SessionListItem) => parseUtcTimestamp(item.kind === "event" ? item.event.sessions[0]!.createdAt : item.lap.createdAt).getTime();
+const itemTrackName = (item: SessionListItem, names: SessionNames) => item.kind === "event" ? sessionTrackName(item.event.sessions[0]!, names) : rowTrackName(item, names);
+function itemBestTime(item: SessionListItem): number | null {
+  if (item.kind === "run") return item.lap.isValid ? item.lap.lapTime : null;
+  return item.event.stages.reduce<number | null>((best, { bestRun }) => bestRun.bestLapTime !== null && (best === null || bestRun.bestLapTime < best) ? bestRun.bestLapTime : best, null);
 }
 
 export function paginateSessions<T>(rows: T[], page: number, pageSize = PAGE_SIZE): { items: T[]; totalPages: number } {

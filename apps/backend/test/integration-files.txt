@@ -1,4 +1,5 @@
 # Slowest files first: integration shards pull from this list in order.
+apps/backend/test/db/session-event-identity.test.ts
 apps/backend/test/runtime/ac-evo-free-roam-visit.test.ts
 apps/backend/test/session-capture/f1-rewind-live.test.ts
 apps/backend/test/session-capture/bundle-consumers.test.ts
