@@ -60,6 +60,15 @@ interface LapRow {
 
 interface SessionLap extends LapRow {
   packets: TelemetryPacket[];
+  cycle: "in" | "out" | "pit" | null;
+}
+
+type LapSummary = Pick<SessionLap, "lapTime" | "isValid" | "classification" | "cycle">;
+
+interface PitStopDraft {
+  write: Omit<PitStopMeasurementWrite, "measured">;
+  measurement: Omit<Parameters<typeof measurePitStop>[0], "paceModelLapSeconds">;
+  paceQuery: PaceLapQuery | null;
 }
 
 const STATIONARY_SPEED_MPS = 0.5;
@@ -89,7 +98,7 @@ function candidateSessionIds() {
   )).orderBy(desc(sessions.createdAt), desc(sessions.id)).all();
 }
 
-function lapCycle(lap: SessionLap): "in" | "out" | "pit" | null {
+function lapCycle(lap: Omit<SessionLap, "cycle">): SessionLap["cycle"] {
   if (lap.packets.length) {
     const cycle = classifyPitCycleLap(lap.packets);
     if (cycle === "inlap") return "in";
@@ -103,8 +112,8 @@ function lapCycle(lap: SessionLap): "in" | "out" | "pit" | null {
 }
 
 function detectPitVisit(inLap: SessionLap, outLap: SessionLap): boolean {
-  const inCycle = lapCycle(inLap);
-  const outCycle = lapCycle(outLap);
+  const inCycle = inLap.cycle;
+  const outCycle = outLap.cycle;
   const inSignal = inCycle === "in" || inCycle === "pit";
   const outSignal = outCycle === "out" || outCycle === "pit";
   const lastIn = inLap.packets.at(-1);
@@ -202,12 +211,12 @@ export function stationaryInLap(
   return { seconds: total, label };
 }
 
-export function cleanStintLapSeconds(records: SessionLap[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
+export function cleanStintLapSeconds(records: readonly LapSummary[], stopIndex: number, stopOutLapIndexes: Set<number>): number[] {
   const result: number[] = [];
   for (let index = stopIndex - 1; index >= 0; index--) {
     if (stopOutLapIndexes.has(index)) break;
     const lap = records[index]!;
-    const cycle = lapCycle(lap);
+    const cycle = lap.cycle;
     if (cycle === "out") break;
     if (cycle === "in" || cycle === "pit") continue;
     if (lap.classification === "grid_start" || lap.classification === "caution" || lap.classification === "reset") continue;
@@ -216,92 +225,161 @@ export function cleanStintLapSeconds(records: SessionLap[], stopIndex: number, s
   return result;
 }
 
-export function paceModelForInLap(packets: readonly TelemetryPacket[], paceLap: (query: PaceLapQuery) => number | null): number | null {
+function paceQueryForInLap(packets: readonly TelemetryPacket[]): PaceLapQuery | null {
   const sample = sampleLapConditions(packets);
   if (!sample) return null;
   const wear = sample.wearStart.filter((value): value is number => value != null);
-  return paceLap({
+  return {
     compound: sample.compounds.find((compound) => compound != null) ?? null,
     wetness: sample.wetness,
     wear: wear.length ? Math.max(...wear) : null,
     fuel: sample.fuelStart,
-  });
-}
-
-function deriveStopWrite(
-  session: SessionRow,
-  records: SessionLap[],
-  stopIndex: number,
-  stopOutLapIndexes: Set<number>,
-  paceLap: (query: PaceLapQuery) => number | null,
-): PitStopMeasurementWrite | null {
-  const inLap = records[stopIndex]!;
-  const outLap = records[stopIndex + 1]!;
-  const entries = [
-    ...inLap.packets.map((packet) => ({ packet, lap: "in-lap" as const })),
-    ...outLap.packets.map((packet) => ({ packet, lap: "out-lap" as const })),
-  ];
-  if (entries.length === 0) return null;
-  const hasPitSignal = entries.some(({ packet }) => strategyPitState(packet) != null);
-  const pitEntries = entries.filter(({ packet }) => strategyPitState(packet) === true);
-  const before = pitEntries[0]?.packet ?? inLap.packets.at(-1)!;
-  const after = (pitEntries.length > 1 ? pitEntries.at(-1)?.packet : outLap.packets[0]) ?? before;
-  if (!before || !after) return null;
-  const beforeContext = strategyContext(before);
-  const afterContext = strategyContext(after);
-  const fuelBefore = positiveFinite(before.Fuel);
-  const fuelAfter = positiveFinite(after.Fuel);
-  const fuelAdded = fuelBefore != null && fuelAfter != null && fuelAfter - fuelBefore >= fuelRefillThreshold(afterContext.fuelUnit)
-    ? fuelAfter - fuelBefore : null;
-  const energyBefore = positiveFinite(before.lmu?.virtualEnergy);
-  const energyAfter = positiveFinite(after.lmu?.virtualEnergy);
-  const energyAdded = energyBefore != null && energyAfter != null && energyAfter - energyBefore >= 0.005
-    ? energyAfter - energyBefore : null;
-  const changedTyres = tyresChanged(before, after, beforeContext.compounds, afterContext.compounds);
-  const hasService = fuelAdded != null || energyAdded != null || changedTyres.some((value) => value === true);
-  if (!hasService) return null;
-  const inStationary = stationaryInLap(inLap.packets, "in-lap", inLap.lapTime, hasPitSignal);
-  const outStationary = stationaryInLap(outLap.packets, "out-lap", outLap.lapTime, hasPitSignal);
-  const stationarySeconds = inStationary.seconds + outStationary.seconds;
-  const stationaryIn = inStationary.seconds >= outStationary.seconds
-    ? (inStationary.label ?? "in-lap") : (outStationary.label ?? "out-lap");
-  const measured = measurePitStop({
-    inLapSeconds: inLap.lapTime,
-    outLapSeconds: outLap.lapTime,
-    cleanStintLapSeconds: cleanStintLapSeconds(records, stopIndex, stopOutLapIndexes),
-    paceModelLapSeconds: paceModelForInLap(inLap.packets, paceLap),
-    stationarySeconds,
-    stationaryIn,
-  });
-  if (!measured) return null;
-  return {
-    sessionId: session.id,
-    lap: inLap.lapNumber,
-    gameId: session.gameId,
-    carId: session.carId,
-    trackId: session.trackId,
-    pi: afterContext.pi ?? inLap.pi ?? null,
-    measured,
-    fuelAdded,
-    tyresChanged: changedTyres,
-    energyAdded,
-    recordedAt: isoTimestamp(outLap.createdAt),
   };
 }
 
-function deriveStopWrites(session: SessionRow, records: SessionLap[], paceLap: (query: PaceLapQuery) => number | null): PitStopMeasurementWrite[] {
-  const writes: PitStopMeasurementWrite[] = [];
-  const stopOutLapIndexes = new Set<number>();
-  for (let index = 0; index < records.length - 1; index++) {
-    const inLap = records[index]!;
-    const outLap = records[index + 1]!;
-    if (inLap.packets.length === 0 || outLap.packets.length === 0) continue;
-    if (!detectPitVisit(inLap, outLap)) continue;
-    stopOutLapIndexes.add(index + 1);
-    const write = deriveStopWrite(session, records, index, stopOutLapIndexes, paceLap);
-    if (write) writes.push(write);
+function pitBoundaryPackets(
+  inLap: SessionLap,
+  outLap: SessionLap,
+): { before: TelemetryPacket; after: TelemetryPacket; hasPitSignal: boolean } | null {
+  const packets = [...inLap.packets, ...outLap.packets];
+  const hasPitSignal = packets.some((packet) => strategyPitState(packet) != null);
+  const pitPackets = packets.filter((packet) => strategyPitState(packet) === true);
+  const before = pitPackets[0] ?? inLap.packets.at(-1)!;
+  const after = (pitPackets.length > 1 ? pitPackets.at(-1) : outLap.packets[0]) ?? before;
+  if (!before || !after) return null;
+  return { before, after, hasPitSignal };
+}
+
+function refillDelta(before: number | null, after: number | null, threshold: number): number | null {
+  return before != null && after != null && after - before >= threshold ? after - before : null;
+}
+
+function pitStationary(
+  inLap: SessionLap,
+  outLap: SessionLap,
+  hasPitSignal: boolean,
+): Pick<PitStopDraft["measurement"], "stationarySeconds" | "stationaryIn"> {
+  const inStationary = stationaryInLap(inLap.packets, "in-lap", inLap.lapTime, hasPitSignal);
+  const outStationary = stationaryInLap(outLap.packets, "out-lap", outLap.lapTime, hasPitSignal);
+  return {
+    stationarySeconds: inStationary.seconds + outStationary.seconds,
+    stationaryIn: inStationary.seconds >= outStationary.seconds
+      ? (inStationary.label ?? "in-lap") : (outStationary.label ?? "out-lap"),
+  };
+}
+
+function draftPitStop(
+  session: SessionRow,
+  inLap: SessionLap,
+  outLap: SessionLap,
+  cleanStintLaps: number[],
+): PitStopDraft | null {
+  const boundary = pitBoundaryPackets(inLap, outLap);
+  if (!boundary) return null;
+  const { before, after, hasPitSignal } = boundary;
+  const beforeContext = strategyContext(before);
+  const afterContext = strategyContext(after);
+  const fuelAdded = refillDelta(positiveFinite(before.Fuel), positiveFinite(after.Fuel), fuelRefillThreshold(afterContext.fuelUnit));
+  const energyAdded = refillDelta(positiveFinite(before.lmu?.virtualEnergy), positiveFinite(after.lmu?.virtualEnergy), 0.005);
+  const changedTyres = tyresChanged(before, after, beforeContext.compounds, afterContext.compounds);
+  const hasService = fuelAdded != null || energyAdded != null || changedTyres.some((value) => value === true);
+  if (!hasService) return null;
+  const { stationarySeconds, stationaryIn } = pitStationary(inLap, outLap, hasPitSignal);
+  return {
+    write: {
+      sessionId: session.id,
+      lap: inLap.lapNumber,
+      gameId: session.gameId,
+      carId: session.carId,
+      trackId: session.trackId,
+      pi: afterContext.pi ?? inLap.pi ?? null,
+      fuelAdded,
+      tyresChanged: changedTyres,
+      energyAdded,
+      recordedAt: isoTimestamp(outLap.createdAt),
+    },
+    measurement: {
+      inLapSeconds: inLap.lapTime,
+      outLapSeconds: outLap.lapTime,
+      cleanStintLapSeconds: cleanStintLaps,
+      stationarySeconds,
+      stationaryIn,
+    },
+    paceQuery: paceQueryForInLap(inLap.packets),
+  };
+}
+
+/** Yields laps in order. Split sessions decode one lap at a time so a long session never sits in memory whole. */
+async function* readSessionLaps(session: SessionRow, rows: LapRow[]): AsyncGenerator<SessionLap> {
+  // Unsplit recordings replay from the file start on every read, so they decode in one pass.
+  const batchSize = session.captureLayoutVersion != null ? 1 : Math.max(rows.length, 1);
+  for (let start = 0; start < rows.length; start += batchSize) {
+    const batch = rows.slice(start, start + batchSize);
+    const telemetry = new Map<number, TelemetryPacket[]>();
+    const frameIds = batch.filter((row) => lapHasFrames(session, row)).map((row) => row.id);
+    if (frameIds.length > 0) {
+      try {
+        for (const lap of await getLapsByIds(frameIds, { cacheTelemetry: false })) telemetry.set(lap.id, lap.telemetry);
+      } catch (error) {
+        console.warn(`[LapConditionsBackfill] Session ${session.id} frame read failed:`, error);
+      }
+    }
+    for (const row of batch) {
+      const lap = { ...row, packets: telemetry.get(row.id) ?? [] };
+      yield { ...lap, cycle: lapCycle(lap) };
+    }
   }
-  return writes;
+}
+
+function hasCurrentConditions(row: LapRow): boolean {
+  return row.conditionLapId != null && row.conditionVersion === LAP_CONDITIONS_DERIVATION_VERSION;
+}
+
+async function saveSessionLapConditions(
+  session: SessionRow,
+  record: SessionLap,
+  counts: LapConditionsBackfillCounts,
+): Promise<void> {
+  const sample = record.packets.length ? sampleLapConditions(record.packets) : null;
+  const write = buildLapConditions({
+    lapId: record.id,
+    sessionId: session.id,
+    lapSeconds: record.lapTime,
+    valid: record.isValid,
+    classification: record.classification,
+    recordedAt: isoTimestamp(record.createdAt),
+    identity: { gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: record.pi },
+    sample,
+    derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
+  });
+  await saveLapConditions(write);
+  if (write.status === "unavailable") counts.unavailable++;
+  else counts.written++;
+}
+
+async function saveStopDrafts(
+  session: SessionRow,
+  rows: LapRow[],
+  stopDrafts: PitStopDraft[],
+  counts: LapConditionsBackfillCounts,
+  shouldStop: () => boolean,
+): Promise<void> {
+  clearPaceEvidenceCache();
+  const existingStops = new Set(rows.filter((row) => Boolean(row.hasMeasurement)).map((row) => row.lapNumber));
+  const evidence = await getPaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: rows[0]?.pi ?? null })
+    .catch(() => null);
+  const paceLap = (query: PaceLapQuery) => evidence ? paceModelLapSeconds(evidence, query) : null;
+  let measuredStops = 0;
+  for (const { write, measurement, paceQuery } of stopDrafts) {
+    const measured = measurePitStop({ ...measurement, paceModelLapSeconds: paceQuery ? paceLap(paceQuery) : null });
+    if (!measured) continue;
+    measuredStops++;
+    if (existingStops.has(write.lap)) continue;
+    if (shouldStop()) return;
+    await savePitStopMeasurement({ ...write, measured });
+    counts.pitStops++;
+  }
+  if (measuredStops > 0) clearPaceEvidenceCache();
 }
 
 async function processSession(
@@ -337,52 +415,27 @@ async function processSession(
     hasMeasurement: sql<number>`EXISTS (SELECT 1 FROM pit_stop_measurements p WHERE p.session_id = ${laps.sessionId} AND p.lap = ${laps.lapNumber})`,
   }).from(laps).leftJoin(lapConditions, eq(lapConditions.lapId, laps.id))
     .where(eq(laps.sessionId, sessionId)).orderBy(asc(laps.lapNumber), asc(laps.id)).all() as LapRow[];
-  const pending = rows.filter((row) => row.conditionLapId == null || row.conditionVersion !== LAP_CONDITIONS_DERIVATION_VERSION);
+  const pending = rows.filter((row) => !hasCurrentConditions(row));
   if (pending.length === 0) return;
   counts.scanned++;
-  const frameIds = rows.filter((row) => lapHasFrames(session, row)).map((row) => row.id);
-  const telemetry = new Map<number, TelemetryPacket[]>();
-  if (frameIds.length > 0) {
-    try {
-      const decoded = await getLapsByIds(frameIds);
-      for (const lap of decoded) telemetry.set(lap.id, lap.telemetry);
-    } catch (error) {
-      console.warn(`[LapConditionsBackfill] Session ${sessionId} frame read failed:`, error);
+  const summaries: LapSummary[] = [];
+  const stopOutLapIndexes = new Set<number>();
+  const stopDrafts: PitStopDraft[] = [];
+  let previous: SessionLap | null = null;
+  for await (const record of readSessionLaps(session, rows)) {
+    const index = summaries.length;
+    summaries.push({ lapTime: record.lapTime, isValid: record.isValid, classification: record.classification, cycle: record.cycle });
+    if (previous?.packets.length && record.packets.length && detectPitVisit(previous, record)) {
+      stopOutLapIndexes.add(index);
+      const draft = draftPitStop(session, previous, record, cleanStintLapSeconds(summaries, index - 1, stopOutLapIndexes));
+      if (draft) stopDrafts.push(draft);
     }
-  }
-  const records: SessionLap[] = rows.map((row) => ({ ...row, packets: telemetry.get(row.id) ?? [] }));
-  for (const record of records) {
-    if (record.conditionLapId != null && record.conditionVersion === LAP_CONDITIONS_DERIVATION_VERSION) continue;
+    previous = record;
+    if (hasCurrentConditions(record)) continue;
     if (shouldStop()) return;
-    const sample = record.packets.length ? sampleLapConditions(record.packets) : null;
-    const write = buildLapConditions({
-      lapId: record.id,
-      sessionId: session.id,
-      lapSeconds: record.lapTime,
-      valid: record.isValid,
-      classification: record.classification,
-      recordedAt: isoTimestamp(record.createdAt),
-      identity: { gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: record.pi },
-      sample,
-      derivationVersion: LAP_CONDITIONS_DERIVATION_VERSION,
-    });
-    await saveLapConditions(write);
-    if (write.status === "unavailable") counts.unavailable++;
-    else counts.written++;
+    await saveSessionLapConditions(session, record, counts);
   }
-  clearPaceEvidenceCache();
-  const existingStops = new Set(rows.filter((row) => Boolean(row.hasMeasurement)).map((row) => row.lapNumber));
-  const evidence = await getPaceEvidence({ gameId: session.gameId, carId: session.carId, trackId: session.trackId, pi: records[0]?.pi ?? null })
-    .catch(() => null);
-  const paceLap = (query: PaceLapQuery) => evidence ? paceModelLapSeconds(evidence, query) : null;
-  const stopWrites = deriveStopWrites(session, records, paceLap);
-  for (const write of stopWrites) {
-    if (existingStops.has(write.lap)) continue;
-    if (shouldStop()) return;
-    await savePitStopMeasurement(write);
-    counts.pitStops++;
-  }
-  if (stopWrites.length > 0) clearPaceEvidenceCache();
+  await saveStopDrafts(session, rows, stopDrafts, counts, shouldStop);
 }
 
 export async function backfillLapConditions(

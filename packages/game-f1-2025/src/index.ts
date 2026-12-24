@@ -11,6 +11,7 @@ import { formatTireTempGuide } from "@raceiq/game-sdk/ai/tire-temp-guide";
 
 import { f1Parser } from "./game-parser";
 import { F1StateAccumulator } from "./f1-state";
+import { F1_2025_LAP_DETECTOR_POLICY } from "./lap-policy";
 const F1_SYSTEM_PROMPT = `You are an expert Formula 1 racing engineer and driving coach. Analyse the telemetry data provided and give specific, actionable feedback.
 
 Your response MUST be valid JSON matching this exact schema. Output ONLY the JSON object, no markdown fences, no extra text.
@@ -196,5 +197,6 @@ export const f1ServerAdapter = {
     return context;
   },
 
-  createLapDetector: (opts) => new LapDetector(opts),
+  lapPolicy: F1_2025_LAP_DETECTOR_POLICY,
+  createLapDetector: (opts) => new LapDetector({ ...opts, policy: F1_2025_LAP_DETECTOR_POLICY }),
 } satisfies ServerGameAdapter;

@@ -1,4 +1,4 @@
-import type { AiProvider as RegisteredAiProvider } from "@raceiq/shared/integrations/ai/providers";
+import { endpointRequiresApiKey, type AiProvider as RegisteredAiProvider } from "@raceiq/shared/integrations/ai/providers";
 type AiProvider = "" | RegisteredAiProvider;
 
 export interface AiConfigSettings {
@@ -8,13 +8,15 @@ export interface AiConfigSettings {
   openaiApiKeySet?: boolean;
   anthropicApiKeySet?: boolean;
   deepseekApiKeySet?: boolean;
+  openaiCompatibleApiKeySet?: boolean;
+  localEndpoint?: string;
   chatGptSubscriptionConnected?: boolean;
   chatProvider?: AiProvider;
   chatModel?: string;
 }
 
 function isProviderConfigured(provider: AiProvider, settings: AiConfigSettings): boolean {
-  if (provider === "openai-compatible") return true;
+  if (provider === "openai-compatible") return !!settings.openaiCompatibleApiKeySet || !endpointRequiresApiKey(settings.localEndpoint);
   if (provider === "openai") return !!settings.openaiApiKeySet;
   if (provider === "anthropic") return !!settings.anthropicApiKeySet;
   if (provider === "deepseek") return !!settings.deepseekApiKeySet;

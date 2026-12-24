@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { resolve } from "node:path";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
 import { processTelemetryBatch, type TelemetryBatchFrame, type TelemetryBatchInput } from "../src/batch";
 import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { ACEVO_PACKED_MAGIC, ACC_PACKED_MAGIC, packTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
@@ -11,7 +12,7 @@ import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/fr
 import { readIRacingFrames } from "@raceiq/capture-formats/iracing/dump";
 import { F1_HEADER_SIZE, F1_PACKET_IDS } from "@raceiq/capture-formats/f1-2025/f1-wire";
 
-function standingStartFrames(options: { startEvidence?: boolean; distanceScale?: number; duration?: number } = {}): TelemetryBatchInput[] {
+function standingStartFrames(options: { startEvidence?: boolean; distanceScale?: number; duration?: number; flashback?: { from: number; to: number } } = {}): TelemetryBatchInput[] {
   let sequence = 0;
   const frames: TelemetryBatchInput[] = [{ type: "segment-context" }];
   const add = (id: number, time: number, body: Buffer) => {
@@ -40,14 +41,21 @@ function standingStartFrames(options: { startEvidence?: boolean; distanceScale?:
     add(F1_PACKET_IDS.EVENT, 0.02, Buffer.from("LGOT", "ascii"));
   }
   frames.push({ type: "segment-context-end" });
-  for (let second = 0; second <= 60; second++) {
+  const seconds = Array.from({ length: 61 }, (_, second) => second);
+  if (options.flashback) {
+    const { from, to } = options.flashback;
+    seconds.splice(from + 1, 0, ...seconds.slice(to, from + 1));
+  }
+  for (const second of seconds) {
     const motion = Buffer.alloc(60);
     motion.writeFloatLE(-50 * (1 - second / 60), 0);
-    add(F1_PACKET_IDS.MOTION, second + 1, motion);
     const sample = Buffer.from(lap);
     sample.writeUInt32LE(second * 1000, 4);
     sample.writeFloatLE(second * (options.distanceScale ?? 50), 20);
-    add(F1_PACKET_IDS.LAP_DATA, second + 1, sample);
+    const packets: Array<[number, Buffer]> = [[F1_PACKET_IDS.MOTION, motion], [F1_PACKET_IDS.LAP_DATA, sample]];
+    // The rewound time and distance must arrive in one emission to form a flashback.
+    if (options.flashback) packets.reverse();
+    for (const [id, body] of packets) add(id, second + 1, body);
   }
   const boundary = Buffer.from(lap);
   boundary[33] = 2;
@@ -116,6 +124,14 @@ describe("processTelemetryBatch", () => {
     expect(short.laps[0]).toMatchObject({ classification: "grid_start", valid: false, invalidReason: "telemetry distance too short" });
     const mistimed = await processTelemetryBatch("f1-2025", standingStartFrames({ duration: 70 }));
     expect(mistimed.laps[0]).toMatchObject({ classification: "grid_start", valid: false, invalidReason: "telemetry lap time mismatch" });
+  });
+  test("keeps pre-flashback packets and invalidates an F1 lap after a long same-lap flashback", async () => {
+    const result = await processTelemetryBatch("f1-2025", standingStartFrames({ flashback: { from: 40, to: 10 } }));
+    expect(result.sessions).toHaveLength(1);
+    expect(result.laps[0]).toMatchObject({ lapNumber: 1, valid: false, invalidReason: "rewind" });
+    const distances = result.laps[0]!.packets.map((packet) => packet.DistanceTraveled);
+    expect(distances).toContain(2000);
+    expect(distances.lastIndexOf(500)).toBeGreaterThan(distances.indexOf(2000));
   });
   test("parses committed FM race capture through session and lap transitions", async () => {
     const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/fm-2023-2026-04-09T21-55-03-186Z.bin.gz"));
@@ -266,6 +282,7 @@ describe("processTelemetryBatch", () => {
   test("merges host pit transition with policy pit evidence", async () => {
     const frames = udpFixtureFrames(resolve(import.meta.dir, "../../../packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz"));
     const policy = {
+      ...FM_2023_LAP_DETECTOR_POLICY,
       resolveLapTime: (_packets: readonly TelemetryPacket[], next: TelemetryPacket) => next.LastLap,
       classifyPitCycle: () => "outlap" as const,
     };

@@ -13,9 +13,13 @@
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
+- RaceIQ now uses less memory at startup while it processes saved sessions after an update.
+- Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
+- Fixed sessions closing before their last lap finished saving in Forza Motorsport, F1 25, Automobilista 2, Le Mans Ultimate, and iRacing.
 - Pages and session tabs now open immediately while telemetry is still loading.
 - Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.
+- Reprocessing a session that is still recording is now refused, instead of failing or dropping its newest laps.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
 
 - F1 recordings now display the 2025 Formula 2 team names for car IDs 465 through 475.
@@ -66,9 +70,11 @@
 - Race Engineer: battles between cars ahead are now called out only when they are within 10 seconds; further away, you hear the gap to the next car instead.
 - AC Evo: the opening lap of a race is now saved as its own lap instead of being merged into lap 2.
 - Proximity radar and spotter: F1 25, AC Evo, and Le Mans Ultimate: cars on another track level, such as a bridge, are now ignored.
+- AI: RaceIQ now tells you when OpenRouter needs an API key, and when an API key could not be saved.
 
 ### Internal
 
+- Game-specific lap lifecycle rules now live in each game's lap policy instead of the shared lap engine; long Forza pauses no longer log a false new session.
 - UI change comments on pull requests now cover the session Debrief, Analyse, and Coaching pages.
 - `bun run dev:tauri` serves production React without devtools, so overlays stay smooth beside a game. Client edits reload the page; use `bun run dev` for Fast Refresh.
 - The desktop app reloads its hidden audio window and overlays when their page fails to load, so callouts return after a development server restart.
