@@ -64,6 +64,16 @@
   --app-text-dim: #7b7b7b;
   --app-on-filled: #000000;
 
+  /* Home dashboard sizes without a shared type-scale step */
+  --dashboard-text-19: 1.1875rem;
+  --dashboard-text-21: 1.3125rem;
+  --dashboard-text-24: 1.5rem;
+  --dashboard-text-26: 1.625rem;
+  --dashboard-text-30: 1.875rem;
+  --dashboard-text-34: 2.125rem;
+  --dashboard-text-42: 2.625rem;
+  --dashboard-text-52: 3.25rem;
+
   /* Tracks and Cars logbook pages */
   --logbook-line: #8a8a8a;
   --logbook-placeholder: #757575;
@@ -85,6 +95,21 @@
   --app-podium-gold: #d4af37;
   --app-podium-silver: #c0c0c0;
   --app-podium-bronze: #cd7f32;
+  /* Home dashboards */
+  --dash-line: #242424;
+  --dash-line-strong: #3a3a3a;
+  --dash-muted: #8c8c8c;
+  --dash-control: #2b2b2b;
+  --dash-column: #3d3d3d;
+  --dash-column-invalid: #444444;
+  --dash-bar: #4a4a4a;
+  --dash-share-track: #262626;
+  --dash-share: #5a5a5a;
+  --dash-bronze: #b87333;
+  --dash-track: #e8e8e8;
+  --dash-track-small: #cfcfcf;
+  --dash-map-line: #d8d8d8;
+  --dash-map-bed: #2c2c2c;
   --ai-accent: var(--color-amber-500);
   --ai-accent-hover: var(--color-amber-400);
 
@@ -92,12 +117,6 @@
   --app-scrollbar-thumb: rgba(255, 255, 255, 0.25);
   --app-scrollbar-thumb-hover: rgba(255, 255, 255, 0.4);
   --app-glow-accent: 0 0 6px color-mix(in srgb, var(--app-accent) 50%, transparent);
-
-  /* Reference-led latest-session card; intentionally independent of flat app surfaces. */
-  --recap-background: var(--app-bg);
-  --recap-panel: #031016;
-  --recap-label: #a3bac8;
-  --recap-timing: #c49cff;
 
   /* UI state. Do not use these to encode telemetry values. */
   --status-success: #34d399;

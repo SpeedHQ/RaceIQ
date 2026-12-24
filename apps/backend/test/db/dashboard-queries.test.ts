@@ -16,9 +16,9 @@ import {
   type DashboardResponse,
   type DashboardSessionType,
 } from "@raceiq/shared/racing/sessions/dashboard";
-import { dashboardSummaryState, dashboardSessionSummaries, laps, sessions, timeAttackRuns } from "@raceiq/db/schema";
+import { dashboardSummaryState, dashboardSessionSummaries, laps, sessionResults, sessions, timeAttackRuns } from "@raceiq/db/schema";
 import { AC_EVO_FREE_ROAM_MAPS } from "@raceiq/game-ac-evo-metadata/racing/tracks/catalogs/ac-evo";
-import { getAllAcEvoFreeRoamRoutes } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
+import { getAllAcEvoFreeRoamRoutes, timeAttackRouteFacts } from "@raceiq/game-ac-evo-metadata/racing/free-roam/time-attacks";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import type { LapMeta, SessionMeta, SessionOwnership } from "@raceiq/shared/racing/sessions/types";
 import { DASHBOARD_PROCESSOR_VERSION, prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
@@ -1126,4 +1126,289 @@ test("favourite track counts AC Evo free-roam laps under their Time Attack route
     gameId: "ac-evo", nativeId: world.id, laps: 2, seconds: 210,
     route: { kind: "time-attack", map: world.key, routeId: first!.id, routeName: first!.name },
   });
+});
+
+async function publishWithTrackLength(sessionId: number, trackLengthMeters: number | null) {
+  const candidate = await prepareDashboardPublicationCandidate(sessionId);
+  if (!candidate || !(await publishDashboardSession(candidate, {
+    sourceRevision: candidate.sourceRevision, captureRevision: `length-${sessionId}-${candidate.sourceRevision}`,
+    duration: { status: "unavailable", elapsedSeconds: null }, sectorLayout: null,
+    weather: { status: "unavailable", revision: null, conditions: null }, trackLengthMeters, sourceSectorStarts: null,
+  }))) throw new Error(`Failed to publish ${sessionId}`);
+}
+
+async function readReducerSource(sessionIds: number[]): Promise<{ laps: LapMeta[]; sessions: SessionMeta[] }> {
+  const lapRows = await db.select({
+    id: laps.id, sessionId: laps.sessionId, lapNumber: laps.lapNumber, lapTime: laps.lapTime,
+    isValid: laps.isValid, classification: laps.classification, createdAt: laps.createdAt, gameId: sessions.gameId,
+    ownership: sessions.ownership, carId: sessions.carId, trackId: sessions.trackId,
+  }).from(laps).innerJoin(sessions, eq(laps.sessionId, sessions.id)).where(inArray(laps.sessionId, sessionIds)).all();
+  const sessionRows = await db.select({
+    id: sessions.id, gameId: sessions.gameId, ownership: sessions.ownership, createdAt: sessions.createdAt,
+    carId: sessions.carId, trackId: sessions.trackId, sessionType: sessions.sessionType,
+    resultOutcomeStatus: sessionResults.outcomeStatus, resultClassification: sessionResults.classification,
+    finishingPosition: sessionResults.finishingPosition,
+  }).from(sessions).leftJoin(sessionResults, eq(sessionResults.sessionId, sessions.id)).where(inArray(sessions.id, sessionIds)).all();
+  return {
+    laps: lapRows.map(asLap),
+    sessions: sessionRows.map((row) => baseSession({
+      ...row, gameId: parseGameId(row.gameId), ownership: row.ownership === "mine" ? "mine" : "others", sessionType: row.sessionType ?? undefined,
+    })),
+  };
+}
+
+const GT7: GameId = "gt7";
+
+test("home dashboard fields match hand-computed facts for published, dirty, and reduced sources", async () => {
+  const period: DashboardRequest = { from: "2097-06-10T00:00:00.000Z", to: "2097-06-17T00:00:00.000Z", gameId: GT7 };
+  const history = await addSession(GT7, "2097-05-01T10:00:00.000Z", "mine", "pb-car-1", "pb-track-a");
+  await addLap(history, 1, 100, true, "2097-05-01T10:05:00.000Z");
+  await addLap(history, 2, 95, false, "2097-05-01T10:06:00.000Z");
+  const tieHistory = await addSession(GT7, "2097-05-02T10:00:00.000Z", "mine", "pb-car-1", "pb-track-c");
+  await addLap(tieHistory, 1, 70, true, "2097-05-02T10:05:00.000Z");
+  const race = await addSession(GT7, "2097-06-11T10:00:00.000Z", "mine", "pb-car-1", "pb-track-a");
+  await addLap(race, 1, 99, true, "2097-06-11T10:05:00.000Z");
+  await addLap(race, 2, 98, false, "2097-06-11T10:06:00.000Z");
+  await addLap(race, 3, 0, false, "2097-06-11T10:07:00.000Z");
+  const unknownLength = await addSession(GT7, "2097-06-12T10:00:00.000Z", "mine", "pb-car-2", "pb-track-b");
+  await addLap(unknownLength, 1, 80, true, "2097-06-12T10:05:00.000Z");
+  const tie = await addSession(GT7, "2097-06-13T10:00:00.000Z", "mine", "pb-car-1", "pb-track-c");
+  await addLap(tie, 1, 70, true, "2097-06-13T10:05:00.000Z");
+  const newest = await addSession(GT7, "2097-06-20T10:00:00.000Z", "mine", "pb-car-2", "pb-track-a");
+  await addLap(newest, 1, 90, true, "2097-06-20T10:05:00.000Z");
+  const otherDriver = await addSession(GT7, "2097-06-21T10:00:00.000Z", "others", "pb-car-1", "pb-track-a");
+  await addLap(otherDriver, 1, 50, true, "2097-05-03T10:05:00.000Z");
+  await addLap(otherDriver, 2, 51, true, "2097-06-12T10:05:00.000Z");
+  await db.update(sessions).set({ sessionType: "race" }).where(inArray(sessions.id, [race, unknownLength])).run();
+  for (const [sessionId, outcome, position] of [[race, "confirmed", 4], [unknownLength, "provisional", 1]] as const) {
+    await client.execute({
+      sql: "INSERT INTO session_results(session_id,session_type,outcome_status,classification,finishing_position) VALUES (?,'race',?,'finished',?)",
+      args: [sessionId, outcome, position],
+    });
+  }
+  const owned = [[history, 5000], [tieHistory, 3000], [race, 5000], [unknownLength, null], [tie, 3000], [newest, 5000]] as const;
+  for (const [sessionId, length] of owned) await publishWithTrackLength(sessionId, length);
+
+  const actual = await getDashboard(period);
+  expect(actual.coverage).toMatchObject({ status: "complete", metadataComplete: true });
+  expect(actual.totals).toMatchObject({ laps: 5, drivenSeconds: 347, distanceMeters: 18_000, newPersonalBests: 2 });
+  expect(actual.recentSessions.map(({ id, finishingPosition, isPersonalBest }) => [id, finishingPosition, isPersonalBest]))
+    .toEqual([[tie, null, false], [unknownLength, null, true], [race, 4, true]]);
+  expect(actual.latestSession).toMatchObject({ id: newest, createdAt: "2097-06-20T10:00:00.000Z", lapCount: 1, laps: [{ seconds: 90, isValid: true }], bestLapSeconds: 90, finishingPosition: null, isPersonalBest: true });
+  expect(actual.latestRecapSessionId).toBe(newest);
+  expect(actual.activity).toHaveLength(112);
+  expect(actual.activity[0]!.day).toBe("2097-02-25");
+  expect(actual.activity.at(-1)!.day).toBe("2097-06-16");
+  expect(actual.activity.filter(({ drivenSeconds }) => drivenSeconds > 0)).toEqual([
+    { day: "2097-05-01", drivenSeconds: 195 }, { day: "2097-05-02", drivenSeconds: 70 },
+    { day: "2097-06-11", drivenSeconds: 197 }, { day: "2097-06-12", drivenSeconds: 80 }, { day: "2097-06-13", drivenSeconds: 70 },
+  ]);
+  expect(actual.game).toEqual({
+    personalBests: [
+      { identity: "pb-track-a", name: null, bestLapSeconds: 90, setAt: "2097-06-20T10:05:00.000Z", lengthMeters: 5000 },
+      { identity: "pb-track-c", name: null, bestLapSeconds: 70, setAt: "2097-05-02T10:05:00.000Z", lengthMeters: 3000 },
+      { identity: "pb-track-b", name: null, bestLapSeconds: 80, setAt: "2097-06-12T10:05:00.000Z", lengthMeters: null },
+    ],
+    cars: [
+      { identity: "pb-car-1", name: null, seconds: 267, laps: 4, distanceMeters: 18_000, share: 267 / 347 },
+      { identity: "pb-car-2", name: null, seconds: 80, laps: 1, distanceMeters: null, share: 80 / 347 },
+    ],
+  });
+
+  const source = await readReducerSource([...owned.map(([id]) => id), otherDriver]);
+  const reduced = reduceDashboard(source.laps, source.sessions, period, { trackLengthsMeters: { "gt7:pb-track-a": 5000, "gt7:pb-track-c": 3000 } });
+  for (const field of ["totals", "recentSessions", "latestSession", "latestRecapSessionId", "activity", "game"] as const) {
+    expect(reduced[field]).toEqual(actual[field]);
+  }
+  expect(reduceDashboardLaps(source.laps, period, { trackLengthsMeters: { "gt7:pb-track-a": 5000, "gt7:pb-track-c": 3000 } })).toEqual(actual.totals);
+
+  const allGames = await getDashboard({ from: period.from, to: period.to });
+  expect(allGames.game).toBeNull();
+  expect(allGames.totals).toMatchObject({ distanceMeters: 18_000, newPersonalBests: 2 });
+
+  const empty = await getDashboard({ ...period, from: "2097-06-16T00:00:00.000Z" });
+  expect(empty.totals).toMatchObject({ laps: 0, distanceMeters: null, newPersonalBests: 0 });
+  expect(empty.recentSessions).toEqual([]);
+  expect(empty.latestSession).toEqual(actual.latestSession);
+  expect(empty.activity).toEqual(actual.activity);
+  expect(empty.game).toEqual({ personalBests: actual.game!.personalBests, cars: [] });
+
+  await client.execute({ sql: "UPDATE laps SET lap_time=94 WHERE session_id=? AND lap_number=1", args: [history] });
+  await client.execute({ sql: "UPDATE laps SET lap_time=60 WHERE session_id=? AND lap_number=1", args: [tie] });
+  const dirty = await getDashboard(period);
+  const dirtySource = await readReducerSource([...owned.map(([id]) => id), otherDriver]);
+  const dirtyReduced = reduceDashboard(dirtySource.laps, dirtySource.sessions, period, { trackLengthsMeters: { "gt7:pb-track-a": 5000, "gt7:pb-track-c": 3000 } });
+  expect(dirty.coverage.status).toBe("pending");
+  expect(dirty.totals).toMatchObject({ laps: 5, distanceMeters: 18_000, newPersonalBests: 2 });
+  expect(dirty.game!.personalBests.find(({ identity }) => identity === "pb-track-c")).toMatchObject({ bestLapSeconds: 60, setAt: "2097-06-13T10:05:00.000Z" });
+  expect(dirty.recentSessions.map(({ id, isPersonalBest }) => [id, isPersonalBest])).toEqual([[tie, true], [unknownLength, true], [race, false]]);
+  for (const field of ["totals", "recentSessions", "latestSession", "activity", "game"] as const) expect(dirty[field]).toEqual(dirtyReduced[field]);
+});
+
+test("new personal bests split a session that straddles the period start", async () => {
+  const period: DashboardRequest = { from: "2097-07-02T00:00:00.000Z", to: "2097-07-03T00:00:00.000Z", gameId: GT7 };
+  const sessionId = await addSession(GT7, "2097-07-01T23:50:00.000Z", "mine", "pb-car-1", "pb-track-a");
+  await addLap(sessionId, 1, 100, true, "2097-07-01T23:55:00.000Z");
+  await addLap(sessionId, 2, 99, true, "2097-07-02T00:05:00.000Z");
+  await addLap(sessionId, 3, 98, true, "2097-07-03T00:05:00.000Z");
+  await publishWithTrackLength(sessionId, 5000);
+  expect((await getDashboard(period)).totals).toMatchObject({ laps: 1, newPersonalBests: 1, distanceMeters: 5000 });
+  await client.execute({ sql: "UPDATE laps SET lap_time=99 WHERE session_id=? AND lap_number=1", args: [sessionId] });
+  expect((await getDashboard(period)).totals.newPersonalBests).toBe(0);
+  await publishWithTrackLength(sessionId, 5000);
+  expect((await getDashboard(period)).totals.newPersonalBests).toBe(0);
+});
+
+test("free-roam routes keep their own bests, distance, and latest run", async () => {
+  const world = AC_EVO_FREE_ROAM_MAPS[0]!;
+  const [first, second] = getAllAcEvoFreeRoamRoutes(world).slice(-2);
+  const period: DashboardRequest = { from: "2097-08-01T00:00:00.000Z", to: "2097-08-02T00:00:00.000Z", gameId: "ac-evo" };
+  const earlier = await addSession("ac-evo", "2097-07-20T10:00:00.000Z", "mine", "free-roam-car", world.id);
+  const visit = await addSession("ac-evo", "2097-08-01T10:00:00.000Z", "mine", "free-roam-car", world.id);
+  const drives = [
+    { sessionId: earlier, route: first!, lapTime: 120, isValid: true, createdAt: "2097-07-20T10:05:00.000Z" },
+    { sessionId: visit, route: first!, lapTime: 110, isValid: true, createdAt: "2097-08-01T10:05:00.000Z" },
+    { sessionId: visit, route: first!, lapTime: 100, isValid: false, createdAt: "2097-08-01T10:08:00.000Z" },
+    { sessionId: visit, route: second!, lapTime: 150, isValid: true, createdAt: "2097-08-01T10:12:00.000Z" },
+    { sessionId: visit, route: null, lapTime: 300, isValid: true, createdAt: "2097-08-01T10:20:00.000Z" },
+  ];
+  const routeByLap = new Map<number, typeof first>();
+  for (const [index, { route, ...lap }] of drives.entries()) {
+    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1 }).returning({ id: laps.id }).get();
+    if (!route) continue;
+    routeByLap.set(inserted.id, route);
+    await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
+  }
+  for (const sessionId of [earlier, visit]) await publishWithTrackLength(sessionId, null);
+
+  const actual = await getDashboard(period);
+  const firstLength = timeAttackRouteFacts(first!).lengthM, secondLength = timeAttackRouteFacts(second!).lengthM;
+  expect(actual.totals).toMatchObject({ laps: 4, newPersonalBests: 3 });
+  expect(actual.totals.distanceMeters).toBeCloseTo(2 * firstLength + secondLength, 6);
+  expect(actual.latestSession).toMatchObject({ id: visit, createdAt: "2097-08-01T10:12:00.000Z", lapCount: 1, bestLapSeconds: 150, run: { routeId: second!.id } });
+  expect(actual.latestRecapSessionId).toBe(visit);
+  const bests = actual.game!.personalBests.filter(({ setAt }) => setAt.startsWith("2097-"));
+  expect(bests.map(({ identity, bestLapSeconds, setAt, route }) => ({ identity, bestLapSeconds, setAt, routeId: route?.routeId }))).toEqual([
+    { identity: world.id, bestLapSeconds: 110, setAt: "2097-08-01T10:05:00.000Z", routeId: first!.id },
+    { identity: world.id, bestLapSeconds: 300, setAt: "2097-08-01T10:20:00.000Z", routeId: undefined },
+    { identity: world.id, bestLapSeconds: 150, setAt: "2097-08-01T10:12:00.000Z", routeId: second!.id },
+  ]);
+  expect(bests[0]!.lengthMeters).toBeCloseTo(firstLength, 6);
+  expect(actual.game!.cars).toMatchObject([{ identity: "free-roam-car", seconds: 660, laps: 4, share: 1 }]);
+  expect(actual.game!.cars[0]!.distanceMeters).toBeCloseTo(2 * firstLength + secondLength, 6);
+
+  const source = await readReducerSource([earlier, visit]);
+  const reduced = reduceDashboard(source.laps.map((lap) => {
+    const route = routeByLap.get(lap.id);
+    return route ? { ...lap, freeRoamRun: { kind: "time-attack" as const, map: world.key, routeId: route.id, routeName: route.name, checkpointsMs: [] } } : lap;
+  }), source.sessions, period, { routeLengthsMeters: { [`${world.key}:${first!.id}`]: firstLength, [`${world.key}:${second!.id}`]: secondLength } });
+  expect(reduced.totals.newPersonalBests).toBe(3);
+  expect(reduced.totals.distanceMeters).toBeCloseTo(actual.totals.distanceMeters!, 6);
+  expect(reduced.activity).toEqual(actual.activity);
+  expect(reduced.game!.personalBests.map(({ bestLapSeconds, setAt, route }) => [bestLapSeconds, setAt, route?.routeId]))
+    .toEqual(bests.map(({ bestLapSeconds, setAt, route }) => [bestLapSeconds, setAt, route?.routeId]));
+});
+
+test("recent sessions flag the current all-time best per track and car", async () => {
+  const period: DashboardRequest = { from: "2097-10-10T00:00:00.000Z", to: "2097-10-20T00:00:00.000Z", gameId: GT7 };
+  const drives: Array<{
+    name: string; at: string; car: string; track: string; ownership?: SessionOwnership; isPersonalBest: boolean;
+    laps: Array<{ lapTime: number; isValid?: boolean; classification?: LapMeta["classification"] }>;
+  }> = [
+    { name: "before the period", at: "2097-10-01T10:00:00.000Z", car: "pb-car-1", track: "pb-track-d", isPersonalBest: false, laps: [{ lapTime: 101 }] },
+    { name: "beaten later", at: "2097-10-10T10:00:00.000Z", car: "pb-car-1", track: "pb-track-d", isPersonalBest: false, laps: [{ lapTime: 100 }] },
+    { name: "holder", at: "2097-10-11T10:00:00.000Z", car: "pb-car-1", track: "pb-track-d", isPersonalBest: true, laps: [{ lapTime: 104 }, { lapTime: 99 }] },
+    { name: "tie", at: "2097-10-12T10:00:00.000Z", car: "pb-car-1", track: "pb-track-d", isPersonalBest: false, laps: [{ lapTime: 99 }] },
+    { name: "faster lap invalid or not at pace", at: "2097-10-13T10:00:00.000Z", car: "pb-car-1", track: "pb-track-d", isPersonalBest: false,
+      laps: [{ lapTime: 90, isValid: false }, { lapTime: 91, classification: "out_lap" }, { lapTime: 105 }] },
+    { name: "different car", at: "2097-10-14T10:00:00.000Z", car: "pb-car-2", track: "pb-track-d", isPersonalBest: true, laps: [{ lapTime: 110 }] },
+    { name: "no valid lap", at: "2097-10-15T10:00:00.000Z", car: "pb-car-3", track: "pb-track-d", isPersonalBest: false, laps: [{ lapTime: 80, isValid: false }] },
+    { name: "unknown car", at: "2097-10-16T10:00:00.000Z", car: "", track: "pb-track-d", isPersonalBest: false, laps: [{ lapTime: 85 }] },
+    { name: "beaten after the period", at: "2097-10-17T10:00:00.000Z", car: "pb-car-1", track: "pb-track-e", isPersonalBest: false, laps: [{ lapTime: 60 }] },
+    { name: "after the period", at: "2097-10-21T10:00:00.000Z", car: "pb-car-1", track: "pb-track-e", isPersonalBest: true, laps: [{ lapTime: 59 }] },
+    { name: "other driver", at: "2097-10-11T09:00:00.000Z", car: "pb-car-1", track: "pb-track-d", ownership: "others", isPersonalBest: false, laps: [{ lapTime: 50 }] },
+  ];
+  const names = new Map<number, string>();
+  for (const drive of drives) {
+    const sessionId = await addSession(GT7, drive.at, drive.ownership ?? "mine", drive.car, drive.track);
+    names.set(sessionId, drive.name);
+    await db.insert(laps).values(drive.laps.map((lap, index) => ({
+      sessionId, lapNumber: index + 1, lapTime: lap.lapTime, isValid: lap.isValid ?? true, classification: lap.classification ?? null,
+      createdAt: new Date(Date.parse(drive.at) + (index + 1) * 120_000).toISOString(),
+    }))).run();
+  }
+  const expected = drives.filter(({ at, ownership }) => ownership !== "others" && at >= period.from && at < period.to)
+    .map(({ name, isPersonalBest }) => [name, isPersonalBest]).reverse();
+  const flags = (response: DashboardResponse): unknown[][] => response.recentSessions.map(({ id, isPersonalBest }) => [names.get(id), isPersonalBest]);
+
+  const source = await readReducerSource([...names.keys()]);
+  const reduced = reduceDashboard(source.laps, source.sessions, period);
+  expect(flags(reduced)).toEqual(expected);
+  const unpublished = await getDashboard(period);
+  expect(flags(unpublished)).toEqual(expected);
+  for (const { id, ownership } of source.sessions) if (ownership === "mine") await publishWithTrackLength(id, null);
+  const published = await getDashboard(period);
+  expect(flags(published)).toEqual(expected);
+  for (const response of [reduced, unpublished, published]) {
+    expect(names.get(response.latestSession!.id)).toBe("after the period");
+    expect(response.latestSession!.isPersonalBest).toBe(true);
+  }
+  expect(flags(await getDashboard({ from: period.from, to: period.to }))).toEqual(expected);
+});
+
+test("free-roam runs hold the best of their own route", async () => {
+  const world = AC_EVO_FREE_ROAM_MAPS[0]!;
+  const [first, second] = getAllAcEvoFreeRoamRoutes(world).slice(-2);
+  const period: DashboardRequest = { from: "2097-11-01T00:00:00.000Z", to: "2097-11-10T00:00:00.000Z", gameId: "ac-evo" };
+  const earlier = await addSession("ac-evo", "2097-11-01T10:00:00.000Z", "mine", "pb-roam-car", world.id);
+  const later = await addSession("ac-evo", "2097-11-02T10:00:00.000Z", "mine", "pb-roam-car", world.id);
+  const drives = [
+    { sessionId: earlier, route: first!, lapTime: 120, isValid: true, createdAt: "2097-11-01T10:05:00.000Z", isPersonalBest: true },
+    { sessionId: later, route: first!, lapTime: 120, isValid: true, createdAt: "2097-11-02T10:05:00.000Z", isPersonalBest: false },
+    { sessionId: later, route: first!, lapTime: 100, isValid: false, createdAt: "2097-11-02T10:10:00.000Z", isPersonalBest: false },
+    { sessionId: later, route: second!, lapTime: 150, isValid: true, createdAt: "2097-11-02T10:15:00.000Z", isPersonalBest: true },
+    { sessionId: later, route: second!, lapTime: 150, isValid: true, createdAt: "2097-11-02T10:20:00.000Z", isPersonalBest: false },
+    { sessionId: later, route: null, lapTime: 90, isValid: true, createdAt: "2097-11-02T10:25:00.000Z", isPersonalBest: null },
+  ];
+  for (const [index, { route, isPersonalBest: _expected, ...lap }] of drives.entries()) {
+    const inserted = await db.insert(laps).values({ ...lap, lapNumber: index + 1 }).returning({ id: laps.id }).get();
+    if (route) await db.insert(timeAttackRuns).values({ lapId: inserted.id, map: world.key, routeId: route.id, splitsMs: "[]" }).run();
+  }
+  const expected = drives.filter(({ route }) => route)
+    .map(({ createdAt, isPersonalBest }) => [createdAt, isPersonalBest]).reverse();
+  const flags = (response: DashboardResponse): unknown[][] => response.recentSessions.map(({ createdAt, isPersonalBest }) => [createdAt, isPersonalBest]);
+
+  expect(flags(await getDashboard(period))).toEqual(expected);
+  for (const sessionId of [earlier, later]) await publishWithTrackLength(sessionId, null);
+  const published = await getDashboard(period);
+  expect(flags(published)).toEqual(expected);
+  expect(published.latestSession).toMatchObject({ id: later, createdAt: "2097-11-02T10:20:00.000Z", isPersonalBest: false });
+});
+
+test("reducer flags a free-roam visit by the route of its best lap", () => {
+  const run = (routeId: string) => ({ kind: "time-attack" as const, map: "world", routeId, routeName: routeId, checkpointsMs: [] });
+  const visit = (id: number, createdAt: string) => baseSession({ id, gameId: "ac-evo", createdAt });
+  const lap = (id: number, sessionId: number, routeId: string, lapTime: number) =>
+    baseLap({ id, sessionId, gameId: "ac-evo", lapTime, freeRoamRun: run(routeId) });
+  const reduced = reduceDashboard(
+    [lap(1, 1, "north", 120), lap(2, 2, "north", 120), lap(3, 2, "south", 150), lap(4, 3, "south", 140)],
+    [visit(1, "2026-06-01T10:00:00.000Z"), visit(2, "2026-06-02T10:00:00.000Z"), visit(3, "2026-06-03T10:00:00.000Z")],
+    { ...request, gameId: "ac-evo" },
+  );
+  expect(reduced.recentSessions.map(({ id, isPersonalBest }) => [id, isPersonalBest])).toEqual([[3, true], [2, false], [1, true]]);
+  expect(reduced.latestSession).toMatchObject({ id: 3, isPersonalBest: true });
+});
+
+test("dashboard HTTP names the latest session, personal bests, and cars", async () => {
+  const sessionId = await addSession("acc", "2097-09-01T10:00:00.000Z");
+  await addLap(sessionId, 1, 9_000, true, "2097-09-01T10:05:00.000Z");
+  const response = await dashboardRoutes.request(
+    "/api/dashboard?from=2097-09-01T00%3A00%3A00Z&to=2097-09-02T00%3A00%3A00Z", { headers: { "X-Game-Id": "acc" } },
+  );
+  const dashboard = await response.json() as DashboardResponse;
+  expect(dashboard.latestSession?.id).toBe(sessionId);
+  expect(dashboard.latestSession?.track.name).toBeTruthy();
+  expect(dashboard.latestSession?.track.name).toBe(dashboard.recentSessions[0]!.track.name);
+  expect(dashboard.game?.personalBests.find(({ identity }) => identity === "8")?.name).toBe(dashboard.latestSession!.track.name);
+  expect(dashboard.game?.cars[0]?.name).toBe(dashboard.latestSession!.car.name);
 });
