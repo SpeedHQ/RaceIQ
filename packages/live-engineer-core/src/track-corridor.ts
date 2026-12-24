@@ -121,8 +121,12 @@ class Edge {
     const ix = Math.floor(x / CELL_M);
     const iz = Math.floor(z / CELL_M);
     const hinted = hintX !== 0 || hintZ !== 0;
-    let aligned: EdgeHit | null = null;
-    let any: EdgeHit | null = null;
+    let anySegment = -1;
+    let anyU = 0;
+    let anyDistance2 = Infinity;
+    let alignedSegment = -1;
+    let alignedU = 0;
+    let alignedDistance2 = Infinity;
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dz = -1; dz <= 1; dz += 1) {
         const bucket = this.cells.get(cellKey(ix + dx, iz + dz));
@@ -136,19 +140,41 @@ class Edge {
           const length2 = sx * sx + sz * sz;
           if (length2 === 0) continue;
           const u = Math.min(1, Math.max(0, ((x - ax) * sx + (z - az) * sz) / length2));
-          const px = ax + sx * u;
-          const pz = az + sz * u;
-          const distance = Math.hypot(x - px, z - pz);
-          const length = Math.sqrt(length2);
-          const along = (this.cumulative[segment]! + length * u) / (this.cumulative[this.segments]! || 1);
-          const tx = sx / length;
-          const tz = sz / length;
-          if (!any || distance < any.distance) any = { x: px, z: pz, tx, tz, distance, along };
-          if (hinted && Math.abs(tx * hintX + tz * hintZ) >= ALIGNED_COS && (!aligned || distance < aligned.distance)) aligned = { x: px, z: pz, tx, tz, distance, along };
+          const offsetX = x - (ax + sx * u);
+          const offsetZ = z - (az + sz * u);
+          const distance2 = offsetX * offsetX + offsetZ * offsetZ;
+          if (distance2 < anyDistance2) {
+            anySegment = segment;
+            anyU = u;
+            anyDistance2 = distance2;
+          }
+          if (hinted && distance2 < alignedDistance2 && Math.abs(sx * hintX + sz * hintZ) / Math.sqrt(length2) >= ALIGNED_COS) {
+            alignedSegment = segment;
+            alignedU = u;
+            alignedDistance2 = distance2;
+          }
         }
       }
     }
-    return aligned ?? any;
+    if (alignedSegment >= 0) return this.hitAt(alignedSegment, alignedU, alignedDistance2);
+    return anySegment >= 0 ? this.hitAt(anySegment, anyU, anyDistance2) : null;
+  }
+
+  private hitAt(segment: number, u: number, distance2: number): EdgeHit {
+    const ax = this.xs[segment]!;
+    const az = this.zs[segment]!;
+    const e = this.end(segment);
+    const sx = this.xs[e]! - ax;
+    const sz = this.zs[e]! - az;
+    const length = Math.sqrt(sx * sx + sz * sz);
+    return {
+      x: ax + sx * u,
+      z: az + sz * u,
+      tx: sx / length,
+      tz: sz / length,
+      distance: Math.sqrt(distance2),
+      along: (this.cumulative[segment]! + length * u) / (this.cumulative[this.segments]! || 1),
+    };
   }
 }
 

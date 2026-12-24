@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -171,5 +171,11 @@ test.skipIf(process.platform !== "win32")("a desktop start stops an orphaned bac
 }, 40_000);
 
 function isRunning(pid: number): boolean {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+  try {
+    process.kill(pid, 0);
+    if (process.platform !== "linux") return true;
+    // An orphan that exited stays a zombie, and still accepts signal 0, when a container's PID 1 does not reap it.
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
+  } catch { return false; }
 }
