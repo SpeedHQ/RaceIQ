@@ -43,6 +43,7 @@
     "@raceiq/telemetry-processor": "workspace:*",
     "@raceiq/tooling": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "client": "workspace:*",

@@ -46,6 +46,7 @@ export async function startLiveWorkerHarness(gameId: GameId) {
       return promise;
     },
     crashWorker: () => channel.postMessage("crash"),
+    requestRacingLine: (trackId: string, carId: string) => channel.postMessage({ racingLine: { gameId, trackId, carId } }),
     connectClient: () => connectClient(server.port!),
     recordedSince: (sessionId: number) => recordedSince(gameId, sessionId),
     hasReadableLapSince: (sessionId: number) => hasReadableLapSince(gameId, sessionId),

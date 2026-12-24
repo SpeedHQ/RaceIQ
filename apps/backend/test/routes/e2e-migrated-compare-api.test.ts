@@ -13,17 +13,17 @@ import type { EncodedAlignedLapSet } from "@raceiq/analysis-core/racing/laps/ali
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
-import { runDecodeJobsInline } from "@raceiq/lap-replay/server/scene-engine/decode-pool";
-import { sceneDecoders } from "@raceiq/lap-replay/server/scene-engine/decoders";
+import { lapWorkerJobs } from "@raceiq/lap-replay/server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { lapRoutes } from "../../src/routes/laps/index";
 
 initGameAdapters();
 
 const RAW_DIR = join(tmpdir(), `raceiq-e2e-migrated-compare-${process.pid}`);
-beforeAll(() => runDecodeJobsInline(sceneDecoders));
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => {
-  runDecodeJobsInline(null);
+  runWorkerJobsInline(null);
   rmSync(RAW_DIR, { recursive: true, force: true });
 });
 

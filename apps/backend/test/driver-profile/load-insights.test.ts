@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { deleteSession, insertSession, updateSessionRawFile } from "@raceiq/backend-core/db/session-queries";
 import { insertLap } from "@raceiq/backend-core/db/lap-mutation-queries";
@@ -11,8 +11,17 @@ import { driverRoutes } from "../../src/routes/driver-routes";
 import { STATIC_LAP_ANALYSIS_VERSION } from "@raceiq/backend-core/lap-analysis/insights";
 import { getOrComputeLapMetrics, getOrComputeLapMetricsBatch, getOrAnalyzeLapInsights, analyzeLap, recomputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
 import { initServerGameAdapters } from "../../src/games/init";
+import { createBackendWorkerPool } from "../../src/worker-pool/create";
+import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { recordFmSession } from "./support/fm-recording";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
+
+const workerPool = createBackendWorkerPool({ size: 1 });
+beforeAll(() => installWorkerPool(workerPool));
+afterAll(async () => {
+  installWorkerPool(null);
+  await workerPool.close();
+});
 
 const sessions: number[] = [];
 afterEach(async () => {

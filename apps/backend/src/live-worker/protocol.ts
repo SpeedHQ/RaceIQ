@@ -1,9 +1,11 @@
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { StrategyHistoryUpdatedMessage } from "@raceiq/shared/racing/live/strategy";
+import type { PersonalRacingLine } from "@raceiq/shared/racing/tracks/racing-line-contract";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveEngineerDeliveryStatusV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
+import type { RacingLineBuildJob } from "@raceiq/backend-core/racing-line/worker";
 import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { WriteLeaseRequest, WriteLeaseResponse } from "@raceiq/db/write-coordination";
 import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/source-frame";
@@ -56,6 +58,8 @@ export interface LiveWorkerCalls {
 export interface LiveHostCalls {
   acquireMaintenanceLock(): Promise<number>;
   finalizeSessionResult(sessionId: number, gameId: GameId): Promise<void>;
+  /** The analysis worker pool belongs to the main thread. */
+  buildRacingLine(job: RacingLineBuildJob): Promise<PersonalRacingLine>;
 }
 
 export type CallRequest<Calls> = {
