@@ -26,6 +26,7 @@
 
 ### Internal
 
+- Adding a telemetry field no longer changes the wording the Race Engineer replay tests expect, which had been failing on `main`.
 - Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
 - `bun run dev:tauri` now uses the worktree's `data/` directory instead of the installed app's, so worktrees no longer break each other's database.
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.

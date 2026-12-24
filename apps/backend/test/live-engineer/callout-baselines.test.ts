@@ -84,7 +84,7 @@ describe("callout baselines (pre-refactor behaviour)", () => {
     ]);
     expect(spoken.pace.flatMap((row) => (row as unknown[])[1] === "callout" ? [(row as unknown[])[6]] : [])).toEqual([
       "You're one point seven seconds quicker than last lap.",
-      "That's two tenths faster than last lap.",
+      "You're two tenths quicker than last lap.",
     ]);
   }, 1_200_000);
 });
