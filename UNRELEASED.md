@@ -2,7 +2,7 @@
 
 ### Fixes
 
-- Live laps no longer lose their first second or go missing when RaceIQ is briefly busy.
+- Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
 
 ### Internal
 

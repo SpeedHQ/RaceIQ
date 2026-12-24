@@ -366,7 +366,7 @@ Set `E2E_SERVER_MODE=compiled` and the `PW_SERVER_SET` that `run-browser-verific
 |`radio keeps a playing spotter line alive…`|Not flaky in 9 later CI runs|Passes 20 of 20; unchanged|
 |`Spectate keeps time delta visible…`|#677 deleted the test|None|
 
-**The product defect.** Lap detection ignores a slow trickle of packets, as games send in menus. It judged the rate from one second of packets by the time the server handled them. A server that stalled for a moment therefore looked like a trickle, and RaceIQ then discarded up to a second of good telemetry, including the packet that closes a lap. The first second after start was always discarded. It now needs two slow seconds in a row. `packet-rate-filter.test.ts` covers start, stall and trickle.
+**The product defect.** Lap detection ignores a slow trickle of packets, as games send in menus. It judged the rate from one second of packets by the time the server handled them. A server that stalled for a moment therefore looked like a trickle, and RaceIQ then discarded up to a second of good telemetry, including the packet that closes a lap. The first second after start was always discarded. It now needs two slow seconds in a row, measured by arrival time, and the limit is 10 packets per second instead of 30. `packet-rate-filter.test.ts` covers start, stall, trickle, and that live laps match rebuilt laps.
 
 Three more tests failed in complete runs of the feature and are fixed:
 
@@ -376,7 +376,7 @@ Three more tests failed in complete runs of the feature and are fixed:
 
 Repeated alone, `G1` passes 20 of 20, the live card 20 of 20 and `reprocess` 20 of 20.
 
-The repeats with the feature were 2, not 20: one complete run takes over 30 minutes of machine time. The four remaining tests and the three above passed in both. One other test failed once and passed on retry: `E1/E2/E6/E7/E8/E9 native ingestion…` counted 18 fuel laps live and 19 after a server restart. Its cause is not known yet and must be found before step 2.5.
+The repeats with the feature were 2, not 20: one complete run takes over 30 minutes of machine time. The four remaining tests and the three above passed in both. One other test failed once and passed on retry: `E1/E2/E6/E7/E8/E9 native ingestion…` counted 18 fuel laps live and 19 after a server restart. The same filter caused it: a sender slightly below 30 packets per second, which the starved test machine produces and F1 uses by default, lost telemetry live, while a rebuild after a restart ignores the filter.
 
 **Validation.** S24.
 

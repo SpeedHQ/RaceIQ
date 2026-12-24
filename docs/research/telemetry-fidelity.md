@@ -100,7 +100,7 @@ what was granted. Trust the assembler's `pollIntervalMs` metrics
 (`ACC_METRICS=1`) for live capture truth.
 
 It is *not* the pipeline's packet-rate filter — that is a floor guard that
-discards packets while the rate stays below 30 Hz (`packages/telemetry-core/src/processor/ordinal-engine.ts`), not a decimator.
+discards packets while the rate stays below 10 Hz (`packages/telemetry-core/src/processor/ordinal-engine.ts`), not a decimator.
 
 Worth stating plainly, because it reframes section 2: **the sim publishes physics
 at 336 Hz** — above MoTeC's 200 Hz tier — and we discard 81% of it to a timer

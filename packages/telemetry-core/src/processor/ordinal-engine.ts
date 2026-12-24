@@ -82,9 +82,10 @@ export interface OrdinalEngineEffects {
   ownershipWindow?(window: DetectorOwnershipWindow): void;
 }
 
-/** Backend-free ordinal lap/session transition engine. Host effects execute at original await sites. */
-const MIN_LIVE_PACKET_RATE = 30;
+// F1 sends 20 packets per second by default, so a rate below 30 can still be racing.
+const MIN_LIVE_PACKET_RATE = 10;
 
+/** Backend-free ordinal lap/session transition engine. Host effects execute at original await sites. */
 export class OrdinalDetectorEngine {
   private sessionSequence = 0;
   readonly state: OrdinalEngineState = {
@@ -266,13 +267,15 @@ export class OrdinalDetectorEngine {
     if (rawByteOffset !== undefined) this.processingSourceOffset = rawByteOffset;
     s.currentRawByteOffset = rawByteOffset ?? s.currentRawByteOffset;
     const now = this.effects.now();
-    if (s.lastRateCheck === 0) s.lastRateCheck = now;
+    // Handling time would make packets that queued behind a busy server look like a slow sender.
+    const arrivedAt = packet.extendedRaceIQ?.frameTimeMs ?? now;
+    if (s.lastRateCheck === 0) s.lastRateCheck = arrivedAt;
     s.recentPacketCount++;
-    if (now - s.lastRateCheck >= 1000) {
+    if (arrivedAt - s.lastRateCheck >= 1000) {
       s.packetRate = s.recentPacketCount;
       s.lowRateWindows = s.packetRate < MIN_LIVE_PACKET_RATE ? s.lowRateWindows + 1 : 0;
       s.recentPacketCount = 0;
-      s.lastRateCheck = now;
+      s.lastRateCheck = arrivedAt;
     }
     // One low window can be a stalled server with packets still queued; only a sustained one is a menu trickle.
     if (!this.bypassPacketRateFilter && s.session && s.lowRateWindows >= 2) {
