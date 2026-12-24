@@ -217,14 +217,14 @@ describe("affected verification selector", () => {
       if (result.exitCode !== 0) throw new Error(result.stderr.toString());
       return result.stdout.toString().trim();
     };
-    const selectChanges = (mutate: () => void, restore: () => void, extraArgs: string[] = []) => {
+    const selectChanges = (mutate: () => void, restore: () => void, extraArgs: string[] = [], mode = "affected") => {
       git("read-tree", base);
       mutate();
       git("add", "-A");
       const head = snapshot(base);
       git("update-ref", "refs/heads/main", head);
       try {
-        return JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "affected", "--base", base, "--head", head, ...extraArgs]));
+        return JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", mode, "--base", base, "--head", head, ...extraArgs]));
       } finally {
         restore();
       }
@@ -397,6 +397,29 @@ describe("affected verification selector", () => {
         );
         expect(selected.desktop).toBe(desktop);
       }
+    });
+
+    scenario("full runs keep desktop jobs only when the compared range changes desktop inputs", () => {
+      const fullWith = (path: string) => {
+        const target = resolve(fixture, path);
+        const original = readFileSync(target);
+        return selectChanges(
+          () => writeFileSync(target, Buffer.concat([original, Buffer.from("\n")])),
+          () => writeFileSync(target, original),
+          [],
+          "full",
+        );
+      };
+      const unrelated = fullWith("apps/client/src/components/ui/table.tsx");
+      expect(unrelated.mode).toBe("full");
+      expect(unrelated.build).toBe(true);
+      expect(unrelated.desktop).toBe(false);
+      expect(unrelated.expected["macos-desktop"]).toBe(false);
+      expect(fullWith("apps/desktop/src-tauri/Cargo.toml").desktop).toBe(true);
+      const withBase = (...args: string[]) => JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "full", ...args]));
+      expect(withBase().desktop).toBe(true);
+      expect(withBase("--base", "0".repeat(40)).desktop).toBe(true);
+      expect(withBase("--base", "1".repeat(40)).desktop).toBe(true);
     });
 
     scenario("lockfile edits a manifest does not explain select the full inventory", () => {

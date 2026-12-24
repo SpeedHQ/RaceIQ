@@ -302,6 +302,18 @@ function desktopPackagingChanged(paths: string[], base: string, head: string) {
   return paths.some(path => /(?:^|\/)package\.json$/.test(path) && packagingScripts(base, path) !== packagingScripts(head, path));
 }
 
+// Without a usable base there is nothing to compare, so a full run keeps the desktop jobs.
+function desktopInFullRun(base: string | undefined, head: string) {
+  if (!base || /^0+$/.test(base)) return true;
+  try {
+    const paths = command(["git", "diff", "--name-only", "--no-renames", "-z", base, head]).split("\0").filter(Boolean);
+    return desktopPackagingChanged(paths, base, head);
+  } catch (error) {
+    console.error(`Desktop selection: ${error instanceof Error ? error.message : String(error)}; keeping desktop jobs`);
+    return true;
+  }
+}
+
 type LockPackage = [string, string?, Record<string, Record<string, string> | undefined>?, string?];
 type Lockfile = { workspaces?: Record<string, Record<string, unknown>>; packages?: Record<string, LockPackage> } & Record<string, unknown>;
 const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
@@ -516,7 +528,7 @@ try {
     console.log(JSON.stringify(localSelection(options.get("--base"))));
     process.exit(0);
   }
-  const result = mode === "full" ? plan("full", "full mode requested", mapped, scope, checkout) :
+  const result = mode === "full" ? plan("full", "full mode requested", mapped, scope, checkout, "", desktopInFullRun(options.get("--base"), checkout)) :
     select(options.get("--base"), options.get("--head"), checkout, scope);
   const output = process.env.GITHUB_OUTPUT;
   if (output) writeFileSync(output, `plan=${JSON.stringify(result)}\n`, { flag: "a" });
