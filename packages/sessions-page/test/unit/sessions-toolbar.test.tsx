@@ -64,6 +64,7 @@ function toolbar(selectedLaps: Set<number>, allLaps: LapMeta[] = [lap], toolbarS
       deleteSelected: () => undefined,
       isDeleting: false,
       deleteError: null,
+      selectAll: null,
     }) }),
   );
 }

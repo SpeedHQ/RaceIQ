@@ -41,6 +41,14 @@ test("recordings from one race evening form an event the driver can open, split 
     await deselect.click();
     await expect(deselect).toHaveCount(0);
 
+    // Select all covers every recording on the page.
+    const selectAll = page.getByRole("checkbox", { name: "Select all", exact: true });
+    await selectAll.check();
+    await expect(evening.getByRole("checkbox", { name: "Select Qualifying" })).toBeChecked();
+    await expect(evening.getByRole("checkbox", { name: "Select Race" })).toBeChecked();
+    await selectAll.uncheck();
+    await expect(deselect).toHaveCount(0);
+
     // Opening a stage shows its laps; another stage replaces it; the same stage closes it.
     const practiceLaps = evening.locator('[data-session-stage="practice"]').getByRole("button", { name: /laps?/ });
     await practiceLaps.press("Enter");

@@ -6,6 +6,7 @@ import { fastestPaceLap } from "./events";
 import { formatDay, formatTime } from "./format";
 import { sessionCarName, sessionRowKey, sessionTrackName, type SessionRow } from "./helpers";
 import { useSessionsPageHost } from "./host";
+import { SelectAll } from "./SelectAll";
 import { LapPaceBars } from "./LapPaceBars";
 import { NoteCell } from "./NoteCell";
 import { RecordGap } from "./RecordGap";
@@ -87,18 +88,6 @@ export function SessionList(props: SessionListProps) {
 
 function ListHeader({ rows, lapsBySession, sortKey, sortDir, toggleSort, selectedSessions, setSelectedSessions, setSelectedLaps, lapTable: { selectedLaps } }: SessionListProps) {
   const { m } = useSessionsPageHost();
-  const sessionIds = rows.flatMap((row) => row.kind === "session" ? [row.session.id] : []);
-  const lapIds = rows.flatMap((row) => row.kind === "run" ? [row.lap.id] : (lapsBySession.get(row.session.id) ?? []).map((lap) => lap.id));
-  const allSelected = sessionIds.every((id) => selectedSessions.has(id)) && lapIds.every((id) => selectedLaps.has(id));
-  const someSelected = sessionIds.some((id) => selectedSessions.has(id)) || lapIds.some((id) => selectedLaps.has(id));
-  const withIds = (ids: number[], select: boolean) => (previous: Set<number>) => {
-    const next = new Set(previous);
-    for (const id of ids) {
-      if (select) next.add(id);
-      else next.delete(id);
-    }
-    return next;
-  };
   const sortButton = (key: SortKey, label: string) => (
     <button type="button" aria-pressed={sortKey === key} onClick={() => toggleSort(key)}>
       {label}{sortKey === key && <span aria-hidden="true">{sortDir === "asc" ? " ↑" : " ↓"}</span>}
@@ -106,16 +95,7 @@ function ListHeader({ rows, lapsBySession, sortKey, sortDir, toggleSort, selecte
   );
   return (
     <div className="ses-cols">
-      <input
-        type="checkbox"
-        aria-label={m.tunes_select_all()}
-        checked={allSelected}
-        ref={(input) => { if (input) input.indeterminate = someSelected && !allSelected; }}
-        onChange={(event) => {
-          setSelectedSessions(withIds(sessionIds, event.target.checked));
-          setSelectedLaps(withIds(lapIds, event.target.checked));
-        }}
-      />
+      <SelectAll items={rows} lapsBySession={lapsBySession} selectedSessions={selectedSessions} setSelectedSessions={setSelectedSessions} selectedLaps={selectedLaps} setSelectedLaps={setSelectedLaps} />
       {sortButton("date", m.sessions_col_date())}
       {sortButton("track", m.label_track())}
       <span>{m.label_type()}</span>

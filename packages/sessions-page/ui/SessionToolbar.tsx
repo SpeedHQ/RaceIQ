@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useSessionsPageHost } from "./host";
 import { Segmented } from "./Segmented";
 import { SessionSelectionTray, type SessionSelectionTrayProps } from "./SessionSelectionTray";
@@ -24,10 +25,12 @@ export type SessionToolbarProps = SessionSelectionTrayProps & {
   setSearch: (value: string) => void;
   setImportOpen: (open: boolean) => void;
   deleteError: string | null;
+  /** The labelled select-all checkbox for the page; renders nothing when nothing is listed. */
+  selectAll: ReactNode;
 };
 
 export function SessionToolbar(props: SessionToolbarProps) {
-  const { count, view, setView, showEmpty, setShowEmpty, isLoading, sessionsError, tab, setTab, favoriteOnly, setFavoriteOnly, activity, setActivity, search, setSearch, setImportOpen, deleteError } = props;
+  const { count, view, setView, showEmpty, setShowEmpty, isLoading, sessionsError, tab, setTab, favoriteOnly, setFavoriteOnly, activity, setActivity, search, setSearch, setImportOpen, deleteError, selectAll } = props;
   const { m, Button, AppInput } = useSessionsPageHost();
   const counts = useCountLabels();
   return (
@@ -50,6 +53,7 @@ export function SessionToolbar(props: SessionToolbarProps) {
         <Button className="ses-btn" aria-pressed={favoriteOnly} onClick={() => setFavoriteOnly(!favoriteOnly)}>{m.sessions_filter_favorites()}</Button>
         <Button className="ses-btn" aria-pressed={showEmpty} onClick={() => setShowEmpty(!showEmpty)}>{m.sessions_show_empty()}</Button>
         <Button className="ses-btn" onClick={() => setImportOpen(true)}>{m.sessions_import()}</Button>
+        {selectAll}
         <AppInput type="search" className="ses-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={m.sessions_search()} />
       </header>
       <SessionSelectionTray {...props} />

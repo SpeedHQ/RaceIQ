@@ -33,6 +33,8 @@
 .ses-view input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--ac); cursor: pointer; }
 
 .ses-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 22px; }
+.ses-all { display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--tx2); font-size: 14px; cursor: pointer; }
+.ses-all[data-view="list"] { display: none; }
 .ses-bar h1 { margin-right: 8px; font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
 .ses-bar h1 small { margin-left: 8px; color: var(--tx2); font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .ses-seg { display: flex; padding: 3px; border-radius: 8px; background: var(--s2); }
@@ -130,8 +132,6 @@
 .ses-cols button { justify-self: start; text-align: left; white-space: nowrap; cursor: pointer; }
 .ses-cols button:hover { color: var(--tx); }
 .ses-cols [aria-pressed="true"] { color: var(--ac); }
-.ses-cols input:not(:indeterminate, :checked) { opacity: 0; }
-.ses-cols:is(:hover, :focus-within) input { opacity: 1; }
 .ses-list { overflow: hidden; border-radius: 10px; background: var(--s1); }
 .ses-cols + .ses-list { margin-top: 12px; }
 .ses-row { min-height: 72px; padding: 11px 14px; cursor: pointer; }
@@ -226,6 +226,7 @@
 
 @container workspace (max-width: 1161px) {
   .ses-cols { display: none; }
+  .ses-all[data-view="list"] { display: flex; }
   .ses-row { grid-template-columns: 18px 48px minmax(130px, 1fr) 88px 120px 112px var(--act); }
   .ses-row > :is(.ses-res, .ses-notes) { display: none; }
   .ses-more-note { display: block; max-width: 520px; }

@@ -5,6 +5,7 @@ import { SessionEventList } from "./SessionEventList";
 import { SessionList } from "./SessionList";
 import { SessionsImport } from "./SessionsImport";
 import { SessionsPager } from "./SessionsPager";
+import { PageSelectAll } from "./SelectAll";
 import { SessionToolbar } from "./SessionToolbar";
 import { useExpandedSessions } from "./useExpandedSessions";
 import { useLapSort } from "./useLapSort";
@@ -66,6 +67,7 @@ export function SessionsPage() {
         deleteSelected={deleteSelected}
         isDeleting={isDeleting}
         deleteError={deleteError}
+        selectAll={<PageSelectAll view={view} pageEvents={pageEvents} pageItems={pageItems} isLoading={isLoading} sessionsError={sessionsError} lapsBySession={lapsBySession} selectedSessions={selectedSessions} setSelectedSessions={setSelectedSessions} selectedLaps={selectedLaps} setSelectedLaps={setSelectedLaps} />}
       />
       {boundaryFailed && <p role="alert" className="ses-alert">{m.sessions_event_change_failed()}</p>}
       {view === "events" ? (
