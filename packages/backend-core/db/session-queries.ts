@@ -15,7 +15,7 @@ import type { Transaction } from "@libsql/client";
 import { executeTransactionStatement } from "@raceiq/db/transaction-statements";
 import { sessions, laps, sessionResults, pitEvents, sessionCaptureSplitJobs, liveCaptures, strategyStints, strategyHistoryRevisions, pitEstimates, classificationMigrationMeta, classificationMigrationRecordings, dashboardSessionSummaries, dashboardSummaryState } from "@raceiq/db/schema";
 import { withSessionCaptureMaintenanceLock } from "../session-capture/maintenance-lock";
-import type { SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
+import type { SessionEventBoundary, SessionMeta, SessionOwnership, SessionRecapEvidence, SessionCaptureSplitPhase, SessionCaptureSplitErrorCode, ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { TelemetryVersionIdentity } from "@raceiq/shared/telemetry/version";
 import { invalidateClassificationMigrationSource } from "../session-capture/classification-migration";
@@ -382,10 +382,11 @@ export async function insertSession(
   sessionType?: string,
   versionIdentity?: TelemetryVersionIdentity,
   ownership?: SessionOwnership,
+  sourceEventId?: string | null,
 ): Promise<number> {
   return withDatabaseWrite(async () => {
     const result = await db.insert(sessions)
-      .values({ carId, trackId, gameId, sessionType, ownership, ...versionIdentity })
+      .values({ carId, trackId, gameId, sessionType, ownership, sourceEventId, ...versionIdentity })
       .returning({ id: sessions.id }).get();
     return result.id;
   }, undefined, "session.insert");
@@ -400,6 +401,18 @@ export async function updateSession(
   updates: { sessionType?: string; notes?: string | null }
 ): Promise<void> {
   await withDatabaseWrite(() => db.update(sessions).set(updates).where(eq(sessions.id, id)).run());
+}
+
+export async function fillSessionSourceEventId(sessionId: number, sourceEventId: string): Promise<void> {
+  await withDatabaseWrite(() => db.update(sessions).set({ sourceEventId })
+    .where(and(eq(sessions.id, sessionId), isNull(sessions.sourceEventId))).run());
+}
+
+export async function setSessionEventBoundary(id: number, eventBoundary: SessionEventBoundary | null): Promise<boolean> {
+  return withSessionCaptureMaintenanceLock(() => withDatabaseWrite(async () => {
+    const result = await db.update(sessions).set({ eventBoundary }).where(eq(sessions.id, id)).run();
+    return result.rowsAffected > 0;
+  }));
 }
 
 export async function correctProvisionalAcEvoSessionType(sessionId: number, provisionalType: string | null, sessionType: string): Promise<void> {
@@ -930,6 +943,8 @@ export async function getSessions(gameId?: GameId): Promise<SessionMeta[]> {
     notes: sessions.notes,
     source: sessions.source,
     sessionType: sessions.sessionType,
+    sourceEventId: sessions.sourceEventId,
+    eventBoundary: sessions.eventBoundary,
     catalogVersion: sessions.catalogVersion,
     catalogHash: sessions.catalogHash,
     catalogSchemaVersion: sessions.catalogSchemaVersion,

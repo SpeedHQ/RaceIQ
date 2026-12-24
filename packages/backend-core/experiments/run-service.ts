@@ -57,14 +57,21 @@ export type ExperimentRunComparator = (
   versionId: number,
 ) => Promise<{ verdict: RunVerdict; deltaSec: number | null }>;
 
+/** Takes over publication and live-session tracking from a thread that only reads the game. */
+export interface ExperimentRunForwarder {
+  publish(runId: number, kind: ExperimentRunEventKind): void;
+  liveSessionChanged(session: LiveSessionIdentity | null): void;
+}
+
 type ExperimentRow = NonNullable<Awaited<ReturnType<typeof getRunExperiment>>>;
 type VersionRow = NonNullable<Awaited<ReturnType<typeof getRunVersion>>>;
-type EventKind = Exclude<ExperimentRunEvent["kind"], "setup-found">;
+export type ExperimentRunEventKind = Exclude<ExperimentRunEvent["kind"], "setup-found">;
 type RunLapRow = Awaited<ReturnType<typeof getLapsInRun>>[number];
 
 const HEAD_SYNC_INTERVAL_MS = 1_000;
 
 let compare: ExperimentRunComparator | null = null;
+let forwarder: ExperimentRunForwarder | null = null;
 let live: LiveSessionIdentity | null = null;
 let published: ExperimentRunView | null = null;
 let publishing: Promise<void> = Promise.resolve();
@@ -73,6 +80,20 @@ const liveSessionIds = new Set<number>();
 
 export function setExperimentRunComparator(comparator: ExperimentRunComparator | null): void {
   compare = comparator;
+}
+
+export function setExperimentRunForwarder(next: ExperimentRunForwarder | null): void {
+  forwarder = next;
+}
+
+/** Follows a session read on another thread, which also applies its effect on the open run. */
+export function mirrorLiveSession(session: LiveSessionIdentity | null): void {
+  live = session;
+}
+
+function followSession(session: LiveSessionIdentity | null): void {
+  live = session;
+  forwarder?.liveSessionChanged(session);
 }
 
 const io = <A>(operation: () => Promise<A>) => Effect.promise(operation);
@@ -199,14 +220,18 @@ async function buildView(runId: number): Promise<ExperimentRunView | null> {
   };
 }
 
-function send(run: ExperimentRunView, kind: EventKind): void {
+function send(run: ExperimentRunView, kind: ExperimentRunEventKind): void {
   published = run;
   wsManager.broadcastNotification({ type: EXPERIMENT_RUN_UPDATED, run });
   publishExperimentRunEvent({ kind, run });
 }
 
 /** Call only after the change is committed. Publications leave in commit order, and an ended run once. */
-function publish(runId: number, kind: EventKind): Promise<void> {
+export function publishExperimentRun(runId: number, kind: ExperimentRunEventKind): Promise<void> {
+  if (forwarder) {
+    forwarder.publish(runId, kind);
+    return Promise.resolve();
+  }
   publishing = publishing.then(async () => {
     const view = await buildView(runId);
     if (!view) return;
@@ -220,11 +245,11 @@ function publish(runId: number, kind: EventKind): Promise<void> {
 export async function syncOpenRun(): Promise<void> {
   const open = await getOpenRun();
   if (open) {
-    if (published?.id !== open.id || open.revision > published.revision) await publish(open.id, "updated");
+    if (published?.id !== open.id || open.revision > published.revision) await publishExperimentRun(open.id, "updated");
     return;
   }
   if (!published || published.state === "ended") return;
-  if (await getRun(published.id)) await publish(published.id, "updated");
+  if (await getRun(published.id)) await publishExperimentRun(published.id, "updated");
   else send({ ...published, revision: published.revision + 1, state: "ended", pauseReason: null, endReason: "driver", endedAt: new Date().toISOString() }, "updated");
 }
 
@@ -337,20 +362,20 @@ export function startRun(experimentId: number, input: StartRunInput): Promise<Ex
   return Effect.runPromise(Effect.gen(function* () {
     const started = yield* write<number | ExperimentRunError>(() => insertStartedRun(experimentId, input));
     if (typeof started !== "number") return yield* Effect.fail(started);
-    yield* io(() => publish(started, "started"));
+    yield* io(() => publishExperimentRun(started, "started"));
     return yield* requireView(started);
   }));
 }
 
 /** Runs one guarded change to a run, publishes it and returns the current view. */
-function changeRun(runId: number, change: (run: ExperimentRunRow) => Promise<ExperimentRunError | EventKind | null>): Promise<ExperimentRunView> {
+function changeRun(runId: number, change: (run: ExperimentRunRow) => Promise<ExperimentRunError | ExperimentRunEventKind | null>): Promise<ExperimentRunView> {
   return Effect.runPromise(Effect.gen(function* () {
-    const outcome = yield* write<ExperimentRunError | EventKind | null>(async () => {
+    const outcome = yield* write<ExperimentRunError | ExperimentRunEventKind | null>(async () => {
       const run = await getRun(runId);
       return run ? change(run) : new ExperimentRunError({ code: "run-not-found" });
     });
     if (outcome instanceof ExperimentRunError) return yield* Effect.fail(outcome);
-    if (outcome) yield* io(() => publish(runId, outcome));
+    if (outcome) yield* io(() => publishExperimentRun(runId, outcome));
     return yield* requireView(runId);
   }));
 }
@@ -418,7 +443,7 @@ async function lapProgress(run: ExperimentRunRow, counted: boolean): Promise<{ c
   return { cleanLaps, reached: cleanLaps >= run.targetLaps };
 }
 
-function lapEventKind(reason: string | null, counted: boolean, onTarget: boolean): EventKind {
+function lapEventKind(reason: string | null, counted: boolean, onTarget: boolean): ExperimentRunEventKind {
   if (reason) return "lap-rejected";
   if (!counted) return "updated";
   return onTarget ? "target-reached" : "lap-counted";
@@ -449,7 +474,7 @@ export async function linkLapToRun(sessionId: number, lap: RunLapFacts): Promise
       const { cleanLaps, reached } = await lapProgress(run, counted);
       await updateRun(run.id, { lastLapId: lapId, lastLapReason: reason, ...(reached ? await verdictPatch(run) : {}) });
       const kind = lapEventKind(reason, counted, cleanLaps === run.targetLaps);
-      return () => publish(run.id, kind);
+      return () => publishExperimentRun(run.id, kind);
     },
   };
 }
@@ -467,7 +492,7 @@ async function reconcile(identity: LiveSessionIdentity): Promise<void> {
     else return null;
     return run.id;
   }, undefined, "experiment.run");
-  if (changed !== null) await publish(changed, "updated");
+  if (changed !== null) await publishExperimentRun(changed, "updated");
 }
 
 /**
@@ -477,10 +502,10 @@ async function reconcile(identity: LiveSessionIdentity): Promise<void> {
 export function observeLiveSession(session: LiveSessionIdentity): Promise<void> | undefined {
   if (live && live.sessionId === session.sessionId && live.carId === session.carId && live.trackId === session.trackId) return;
   const identity = { sessionId: session.sessionId, gameId: session.gameId, carId: session.carId, trackId: session.trackId };
-  live = identity;
+  followSession(identity);
   liveSessionIds.add(identity.sessionId);
   return reconcile(identity).catch((error) => {
-    live = null;
+    followSession(null);
     console.error("[Experiments] Failed to follow the live session:", error);
   });
 }
@@ -492,12 +517,17 @@ async function pauseOpenRun(pauseReason: "game-disconnected" | "restarted"): Pro
     await updateRun(run.id, { state: "paused", pauseReason });
     return run.id;
   }, undefined, "experiment.run");
-  if (changed !== null) await publish(changed, "updated");
+  if (changed !== null) await publishExperimentRun(changed, "updated");
 }
 
 export function liveGameLost(): Promise<void> {
-  live = null;
+  followSession(null);
   return pauseOpenRun("game-disconnected");
+}
+
+/** Call when the thread reading the game exits; it can no longer report the game as lost. */
+export async function liveSourceStopped(): Promise<void> {
+  if (live) await liveGameLost();
 }
 
 export function pauseOpenRunOnStartup(): Promise<void> {

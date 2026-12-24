@@ -22,6 +22,8 @@ export function TrackDetail({
   onBack,
   tab,
   onTabChange,
+  layouts,
+  onLayoutChange,
 }: {
   track: TrackInfo;
   onBack: () => void;
@@ -29,8 +31,11 @@ export function TrackDetail({
   tab: string;
   /** Navigate to another tab's route. */
   onTabChange: (tab: string) => void;
+  /** Every layout of this venue, including the open one. */
+  layouts: TrackInfo[];
+  onLayoutChange: (trackId: string) => void;
 }) {
-  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
+  const { AccTrackGuide, AccTrackSetups, F125TrackGuide, F125SetupsWithGuide, Button, SearchSelect, Tabs, TabsList, TabsTrigger, queryKeys, drawTrack, m, useGameId, operations, isDevelopment } = useTracksCatalogueHost();
   const gameId = useGameId();
   const gid = gameId ?? undefined;
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -233,6 +238,15 @@ export function TrackDetail({
             </div>
           </div>
         </div>
+        {layouts.length > 1 && (
+          <SearchSelect
+            value={track.id}
+            onChange={onLayoutChange}
+            options={layouts.map((layout) => ({ value: layout.id, label: layout.variant || layout.name }))}
+            ariaLabel={m.track_layout_label()}
+            className="w-full @3xl/workspace:w-56"
+          />
+        )}
         {/* View mode tabs */}
         <Tabs value={activeTab} onValueChange={onTabChange}>
           <TabsList>

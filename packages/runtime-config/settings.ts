@@ -285,6 +285,14 @@ export function loadSettings(options: { syncLaunchOnLogin?: boolean } = {}): App
   }
 }
 
+const settingsSavedListeners = new Set<() => void>();
+
+/** Other threads hold their own settings cache and must reload it after a save. */
+export function subscribeSettingsSaved(listener: () => void): () => void {
+  settingsSavedListeners.add(listener);
+  return () => { settingsSavedListeners.delete(listener); };
+}
+
 export function saveSettings(settings: AppSettings): void {
   ensureSettingsDir();
   // Validate before writing
@@ -296,6 +304,7 @@ export function saveSettings(settings: AppSettings): void {
   writeFileSync(tmpPath, `${JSON.stringify(validated, null, 2)}\n`);
   renameSync(tmpPath, SETTINGS_PATH);
   cachedSettings = validated;
+  for (const listener of settingsSavedListeners) listener();
 }
 
 /** Persisted community-tunes sync state (manifest version + last sync time). */

@@ -24,6 +24,8 @@ import { wsManager, type WSData } from "@raceiq/backend-core/runtime/websocket-m
 import { setDumpOnlyTelemetryRouting } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { initExperimentRuns } from "./experiment-runs";
 import { udpListener } from "./udp-listener";
+import { LiveWorkerHost } from "../live-worker/host";
+import { setLiveWorker } from "./live-readers";
 import { PUBLIC_DIR, ROOT_DIR, IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { getOnboardingOverride } from "@raceiq/backend-core/runtime/options";
 import { openFirstRunDashboard, preventMacSleep } from "@raceiq/backend-core/runtime/desktop";
@@ -74,6 +76,12 @@ export interface RunningServer {
 function recordingGameIdFromArgs(args: readonly string[]): string | null {
   const arg = args.find((value) => value.startsWith("--record="));
   return arg ? (arg.split("=")[1] ?? null) : null;
+}
+
+/** Dump mode keeps raw copies on this thread, and E2E servers inject telemetry here. */
+function usesLiveWorker(recordingGameId: string | null, dumpMode: boolean): boolean {
+  if (recordingGameId || dumpMode) return false;
+  return (process.env.RACEIQ_LIVE_WORKER ?? (process.env.RACEIQ_E2E === "1" ? "0" : "1")) !== "0";
 }
 
 export async function bootServer(options: BootOptions = {}): Promise<RunningServer> {
@@ -178,6 +186,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
   udpListener.setDumpOnly(dumpMode);
 
+  let liveWorker: LiveWorkerHost | null = null;
   let nativeSources: NativeSourceSupervisor | null = null;
   let startupWorker: StartupWorkerHandle | null = null;
   let classificationWorker: ClassificationMigrationWorkerHandle | null = null;
@@ -217,6 +226,12 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
 
   const udpPort = options.udpPort ?? (Number(process.env.RACEIQ_DEV_UDP_PORT) || settings.udpPort || Number(process.env.UDP_PORT) || 5301);
   setDumpOnlyTelemetryRouting(dumpMode);
+  if (usesLiveWorker(recordingGameId, dumpMode)) {
+    liveWorker = new LiveWorkerHost();
+    setLiveWorker(liveWorker);
+    udpListener.useSource(liveWorker);
+    liveWorker.launch();
+  }
   let udpListening = false;
   try {
     // E2E launches uniquely named binaries; a wildcard bind would raise a firewall prompt for each one.
@@ -227,7 +242,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   }
 
 
-  nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode);
+  nativeSources = startNativeSourceSupervisor(recordingGameId, dumpMode, liveWorker);
   if (!dumpMode && loadSettings().iracingCaptureEnabled) await iracingCaptureManager.connect(true);
   classificationWorker = dumpMode ? null : startClassificationMigrationWorker({ resetInterrupted: true });
   const trayCandidates = httpAccess.hosts

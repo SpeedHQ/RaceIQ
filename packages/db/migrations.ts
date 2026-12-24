@@ -2560,6 +2560,14 @@ export const migrations: { version: number; name: string; sql: string[] }[] = [
   },
   {
     version: 102,
+    name: "add session event identity and driver boundary",
+    sql: [
+      `ALTER TABLE sessions ADD COLUMN source_event_id TEXT`,
+      `ALTER TABLE sessions ADD COLUMN event_boundary TEXT CHECK (event_boundary IN ('start','join'))`,
+    ],
+  },
+  {
+    version: 103,
     name: "experiment runs and setup copies",
     sql: [
       `CREATE TABLE experiment_runs (

@@ -26,8 +26,8 @@ export function useTrackListControls(): TrackListControls {
   return controls;
 }
 
-/** Search box and sort toggle shared by every Tracks tab; `summary` is an optional tab-specific count line. */
-export function TrackListToolbar({ summary }: { summary?: ReactNode }) {
+/** Search box and sort toggle shared by the free-roam route tabs. */
+export function TrackListToolbar() {
   const { m, AppInput, Tabs, TabsList, TabsTrigger } = useTracksCatalogueHost();
   const { search, setSearch, sortKey, setSortKey } = useTrackListControls();
   return (
@@ -51,7 +51,6 @@ export function TrackListToolbar({ summary }: { summary?: ReactNode }) {
           </TabsList>
         </Tabs>
       </div>
-      {summary && <div className="text-app-label text-app-text-muted uppercase tracking-wider whitespace-nowrap">{summary}</div>}
     </div>
   );
 }

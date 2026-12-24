@@ -9,7 +9,8 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import { resolveAnalysisTelemetry } from "@raceiq/shared/racing/analysis/telemetry-capabilities";
 import { RealDbAdapter, SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
 import { type DbAdapter, type WsAdapter, type SessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
-import { LiveTelemetryProjector } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { LiveTelemetryProjector, type LiveProjectionInput } from "@raceiq/telemetry-core/telemetry/live-projector";
+import { getRemoteLivePipeline, type RemoteLiveState } from "./remote-live-pipeline";
 import type { ILapDetector, LapDetectorCallbacks, SessionState } from "@raceiq/game-sdk/lap-detection/types";
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
@@ -22,7 +23,7 @@ import { InputMarkerTracker, loadAllTimeBestMarkerLap, markerLapDistanceM } from
 import { loadRacingLineReference } from "../live-strategy/racing-line-markers";
 import { getServerGame } from "@raceiq/game-sdk/games/registry";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
-import type { LiveRunRoute } from "@raceiq/shared/telemetry/live/contracts";
+import type { LiveRunRoute, LiveTelemetryFrameMessageV1 } from "@raceiq/shared/telemetry/live/contracts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
 import { detectLiveIssues } from "../ai/tune-issues";
@@ -60,6 +61,11 @@ type CapturedParserSource = {
   pendingDirect?: boolean;
 };
 type PendingDirectSource = { input: ParserSourceInput; reference: CapturedParserSource; bytes: number };
+interface LiveContext {
+  sessionId: number | undefined;
+  input: Pick<LiveProjectionInput, "sectors" | "pit" | "liveIssues" | "inputMarkers" | "segments" | "runRoute">;
+  derived: Pick<LiveTelemetryFrameMessageV1["context"], "radar" | "gapTrend">;
+}
 const CURRENT_SESSION_LAP_SNAPSHOT_LIMIT = 500;
 // ~4.5 s of F1 25 traffic (~420 packets/s); covers multi-second disk stalls at lap and session boundaries.
 export const LIVE_INGRESS_QUEUE_BYTES = 32 * 1024 * 1024;
@@ -134,6 +140,9 @@ export class LiveTelemetryPipeline {
   private _activePacketProcessing = new Set<Promise<void>>();
   private _packetQueue = Promise.resolve();
   private _queuedPacketBytes = 0;
+  private _lastLiveContext: LiveContext | null = null;
+  private _previewedThroughMs = -Infinity;
+  private _sourceOverflow: Error | null = null;
   private readonly _parserSourceFrames = new WeakMap<Buffer, CapturedParserSource>();
   private _latestSource: CapturedParserSource | null = null;
   private _pendingDirectSources: Array<PendingDirectSource | undefined> = [];
@@ -199,6 +208,54 @@ export class LiveTelemetryPipeline {
   /** Per-session ownership includes retired captures until their I/O finishes. */
   isRecordingSession(sessionId: number): boolean {
     return this._recordingSession?.sessionId === sessionId || this._retiringSessions.has(sessionId);
+  }
+
+  get remoteState(): RemoteLiveState {
+    const recording = this._recordingSession;
+    return {
+      session: this._lapDetector?.session ?? null,
+      fuelHistory: this._lapDetector?.fuelHistory ?? [],
+      tireWearHistory: this._lapDetector?.tireWearHistory ?? [],
+      sessionLaps: this._sessionLaps,
+      active: this.isSessionActive,
+      recordingSessionIds: [...(recording ? [recording.sessionId] : []), ...this._retiringSessions.keys()],
+    };
+  }
+
+  /** Mark the recording failed because its source dropped frames before they reached the pipeline. */
+  failOverflowedRecording(error: Error): void {
+    const capture = this._recordingSession?.directCapture;
+    if (capture) capture.fail(error);
+    else this._sourceOverflow = error;
+  }
+
+  /** Whether this frame was already shown. Reaching the newest previewed frame ends the preview. */
+  takePreviewed(frameTimeMs: number | undefined): boolean {
+    if (frameTimeMs === undefined) return false;
+    const previewed = frameTimeMs <= this._previewedThroughMs;
+    if (frameTimeMs >= this._previewedThroughMs) this._previewedThroughMs = -Infinity;
+    return previewed;
+  }
+
+  markPreviewed(frameTimeMs: number): void {
+    this._previewedThroughMs = frameTimeMs;
+  }
+
+  /**
+   * Show a frame that still waits for processing behind a database write.
+   * Processing it later records it without publishing it again.
+   */
+  previewPacket(packet: TelemetryPacket, frameTimeMs: number): void {
+    applyFrameTime(packet, frameTimeMs);
+    const adapter = getServerGame(packet.gameId);
+    normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
+    const session = this._lapDetector?.session;
+    if (adapter.runtime.bestLapFromSession && session && session.bestLapTime > 0) packet.BestLap = session.bestLapTime;
+    const context = this._lastLiveContext?.sessionId === session?.sessionId ? this._lastLiveContext : null;
+    const projection = this.projector.project({ packet, sessionId: session?.sessionId, ...context?.input, receivedAtMs: Date.now() });
+    if (projection.frame && context) projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...context.derived } };
+    this.markPreviewed(frameTimeMs);
+    this.ws.publishPreview?.(projection);
   }
 
   /** In-memory session laps — sent to newly connected WS clients. */
@@ -1042,6 +1099,10 @@ export class LiveTelemetryPipeline {
         if (observing) await observing;
       }
     }
+    if (this._sourceOverflow && this._recordingSession?.directCapture) {
+      this._recordingSession.directCapture.fail(this._sourceOverflow);
+      this._sourceOverflow = null;
+    }
 
     if (source && this.recorder.active && this.recorder.epoch !== epochBefore) {
       if (this._processingNativeFrame) this._writeProcessingTrigger();
@@ -1096,25 +1157,22 @@ export class LiveTelemetryPipeline {
       segmentTrackLengthM,
     );
 
+    const contextInput = { sectors, pit, liveIssues, inputMarkers, segments, runRoute };
     const projection = this.projector.project({
       packet,
       nativeValues: liveNativeValuesFor(packet),
       sessionId: detector.session?.sessionId,
-      sectors,
-      pit,
-      liveIssues,
-      inputMarkers,
-      segments,
-      runRoute,
+      ...contextInput,
       receivedAtMs: Date.now(),
     });
     const { sensitivity, maxFrequencyHz } = getProximityBeepSettings();
     const radarResult = projection.radarFrame ? this._proximityRadar.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame), sensitivity, isProximityMuted(packet)) : null;
     this._gapTrend.setStationaryCallouts(getStationaryCalloutsEnabled(packet.gameId as GameId));
     const gapTrend = projection.radarFrame ? this._gapTrend.feed(projection.radarFrame, semanticFrameTimeMs(projection.radarFrame)) : null;
-    if ((radarResult?.radar || gapTrend) && projection.frame) {
-      projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) } };
-    }
+    const derived = { ...(radarResult?.radar ? { radar: radarResult.radar } : {}), ...(gapTrend ? { gapTrend } : {}) };
+    if (projection.frame) projection.frame = { ...projection.frame, context: { ...projection.frame.context, ...derived } };
+    this._lastLiveContext = { sessionId: detector.session?.sessionId, input: contextInput, derived };
+    if (this.takePreviewed(frameTimeMs)) projection.frame = undefined;
     this.ws.publishTelemetry({ packet, sectors, pit, liveIssues, inputMarkers, projection });
     if (this._isEngineerEnabled(packet.gameId as GameId)) {
       try {
@@ -1315,27 +1373,38 @@ const _defaultWs: WsAdapter = {
   },
   broadcastNotification: (event) => wsManager.broadcastNotification(event),
   broadcastDevState: (state) => wsManager.broadcastDevState(state),
+  publishPreview: (projection) => wsManager.publishTelemetry(projection),
 };
 let _default: LiveTelemetryPipeline | undefined;
+let finalizeSessionResult: (sessionId: number, gameId: GameId) => Promise<unknown> = reconcileSessionResult;
+/** Result reconciliation replays whole captures; a live worker hands it to the main thread. */
+export function setSessionResultFinalizer(finalizer: typeof finalizeSessionResult): void { finalizeSessionResult = finalizer; }
 function defaultPipeline(): LiveTelemetryPipeline {
   return _default ??= new LiveTelemetryPipeline(new RealDbAdapter(), _defaultWs, {
     engineerEnabled: (gameId: GameId) => isLiveEngineerEnabled(featureFlags(), gameId),
     experimentRuns: true,
     onSessionFinalized: async (sessionId, gameId) => {
       try {
-        await reconcileSessionResult(sessionId, gameId);
+        await finalizeSessionResult(sessionId, gameId);
       } catch (error) {
         console.error(`[Race Results] Failed to reconcile session ${sessionId}:`, error);
       }
     },
   });
 }
-registerActiveSessionQuery(() => defaultPipeline().isSessionActive);
+registerActiveSessionQuery(() => isSessionActive());
 subscribeParserSource((input) => { if (!dumpOnlyTelemetry) defaultPipeline().captureParserSource(input); });
 
 // Wire session laps provider so WS manager can send laps on client connect
-wsManager.setSessionLapsProvider(() => _default?.sessionLaps ?? []);
-wsManager.setLiveEngineerMessageHandler((message) => defaultPipeline().handleLiveEngineerMessage(message));
+wsManager.setSessionLapsProvider(() => {
+  const remote = getRemoteLivePipeline()?.state;
+  return remote && (remote.session || !_default) ? remote.sessionLaps : _default?.sessionLaps ?? [];
+});
+wsManager.setLiveEngineerMessageHandler(handleLiveEngineerMessage);
+export function handleLiveEngineerMessage(message: LiveEngineerDeliveryStatusV3): void {
+  getRemoteLivePipeline()?.handleLiveEngineerMessage(message);
+  defaultPipeline().handleLiveEngineerMessage(message);
+}
 let dumpOnlyTelemetry = false;
 export function setDumpOnlyTelemetryRouting(enabled: boolean): void { dumpOnlyTelemetry = enabled; }
 export const processPacket = (packet: TelemetryPacket, source?: PacketSourceReference, frameTimeMs?: number) =>
@@ -1351,20 +1420,46 @@ export async function publishLivePacket(packet: TelemetryPacket, frameTimeMs?: n
   normalizeTelemetryPacket(packet, adapter.suspensionTravelRangeMm);
   if (wsManager.wantsDevTelemetry) wsManager.stageDevTelemetry(structuredClone(packet));
   const projection = _dumpProjector.project({ packet, receivedAtMs: Date.now() });
+  if (_default?.takePreviewed(frameTimeMs)) projection.frame = undefined;
   wsManager.broadcast(packet);
   wsManager.publishTelemetry(projection);
+}
+
+/** Show a queued frame early; `liveOnly` frames belong to no session. */
+export function previewLivePacket(packet: TelemetryPacket, frameTimeMs: number, liveOnly: boolean): void {
+  if (!liveOnly) {
+    defaultPipeline().previewPacket(packet, frameTimeMs);
+    return;
+  }
+  applyFrameTime(packet, frameTimeMs);
+  normalizeTelemetryPacket(packet, getServerGame(packet.gameId).suspensionTravelRangeMm);
+  defaultPipeline().markPreviewed(frameTimeMs);
+  wsManager.publishTelemetry(_dumpProjector.project({ packet, receivedAtMs: Date.now() }));
+}
+
+export function failOverflowedRecording(error: Error): void {
+  defaultPipeline().failOverflowedRecording(error);
+}
+
+export function livePipelineState(): RemoteLiveState {
+  return defaultPipeline().remoteState;
+}
+
+function remoteSessionState(): RemoteLiveState | null {
+  const state = getRemoteLivePipeline()?.state;
+  return state?.session ? state : null;
 }
 
 /** Returns the current lap detector (may be null before the first packet is processed). */
 export const lapDetector = {
   get session() {
-    return _default?.lapDetector?.session ?? null;
+    return remoteSessionState()?.session ?? _default?.lapDetector?.session ?? null;
   },
   get fuelHistory() {
-    return _default?.lapDetector?.fuelHistory ?? [];
+    return remoteSessionState()?.fuelHistory ?? _default?.lapDetector?.fuelHistory ?? [];
   },
   get tireWearHistory() {
-    return _default?.lapDetector?.tireWearHistory ?? [];
+    return remoteSessionState()?.tireWearHistory ?? _default?.lapDetector?.tireWearHistory ?? [];
   },
   async snapshotIncompleteLap() {
     await _default?.snapshotIncompleteLap();
@@ -1375,17 +1470,29 @@ export const lapDetector = {
 };
 
 /** Reset live ownership when user deletes active session. */
-export function recoverDeletedSessions(sessionIds: readonly number[]): Promise<boolean> {
-  return defaultPipeline().recoverDeletedSessions(sessionIds);
+export async function recoverDeletedSessions(sessionIds: readonly number[]): Promise<boolean> {
+  const remote = getRemoteLivePipeline();
+  const recovered = await Promise.all([
+    defaultPipeline().recoverDeletedSessions(sessionIds),
+    remote?.recoverDeletedSessions(sessionIds) ?? false,
+  ]);
+  return recovered.includes(true);
 }
 
 export function clearStrategyHistory(sessionId: number, driverKey: string): Promise<number> {
+  const remote = getRemoteLivePipeline();
+  if (remote?.state.session?.sessionId === sessionId) return remote.clearStrategyHistory(sessionId, driverKey);
   return defaultPipeline().clearStrategyHistory(sessionId, driverKey);
+}
+
+export function liveIssuesEnabled(): boolean {
+  return defaultPipeline().liveIssuesEnabled;
 }
 
 /** Toggle the Live Tuning Dashboard's per-packet transient issue detector. */
 export function setLiveIssuesEnabled(enabled: boolean): void {
   defaultPipeline().setLiveIssuesEnabled(enabled);
+  getRemoteLivePipeline()?.setLiveIssuesEnabled(enabled);
 }
 
 // Periodic check: flush stale laps when packets stop (e.g. race ended, game
@@ -1408,12 +1515,13 @@ registerProcessDisposer(stopMaintenanceTasks);
 
 /** True while a session records or its capture files are still draining. */
 export function isSessionActive(): boolean {
-  return _default?.isSessionActive ?? false;
+  return (_default?.isSessionActive ?? false) || (getRemoteLivePipeline()?.state.active ?? false);
 }
 
 /** Check under the capture-maintenance lock when admitting recorded evidence. */
 export function isRecordingSession(sessionId: number): boolean {
-  return _default?.isRecordingSession(sessionId) ?? false;
+  return (_default?.isRecordingSession(sessionId) ?? false) ||
+    (getRemoteLivePipeline()?.state.recordingSessionIds.includes(sessionId) ?? false);
 }
 
 /** Flush and close the active session recorder. Call on graceful shutdown. */

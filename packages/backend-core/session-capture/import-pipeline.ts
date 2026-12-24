@@ -75,6 +75,7 @@ export class ImportCaptureAdapter extends RealDbAdapter {
     sessionType?: string,
     versionIdentity?: TelemetryVersionIdentity,
     ownership?: SessionOwnership,
+    sourceEventId?: string | null,
   ): Promise<number> {
     if (gameId === "ams2") {
       // Parsing has already read the original names. Persist once per session,
@@ -97,9 +98,10 @@ export class ImportCaptureAdapter extends RealDbAdapter {
         await super.updateSessionCarTrack(sessionId, carId, trackId);
       }
       this._sessionMeta.set(sessionId, { carId, trackId, gameId });
+      if (sourceEventId) await super.fillSessionSourceEventId(sessionId, sourceEventId);
       return sessionId;
     }
-    const id = await super.insertSession(carId, trackId, gameId, sessionType, versionIdentity, ownership);
+    const id = await super.insertSession(carId, trackId, gameId, sessionType, versionIdentity, ownership, sourceEventId);
     this.sessionIds.add(id);
     this._sessionMeta.set(id, { carId, trackId, gameId });
     if (this._sessionSource) await updateSessionSource(id, this._sessionSource);
