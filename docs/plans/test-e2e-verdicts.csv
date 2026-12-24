@@ -26,12 +26,12 @@ packages/race-strategy/test/e2e/race-plan-live.spec.ts,E25,Replacement reaches t
 packages/race-strategy/test/e2e/race-plan-live.spec.ts,E23,"Damage goes measuring, cost, advice; Forza shows none",shrink,Display stays; snapshot numbers and events move,,
 packages/race-strategy/test/e2e/race-plan-live.spec.ts,E26,"Event order live, after restart and in review","keep, hosts 89 and E22",Full journey,,
 packages/race-strategy/test/e2e/race-plan.spec.ts,G0,"Catalogue error, retry, not-ready messages, no manual route",keep,Display and error handling,,
-packages/race-strategy/test/e2e/race-plan.spec.ts,G1,"Latest combo preselected, localized rates, mobile width, no borrowed evidence",shrink,Stored-rate checks are data,,
+packages/race-strategy/test/e2e/race-plan.spec.ts,G1,"Latest combo preselected, localized rates, mobile width, no borrowed evidence",keep,"The stored-rate checks reuse laps the page needs anyway; moving them would add a second 40 s ingest",,
 packages/race-strategy/test/e2e/race-plan.spec.ts,A6,"Card and dialog say ""Projection unavailable""",keep,Display,,
-packages/race-strategy/test/e2e/race-plan.spec.ts,combo pins,Legacy pin migrates; live card follows car and track,shrink,Migration and pin rules are data,,
+packages/race-strategy/test/e2e/race-plan.spec.ts,combo pins,Legacy pin migrates; live card follows car and track,keep,The pin checks take milliseconds and only the browser file boots an old database through the compiled app,,
 packages/race-strategy/test/e2e/race-plan.spec.ts,F1 built-in,"F1 shows pit estimates, no plan card",keep,Display condition,,
-packages/race-strategy/test/e2e/race-plan.spec.ts,S2,Plan survives a failed request; Retry works; wrong identity hides the plan,shrink,Two of six identity cases are plain matching,,
-packages/race-strategy/test/e2e/race-plan.spec.ts,G1-G2/L1,"Generate, fail, retry, save, use, edit, delete",shrink,Core journey; evidence maths and offline deletion are data,,
+packages/race-strategy/test/e2e/race-plan.spec.ts,S2,Plan survives a failed request; Retry works; wrong identity hides the plan,shrink,Two of six identity cases are plain matching,A plan applies to another car or track,packages/race-strategy/test/unit/race-plan-projection.test.ts
+packages/race-strategy/test/e2e/race-plan.spec.ts,G1-G2/L1,"Generate, fail, retry, save, use, edit, delete",shrink,Core journey; deletion while the app is stopped is data,A saved plan loses its sources,packages/race-strategy/test/integration/race-plan.test.ts
 packages/race-strategy/test/e2e/race-plan.spec.ts,AF1,Delete and discard dialogs,keep,"Dialogs, navigation",,
 packages/race-strategy/test/e2e/race-plan.spec.ts,AF2,Duplicate is unsaved; filter; updated time,keep,Client state,,
 packages/race-strategy/test/e2e/race-plan.spec.ts,AF3,"Names, not ids",keep,Display only,,
