@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { STARVATION_CHANNEL, watchStarvation, type Interval } from "./live-worker-starvation";
 
 /** Dashboard client on its own thread, so a blocked main thread does not hide gaps. */
 const main = new WebSocket(`ws://127.0.0.1:${(workerData as { port: number }).port}/ws`);
@@ -19,12 +20,8 @@ function record(raw: unknown, live: boolean): void {
 }
 main.onopen = () => parentPort!.postMessage({ type: "open" });
 main.onmessage = ({ data }) => record(data, false);
-/** Times this almost idle thread did not run: a starved test machine stops every thread, a stuck live worker does not. */
-const pauses: { from: number; to: number }[] = [];
-let lastTick = Date.now();
-setInterval(() => {
-  const now = Date.now();
-  if (now - lastTick > 25) pauses.push({ from: lastTick, to: now });
-  lastTick = now;
-}, 5);
-parentPort!.on("message", () => parentPort!.postMessage({ type: "frames", frames: frames.splice(0), pauses: pauses.splice(0) }));
+const starved: Interval[] = [];
+watchStarvation((interval) => starved.push(interval));
+const workerStarvation = new BroadcastChannel(STARVATION_CHANNEL);
+workerStarvation.onmessage = ({ data }) => { starved.push(data); };
+parentPort!.on("message", () => parentPort!.postMessage({ type: "frames", frames: frames.splice(0), starved: starved.splice(0) }));
