@@ -21,10 +21,26 @@ interface PollingMetrics {
   successfulTriplets: number;
   totalPolls: number;
 }
+export interface TripletBacklogOptions {
+  /** Frames kept while processing is stalled; later frames are dropped. Unlimited when omitted. */
+  maxPendingFrames?: number;
+  /** Called once per stall, when the first frame is dropped. */
+  onOverflow?(error: Error): void;
+  /** Called with each new frame while the oldest queued one has waited longer than `STALL_PREVIEW_MS`. */
+  onStalledFrame?(triplet: Triplet): void;
+}
+
+const STALL_PREVIEW_MS = 30;
+const DRAIN_YIELD_MS = 8;
+
 export class OrderedTripletDispatcher {
   private readonly process: (triplet: Triplet) => Promise<void>;
   private readonly onError?: (error: unknown) => void;
-  private readonly queue: Triplet[] = [];
+  private readonly maxPending: number;
+  private readonly onOverflow?: (error: Error) => void;
+  private readonly queue: { triplet: Triplet; enqueuedAt: number }[] = [];
+  private oldestEnqueuedAt = 0;
+  private overflowed = false;
   private accepting = true;
   private drainPromise: Promise<void> | null = null;
   private _pendingCount = 0;
@@ -32,9 +48,16 @@ export class OrderedTripletDispatcher {
   constructor(
     process: (triplet: Triplet) => Promise<void>,
     onError?: (error: unknown) => void,
+    { maxPendingFrames = Infinity, onOverflow }: TripletBacklogOptions = {},
   ) {
     this.process = process;
     this.onError = onError;
+    this.maxPending = maxPendingFrames;
+    this.onOverflow = onOverflow;
+  }
+
+  get oldestPendingAgeMs(): number {
+    return this._pendingCount === 0 ? 0 : performance.now() - this.oldestEnqueuedAt;
   }
 
   get pendingCount(): number {
@@ -43,7 +66,17 @@ export class OrderedTripletDispatcher {
 
   enqueue(triplet: Triplet): boolean {
     if (!this.accepting) return false;
-    this.queue.push(triplet);
+    if (this._pendingCount >= this.maxPending) {
+      if (!this.overflowed) {
+        this.overflowed = true;
+        this.onOverflow?.(new Error("Telemetry source queue capacity exhausted"));
+      }
+      return false;
+    }
+    this.overflowed = false;
+    const enqueuedAt = performance.now();
+    if (this._pendingCount === 0) this.oldestEnqueuedAt = enqueuedAt;
+    this.queue.push({ triplet, enqueuedAt });
     this._pendingCount++;
     this.drainPromise ??= this.drain();
     return true;
@@ -55,8 +88,17 @@ export class OrderedTripletDispatcher {
   }
 
   private async drain(): Promise<void> {
+    let yieldedAt = performance.now();
     while (this.queue.length > 0) {
-      const triplet = this.queue.shift()!;
+      // A long backlog drains through microtasks alone, which would hold up timers and sockets.
+      if (performance.now() - yieldedAt > DRAIN_YIELD_MS) {
+        const { promise: yielded, resolve } = Promise.withResolvers<void>();
+        setImmediate(resolve);
+        await yielded;
+        yieldedAt = performance.now();
+      }
+      const { triplet, enqueuedAt } = this.queue.shift()!;
+      this.oldestEnqueuedAt = enqueuedAt;
       try {
         await this.process(triplet);
       } catch (error) {
@@ -95,10 +137,12 @@ export class TripletAssembler {
   private _metricsInterval: ReturnType<typeof setInterval> | null = null;
   private _enableMetrics = false;
   private readonly _logPrefix: string;
+  private readonly _backlog: TripletBacklogOptions;
   private _lastPhysicsPacketId: number | null = null;
   private _lastGraphicsPacketId: number | null = null;
 
-  constructor(memoryReader: IRealtimeKunosMemoryReader, enableMetrics = false, logPrefix = "Kunos", logger?: TraceLogger) {
+  constructor(memoryReader: IRealtimeKunosMemoryReader, enableMetrics = false, logPrefix = "Kunos", logger?: TraceLogger, backlog: TripletBacklogOptions = {}) {
+    this._backlog = backlog;
     this._logger = logger;
     this._memoryReader = memoryReader;
     this._enableMetrics = enableMetrics;
@@ -139,6 +183,7 @@ export class TripletAssembler {
         }
       },
       (error) => console.error("[TripletAssembler] Error in callback:", error),
+      this._backlog,
     );
 
     // Poll well above the highest recording frequency: a timer at exactly the
@@ -197,12 +242,14 @@ export class TripletAssembler {
 
         this._lastPhysicsPacketId = physicsPacketId;
         this._lastGraphicsPacketId = graphicsPacketId;
-        this._dispatcher!.enqueue({
+        const triplet: Triplet = {
           physics: buffers.physics,
           graphics: buffers.graphics,
           staticData: buffers.staticData,
           frameTimeMs: Date.now(),
-        });
+        };
+        this._dispatcher!.enqueue(triplet);
+        if (this._dispatcher!.oldestPendingAgeMs > STALL_PREVIEW_MS) this._backlog.onStalledFrame?.(triplet);
       } else if (this._enableMetrics) {
         this._metrics.missedTriplets++;
       }

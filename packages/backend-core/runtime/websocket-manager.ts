@@ -21,6 +21,8 @@ import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/lap
 
 import {
   isDevTelemetryControlMessageV1,
+  isLiveSocketAttachmentMessageV1,
+  type LiveSocketAdvertisementMessageV1,
   type DevPipelineEventMessageV1,
   type DevTelemetryControlMessageV1,
   type DevTelemetryPacketMessageV1,
@@ -39,9 +41,29 @@ export interface WSData {
   devTelemetrySubscribed: boolean;
   /** Client that plays radio audio; voice lines go only to these. */
   radioSink?: boolean;
+  /** Live-worker socket: carries schema, frames and idle messages only. */
+  telemetryOnly?: boolean;
+  /** The client reads worker telemetry from the live socket, so `/ws` must not repeat it. */
+  liveSocketAttached?: boolean;
+}
+
+export type LiveTelemetryUpdate = Pick<LiveProjection, "schema" | "frame">;
+
+/** Sends a live worker's output to the main thread instead of this thread's `/ws` clients. */
+export interface LiveTelemetryForwarder {
+  readonly wantsDevTelemetry: boolean;
+  readonly wantsDevState: boolean;
+  packet(packet: TelemetryPacket): void;
+  telemetry(projection: LiveTelemetryUpdate): void;
+  idle(): void;
+  notification(payload: Record<string, unknown>): void;
+  devTelemetry(packet: TelemetryPacket): void;
+  devState(payload: Record<string, unknown>): void;
 }
 
 const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
+/** Packets per history sample: ~10Hz from a 60Hz source. */
+export const HISTORY_SAMPLE_INTERVAL = 6;
 const IDLE_FRAME_EXPIRY_MS = 5000;
 
 export interface FourWheelHistory {
@@ -121,6 +143,24 @@ export class WebSocketManager {
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
     this._strategySnapshotProvider = provider;
   }
+  private forwarder: LiveTelemetryForwarder | null = null;
+  private remoteTelemetry = false;
+  private liveSocketPort: number | null = null;
+
+  setForwarder(forwarder: LiveTelemetryForwarder | null): void {
+    this.forwarder = forwarder;
+  }
+
+  setLiveSocketPort(port: number | null): void {
+    if (this.liveSocketPort === port) return;
+    this.liveSocketPort = port;
+    this.broadcastNotification(this.liveSocketAdvertisement());
+  }
+
+  private liveSocketAdvertisement() {
+    return { type: "live-socket", port: this.liveSocketPort } satisfies LiveSocketAdvertisementMessageV1;
+  }
+
   private dashboardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private liveCaptureLifecycle = new Map<number, Record<string, unknown>>();
   private readonly maxLiveCaptureSessions = 128;
@@ -195,12 +235,18 @@ export class WebSocketManager {
     return this.clients.size;
   }
   get wantsDevTelemetry(): boolean {
+    if (this.forwarder) return this.forwarder.wantsDevTelemetry;
     for (const client of this.clients) if (client.data.devTelemetrySubscribed) return true;
     return false;
   }
 
+  get wantsDevEvents(): boolean {
+    return this.devEventSubscribers.size > 0;
+  }
+
   /** Snapshot demand, sampled at most four times per second in every environment. */
   get wantsDevState(): boolean {
+    if (this.forwarder) return this.forwarder.wantsDevState && performance.now() >= this.nextDevStateAt;
     return this.devStateSubscribers.size > 0 && performance.now() >= this.nextDevStateAt;
   }
 
@@ -217,13 +263,19 @@ export class WebSocketManager {
     if (this._broadcastTimer) this.startBroadcastTimer();
   }
 
-  addClient(ws: ServerWebSocket<WSData>): void {
-    this.expireIdleFrame();
-    this.clients.add(ws);
+  /** Returns true when a send failed. */
+  private sendLatestTelemetry(ws: ServerWebSocket<WSData>): boolean {
     let sendFailed = false;
     if (this.lastSchemaJson) { try { ws.send(this.lastSchemaJson); } catch { sendFailed = true; } }
     const frameJson = this.serializeLatestFrame();
     if (frameJson) { try { ws.send(frameJson); } catch { sendFailed = true; } }
+    return sendFailed;
+  }
+
+  /** Returns true when a send failed. */
+  private sendConnectState(ws: ServerWebSocket<WSData>): boolean {
+    let sendFailed = false;
+    if (this.liveSocketPort !== null) { try { ws.send(JSON.stringify(this.liveSocketAdvertisement())); } catch { sendFailed = true; } }
     if (this.lastLmuContextJson) { try { ws.send(this.lastLmuContextJson); } catch { sendFailed = true; } }
     if (this.lastDevPacketJson && ws.data.devTelemetrySubscribed) { try { ws.send(this.lastDevPacketJson); } catch { sendFailed = true; } }
     // Send current session laps so recorded laps survive refresh
@@ -231,6 +283,13 @@ export class WebSocketManager {
     if (laps && laps.length > 0) {
       try { ws.send(JSON.stringify({ type: "session-laps", laps })); } catch { sendFailed = true; }
     }
+    if (this.sendPendingNotifications(ws)) sendFailed = true;
+    return sendFailed;
+  }
+
+  /** Returns true when a send failed. */
+  private sendPendingNotifications(ws: ServerWebSocket<WSData>): boolean {
+    let sendFailed = false;
     // Send stale lap detection notification if any sessions need reprocessing
     if (this._staleSessionsNotification) {
       try { ws.send(JSON.stringify(this._staleSessionsNotification)); } catch { sendFailed = true; }
@@ -244,6 +303,19 @@ export class WebSocketManager {
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }
     }
+    return sendFailed;
+  }
+
+  addClient(ws: ServerWebSocket<WSData>): void {
+    this.expireIdleFrame();
+    this.clients.add(ws);
+    let sendFailed = this.sendLatestTelemetry(ws);
+    if (ws.data.telemetryOnly) {
+      if (sendFailed) this.dropClient(ws);
+      else if (this.clients.size === 1) this.startBroadcastTimer();
+      return;
+    }
+    if (this.sendConnectState(ws)) sendFailed = true;
     if (!sendFailed && this._strategySnapshotProvider) {
       const provider = this._strategySnapshotProvider;
       void provider().then((message) => {
@@ -319,6 +391,10 @@ export class WebSocketManager {
    * Used for update-available and other server-initiated events.
    */
   broadcastNotification(payload: Record<string, unknown>): void {
+    if (this.forwarder) {
+      this.forwarder.notification(payload);
+      return;
+    }
     this.retainLiveCaptureLifecycle(payload);
     if (this.clients.size === 0) return;
     const json = JSON.stringify(payload);
@@ -362,11 +438,57 @@ export class WebSocketManager {
   broadcastDevState(payload: Record<string, unknown>): void {
     if (!this.wantsDevState) return;
     this.nextDevStateAt = performance.now() + 250;
+    if (this.forwarder) {
+      this.forwarder.devState(payload);
+      return;
+    }
     const json = JSON.stringify({ type: "dev-state", ...payload });
     for (const client of this.devStateSubscribers) { try { client.send(json); } catch { this.dropClient(client); } }
   }
 
-  publishTelemetry(projection: Pick<LiveProjection, "schema" | "frame">): void {
+  /** Telemetry relayed from a live worker; clients attached to its live socket already have it. */
+  publishRemoteTelemetry(projection: LiveTelemetryUpdate): void {
+    this.publishTelemetry(projection);
+    this.remoteTelemetry = true;
+  }
+
+  recordRemotePackets(count: number, samples: readonly TelemetryPacket[]): void {
+    this._packetCount += count;
+    for (const sample of samples) this.sampleHistory(sample);
+  }
+
+  clearRemoteTelemetry(): void {
+    if (!this.remoteTelemetry) return;
+    this.remoteTelemetry = false;
+    this.clearFrame();
+    this.sendTelemetryIdle();
+  }
+
+  private clearFrame(): void {
+    this.lastFrame = null;
+    this.lastFrameJson = null;
+    this.lastDevPacketJson = null;
+  }
+
+  private sendTelemetryIdle(): void {
+    const json = JSON.stringify({ type: "telemetry-idle" });
+    for (const client of this.clients) {
+      if (client.data.liveSocketAttached) continue;
+      try { client.send(json); } catch { this.dropClient(client); }
+    }
+  }
+
+  private setLiveSocketAttached(ws: ServerWebSocket<WSData>, attached: boolean): void {
+    const wasAttached = ws.data.liveSocketAttached === true;
+    ws.data.liveSocketAttached = attached;
+    if (attached || !wasAttached) return;
+    if (this.lastSchemaJson) ws.send(this.lastSchemaJson);
+    ws.send(this.serializeLatestFrame() ?? JSON.stringify({ type: "telemetry-idle" }));
+  }
+
+  publishTelemetry(projection: LiveTelemetryUpdate): void {
+    this.remoteTelemetry = false;
+    this.forwarder?.telemetry(projection);
     if (projection.schema) {
       if (this.liveSimulator !== projection.schema.simulator) {
         this.lastLmuContextJson = null;
@@ -389,16 +511,17 @@ export class WebSocketManager {
     }
   }
 
-  private expireIdleFrame(): void {
+  expireIdleFrame(): void {
     // Sources stop producing frames after leaving a session; replaying the last
     // frame would keep clients (radar beeps, dashboards) in that session. FM goes
     // silent during pit service, so its frame stays. Keep the schema so the
     // projector can resume without emitting it again.
-    if (this.liveSimulator === "fm-2023" || !this.lastFrame || Date.now() - this.lastProjectionAt < IDLE_FRAME_EXPIRY_MS) return;
-    this.lastFrame = null;
-    this.lastFrameJson = null;
-    this.lastDevPacketJson = null;
-    this.broadcastNotification({ type: "telemetry-idle" });
+    // Remote frames expire where they are produced: a blocked main thread has not
+    // read the newest ones yet.
+    if (this.remoteTelemetry || this.liveSimulator === "fm-2023" || !this.lastFrame || Date.now() - this.lastProjectionAt < IDLE_FRAME_EXPIRY_MS) return;
+    this.clearFrame();
+    this.sendTelemetryIdle();
+    this.forwarder?.idle();
   }
 
   /** Publish LMU scoring context separately from compact telemetry frames, throttled for active snapshots. */
@@ -444,6 +567,10 @@ export class WebSocketManager {
       this._liveEngineerMessageHandler?.(parsed, ws);
       return;
     }
+    if (isLiveSocketAttachmentMessageV1(parsed)) {
+      this.setLiveSocketAttached(ws, parsed.attached);
+      return;
+    }
     if (!isDevTelemetryControlMessageV1(parsed)) {
       ws.send(JSON.stringify({ type: "subscription", channel: "dev-telemetry", subscribed: false, error: "invalid-message" } satisfies DevTelemetrySubscriptionMessageV1)); return;
     }
@@ -469,6 +596,10 @@ export class WebSocketManager {
   }
 
   stageDevTelemetry(packet: TelemetryPacket): void {
+    if (this.forwarder) {
+      this.forwarder.devTelemetry(packet);
+      return;
+    }
     this.lastDevPacketJson = JSON.stringify({ type: "dev-telemetry", protocolVersion: 1, packet: encodeLmuPacket(packet) } satisfies DevTelemetryPacketMessageV1);
   }
 
@@ -489,29 +620,32 @@ export class WebSocketManager {
     _inputMarkers?: LiveInputMarkers | null,
   ): void {
     this._packetCount++;
-
-    // Sample telemetry history at ~10Hz
-    this.gripSampleCounter++;
-    if (this.gripSampleCounter % 6 === 0) {
-      const h = this.gripHistory;
-      const slipFL = Math.abs(packet.TireCombinedSlipFL);
-      const slipFR = Math.abs(packet.TireCombinedSlipFR);
-      const slipRL = Math.abs(packet.TireCombinedSlipRL);
-      const slipRR = Math.abs(packet.TireCombinedSlipRR);
-      pushFourWheelSample(h, slipFL, slipFR, slipRL, slipRR);
-
-      const t = this.telemetryHistory;
-      pushFourWheelSample(t.grip, slipFL, slipFR, slipRL, slipRR);
-      pushFourWheelSample(t.temp, packet.TireTempFL, packet.TireTempFR, packet.TireTempRL, packet.TireTempRR);
-      pushFourWheelSample(t.wear, packet.TireWearFL, packet.TireWearFR, packet.TireWearRL, packet.TireWearRR);
-      pushFourWheelSample(t.slipAngle, packet.TireSlipAngleFL, packet.TireSlipAngleFR, packet.TireSlipAngleRL, packet.TireSlipAngleRR);
-      pushFourWheelSample(t.slipRatio, packet.TireSlipRatioFL, packet.TireSlipRatioFR, packet.TireSlipRatioRL, packet.TireSlipRatioRR);
-      pushFourWheelSample(t.suspension, packet.NormSuspensionTravelFL, packet.NormSuspensionTravelFR, packet.NormSuspensionTravelRL, packet.NormSuspensionTravelRR);
-      t.throttle.push(packet.Accel / 255);
-      t.brake.push(packet.Brake / 255);
-      t.speed.push(packet.Speed * 2.23694);
-      if (t.throttle.length > GRIP_MAX_SAMPLES) { t.throttle.shift(); t.brake.shift(); t.speed.shift(); }
+    if (this.forwarder) {
+      this.forwarder.packet(packet);
+      return;
     }
+    if (++this.gripSampleCounter % HISTORY_SAMPLE_INTERVAL === 0) this.sampleHistory(packet);
+  }
+
+  private sampleHistory(packet: TelemetryPacket): void {
+    const h = this.gripHistory;
+    const slipFL = Math.abs(packet.TireCombinedSlipFL);
+    const slipFR = Math.abs(packet.TireCombinedSlipFR);
+    const slipRL = Math.abs(packet.TireCombinedSlipRL);
+    const slipRR = Math.abs(packet.TireCombinedSlipRR);
+    pushFourWheelSample(h, slipFL, slipFR, slipRL, slipRR);
+
+    const t = this.telemetryHistory;
+    pushFourWheelSample(t.grip, slipFL, slipFR, slipRL, slipRR);
+    pushFourWheelSample(t.temp, packet.TireTempFL, packet.TireTempFR, packet.TireTempRL, packet.TireTempRR);
+    pushFourWheelSample(t.wear, packet.TireWearFL, packet.TireWearFR, packet.TireWearRL, packet.TireWearRR);
+    pushFourWheelSample(t.slipAngle, packet.TireSlipAngleFL, packet.TireSlipAngleFR, packet.TireSlipAngleRL, packet.TireSlipAngleRR);
+    pushFourWheelSample(t.slipRatio, packet.TireSlipRatioFL, packet.TireSlipRatioFR, packet.TireSlipRatioRL, packet.TireSlipRatioRR);
+    pushFourWheelSample(t.suspension, packet.NormSuspensionTravelFL, packet.NormSuspensionTravelFR, packet.NormSuspensionTravelRL, packet.NormSuspensionTravelRR);
+    t.throttle.push(packet.Accel / 255);
+    t.brake.push(packet.Brake / 255);
+    t.speed.push(packet.Speed * 2.23694);
+    if (t.throttle.length > GRIP_MAX_SAMPLES) { t.throttle.shift(); t.brake.shift(); t.speed.shift(); }
   }
 
   /** Start a deadline-based broadcast loop that preserves fractional periods. */
@@ -537,17 +671,23 @@ export class WebSocketManager {
     }
   }
 
+  private pushToClient(client: ServerWebSocket<WSData>, schemaJson: string | null, frameJson: string | null): void {
+    try {
+      if (!(this.remoteTelemetry && client.data.liveSocketAttached)) {
+        if (schemaJson) client.send(schemaJson);
+        if (frameJson) client.send(frameJson);
+      }
+      if (this.lastDevPacketJson && client.data.devTelemetrySubscribed) client.send(this.lastDevPacketJson);
+    } catch { this.dropClient(client); }
+  }
+
   private _pushToClients(): void {
     this.expireIdleFrame();
     if (this.clients.size === 0) return;
     const frameJson = this.serializeLatestFrame();
     const schemaJson = this.pendingSchemaJson;
     for (const client of this.clients) {
-      try {
-        if (schemaJson) client.send(schemaJson);
-        if (frameJson) client.send(frameJson);
-        if (this.lastDevPacketJson && client.data.devTelemetrySubscribed) client.send(this.lastDevPacketJson);
-      } catch { this.dropClient(client); }
+      this.pushToClient(client, schemaJson, frameJson);
     }
     this.pendingSchemaJson = null;
   }

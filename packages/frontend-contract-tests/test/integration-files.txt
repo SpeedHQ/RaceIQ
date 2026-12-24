@@ -1,1 +1,2 @@
+packages/frontend-contract-tests/test/client/live-socket.test.ts
 packages/frontend-contract-tests/test/setups/ac-evo/carsetup-import-routes.test.ts

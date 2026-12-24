@@ -1,6 +1,7 @@
 import { accBroadcastClient } from "@raceiq/game-acc/broadcast-client";
 import { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
+import { AcEvoLiveWorkerSource } from "../live-worker/host";
 import { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import { IRacingSdkReader } from "@raceiq/game-iracing/sdk-reader";
 import { IRacingRawDumpReader, IRACING_MEMORY_MAP_NAME } from "@raceiq/game-iracing/raw-dump-reader";
@@ -29,6 +30,7 @@ import { superviseSource } from "@raceiq/backend-core/runtime/source-supervisor"
 import { IS_WINDOWS } from "@raceiq/runtime-config/platform/shell";
 
 const SOURCE_POLL_MS = 2000;
+const LIVE_WORKER_ENABLED = process.env.RACEIQ_LIVE_WORKER !== "0";
 
 export interface NativeSourceSupervisor {
   stop(): Promise<void>;
@@ -70,7 +72,9 @@ export function startNativeSourceSupervisor(
     trackStop(superviseSource(
       isGameRunning("ac-evo") || (dumpMode && recordingGameId === "ac-evo"),
       "AC Evo",
-      () => new AcEvoSharedMemoryReader({ recordingEnabled: recordingGameId === "ac-evo", ports: backendGameHostPorts }),
+      () => LIVE_WORKER_ENABLED && !dumpMode && recordingGameId !== "ac-evo"
+        ? new AcEvoLiveWorkerSource()
+        : new AcEvoSharedMemoryReader({ recordingEnabled: recordingGameId === "ac-evo", ports: backendGameHostPorts }),
       getAcEvoReader,
       setAcEvoReader,
     ));

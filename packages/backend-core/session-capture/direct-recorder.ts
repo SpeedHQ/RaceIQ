@@ -21,6 +21,7 @@ import { SparseSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pip
 import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { loadSettings } from "@raceiq/runtime-config/settings";
 import { registerActiveLmuOpponentSource } from "./storage-activity";
+import { getRemoteLivePipeline } from "../telemetry/remote-live-pipeline";
 
 export interface DirectCaptureRecordingOptions {
   writerOptions?: PreopenedFileWriterOptions;
@@ -49,7 +50,7 @@ const openRecordings = new Map<number, DirectCaptureRecording>();
 /** Waits out a finalizing capture. Returns false while the session is still being recorded. */
 export async function awaitSessionCaptureClosed(sessionId: number): Promise<boolean> {
   const recording = openRecordings.get(sessionId);
-  if (!recording) return true;
+  if (!recording) return getRemoteLivePipeline()?.awaitSessionCaptureClosed(sessionId) ?? true;
   if (!recording.retiring) return false;
   await recording.stopped;
   return true;
