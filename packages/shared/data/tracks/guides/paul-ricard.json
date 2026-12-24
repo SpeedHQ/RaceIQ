@@ -6,19 +6,11 @@
   "corners": [
     {
       "key": "turn-1",
-      "name": "Turn 1",
-      "numbers": [1],
-      "type": "medium-speed right-hander",
+      "name": "Turn 1-2",
+      "numbers": [1, 2],
+      "type": "medium-speed left that flows into the Turn 2 right",
       "technique": "Firm braking, late apex to set up the run through the following corners",
       "trap": "Using too much of the wide run-off and carrying an unrealistic entry speed"
-    },
-    {
-      "key": "signes-beausset",
-      "name": "Signes-Beausset",
-      "numbers": [7],
-      "type": "fast, high-commitment right-left combination",
-      "technique": "Minimal lift, smooth steering, trust the grip through this high-speed section",
-      "trap": "Lifting or correcting mid-corner scrubs significant speed before the Mistral straight"
     },
     {
       "key": "mistral-straight-chicane",
@@ -28,13 +20,21 @@
       "trap": "Misjudging braking distance from the very high straight-line speed"
     },
     {
-      "key": "turn-8",
-      "name": "Turn 8",
-      "numbers": [8],
-      "type": "final chicane before the pit straight",
+      "key": "signes-beausset",
+      "name": "Signes-Beausset",
+      "numbers": [8, 9],
+      "type": "very fast right (Signes), then a long double-apex right (Beausset)",
+      "technique": "Minimal lift for Signes, then brake for Beausset and wait for the second apex",
+      "trap": "Carrying too much speed out of Signes and running wide in Beausset"
+    },
+    {
+      "key": "virage-du-pont",
+      "name": "Virage du Pont",
+      "numbers": [13],
+      "type": "tight final right-hander onto the pit straight",
       "technique": "Late apex, clean exit is critical — feeds the start/finish straight",
       "trap": "Compromised exit costs time down the entire straight"
     }
   ],
-  "priorityCorners": ["signes-beausset","turn-8"]
+  "priorityCorners": ["signes-beausset","virage-du-pont"]
 }

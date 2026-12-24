@@ -17,7 +17,7 @@ export interface SelectionPlan {
 }
 
 const TEST_RUNNER_INPUTS = new Set(
-  ["run-suite", "run-turbo", "owners", "check-shards", "list-test-files", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
+  ["run-suite", "run-turbo", "owners", "check-shards", "list-test-files", "suite-legs", "turbo-inputs", "import-graph"].map((name) => `packages/tooling/test/${name}.ts`),
 );
 const GLOBAL_INPUTS = new Set(["tsconfig.base.json", "packages/test-support/src/data/fixture-needs.ts", ...TEST_RUNNER_INPUTS]);
 

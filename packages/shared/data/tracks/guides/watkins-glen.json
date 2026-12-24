@@ -17,7 +17,7 @@
       "key": "the-esses",
       "name": "The Esses",
       "numbers": [2, 3, 4],
-      "type": "fast, flowing left-right sequence",
+      "type": "fast, flowing right-left-right sequence",
       "technique": "Rhythm and smooth inputs through the direction changes, carry maximum speed",
       "trap": "Over-driving any single apex disrupts the whole sequence"
     },
@@ -33,7 +33,7 @@
       "key": "the-boot",
       "name": "The Boot",
       "numbers": [8],
-      "type": "long, tightening back-straight corner",
+      "type": "long, tightening right in the Boot section",
       "technique": "Patient, progressive line as the corner tightens",
       "trap": "Early apex leaves nowhere to go as the corner keeps tightening"
     },

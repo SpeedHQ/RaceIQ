@@ -17,40 +17,40 @@
       "key": "turn-4",
       "name": "Turn 4",
       "numbers": [4],
-      "type": "tight hairpin",
-      "technique": "Patient trail brake, prioritise a clean, early exit over apex speed",
+      "type": "medium-speed right-hander",
+      "technique": "Late apex, then use the full exit width to carry speed down to Turn 5",
       "trap": "Carrying too much entry speed and running wide on exit, losing drive"
     },
     {
       "key": "turn-8",
       "name": "Turn 8",
       "numbers": [8],
-      "type": "long double-apex right",
-      "technique": "Progressive throttle through the second apex, use full exit width",
-      "trap": "Getting on power too early and sliding wide before the second apex"
+      "type": "tight right hairpin",
+      "technique": "Brake hard, late apex, wait until the car is straight before full throttle",
+      "trap": "Early throttle pushes the car wide and costs drive toward Turn 9"
     },
     {
       "key": "turn-10",
       "name": "Turn 10",
       "numbers": [10],
-      "type": "medium-speed left",
-      "technique": "Late apex, good exit feeds the run to the final sector",
-      "trap": "Understeer on entry from too much speed carried in"
+      "type": "tight left, braked while still turning through Turn 9",
+      "technique": "Ease the brake off as steering builds, late apex; the exit feeds the back straight",
+      "trap": "Locking the unloaded inside front wheel by braking and turning at once"
     },
     {
       "key": "turn-11",
       "name": "Turn 11",
       "numbers": [11],
-      "type": "tight hairpin",
-      "technique": "Heavy braking, low gear, prioritise exit traction for the following straight",
-      "trap": "Wheelspin on exit on the abrasive, low-grip surface"
+      "type": "medium-fast uphill left",
+      "technique": "Brake in a straight line, then hold one smooth line and let the car run toward Turn 12",
+      "trap": "Carrying too much entry speed and running wide, out of position for Turn 12"
     },
     {
       "key": "turn-14",
       "name": "Turn 14",
       "numbers": [14],
-      "type": "final medium-speed right",
-      "technique": "Late apex, clean exit onto the start/finish straight is the priority",
+      "type": "heavy-braking right that leads through the Turn 15 kink",
+      "technique": "Late apex; a clean exit through Turn 15 onto the start/finish straight is the priority",
       "trap": "Compromised exit here costs time down the entire straight"
     }
   ],
