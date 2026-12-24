@@ -34,7 +34,7 @@ async function toolNames(agent: ToolInspectionAgent, gameId?: string): Promise<s
 describe("Compare Engineer tools", () => {
   test("preserves each agent's base permissions", async () => {
     const cases: [ToolInspectionAgent, string[]][] = [
-      [lapChatAgent, ["corner_actions", "generate_lap_analysis", "get_corner_coaching", "get_corner_metrics", "get_lap_analysis", "get_lap_insights", "get_lap_window", "get_racing_line_delta", "get_segment_gaps", "get_tire_temperature_guide", "get_track_guide", "list_track_guides", "select_corner_action"]],
+      [lapChatAgent, ["corner_actions", "generate_lap_analysis", "get_corner_coaching", "get_corner_metrics", "get_lap_analysis", "get_lap_insights", "get_lap_window", "get_racing_line_delta", "get_segment_gaps", "get_tire_temperature_guide", "get_track_guide", "list_session_laps", "list_track_guides", "select_corner_action"]],
       [lapAnalystAgent, ["get_corner_metrics", "get_lap_window", "get_racing_line_delta", "get_tire_temperature_guide", "get_track_guide", "list_track_guides", "read_report_windows"]],
       [compareChatAgent, ["corner_actions", "generate_lap_analysis", "get_compare_analysis", "get_corner_metrics", "get_lap_analysis", "get_lap_window", "get_racing_line_delta", "get_tire_temperature_guide", "get_track_guide", "list_track_guides"]],
       [compareEngineerAgent, ["compare_laps", "generate_lap_analysis", "get_compare_analysis", "get_corner_metrics", "get_lap_analysis", "get_lap_detail", "get_lap_window", "get_racing_line_delta", "get_setup_issues", "get_tire_temperature_guide", "get_track_guide", "list_laps", "list_track_guides"]],

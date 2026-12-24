@@ -12,7 +12,7 @@ import { gateChatImages } from "@raceiq/shared/integrations/ai/chat-vision";
 import { chatGptRecoveryMessage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { ChatGptRequestUsage } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { Tune } from "@raceiq/shared/racing/tuning/types";
-import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapById, getSessionLaps } from "@raceiq/backend-core/db/lap-read-queries";
 import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
 import { getAnalysis } from "@raceiq/db/analysis-queries";
 import { sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
@@ -185,8 +185,12 @@ export function createChatRoutes(overrides: ChatRouteOverrides = {}) {
     const turnStartedAt = Date.now();
     try {
       const requestContext = bindLapScope(undefined, [id], lap.gameId);
+      const sessionLaps = lap.gameId ? await getSessionLaps(lap.gameId, lap.sessionId) : [];
+      for (const sessionLap of sessionLaps) {
+        if (sessionLap.id !== id) allowReferenceLap(requestContext, sessionLap.id);
+      }
       bindSegmentGaps(requestContext, lap, resolveLapSegments);
-      bindCornerCoaching(requestContext, { lap });
+      bindCornerCoaching(requestContext, { lap, sessionLaps });
       const subscriptionUsage: (ChatGptRequestUsage | null)[] | undefined = chatProvider === "chatgpt-subscription" ? [] : undefined;
       if (subscriptionUsage) createModelContext(await resolveAi("chat", settings, undefined, (usage) => subscriptionUsage.push(usage)), requestContext);
       const history = await memoryProvider().recall({ threadId });

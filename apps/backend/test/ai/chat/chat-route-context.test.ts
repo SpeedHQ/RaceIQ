@@ -13,7 +13,8 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../../src/games/init";
 import { createChatRoutes } from "../../../src/routes/laps/chat-routes";
 import { buildLapChatInstructions, lapChatAgent, lapChatGroundingProcessor, lapChatPrepareStep, requiresCornerMetricsLookup, requiresLapInsightsLookup } from "../../../src/mastra/agents/lap-chat";
-import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { assertLapInBoundScope, assertPrimaryLapInScope, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { listSessionLapsTool } from "@raceiq/assistant/mastra/tools/session-laps";
 import { getLapInsightsToolFor } from "@raceiq/assistant/mastra/tools/lap-insights";
 import { lapOverviewContextKey, recalledLapOverview } from "@raceiq/assistant/mastra/tools/segment-gaps";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
@@ -90,6 +91,27 @@ test("follow-ups reuse completed evidence and retrieve only missing overview res
     part("get_lap_insights", { ...findings, lapId: -1 }),
     part("get_segment_gaps", { available: false }),
   ] }])).toEqual({});
+});
+
+test("questions about other laps fetch the session roster before answering", () => {
+  const context = new RequestContext();
+  const tools = ["list_session_laps", "get_lap_insights", "get_segment_gaps"];
+  const prepare = lapChatPrepareStep(context, tools);
+  const ask = (content: string) => context.set(CHAT_TURN_MESSAGES_KEY, [{ role: "user", content }]);
+  const roster = { toolChoice: "required" as const, activeTools: ["list_session_laps"] };
+  for (const text of ["What about other laps?", "I've been spinning out in other laps in the session.", "Check other laps in this session.", "Did I spin on lap 5?", "Check all my laps"]) {
+    ask(text);
+    expect(prepare({ stepNumber: 0 })).toEqual(roster);
+    expect(prepare({ stepNumber: 1 })).toEqual({ toolChoice: "auto" });
+  }
+  context.set(lapOverviewContextKey, { get_lap_insights: { available: true }, get_segment_gaps: { available: true } });
+  expect(prepare({ stepNumber: 1 })).toEqual({ toolChoice: "auto", activeTools: ["list_session_laps", "get_lap_insights"] });
+  ask("Where should I brake on lap 5?");
+  expect(prepare({ stepNumber: 0 })).toEqual(roster);
+  expect(prepare({ stepNumber: 1 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_coaching"] });
+  ask("Give measured speeds for T3 on lap 5.");
+  expect(prepare({ stepNumber: 0 })).toEqual(roster);
+  expect(prepare({ stepNumber: 1 })).toEqual({ toolChoice: "required", activeTools: ["get_corner_metrics"] });
 });
 
 test("follow-up turns with a reused overview keep the lap chat agent's other tools active", async () => {
@@ -264,6 +286,21 @@ function lap(fixture: { id: number; lapNumber: number; tuneId: number }) {
 }
 
 describe("lap chat route context and targeted removal", () => {
+  test("session roster unlocks sibling laps read-only and leaves other sessions out", async () => {
+    const current = await makeLapFixture(2, "CURRENT");
+    const sibling = await makeLapFixture(1, "SIBLING");
+    const outsider = await makeLapFixture(3, "OUTSIDER");
+    await db.update(laps).set({ sessionId: current.sessionId }).where(eq(laps.id, sibling.id));
+    const requestContext = bindLapScope(new RequestContext(), [current.id], "fm-2023");
+    const result = await listSessionLapsTool.execute!({}, { requestContext } as never);
+    expect(result).toMatchObject({ available: true, laps: [
+      { lapId: sibling.id, lapNumber: 1, current: false },
+      { lapId: current.id, lapNumber: 2, current: true },
+    ] });
+    expect(() => assertLapInBoundScope(requestContext, sibling.id)).not.toThrow();
+    expect(() => assertPrimaryLapInScope(requestContext, sibling.id)).toThrow();
+    expect(() => assertLapInBoundScope(requestContext, outsider.id)).toThrow();
+  });
 
   test("reloads stored tool calls and results in order", async () => {
     const memory = makeMemory();

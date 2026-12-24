@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
+import { allowReferenceLap, bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { getCornerCoachingTool } from "@raceiq/assistant/mastra/tools/corner-coaching";
 import { CHAT_TURN_MESSAGES_KEY } from "@raceiq/assistant/ai/chat-message-context";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
@@ -47,12 +47,27 @@ test("a lap number in the request never overrides the model's scoped lap", async
   }
 });
 
+test("lap chat coaches a sibling session lap when asked, and the current lap by default", async () => {
+  const { laps, cleanup } = await recordedLaps([3, 4]);
+  try {
+    const context = coachingContext([laps[0].id], "Where should I brake on lap 4?");
+    allowReferenceLap(context, laps[1].id);
+    bindCornerCoaching(context, { lap: laps[0], sessionLaps: laps });
+    const [sibling] = await getCornerCoachingTool.execute!({ lapId: laps[1].id, kinds: ["brake"] }, { requestContext: context }) as Lookup[];
+    expect(sibling).toMatchObject({ available: true, targetLap: 4 });
+    const [current] = await getCornerCoachingTool.execute!({ kinds: ["brake"] }, { requestContext: context }) as Lookup[];
+    expect(current).toMatchObject({ available: true, targetLap: 3 });
+  } finally {
+    await cleanup();
+  }
+});
+
 test("a named corner selects only that whole corner token", async () => {
   const { laps: [lap], cleanup } = await recordedLaps([1], "25");
   try {
     const read = async (text: string) => {
       const context = coachingContext([lap.id], text);
-      bindCornerCoaching(context, { lap });
+      bindCornerCoaching(context, { lap, sessionLaps: [lap] });
       const [result] = await getCornerCoachingTool.execute!({ kinds: ["brake"] }, { requestContext: context }) as Lookup[];
       return result.corners?.map(corner => corner.name);
     };

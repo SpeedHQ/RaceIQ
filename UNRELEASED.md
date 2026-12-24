@@ -5,6 +5,7 @@
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+- AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
 - AI chat and analysis: OpenCode Go subscriptions now work as an OpenAI-compatible endpoint.
 - Fixed front-wheel steering direction in live analysis and lap replay across simulators.
