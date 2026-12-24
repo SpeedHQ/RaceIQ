@@ -41,7 +41,7 @@ export const host: AssistantUiHost = {
   PanelSectionHeader: ({ title }) => createElement("div", null, title),
   AiModelPicker: ({ value }) => createElement("span", null, value),
   useSettings: () => ({ displaySettings: {} }),
-  useSaveSettings: () => ({ mutate: () => undefined, isError: false }),
+  useSaveSettings: () => ({ mutate: () => undefined, isError: false, isPending: false }),
   useAiModelData: () => ({ aiModelsFetching: false }),
   modelsOrFallback: (_provider, models) => models,
   reasoningLevelLabels: { none: "None", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "XHigh", max: "Max" },

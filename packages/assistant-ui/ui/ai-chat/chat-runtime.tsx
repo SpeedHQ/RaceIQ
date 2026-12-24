@@ -43,7 +43,7 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
   return (
     <DropdownMenu
       trigger={
-        <Button type="button" variant="app-outline" size="icon-xs" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
+        <Button type="button" variant="app-ghost" size="icon-xs" title={m.ai_chat_actions()} aria-label={m.ai_chat_actions()}>
           <MoreHorizontal />
         </Button>
       }
@@ -58,6 +58,7 @@ function ChatActions({ onCopy, onExport, exportDisabled, onClear, onCompact, com
 }
 
 export function ChatPanelThread({
+  kind,
   api,
   initialMessages,
   onFinish,
@@ -84,6 +85,7 @@ export function ChatPanelThread({
   headerStart,
   keyTerms = [],
 }: {
+  kind: ThreadProps["kind"];
   api: string;
   initialMessages: UIMessage[];
   onFinish?: () => void;
@@ -210,23 +212,23 @@ export function ChatPanelThread({
     })();
   };
 
-  const surfaceClassName = "flex min-h-0 flex-col text-app-compact [&_*]:text-app-compact [&_svg]:size-3.5 [&_.aui-composer-input]:text-app-compact";
+  const surfaceClassName = "flex min-h-0 flex-col text-app-label [&_svg]:size-3.5";
   const chatSurface = (
     <>
       {requestError === "stale-experiment-head" && (
-        <div role="alert" className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-caption text-status-warning">
+        <div role="alert" className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
           {m.ai_chat_experiment_head_stale()}
         </div>
       )}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border/40 px-2 py-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-app-border px-3 py-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          {fullscreen && <span className="shrink-0 font-medium text-app-text">{m.ai_chat_title()}</span>}
+          <span className={cn("shrink-0 font-semibold text-app-text", fullscreen && "text-app-subtext")}>{m.ai_chat_title()}</span>
           {headerStart}
         </div>
         <div className="flex items-center gap-1">
           <Button
             type="button"
-            variant="app-outline"
+            variant="app-ghost"
             size="icon-xs"
             onClick={() => setFullscreen((open) => !open)}
             title={fullscreen ? m.ai_chat_close_fullscreen() : m.ai_chat_open_fullscreen()}
@@ -248,13 +250,13 @@ export function ChatPanelThread({
       {compacting && <div role="status" className="shrink-0 px-2 py-1 text-app-text-muted">{m.ai_chat_compacting()}</div>}
       {compactError && <div role="alert" className="shrink-0 px-2 py-1 text-status-danger">{compactError}</div>}
       {readOnly && (
-        <div className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-caption text-status-warning">
+        <div className="shrink-0 border-b border-status-warning/30 bg-status-warning/10 px-2 py-1 text-app-compact text-status-warning">
           {m.ai_chat_read_only_notice()}
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <PendingRegeneration messageId={regenerateMessageId} onSubmitted={onSubmitted} />
-        <Thread components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} onRegenerate={readOnly ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
+        <Thread kind={kind} components={components} inputDisabled={compacting || readOnly || inputDisabled} imageDisabled={imageDisabled} imageNotice={imageNotice} onRegenerate={readOnly ? undefined : onRegenerate} onRemoveFailedTurn={async (messageId) => {
           await onRemoveFailedTurn(messageId);
           await runtime.thread.deleteMessage(messageId);
         }} />

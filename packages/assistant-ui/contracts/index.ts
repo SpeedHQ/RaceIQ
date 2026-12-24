@@ -12,5 +12,6 @@ export type {
   AssistantUiSpeechPlayback,
   AssistantUiSpeechPlayer,
   AssistantUiVoiceHost,
+  ChatKind,
 } from "./ui";
 export type { AssistantUiMessages } from "./messages";

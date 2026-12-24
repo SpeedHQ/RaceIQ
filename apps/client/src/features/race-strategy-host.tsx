@@ -66,6 +66,7 @@ function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className
   }), [ToolCall]);
   return (
     <ChatPanel
+      kind="race-plan"
       api={api}
       clearChatApi={api}
       fetchHistory={() => strategistHistory(planId, draftId)}

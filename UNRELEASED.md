@@ -1,10 +1,13 @@
 ### Features
 
 - AI chats: hold a hands-free voice conversation in English, German, Spanish, French, Italian, Dutch or Portuguese, or play any reply aloud again, with speech processed on your computer and the speech model downloaded on first use.
+- AI chats: larger, clearer text, a roomier message box, a one-line lap analysis bar that leaves more space for the conversation, starter questions in an empty chat, and time gained or lost per corner shown as a table in Replay and Compare.
 - Live radar: adjust proximity-radar sensitivity and maximum beep frequency from the radar widget, and beep volume from Settings → Audio; default radar sensitivity and beep rate are slightly lower.
 - Race Engineer: cars graded medium or high risk are called out briefly by colour ("orange risk" or "red risk") when within five seconds.
 
 ### Fixes
+
+- AI chats: every turn named in a reply links to that corner in the replay again, and replies no longer repeat themselves after naming corners.
 - AI lap chat: ask about other laps in the session and the engineer now checks and coaches them instead of saying only one lap is available.
 - AI chats: replies sound more like an engineer talking, and spoken replies say times, speeds and corners in words.
 - AI chat and analysis: OpenCode Go subscriptions now work as an OpenAI-compatible endpoint.

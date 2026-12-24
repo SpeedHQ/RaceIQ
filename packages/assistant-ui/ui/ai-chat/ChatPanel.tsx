@@ -15,6 +15,7 @@ import { useAssistantUiHost } from "../host";
 
 
 export interface ChatPanelProps {
+  kind: ThreadProps["kind"];
   api: string;
   clearChatApi?: string;
   fetchHistory: (gen?: number) => Promise<UIMessage[]>;
@@ -32,7 +33,7 @@ export interface ChatPanelProps {
   keyTerms?: string[];
 }
 
-export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
+export function ChatPanel({ kind, api, clearChatApi, fetchHistory, historyQueryKey, remountKey, onFinish, components, emptyState, className, extraBody, compactThreadId, inputDisabled, keyTerms }: ChatPanelProps) {
   const { m, authenticatedFetch, deleteLapChatMessage, openSettings, isAiChatConfigured } = useAssistantUiHost();
   const { displaySettings } = useSettings();
   const aiConfigured = isAiChatConfigured(displaySettings);
@@ -136,6 +137,7 @@ export function ChatPanel({ api, clearChatApi, fetchHistory, historyQueryKey, re
   return (
     <ChatPanelThread
       key={`${remountKey ?? ""}:${effectiveGen}:${clearVersion}:${regenerateVersion}`}
+      kind={kind}
       initialMessages={history ?? []}
       api={api}
       onFinish={onFinish}

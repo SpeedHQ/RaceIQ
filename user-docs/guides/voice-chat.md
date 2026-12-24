@@ -12,10 +12,11 @@ Talk to any AI chat in RaceIQ and hear the reply while it is still being written
 
 1. Open an AI chat and select **Start voice chat** next to the message box.
 2. Allow microphone access if your browser asks.
-3. If the speech model is **Not installed**, select **Install speech model**. The download size is shown first.
-4. Select **Start talking**.
+3. If the speech model is **Not installed**, select **Install speech model**. The download size is shown first. When it finishes, select **Start talking**.
 
-After the first time, **Start voice chat** starts straight away when the model is installed.
+While voice chat is on, a live waveform of your voice replaces the message box. Your typed draft returns when you stop.
+
+When the model is installed, **Start voice chat** starts straight away in the mode you used last. The first time, that is **Hands-free**.
 
 Select **Mute microphone** to stop listening for a while. Select **Stop voice chat** to finish. Changing chat or leaving the page also ends voice chat.
 
@@ -33,7 +34,7 @@ Radio callouts come first. A reply pauses for the callout, then repeats the sent
 
 ## Hear a reply again
 
-Select **Play reply** under any finished answer. Select **Stop playback** to end it early. This also works for typed chats, with voice chat off.
+Select **Play reply** under any finished answer. The button spins while RaceIQ prepares the audio. Select **Stop playback** to end it early. This also works for typed chats, with voice chat off.
 
 ## Languages
 

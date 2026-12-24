@@ -2,7 +2,8 @@ export const VOICE_CHAT_SAMPLE_RATE = 16000;
 export const VOICE_CHAT_MAX_KEY_TERMS = 200;
 export const VOICE_CHAT_MAX_UTTERANCE_MS = 60000;
 
-export type VoiceChatMode = "auto" | "push-to-talk";
+export const VOICE_CHAT_MODES = ["auto", "push-to-talk"] as const;
+export type VoiceChatMode = (typeof VOICE_CHAT_MODES)[number];
 
 export type VoiceChatClientMessage =
   | { type: "start"; mode: VoiceChatMode; keyTerms: string[] }

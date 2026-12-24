@@ -143,6 +143,29 @@ test("E2E-10 a finished reply plays again on request without voice mode", async 
   }
 });
 
+test("E2E-11 voice chat starts on click, hands-free first and then in the last mode used", async ({ request }) => {
+  const { voice, close } = await session(request, () => ANSWER, [], 2);
+  const mode = (name: string) => voiceBar(voice.page).getByRole("button", { name, exact: true });
+  try {
+    await expect(mode("Hands-free")).toHaveAttribute("aria-pressed", "true");
+    for (const [name, saved] of [["Push to talk", "push-to-talk"], ["Hands-free", "auto"]]) {
+      await mode(name).click();
+      await expect.poll(async () => (await (await request.get(`${server.url}/api/settings`)).json()).aiChatVoiceMode).toBe(saved);
+      await voice.page.getByRole("button", { name: "Stop voice chat" }).first().click();
+      await startVoice(voice.page);
+      await expect(mode(name)).toHaveAttribute("aria-pressed", "true");
+      await voice.page.getByRole("button", { name: "Stop voice chat" }).first().click();
+      await voice.page.reload();
+      await openLapChat(voice, request, server.url);
+      await startVoice(voice.page);
+      await expect(mode(name)).toHaveAttribute("aria-pressed", "true");
+    }
+    expect(voice.errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test("E2E-7 silence sends nothing and only prose is spoken, in bounded requests", async ({ request }) => {
   const longSentence = `This single sentence ${"keeps going on about braking points and throttle traces, ".repeat(12)}until it finally ends.`;
   expect(longSentence.length).toBeGreaterThan(700);

@@ -74,11 +74,11 @@ function chat(cancelServerRun: () => Promise<void> = async () => {}) {
   };
   const spoken: string[] = [];
   const playedOut = Promise.withResolvers<void>();
-  const engine = { status: 200 };
+  const engine = { status: 200, started: Promise.resolve() };
   const host = {
     workletUrl: "",
     listenUrl: () => "",
-    createPlayer: () => ({ unlock: async () => {}, stop() {}, dispose() {}, play: () => ({ received: Promise.resolve(), started: Promise.resolve(), ended: playedOut.promise, cancel() {} }) }),
+    createPlayer: () => ({ unlock: async () => {}, stop() {}, dispose() {}, play: () => ({ received: Promise.resolve(), started: engine.started, ended: playedOut.promise, cancel() {} }) }),
     synthesize: async (text: string) => { spoken.push(text); return engine.status === 200 ? new Response("wav") : Response.json({ reason: "executable-missing" }, { status: engine.status }); },
   } as unknown as AssistantUiVoiceHost;
   const session = new VoiceSession(host, thread as unknown as AssistantRuntime["thread"], () => [], cancelServerRun);
@@ -236,6 +236,27 @@ describe("voice session", () => {
     expect(thread.cancels).toBe(0);
   });
 
+  test("the waveform hears speech but stays flat for quiet, muted and unpressed input", async () => {
+    const { session } = chat();
+    await listening(session);
+    const levels: { rms: number; speech: boolean }[] = [];
+    const unsubscribe = session.subscribeInput((level) => levels.push(level));
+    const heard = (rms: number) => { levels.length = 0; noise(0.1, rms); return { loud: levels.at(-1)!.rms > 0, speech: levels.at(-1)!.speech }; };
+    expect(heard(0.2)).toEqual({ loud: true, speech: true });
+    expect(heard(0.005)).toEqual({ loud: true, speech: false });
+    session.setMuted(true);
+    expect(heard(0.2)).toEqual({ loud: false, speech: false });
+    session.stop();
+    await listening(session, "push-to-talk");
+    expect(heard(0.2)).toEqual({ loud: false, speech: false });
+    session.setTalking(true);
+    expect(heard(0.2)).toEqual({ loud: true, speech: true });
+    unsubscribe();
+    levels.length = 0;
+    noise(0.1, 0.2);
+    expect(levels).toEqual([]);
+  });
+
   test("muting while holding Talk releases it", async () => {
     const { session } = chat();
     await listening(session, "push-to-talk");
@@ -307,13 +328,47 @@ describe("voice session", () => {
     expect(spoken).toEqual(["One."]);
   });
 
+  test("audio is preparing until the first sentence is heard, and again after a callout", async () => {
+    const { session, thread, engine } = chat();
+    const first = Promise.withResolvers<void>();
+    engine.started = first.promise;
+    thread.change(finished);
+    session.replay("1", ["One.", "Two."]);
+    await settle();
+    expect(session.getSnapshot()).toMatchObject({ replayId: "1", preparing: true });
+    first.resolve();
+    await settle();
+    expect(session.getSnapshot()).toMatchObject({ replayId: "1", preparing: false });
+    engine.started = new Promise(() => {});
+    session.setCallout(true);
+    expect(session.getSnapshot().preparing).toBe(false);
+    session.setCallout(false);
+    expect(session.getSnapshot().preparing).toBe(true);
+    session.stopReplay();
+    expect(session.getSnapshot()).toMatchObject({ replayId: null, preparing: false });
+  });
+
+  test("a spoken reply in voice mode is preparing only once it has text to speak", async () => {
+    const { session, thread, engine } = chat();
+    const first = Promise.withResolvers<void>();
+    engine.started = first.promise;
+    await listening(session);
+    thread.reply("1", "");
+    expect(session.getSnapshot()).toMatchObject({ phase: "thinking", preparing: false });
+    thread.reply("1", "Brake later into turn one. Then");
+    expect(session.getSnapshot()).toMatchObject({ phase: "thinking", preparing: true });
+    first.resolve();
+    await settle();
+    expect(session.getSnapshot()).toMatchObject({ phase: "speaking", preparing: false });
+  });
+
   test("a replay without the speech engine reports it until dismissed", async () => {
     const { session, thread, engine } = chat();
     engine.status = 503;
     thread.change(finished);
     session.replay("1", ["One."]);
     await settle();
-    expect(session.getSnapshot()).toMatchObject({ replayId: null, notice: "tts-missing" });
+    expect(session.getSnapshot()).toMatchObject({ replayId: null, preparing: false, notice: "tts-missing" });
     session.stop();
     expect(session.getSnapshot().notice).toBeNull();
   });

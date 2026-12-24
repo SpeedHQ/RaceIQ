@@ -24,7 +24,14 @@ export interface VoiceSnapshot extends TurnState {
   notice: SpeechNotice | null;
   /** The message being played again on request. */
   replayId: string | null;
+  /** Speech is being generated and nothing has been heard yet. */
+  preparing: boolean;
 }
+
+export interface InputLevel { rms: number; speech: boolean }
+type InputListener = (level: InputLevel, durationMs: number) => void;
+
+const SILENCE: InputLevel = { rms: 0, speech: false };
 
 type Thread = AssistantRuntime["thread"];
 type ThreadMessages = ReturnType<Thread["getState"]>["messages"];
@@ -35,8 +42,9 @@ function replyText(message: ThreadMessage): string {
 }
 
 export class VoiceSession {
-  private snapshot: VoiceSnapshot = { ...INITIAL_TURN, muted: false, talking: false, notice: null, replayId: null };
+  private snapshot: VoiceSnapshot = { ...INITIAL_TURN, muted: false, talking: false, notice: null, replayId: null, preparing: false };
   private readonly listeners = new Set<() => void>();
+  private readonly inputListeners = new Set<InputListener>();
   private controller: AbortController | null = null;
   private socket: WebSocket | null = null;
   private capture: Capture | null = null;
@@ -73,6 +81,12 @@ export class VoiceSession {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
+
+  /** Microphone level per captured frame, outside the snapshot so it never re-renders the chat. */
+  subscribeInput(listener: InputListener): () => void {
+    this.inputListeners.add(listener);
+    return () => { this.inputListeners.delete(listener); };
+  }
 
   getSnapshot = () => this.snapshot;
 
@@ -139,6 +153,7 @@ export class VoiceSession {
     this.speech = new SpeechQueue({
       synthesize: this.host.synthesize,
       player: this.player,
+      onPreparing: (preparing) => this.update({ preparing }),
       onSpeaking: () => this.dispatch({ type: "reply-audio" }),
       onDrained: () => this.finishSpeech(),
       onNotice: (notice) => this.update({ notice }),
@@ -220,20 +235,29 @@ export class VoiceSession {
 
   private readFrame({ pcm, rms, durationMs }: CaptureFrame): void {
     const { mode, muted, talking } = this.snapshot;
-    if (!this.ready || muted || (mode === "push-to-talk" && !talking)) return;
+    if (!this.ready || muted || (mode === "push-to-talk" && !talking)) {
+      this.reportInput(SILENCE, durationMs);
+      return;
+    }
     this.sendAudio(pcm);
-    if (mode === "auto") this.detectSpeech(rms, durationMs);
+    const speech = mode === "push-to-talk" || this.detectSpeech(rms, durationMs);
+    this.reportInput({ rms, speech }, durationMs);
+  }
+
+  private reportInput(level: InputLevel, durationMs: number): void {
+    for (const listener of this.inputListeners) listener(level, durationMs);
   }
 
   private sendAudio(pcm: CaptureFrame["pcm"]): void {
     if (pcm.length && this.socket?.readyState === WebSocket.OPEN) this.socket.send(pcm);
   }
 
-  private detectSpeech(rms: number, durationMs: number): void {
+  private detectSpeech(rms: number, durationMs: number): boolean {
     const quiet = rms < Math.max(MIN_SPEECH_RMS, this.noiseFloor * NOISE_FLOOR_RATIO);
     this.trackNoiseFloor(rms, quiet);
     if (quiet) this.hearQuiet(durationMs);
     else this.hearLoud(durationMs);
+    return !quiet;
   }
 
   private trackNoiseFloor(rms: number, quiet: boolean): void {

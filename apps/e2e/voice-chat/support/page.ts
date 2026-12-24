@@ -172,7 +172,6 @@ export const voiceBar = (page: Page) => page.getByRole("group", { name: "Voice c
 /** Turns voice chat on; the fake microphone file starts playing when this resolves. */
 export async function startVoice(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Start voice chat" }).click();
-  await page.getByRole("button", { name: "Start talking" }).click();
   await expect(voiceBar(page).getByRole("status")).toHaveText("Listening", { timeout: 60_000 });
 }
 

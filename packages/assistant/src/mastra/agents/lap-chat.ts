@@ -12,7 +12,7 @@ import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
 import type { GenerateLapAnalysis } from "@raceiq/assistant/mastra/tools/lap-analysis";
-import { CHAT_TONE_PROMPT, CORNER_COACHING_FORMAT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
+import { CHAT_TONE_PROMPT, CORNER_COACHING_FORMAT, DELTA_TABLE_PROMPT, TRACK_GUIDE_PROMPT } from "@raceiq/shared/integrations/ai/prompt-snippets";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { cornerAnswerRules, cornerCoachingStep, isGeneralPaceQuestion } from "../tools/corner-coaching";
 import { lapOverviewContextKey, lapOverviewTools } from "../tools/segment-gaps";
@@ -28,7 +28,7 @@ For broad coaching, setup and balance questions, start with the measured lap ins
 
 ${cornerAnswerRules}
 
-${CORNER_COACHING_FORMAT}
+${CORNER_COACHING_FORMAT}${DELTA_TABLE_PROMPT}
 
 When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. You may also request reference: "minimum-curvature" (RaceIQ geometric line) or reference: "personal" (line built from the driver's own laps, with per-corner brake/apex/throttle targets and predicted lap time). A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
 

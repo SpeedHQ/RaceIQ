@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MAX_CORNER_ACTIONS, parseCornerActions, resolveCornerKey, resolveTurnReference, splitCornerActionSpans, type TurnIdentity } from "@raceiq/lap-replay-contracts";
+import { cornerReferences, MAX_CORNER_ACTIONS, parseCornerActions, resolveCornerKey, resolveTurnReference, splitCornerActionSpans, type TurnIdentity } from "@raceiq/lap-replay-contracts";
 
 const turn = (number: number, name?: string, aliases?: string[]): TurnIdentity => ({
   key: `turn:${number}`,
@@ -149,5 +149,41 @@ describe("corner actions", () => {
     const text = "Nothing about the corner here";
     const parts = render(text, [{ span: { start: 0, end: 2 } }]);
     expect(parts).toEqual([{ kind: "text", text }]);
+  });
+});
+
+describe("corner references", () => {
+  const roster: TurnIdentity[] = [
+    { key: "t1", number: 1, name: "Paddock Hill Bend" },
+    { key: "t3", number: 3 },
+    { key: "t10", number: 10 },
+    { key: "t12-13", number: 12 },
+    { key: "t12", number: 12 },
+    { key: "t13", number: 13 },
+  ];
+  const found = (text: string) => cornerReferences(text, roster, "linked").map((action) => [action.label, action.cornerKey]);
+
+  test("finds every mention of a known turn, with its name when it matches", () => {
+    expect(found("**T1 (Paddock Hill Bend)** costs most. Turn 10 is fine, T1 again.")).toEqual([
+      ["T1 (Paddock Hill Bend)", "t1"],
+      ["Turn 10", "t10"],
+      ["T1", "t1"],
+    ]);
+  });
+
+  test("leaves unrelated brackets, unknown turns, code and existing links alone", () => {
+    expect(found("T1 (95 km/h), T99, `T3`, [T3](https://example.com), PIT1, T10x")).toEqual([["T1", "t1"]]);
+  });
+
+  test("links a combined corner as one and splits a span of separate corners", () => {
+    expect(found("T12-13 and T1–T3")).toEqual([["T12-13", "t12-13"], ["T1", "t1"], ["T3", "t3"]]);
+  });
+
+  test("a signed time after a turn is not a range", () => {
+    expect(found("| T3 | -0.064 s | and T10 -0.2 s")).toEqual([["T3", "t3"], ["T10", "t10"]]);
+  });
+
+  test("finds nothing without a loaded roster", () => {
+    expect(cornerReferences("T1", [], "solo")).toEqual([]);
   });
 });

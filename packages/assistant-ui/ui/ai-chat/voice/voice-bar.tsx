@@ -1,13 +1,15 @@
+import { AuiIf, ComposerPrimitive } from "@assistant-ui/react";
 import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
-import { Mic, MicOff, Square, X } from "lucide-react";
+import { Loader2, Mic, MicOff, X } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import type { AssistantUiMessages } from "../../../contracts";
 import { useAssistantUiHost } from "../../host";
-import { Button, useSettings } from "../../host-components";
+import { Button } from "../../host-components";
 import type { SpeechNotice } from "./speech-queue";
 import type { VoiceError, VoicePhase } from "./turn-machine";
 import { useVoiceControls, type VoiceControls } from "./voice-context";
 import type { VoiceSession, VoiceSnapshot } from "./voice-session";
+import { VoiceWaveform } from "./voice-waveform";
 
 const ERRORS: Record<VoiceError | SpeechNotice, keyof AssistantUiMessages> = {
   insecure: "ai_voice_error_insecure",
@@ -32,23 +34,12 @@ const PHASES = {
   speaking: "ai_voice_state_speaking",
 } as const satisfies Partial<Record<VoicePhase, keyof AssistantUiMessages>>;
 
-function isLocalEndpoint(endpoint: string): boolean {
-  if (!URL.canParse(endpoint)) return false;
-  return /^(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$/.test(new URL(endpoint).hostname);
-}
-
 const MODEL_STATES = {
   installed: "ai_voice_model_installed",
   installing: "ai_voice_model_installing",
   unsupported: "ai_voice_model_unsupported",
   missing: "ai_voice_model_missing",
 } as const satisfies Record<VoiceChatModelStatus["state"], keyof AssistantUiMessages>;
-
-function useCloudChat(): boolean {
-  const { displaySettings } = useSettings();
-  const provider = displaySettings.chatProvider || displaySettings.aiProvider;
-  return provider !== "openai-compatible" || !isLocalEndpoint(displaySettings.localEndpoint ?? "http://localhost:1234/v1");
-}
 
 function useErrorMessage() {
   const { m } = useAssistantUiHost();
@@ -59,7 +50,6 @@ export function VoiceBar() {
   const voice = useVoiceControls();
   const { m } = useAssistantUiHost();
   const message = useErrorMessage();
-  const cloud = useCloudChat();
   if (!voice) return null;
   const { snapshot, session, setup } = voice;
   const active = session.active;
@@ -67,16 +57,15 @@ export function VoiceBar() {
   if (!active && !setup.open && !problem) return null;
 
   return (
-    <div role="group" aria-label={m.ai_voice_title()} className="flex flex-col gap-1.5 rounded-xl border border-border/60 p-2 text-app-caption">
-      {cloud && (active || setup.open) && <p className="text-status-warning">{m.ai_voice_cloud_notice()}</p>}
+    <div role="group" aria-label={m.ai_voice_title()} className="flex flex-col items-center gap-2 py-2 text-center text-app-compact">
       {problem && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-center gap-2">
           <p role="alert" className="text-status-danger">{message(problem)}</p>
           <Button type="button" variant="app-outline" size="icon-xs" aria-label={m.common_close()} title={m.common_close()} onClick={voice.close}><X /></Button>
         </div>
       )}
       {setup.open && !active && <SetupPanel voice={voice} />}
-      {active && <ActivePanel snapshot={snapshot} session={session} onClose={voice.close} />}
+      {active && <ActivePanel voice={voice} />}
     </div>
   );
 }
@@ -85,7 +74,7 @@ function SetupPanel({ voice }: { voice: VoiceControls }) {
   const { m, formatBytes } = useAssistantUiHost();
   const { setup } = voice;
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+    <div className="flex flex-wrap items-center justify-center gap-2" aria-live="polite">
       {setup.status && (
         <p>
           {setup.status.downloadBytes > 0 && `${m.ai_voice_model_size({ size: formatBytes(setup.status.downloadBytes) })} · `}
@@ -121,31 +110,50 @@ interface ActiveProps {
   session: VoiceSession;
 }
 
-function ActivePanel({ snapshot, session, onClose }: ActiveProps & { onClose: () => void }) {
+function ActivePanel({ voice }: { voice: VoiceControls }) {
+  const { snapshot, session } = voice;
   const message = useErrorMessage();
   return (
     <>
-      <ActiveControls snapshot={snapshot} session={session} onClose={onClose} />
+      <ActiveStatus snapshot={snapshot} />
+      <VoiceWaveform session={session} />
       {snapshot.mode === "push-to-talk" && <TalkButton snapshot={snapshot} session={session} />}
-      {snapshot.partial && <p className="break-words text-app-text-muted">{snapshot.partial}</p>}
+      {snapshot.partial && <p className="max-w-full break-words text-app-text-muted">{snapshot.partial}</p>}
       {snapshot.notice && <p role="alert" className="text-status-danger">{message(snapshot.notice)}</p>}
+      <ActiveControls voice={voice} />
     </>
   );
 }
 
-function ActiveControls({ snapshot, session, onClose }: ActiveProps & { onClose: () => void }) {
+function ActiveStatus({ snapshot }: { snapshot: VoiceSnapshot }) {
   const { m } = useAssistantUiHost();
-  const phase = snapshot.phase in PHASES ? m[PHASES[snapshot.phase as keyof typeof PHASES]]() : "";
-  const muteLabel = snapshot.muted ? m.ai_voice_unmute() : m.ai_voice_mute();
+  const busy = snapshot.preparing || snapshot.phase === "loading" || snapshot.phase === "thinking";
+  const phase = snapshot.preparing ? m.ai_voice_state_preparing() : snapshot.phase in PHASES ? m[PHASES[snapshot.phase as keyof typeof PHASES]]() : "";
+  const listening = snapshot.phase === "listening" && !snapshot.muted;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span aria-hidden="true" className={snapshot.phase === "listening" && !snapshot.muted ? "size-2 rounded-full bg-app-accent motion-safe:animate-pulse" : "size-2 rounded-full bg-app-text-muted"} />
-      <p role="status" aria-live="polite" className="min-w-0 flex-1 font-medium">
+    <div className="flex min-h-7 items-center justify-center gap-2">
+      {busy
+        ? <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-app-accent" />
+        : <span aria-hidden="true" className={listening ? "size-2 rounded-full bg-app-accent motion-safe:animate-pulse" : "size-2 rounded-full bg-app-text-muted"} />}
+      <p role="status" aria-live="polite" className="min-w-0 font-medium">
         {snapshot.muted && snapshot.phase === "listening" ? m.ai_voice_state_muted() : phase}
       </p>
+      <AuiIf condition={(s) => s.thread.isRunning}>
+        <ComposerPrimitive.Cancel render={<Button type="button" variant="app-outline" size="app-sm" />}>{m.ai_chat_stop_generating()}</ComposerPrimitive.Cancel>
+      </AuiIf>
+    </div>
+  );
+}
+
+function ActiveControls({ voice }: { voice: VoiceControls }) {
+  const { m } = useAssistantUiHost();
+  const { snapshot, session } = voice;
+  const muteLabel = snapshot.muted ? m.ai_voice_unmute() : m.ai_voice_mute();
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2">
       <div role="group" aria-label={m.ai_voice_mode()} className="flex gap-1">
         {(["auto", "push-to-talk"] as const).map((mode) => (
-          <Button key={mode} type="button" aria-pressed={snapshot.mode === mode} variant={snapshot.mode === mode ? "app-primary" : "app-outline"} size="app-sm" onClick={() => session.setMode(mode)}>
+          <Button key={mode} type="button" aria-pressed={snapshot.mode === mode} variant={snapshot.mode === mode ? "app-primary" : "app-outline"} size="app-sm" onClick={() => voice.setMode(mode)}>
             {mode === "auto" ? m.ai_voice_mode_auto() : m.ai_voice_mode_ptt()}
           </Button>
         ))}
@@ -153,7 +161,7 @@ function ActiveControls({ snapshot, session, onClose }: ActiveProps & { onClose:
       <Button type="button" variant="app-outline" size="icon-sm" aria-pressed={snapshot.muted} aria-label={muteLabel} title={muteLabel} onClick={() => session.setMuted(!snapshot.muted)}>
         {snapshot.muted ? <MicOff /> : <Mic />}
       </Button>
-      <Button type="button" variant="destructive" size="icon-sm" aria-label={m.ai_voice_stop()} title={m.ai_voice_stop()} onClick={onClose}><Square /></Button>
+      <Button type="button" autoFocus variant="destructive" size="icon-sm" aria-label={m.ai_voice_stop()} title={m.ai_voice_stop()} onClick={voice.close}><X /></Button>
     </div>
   );
 }

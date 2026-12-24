@@ -47,6 +47,7 @@ export function TuneSetupChat({
 
   return (
     <ChatPanel
+      kind="experiment"
       keyTerms={keyTerms.filter((term): term is string => !!term)}
       api={`/api/experiments/${sessionId}/chat`}
       fetchHistory={(gen) => fetchTuneChatHistory(sessionId, gen)}

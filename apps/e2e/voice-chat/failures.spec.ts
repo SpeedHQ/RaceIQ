@@ -67,7 +67,6 @@ async function scenario(
 test("E2E-5 denied microphone", async ({ request }) => {
   await scenario(request, "denied", {}, { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream=deny"] }, async ({ voice }) => {
     await voice.page.getByRole("button", { name: "Start voice chat" }).click();
-    await voice.page.getByRole("button", { name: "Start talking" }).click();
     await expect(voice.page.getByRole("alert")).toContainText("Microphone access was denied.");
     await typedChatWorks(voice, ANSWER);
   });

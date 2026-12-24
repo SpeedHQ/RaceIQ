@@ -40,7 +40,7 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
         </div>,
         headerTarget,
       )}
-      <div className="flex max-h-[50%] min-h-0 shrink-0 flex-col gap-3 overflow-y-auto px-3 py-3">
+      <div className="flex max-h-[50%] min-h-0 shrink-0 flex-col gap-2 overflow-y-auto bg-app-surface px-3 py-2">
         {headerTarget === undefined && <PanelSectionHeader title={m.label_ai_analysis()} collapsed={analysisCollapsed} onToggle={() => setAnalysisCollapsed((collapsed) => !collapsed)} />}
         {!analysisCollapsed && (
             <InputsSection
@@ -60,6 +60,7 @@ export const CompareAiPanel = forwardRef<CompareAiPanelHandle, CompareAiPanelPro
             </Button>
           </div>}
           <ChatPanel
+            kind="compare"
             keyTerms={[...keyTerms, ...(trackSegments ?? []).map((segment) => segment.name)]}
             key={`${lapA.id}:${lapB.id}:${chatRemountKey}`}
             api={`/api/laps/${lapA.id}/compare/${lapB.id}/chat`}

@@ -133,7 +133,7 @@ const AttachmentUI: FC = () => {
                 <button
                   type="button"
                   className={cn(
-                    "aui-attachment-tile bg-muted relative size-14 cursor-pointer overflow-hidden rounded-[calc(var(--composer-radius)-var(--composer-padding))] border transition-opacity hover:opacity-75",
+                    "aui-attachment-tile bg-muted relative size-14 cursor-pointer overflow-hidden rounded-md border transition-opacity hover:opacity-75",
                     isError && "border-destructive",
                   )}
                   aria-label={m.ai_chat_attachment_aria({ type: typeLabel, status: isError ? m.ai_chat_upload_failed() : isUploading ? m.ai_chat_uploading() : "" })}
@@ -172,7 +172,7 @@ const AttachmentRemove: FC = () => {
       render={
         <TooltipIconButton
           tooltip={m.ai_chat_remove_file()}
-          className="aui-attachment-tile-remove text-muted-foreground hover:[&_svg]:text-destructive absolute end-1.5 top-1.5 size-3.5 rounded-full bg-app-text opacity-100 shadow-sm hover:bg-app-text! [&_svg]:text-app-on-filled"
+          className="aui-attachment-tile-remove text-muted-foreground hover:[&_svg]:text-destructive absolute end-1.5 top-1.5 size-3.5 rounded-full bg-app-text opacity-100 hover:bg-app-text! [&_svg]:text-app-on-filled"
           side="top"
         />
       }
@@ -234,7 +234,7 @@ export const ComposerAddAttachment: FC = () => {
           side="bottom"
           variant="ghost"
           size="icon"
-          className="aui-composer-add-attachment hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-full p-1 text-xs font-semibold"
+          className="aui-composer-add-attachment hover:bg-muted-foreground/15 dark:border-muted-foreground/15 dark:hover:bg-muted-foreground/30 size-7 rounded-md p-1 text-xs font-semibold"
           aria-label={m.ai_chat_add_attachment()}
         />
       }

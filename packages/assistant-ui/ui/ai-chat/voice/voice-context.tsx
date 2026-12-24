@@ -1,12 +1,12 @@
 import type { AssistantRuntime } from "@assistant-ui/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { VoiceChatMode, VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAssistantUiHost } from "../../host";
+import { useSaveSettings, useSettings } from "../../host-components";
 import { microphoneSupported } from "./capture";
 import { VoiceSession, type VoiceSnapshot } from "./voice-session";
 
-const STARTED_KEY = "raceiq-voice-chat-started";
 const STATUS_KEY = ["voice-chat-model"];
 
 export interface VoiceControls {
@@ -16,6 +16,7 @@ export interface VoiceControls {
   setup: { open: boolean; status?: VoiceChatModelStatus; failed: boolean; installing: boolean };
   toggle(): void;
   begin(): void;
+  setMode(mode: VoiceChatMode): void;
   install(): void;
   close(): void;
 }
@@ -38,9 +39,11 @@ function useSessionGuards(session: VoiceSession, calloutActive: boolean, disable
   }, [session]);
 }
 
-function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): Pick<VoiceControls, "setup" | "toggle" | "begin" | "install" | "close"> {
+function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): Pick<VoiceControls, "setup" | "toggle" | "begin" | "setMode" | "install" | "close"> {
   const { voice } = useAssistantUiHost();
   const queryClient = useQueryClient();
+  const { displaySettings } = useSettings();
+  const saveSettings = useSaveSettings();
   const [open, setOpen] = useState(false);
   const attemptRef = useRef(0);
 
@@ -63,10 +66,18 @@ function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): P
     onSuccess: (data) => queryClient.setQueryData(STATUS_KEY, data),
   });
 
+  // Settings update only after the save succeeds; until then the session holds the newest choice.
+  const lastMode = saveSettings.isPending ? session.getSnapshot().mode : (displaySettings.aiChatVoiceMode ?? "auto");
+
   const begin = () => {
-    localStorage.setItem(STARTED_KEY, "1");
     setOpen(false);
-    session.start(session.getSnapshot().mode);
+    session.start(lastMode);
+  };
+
+  const setMode = (mode: VoiceChatMode) => {
+    if (mode === session.getSnapshot().mode) return;
+    session.setMode(mode);
+    saveSettings.mutate({ aiChatVoiceMode: mode });
   };
 
   const toggle = () => {
@@ -74,11 +85,11 @@ function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): P
     const attempt = ++attemptRef.current;
     if (open) return setOpen(false);
     session.stop();
-    if (!microphoneSupported()) return session.start(session.getSnapshot().mode);
+    if (!microphoneSupported()) return session.start(lastMode);
     install.reset();
     setOpen(true);
     void queryClient.fetchQuery({ queryKey: STATUS_KEY, queryFn: voice.modelStatus, staleTime: 0, retry: false }).then((data) => {
-      if (attempt === attemptRef.current && data.state === "installed" && localStorage.getItem(STARTED_KEY)) begin();
+      if (attempt === attemptRef.current && data.state === "installed") begin();
     }, () => {});
   };
 
@@ -86,6 +97,7 @@ function useVoiceSetup(session: VoiceSession, api: string, routeKey: unknown): P
     setup: { open, status: status.data, failed: status.isError || install.isError, installing: install.isPending },
     toggle,
     begin,
+    setMode,
     install: () => install.mutate(),
     close: () => {
       attemptRef.current += 1;

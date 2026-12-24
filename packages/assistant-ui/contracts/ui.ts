@@ -8,8 +8,11 @@ import type { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { AiProvider } from "@raceiq/shared/integrations/ai/providers";
 import type { ChatGptPricingSnapshot } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import type { OpenAiReasoningLevel } from "@raceiq/shared/integrations/ai/openai-reasoning";
-import type { VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
+import type { VoiceChatMode, VoiceChatModelStatus } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { AssistantUiMessages } from "./messages";
+
+/** What a chat is about; decides the empty chat's title and starter questions. */
+export type ChatKind = "lap" | "compare" | "experiment" | "race-plan";
 
 export interface AssistantUiSpeechPlayback {
   received: Promise<void>;
@@ -47,6 +50,7 @@ export interface AssistantUiDisplaySettings {
   localEndpoint?: string;
   chatReasoningLevel?: OpenAiReasoningLevel;
   chatSubscriptionReasoningLevel?: OpenAiReasoningLevel | null;
+  aiChatVoiceMode?: VoiceChatMode;
   geminiApiKeySet?: boolean;
   openaiApiKeySet?: boolean;
   anthropicApiKeySet?: boolean;
@@ -98,7 +102,7 @@ export interface AssistantUiHost {
   AiModelPicker: ComponentType<{ id: string; value: string; onChange: (value: string) => void; models: AssistantUiModelInfo[]; explicit?: boolean; className?: string }>;
 
   useSettings: () => { displaySettings: AssistantUiDisplaySettings };
-  useSaveSettings: () => { mutate: (settings: { chatModel: string; chatThinkingBudget: null }) => void; isError: boolean };
+  useSaveSettings: () => { mutate: (settings: { chatModel: string; chatThinkingBudget: null } | { aiChatVoiceMode: VoiceChatMode }) => void; isError: boolean; isPending: boolean };
   useAiModelData: (selectedProviders: AiProvider[], keyStatus: Record<string, boolean>) => { aiModels?: AssistantUiModelsResponse; aiModelsFetching: boolean };
   modelsOrFallback: <T extends AssistantUiModelInfo>(provider: string, models: T[]) => (T | AssistantUiModelInfo)[];
   reasoningLevelLabels: Record<OpenAiReasoningLevel, string>;

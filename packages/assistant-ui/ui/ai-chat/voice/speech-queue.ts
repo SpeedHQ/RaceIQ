@@ -8,6 +8,8 @@ const MAX_PREEMPTED_RETRIES = 30;
 interface SpeechQueueOptions {
   synthesize: AssistantUiVoiceHost["synthesize"];
   player: AssistantUiSpeechPlayer;
+  /** True while speech is being generated and none of the reply has been heard yet. */
+  onPreparing: (preparing: boolean) => void;
   onSpeaking: () => void;
   onDrained: () => void;
   onNotice: (notice: SpeechNotice) => void;
@@ -24,6 +26,8 @@ export class SpeechQueue {
   private finished = false;
   private paused = false;
   private muted = false;
+  private audible = false;
+  private preparing = false;
 
   private readonly options: SpeechQueueOptions;
 
@@ -40,6 +44,7 @@ export class SpeechQueue {
     if (this.muted) return;
     this.finished = false;
     this.queue.push(...sentences.map((text) => ({ text, failures: 0, preempted: 0 })));
+    this.updatePreparing();
     void this.pump();
   }
 
@@ -59,6 +64,7 @@ export class SpeechQueue {
       }
       this.halt();
     } else {
+      this.updatePreparing();
       void this.pump();
     }
   }
@@ -75,6 +81,8 @@ export class SpeechQueue {
     this.controller = new AbortController();
     this.pumping = false;
     this.inflight = [];
+    this.audible = false;
+    this.updatePreparing();
     this.options.player.stop();
   }
 
@@ -128,6 +136,7 @@ export class SpeechQueue {
     if (signal.aborted) return;
     this.queue = [];
     this.muted = true;
+    this.updatePreparing();
     this.options.onNotice(body?.reason === "executable-missing" ? "tts-missing" : body?.reason === "crashed" ? "tts-crashed" : "tts-start-failed");
   }
 
@@ -135,11 +144,17 @@ export class SpeechQueue {
     const playback = this.options.player.play(body);
     const entry = { sentence, playback };
     this.inflight.push(entry);
-    void playback.started.then(() => { if (!signal.aborted) this.options.onSpeaking(); });
+    void playback.started.then(() => {
+      if (signal.aborted) return;
+      this.audible = true;
+      this.updatePreparing();
+      this.options.onSpeaking();
+    });
     void playback.ended.then(() => {
       const index = this.inflight.indexOf(entry);
       if (index < 0) return;
       this.inflight.splice(index, 1);
+      this.updatePreparing();
       this.checkDrained();
     });
     return playback;
@@ -162,7 +177,15 @@ export class SpeechQueue {
 
   private drop(notice: SpeechNotice): void {
     this.queue.shift();
+    this.updatePreparing();
     this.options.onNotice(notice);
+  }
+
+  private updatePreparing(): void {
+    const preparing = !this.audible && !this.paused && this.queue.length + this.inflight.length > 0;
+    if (preparing === this.preparing) return;
+    this.preparing = preparing;
+    this.options.onPreparing(preparing);
   }
 
   private checkDrained(): void {
