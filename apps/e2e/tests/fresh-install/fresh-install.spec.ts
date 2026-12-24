@@ -203,20 +203,21 @@ test.describe
     });
 
   for (const prefix of GAME_ROUTE_PREFIXES) {
-    test(`${prefix} tracks page lists tracks`, async ({ page }) => {
+    test(`${prefix} tracks and cars pages list the catalog before any driving`, async ({ page }) => {
       const { errors } = collectBrowserErrors(page, [/THREE\.GLTFLoader: Couldn't load texture/]);
       await page.goto(`/${prefix}/tracks`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("link", { name: "Tracks" })).toBeVisible();
 
-      // TrackViewer shows a summary "N with outlines, M without". Wait for it,
-      // then assert total tracks > 0.
-      const summary = page.getByText(/\d+ with outlines, \d+ without/);
-      await expect(summary).toBeVisible({ timeout: 10_000 });
-      const match = (await summary.textContent())?.match(/(\d+) with outlines, (\d+) without/);
-      const withOutlines = Number(match?.[1] ?? 0);
-      const withoutOutlines = Number(match?.[2] ?? 0);
-      expect(withOutlines + withoutOutlines, `${prefix} has no tracks`).toBeGreaterThan(0);
+      const noDriving = page.getByText("No driving yet. Drive a lap and it appears here.", { exact: true });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      const summary = page.getByText(/^\d+ venues you have not driven yet$/);
+      await expect(summary).toBeVisible();
+      expect(Number.parseInt(await summary.innerText(), 10), `${prefix} has no tracks`).toBeGreaterThan(0);
+      await assertImagesLoaded(page);
 
+      await page.goto(`/${prefix}/cars`, { waitUntil: "domcontentloaded" });
+      await expect(noDriving).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first()).toBeVisible();
       await assertImagesLoaded(page);
       expect(errors, `unexpected browser errors:\n${errors.join("\n")}`).toEqual([]);
     });
