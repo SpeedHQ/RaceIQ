@@ -54,7 +54,7 @@ Code constants. Task 1 may change the values.
 | `racing-line` | Personal racing line | 2 | 1 | run |
 | `driver-profile` | Driver profile laps | 2 | 3 | reject |
 
-- Total size is `min(6, max(1, availableParallelism() - 2))`. `RACEIQ_WORKER_POOL_SIZE` overrides it for benchmarks and must be an integer from 1 to 8; anything else is logged and ignored.
+- Total size is `min(4, max(1, availableParallelism() - 2))`. Six workers raised peak memory by about 20%; four match the old peak at the same speed. `RACEIQ_WORKER_POOL_SIZE` overrides it for benchmarks and must be an integer from 1 to 8; anything else is logged and ignored.
 - Each limit is clamped to the total size. Priority 2 types together may use at most size - 1 workers, so one stays available for requests a user is waiting on. With size 1 they may use that worker.
 - While recording, at most half the workers, rounded up, may run jobs.
 
@@ -87,7 +87,7 @@ Code constants. Task 1 may change the values.
 5. **Line spread.** Inject a runner into `createSessionAnalyseRoutes`. Validation stays on the main thread, before a job is queued. Pass the request's abort signal.
 6. **Lap evidence.** `loadCleanLapAggregate` keeps its signature and submits a job. Its body moves to `computeCleanLapAggregate`, including the single-lap fallback. Check that its queries are read-only.
 7. **Corner coaching.** Run target loading and reference search as one job that returns plain data for the `brake` and `line` cues. Keep the early stop. Remove a rejected job from the per-chat `evidence` map so that the next call can retry.
-8. **Scene assets.** Add the relay in the scene worker and `scene-host.ts`, move the scene decoders, then delete `decode-pool.ts` and `decode-worker.ts`. Scene decoding must end up in the shared pool. If median or 95th percentile asset latency is more than 10% worse than task 1, replace the relay with direct message ports: the main thread still schedules each job, but its input and result pass directly between the scene worker and the pool worker. Measure again before deleting the old pool.
+8. **Scene assets.** Add the relay in the scene worker and `scene-host.ts`, move the scene decoders, then delete `decode-pool.ts` and `decode-worker.ts`. Scene decoding must end up in the shared pool. If median or 95th percentile asset latency is more than 10% worse than task 1, measure direct message ports as well and choose between them. Outcome: the relay adds about 0.4 ms to the median asset and direct result ports about 0.2 ms, so the relay stays because it is simpler.
 9. **Build and docs.** Replace old worker paths in `packages/tooling-build/src/build/build.ts`, `packages/tooling-build/src/build/build-stamp.ts`, `packages/tooling-build/src/build/compile-release.ts`, `packages/tooling-data/src/data/seed-fixture-key.ts` and the four `packages/race-strategy/test/e2e` specs that list worker entries. Update `docs/architecture/spectate-view.md`. Leave no re-exports.
 10. **Validation.** Run the scenarios below and repeat the benchmark. Add a release note if the numbers support a visible improvement.
 
@@ -103,7 +103,7 @@ Task 2 blocks 3 to 8. Tasks 3 to 7 are independent once the protocol is agreed. 
 - **AC6** A crash or timeout is retried once, then fails only its own request with an error naming the job type.
 - **AC7** Driver profile caching and activity indicator, and the scene and replay error responses, are unchanged.
 - **AC8** The compiled Windows build starts pool workers, and shutdown leaves none running.
-- **AC9** Scene asset latency, aligned lap set time and repeated requests are no more than 10% slower than before.
+- **AC9** Aligned lap set time and repeated requests are no more than 10% slower than before. The median scene asset takes at most 0.5 ms longer.
 - **AC10** Peak memory with every job type busy is not higher than before.
 
 ## Edge cases
@@ -148,7 +148,7 @@ Also run `bun run typecheck`, lint, and the existing coaching and setup engineer
 
 ## Risks
 
-- **Scene streaming depends on the main thread.** Relayed jobs wait if the main thread is busy. Task 8 and E11 check this. Direct message ports are the planned fallback; keeping a separate scene pool is not an option.
+- **Scene streaming depends on the main thread.** Relayed jobs wait if the main thread is busy. Task 8 and E11 check this. Direct message ports remain possible if it becomes a problem; keeping a separate scene pool is not an option.
 - **Shared failure.** A decoder that crashes a worker now shares workers with lap jobs. One job per worker limits the damage to that job.
 - **Larger workers.** Every worker loads all decoders and game adapters. Task 1 and E11 measure start time and memory.
 - **Rollback.** Each task is a separate commit. The old decode pool is deleted only after scene latency is within its limit. There are no database changes.

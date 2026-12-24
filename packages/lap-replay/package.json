@@ -12,7 +12,7 @@
     "./server/racing-line-job": "./server/racing-line-job.ts",
     "./server/lap-job-tokens": "./server/lap-job-tokens.ts",
     "./server/lap-worker-jobs": "./server/lap-worker-jobs.ts",
-    "./server/scene-engine/server-adapters": "./server/scene-engine/server-adapters.ts",
+    "./server/scene-worker-jobs": "./server/scene-worker-jobs.ts",
     "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",
     "./test-support/opponents": "./server/opponent-routes.ts",
@@ -58,6 +58,7 @@
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
     "@raceiq/worker-pool": "workspace:*",
+    "effect": "4.2.1",
     "@raceiq/db": "workspace:*"
   },
   "devDependencies": {

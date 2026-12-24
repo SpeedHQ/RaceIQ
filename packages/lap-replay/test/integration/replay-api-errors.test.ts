@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { lapWorkerJobs } from "../../server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
-import { decodeWorkerServerAdapters } from "../../server/scene-engine/server-adapters";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { testServerAdapters } from "../support/server-games";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { deleteSession, insertSession } from "@raceiq/backend-core/db/session-queries";
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
@@ -11,7 +11,7 @@ import { packet } from "@raceiq/telemetry-core/test-support/telemetry/resolver";
 import { replayRoutes } from "../../server";
 
 initGameAdapters();
-decodeWorkerServerAdapters.forEach(registerServerGame);
+testServerAdapters.forEach(registerServerGame);
 beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => runWorkerJobsInline(null));
 

@@ -1,6 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
-import { readClient } from "@raceiq/db";
+import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
+import { closeDb, readClient } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
 import { listDiscoveredTracks } from "@raceiq/db/discovered-tracks";
 import { injectDiscoveredAMS2Identity } from "@raceiq/game-ams2-metadata/index";
@@ -8,10 +9,10 @@ import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { injectDiscoveredIRacingIdentity } from "@raceiq/game-iracing-metadata/index";
 import { injectDiscoveredLMUIdentity } from "@raceiq/game-lmu-metadata/index";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
+import { serveWorkerJobs } from "@raceiq/worker-pool/serve";
 import { initServerGameAdapters } from "../games/init";
 import { initMotecTargets } from "../games/motec-init";
 import { workerJobs } from "./jobs";
-import { serveWorkerJobs } from "./serve";
 
 initGameAdapters(featureFlags().gt7);
 initServerGameAdapters();
@@ -32,4 +33,11 @@ async function hydrateDiscoveredIdentities(): Promise<void> {
   injectDiscoveredAMS2Identity(await listDiscoveredCars("ams2"), await listDiscoveredTracks("ams2"));
 }
 
-serveWorkerJobs({ port: parentPort!, jobs: workerJobs, ready: configureReadConnection(), prepareLap: hydrateDiscoveredIdentities });
+serveWorkerJobs({
+  port: parentPort!,
+  jobs: workerJobs,
+  ready: configureReadConnection(),
+  prepareLap: hydrateDiscoveredIdentities,
+  invalidateLap: cacheDelete,
+  close: closeDb,
+});

@@ -1,9 +1,7 @@
 import type { MessagePort } from "node:worker_threads";
 import { Effect } from "effect";
-import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { errorMessage, type AnyWorkerJob } from "@raceiq/worker-pool/job";
-import type { WorkerMessage, WorkerReply } from "@raceiq/worker-pool/protocol";
-import { closeDb } from "@raceiq/db";
+import { errorMessage, type AnyWorkerJob } from "./job";
+import type { WorkerMessage, WorkerReply } from "./protocol";
 
 interface WorkerJobHost {
   readonly port: MessagePort;
@@ -11,9 +9,11 @@ interface WorkerJobHost {
   /** Settles once the worker's database connection is configured. */
   readonly ready: Promise<void>;
   prepareLap(): Promise<void>;
+  invalidateLap(lapId: number): void;
+  close(): void;
 }
 
-export function serveWorkerJobs({ port, jobs, ready, prepareLap }: WorkerJobHost): void {
+export function serveWorkerJobs({ port, jobs, ready, prepareLap, invalidateLap, close }: WorkerJobHost): void {
   const jobsByName = new Map(jobs.map((job) => [job.token.name, job]));
 
   async function runJob(name: string, input: unknown): Promise<void> {
@@ -28,10 +28,10 @@ export function serveWorkerJobs({ port, jobs, ready, prepareLap }: WorkerJobHost
 
   port.on("message", (message: WorkerMessage) => {
     if ("close" in message) {
-      closeDb();
+      close();
       port.close();
     } else if ("invalidate" in message) {
-      cacheDelete(message.invalidate);
+      invalidateLap(message.invalidate);
     } else if ("retire" in message) {
       for (const job of jobs) job.retire?.();
     } else {

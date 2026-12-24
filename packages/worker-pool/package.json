@@ -8,7 +8,8 @@
     "./config": "./config.ts",
     "./job": "./job.ts",
     "./pool": "./pool.ts",
-    "./protocol": "./protocol.ts"
+    "./protocol": "./protocol.ts",
+    "./serve": "./serve.ts"
   },
   "dependencies": {
     "effect": "4.2.1"

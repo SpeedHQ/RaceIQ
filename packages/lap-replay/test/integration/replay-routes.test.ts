@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { lapWorkerJobs } from "../../server/lap-worker-jobs";
 import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
-import { decodeWorkerServerAdapters } from "../../server/scene-engine/server-adapters";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
+import { testServerAdapters } from "../support/server-games";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { getGame } from "@raceiq/shared/games/registry";
 import { analyseSemanticIds } from "@raceiq/shared/games/metric-contracts";
@@ -24,7 +24,7 @@ import { createExperiment } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion } from "@raceiq/db/experiment-version-queries";
 import { importLapsToExperiment } from "@raceiq/backend-core/db/experiment-lap-queries";
 initGameAdapters();
-decodeWorkerServerAdapters.forEach(registerServerGame);
+testServerAdapters.forEach(registerServerGame);
 beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
 afterAll(() => runWorkerJobsInline(null));
 test("semantic replay requests F1 Analyse dependencies", () => {

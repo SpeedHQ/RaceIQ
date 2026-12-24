@@ -258,10 +258,10 @@ test("activity follows one job type and spans short gaps", async () => {
   expect(activity).toEqual([true, false]);
 });
 
-test("the pool size leaves two cores free, up to six workers, unless a valid override is set", () => {
+test("the pool size leaves two cores free, up to four workers, unless a valid override is set", () => {
   const rejected: string[] = [];
   const reject = (override: string) => { rejected.push(override); };
-  expect([1, 2, 3, 6, 8, 32].map((cores) => workerPoolSize(undefined, reject, cores))).toEqual([1, 1, 1, 4, 6, 6]);
+  expect([1, 2, 3, 6, 8, 32].map((cores) => workerPoolSize(undefined, reject, cores))).toEqual([1, 1, 1, 4, 4, 4]);
   expect(["1", "8"].map((override) => workerPoolSize(override, reject, 6))).toEqual([1, 8]);
   expect(rejected).toEqual([]);
   expect(["0", "9", "2.5", "", "four"].map((override) => workerPoolSize(override, reject, 6))).toEqual([4, 4, 4, 4, 4]);

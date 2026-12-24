@@ -29,7 +29,7 @@ export function workerPoolSize(override: string | undefined, onInvalidOverride: 
     if (/^[1-8]$/.test(override)) return Number(override);
     onInvalidOverride(override);
   }
-  return Math.min(6, Math.max(1, parallelism - 2));
+  return Math.min(4, Math.max(1, parallelism - 2));
 }
 
 export interface WorkerPoolLimits {

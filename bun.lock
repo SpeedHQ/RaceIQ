@@ -743,6 +743,7 @@
         "@raceiq/telemetry-core": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
         "@raceiq/worker-pool": "workspace:*",
+        "effect": "4.2.1",
         "hono": "5.0.3",
         "lucide-react": "^1.92.0",
         "react": "^19.3.1",

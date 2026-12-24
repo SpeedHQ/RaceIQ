@@ -26,7 +26,7 @@ interface FmSceneDecoders {
   "fm-texture": SceneDecoder<FmTextureInput, FmTextureResult | { missing: true }>;
 }
 
-/** Every scene decoder a decode worker can run. A game adds its decoders here. */
+/** Every scene decoder a pool worker can run. A game adds its decoders here. */
 export const sceneDecoders = {
   "evo-asset": evoAssetDecoder,
   "evo-ground-tile": evoGroundTileDecoder,
