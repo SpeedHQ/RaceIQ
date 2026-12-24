@@ -295,22 +295,23 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
 
-  test-suites:
+  # Kept apart from test-integration so that E2E and visual checks wait for the fast suites only.
+  test-fast:
     name: test (${{ matrix.suite }})
     timeout-minutes: 30
     needs: plan
     strategy:
       fail-fast: false
       matrix:
-        suite: [unit, tooling, integration]
-    runs-on:
+        suite: [unit, tooling]
+    runs-on: &suite-runner
       - mars-ubuntu-6vcpu-12gmem
       - mars-retry-3
-    env:
+    env: &suite-env
       BUN_TEST_WORKERS: "1"
       TURBO_SCM_BASE: ${{ github.event_name == 'push' && (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') || fromJSON(needs.plan.outputs.verification).base }}
       TURBO_SCM_HEAD: ${{ fromJSON(needs.plan.outputs.verification).head }}
-    steps:
+    steps: &suite-steps
       - uses: actions/checkout@v7
         with:
           ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
@@ -362,8 +363,25 @@ jobs:
           path: .turbo/cache
           key: ${{ steps.turbo-cache.outputs.key }}
 
+  test-integration:
+    name: test (${{ matrix.suite }})
+    timeout-minutes: 30
+    needs: plan
+    strategy:
+      matrix:
+        suite: [integration]
+    runs-on: *suite-runner
+    env: *suite-env
+    steps: *suite-steps
 
-  # Outside the test-suites matrix because the browser jobs wait for all of it. Pull requests skip it: it takes over 15 minutes.
+  seed-database:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.verification).browser.seedDatabase
+    uses: ./.github/workflows/seed-database.yml
+    with:
+      target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
+
+  # Outside test-integration because pull requests skip it: it takes about 14 minutes.
   test-recordings:
     name: test (recordings)
     if: github.event_name != 'pull_request'
@@ -459,23 +477,25 @@ jobs:
         with:
           command: audit
           comment: true
+  # A failed seed does not stop this job: rows that need no seed still run, and CI result names the seed.
   # Each E2E row downloads the dist built for its own runner OS and architecture. A row on a
   # platform the build job did not cover builds locally.
   playwright-e2e:
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-suites.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
-    needs: [plan, build, test, test-suites]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['playwright-e2e'] }}
+    needs: [plan, build, test, test-fast, seed-database]
     uses: ./.github/workflows/playwright-e2e.yml
     with:
       target-ref: ${{ fromJSON(needs.plan.outputs.verification).head }}
       paraglide-artifact: ${{ fromJSON(needs.plan.outputs.verification).artifacts.paraglide }}
       dist-artifact-prefix: ${{ needs.build.result == 'success' && 'raceiq-dist' || '' }}
       dist-platforms: ${{ needs.build.result == 'success' && needs.build.outputs.linux || '' }}
+      seed-ready: ${{ needs.seed-database.result == 'success' }}
       verification-plan: ${{ toJSON(fromJSON(needs.plan.outputs.verification).browser) }}
 
   visual-regression:
     name: visual-regression/compare
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-suites.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
-    needs: [plan, build, test, test-suites]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.test.result == 'success' && needs.test-fast.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.verification).expected['visual-regression'] }}
+    needs: [plan, build, test, test-fast]
     permissions:
       contents: read
       pull-requests: read
@@ -491,7 +511,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ always() }}
-    needs: [plan, build, macos-desktop, windows-desktop, test, test-suites, test-recordings, changelog, fallow, playwright-e2e, visual-regression]
+    needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:

@@ -40,6 +40,10 @@ on:
         description: Validated browser matrix and prerequisites. Omit for full verification.
         type: string
         default: ""
+      seed-ready:
+        description: Whether the caller uploaded the playwright-seeded-database artifact. Without a verification plan, this workflow seeds the database itself.
+        type: boolean
+        default: false
 
 jobs:
   prepare:
@@ -63,82 +67,11 @@ jobs:
   seed-database:
     name: Seed database
     needs: prepare
-    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'tunes') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
-    runs-on: ${{ inputs.seed-runner }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.5.0
-
-      # The seed is a pure function of the files the seeder can execute or read (import graph of
-      # prepare-seeded-database.ts and the scripts it spawns), the migrations, bun.lock and the fixtures it imports.
-      # UI-only, test-only and unrelated-source changes leave the key alone and skip the ~4 minute seed.
-      # The local seed cache (packages/tooling/test/seeded-database.ts) uses the same script.
-      # Bump the v2 prefix to force a rebuild.
-      - name: Hash seeder inputs
-        id: seed-fixtures
-        run: echo "hash=$(bun packages/tooling-data/src/data/seed-fixture-key.ts)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore seeded database cache
-        id: seed-cache
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
-
-      - uses: ./.github/actions/bun-cache
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-      - name: Install workspace dependencies
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        run: bun packages/tooling/ci/workflow-ops.ts install-retry
-
-      - name: Set fixture cache path
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
-      - name: Cache remote fixtures
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/raceiq-fixtures
-          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
-          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
-      - name: Pull seed fixtures
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        run: bun packages/tooling/ci/workflow-ops.ts pull-seed-fixtures
-      - name: Prepare seeded database
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        env:
-          DATA_DIR: apps/e2e/test-data-seed-producer
-        run: bun apps/e2e/support/server/prepare-seeded-database.ts
-
-      - name: Save seeded database cache
-        if: steps.seed-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          key: ${{ steps.seed-cache.outputs.cache-primary-key }}
-
-      - name: Upload seeded database
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-seeded-database
-          path: |
-            apps/e2e/test-data-seed-producer/app.db
-            apps/e2e/test-data-seed-producer/chat-memory.db
-            apps/e2e/test-data-seed-producer/sessions/
-          if-no-files-found: error
-          retention-days: 1
+    if: ${{ needs.prepare.result == 'success' && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'tunes') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
+    uses: ./.github/workflows/seed-database.yml
+    with:
+      target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
+      seed-runner: ${{ inputs.seed-runner }}
 
   playwright:
     name: E2E matrix
@@ -160,7 +93,7 @@ jobs:
       diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
       seed-database-artifact: ${{ (matrix.serverSet == 'seeded' || matrix.serverSet == 'tunes') && 'playwright-seeded-database' || '' }}
-      seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || needs.seed-database.result == 'success' }}
+      seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || inputs.seed-ready || needs.seed-database.result == 'success' }}
       verification-receipt: ${{ matrix.name }}
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
       dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
@@ -169,7 +102,7 @@ jobs:
   playwright-webgpu:
     name: WebGPU (software allowed; hardware not guaranteed)
     needs: [prepare, seed-database]
-    if: ${{ !cancelled() && needs.seed-database.result == 'success' && inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu }}
+    if: ${{ !cancelled() && (inputs.seed-ready || needs.seed-database.result == 'success') && inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu }}
     uses: ./.github/workflows/playwright.yml
     with:
       server-mode: compiled
@@ -207,7 +140,7 @@ jobs:
           PLAN: ${{ inputs.verification-plan || needs.prepare.outputs.plan }}
           PREPARE: ${{ needs.prepare.result }}
           STANDALONE: ${{ inputs.verification-plan == '' }}
-          SEED: ${{ needs.seed-database.result }}
+          SEED: ${{ inputs.seed-ready && 'success' || needs.seed-database.result }}
           MATRIX: ${{ needs.playwright.result }}
           WEBGPU: ${{ needs.playwright-webgpu.result }}
           ENABLE_WEBGPU: ${{ inputs.hardware-webgpu }}

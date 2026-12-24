@@ -140,9 +140,13 @@ scenario in a child process. The parent owns fixture cleanup after child exit:
 libSQL can retain native statement handles after client close, so GC or fixed
 delays are not a reliable file-release barrier.
 
-The Build & Test CI job limits Turbo to two concurrent test tasks and sets
-`BUN_TEST_WORKERS=1` for both affected and full runs to avoid nested test
-parallelism overwhelming constrained runners. Local suite defaults are unchanged.
+In CI, the unit and tooling suites run in `test-fast` and the integration suite
+in `test-integration`. E2E and visual checks wait for `build`, `test`, and
+`test-fast`, not for `test-integration`. An integration failure can appear while
+they run, and `CI result` is still red.
+Database seeding starts right after planning. The suite jobs set
+`BUN_TEST_WORKERS=1` so that nested test parallelism does not overwhelm the
+runners. Local suite defaults are unchanged.
 
 Root `bun run typecheck` delegates workspace checks to Turbo, which schedules
 independent tasks concurrently and respects declared task dependencies. The

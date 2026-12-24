@@ -15,10 +15,12 @@ const PREREQUISITES: Record<string, string[]> = {
   "macos-desktop": ["plan"],
   "windows-desktop": ["plan"],
   test: ["plan"],
-  "test-suites": ["plan"],
+  "test-fast": ["plan"],
+  "test-integration": ["plan"],
   "test-recordings": ["plan"],
-  "playwright-e2e": ["build", "test", "test-suites"],
-  "visual-regression": ["build", "test", "test-suites"],
+  "seed-database": ["plan"],
+  "playwright-e2e": ["build", "test", "test-fast"],
+  "visual-regression": ["build", "test", "test-fast"],
 };
 
 function expectedJobs(verification: string | undefined): Record<string, boolean> | null {

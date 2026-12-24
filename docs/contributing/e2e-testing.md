@@ -135,7 +135,7 @@ the PR base and head to select browser projects from Turbo task inputs. The
 compiled jobs run Playwright directly, without caching results. Fresh install,
 tunes, and unseeded tunes run independently. Selected seeded projects keep the
 existing seven shard indices and share one seed artifact. The WebGPU job keeps
-its existing runner eligibility and requests the seed separately. `record-demo`
+its existing runner eligibility. All seeded jobs share the database that `seed-database` prepares. `record-demo`
 remains outside the default gate.
 
 | CI invocation | `PW_SERVER_SET` | Playwright project(s) | Test boundary |
@@ -166,7 +166,7 @@ inventory is untrustworthy. Changes limited to unconsumed Markdown under
 
 The visual comparison job combines only the selected responsive or Storybook
 artifacts and checks their PR and base commit. Neither selected means no
-publication. The `Verification` check rejects failed, cancelled, or
+publication. The `CI result` check rejects failed, cancelled, or
 unexpectedly skipped selected jobs. Local selection does not prove runner
 allocation, artifact publication, or hardware rendering.
 

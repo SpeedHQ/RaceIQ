@@ -646,6 +646,8 @@ bun test ./packages/tooling/test/selection/ci-result.test.ts
 - `2.2-b`: a pull request with only a broken integration test ends red.
 - `2.2-c`: the median time from run start to the first E2E job, over ten runs, is recorded next to today's 22 minutes.
 
+**Result.** E2E and visual checks wait only for the build, static checks, and unit and tooling tests. Seeding starts right after planning, with its cache key unchanged. `CI result` names integration and seeding as separate jobs, so a failure in either keeps the run red; unit tests cover both cases. E2E jobs also wait for seeding, because a reusable workflow cannot wait for a job of its caller. Start times on real pull requests are not measured yet.
+
 **Validation.** S4.
 
 **Rollback.** Restore the old `needs` lists. The separate seeding workflow can stay.

@@ -21,10 +21,22 @@ describe("CI result", () => {
   });
 
   test("names the job that caused a required job to be skipped", () => {
-    const needs = run({ build: true, test: true, "test-suites": true, "playwright-e2e": true }, {
-      build: "success", test: "success", "test-suites": "failure", "playwright-e2e": "skipped",
+    const needs = run({ build: true, test: true, "test-fast": true, "playwright-e2e": true }, {
+      build: "success", test: "success", "test-fast": "failure", "playwright-e2e": "skipped",
     });
-    expect(evaluateRun(needs, false).problems).toEqual(["test-suites: failure", "playwright-e2e: skipped because of test-suites"]);
+    expect(evaluateRun(needs, false).problems).toEqual(["test-fast: failure", "playwright-e2e: skipped because of test-fast"]);
+  });
+
+  test("stays red when integration fails after E2E passed", () => {
+    const needs = run({ "test-integration": true, "playwright-e2e": true }, { "test-integration": "failure", "playwright-e2e": "success" });
+    expect(evaluateRun(needs, false).problems).toEqual(["test-integration: failure"]);
+  });
+
+  test("names failed seeding and accepts it as not needed", () => {
+    const failed = run({ "seed-database": true, "playwright-e2e": true }, { "seed-database": "failure", "playwright-e2e": "failure" });
+    expect(evaluateRun(failed, false).problems).toEqual(["seed-database: failure", "playwright-e2e: failure"]);
+    const notNeeded = run({ "seed-database": false }, { "seed-database": "skipped" });
+    expect(evaluateRun(notNeeded, false)).toEqual({ problems: [], summary: ["seed-database: not needed"] });
   });
 
   test("passes a documentation-only change and says what was not needed", () => {

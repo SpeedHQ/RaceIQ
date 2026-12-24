@@ -10,6 +10,7 @@
 - The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
+- Pull request CI now starts E2E and visual checks without waiting for integration tests, and prepares the seeded database right after planning.
 - Pull request CI now reuses passing unit, tooling and integration results for packages whose inputs did not change, while `main` still runs every test.
 - Unit tests now run before a push instead of before every commit, which makes a commit about a minute faster.
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.

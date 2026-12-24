@@ -94,7 +94,11 @@ describe("affected verification selector", () => {
     const nonPr = JSON.parse(run("--mode", "full", "--scope", "non-pr").stdout.toString());
     expect(nonPr.benchmark).toBe(false);
     expect(nonPr.expected.test).toBe(true);
+    expect(nonPr.expected["seed-database"]).toBe(false);
+    const { jobs } = Bun.YAML.parse(readFileSync(resolve(root, ".github/workflows/build-test.yml"), "utf8")) as { jobs: Record<string, unknown> };
+    expect(Object.keys(nonPr.expected).sort()).toEqual(Object.keys(jobs).filter((job) => job !== "plan" && job !== "ci-result").sort());
     const pr = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString());
+    expect(pr.expected["seed-database"]).toBe(true);
     expect(pr.nativeWebgpu).toBe(false);
     expect(pr.browserMatrix.length).toBeGreaterThan(0);
   });
@@ -228,6 +232,8 @@ describe("affected verification selector", () => {
       // Preserve the real workspace graph and task configuration without hashing unrelated source files.
       const fixtureFiles = [
         ".gitignore",
+        ".github/workflows/build-test.yml",
+        ".github/workflows/seed-database.yml",
         "UNRELEASED.md",
         "apps/client/index.html",
         "apps/client/src/main.tsx",
@@ -329,6 +335,7 @@ describe("affected verification selector", () => {
       expect(docs.browserMatrix).toHaveLength(0);
       expect(docs.seedDatabase || docs.nativeWebgpu || docs.responsive || docs.storybook || docs.build || docs.desktop).toBe(false);
       expect(docs.expected.test).toBe(true);
+      expect(docs.expected["seed-database"]).toBe(false);
     });
 
     const editLockfile = (lockEdit: (lock: string, version: string) => string, manifest = true) => {
@@ -423,8 +430,9 @@ describe("affected verification selector", () => {
     });
 
     scenario("verification workflow edits select the full inventory", () => {
-      expect(addGithubFile(".github/workflows/build-test.yml").reason)
-        .toBe("verification contract changed: .github/workflows/build-test.yml");
+      for (const path of [".github/workflows/build-test.yml", ".github/workflows/seed-database.yml"]) {
+        expect(select(path).reason).toBe(`verification contract changed: ${path}`);
+      }
     });
 
     scenario("a package markdown edit does not select browser or build work", () => {
@@ -606,6 +614,9 @@ describe("required workflow conclusions", () => {
       writeFileSync(resolve(receipts, "fresh.txt"), "fresh");
       expect(() => browser({ env }, require)).not.toThrow();
       expect(() => browser({ env: { ...env, MATRIX: "skipped" } }, require)).toThrow("MATRIX: unexpected skipped");
+      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "fresh", serverSet: "seeded" }], nativeWebgpu: false, seedDatabase: true }) };
+      expect(() => browser({ env: { ...seeded, SEED: "success" } }, require)).not.toThrow();
+      expect(() => browser({ env: seeded }, require)).toThrow("SEED: unexpected skipped");
     } finally {
       rmSync(receipts, { recursive: true, force: true });
     }
