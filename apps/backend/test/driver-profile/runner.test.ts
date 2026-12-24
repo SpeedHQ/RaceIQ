@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import { createHash } from "node:crypto";
@@ -10,7 +10,16 @@ import { driverProfilerAgent } from "../../src/ai/agents";
 import { driverProfilePoolKey, runDriverProfile } from "../../src/driver-profile/runner";
 import { initServerGameAdapters } from "../../src/games/init";
 import { driverRoutes } from "../../src/routes/driver-routes";
+import { createBackendWorkerPool } from "../../src/worker-pool/create";
+import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { recordFmSession } from "./support/fm-recording";
+
+const workerPool = createBackendWorkerPool({ size: 1 });
+beforeAll(() => installWorkerPool(workerPool));
+afterAll(async () => {
+  installWorkerPool(null);
+  await workerPool.close();
+});
 
 describe("driver profile runner", () => {
   test("provider configuration remains ready when background scheduling is off", async () => {

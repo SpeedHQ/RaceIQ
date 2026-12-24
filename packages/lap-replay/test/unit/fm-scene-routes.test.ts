@@ -1,8 +1,13 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fmSceneRoutes } from "../../server/fm-scene-routes";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import { sceneWorkerJobs } from "../../server/scene-worker-jobs";
+
+beforeAll(() => runWorkerJobsInline(sceneWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 function writeReversedTag(buffer: Buffer, offset: number, tag: string): void {
   for (let i = 0; i < 4; i++) buffer[offset + i] = tag.charCodeAt(3 - i);

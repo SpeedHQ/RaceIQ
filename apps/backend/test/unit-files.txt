@@ -62,7 +62,6 @@ apps/backend/test/experiments/arms/stats-guardrails.test.ts
 apps/backend/test/experiments/arms/stream-degradation.test.ts
 apps/backend/test/experiments/arms/stream-equivalence.test.ts
 apps/backend/test/experiments/arms/stream-memory-budget.test.ts
-apps/backend/test/games/shared/decode-worker-adapters.test.ts
 apps/backend/test/games/shared/parser.test.ts
 apps/backend/test/games/shared/release-game-registration.test.ts
 apps/backend/test/lap-analysis/clean-lap-aggregate.test.ts

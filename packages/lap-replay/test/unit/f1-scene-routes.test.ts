@@ -1,9 +1,14 @@
-import { expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { f1SceneRoutes } from "../../server/f1-scene-routes";
 import { sceneRoutes } from "../../server/scene-host";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+import { sceneWorkerJobs } from "../../server/scene-worker-jobs";
+
+beforeAll(() => runWorkerJobsInline(sceneWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 const venue = (query: string) => f1SceneRoutes.request(`/api/replay/f1-scene/venue?${query}`);
 const mesh = (resourceBase: string, id = 0) => f1SceneRoutes.request(`${resourceBase}/mesh/${id}`);

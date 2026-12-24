@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { createExperiment, setSessionHead } from "@raceiq/db/experiment-queries";
 import { createExperimentVersion, getExperimentVersion } from "@raceiq/db/experiment-version-queries";
@@ -8,8 +8,13 @@ import { experimentVersions, experiments, laps, sessions } from "@raceiq/db/sche
 import { cacheDelete, cacheSet } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { resolveExperimentChatBranch } from "../../src/experiments/chat-branch-context";
-import { loadCleanLapAggregate } from "../../src/experiments/lap-evidence/aggregate";
+import { loadCleanLapAggregate } from "../../src/experiments/lap-evidence/load";
 import { loadActiveExperimentContext } from "../../src/experiments/setup-lineage";
+import { lapEvidenceWorkerJob } from "../../src/worker-pool/jobs/lap-evidence";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
+
+beforeAll(() => runWorkerJobsInline([lapEvidenceWorkerJob]));
+afterAll(() => runWorkerJobsInline(null));
 
 const sessionIds: number[] = [];
 const raceSessionIds: number[] = [];

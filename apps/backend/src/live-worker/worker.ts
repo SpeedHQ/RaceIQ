@@ -25,7 +25,6 @@ import {
   livePipelineState, previewLivePacket, recoverDeletedSessions, setLiveIssuesEnabled, setSessionResultFinalizer, stopMaintenanceTasks,
 } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { subscribe as subscribePipelineEvents } from "@raceiq/event-pipeline";
-import { buildRacingLineOnPool } from "@raceiq/lap-replay/server/racing-line-job";
 import { getActiveStrategySessionId, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
 import { publishRacePlansChanged } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
@@ -104,7 +103,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   setSessionResultFinalizer((sessionId, gameId) => host.call("finalizeSessionResult", sessionId, gameId));
   setDashboardPublicationNotifier(() => send({ type: "dashboard-updated" }));
   registerDriverProfileLapNotifier((gameId) => send({ type: "driver-profile-lap", gameId }));
-  setRacingLineBuildRunner(buildRacingLineOnPool);
+  setRacingLineBuildRunner((job) => host.call("buildRacingLine", job));
   registerTrackSegmentsResolver(async (gameId, trackIdentity) => (await resolveTrackSegments(trackIdentity, gameId)).segments);
 
   let applyingHostEvent = false;
