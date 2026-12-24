@@ -4,7 +4,7 @@
   "layout": "full",
   "layoutName": "Circuit",
   "name": "Mount Panorama Circuit",
-  "source": "Official corner names, sequential numbering of detected corners",
+  "source": "23-turn numbered map, https://cardoracing.com/resources/wp-content/uploads/2021/06/CRS-Mount-Panorama.pdf; turn positions measured from centerline curvature",
   "corners": [
     {
       "number": 1,
@@ -19,71 +19,117 @@
     {
       "number": 3,
       "name": "The Cutting",
-      "direction": "left"
+      "direction": "left",
+      "group": "The Cutting"
     },
     {
       "number": 4,
-      "name": "Reid Park",
-      "direction": "right"
+      "name": "The Cutting",
+      "direction": "left",
+      "group": "The Cutting"
     },
     {
       "number": 5,
+      "name": "Griffin's Mount",
+      "direction": "right"
+    },
+    {
+      "number": 6,
+      "name": "Reid Park",
+      "direction": "right",
+      "group": "Reid Park"
+    },
+    {
+      "number": 7,
+      "name": "Reid Park",
+      "direction": "left",
+      "group": "Reid Park"
+    },
+    {
+      "number": 8,
+      "name": "Frog Hollow",
+      "direction": "left"
+    },
+    {
+      "number": 9,
       "name": "Sulman Park",
       "direction": "left"
     },
     {
-      "number": 6,
+      "number": 10,
       "name": "McPhillamy Park",
       "direction": "left"
     },
     {
-      "number": 7,
+      "number": 11,
+      "name": "Skyline",
+      "direction": "right"
+    },
+    {
+      "number": 12,
+      "name": "The Esses",
+      "direction": "left",
+      "group": "The Esses"
+    },
+    {
+      "number": 13,
       "name": "The Esses",
       "direction": "right",
       "group": "The Esses"
     },
     {
-      "number": 8,
-      "name": "",
+      "number": 14,
+      "name": "The Esses",
       "direction": "left",
       "group": "The Esses"
     },
     {
-      "number": 9,
-      "name": "The Dipper",
+      "number": 15,
+      "name": "The Esses",
       "direction": "right",
       "group": "The Esses"
     },
     {
-      "number": 10,
-      "name": "",
+      "number": 16,
+      "name": "The Esses",
       "direction": "left",
       "group": "The Esses"
     },
     {
-      "number": 11,
-      "name": "",
+      "number": 17,
+      "name": "The Dipper",
       "direction": "right"
     },
     {
-      "number": 12,
+      "number": 18,
       "name": "Forrest's Elbow",
       "direction": "left"
     },
     {
-      "number": 13,
+      "number": 19,
+      "name": "",
+      "direction": "left"
+    },
+    {
+      "number": 20,
+      "name": "The Chase",
+      "direction": "right",
+      "group": "The Chase"
+    },
+    {
+      "number": 21,
       "name": "The Chase",
       "direction": "left",
       "group": "The Chase"
     },
     {
-      "number": 14,
-      "name": "",
+      "number": 22,
+      "name": "The Chase",
       "direction": "right",
       "group": "The Chase"
     },
     {
-      "number": 15,
+      "number": 23,
       "name": "Murray's Corner",
       "direction": "left"
     }
@@ -94,11 +140,11 @@
       "name": "Mountain Straight"
     },
     {
-      "after": 12,
+      "after": 19,
       "name": "Conrod Straight"
     },
     {
-      "after": 15,
+      "after": 23,
       "name": "Pit Straight",
       "group": "Pit Straight"
     }

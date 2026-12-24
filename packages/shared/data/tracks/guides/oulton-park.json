@@ -15,7 +15,7 @@
     {
       "key": "cascades",
       "name": "Cascades",
-      "numbers": [2, 3],
+      "numbers": [2],
       "type": "fast, downhill, blind left-hander",
       "technique": "Commit through the blind crest, trust the line and carry speed downhill",
       "trap": "Lifting on the blind entry loses significant momentum"
@@ -23,15 +23,15 @@
     {
       "key": "island-bend",
       "name": "Island Bend",
-      "numbers": [4],
-      "type": "fast right-hander",
+      "numbers": [3],
+      "type": "fast left-hander",
       "technique": "Smooth, committed steering, carry speed through the sweeping radius",
       "trap": "Any correction mid-corner scrubs speed"
     },
     {
       "key": "lodge-corner",
       "name": "Lodge Corner",
-      "numbers": [5],
+      "numbers": [11],
       "type": "final tight corner onto the pit straight",
       "technique": "Late apex, clean exit is critical — feeds the run to the line",
       "trap": "Poor exit here costs time down the entire straight"

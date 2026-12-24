@@ -193,8 +193,9 @@ for (const shot of SPECTATE_SHOTS) {
 test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
   await p.goto("/f125/cars", { waitUntil: "domcontentloaded" });
-  await p.getByTitle("Table view").waitFor({ state: "visible" });
-  await p.getByTitle("Table view").click();
+  await expect(p.getByTestId("logbook-detail")).toBeVisible();
+  await p.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first().click();
+  await expect(p.getByTestId("logbook-shelf")).toBeVisible();
   await p.waitForTimeout(1500);
   await p.screenshot({
     path: `${SCREENSHOT_DIR}/car-catalogue-f125-table.png`,
@@ -205,8 +206,9 @@ test("screenshot: car-catalogue-f125-table", async ({ page: p }) => {
 test("screenshot: car-catalogue-forza-grid", async ({ page: p }) => {
   await p.addInitScript(() => localStorage.setItem("forza-onboarding-complete", "true"));
   await p.goto("/fm23/cars", { waitUntil: "domcontentloaded" });
-  await p.getByTitle("Grid view").waitFor({ state: "visible" });
-  await p.getByTitle("Grid view").click();
+  await expect(p.getByTestId("logbook-detail")).toBeVisible();
+  await p.getByTestId("logbook-shelves").getByRole("button", { expanded: false }).first().click();
+  await expect(p.getByTestId("logbook-shelf")).toBeVisible();
   await p.waitForTimeout(1500);
   await p.screenshot({
     path: `${SCREENSHOT_DIR}/car-catalogue-forza-grid.png`,

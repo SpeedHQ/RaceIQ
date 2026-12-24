@@ -1,0 +1,93 @@
+name: Seed the E2E database
+
+on:
+  workflow_call:
+    inputs:
+      target-ref:
+        description: "Branch or ref whose seeder prepares the database"
+        required: false
+        type: string
+      seed-runner:
+        description: "Runner label for the seed database job"
+        required: false
+        type: string
+        default: mars-ubuntu-2vcpu-3gmem
+
+jobs:
+  seed-database:
+    name: Seed database
+    runs-on: ${{ inputs.seed-runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target-ref }}
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      # The seed is a pure function of the files the seeder can execute or read (import graph of
+      # prepare-seeded-database.ts and the scripts it spawns), the migrations, bun.lock and the fixtures it imports.
+      # UI-only, test-only and unrelated-source changes leave the key alone and skip the ~4 minute seed.
+      # The local seed cache (packages/tooling/test/seeded-database.ts) uses the same script.
+      # Bump the v2 prefix to force a rebuild.
+      - name: Hash seeder inputs
+        id: seed-fixtures
+        run: echo "hash=$(bun packages/tooling-data/src/data/seed-fixture-key.ts)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore seeded database cache
+        id: seed-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
+          key: playwright-seeded-database-v2-${{ runner.os }}-${{ steps.seed-fixtures.outputs.hash }}
+
+      - uses: ./.github/actions/bun-cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+      - name: Install workspace dependencies
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        run: bun packages/tooling/ci/workflow-ops.ts install-retry
+
+      - name: Set fixture cache path
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: echo "RACEIQ_FIXTURES_CACHE=$RUNNER_TEMP/raceiq-fixtures" >> "$GITHUB_ENV"
+      - name: Cache remote fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/raceiq-fixtures
+          key: raceiq-fixtures-seed-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
+          restore-keys: raceiq-fixtures-seed-${{ runner.os }}-
+      - name: Pull seed fixtures
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        run: bun packages/tooling/ci/workflow-ops.ts pull-seed-fixtures
+      - name: Prepare seeded database
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        env:
+          DATA_DIR: apps/e2e/test-data-seed-producer
+        run: bun apps/e2e/support/server/prepare-seeded-database.ts
+
+      - name: Save seeded database cache
+        if: steps.seed-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
+          key: ${{ steps.seed-cache.outputs.cache-primary-key }}
+
+      - name: Upload seeded database
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-seeded-database
+          path: |
+            apps/e2e/test-data-seed-producer/app.db
+            apps/e2e/test-data-seed-producer/chat-memory.db
+            apps/e2e/test-data-seed-producer/sessions/
+          if-no-files-found: error
+          retention-days: 1

@@ -94,6 +94,15 @@ bun run test:all
 
 Backend type checking uses `bun run --cwd apps/backend typecheck`. It forces a full composite check rather than trusting incremental state: TypeScript 7.0.2 produced a locationless TS2589 on incremental runs while fresh checks passed. No diagnostics are disabled.
 
+## Git hooks
+
+`bun install` installs the hooks in `lefthook.yml`. A commit checks locale message keys, generated catalogs, types, test ownership and lint. A push with code changes also runs the unit tests of the affected packages. Try them without committing or pushing:
+
+```bash
+bunx lefthook run pre-commit
+bunx lefthook run pre-push
+```
+
 ## Effect scheduled work
 
 Effect 4 is used by backend-core for scheduled recording maintenance and by backend tests for virtual-clock coverage. Dependencies are declared in the workspace: `effect` in `server` (runtime), `effect` in `apps/backend` (test-only `TestClock` usage), and root `@effect/tsgo` for compiler diagnostics. Install or refresh workspace dependencies with:
