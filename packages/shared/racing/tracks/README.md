@@ -73,6 +73,10 @@ The repaired track/game lists use native CSV arc length and circuit-map landmark
 | Fuji | AC Evo | [FIA WEC guide](https://storage.googleapis.com/fiawec-prod/assets/fileuploads/5d/8a/5d8a3c3a63038.pdf) |
 | Misano | ACC | [Corner names and directions](https://sport.sky.it/motogp/motogp-misano-curve) |
 | Valencia | ACC | [Official circuit guide](https://www.circuitricardotormo.com/circuito/) |
+| Brands Hatch | ACC, AC Evo, FM 2023 | [TSL Timing 11-turn map](https://msvstatic.blob.core.windows.net/documents/BSB%2024-11%20TK%20MAP%20071024.pdf) |
+| Brands Hatch Indy | AC Evo, FM 2023 | [TSL Timing corner names, page 2](https://msvstatic.blob.core.windows.net/championship-results/Session-2678.pdf); [total of 7](https://www.brandshatch.co.uk/about/circuit-layouts) |
+| Daytona | FM 2023 | [Numbered 12-turn map, page 5](https://register.champcar.org/events/files/supplementalrules/571.pdf) |
+| Lime Rock | FM 2023 | [IMSA 7-turn map](https://www.imsa.com/wp-content/uploads/sites/32/2023/07/12/Lime-Rock-2023-v2-Track-Map.pdf) |
 
 Map correspondence matters beyond counts: Montréal T10 is the main hairpin and T11 its weak exit bend; Imola T16 is the right-hand kink before the two Rivazza left-handers; Red Bull Ring T7 is left and T8 right. Spa T15 is Paul Frère, while T16/T17 are Blanchimont. Shanghai T15 uses the secondary hairpin-exit curvature peak, not the nearly straight run to T16.
 

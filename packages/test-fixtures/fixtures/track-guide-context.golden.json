@@ -227,8 +227,8 @@
       ]
     },
     "brands-hatch": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nCompact 3.9km British circuit with dramatic elevation changes, blind crests, and the iconic Paddock Hill Bend. Natural amphitheatre setting. Technical and flowing, demanding precision on bumpy surfaces.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Paddock Hill Bend (1) [fast downhill right (T1)]: Brake after the 'two' board while slightly turning in. Blind apex — the corner drops away steeply. Late apex, let car drift to exit. TRAP: Braking too late into the blind downhill; understeer into the gravel\n• Druids (2) [slow uphill hairpin (T2)]: Hard braking uphill, 1st or 2nd gear. Late apex, progressive throttle on exit. TRAP: Locking fronts on the uphill approach; early apex kills exit speed down Graham Hill\n• Graham Hill Bend (3) [medium-speed downhill left (T3)]: Brake before outside kerbing starts, 2nd gear, mid-point apex. Don't cut inside kerb (causes TC/spin). TRAP: Too much inside kerb causes instability on the bumpy downhill\n• Surtees (4) [uphill off-camber left (T4)]: Tricky off-camber corner — brake at the 'one' board, trail brake in. Good exit feeds long straight to Hawthorn. TRAP: Off-camber catches out — understeer on entry is common; need good car rotation\n• Hawthorn Bend (5) [fastest corner on circuit (T5)]: Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP. TRAP: Not committing to the speed — hesitation here costs hugely\n• Westfield Bend (6) [medium-fast right (T6)]: Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting. TRAP: Not using enough kerb — track limits are lenient here, exploit them\n• Sheene Curve (8) [two fast rights: Dingle Dell, then Sheene (T7-T8)]: Smooth inputs at speed, carry momentum through both parts. TRAP: Over-driving Dingle Dell leaves the car off line for Sheene\n• Clark Curve (10) [long right onto the start/finish straight (T10)]: Clean exit onto start/finish straight — exit speed is critical. TRAP: Running wide loses speed all the way down the pit straight\n\nPriority corners (most impactful on lap time): Paddock Hill Bend (1), Surtees (4), Hawthorn Bend (5), Clark Curve (10)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
-      "ctxNoSlug": "\n--- Expert Track Guide ---\nCompact 3.9km British circuit with dramatic elevation changes, blind crests, and the iconic Paddock Hill Bend. Natural amphitheatre setting. Technical and flowing, demanding precision on bumpy surfaces.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Paddock Hill Bend [fast downhill right (T1)]: Brake after the 'two' board while slightly turning in. Blind apex — the corner drops away steeply. Late apex, let car drift to exit. TRAP: Braking too late into the blind downhill; understeer into the gravel\n• Druids [slow uphill hairpin (T2)]: Hard braking uphill, 1st or 2nd gear. Late apex, progressive throttle on exit. TRAP: Locking fronts on the uphill approach; early apex kills exit speed down Graham Hill\n• Graham Hill Bend [medium-speed downhill left (T3)]: Brake before outside kerbing starts, 2nd gear, mid-point apex. Don't cut inside kerb (causes TC/spin). TRAP: Too much inside kerb causes instability on the bumpy downhill\n• Surtees [uphill off-camber left (T4)]: Tricky off-camber corner — brake at the 'one' board, trail brake in. Good exit feeds long straight to Hawthorn. TRAP: Off-camber catches out — understeer on entry is common; need good car rotation\n• Hawthorn Bend [fastest corner on circuit (T5)]: Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP. TRAP: Not committing to the speed — hesitation here costs hugely\n• Westfield Bend [medium-fast right (T6)]: Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting. TRAP: Not using enough kerb — track limits are lenient here, exploit them\n• Sheene Curve [two fast rights: Dingle Dell, then Sheene (T7-T8)]: Smooth inputs at speed, carry momentum through both parts. TRAP: Over-driving Dingle Dell leaves the car off line for Sheene\n• Clark Curve [long right onto the start/finish straight (T10)]: Clean exit onto start/finish straight — exit speed is critical. TRAP: Running wide loses speed all the way down the pit straight\n\nPriority corners (most impactful on lap time): Paddock Hill Bend, Surtees, Hawthorn Bend, Clark Curve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nCompact 3.9km British circuit with dramatic elevation changes, blind crests, and the iconic Paddock Hill Bend. Natural amphitheatre setting. Technical and flowing, demanding precision on bumpy surfaces.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Paddock Hill Bend (1) [fast downhill right (T1)]: Brake after the 'two' board while slightly turning in. Blind apex — the corner drops away steeply. Late apex, let car drift to exit. TRAP: Braking too late into the blind downhill; understeer into the gravel\n• Druids (2) [slow uphill hairpin (T2)]: Hard braking uphill, 1st or 2nd gear. Late apex, progressive throttle on exit. TRAP: Locking fronts on the uphill approach; early apex kills exit speed down Graham Hill\n• Graham Hill Bend (3) [medium-speed downhill left (T3)]: Brake before outside kerbing starts, 2nd gear, mid-point apex. Don't cut inside kerb (causes TC/spin). TRAP: Too much inside kerb causes instability on the bumpy downhill\n• Surtees (4) [uphill off-camber left (T4)]: Tricky off-camber corner — brake at the 'one' board, trail brake in. Good exit feeds long straight to Hawthorn. TRAP: Off-camber catches out — understeer on entry is common; need good car rotation\n• Hawthorn Bend (6) [fastest corner on circuit (T6)]: Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP. TRAP: Not committing to the speed — hesitation here costs hugely\n• Westfield Bend (7) [medium-fast right (T7)]: Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting. TRAP: Not using enough kerb — track limits are lenient here, exploit them\n• Sheene Curve (9) [two fast rights: Dingle Dell, then Sheene (T8-T9)]: Smooth inputs at speed, carry momentum through both parts. TRAP: Over-driving Dingle Dell leaves the car off line for Sheene\n• Clark Curve (11) [long right onto the start/finish straight (T11)]: Clean exit onto start/finish straight — exit speed is critical. TRAP: Running wide loses speed all the way down the pit straight\n\nPriority corners (most impactful on lap time): Paddock Hill Bend (1), Surtees (4), Hawthorn Bend (6), Clark Curve (11)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxNoSlug": "\n--- Expert Track Guide ---\nCompact 3.9km British circuit with dramatic elevation changes, blind crests, and the iconic Paddock Hill Bend. Natural amphitheatre setting. Technical and flowing, demanding precision on bumpy surfaces.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Paddock Hill Bend [fast downhill right (T1)]: Brake after the 'two' board while slightly turning in. Blind apex — the corner drops away steeply. Late apex, let car drift to exit. TRAP: Braking too late into the blind downhill; understeer into the gravel\n• Druids [slow uphill hairpin (T2)]: Hard braking uphill, 1st or 2nd gear. Late apex, progressive throttle on exit. TRAP: Locking fronts on the uphill approach; early apex kills exit speed down Graham Hill\n• Graham Hill Bend [medium-speed downhill left (T3)]: Brake before outside kerbing starts, 2nd gear, mid-point apex. Don't cut inside kerb (causes TC/spin). TRAP: Too much inside kerb causes instability on the bumpy downhill\n• Surtees [uphill off-camber left (T4)]: Tricky off-camber corner — brake at the 'one' board, trail brake in. Good exit feeds long straight to Hawthorn. TRAP: Off-camber catches out — understeer on entry is common; need good car rotation\n• Hawthorn Bend [fastest corner on circuit (T6)]: Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP. TRAP: Not committing to the speed — hesitation here costs hugely\n• Westfield Bend [medium-fast right (T7)]: Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting. TRAP: Not using enough kerb — track limits are lenient here, exploit them\n• Sheene Curve [two fast rights: Dingle Dell, then Sheene (T8-T9)]: Smooth inputs at speed, carry momentum through both parts. TRAP: Over-driving Dingle Dell leaves the car off line for Sheene\n• Clark Curve [long right onto the start/finish straight (T11)]: Clean exit onto start/finish straight — exit speed is critical. TRAP: Running wide loses speed all the way down the pit straight\n\nPriority corners (most impactful on lap time): Paddock Hill Bend, Surtees, Hawthorn Bend, Clark Curve\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "brands-hatch",
         "character": "Compact 3.9km British circuit with dramatic elevation changes, blind crests, and the iconic Paddock Hill Bend. Natural amphitheatre setting. Technical and flowing, demanding precision on bumpy surfaces.",
@@ -274,42 +274,42 @@
             "priority": true
           },
           {
-            "label": "Hawthorn Bend (5)",
-            "type": "fastest corner on circuit (T5)",
+            "label": "Hawthorn Bend (6)",
+            "type": "fastest corner on circuit (T6)",
             "technique": "Brake before 'one' board, 3rd-4th gear, trail brake to inside kerb. Turn in early, hug inside, get on throttle ASAP",
             "trap": "Not committing to the speed — hesitation here costs hugely",
             "numbers": [
-              5
+              6
             ],
             "priority": true
           },
           {
-            "label": "Westfield Bend (6)",
-            "type": "medium-fast right (T6)",
+            "label": "Westfield Bend (7)",
+            "type": "medium-fast right (T7)",
             "technique": "Brake at 'one' board, 3rd gear, trail brake in. Cut inside kerb, use all exit kerb and matting",
             "trap": "Not using enough kerb — track limits are lenient here, exploit them",
             "numbers": [
-              6
+              7
             ],
             "priority": false
           },
           {
-            "label": "Sheene Curve (8)",
-            "type": "two fast rights: Dingle Dell, then Sheene (T7-T8)",
+            "label": "Sheene Curve (9)",
+            "type": "two fast rights: Dingle Dell, then Sheene (T8-T9)",
             "technique": "Smooth inputs at speed, carry momentum through both parts",
             "trap": "Over-driving Dingle Dell leaves the car off line for Sheene",
             "numbers": [
-              8
+              9
             ],
             "priority": false
           },
           {
-            "label": "Clark Curve (10)",
-            "type": "long right onto the start/finish straight (T10)",
+            "label": "Clark Curve (11)",
+            "type": "long right onto the start/finish straight (T11)",
             "technique": "Clean exit onto start/finish straight — exit speed is critical",
             "trap": "Running wide loses speed all the way down the pit straight",
             "numbers": [
-              10
+              11
             ],
             "priority": true
           }
@@ -320,10 +320,10 @@
         "Druids (2)",
         "Graham Hill Bend (3)",
         "Surtees (4)",
-        "Hawthorn Bend (5)",
-        "Westfield Bend (6)",
-        "Sheene Curve (8)",
-        "Clark Curve (10)"
+        "Hawthorn Bend (6)",
+        "Westfield Bend (7)",
+        "Sheene Curve (9)",
+        "Clark Curve (11)"
       ],
       "labelsNoSlug": [
         "Paddock Hill Bend",
@@ -635,7 +635,7 @@
       ]
     },
     "daytona": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nRoad course combining a stretch of Daytona's steep NASCAR oval banking with a technical infield section. The International Horseshoe and the Le Mans Chicane (formerly the 'Bus Stop') are the defining infield features; banking exit speed carries into the tri-oval.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• T1 [infield corner off the oval banking]: Brake hard from banking speed, late apex. TRAP: Misjudging braking distance after carrying speed off the banking\n• International Horseshoe (4) [flat, sweeping right-hander down to 1st gear]: Patient trail brake, low speed, precise placement. TRAP: Braking too late and missing the tight apex\n• Bus Stop (8-10) [technical backstretch chicane (formerly the 'Bus Stop')]: Hard, precise braking, smooth direction change through the three-legged chicane. TRAP: Carrying too much speed in and running out of track on exit\n• NASCAR 3-4 Banking (11) [high-speed merge back onto the tri-oval banking]: Commit smoothly, use the banking to carry speed. TRAP: Hesitating on the merge costs significant time on the run to the line\n\nPriority corners (most impactful on lap time): International Horseshoe (4), Bus Stop (8-10)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nRoad course combining a stretch of Daytona's steep NASCAR oval banking with a technical infield section. The International Horseshoe and the Le Mans Chicane (formerly the 'Bus Stop') are the defining infield features; banking exit speed carries into the tri-oval.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• T1 [infield corner off the oval banking]: Brake hard from banking speed, late apex. TRAP: Misjudging braking distance after carrying speed off the banking\n• International Horseshoe (3) [flat, sweeping right-hander down to 1st gear]: Patient trail brake, low speed, precise placement. TRAP: Braking too late and missing the tight apex\n• Le Mans Chicane (9-10) [technical backstretch chicane (formerly the 'Bus Stop')]: Hard, precise braking, smooth direction change through the three-legged chicane. TRAP: Carrying too much speed in and running out of track on exit\n• NASCAR 3-4 Banking (11-12) [high-speed merge back onto the tri-oval banking]: Commit smoothly, use the banking to carry speed. TRAP: Hesitating on the merge costs significant time on the run to the line\n\nPriority corners (most impactful on lap time): International Horseshoe (3), Le Mans Chicane (9-10)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "ctxNoSlug": "\n--- Expert Track Guide ---\nRoad course combining a stretch of Daytona's steep NASCAR oval banking with a technical infield section. The International Horseshoe and the Le Mans Chicane (formerly the 'Bus Stop') are the defining infield features; banking exit speed carries into the tri-oval.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Turn 1 [infield corner off the oval banking]: Brake hard from banking speed, late apex. TRAP: Misjudging braking distance after carrying speed off the banking\n• International Horseshoe [flat, sweeping right-hander down to 1st gear]: Patient trail brake, low speed, precise placement. TRAP: Braking too late and missing the tight apex\n• Le Mans Chicane [technical backstretch chicane (formerly the 'Bus Stop')]: Hard, precise braking, smooth direction change through the three-legged chicane. TRAP: Carrying too much speed in and running out of track on exit\n• Oval banking rejoin [high-speed merge back onto the tri-oval banking]: Commit smoothly, use the banking to carry speed. TRAP: Hesitating on the merge costs significant time on the run to the line\n\nPriority corners (most impactful on lap time): International Horseshoe, Le Mans Chicane\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "daytona",
@@ -652,34 +652,34 @@
             "priority": false
           },
           {
-            "label": "International Horseshoe (4)",
+            "label": "International Horseshoe (3)",
             "type": "flat, sweeping right-hander down to 1st gear",
             "technique": "Patient trail brake, low speed, precise placement",
             "trap": "Braking too late and missing the tight apex",
             "numbers": [
-              4
+              3
             ],
             "priority": true
           },
           {
-            "label": "Bus Stop (8-10)",
+            "label": "Le Mans Chicane (9-10)",
             "type": "technical backstretch chicane (formerly the 'Bus Stop')",
             "technique": "Hard, precise braking, smooth direction change through the three-legged chicane",
             "trap": "Carrying too much speed in and running out of track on exit",
             "numbers": [
-              8,
               9,
               10
             ],
             "priority": true
           },
           {
-            "label": "NASCAR 3-4 Banking (11)",
+            "label": "NASCAR 3-4 Banking (11-12)",
             "type": "high-speed merge back onto the tri-oval banking",
             "technique": "Commit smoothly, use the banking to carry speed",
             "trap": "Hesitating on the merge costs significant time on the run to the line",
             "numbers": [
-              11
+              11,
+              12
             ],
             "priority": false
           }
@@ -687,9 +687,9 @@
       },
       "labels": [
         "T1",
-        "International Horseshoe (4)",
-        "Bus Stop (8-10)",
-        "NASCAR 3-4 Banking (11)"
+        "International Horseshoe (3)",
+        "Le Mans Chicane (9-10)",
+        "NASCAR 3-4 Banking (11-12)"
       ],
       "labelsNoSlug": [
         "Turn 1",
@@ -1918,29 +1918,30 @@
       ]
     },
     "lime-rock": {
-      "ctxWithSlug": "\n--- Expert Track Guide ---\nShort, technical Connecticut road course through wooded, rolling terrain. No two corners are alike — precision and patience through the tight, blind sections matter more than outright speed.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Big Bend (1) [fast, sweeping right-hander off the front straight (Turn 1)]: Commit with smooth steering, carry speed into the Lefthander-Righthander that follows. TRAP: Over-slowing and giving up momentum through the following section\n• West Bend (5) [tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit]: Moderate braking, be ready for the corner to tighten right before the apex. TRAP: Misjudging the tightening radius and running wide right where the camber turns against you\n• Righthander (No Name Straight approach) [exit corner leading onto the circuit's second-longest flat-out section]: A clean exit here is critical — carries speed all the way down No Name Straight. TRAP: A poor exit costs time over the entire following straight\n\nPriority corners (most impactful on lap time): Big Bend (1), Righthander (No Name Straight approach)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
-      "ctxNoSlug": "\n--- Expert Track Guide ---\nShort, technical Connecticut road course through wooded, rolling terrain. No two corners are alike — precision and patience through the tight, blind sections matter more than outright speed.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Big Bend [fast, sweeping right-hander off the front straight (Turn 1)]: Commit with smooth steering, carry speed into the Lefthander-Righthander that follows. TRAP: Over-slowing and giving up momentum through the following section\n• West Bend [tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit]: Moderate braking, be ready for the corner to tighten right before the apex. TRAP: Misjudging the tightening radius and running wide right where the camber turns against you\n• Righthander (No Name Straight approach) [exit corner leading onto the circuit's second-longest flat-out section]: A clean exit here is critical — carries speed all the way down No Name Straight. TRAP: A poor exit costs time over the entire following straight\n\nPriority corners (most impactful on lap time): Big Bend, Righthander (No Name Straight approach)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxWithSlug": "\n--- Expert Track Guide ---\nShort, technical Connecticut road course through wooded, rolling terrain. No two corners are alike — precision and patience through the tight, blind sections matter more than outright speed.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Big Bend (1-2) [fast, sweeping right-hander off the front straight (Turns 1-2)]: Commit with smooth steering, carry speed into the Lefthander-Righthander that follows. TRAP: Over-slowing and giving up momentum through the following section\n• West Bend (6) [tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit]: Moderate braking, be ready for the corner to tighten right before the apex. TRAP: Misjudging the tightening radius and running wide right where the camber turns against you\n• Righthander (No Name Straight approach) [exit corner leading onto the circuit's second-longest flat-out section]: A clean exit here is critical — carries speed all the way down No Name Straight. TRAP: A poor exit costs time over the entire following straight\n\nPriority corners (most impactful on lap time): Big Bend (1-2), Righthander (No Name Straight approach)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
+      "ctxNoSlug": "\n--- Expert Track Guide ---\nShort, technical Connecticut road course through wooded, rolling terrain. No two corners are alike — precision and patience through the tight, blind sections matter more than outright speed.\n\nCorner-by-corner knowledge (use this to assess whether the driver is using correct technique):\n• Big Bend [fast, sweeping right-hander off the front straight (Turns 1-2)]: Commit with smooth steering, carry speed into the Lefthander-Righthander that follows. TRAP: Over-slowing and giving up momentum through the following section\n• West Bend [tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit]: Moderate braking, be ready for the corner to tighten right before the apex. TRAP: Misjudging the tightening radius and running wide right where the camber turns against you\n• Righthander (No Name Straight approach) [exit corner leading onto the circuit's second-longest flat-out section]: A clean exit here is critical — carries speed all the way down No Name Straight. TRAP: A poor exit costs time over the entire following straight\n\nPriority corners (most impactful on lap time): Big Bend, Righthander (No Name Straight approach)\nUse this track knowledge to give context-aware coaching. If telemetry shows issues at a priority corner, weight it higher in your analysis.\n",
       "resolved": {
         "id": "lime-rock",
         "character": "Short, technical Connecticut road course through wooded, rolling terrain. No two corners are alike — precision and patience through the tight, blind sections matter more than outright speed.",
         "corners": [
           {
-            "label": "Big Bend (1)",
-            "type": "fast, sweeping right-hander off the front straight (Turn 1)",
+            "label": "Big Bend (1-2)",
+            "type": "fast, sweeping right-hander off the front straight (Turns 1-2)",
             "technique": "Commit with smooth steering, carry speed into the Lefthander-Righthander that follows",
             "trap": "Over-slowing and giving up momentum through the following section",
             "numbers": [
-              1
+              1,
+              2
             ],
             "priority": true
           },
           {
-            "label": "West Bend (5)",
+            "label": "West Bend (6)",
             "type": "tricky corner with a tightening, non-constant-radius kerb and negative camber near the exit",
             "technique": "Moderate braking, be ready for the corner to tighten right before the apex",
             "trap": "Misjudging the tightening radius and running wide right where the camber turns against you",
             "numbers": [
-              5
+              6
             ],
             "priority": false
           },
@@ -1955,8 +1956,8 @@
         ]
       },
       "labels": [
-        "Big Bend (1)",
-        "West Bend (5)",
+        "Big Bend (1-2)",
+        "West Bend (6)",
         "Righthander (No Name Straight approach)"
       ],
       "labelsNoSlug": [
