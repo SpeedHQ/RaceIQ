@@ -33,7 +33,8 @@ async function runConversion(dataDir: string): Promise<void> {
     await client.close();
   `;
   const proc = Bun.spawn(["bun", "--eval", source], {
-    cwd: REPO_ROOT,
+    // The eval source resolves drizzle-orm from its cwd; packages/db declares it, the repo root does not.
+    cwd: join(REPO_ROOT, "packages/db"),
     env: { ...process.env, DATA_DIR: dataDir },
     stdout: "pipe",
     stderr: "pipe",

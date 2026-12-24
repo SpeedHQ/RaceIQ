@@ -57,6 +57,12 @@ through production parsing and lap detection. Check the game, packet count,
 car, track, and saved laps against capture notes. Reassemble split recordings
 before passing the file to the reader.
 
+### Recording tests that cannot run
+
+|Test file|Reason|
+|---|---|
+|`packages/game-acc/test/e2e/acc-2026-04-12T20-41-21-436Z.test.ts`|Its recording was removed in `c1911535e` and is not in the fixtures repository, so the test skips itself. Capture a replacement ACC session with a pit lap to use it again.|
+
 Recorders use different binary formats:
 
 - FM and F1: length-prefixed raw UDP datagrams with original receipt timestamps. Diagnostic dumps bypass sparse encoding; normal saved-session recording keeps its existing encoding.

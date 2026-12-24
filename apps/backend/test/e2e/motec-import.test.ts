@@ -19,6 +19,9 @@ import { resolveMotecTarget } from "@raceiq/backend-core/motec/targets";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 import { MOTEC_STEER_LOCK_DEG, MOTEC_SYNTH_HZ } from "@raceiq/game-kunos/motec-synthesis";
 import { accTrackGeometry } from "@raceiq/game-acc/track-geometry";
+import { initServerGameAdapters } from "../../src/games/init";
+
+initServerGameAdapters();
 
 const FIXTURE = "packages/test-fixtures/artifacts/motec/acc-barcelona-porsche-992.zip";
 

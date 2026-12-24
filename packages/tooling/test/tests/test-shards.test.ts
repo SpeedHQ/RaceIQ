@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { checkTestShards } from "../check-shards";
+import { checkTestShards, unownedTests } from "../check-shards";
 
 interface OwnerFixture {
   root: string;
@@ -49,6 +49,12 @@ const standard = (root: string, entries: Record<string, string[]>) => ({
 });
 
 describe("test shard coverage", () => {
+  test("names test files outside every owner's test directory", () => {
+    withWorkspace([standard("packages/one", { unit: ["test/unit.test.ts"] })], (root) => {
+      const files = ["packages/one/test/unit.test.ts", "packages/one/src/stray.test.ts", "scripts/stray.test.tsx", "apps/e2e/tests/page.spec.ts"];
+      expect(unownedTests(root, files)).toEqual(["packages/one/src/stray.test.ts", "scripts/stray.test.tsx"]);
+    });
+  });
   test("accepts workspace-local tests assigned exactly once", () => {
     withWorkspace(
       [
