@@ -15,8 +15,7 @@
  *      (tune-symptoms.ts) into one majority/median symptom report, so a
  *      single noisy lap can't dominate the tune-intent LLM's evidence.
  *
- * Falls back to the existing single-representative-lap path
- * (loadRepresentativeLap) when the pool has fewer than two clean laps —
+ * Falls back to a single representative lap when the pool has fewer than two clean laps —
  * Phase 1 only strengthens the multi-lap case, it never regresses the
  * single-lap one.
  */
@@ -28,7 +27,6 @@ import { resolveLapCorners } from "../../tracks/corner-resolution";
 import { resolveActiveTestId } from "@raceiq/db/experiment-version-queries";
 import { telemetryToSymptoms, type TuneSymptoms, type TyreDeltas } from "@raceiq/backend-core/ai/tune-symptoms";
 import { telemetryToTrackConditions, type TrackConditions } from "@raceiq/backend-core/ai/track-conditions";
-import { loadRepresentativeLap } from "../representative-lap";
 import { computeLapConsistencyDelta, computeLineSpreadTrace, type CornerConsistency, type LineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
 import { stddevPopulation } from "@raceiq/backend-core/lap-analysis/stats";
 import { medianSorted, percentileSorted as percentile } from "@raceiq/experiments/statistics";
@@ -73,6 +71,24 @@ export interface CleanLapAggregate {
    *  active head test exists. 0 + "session-baseline" means the current setup
    *  version has never been driven and the pool below belongs to earlier
    *  versions. */
+  headOwnLapCount: number | null;
+  lapBreakdown: LapBreakdownRow[];
+}
+
+export interface EvidenceOptions {
+  versionId?: number | null;
+  lapIds?: readonly number[];
+  strictBranch?: boolean;
+}
+
+/** The laps an aggregate is built from, chosen from lap metadata only. */
+export interface EvidenceSelection {
+  /** Clean laps, fastest first and capped. */
+  laps: LapMeta[];
+  /** The single lap to read when fewer than two of `laps` are usable. */
+  fallback: LapMeta | null;
+  strictBranch: boolean;
+  sourceScope: CleanLapAggregate["sourceScope"];
   headOwnLapCount: number | null;
   lapBreakdown: LapBreakdownRow[];
 }
@@ -287,24 +303,17 @@ function emptyConsistency(confidence: Confidence): ConsistencyReport {
     lineSpread: null,
   };
 }
-async function representativeLapFallback(
-  sessionId: number,
-  sourceScope: CleanLapAggregate["sourceScope"],
-  headOwnLapCount: number | null,
-  lapBreakdown: LapBreakdownRow[],
-  allowedLapIds?: readonly number[],
-): Promise<CleanLapAggregate> {
-  const lap = allowedLapIds
-    ? await loadRepresentativeLap(sessionId, { lapIds: allowedLapIds })
-    : await loadRepresentativeLap(sessionId);
-  if (!lap) {
+
+async function representativeLapFallback({ fallback, strictBranch, sourceScope, headOwnLapCount, lapBreakdown }: EvidenceSelection): Promise<CleanLapAggregate> {
+  const lap = fallback && await getLapById(fallback.id, fallback.processing);
+  if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) {
     return {
       ok: false,
       lapIds: [],
       symptoms: null,
       trackConditions: null,
       consistency: emptyConsistency("very-low"),
-      fallbackSingleLap: allowedLapIds === undefined,
+      fallbackSingleLap: !strictBranch,
       sourceScope,
       headOwnLapCount,
       lapBreakdown,
@@ -328,27 +337,26 @@ async function representativeLapFallback(
   };
 }
 
+function fastestFirst(laps: readonly LapMeta[]): LapMeta[] {
+  return [...laps].sort((a, b) => a.lapTime - b.lapTime);
+}
+
 /**
- * Load and reduce a tuning session (or one of its branch tests) to a clean-lap
- * evidence bundle. Prefers the branch pool (the current setup's own laps) when
- * it has >= 2 stamped clean candidates; otherwise falls back to the full
- * session baseline pool. Falls back further to the single-representative-lap
- * path when even the baseline pool has fewer than 2 clean laps.
+ * Choose the laps for a tuning session (or one of its branch tests). Prefers
+ * the branch pool (the current setup's own laps) when it has >= 2 stamped clean
+ * candidates; otherwise uses the full session baseline pool.
  */
-export async function loadCleanLapAggregate(
-  sessionId: number,
-  opts?: { versionId?: number | null; lapIds?: readonly number[]; strictBranch?: boolean },
-): Promise<CleanLapAggregate> {
+export async function selectEvidenceLaps(sessionId: number, opts?: EvidenceOptions): Promise<EvidenceSelection> {
+  const strictBranch = opts?.strictBranch === true;
+  const allowed = new Set(opts?.lapIds ?? []);
   const headVersionId = opts && "versionId" in opts
     ? opts.versionId ?? null
     : await resolveActiveTestId(sessionId);
 
   let pool: LapMeta[] = [];
-  let sourceScope: "branch" | "session-baseline" = "session-baseline";
-
+  let sourceScope: CleanLapAggregate["sourceScope"] = "session-baseline";
   let headOwnLapCount: number | null = null;
-  if (opts?.strictBranch) {
-    const allowed = new Set(opts.lapIds ?? []);
+  if (strictBranch) {
     const branchPool = headVersionId == null
       ? (await getLapsForExperiment(sessionId)).filter((lap) => lap.experimentVersionId == null)
       : await getLapMetaForExperimentVersion(headVersionId);
@@ -358,42 +366,44 @@ export async function loadCleanLapAggregate(
   } else if (headVersionId != null) {
     const branchPool = await getLapMetaForExperimentVersion(headVersionId);
     headOwnLapCount = branchPool.length;
-    const branchClean = selectCleanLaps(branchPool);
-    if (branchClean.clean.length >= 2) {
+    if (selectCleanLaps(branchPool).clean.length >= 2) {
       pool = branchPool;
       sourceScope = "branch";
     }
   }
 
-  if (!opts?.strictBranch && sourceScope === "session-baseline") {
-    pool = await getLapsForExperiment(sessionId);
-  }
+  const sessionLaps = await getLapsForExperiment(sessionId);
+  if (sourceScope === "session-baseline") pool = sessionLaps;
   const { clean, breakdown } = selectCleanLaps(pool);
-  const droppedOutliers = breakdown.filter((r) => r.reason === "auto-outlier").length;
-  if (clean.length < 2) {
-    return representativeLapFallback(
-      sessionId, sourceScope, headOwnLapCount, breakdown, opts?.strictBranch ? (opts.lapIds ?? []) : undefined,
-    );
-  }
+  // A pinned branch must never escape its allowlist, even when telemetry is thin.
+  const fallbackPool = strictBranch ? sessionLaps.filter((lap) => allowed.has(lap.id)) : sessionLaps;
+  return {
+    laps: fastestFirst(clean).slice(0, MAX_CLEAN_LAPS),
+    fallback: fastestFirst(selectCleanLaps(fallbackPool).clean)[0] ?? null,
+    strictBranch,
+    sourceScope,
+    headOwnLapCount,
+    lapBreakdown: breakdown,
+  };
+}
 
-  // Fastest-first, capped.
-  const cleanSorted = [...clean].sort((a, b) => a.lapTime - b.lapTime).slice(0, MAX_CLEAN_LAPS);
-  const fastestMeta = cleanSorted[0]!;
+/**
+ * Decode the selected laps and reduce them to a clean-lap evidence bundle.
+ * Falls back to the single representative lap when fewer than 2 are usable.
+ */
+export async function computeCleanLapAggregate(selection: EvidenceSelection): Promise<CleanLapAggregate> {
+  const { laps, sourceScope, headOwnLapCount, lapBreakdown } = selection;
+  if (laps.length < 2) return representativeLapFallback(selection);
 
   const loadedLaps: { meta: LapMeta; telemetry: TelemetryPacket[] }[] = [];
-  for (const meta of cleanSorted) {
-    const lap = await getLapById(meta.id);
+  for (const meta of laps) {
+    const lap = await getLapById(meta.id, meta.processing);
     if (!lap || lap.telemetry.length < MIN_TELEMETRY_FRAMES) continue;
     loadedLaps.push({ meta, telemetry: lap.telemetry });
   }
 
-  if (loadedLaps.length < 2) {
-    // A pinned branch must never escape its allowlist, even when telemetry is thin.
-    return representativeLapFallback(
-      sessionId, sourceScope, headOwnLapCount, breakdown, opts?.strictBranch ? (opts.lapIds ?? []) : undefined,
-    );
-  }
-  const fastestLoaded = loadedLaps.find((l) => l.meta.id === fastestMeta.id) ?? loadedLaps[0]!;
+  if (loadedLaps.length < 2) return representativeLapFallback(selection);
+  const fastestLoaded = loadedLaps[0]!;
 
   const corners = await resolveLapCorners(
     fastestLoaded.meta.trackId,
@@ -416,7 +426,7 @@ export async function loadCleanLapAggregate(
   const consistency = computeConsistency(
     loadedLaps.map((l) => l.meta),
     cornerConsistency,
-    droppedOutliers,
+    lapBreakdown.filter((row) => row.reason === "auto-outlier").length,
     lineSpread,
   );
   // A session-wide baseline pool spans multiple setup versions, so even a
@@ -435,6 +445,6 @@ export async function loadCleanLapAggregate(
     fallbackSingleLap: false,
     sourceScope,
     headOwnLapCount,
-    lapBreakdown: breakdown,
+    lapBreakdown,
   };
 }

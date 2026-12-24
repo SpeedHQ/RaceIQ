@@ -75,7 +75,7 @@ Code constants. Task 1 may change the values.
 ### Results
 
 - Line spread, evidence, coaching and profile jobs return analysis output only, never `TelemetryPacket[]`.
-- The three new jobs run on the main thread when every lap they need is already in its cache. Otherwise they use the pool.
+- The three new jobs always use the pool. The backend keeps up to 128 of their finished results on the main thread and reuses one until a lap it used, a track segment or a corner changes. Workers only compute.
 - Callers of scene and replay jobs keep their current error responses.
 
 ## Tasks
@@ -103,7 +103,7 @@ Task 2 blocks 3 to 8. Tasks 3 to 7 are independent once the protocol is agreed. 
 - **AC6** A crash or timeout is retried once, then fails only its own request with an error naming the job type.
 - **AC7** Driver profile caching and activity indicator, and the scene and replay error responses, are unchanged.
 - **AC8** The compiled Windows build starts pool workers, and shutdown leaves none running.
-- **AC9** Scene asset latency, aligned lap set time and fully cached requests are no more than 10% slower than before.
+- **AC9** Scene asset latency, aligned lap set time and repeated requests are no more than 10% slower than before.
 - **AC10** Peak memory with every job type busy is not higher than before.
 
 ## Edge cases
@@ -123,7 +123,7 @@ Task 2 blocks 3 to 8. Tasks 3 to 7 are independent once the protocol is agreed. 
 | EC11 | Scene worker crashes with relayed jobs pending | Drop its queued jobs and discard running results; its replacement starts clean | AC6 |
 | EC12 | Shutdown with queued and running jobs | Reject all with `pool-closed`, close database handles, then exit | AC8 |
 | EC13 | A burst of scene assets while AI or lap jobs wait | The scene limit leaves workers free when size is above 4; below that, aging lets waiting jobs in | AC2 |
-| EC14 | Only some laps are cached on the main thread | Run the whole request on the pool | AC3 |
+| EC14 | A lap, track segment or corner changes while a job runs or after its result is kept | Do not keep or reuse the result | AC3 |
 
 ## End-to-end validation
 
@@ -133,7 +133,7 @@ Move and extend `apps/backend/test/driver-profile/lap-worker-pool.test.ts`. Use 
 |---|---|---|---|
 | E1 | Queue mixed types above every limit, for sizes 1, 4 and 6 | Limits hold; start order matches priority and arrival | AC1, AC2, EC1, EC2 |
 | E2 | Keep scene and line-spread jobs queued while a coaching job and a driver profile wait | Both start after aging | AC2, EC13 |
-| E3 | Request line spread, setup evidence and coaching cold, partly cached and fully cached, with short and undecodable laps | Output equals the main-thread result | AC3, EC6, EC14 |
+| E3 | Request line spread, setup evidence and coaching twice, then again after a lap or corner change, with short and undecodable laps | Output equals the direct computation; only the unchanged repeat skips the pool | AC3, EC6, EC14 |
 | E4 | Edit segments, add a discovered car, and delete a lap during jobs | Fresh data is used; line spread returns its existing 400 response | AC3, EC5, EC7, EC8 |
 | E5 | Replay a recording through the live pipeline while requesting every job type, including laps of the live session | Profile is rejected, others complete within the limit, and the saved packet count matches a run without requests | AC5, EC3, EC9 |
 | E6 | Kill a worker once, kill it twice, and force a timeout | One retry, then an error for that request only | AC6 |

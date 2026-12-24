@@ -1,14 +1,13 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
-import { getLapIdentitiesByIds, getLapProcessingByIds, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
+import { getLapIdentitiesByIds, getLapProcessingByIds } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ProcessingMetadata } from "@raceiq/shared/racing/sessions/types";
-import { computeLineSpreadTrace } from "@raceiq/backend-core/lap-analysis/consistency";
 import { GameIdSchema } from "@raceiq/shared/games/ids";
 import { compareLapToRacingLine, getPersonalRacingLine, RacingLineRequestError } from "@raceiq/backend-core/racing-line/service";
 import { LapRacingLineParamSchema, RacingLineQuerySchema } from "../contracts/racing-line";
 import { ReviewLapsQuerySchema, ReviewLineSpreadQuerySchema } from "../contracts/requests";
+import { WorkerJobError } from "@raceiq/worker-pool/job";
+import type { ReviewLineSpreadRunner } from "./line-spread";
 import { getReviewLaps } from "./review-laps";
 type ProcessingFailure = {
   status: 409 | 422;
@@ -25,7 +24,7 @@ function processingFailure(processing: readonly ProcessingMetadata[]): Processin
   }
 }
 
-export function createSessionAnalyseRoutes(resolveLapCorners: (trackId: string | null | undefined, gameId: string | null | undefined, telemetry: TelemetryPacket[]) => Promise<Corner[]>) {
+export function createSessionAnalyseRoutes(runLineSpread: ReviewLineSpreadRunner) {
   return new Hono()
     .get("/api/laps/review", zValidator("query", ReviewLapsQuerySchema), async (c) => {
       const { gameId, sessionId, trackId, carId, limit } = c.req.valid("query");
@@ -43,21 +42,17 @@ export function createSessionAnalyseRoutes(resolveLapCorners: (trackId: string |
       }
       const blocked = processingFailure(processingRows.map((lap) => lap.processing));
       if (blocked) return c.json(blocked.body, blocked.status);
-      const processingByLapId = new Map(processingRows.map((lap) => [lap.id, lap.processing] as const));
 
-      const loaded = await getLapsByIds(lapIds, { processingByLapId });
-      if (loaded.length !== lapIds.length || loaded.some((lap) => lap.gameId !== gameId || lap.sessionId !== sessionId)) {
-        return c.json({ error: "Selected laps must belong to session." }, 400);
+      try {
+        const { laps, trace } = await runLineSpread({ lapIds }, c.req.raw.signal);
+        if (laps.length !== lapIds.length || laps.some((lap) => lap.gameId !== gameId || lap.sessionId !== sessionId)) {
+          return c.json({ error: "Selected laps must belong to session." }, 400);
+        }
+        return c.json(trace);
+      } catch (error) {
+        if (error instanceof WorkerJobError && error.reason === "cancelled") return c.json({ error: "Request was cancelled." }, 408);
+        throw error;
       }
-      const ordered = lapIds.map((id) => loaded.find((lap) => lap.id === id)!);
-      const usable = ordered.filter((lap) => lap.telemetry.length >= 30);
-      if (usable.length === 0) return c.json({ fracs: [], spreadM: [], perCorner: [], lowTrust: false, consistencyScore: 0, overallSpreadM: 0, lapCount: 0 });
-      const first = usable[0]!;
-      const corners = await resolveLapCorners(first.trackId, gameId, first.telemetry);
-      const trace = computeLineSpreadTrace(usable.map((lap) => lap.telemetry), usable.map((lap) => lap.id), corners);
-      if (!trace) return c.json({ fracs: [], spreadM: [], perCorner: [], lowTrust: false, consistencyScore: 0, overallSpreadM: 0, lapCount: usable.length });
-      const { lapLines: _lapLines, ...compactTrace } = trace;
-      return c.json(compactTrace);
     })
     .get("/api/racing-line", zValidator("query", RacingLineQuerySchema), async (c) => {
       const gameId = GameIdSchema.safeParse(c.req.header("X-Game-Id"));

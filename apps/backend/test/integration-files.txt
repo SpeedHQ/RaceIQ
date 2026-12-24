@@ -158,3 +158,5 @@ apps/backend/test/live-engineer/race-events-independence.test.ts
 apps/backend/test/driver-profile/overview-route.test.ts
 apps/backend/test/driver-profile/backfill.test.ts
 apps/backend/test/worker-pool/pool-lifecycle.test.ts
+apps/backend/test/worker-pool/corner-coaching-job.test.ts
+apps/backend/test/worker-pool/lap-analysis-jobs.test.ts

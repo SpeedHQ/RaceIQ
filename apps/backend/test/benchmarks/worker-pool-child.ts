@@ -13,11 +13,13 @@ import { lapMetrics } from "@raceiq/db/schema";
 import { medianSorted } from "@raceiq/experiments/statistics";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { isCoachingPaceLap } from "@raceiq/shared/racing/lap-classification";
+import { installWorkerPool } from "@raceiq/worker-pool/client";
 import { bindCornerCoaching } from "../../src/ai/corner-coaching";
 import { loadDriverProfile } from "../../src/driver-profile/load";
-import { loadCleanLapAggregate } from "../../src/experiments/lap-evidence/aggregate";
+import { loadCleanLapAggregate } from "../../src/experiments/lap-evidence/load";
 import { initServerGameAdapters } from "../../src/games/init";
 import { lapRoutes } from "../../src/routes/laps/index";
+import { createBackendWorkerPool } from "../../src/worker-pool/create";
 import { BENCH_GAME_ID, createBenchSessions, type BenchSession, type RecordingLayout } from "./worker-pool-fixture";
 import { measureScene, type SceneMeasurement } from "./worker-pool-scene";
 
@@ -207,6 +209,7 @@ async function measurePath(path: BenchPath, session: BenchSession, sessions: Ben
 
   if (lapIds.some((id) => !cacheGet(id))) throw new Error(`${path.name}: laps are not fully cached`);
   const cachedDecodeMs = await elapsed(() => path.decode(lapIds));
+  await path.run(session);
   Bun.gc(true);
   const cached = await withStallProbe(() => path.run(session));
   return { lapsRead: lapIds.length, cold: sample(cold, coldDecodeMs), cached: sample(cached, cachedDecodeMs) };
@@ -299,6 +302,7 @@ async function main(): Promise<void> {
   initGameAdapters();
   initServerGameAdapters();
   await initDb();
+  installWorkerPool(createBackendWorkerPool());
   if (config.mode === "latency") {
     const sessions = await createBenchSessions();
     await Bun.write(sessionsFile, JSON.stringify(sessions));

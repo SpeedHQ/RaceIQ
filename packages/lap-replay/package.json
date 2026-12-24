@@ -10,9 +10,9 @@
     "./server": "./server/index.ts",
     "./server/aligned-lap-set-job": "./server/aligned-lap-set-job.ts",
     "./server/racing-line-job": "./server/racing-line-job.ts",
+    "./server/lap-job-tokens": "./server/lap-job-tokens.ts",
+    "./server/lap-worker-jobs": "./server/lap-worker-jobs.ts",
     "./server/scene-engine/server-adapters": "./server/scene-engine/server-adapters.ts",
-    "./server/scene-engine/decode-pool": "./server/scene-engine/decode-pool.ts",
-    "./server/scene-engine/decoders": "./server/scene-engine/decoders.ts",
     "./dev/evo-scene": "./server/evo-scene-dev.ts",
     "./contracts": "./contracts/index.ts",
     "./test-support/opponents": "./server/opponent-routes.ts",
@@ -57,6 +57,7 @@
     "@raceiq/game-ac-evo-metadata": "workspace:*",
     "@raceiq/tracks-catalogue": "workspace:*",
     "@raceiq/runtime-config": "workspace:*",
+    "@raceiq/worker-pool": "workspace:*",
     "@raceiq/db": "workspace:*"
   },
   "devDependencies": {

@@ -9,6 +9,6 @@ We propose one pool on the main thread for all of this work. It has a total work
 
 Keeping scene decoding separate was considered. It avoids the extra hop and a larger worker, but leaves pools competing for the same cores, so it was rejected. Scene decoding moves last. If the hop through the main thread is too slow, job data passes directly between the scene worker and pool workers while the main thread keeps scheduling.
 
-Lap analysis jobs return results, never telemetry, because copying decoded packets back would load the main thread again. One request stays one job, so a single analysis request does not become faster.
+Lap analysis jobs return results, never telemetry, because copying decoded packets back would load the main thread again. Finished results are kept on the main thread and reused until their laps or track data change; workers only compute. One request stays one job, so a single analysis request does not become faster.
 
 Plan: [Implementation plan](../plans/lap-worker-pool-plan.md)

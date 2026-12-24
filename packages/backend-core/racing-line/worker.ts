@@ -1,4 +1,3 @@
-import { Effect } from "effect";
 import { getRacingLineCache, putRacingLineCache } from "@raceiq/db/racing-line-cache-queries";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { PersonalRacingLine, RacingLineBasisScope } from "@raceiq/shared/racing/tracks/racing-line-contract";
@@ -9,7 +8,6 @@ import { racingLineRelativePath, writeRacingLineSvg } from "./svg";
 import { RACING_LINE_ALGORITHM_VERSION } from "./version";
 
 const FAILURE_COOLDOWN_MS = 30_000;
-const BUILD_TIMEOUT_MS = 60_000;
 
 /** Lap ids of the basis set and its hash; the runner loads and solves them off the main thread. */
 export interface RacingLineBuildJob {
@@ -40,9 +38,7 @@ const jobKey = (gameId: string, trackId: string, carId: string, routeId?: string
 function build(job: RacingLineBuildJob): Promise<PersonalRacingLine> {
   const runner = runBuild;
   if (!runner) return Promise.reject(new Error("Racing line build runner is not configured"));
-  return Effect.runPromise(Effect.tryPromise(() => runner(job)).pipe(
-    Effect.timeoutOrElse({ duration: BUILD_TIMEOUT_MS, orElse: () => Effect.fail(new Error(`Racing line build timed out after ${BUILD_TIMEOUT_MS} ms`)) }),
-  ));
+  return runner(job);
 }
 
 async function runJob(key: string, gameId: GameId, trackId: string, carId: string, routeId?: string | null): Promise<void> {

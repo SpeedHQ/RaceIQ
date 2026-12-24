@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { runDecodeJobsInline } from "../../server/scene-engine/decode-pool";
-import { sceneDecoders } from "../../server/scene-engine/decoders";
+import { lapWorkerJobs } from "../../server/lap-worker-jobs";
+import { runWorkerJobsInline } from "@raceiq/worker-pool/client";
 import { decodeWorkerServerAdapters } from "../../server/scene-engine/server-adapters";
 import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
@@ -12,7 +12,8 @@ import { replayRoutes } from "../../server";
 
 initGameAdapters();
 decodeWorkerServerAdapters.forEach(registerServerGame);
-beforeAll(() => runDecodeJobsInline(sceneDecoders));
+beforeAll(() => runWorkerJobsInline(lapWorkerJobs));
+afterAll(() => runWorkerJobsInline(null));
 
 const MISSING_LAP_ID = 2_147_483_647;
 const headers = { "X-Game-Id": "f1-2025" };
