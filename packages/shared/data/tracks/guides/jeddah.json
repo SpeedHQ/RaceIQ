@@ -8,9 +8,9 @@
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "fast right-hander",
-      "technique": "Light lift, smooth turn-in, commit to the wall proximity",
-      "trap": "Lifting too much and losing momentum into the following sequence"
+      "type": "heavy-braking left-hander",
+      "technique": "Brake hard from the pit straight and keep a tight line to set up the Turn 2 right",
+      "trap": "Braking too late and running wide, out of position for Turn 2"
     },
     {
       "key": "turn-13",

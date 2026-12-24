@@ -29,11 +29,10 @@ export function guideAnchors(): GuideAnchor[] {
   return out;
 }
 export const KNOWN_ANCHOR_GAPS: Record<string, string[]> = {
-  "mount-panorama": ["Mountain Straight", "Conrod Straight"], montreal: ["Wall of Champions"], interlagos: ["Subida dos Boxes"],
-  valencia: ["Turn 9", "Turn 12"], misano: ["Tramonto"], nurburgring: ["Bit-Kurve", "Veedol"], nordschleife: ["Fuchsröhre", "Döttinger Höhe"],
-  fuji: ["TGR Corner", "Coca-Cola Corner", "Toyopet 100R", "Advan Corner", "300R", "Dunlop Corner", "GR Supra Corner", "Panasonic Corner"],
-  "yas-marina": ["Hotel Corners", "Marina Section"], hockenheim: ["Motodrom", "Turn 6"], "mid-ohio": ["Madness", "Thunder Valley", "Carousel"],
-  zolder: ["Kanaalbocht", "Butte"], kyalami: ["The Kink", "Crowthorne"], snetterton: ["Wilson"], "lime-rock": ["Righthander (No Name Straight approach)"], "paul-ricard": ["Mistral Straight Chicane"], indianapolis: ["Turn 16"],
+  "mount-panorama": ["Mountain Straight", "Conrod Straight"],
+  nordschleife: ["Fuchsröhre", "Döttinger Höhe"],
+  "yas-marina": ["Hotel Corners", "Marina Section"], hockenheim: ["Motodrom"], "mid-ohio": ["Madness", "Thunder Valley"],
+  zolder: ["Kanaalbocht"], kyalami: ["The Kink"], "lime-rock": ["Righthander (No Name Straight approach)"], "paul-ricard": ["Mistral Straight Chicane"],
   sochi: ["Turn 2", "Turn 3", "Turn 4", "Turn 12-13"], portimao: ["Primeira", "Turn 4", "Torre Vip", "Turn 15"], hanoi: ["Turn 1", "Turn 6-9", "Turn 11"],
 };
 export const FANTASY_SLUGS = new Set(["maple-valley", "fujimi-kaido", "sunset-peninsula", "grand-oak", "hakone", "eaglerock"]);
@@ -53,8 +52,8 @@ export function unanchoredEntries(): Record<string, string[]> {
 }
 export const KNOWN_MERGES: Record<string, string[][]> = {
   spa: [["Eau Rouge", "Raidillon"]], silverstone: [["Maggotts", "Becketts"]], suzuka: [["First Curve", "Second Curve"], ["Degner 1", "Degner 2"]],
-  imola: [["Rivazza 1", "Rivazza 2"]], zandvoort: [["Turn 8", "Turn 9"]], "mount-panorama": [["Skyline", "The Esses", "The Dipper"]],
-  monaco: [["Rascasse", "Antony Noghes"]], baku: [["Castle Section", "Turn 8"]], "road-atlanta": [["Turn 10a", "Turn 10b"]],
+  imola: [["Rivazza 1", "Rivazza 2"]], "mount-panorama": [["Skyline", "The Esses", "The Dipper"]],
+  "road-atlanta": [["Turn 10a", "Turn 10b"]],
 };
 export type GuideEntry = { slug: string; name: string; numbers: number[]; type: string };
 export function guideEntries(): GuideEntry[] {
@@ -66,9 +65,5 @@ export function guideEntries(): GuideEntry[] {
   }
   return out;
 }
-export const KNOWN_NUMBERING_CONFLICTS = [
-  "brands-hatch :: Clark Curve", "nurburgring :: Dunlop Kehre", "nurburgring :: NGK Chicane", "suzuka :: Degner 2", "suzuka :: Dunlop Curve",
-];
-export const KNOWN_OUT_OF_ORDER = [
-  "misano :: Curvone -> Quercia", "mugello :: Arrabbiata 1 & 2 -> Casanova-Savelli", "snetterton :: Coram -> Palmer",
-];
+export const KNOWN_NUMBERING_CONFLICTS: string[] = [];
+export const KNOWN_OUT_OF_ORDER: string[] = [];

@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Circuit Paul Ricard",
-  "source": "Official Circuit Paul Ricard circuit map",
+  "source": "Official Circuit Paul Ricard corner names; sequential numbering of the layout without the Mistral chicane",
   "corners": [
     {
       "number": 1,
@@ -45,31 +45,28 @@
     },
     {
       "number": 8,
-      "name": "",
+      "name": "Beausset",
       "direction": "right"
     },
     {
       "number": 9,
-      "name": "Beausset",
+      "name": "Bendor",
       "direction": "left"
     },
     {
       "number": 10,
-      "name": "Bendor",
-      "direction": "right",
-      "group": "Bendor"
+      "name": "Garlaban",
+      "direction": "right"
     },
     {
       "number": 11,
-      "name": "Bendor",
-      "direction": "left",
-      "group": "Bendor"
+      "name": "Virage du Lac",
+      "direction": "left"
     },
     {
       "number": 12,
-      "name": "Bendor",
-      "direction": "right",
-      "group": "Bendor"
+      "name": "Virage du Pont",
+      "direction": "right"
     }
   ],
   "straights": [

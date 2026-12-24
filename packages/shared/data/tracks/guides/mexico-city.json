@@ -1,7 +1,7 @@
 {
   "id": "mexico-city",
   "locale": "en",
-  "character": "High-altitude circuit (2,200m) with thin air reducing aero and engine performance. Long back straight leads into a tight stadium section through the Foro Sol, surrounded by a packed grandstand.",
+  "character": "High-altitude circuit (2,200m) with thin air reducing aero and engine performance. A very long main straight feeds heavy braking at Turn 1, and the lap ends in the tight stadium section through the Foro Sol.",
   "sources": "https://www.formula1.com/en/racing/2026/mexico/circuit official F1 circuit guide; Foro Sol stadium section naming well documented",
   "notes": "Meta names T15-17 Peraltada.",
   "corners": [
@@ -17,14 +17,14 @@
       "key": "turn-4-6",
       "name": "Turn 4-6",
       "numbers": [4, 5, 6],
-      "type": "fast, flowing esses",
-      "technique": "Smooth, rhythmic direction changes, trust the grip despite the altitude",
-      "trap": "Over-driving the reduced-grip conditions at altitude"
+      "type": "slow left-right chicane into a tight right",
+      "technique": "Brake hard, give up entry speed at Turn 4 for a clean line through Turns 5 and 6, which set up the esses",
+      "trap": "Running wide out of Turn 5 ruins Turn 6 and the esses that follow"
     },
     {
       "key": "stadium-section",
       "name": "Stadium Section",
-      "numbers": [12],
+      "numbers": [12, 13],
       "type": "tight, technical corners through the Foro Sol baseball stadium",
       "technique": "Patient, precise low-speed inputs, use the atmosphere but stay focused on the tightening line",
       "trap": "Getting distracted by the stadium crowd and missing braking points"
@@ -33,7 +33,7 @@
       "key": "final-corner",
       "name": "Final Corner",
       "numbers": [15, 16, 17],
-      "type": "long, tightening corner onto the pit straight",
+      "type": "long right-hander onto the pit straight",
       "technique": "Progressive throttle as the corner opens, clean exit is critical",
       "trap": "Early throttle application before the corner fully opens causes a slide"
     }

@@ -21,10 +21,10 @@
       "trap": "T3 keeps tightening — running wide here ruins T4 exit onto the straight"
     },
     {
-      "key": "turn-5-6",
-      "name": "Turn 5-6",
-      "numbers": [5, 6],
-      "type": "right-left chicane",
+      "key": "turn-4-5",
+      "name": "Turn 4-5",
+      "numbers": [4, 5],
+      "type": "left-right sequence",
       "technique": "Smooth direction changes, use inside kerbs. Good exit feeds Dunlop Kehre approach",
       "trap": "Over-driving compromises approach to the hairpin"
     },
@@ -32,48 +32,50 @@
       "key": "dunlop-kehre",
       "name": "Dunlop Kehre",
       "numbers": [6],
-      "type": "downhill right hairpin (T7)",
+      "type": "downhill right hairpin (T6)",
       "technique": "Tricky braking — no clear reference point. Trail brake to early first apex, coast, then get on power for second apex",
       "trap": "Misjudging the downhill braking zone; no reference markers make this consistently tricky"
     },
     {
       "key": "schumacher-s",
       "name": "Schumacher S",
-      "numbers": [9],
-      "type": "fast left-right (T8-T9)",
+      "numbers": [7, 8],
+      "type": "fast left-right (T7-T8)",
       "technique": "High-speed commitment, smooth direction change. Carry speed through both parts",
       "trap": "Fighting the car with corrections instead of flowing through"
     },
     {
-      "key": "turn-10-11",
-      "name": "Turn 10-11",
-      "numbers": [10, 11],
-      "type": "medium-speed right-left sequence",
-      "technique": "Good exit from T11 feeds Bit-Kurve and the fast section",
-      "trap": "Over-driving T10 compromises T11 exit"
+      "key": "turn-9-10",
+      "name": "Turn 9-10",
+      "numbers": [9, 10],
+      "type": "medium-speed left-right sequence",
+      "technique": "Good exit from T10 feeds Bit-Kurve and the fast section",
+      "trap": "Over-driving T9 compromises T10 exit"
     },
     {
       "key": "bit-kurve",
       "name": "Bit-Kurve",
-      "type": "fast right (T12)",
+      "numbers": [11],
+      "type": "fast right (T11)",
       "technique": "Flat-out right-hand kink, stay smooth",
       "trap": "Unnecessary lifting"
-    },
-    {
-      "key": "veedol",
-      "name": "Veedol",
-      "type": "fast left-right chicane (T13-T14)",
-      "technique": "Brake between 100m and 50m, 3rd gear. Cut inside kerb T13, smash inside kerb T14 (if ride height allows)",
-      "trap": "Hitting concrete block on T13 kerb unsettles the car"
     },
     {
       "key": "ngk-chicane",
       "name": "NGK Chicane",
       "numbers": [12, 13],
-      "type": "final right hairpin (T15)",
+      "type": "fast left-right chicane (T12-T13)",
+      "technique": "Brake between 100m and 50m, 3rd gear. Cut inside kerb T12, smash inside kerb T13 (if ride height allows)",
+      "trap": "Hitting concrete block on T12 kerb unsettles the car"
+    },
+    {
+      "key": "coca-cola-kurve",
+      "name": "Coca-Cola-Kurve",
+      "numbers": [14],
+      "type": "final right hairpin (T14)",
       "technique": "Hard braking, tight hairpin. Clean exit onto start/finish straight",
       "trap": "Braking too late and missing the apex; poor exit costs pit straight speed"
     }
   ],
-  "priorityCorners": ["castrol-s","dunlop-kehre","veedol","ngk-chicane"]
+  "priorityCorners": ["castrol-s","dunlop-kehre","ngk-chicane","coca-cola-kurve"]
 }

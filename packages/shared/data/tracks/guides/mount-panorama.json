@@ -8,7 +8,7 @@
       "key": "hell-corner",
       "name": "Hell Corner",
       "numbers": [1],
-      "type": "tight right at circuit start",
+      "type": "tight left at circuit start",
       "technique": "Hard braking, late apex. Exit speed starts the Mountain climb",
       "trap": "Over-cooking entry and running wide — narrow exit"
     },
@@ -23,9 +23,9 @@
       "key": "griffins-bend",
       "name": "Griffins Bend",
       "numbers": [2],
-      "type": "fast left over crest",
-      "technique": "Commitment over the blind crest, trust the racing line",
-      "trap": "Lifting over the crest kills momentum"
+      "type": "right-hander at the top of Mountain Straight",
+      "technique": "Brake on the uphill approach, late apex, use the camber on exit",
+      "trap": "Running wide on exit costs the run up to The Cutting"
     },
     {
       "key": "the-cutting",
@@ -94,7 +94,7 @@
       "key": "murray-s-corner",
       "name": "Murray's Corner",
       "numbers": [15],
-      "type": "final right-hander",
+      "type": "final left-hander",
       "technique": "Late apex, progressive throttle. Exit speed feeds start/finish straight",
       "trap": "Over-committing on entry and losing exit drive"
     }

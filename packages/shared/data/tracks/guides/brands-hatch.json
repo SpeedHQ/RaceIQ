@@ -56,15 +56,15 @@
       "key": "sheene-curve",
       "name": "Sheene Curve",
       "numbers": [8],
-      "type": "fast right-left (T7-T8)",
-      "technique": "Smooth direction changes at speed, carry momentum through both parts",
-      "trap": "Over-driving causes snap on direction change"
+      "type": "two fast rights: Dingle Dell, then Sheene (T7-T8)",
+      "technique": "Smooth inputs at speed, carry momentum through both parts",
+      "trap": "Over-driving Dingle Dell leaves the car off line for Sheene"
     },
     {
       "key": "clark-curve",
       "name": "Clark Curve",
       "numbers": [10],
-      "type": "fast left leading to Paddock Hill (T9)",
+      "type": "long right onto the start/finish straight (T10)",
       "technique": "Clean exit onto start/finish straight — exit speed is critical",
       "trap": "Running wide loses speed all the way down the pit straight"
     }

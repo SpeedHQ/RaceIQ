@@ -38,27 +38,29 @@
     },
     {
       "number": 7,
-      "name": "",
-      "direction": "left"
+      "name": "Michael-Schumacher-S",
+      "direction": "left",
+      "group": "Michael-Schumacher-S"
     },
     {
       "number": 8,
       "name": "",
-      "direction": "right"
+      "direction": "right",
+      "group": "Michael-Schumacher-S"
     },
     {
       "number": 9,
-      "name": "Michael-Schumacher-S",
+      "name": "Michelin-Kurve",
       "direction": "left"
     },
     {
       "number": 10,
-      "name": "",
+      "name": "Warsteiner-Kurve",
       "direction": "right"
     },
     {
       "number": 11,
-      "name": "",
+      "name": "Advan-Bogen",
       "direction": "right"
     },
     {
@@ -75,7 +77,7 @@
     },
     {
       "number": 14,
-      "name": "",
+      "name": "Coca-Cola-Kurve",
       "direction": "right"
     }
   ]

@@ -26,14 +26,6 @@ import { ALIGNED_GAME } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
-/**
- * Rosters that predate the meta migration and were never traced to a circuit
- * map. They are excluded from the curated assertions below; cite them and they
- * join the suite.
- */
-const UNCITED_ROSTERS = ["fuji"];
-
-
 describe("turn counts match real-world circuit data", () => {
   test("curated tracks exist", () => {
     expect(slugs.length).toBeGreaterThan(0);
@@ -59,15 +51,10 @@ describe("turn counts match real-world circuit data", () => {
     const turnCount = officialTurnCount(facts);
 
     // Without a citation the turn numbers are unverifiable, so every assertion
-    // below is asserting against nothing. Known offenders are listed in
-    // UNCITED_ROSTERS; a new one is a migration that forgot to carry it across.
+    // below is asserting against nothing.
     test(`${slug}: cites its real-world source`, () => {
       const cited = !!facts.source?.trim();
-      if (UNCITED_ROSTERS.includes(slug)) {
-        expect(cited, `${slug} now cites a source — remove it from UNCITED_ROSTERS`).toBe(false);
-      } else {
-        expect(cited, `${slug} (${facts.name}) has a roster with no source — add one`).toBe(true);
-      }
+      expect(cited, `${slug} (${facts.name}) has a roster with no source — add one`).toBe(true);
     });
 
     const { aligned } = generateTrackSegments(slug, facts, ALIGNED_GAME);

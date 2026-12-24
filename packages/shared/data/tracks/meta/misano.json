@@ -4,7 +4,7 @@
   "layout": "gp",
   "layoutName": "Grand Prix",
   "name": "Misano World Circuit Marco Simoncelli",
-  "source": "Official Misano circuit map",
+  "source": "16-turn circuit map; names and directions per https://sport.sky.it/motogp/motogp-misano-curve; turn positions measured from ACC centerline curvature",
   "corners": [
     {
       "number": 1,
@@ -14,24 +14,27 @@
     },
     {
       "number": 2,
-      "name": "Variante del Parco",
+      "name": "",
       "direction": "left",
       "group": "Variante del Parco"
     },
     {
       "number": 3,
       "name": "",
-      "direction": "right"
+      "direction": "right",
+      "group": "Variante del Parco"
     },
     {
       "number": 4,
-      "name": "",
-      "direction": "right"
+      "name": "Rio",
+      "direction": "right",
+      "group": "Rio"
     },
     {
       "number": 5,
       "name": "",
-      "direction": "left"
+      "direction": "right",
+      "group": "Rio"
     },
     {
       "number": 6,
@@ -40,28 +43,57 @@
     },
     {
       "number": 7,
-      "name": "Quercia",
+      "name": "",
       "direction": "right"
     },
     {
       "number": 8,
-      "name": "",
-      "direction": "right"
+      "name": "Quercia",
+      "direction": "left"
     },
     {
       "number": 9,
-      "name": "",
-      "direction": "right"
+      "name": "Tramonto",
+      "direction": "right",
+      "group": "Tramonto"
     },
     {
       "number": 10,
       "name": "",
-      "direction": "left"
+      "direction": "right",
+      "group": "Tramonto"
     },
     {
       "number": 11,
       "name": "Curvone",
-      "direction": "left"
+      "direction": "right"
+    },
+    {
+      "number": 12,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 13,
+      "name": "",
+      "direction": "right"
+    },
+    {
+      "number": 14,
+      "name": "Carro",
+      "direction": "right"
+    },
+    {
+      "number": 15,
+      "name": "Misano",
+      "direction": "left",
+      "group": "Misano"
+    },
+    {
+      "number": 16,
+      "name": "",
+      "direction": "left",
+      "group": "Misano"
     }
   ]
 }
