@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1 and 1.2 are implemented. Conditions `1.1-c`, `1.2-a` and `1.2-c` need CI runs.
+Status: approved, in progress. Steps 1.1, 1.2 and 1.3 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c` and `1.3-a` need CI runs.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -277,6 +277,21 @@ bun run test:e2e:recordings
 
 - `1.3-a`: AC21. Each of the 40 files runs on `main`, or is listed with a reason why it cannot.
 - `1.3-b`: a broken recording test makes the run red.
+
+**Result.** Measured in a Linux container with 6 CPUs and 12 GB, two packages at a time: 14.2 minutes for all 40 files, without a memory kill.
+
+|Package|Time|
+|---|---:|
+|`backend`|13.7 min|
+|`game-lmu-tests`|3.1 min|
+|`game-f1-2025`|1.2 min|
+|The other seven|under 20 s each|
+
+- Installing and downloading fixtures takes the job over 15 minutes, so job `test (recordings)` runs on `main` and on manual runs only, until step 2.7 divides `backend`.
+- It is a separate job, not a leg of `test-suites`, because the browser jobs wait for every leg of that matrix.
+- Three tests were outdated and are fixed: two MoTeC tests did not register the game adapters, and one iRacing test expected the yaw sign from before #632. No product code changed.
+- The upgrade tests need the release tags, which a checkout with `fetch-depth: 0` has. One of them cannot pass as root, because root ignores file permissions.
+- One ACC test skips itself because its recording was removed. It is listed in [telemetry recordings](../contributing/telemetry-recordings.md#recording-tests-that-cannot-run).
 
 **Validation.** S23.
 
