@@ -15,17 +15,24 @@ import { clearPaceEvidenceCache, interruptActiveStrategyStints, publishStrategyC
 import { subscribeRacePlans } from "@raceiq/race-strategy-core/server/race-plan-events";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
 import { httpAccess } from "../runtime/http-access";
-import type { AcEvoSource } from "../runtime/live-readers";
+import { iracingCaptureManager } from "../runtime/iracing-capture";
+import { NO_UDP_COUNTERS, type UdpCounters, type UdpSource } from "../runtime/udp-receiver";
+import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
+import { enqueueLmuOpponentIndex } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
+import { registerActiveLmuOpponentSource } from "@raceiq/backend-core/session-capture/storage-activity";
+import { registerLiveIRacingIdentity } from "@raceiq/game-iracing/identity";
 import { answerCall, createCaller } from "./calls";
-import type { LiveHostCalls, LiveWorkerCalls, LiveWorkerData, MainToWorker, SharedMemoryBuffers, WorkerToMain } from "./protocol";
+import type { LiveHostCalls, LiveWorkerCalls, LiveInputs, LiveWorkerData, MainToWorker, NativeGame, SharedMemoryBuffers, WorkerToMain } from "./protocol";
 
 const INITIAL_RESTART_DELAY_MS = 250;
 const MAX_RESTART_DELAY_MS = 10_000;
 const STABLE_RUN_MS = 60_000;
+/** Longer than a pit stop, when Forza sends nothing. */
+const UDP_QUIET_MS = 120_000;
 const STOP_TIMEOUT_MS = 30_000;
 const IDLE_STATE: RemoteLiveState = { session: null, fuelHistory: [], tireWearHistory: [], sessionLaps: [], active: false, recordingSessionIds: [] };
 
-interface LiveWorkerHostOptions {
+export interface LiveWorkerHostOptions {
   createWorker?(data: LiveWorkerData): Worker;
   /** Port clients use for `/ws`. */
   mainHttpPort?: number;
@@ -35,17 +42,11 @@ function createLiveWorker(workerData: LiveWorkerData): Worker {
   return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
 }
 
-/**
- * A relaunched game gets a new source while the old worker still closes its recording.
- * Main mirrors one worker at a time, so the next one waits.
- */
-let previousRunExited: Promise<void> = Promise.resolve();
-
 /** Runs one worker until it exits. */
 class LiveWorkerRun {
   readonly exited: Promise<void>;
   private readonly worker: Worker;
-  private readonly calls;
+  readonly calls;
   private readonly authority;
   private readonly unsubscribes: (() => void)[];
   private readonly heldLocks = new Map<number, () => void>();
@@ -54,10 +55,15 @@ class LiveWorkerRun {
   private stopping = false;
   private applyingWorkerEvent = false;
   private identity = "";
+  private socketPort: number | null = null;
+  private advertised = false;
+  private readonly opponentSources = new Map<number, () => void>();
+  private readonly onUdpCounters: (counters: UdpCounters) => void;
   private strategySessionId: number | null = null;
 
-  constructor(worker: Worker) {
+  constructor(worker: Worker, onUdpCounters: (counters: UdpCounters) => void) {
     this.worker = worker;
+    this.onUdpCounters = onUdpCounters;
     this.calls = createCaller<LiveWorkerCalls>((request) => this.post(request));
     this.authority = createDatabaseWriteLeaseAuthority((message) => this.post(message), client);
     this.unsubscribes = [
@@ -85,15 +91,13 @@ class LiveWorkerRun {
     void this.worker.terminate();
   }
 
-  getDebugBuffers(): Promise<SharedMemoryBuffers | null> {
-    return this.calls.call("getDebugBuffers").then((buffers) => buffers && {
-      physics: Buffer.from(buffers.physics),
-      graphics: Buffer.from(buffers.graphics),
-      staticData: Buffer.from(buffers.staticData),
-    });
+  /** Clients switch to the worker's socket while it is advertised. */
+  advertise(active: boolean): void {
+    this.advertised = active;
+    if (this.alive) wsManager.setLiveSocketPort(active ? this.socketPort : null);
   }
 
-  private post(message: MainToWorker): void {
+  post(message: MainToWorker): void {
     if (this.alive) this.worker.postMessage(message);
   }
 
@@ -128,7 +132,14 @@ class LiveWorkerRun {
     switch (message.type) {
       case "reply": this.calls.receive(message); break;
       case "call": void answerCall<LiveHostCalls>(this.hostCalls, message, (reply) => this.post(reply)); break;
-      case "ready": wsManager.setLiveSocketPort(message.socketPort); break;
+      case "ready":
+        this.socketPort = message.socketPort;
+        this.advertise(this.advertised);
+        break;
+      case "udp-counters": this.onUdpCounters(message.counters); break;
+      case "opponent-source": this.opponentSources.set(message.id, registerActiveLmuOpponentSource(message.path, message.kind)); break;
+      case "opponent-source-release": this.releaseOpponentSource(message.id); break;
+      case "opponent-index": enqueueLmuOpponentIndex(message.path); break;
       case "state": this.applyState(message.state, message.strategySessionId); break;
       case "relay": {
         wsManager.recordRemotePackets(message.packets, message.samples);
@@ -147,12 +158,18 @@ class LiveWorkerRun {
     }
   }
 
-  private receiveBroadcast(message: Exclude<WorkerToMain, { type: "reply" | "call" | "ready" | "state" | "relay" | "maintenance-lock-release" | "log" | "stopped" }>): void {
+  private receiveBroadcast(message: Exclude<WorkerToMain, { type: "reply" | "call" | "ready" | "state" | "relay" | "maintenance-lock-release" | "log" | "stopped" | "udp-counters" | "opponent-source" | "opponent-source-release" | "opponent-index" }>): void {
     switch (message.type) {
       case "idle": wsManager.clearRemoteTelemetry(); break;
       case "notification":
         if (message.payload.type === "session-laps") clearPaceEvidenceCache();
         wsManager.broadcastNotification(message.payload);
+        break;
+      case "lmu-context": wsManager.publishRemoteLmuContext(message.context); break;
+      case "iracing-logging": iracingCaptureManager.observe(message, message.frameTimeMs); break;
+      case "iracing-identity":
+        void registerLiveIRacingIdentity(backendGameHostPorts.identities, message.identity)
+          .catch((error) => console.error("[LiveWorker] iRacing identity refresh failed:", error));
         break;
       case "dev-state": wsManager.broadcastDevState(message.payload); break;
       case "pipeline-event":
@@ -175,6 +192,11 @@ class LiveWorkerRun {
     this.heldLocks.delete(lockId);
   }
 
+  private releaseOpponentSource(id: number): void {
+    this.opponentSources.get(id)?.();
+    this.opponentSources.delete(id);
+  }
+
   private applyState(state: RemoteLiveState, strategySessionId: number | null): void {
     if (strategySessionId !== this.strategySessionId) {
       this.strategySessionId = strategySessionId;
@@ -184,6 +206,7 @@ class LiveWorkerRun {
     const identity = state.session ? `${state.session.carId}:${state.session.trackId}` : "";
     if (identity === this.identity) return;
     this.identity = identity;
+    if (state.session?.gameId !== "ac-evo") return;
     // The worker may have just named this car or track; main keeps its own catalogue.
     void Promise.all([hydrateDiscoveredAcEvoCars(), hydrateDiscoveredAcEvoTracks()])
       .catch((error) => console.error("[LiveWorker] AC Evo identity refresh failed:", error));
@@ -200,6 +223,7 @@ class LiveWorkerRun {
     wsManager.setLiveSocketPort(null);
     wsManager.clearRemoteTelemetry();
     for (const lockId of [...this.heldLocks.keys()]) this.releaseLock(lockId);
+    for (const id of [...this.opponentSources.keys()]) this.releaseOpponentSource(id);
     try {
       await this.authority.workerExited();
       await this.authority.stop();
@@ -224,43 +248,96 @@ function stopRun(run: LiveWorkerRun): Effect.Effect<void> {
   );
 }
 
-/** Keeps the AC Evo live worker running while the game runs. */
-export class AcEvoLiveWorkerSource implements AcEvoSource {
+/** Keeps the live worker running, and tells it which games and UDP port to read. */
+export class LiveWorkerHost implements UdpSource {
+  counters: UdpCounters = NO_UDP_COUNTERS;
   private readonly options: LiveWorkerHostOptions;
   private supervisor: Fiber.Fiber<void> | null = null;
   private run: LiveWorkerRun | null = null;
+  private readonly firstRun = Promise.withResolvers<LiveWorkerRun>();
+  private inputs: LiveInputs = { games: [], runningGameId: null, udp: null };
+  private lastUdpTelemetryAt = -Infinity;
 
   constructor(options: LiveWorkerHostOptions = {}) {
     this.options = options;
   }
 
-  start(): void {
+  /** Starts the worker. Name the inputs first, or change them at any time. */
+  launch(): void {
     this.supervisor ??= Effect.runFork(this.supervise());
   }
 
-  async stop(): Promise<void> {
+  async shutDown(): Promise<void> {
     if (this.supervisor) await Effect.runPromise(Fiber.interrupt(this.supervisor));
     this.supervisor = null;
+    this.run = null;
   }
 
-  async getDebugBuffers(): Promise<SharedMemoryBuffers | null> {
-    return await this.run?.getDebugBuffers().catch(() => null) ?? null;
+  /** Repeat while games run: a source that failed to start is tried again. */
+  setGames(games: readonly NativeGame[]): void {
+    if (games.length === 0 && this.inputs.games.length === 0) return;
+    this.updateInputs({ games });
+  }
+
+  gameChanged(runningGameId: string | null): void {
+    this.updateInputs({ runningGameId });
+  }
+
+  async start(port: number, hostname: string): Promise<number> {
+    const udp = { port, hostname };
+    this.inputs = { ...this.inputs, udp };
+    const run = this.run ?? await this.firstRun.promise;
+    return run.calls.call("startUdp", udp);
+  }
+
+  async stop(): Promise<void> {
+    this.inputs = { ...this.inputs, udp: null };
+    await this.run?.calls.call("stopUdp").catch(() => {});
+  }
+
+  async getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null> {
+    const buffers = await this.run?.calls.call("getDebugBuffers", game).catch(() => null);
+    return buffers ? {
+      physics: Buffer.from(buffers.physics),
+      graphics: Buffer.from(buffers.graphics),
+      staticData: Buffer.from(buffers.staticData),
+    } : null;
+  }
+
+  private updateInputs(change: Partial<LiveInputs>): void {
+    this.inputs = { ...this.inputs, ...change };
+    this.run?.post({ type: "inputs", inputs: this.inputs });
+    this.advertise();
+  }
+
+  private receiveCounters(counters: UdpCounters): void {
+    if (counters.acceptedPackets > this.counters.acceptedPackets) this.lastUdpTelemetryAt = performance.now();
+    this.counters = counters;
+    this.advertise();
+  }
+
+  /** Clients take telemetry from the worker only while it has some, so replays on this thread reach them too. */
+  private advertise(): void {
+    this.run?.advertise(this.inputs.games.length > 0 || performance.now() - this.lastUdpTelemetryAt < UDP_QUIET_MS);
   }
 
   private supervise(): Effect.Effect<void> {
     const startRun = Effect.sync(() => {
       const createWorker = this.options.createWorker ?? createLiveWorker;
-      this.run = new LiveWorkerRun(createWorker({
+      this.counters = NO_UDP_COUNTERS;
+      const run = new LiveWorkerRun(createWorker({
         mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
         authenticated: httpAccess.usesSessions,
         activeExperimentId: getActiveExperiment(),
         liveIssuesEnabled: liveIssuesEnabled(),
-      }));
-      previousRunExited = this.run.exited;
-      return this.run;
+        inputs: this.inputs,
+      }), (counters) => this.receiveCounters(counters));
+      this.run = run;
+      this.advertise();
+      this.firstRun.resolve(run);
+      return run;
     });
     const runOnce = Effect.scoped(Effect.gen(function* () {
-      yield* Effect.promise(() => previousRunExited);
       const run = yield* Effect.acquireRelease(startRun, stopRun);
       yield* Effect.promise(() => run.exited);
     }));

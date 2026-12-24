@@ -6,6 +6,9 @@ import type { PipelineEvent } from "@raceiq/event-pipeline";
 import type { RemoteLiveState } from "@raceiq/backend-core/telemetry/remote-live-pipeline";
 import type { LiveTelemetryUpdate } from "@raceiq/backend-core/runtime/websocket-manager";
 import type { WriteLeaseRequest, WriteLeaseResponse } from "@raceiq/db/write-coordination";
+import type { IRacingSessionSnapshot } from "@raceiq/capture-formats/iracing/source-frame";
+import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
+import type { UdpCounters } from "../runtime/udp-receiver";
 
 export interface LiveWorkerData {
   /** Address clients use for `/ws`; the live socket applies that address's access rules. */
@@ -13,6 +16,24 @@ export interface LiveWorkerData {
   authenticated: boolean;
   activeExperimentId: number | null;
   liveIssuesEnabled: boolean;
+  inputs: LiveInputs;
+}
+
+/** Games read from shared memory. Forza and F1 arrive over UDP. */
+export const NATIVE_GAMES = ["acc", "ac-evo", "iracing", "lmu", "ams2"] as const satisfies readonly GameId[];
+export type NativeGame = (typeof NATIVE_GAMES)[number];
+
+export interface UdpAddress {
+  port: number;
+  hostname: string;
+}
+
+/** What the worker should read. Main sends the whole set, so a restarted worker resumes from it. */
+export interface LiveInputs {
+  games: readonly NativeGame[];
+  /** Any registered game main detected, including UDP games. */
+  runningGameId: string | null;
+  udp: UdpAddress | null;
 }
 
 export interface SharedMemoryBuffers {
@@ -26,7 +47,9 @@ export interface LiveWorkerCalls {
   recoverDeletedSessions(sessionIds: readonly number[]): Promise<boolean>;
   clearStrategyHistory(sessionId: number, driverKey: string): Promise<number>;
   awaitSessionCaptureClosed(sessionId: number): Promise<boolean>;
-  getDebugBuffers(): Promise<SharedMemoryBuffers | null>;
+  getDebugBuffers(game: NativeGame): Promise<SharedMemoryBuffers | null>;
+  startUdp(address: UdpAddress): Promise<number>;
+  stopUdp(): Promise<void>;
 }
 
 /** Operations the worker runs on the main thread. */
@@ -65,6 +88,13 @@ export type WorkerToMain =
   | { type: "dashboard-updated" }
   | { type: "driver-profile-lap"; gameId: GameId }
   | { type: "maintenance-lock-release"; lockId: number }
+  | { type: "udp-counters"; counters: UdpCounters }
+  | { type: "iracing-logging"; values: Record<string, unknown>; frameTimeMs: number }
+  | { type: "iracing-identity"; identity: Pick<IRacingSessionSnapshot, "carId" | "carName" | "trackId" | "trackName"> }
+  | { type: "lmu-context"; context: LmuLiveContext }
+  | { type: "opponent-source"; id: number; path: string; kind: "live" | "import" }
+  | { type: "opponent-source-release"; id: number }
+  | { type: "opponent-index"; path: string }
   | { type: "log"; level: LogLevel; text: string }
   | { type: "stopped" };
 
@@ -79,4 +109,5 @@ export type MainToWorker =
   | { type: "engineer-message"; message: LiveEngineerDeliveryStatusV3 }
   | { type: "strategy-history"; event: StrategyHistoryUpdatedMessage }
   | { type: "race-plans"; gameId: GameId }
+  | { type: "inputs"; inputs: LiveInputs }
   | { type: "stop" };

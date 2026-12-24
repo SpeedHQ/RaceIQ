@@ -49,6 +49,7 @@ export function createTelemetryRelay(send: (message: WorkerToMain) => void): Tel
     notification: (payload) => send({ type: "notification", payload }),
     devTelemetry(packet) { devPacket = packet; },
     devState: (payload) => send({ type: "dev-state", payload }),
+    lmuContext: (context) => send({ type: "lmu-context", context }),
     acknowledge(next) {
       demand = next;
       awaitingMain = false;

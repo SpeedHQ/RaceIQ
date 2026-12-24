@@ -21,6 +21,7 @@ function processNamesOf(adapter: ServerGameAdapter): string[] | undefined {
  * callers never block the event loop waiting on `tasklist`.
  */
 let _processNames: Set<string> = new Set();
+let _mirroredGameId: string | null = null;
 let _refreshing = false;
 let _gamePid: number | null = null;
 let _lastScanAt = 0;
@@ -77,8 +78,14 @@ export function isGameRunning(gameId: string): boolean {
   return (adapter && processNamesOf(adapter)?.some((name) => _processNames.has(name))) ?? false;
 }
 
+/** Workers do not scan processes; main tells them what it detected. */
+export function setMirroredRunningGame(gameId: string | null): void {
+  _mirroredGameId = gameId;
+}
+
 /** Find which registered game is currently running. Returns null if none detected. */
 export function getRunningGame(): ServerGameAdapter | null {
+  if (_mirroredGameId) return getAllServerGames().find((adapter) => adapter.id === _mirroredGameId) ?? null;
   if (_processNames.size === 0) return null;
   for (const adapter of getAllServerGames()) {
     if (processNamesOf(adapter)?.some((name) => _processNames.has(name))) return adapter;

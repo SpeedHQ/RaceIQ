@@ -12,6 +12,7 @@ import type { IRealtimeKunosMemoryReader } from "./memory-reader";
 import type { Triplet } from "./triplet-pipeline";
 import type { TraceLogger } from "@raceiq/game-sdk/runtime/trace-logger";
 import { NativeCaptureRateLimiter } from "@raceiq/game-sdk/games/shared/native-capture-rate-limiter";
+import { OrderedDispatcher, STALL_PREVIEW_MS } from "@raceiq/game-sdk/games/shared/ordered-dispatcher";
 import { getRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 
 interface PollingMetrics {
@@ -30,91 +31,6 @@ export interface TripletBacklogOptions {
   onStalledFrame?(triplet: Triplet): void;
 }
 
-const STALL_PREVIEW_MS = 30;
-const DRAIN_YIELD_MS = 8;
-
-export class OrderedTripletDispatcher {
-  private readonly process: (triplet: Triplet) => Promise<void>;
-  private readonly onError?: (error: unknown) => void;
-  private readonly maxPending: number;
-  private readonly onOverflow?: (error: Error) => void;
-  private readonly queue: { triplet: Triplet; enqueuedAt: number }[] = [];
-  private oldestEnqueuedAt = 0;
-  private overflowed = false;
-  private accepting = true;
-  private drainPromise: Promise<void> | null = null;
-  private _pendingCount = 0;
-
-  constructor(
-    process: (triplet: Triplet) => Promise<void>,
-    onError?: (error: unknown) => void,
-    { maxPendingFrames = Infinity, onOverflow }: TripletBacklogOptions = {},
-  ) {
-    this.process = process;
-    this.onError = onError;
-    this.maxPending = maxPendingFrames;
-    this.onOverflow = onOverflow;
-  }
-
-  get oldestPendingAgeMs(): number {
-    return this._pendingCount === 0 ? 0 : performance.now() - this.oldestEnqueuedAt;
-  }
-
-  get pendingCount(): number {
-    return this._pendingCount;
-  }
-
-  enqueue(triplet: Triplet): boolean {
-    if (!this.accepting) return false;
-    if (this._pendingCount >= this.maxPending) {
-      if (!this.overflowed) {
-        this.overflowed = true;
-        this.onOverflow?.(new Error("Telemetry source queue capacity exhausted"));
-      }
-      return false;
-    }
-    this.overflowed = false;
-    const enqueuedAt = performance.now();
-    if (this._pendingCount === 0) this.oldestEnqueuedAt = enqueuedAt;
-    this.queue.push({ triplet, enqueuedAt });
-    this._pendingCount++;
-    this.drainPromise ??= this.drain();
-    return true;
-  }
-
-  async close(): Promise<void> {
-    this.accepting = false;
-    await this.drainPromise;
-  }
-
-  private async drain(): Promise<void> {
-    let yieldedAt = performance.now();
-    while (this.queue.length > 0) {
-      // A long backlog drains through microtasks alone, which would hold up timers and sockets.
-      if (performance.now() - yieldedAt > DRAIN_YIELD_MS) {
-        const { promise: yielded, resolve } = Promise.withResolvers<void>();
-        setImmediate(resolve);
-        await yielded;
-        yieldedAt = performance.now();
-      }
-      const { triplet, enqueuedAt } = this.queue.shift()!;
-      this.oldestEnqueuedAt = enqueuedAt;
-      try {
-        await this.process(triplet);
-      } catch (error) {
-        try {
-          this.onError?.(error);
-        } catch (reportingError) {
-          console.error("[OrderedTripletDispatcher] Error reporter failed:", reportingError);
-        }
-      } finally {
-        this._pendingCount--;
-      }
-    }
-    this.drainPromise = null;
-  }
-}
-
 const CAPTURE_POLL_INTERVAL_MS = 2;
 
 export class TripletAssembler {
@@ -122,7 +38,7 @@ export class TripletAssembler {
   private _memoryReader: IRealtimeKunosMemoryReader;
   private _pollingTimer: ReturnType<typeof setInterval> | null = null;
   private _running = false;
-  private _dispatcher: OrderedTripletDispatcher | null = null;
+  private _dispatcher: OrderedDispatcher<Triplet> | null = null;
   private readonly _captureRateLimiter = new NativeCaptureRateLimiter();
 
   // Observability
@@ -154,7 +70,7 @@ export class TripletAssembler {
     this._running = true;
     this._captureRateLimiter.reset();
     this._lastPollTime = performance.now();
-    this._dispatcher = new OrderedTripletDispatcher(
+    this._dispatcher = new OrderedDispatcher<Triplet>(
       async (triplet) => {
         const callbackStartTime = performance.now();
         await callback(triplet);
@@ -183,7 +99,7 @@ export class TripletAssembler {
         }
       },
       (error) => console.error("[TripletAssembler] Error in callback:", error),
-      this._backlog,
+      { maxPending: this._backlog.maxPendingFrames, onOverflow: this._backlog.onOverflow },
     );
 
     // Poll well above the highest recording frequency: a timer at exactly the

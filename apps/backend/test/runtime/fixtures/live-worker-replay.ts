@@ -2,8 +2,6 @@ import { readKunosFrames } from "@raceiq/capture-formats/kunos/dump";
 import { STATIC_EVO } from "@raceiq/capture-formats/ac-evo/structs";
 import type { Triplet } from "@raceiq/game-kunos/triplet-pipeline";
 
-export const REPLAY_CHANNEL = "raceiq-live-worker-test";
-
 export interface ReplayPlan {
   /** Frames per second drop by this factor, so a whole lap replays in seconds. */
   stride: number;

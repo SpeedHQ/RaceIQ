@@ -1,7 +1,5 @@
 import { format } from "node:util";
 import { parentPort, workerData } from "node:worker_threads";
-import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
-import { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import { featureFlags } from "@raceiq/runtime-config/feature-flags";
@@ -14,7 +12,8 @@ import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@racei
 import { setDashboardPublicationNotifier } from "@raceiq/backend-core/db/dashboard-summary-queries";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { backendGameHostPorts } from "@raceiq/backend-core/games/host-ports";
-import { createPreviewParser } from "@raceiq/backend-core/games/packet-dispatch";
+import { getCurrentDetectedGame } from "@raceiq/backend-core/games/packet-dispatch";
+import { getRunningGame, setMirroredRunningGame } from "@raceiq/backend-core/games/running-game";
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { setRacingLineBuildRunner } from "@raceiq/backend-core/racing-line/worker";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -31,18 +30,20 @@ import { publishRacePlansChanged } from "@raceiq/race-strategy-core/server/race-
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { initServerGameAdapters } from "../games/init";
 import { answerCall, createCaller } from "./calls";
-import type { LiveHostCalls, LiveWorkerCalls, LiveWorkerData, LogLevel, MainToWorker, WorkerToMain } from "./protocol";
+import { createFrameQueue } from "./frame-queue";
+import type { LiveHostCalls, LiveInputs, LiveWorkerCalls, LiveWorkerData, LogLevel, MainToWorker, NativeGame, UdpAddress, WorkerToMain } from "./protocol";
 import { createTelemetryRelay } from "./relay";
 import { startLiveSocket, type LiveSocket } from "./socket";
+import { createGameSource, type GameSource, type SourceReaders } from "./sources";
+import { UdpReceiver } from "../runtime/udp-receiver";
+import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
+import { setLmuOpponentSourceHost } from "@raceiq/backend-core/session-capture/storage-activity";
 
 interface LiveWorkerOptions {
-  /** Shared memory of the running game unless supplied. */
-  memoryReader?: IRealtimeKunosMemoryReader;
+  readers?: SourceReaders;
   maxPendingFrames?: number;
 }
 
-/** About a minute of AC Evo frames, 35 MB, at the highest recording frequency. */
-const MAX_PENDING_FRAMES = 6_000;
 const STATE_INTERVAL_MS = 250;
 const HOUSEKEEPING_INTERVAL_MS = 1_000;
 
@@ -109,7 +110,76 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     if (event.durable || relay.demand.devEvents) send({ type: "pipeline-event", event });
   });
 
-  let reader: AcEvoSharedMemoryReader | null = null;
+  let nextOpponentSourceId = 0;
+  setLmuOpponentSourceHost({
+    register(path, kind) {
+      const id = nextOpponentSourceId++;
+      send({ type: "opponent-source", id, path, kind });
+      return () => send({ type: "opponent-source-release", id });
+    },
+    enqueueIndex: (path) => send({ type: "opponent-index", path }),
+  });
+
+  const queue = createFrameQueue();
+  const sources = new Map<NativeGame, GameSource>();
+  const udp = new UdpReceiver({
+    schedule(frame, frameTimeMs, process) {
+      const gameId = getCurrentDetectedGame()?.id ?? null;
+      const raceOff = gameId === "fm-2023" && isForzaRaceOffPacket(frame);
+      queue.frame({ gameId, frame, frameTimeMs, process, accepts: () => !raceOff });
+    },
+  });
+  let udpBinding: { address: UdpAddress; bound: Promise<number> } | null = null;
+
+  const startUdp = (address: UdpAddress): Promise<number> => {
+    if (udpBinding?.address.port === address.port && udpBinding.address.hostname === address.hostname) return udpBinding.bound;
+    const binding = { address, bound: udp.start(address.port, address.hostname) };
+    udpBinding = binding;
+    void binding.bound.catch(() => { if (udpBinding === binding) udpBinding = null; });
+    return binding.bound;
+  };
+  const stopUdp = async (): Promise<void> => {
+    await udpBinding?.bound.catch(() => {});
+    udpBinding = null;
+    await udp.stop();
+  };
+
+  const stopSource = async (game: NativeGame, source: GameSource): Promise<void> => {
+    sources.delete(game);
+    try {
+      await source.stop();
+      await queue.task(() => backendGameHostPorts.ingest.finalizeActiveSession(game));
+    } catch (error) {
+      console.error(`[LiveWorker] ${game} source stop failed:`, error);
+    }
+    publishState();
+  };
+  const startSource = (game: NativeGame): void => {
+    try {
+      const source = createGameSource(game, { readers: options.readers ?? {}, queue, maxPendingFrames: options.maxPendingFrames, send });
+      source.start();
+      sources.set(game, source);
+    } catch (error) {
+      console.error(`[LiveWorker] ${game} source start failed:`, error);
+    }
+  };
+
+  /** One change at a time: the previous game's session closes before the next game is read. */
+  let transition = Promise.resolve();
+  const applyInputs = ({ games, runningGameId }: LiveInputs): Promise<void> => {
+    transition = transition.then(async () => {
+      const previousGameId = getRunningGame()?.id ?? null;
+      setMirroredRunningGame(runningGameId);
+      for (const [game, source] of [...sources]) if (!games.includes(game)) await stopSource(game, source);
+      for (const game of games) {
+        if (sources.has(game)) sources.get(game)!.keepAlive?.();
+        else startSource(game);
+      }
+      if (runningGameId === null && previousGameId !== null) await queue.task(() => udp.gameChanged(null));
+    });
+    return transition;
+  };
+
   let socket: LiveSocket | null = null;
   const timers: ReturnType<typeof setInterval>[] = [];
 
@@ -117,7 +187,9 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     recoverDeletedSessions,
     clearStrategyHistory,
     awaitSessionCaptureClosed,
-    getDebugBuffers: async () => reader?.getDebugBuffers() ?? null,
+    getDebugBuffers: async (game) => sources.get(game)?.getDebugBuffers?.() ?? null,
+    startUdp,
+    stopUdp,
   };
 
   const start = async (): Promise<void> => {
@@ -134,24 +206,17 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
       console.error("[LiveWorker] Live socket unavailable; clients use /ws:", error);
     }
     timers.push(
-      setInterval(publishState, STATE_INTERVAL_MS),
+      setInterval(() => {
+        publishState();
+        if (udpBinding) send({ type: "udp-counters", counters: udp.counters });
+      }, STATE_INTERVAL_MS),
       setInterval(() => {
         flushSessionRecorderBuffer();
         wsManager.expireIdleFrame();
       }, HOUSEKEEPING_INTERVAL_MS),
     );
-    const parsePreview = createPreviewParser("ac-evo");
-    reader = new AcEvoSharedMemoryReader({
-      memoryReader: options.memoryReader,
-      ports: backendGameHostPorts,
-      maxPendingFrames: options.maxPendingFrames ?? MAX_PENDING_FRAMES,
-      onOverflow: failOverflowedRecording,
-      onStalledFrame(frame, frameTimeMs, liveOnly) {
-        const packet = parsePreview(frame, frameTimeMs);
-        if (packet) previewLivePacket(packet, frameTimeMs, liveOnly);
-      },
-    });
-    reader.start();
+    if (data.inputs.udp) await startUdp(data.inputs.udp).catch((error) => console.error("[LiveWorker] UDP is unavailable:", error));
+    await applyInputs(data.inputs);
     send({ type: "ready", socketPort: socket?.port ?? null });
   };
 
@@ -160,8 +225,10 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
   const stop = async (): Promise<void> => {
     try {
       await started;
-      await reader?.stop();
-      await flushSessionRecorder();
+      await stopUdp();
+      await transition;
+      for (const [game, source] of [...sources]) await stopSource(game, source);
+      await queue.task(flushSessionRecorder);
     } catch (error) {
       console.error("[LiveWorker] Session finalization failed:", error);
     }
@@ -190,6 +257,7 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
         applyingHostEvent = false;
         break;
       case "race-plans": publishRacePlansChanged(message.gameId); break;
+      case "inputs": void started.then(() => applyInputs(message.inputs)); break;
       case "stop": void stop(); break;
       default: for (const listener of leaseListeners) listener(message);
     }

@@ -60,6 +60,7 @@ export interface LiveTelemetryForwarder {
   notification(payload: Record<string, unknown>): void;
   devTelemetry(packet: TelemetryPacket): void;
   devState(payload: Record<string, unknown>): void;
+  lmuContext(context: LmuLiveContext): void;
 }
 
 const GRIP_MAX_SAMPLES = 600; // 60s of history at 10Hz sampling
@@ -544,6 +545,16 @@ export class WebSocketManager {
     const statusChanged = context.status !== this.lastLmuContextStatus;
     const urgent = statusChanged || sessionChanged || context.status !== "active";
     if (!urgent && now - this.lastLmuContextAt < LMU_CONTEXT_PUBLISH_INTERVAL_MS) return;
+    this.forwarder?.lmuContext(context);
+    this.sendLmuContext(context, now);
+  }
+
+  /** Sends a live worker's context, which that worker already throttled. */
+  publishRemoteLmuContext(context: LmuLiveContext): void {
+    this.sendLmuContext(context, Date.now());
+  }
+
+  private sendLmuContext(context: LmuLiveContext, now: number): void {
     const json = JSON.stringify({ type: "lmu-context", lmu: encodeLmuContext(context) });
     this.lastLmuContextJson = json;
     this.lastLmuContextSessionKey = context.key.sessionKey;
