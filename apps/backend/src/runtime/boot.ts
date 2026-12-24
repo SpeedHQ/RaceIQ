@@ -196,6 +196,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     },
   });
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
+  driverLapPool.onActivityChange((active) => wsManager.setDriverLapProcessing(active));
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
     const startupSessionIdHighWater = await getSessionIdHighWater();

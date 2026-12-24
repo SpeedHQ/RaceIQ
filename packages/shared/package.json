@@ -85,6 +85,7 @@
     "./racing/lap-classification": "./racing/lap-classification.ts",
     "./racing/laps/classification-migration": "./racing/laps/classification-migration.ts",
     "./racing/laps/lap-reprocess": "./racing/laps/lap-reprocess.ts",
+    "./racing/laps/driver-lap-processing": "./racing/laps/driver-lap-processing.ts",
     "./racing/laps/tyre-compound": "./racing/laps/tyre-compound.ts",
     "./racing/sessions/types": "./racing/sessions/types.ts",
     "./racing/setups/ac-evo-content": "./racing/setups/ac-evo-content.ts",

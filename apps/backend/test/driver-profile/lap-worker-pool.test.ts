@@ -1,8 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { inArray } from "drizzle-orm";
+import { inArray, notInArray } from "drizzle-orm";
 import { summariseLapStyle } from "@raceiq/analysis-core/racing/analysis/laps/driving-style";
 import { localizeInsightSpeeds } from "@raceiq/analysis-core/racing/analysis/laps/insights/driving-core";
 import { getLapMetaForProfileScope, getLapsByIds } from "@raceiq/backend-core/db/lap-read-queries";
@@ -10,16 +10,21 @@ import { cacheDelete } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { buildDriverTrend } from "@raceiq/backend-core/driver-profile/trend";
 import { analyzeLap, invalidateLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";
+import { registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
 import { db } from "@raceiq/db";
-import { lapMetrics } from "@raceiq/db/schema";
+import { listDriverProfileRuns } from "@raceiq/db/driver-profile-queries";
+import { driverProfileRuns, lapMetrics } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { SHARED_DIR } from "@raceiq/shared/platform/runtime/data-paths";
 import { saveTrackFacts, saveTrackGeometry } from "@raceiq/shared/racing/tracks/storage/meta";
+import { driverProfilerAgent } from "../../src/ai/agents";
 import { buildDriverFingerprint } from "../../src/driver-profile/fingerprint";
 import { createDriverLapPool, DriverLapError, type DriverLapPool } from "../../src/driver-profile/lap-worker-pool";
 import { loadDriverProfile } from "../../src/driver-profile/load";
+import { notifyDriverProfileLap } from "../../src/driver-profile/runner";
 import { initServerGameAdapters } from "../../src/games/init";
+import { driverRoutes } from "../../src/routes/driver-routes";
 import { recordFmSession, type RecordedFmLap } from "./support/fm-recording";
 
 initGameAdapters();
@@ -175,20 +180,98 @@ test("workers start on demand, stop when idle, and start again for later laps", 
   expect(await lapPool.run(style(...lapIds))).toEqual(first);
 });
 
-test("only one request runs at a time while recording", async () => {
+test("requests run in parallel up to the pool size", async () => {
   const { lapIds } = await record({ frames: 90, coastFrames: 60 }, { frames: 90, coastFrames: 60 }, { frames: 90, coastFrames: 60 });
-  const run = (lapPool: DriverLapPool) => lapIds.map((lapId) => lapPool.run(style(lapId)));
+  const lapPool = pool({ size: 2 });
+  const results = lapIds.map((lapId) => lapPool.run(style(lapId)));
+  expect(lapPool.workerCount()).toBe(2);
+  expect((await Promise.all(results)).every(([result]) => result?.style)).toBe(true);
+});
 
-  const recording = pool({ size: 3, isRecording: () => true });
-  const limited = run(recording);
-  expect(recording.workerCount()).toBe(1);
-  expect((await Promise.all(limited)).every(([result]) => result?.style)).toBe(true);
-  expect(recording.workerCount()).toBe(1);
+test("activity spans consecutive requests and ends after the last one", async () => {
+  const { lapIds } = await record({ frames: 90, coastFrames: 60 }, { frames: 90, coastFrames: 60 });
+  const lapPool = pool({ size: 1 });
+  const activity: boolean[] = [];
+  lapPool.onActivityChange((active) => activity.push(active));
+  for (const lapId of lapIds) await lapPool.run(style(lapId));
+  expect(activity).toEqual([true]);
+  await eventually(() => activity.length === 2);
+  expect(activity).toEqual([true, false]);
+});
 
-  const unrestricted = pool({ size: 3 });
-  const parallel = run(unrestricted);
-  expect(unrestricted.workerCount()).toBe(3);
-  await Promise.all(parallel);
+test("no worker starts while recording, and laps are processed afterwards", async () => {
+  const { lapIds } = await record({ frames: 90, coastFrames: 60 });
+  let recording = true;
+  const lapPool = pool({ isRecording: () => recording });
+  await expect(loadDriverProfile({ gameId, computeMissingInsights: true, lapPool })).rejects.toMatchObject({ reason: "recording" });
+  expect(lapPool.workerCount()).toBe(0);
+
+  recording = false;
+  const profile = await loadDriverProfile({ gameId, computeMissingInsights: true, lapPool });
+  expect(profile.laps.lapIds).toContain(lapIds[0]!);
+
+  recording = true;
+  expect(await loadDriverProfile({ gameId, computeMissingInsights: true, lapPool })).toEqual(profile);
+});
+
+test("a recording that starts mid-lap stops running and queued requests and their workers", async () => {
+  const { lapIds } = await record({ frames: 90, coastFrames: 60 });
+  let recording = false;
+  let spawned = 0;
+  const lapPool = pool({ size: 1, isRecording: () => recording, createWorker: () => ++spawned === 1 ? silentWorker() : profileWorker() });
+  const activity: boolean[] = [];
+  lapPool.onActivityChange((active) => activity.push(active));
+  const outcomes = Promise.allSettled([7, 8].map((lapId) => lapPool.run(style(lapId))));
+  expect(lapPool.workerCount()).toBe(1);
+  expect(activity).toEqual([true]);
+  recording = true;
+  for (const [index, outcome] of (await outcomes).entries()) {
+    expect(outcome).toMatchObject({ status: "rejected", reason: { lapIds: [index + 7], reason: "recording" } });
+  }
+  expect(activity).toEqual([true, false]);
+  await eventually(() => lapPool.workerCount() === 0);
+  expect(spawned).toBe(1);
+
+  recording = false;
+  expect((await lapPool.run(style(...lapIds)))[0]?.style).toBeTruthy();
+});
+
+test("the profile route reports a conflict while recording", async () => {
+  await record({ frames: 90, coastFrames: 60 });
+  registerActiveSessionQuery(() => true);
+  try {
+    const response = await driverRoutes.request("/api/drivers/profile", { headers: { "X-Game-Id": gameId } });
+    expect(response.status).toBe(409);
+  } finally {
+    registerActiveSessionQuery(() => false);
+  }
+});
+
+test("a background profile waits for the recording to end", async () => {
+  const settings = loadSettings();
+  const previousRuns = (await listDriverProfileRuns({ gameId }, 100)).map((run) => run.id);
+  const generate = spyOn(driverProfilerAgent, "generate").mockRejectedValue(new Error("test stop"));
+  let recordingChecks = 0;
+  registerActiveSessionQuery(() => { recordingChecks++; return true; });
+  saveSettings({ ...settings, driverProfileProvider: "openai-compatible", driverProfileModel: "test-model", driverProfileBackgroundEnabled: true });
+  try {
+    await record({ frames: 90, coastFrames: 60 });
+    for (let lap = 0; lap < 7; lap++) notifyDriverProfileLap(gameId);
+    await eventually(() => recordingChecks > 0);
+    expect(generate).not.toHaveBeenCalled();
+    expect(await listDriverProfileRuns({ gameId }, 100)).toHaveLength(previousRuns.length);
+
+    registerActiveSessionQuery(() => false);
+    await eventually(() => generate.mock.calls.length > 0);
+    expect(await listDriverProfileRuns({ gameId }, 100)).toHaveLength(previousRuns.length + 1);
+    await eventually(() => generate.mock.settledResults[0]?.type === "rejected");
+    expect(generate).toHaveBeenCalledTimes(1);
+  } finally {
+    registerActiveSessionQuery(() => false);
+    saveSettings(settings);
+    generate.mockRestore();
+    await db.delete(driverProfileRuns).where(notInArray(driverProfileRuns.id, previousRuns));
+  }
 });
 
 test("closing rejects running, queued, and later laps and leaves no worker", async () => {

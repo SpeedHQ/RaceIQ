@@ -18,6 +18,7 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ClassificationMigrationStatusNotification } from "@raceiq/shared/racing/laps/classification-migration";
 import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
+import type { DriverLapProcessingNotification } from "@raceiq/shared/racing/laps/driver-lap-processing";
 
 import {
   isDevTelemetryControlMessageV1,
@@ -116,6 +117,8 @@ export class WebSocketManager {
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
   /** In-flight lap reprocess progress — sent to each new client on connect */
   private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
+  /** Set while driver-profile laps are processed; sent to each new client on connect */
+  private _driverLapProcessing: DriverLapProcessingNotification | null = null;
   private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
 
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
@@ -174,6 +177,11 @@ export class WebSocketManager {
   setLapReprocessProgress(progress: LapReprocessProgressNotification): void {
     this._lapReprocessProgress = progress.done < progress.total ? progress : null;
     this.broadcastNotification(progress);
+  }
+  setDriverLapProcessing(active: boolean): void {
+    const notification: DriverLapProcessingNotification = { type: "driver-lap-processing", active };
+    this._driverLapProcessing = active ? notification : null;
+    this.broadcastNotification(notification);
   }
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
@@ -240,6 +248,9 @@ export class WebSocketManager {
     }
     if (this._lapReprocessProgress) {
       try { ws.send(JSON.stringify(this._lapReprocessProgress)); } catch { sendFailed = true; }
+    }
+    if (this._driverLapProcessing) {
+      try { ws.send(JSON.stringify(this._driverLapProcessing)); } catch { sendFailed = true; }
     }
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }

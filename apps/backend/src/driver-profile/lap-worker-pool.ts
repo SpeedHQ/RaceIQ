@@ -9,10 +9,12 @@ import type { DriverLapRequest, DriverLapResult, DriverLapWorkerMessage, DriverL
 const LAP_TIMEOUT_MS = 120_000;
 const IDLE_SHUTDOWN_MS = 30_000;
 const WORKER_EXIT_GRACE_MS = 2_000;
+const RECORDING_CHECK_MS = 250;
+const ACTIVITY_GAP_MS = 300;
 
 export class DriverLapError extends Data.TaggedError("DriverLapError")<{
   readonly lapIds: readonly number[];
-  readonly reason: "worker-failed" | "pool-closed" | "cancelled";
+  readonly reason: "worker-failed" | "pool-closed" | "cancelled" | "recording";
   readonly message: string;
   readonly cause?: unknown;
 }> {}
@@ -34,11 +36,17 @@ interface LapJob extends PromiseWithResolvers<DriverLapResult[]> {
 }
 
 export interface DriverLapPool {
-  /** Most requests processed at once while nothing is being recorded; each runs its laps one by one. */
+  /** Most requests processed at once; each runs its laps one by one. */
   readonly size: number;
   workerCount(): number;
-  /** Aborting drops the request only while it is queued; one already on a worker finishes. */
+  /**
+   * Rejects with reason `recording` while a session is recorded, including requests already on a worker:
+   * waiting instead would hold the callers' per-lap locks for the whole session.
+   * Aborting drops the request only while it is queued; one already on a worker finishes.
+   */
   run(request: DriverLapRequest, signal?: AbortSignal): Promise<DriverLapResult[]>;
+  /** Calls the listener when lap processing starts and stops; short gaps between requests count as one run. */
+  onActivityChange(listener: (active: boolean) => void): () => void;
   close(): Promise<void>;
 }
 
@@ -73,13 +81,29 @@ export function createDriverLapPool({
   const idle: LapWorker[] = [];
   const queue: LapJob[] = [];
   const running = new Set<Promise<void>>();
-  const shutdown = new AbortController();
+  let interrupt = new AbortController();
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let recordingTimer: ReturnType<typeof setInterval> | undefined;
+  const activityListeners = new Set<(active: boolean) => void>();
+  let active = false;
+  let inactiveTimer: ReturnType<typeof setTimeout> | undefined;
   let closing: Promise<void> | null = null;
+
+  function setActive(next: boolean): void {
+    clearTimeout(inactiveTimer);
+    inactiveTimer = undefined;
+    if (active === next) return;
+    active = next;
+    for (const listener of activityListeners) listener(next);
+  }
 
   const poolClosed = (request: DriverLapRequest) => {
     const lapIds = lapIdsOf(request);
     return new DriverLapError({ lapIds, reason: "pool-closed", message: `Driver profile analysis stopped before ${describeLaps(lapIds)} finished` });
+  };
+  const pausedForRecording = (request: DriverLapRequest) => {
+    const lapIds = lapIdsOf(request);
+    return new DriverLapError({ lapIds, reason: "recording", message: `Driver profile analysis of ${describeLaps(lapIds)} is unavailable while recording` });
   };
   const cancelled = (request: DriverLapRequest) => {
     const lapIds = lapIdsOf(request);
@@ -186,6 +210,7 @@ export function createDriverLapPool({
 
   async function processJob(job: LapJob): Promise<void> {
     const lapIds = lapIdsOf(job.request);
+    const { signal } = interrupt;
     const exit = await Effect.runPromiseExit(processLaps(job.request).pipe(
       Effect.retry({ times: 1 }),
       Effect.mapError((failure) => new DriverLapError({
@@ -194,14 +219,24 @@ export function createDriverLapPool({
         message: `Driver profile analysis failed for ${describeLaps(lapIds)}: ${failure.message}`,
         cause: failure,
       })),
-    ), { signal: shutdown.signal });
+    ), { signal });
     if (Exit.isSuccess(exit)) job.resolve(exit.value);
-    else job.reject(closing ? poolClosed(job.request) : Cause.squash(exit.cause));
+    else if (closing) job.reject(poolClosed(job.request));
+    else job.reject(signal.aborted ? pausedForRecording(job.request) : Cause.squash(exit.cause));
+  }
+
+  function stopIfRecording(): void {
+    if (closing || !isRecording()) return;
+    for (const job of queue.splice(0)) job.reject(pausedForRecording(job.request));
+    interrupt.abort();
+    interrupt = new AbortController();
+    setActive(false);
   }
 
   function pump(): void {
-    const limit = isRecording() ? 1 : size;
-    while (queue.length > 0 && running.size < limit) {
+    stopIfRecording();
+    while (queue.length > 0 && running.size < size) {
+      setActive(true);
       clearTimeout(idleTimer);
       const task = processJob(queue.shift()!).finally(() => {
         running.delete(task);
@@ -209,6 +244,24 @@ export function createDriverLapPool({
       });
       running.add(task);
     }
+    syncRunTimers();
+    scheduleIdleShutdown();
+  }
+
+  function syncRunTimers(): void {
+    if (running.size > 0) {
+      recordingTimer ??= setInterval(stopIfRecording, RECORDING_CHECK_MS);
+    } else {
+      clearInterval(recordingTimer);
+      recordingTimer = undefined;
+      if (active) {
+        inactiveTimer ??= setTimeout(() => setActive(false), ACTIVITY_GAP_MS);
+        inactiveTimer.unref();
+      }
+    }
+  }
+
+  function scheduleIdleShutdown(): void {
     if (running.size === 0 && idle.length > 0 && !closing) {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => { void Promise.all(idle.splice(0).map(stop)); }, idleShutdownMs);
@@ -220,7 +273,8 @@ export function createDriverLapPool({
   async function closeWorkers(): Promise<void> {
     clearTimeout(idleTimer);
     for (const job of queue.splice(0)) job.reject(poolClosed(job.request));
-    shutdown.abort();
+    interrupt.abort();
+    setActive(false);
     await Promise.all(running);
     idle.length = 0;
     await Promise.all([...live].map(stop));
@@ -229,6 +283,10 @@ export function createDriverLapPool({
   return {
     size,
     workerCount: () => live.size,
+    onActivityChange(listener) {
+      activityListeners.add(listener);
+      return () => { activityListeners.delete(listener); };
+    },
     run(request, signal) {
       if (closing) return Promise.reject(poolClosed(request));
       if (signal?.aborted) return Promise.reject(cancelled(request));

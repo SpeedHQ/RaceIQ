@@ -4333,6 +4333,7 @@
   "driver_comparison_caption": "Ostatnie 90 dni, od {from}, w porównaniu z poprzednimi 90 dniami. Przeanalizowano {analysed} z {eligible} okrążeń z obu okresów.",
   "driver_details": "Szczegóły",
   "driver_details_failed": "Nie udało się wczytać szczegółów.",
+  "driver_laps_processing": "Przetwarzanie okrążeń w tle…",
   "driver_duration": "{hours} godz. {minutes} min",
   "driver_empty_no_laps": "Brak okrążeń. Przejedź kilka, aby zacząć budować profil.",
   "driver_empty_no_recent_laps": "Brak okrążeń z ostatnich 180 dni. Pojeździj ponownie, aby zmierzyć obecną formę.",
