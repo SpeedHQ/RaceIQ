@@ -98,7 +98,8 @@ async function waitForScreenshotData(page: Page, name: string) {
   if (name === "fm23-setups") {
     await expect(workspace.getByRole("row", { name: /Road America Circuit/ })).toBeVisible();
   } else if (name === "fm23-driver") {
-    await expect(workspace.getByText("General movement", { exact: true })).toBeVisible();
+    // Base revisions before the 90-day overview show "General movement" instead.
+    await expect(workspace.getByText("Pace trend", { exact: true }).or(workspace.getByText("General movement", { exact: true }))).toBeVisible();
   } else if (name === "fm23-sessions") {
     await expect(workspace.getByRole("button", { name: "Analyse Session", exact: true }).first()).toBeVisible();
   } else if (name === "fm23-chats") {

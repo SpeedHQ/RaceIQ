@@ -9,6 +9,7 @@
 - Race Engineer: Le Mans Ultimate: slow and stopped cars ahead are now called with their side of the track, and every game gives a distance down to 50 metres.
 - Race Engineer: Cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
 - Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
+- Driver Profile: see your career record, a six-trait driving style graph, your strength and next focus, recurring faults with optional AI suggestions, and your pace trend over the last 90 days.
 - Track details: the map now shows the track edges when the racing line is on.
 - Experiments: start without a setup in Assetto Corsa EVO; RaceIQ shows where to save one and picks it up when you do, or takes one from your library or a file.
 - Experiments: select **Start run** to record laps for a version; the run counts your clean laps toward a target, keeps going when you leave the page, and says why a lap did not count.
@@ -16,6 +17,9 @@
 - Experiments: follow an Assetto Corsa EVO test run from the new Experiment overlay widget and spoken Race Engineer updates.
 
 ### Fixes
+- RaceIQ now uses less memory at startup while it processes saved sessions after an update.
+- Fixed overlays and live data freezing briefly when a lap finishes in Assetto Corsa Competizione and Assetto Corsa Evo.
+- Fixed sessions closing before their last lap finished saving in Forza Motorsport, F1 25, Automobilista 2, Le Mans Ultimate, and iRacing.
 - Pages and session tabs now open immediately while telemetry is still loading.
 - Session recaps now show lap times, consistency, lap counts, and weather without waiting for telemetry to load.
 - Race Engineer: a flag call no longer cancels the lap time waiting to be spoken.

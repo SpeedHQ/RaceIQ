@@ -147,3 +147,5 @@ apps/backend/test/live-engineer/callout-baselines.test.ts
 apps/backend/test/live-engineer/moments.test.ts
 apps/backend/test/live-engineer/multi-game-callouts-replay.test.ts
 apps/backend/test/live-engineer/race-events-independence.test.ts
+apps/backend/test/driver-profile/overview-route.test.ts
+apps/backend/test/driver-profile/backfill.test.ts
