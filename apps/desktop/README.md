@@ -69,7 +69,9 @@ beside a game; client edits reload the whole page. Use `bun run dev` for Fast
 Refresh, React warnings, and devtools.
 Native source changes make the script ask the host to quit gracefully,
 then rerun `tauri dev --no-watch`, so restarts leave no stale tray icon or
-backend. With `--dump <game-id>`, the host launches the unwatched backend with
+backend. It stores data in the worktree's `data/` directory, like `bun run dev`
+and `bun run db:seed`, unless `RACEIQ_DESKTOP_DATA_DIR` or `DATA_DIR` is set.
+With `--dump <game-id>`, the host launches the unwatched backend with
 `--record=<game-id> --dump-only`; raw capture is written to that game's dump
 directory. LMU writes shared-memory captures to
 `packages/test-fixtures/artifacts/laps/` and received UDP datagrams to

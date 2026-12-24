@@ -25,6 +25,7 @@ export const DEFAULT_DISPLAY_SETTINGS: DisplaySettings = {
   chatProvider: "gemini",
   chatModel: "",
   chatThinkingBudget: null,
+  aiChatVoiceMode: "auto",
   chatReasoningLevel: "medium",
   chatSubscriptionReasoningLevel: null,
   autoTuneProvider: "gemini",

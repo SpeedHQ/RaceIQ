@@ -55,7 +55,7 @@ async function strategistHistory(planId: string | undefined, draftId: string): P
   return messages.filter((message) => message.role === "user" || message.role === "assistant");
 }
 
-function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className }: RaceStrategyChatProps) {
+function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className, keyTerms }: RaceStrategyChatProps) {
   const api = planId ? `/api/race-plans/${encodeURIComponent(planId)}/chat` : `/api/race-plans/drafts/${draftId}/chat`;
   const threadKey = planId ?? draftId;
   const components = useMemo(() => ({
@@ -66,12 +66,14 @@ function StrategistChat({ planId, draftId, body, ToolCall, emptyState, className
   }), [ToolCall]);
   return (
     <ChatPanel
+      kind="race-plan"
       api={api}
       clearChatApi={api}
       fetchHistory={() => strategistHistory(planId, draftId)}
       historyQueryKey={["race-strategist-chat", threadKey]}
       remountKey={threadKey}
       extraBody={body}
+      keyTerms={keyTerms}
       components={components}
       emptyState={emptyState}
       className={className}

@@ -168,6 +168,7 @@ const devServer = () => ({
     "/api": {
       target: serverTarget,
       changeOrigin: true,
+      ws: true,
       configure: forwardDashboardOrigin,
     },
     // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
@@ -175,6 +176,7 @@ const devServer = () => ({
     "/studio-api": {
       target: serverTarget,
       changeOrigin: true,
+      ws: true,
       configure: forwardDashboardOrigin,
     },
   },
