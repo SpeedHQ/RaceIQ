@@ -34,6 +34,7 @@ const jsonGetFixtures: Record<string, unknown> = {
   "/api/experiments/43/setup-candidates": { candidates: [] },
   "/api/tunes": [],
   "/api/track-outline/7": { points: overlayTrackOutline, closed: true, recorded: true },
+  "/api/track-outline/12": { points: overlayTrackOutline, closed: true, recorded: true },
   "/api/track-boundaries/7": null,
   "/api/track-sector-boundaries/7": null,
 };
