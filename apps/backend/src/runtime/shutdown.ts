@@ -1,32 +1,39 @@
-import { closeDb } from "@raceiq/backend-core/db/index";
+import { closeDb } from "@raceiq/db";
 import { closeDashboardReadDatabase } from "@raceiq/backend-core/db/dashboard-queries";
-import { stopDatabaseWriteAuthority } from "@raceiq/backend-core/db/write-coordination";
+import { stopDatabaseWriteAuthority } from "@raceiq/db/write-coordination";
 import { flushSessionRecorder } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { stopSessionCompressor } from "@raceiq/backend-core/session-capture/compressor";
+import { setDataDirShutdownHandler } from "./data-dir-lock";
 import { udpListener } from "./udp-listener";
 import type { NativeSourceSupervisor } from "./native-sources";
 import type { StartupWorkerHandle } from "./startup-worker";
 import { stopSessionCaptureSplitManager } from "../session-capture/split-manager";
 import { drainLayoutMigration, stopLayoutMigrationAdmission } from "@raceiq/backend-core/session-capture/layout-migration";
 
-export interface ShutdownOptions {
+interface ShutdownOptions {
   getNativeSources(): NativeSourceSupervisor | null;
   getStartupWorker(): StartupWorkerHandle | null;
   stopClassificationMigrationWorker?(): Promise<void> | void;
+  stopEventLoopMonitor?(): Promise<void>;
   clearDashboardPublicationNotifications(): void;
+  stopLiveEngineerVoicePackChecks?(): void;
 }
 
 export function installShutdown({
   getNativeSources,
   getStartupWorker,
   stopClassificationMigrationWorker,
+  stopLiveEngineerVoicePackChecks,
+  stopEventLoopMonitor,
   clearDashboardPublicationNotifications,
-}: ShutdownOptions): void {
+}: ShutdownOptions): (signal: NodeJS.Signals) => void {
   let shutdownPromise: Promise<void> | null = null;
   const gracefulShutdown = (signal: NodeJS.Signals): Promise<void> => {
     if (shutdownPromise) return shutdownPromise;
     console.log(`[Server] Received ${signal} — flushing session recorder...`);
+    stopLiveEngineerVoicePackChecks?.();
     stopLayoutMigrationAdmission();
+    void stopEventLoopMonitor?.();
     const classificationStop = stopClassificationMigrationWorker?.();
     const startupStop = getStartupWorker()?.stop();
     // Observe rejection immediately while the other ingress owners are draining.
@@ -60,10 +67,14 @@ export function installShutdown({
     return shutdownPromise;
   };
   const onSignal = (signal: NodeJS.Signals) => { void gracefulShutdown(signal).catch((error) => console.error("[Server] Shutdown could not safely finish:", error)); };
+  setDataDirShutdownHandler(() => onSignal("SIGINT"));
   process.on("SIGINT", () => onSignal("SIGINT"));
   process.on("SIGTERM", () => onSignal("SIGTERM"));
+  // Absent from raceiq.log after an abrupt stop → native crash or external kill, not a JS exit.
+  process.on("exit", (code) => console.log(`[Server] Process exiting with code ${code}`));
   // The dump launcher uses IPC so console/process-tree termination cannot cut off file close.
   process.on("message", (message: unknown) => {
     if (message && typeof message === "object" && "type" in message && message.type === "shutdown") onSignal("SIGINT");
   });
+  return onSignal;
 }

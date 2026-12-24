@@ -11,9 +11,9 @@ Owns telemetry catalog generation and iRacing SessionInfo capture coverage.
 | `bun run telemetry:catalog --repeat` | Build twice and fail on non-deterministic output. Combine with `--check` for baseline verification. |
 | `bun run telemetry:catalog --check --baseline <path>` | Require reviews for direct-to-simplified mapping changes against baseline catalog. |
 
-Generator entrypoint is `packages/tooling-catalog/src/catalog/generate-telemetry-catalog.ts`; it exports catalog builder, artifact builder, source hashing, and compatibility review APIs. Generated artifacts remain checked in under `shared/telemetry/catalog/generated/`; this domain does not regenerate them during refactors.
+Generator entrypoint is `packages/tooling-catalog/src/catalog/generate-telemetry-catalog.ts`; it exports catalog builder, artifact builder, source hashing, and compatibility review APIs. Generated artifacts remain checked in under `packages/shared/telemetry/catalog/generated/`; this domain does not regenerate them during refactors.
 
-`builder.ts` stores aggregate generator provenance once as `metadata.generator.sourceHash`. `metadata.sourceHashes` stores one hash per referenced mapping artifact; mappings carry only origin and artifact path, avoiding repeated hash churn in generated diffs.
+Source provenance lives in `telemetry-catalog.provenance.json`: `generatorSourceHash` covers the generator sources and `sourceHashes` holds one hash per referenced mapping artifact. Runtime code never imports that file, so parser edits that leave catalog content unchanged do not change the runtime catalog or `contentHash`. Mappings carry only origin and artifact path.
 
 The required iRacing SessionInfo input is the checked-in privacy-safe manifest at
 `data/diagnostics/iracing-session-info/racinginsights-v1-6d9873a-paths.json`.

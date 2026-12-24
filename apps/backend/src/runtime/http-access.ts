@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { DashboardAuth } from "./dashboard-auth";
+import type { DashboardAuth, DashboardNetwork } from "@raceiq/backend-core/runtime/dashboard-auth";
 
 type RequestListener = Pick<Bun.Server<unknown>, "port" | "requestIP">;
 const requestListeners = new WeakMap<Request, RequestListener | null>();
@@ -10,6 +10,67 @@ const sharedAuthorizationCache = new WeakMap<Request, Promise<Response | undefin
 const directLocalAiAccess = new AsyncLocalStorage<boolean>();
 
 const devLocalAiProxyToken = process.env.NODE_ENV !== "production" ? process.env.DEV_LOCAL_AI_PROXY_TOKEN : undefined;
+
+/**
+ * Read-only data the stream overlay page (`/overlay`) needs. Public on purpose, so OBS browser
+ * sources work without signing in: live telemetry (`/ws`, which accepts only subscription
+ * messages), the overlay layout and host status, the session list and recap, and track geometry.
+ * Only GET/HEAD; other writes still need sign-in.
+ */
+const PUBLIC_OVERLAY_READS = /^\/(?:ws|api\/overlays\/(?:host|layout)|api\/sessions(?:\/\d+\/recap)?|api\/track-(?:outline|boundaries|sector-boundaries)\/[^/]+)$/;
+
+/**
+ * Edits from the desktop overlay canvas (`/overlay?monitors=…`), which runs over the game without a
+ * sign-in. Allowed only for same-PC requests from the loopback origin; the Origin header is
+ * required, so other web pages cannot forge them.
+ */
+function isLocalOverlayEdit(request: Request, pathname: string): boolean {
+  const edit = (request.method === "PUT" && pathname === "/api/overlays/layout")
+    || (request.method === "POST" && pathname === "/api/overlays/host/editing");
+  return edit && isTrustedLocalRequest(request, true);
+}
+
+function isPublicOverlayAccess(request: Request, pathname: string): boolean {
+  if (["GET", "HEAD"].includes(request.method) && PUBLIC_OVERLAY_READS.test(pathname)) return true;
+  return isLocalOverlayEdit(request, pathname);
+}
+
+const API_PATH = /^\/(?:api|studio-api|ws)(?:\/|$)/;
+
+function isBlockedCrossSite(request: Request, pathname: string): boolean {
+  if (request.headers.get("sec-fetch-site") !== "cross-site") return false;
+  const navigation = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate" && !API_PATH.test(pathname);
+  return !navigation;
+}
+
+function preflightResponse(request: Request, origin: string): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+      "Access-Control-Allow-Headers": request.headers.get("access-control-request-headers") || "content-type",
+      Vary: "Origin, Access-Control-Request-Headers",
+    },
+  });
+}
+
+// The public bundle contains only the login/setup shell. Apart from the
+// public overlay reads, application data, Studio and telemetry stay
+// behind the session gate.
+function isSessionBootstrapOrShell(request: Request, pathname: string): boolean {
+  if (["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(pathname)) return true;
+  return !API_PATH.test(pathname) && ["GET", "HEAD"].includes(request.method);
+}
+
+async function sessionAuthorization(auth: DashboardAuth, request: Request, pathname: string): Promise<Response | undefined> {
+  if (isSessionBootstrapOrShell(request, pathname)) return;
+  const status = await auth.status(request);
+  if (status.pending) return Response.json({ error: "setup_required" }, { status: 423 });
+  if (status.protected && !status.authenticated) return Response.json({ error: "login_required" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  if (status.csrf && !["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.get("x-raceiq-csrf") !== status.csrf) return new Response("Forbidden", { status: 403 });
+}
 
 function trustedLocalOrigin(request: Request): string | null {
   const listener = requestListeners.get(request);
@@ -60,27 +121,81 @@ export function beginRequestAuthorization(request: Request, listener: RequestLis
   requestListeners.set(request, listener);
 }
 
-export function endRequestAuthorization(request: Request): void {
-  requestListeners.delete(request);
-  sharedAuthorizationCache.delete(request);
+// The native URL uses IPv4 explicitly. Resolve localhost to IPv4 in desktop
+// mode rather than binding it twice if the runtime already resolves it there.
+function resolveDesktopLocalhost(hosts: string[]): void {
+  for (let i = hosts.length - 1; i >= 0; i--) {
+    if (hosts[i] !== "localhost") continue;
+    if (hosts.includes("127.0.0.1") || hosts.includes("0.0.0.0")) hosts.splice(i, 1);
+    else hosts[i] = "127.0.0.1";
+  }
+  // Preserve LAN listeners; an IPv4 wildcard already covers the native URL.
+  // Treat the IPv6 wildcard as dual-stack to avoid overlapping binds.
+  if (!hosts.some((host) => host === "127.0.0.1" || host === "0.0.0.0" || host === "::")) hosts.push("127.0.0.1");
+}
+
+function resolveListenHosts(env: NodeJS.ProcessEnv, network: DashboardNetwork | undefined): string[] {
+  // Preserve Bun's existing all-interface listener for upgrades, including Docker.
+  const hosts = env.SERVER_HOST ? [env.SERVER_HOST] : [...(network?.hosts ?? ["0.0.0.0"])];
+  if (env.RACEIQ_DESKTOP === "1") resolveDesktopLocalhost(hosts);
+  return hosts;
+}
+
+// Saved browser origins add domain names; they must not lock out selected
+// listeners. Resolve preserved wildcard listeners to current local addresses.
+function resolveListenerHosts(hosts: string[], auth: DashboardAuth | undefined): Set<string> {
+  const listenerHosts = new Set(hosts.filter((host) => host !== "0.0.0.0" && host !== "::"));
+  if (!auth || !(hosts.includes("0.0.0.0") || hosts.includes("::"))) return listenerHosts;
+  for (const values of Object.values(networkInterfaces())) {
+    for (const value of values ?? []) {
+      if (hosts.includes("::") || value.family === "IPv4") listenerHosts.add(value.address);
+    }
+  }
+  return listenerHosts;
+}
+
+function configuredOriginList(
+  env: NodeJS.ProcessEnv,
+  network: DashboardNetwork | undefined,
+  listenerHosts: Set<string>,
+  port: number,
+  auth: DashboardAuth | undefined,
+): string {
+  if (env.SERVER_ALLOWED_ORIGINS) return env.SERVER_ALLOWED_ORIGINS;
+  if (!auth || !network?.originsEnabled) return "";
+  return [
+    ...(network.origins ?? []),
+    ...[...listenerHosts].map((host) => `http://${host.includes(":") ? `[${host}]` : host}:${port}`),
+    ...(listenerHosts.has("127.0.0.1") || listenerHosts.has("::1") ? [`http://localhost:${port}`] : []),
+  ].join(",");
+}
+
+function parseAllowedOrigins(list: string): Set<string> {
+  const origins = new Set<string>();
+  for (const value of list.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.hostname.includes("*") || url.username || url.password || (value !== url.origin && value !== `${url.origin}/`)) {
+      throw new Error("SERVER_ALLOWED_ORIGINS must contain exact HTTP(S) origins, without paths or credentials");
+    }
+    origins.add(url.origin);
+  }
+  return origins;
+}
+
+// Reverse proxies must overwrite these headers with the public address.
+// Browser WebSockets cannot set them; cross-origin HTTP scripts require
+// a preflight, which lacks the spoofed values and is rejected. They do
+// not authenticate non-browser callers or override an explicit list.
+function forwardedOriginOf(request: Request, target: URL): string | null {
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const forwardedProtocol = request.headers.get("x-forwarded-proto") || target.protocol.slice(0, -1);
+  if (!forwardedHost || /[\s,/\\?#@]/.test(forwardedHost) || !["http", "https"].includes(forwardedProtocol)) return null;
+  return new URL(`${forwardedProtocol}://${forwardedHost}`).origin;
 }
 
 export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, auth?: DashboardAuth) {
   const network = auth ? await auth.getNetwork() : undefined;
-  // Preserve Bun's existing all-interface listener for upgrades, including Docker.
-  const hosts = env.SERVER_HOST ? [env.SERVER_HOST] : [...(network?.hosts ?? ["0.0.0.0"])];
-  // The native URL uses IPv4 explicitly. Resolve localhost to IPv4 in desktop
-  // mode rather than binding it twice if the runtime already resolves it there.
-  if (env.RACEIQ_DESKTOP === "1") {
-    for (let i = hosts.length - 1; i >= 0; i--) {
-      if (hosts[i] !== "localhost") continue;
-      if (hosts.includes("127.0.0.1") || hosts.includes("0.0.0.0")) hosts.splice(i, 1);
-      else hosts[i] = "127.0.0.1";
-    }
-    // Preserve LAN listeners; an IPv4 wildcard already covers the native URL.
-    // Treat the IPv6 wildcard as dual-stack to avoid overlapping binds.
-    if (!hosts.some((host) => host === "127.0.0.1" || host === "0.0.0.0" || host === "::")) hosts.push("127.0.0.1");
-  }
+  const hosts = resolveListenHosts(env, network);
   const hostname = hosts[0];
   const password = auth ? "" : env.SERVER_PASSWORD || "";
   // Release builds replace this exact process.env expression. An installed
@@ -91,37 +206,9 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
   if (!loopback(hostname) && !isIP(hostname)) throw new Error("SERVER_HOST must be an IP address or localhost");
   if (password && password.length < 8) throw new Error("SERVER_PASSWORD must contain at least 8 characters");
 
-  const origins = new Set<string>();
   const port = Number(env.SERVER_PORT) || 3117;
-  // Saved browser origins add domain names; they must not lock out selected
-  // listeners. Resolve preserved wildcard listeners to current local addresses.
-  const listenerHosts = new Set(hosts.filter((host) => host !== "0.0.0.0" && host !== "::"));
-  if (auth && (hosts.includes("0.0.0.0") || hosts.includes("::"))) {
-    for (const values of Object.values(networkInterfaces())) {
-      for (const value of values ?? []) {
-        if (hosts.includes("::") || value.family === "IPv4") listenerHosts.add(value.address);
-      }
-    }
-  }
-  const configuredOrigins =
-    env.SERVER_ALLOWED_ORIGINS ||
-    (auth && network?.originsEnabled
-      ? [
-          ...(network.origins ?? []),
-          ...[...listenerHosts].map((host) => `http://${host.includes(":") ? `[${host}]` : host}:${port}`),
-          ...(listenerHosts.has("127.0.0.1") || listenerHosts.has("::1") ? [`http://localhost:${port}`] : []),
-        ].join(",")
-      : "");
-  for (const value of configuredOrigins
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)) {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || url.hostname.includes("*") || url.username || url.password || (value !== url.origin && value !== `${url.origin}/`)) {
-      throw new Error("SERVER_ALLOWED_ORIGINS must contain exact HTTP(S) origins, without paths or credentials");
-    }
-    origins.add(url.origin);
-  }
+  const listenerHosts = resolveListenerHosts(hosts, auth);
+  const origins = parseAllowedOrigins(configuredOriginList(env, network, listenerHosts, port, auth));
   const digest = (value: string) => createHash("sha256").update(value).digest();
   const expected = digest(`raceiq:${password}`);
 
@@ -133,13 +220,7 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
       if (env.RACEIQ_DESKTOP === "1" && origin === new URL(request.url).origin) return true;
       if (origins.size > 0) return origins.has(origin) || (!env.SERVER_ALLOWED_ORIGINS && development && (localHost(url.hostname) || listenerHosts.has(url.hostname)));
       const target = new URL(request.url);
-      const forwardedHost = request.headers.get("x-forwarded-host");
-      const forwardedProtocol = request.headers.get("x-forwarded-proto") || target.protocol.slice(0, -1);
-      // Reverse proxies must overwrite these headers with the public address.
-      // Browser WebSockets cannot set them; cross-origin HTTP scripts require
-      // a preflight, which lacks the spoofed values and is rejected. They do
-      // not authenticate non-browser callers or override an explicit list.
-      const forwardedOrigin = forwardedHost && !/[\s,/\\?#@]/.test(forwardedHost) && ["http", "https"].includes(forwardedProtocol) ? new URL(`${forwardedProtocol}://${forwardedHost}`).origin : null;
+      const forwardedOrigin = forwardedOriginOf(request, target);
       return (
         origin === target.origin ||
         // TLS termination can change the scheme seen by Bun, but not the
@@ -168,50 +249,33 @@ export async function createHttpAccess(env: NodeJS.ProcessEnv = process.env, aut
     if (host && host.toLowerCase() !== url.host.toLowerCase()) {
       return new Response("Forbidden", { status: 403 });
     }
-    if (auth && origins.size > 0 && ![...origins].some((value) => new URL(value).host === url.host) && !(development && localHost(url.hostname)) && !(env.RACEIQ_DESKTOP === "1" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname))) return new Response("Forbidden", { status: 403 });
+    if (auth && outsideConfiguredOrigins(url)) return new Response("Forbidden", { status: 403 });
     const origin = request.headers.get("origin");
     if (origin !== null && !allowsOrigin(origin, request)) return new Response("Forbidden", { status: 403 });
-    if (!origin && request.headers.get("sec-fetch-site") === "cross-site") {
-      const navigation = request.method === "GET" && request.headers.get("sec-fetch-mode") === "navigate" && !/^\/(?:api|studio-api|ws)(?:\/|$)/.test(url.pathname);
-      if (!navigation) return new Response("Forbidden", { status: 403 });
-    }
+    if (!origin && isBlockedCrossSite(request, url.pathname)) return new Response("Forbidden", { status: 403 });
     // Browser preflight carries no credentials. Only trusted origins get past
     // the checks above; the subsequent actual request still needs authentication.
-    if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) {
-      // End preflight here: never forward an unauthenticated OPTIONS request
-      // to static-file serving, Studio, or a WebSocket upgrade handler.
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": origin,
-          "Access-Control-Allow-Credentials": "true",
-          "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-          "Access-Control-Allow-Headers": request.headers.get("access-control-request-headers") || "content-type",
-          Vary: "Origin, Access-Control-Request-Headers",
-        },
-      });
-    }
-    if (auth) {
-      const bootstrap = ["/api/auth/status", "/api/auth/setup", "/api/auth/login"].includes(url.pathname);
-      // The public bundle contains only the login/setup shell. All application
-      // data, Studio, and telemetry stay behind the gate below.
-      const shell = !/^\/(?:api|studio-api|ws)(?:\/|$)/.test(url.pathname) && ["GET", "HEAD"].includes(request.method);
-      if (bootstrap || shell) return;
-      const status = await auth.status(request);
-      if (status.pending) return Response.json({ error: "setup_required" }, { status: 423 });
-      if (status.protected && !status.authenticated) return Response.json({ error: "login_required" }, { status: 401, headers: { "Cache-Control": "no-store" } });
-      if (status.csrf && !["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.get("x-raceiq-csrf") !== status.csrf) return new Response("Forbidden", { status: 403 });
-      return;
-    }
-    if (password) {
-      const match = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.get("authorization") || "");
-      if (!match || !timingSafeEqual(digest(Buffer.from(match[1], "base64").toString("utf8")), expected)) {
-        return new Response("Unauthorized", {
-          status: 401,
-          headers: { "WWW-Authenticate": 'Basic realm="RaceIQ", charset="UTF-8"', "Cache-Control": "no-store" },
-        });
-      }
-    }
+    // End preflight here: never forward an unauthenticated OPTIONS request
+    // to static-file serving, Studio, or a WebSocket upgrade handler.
+    if (origin && request.method === "OPTIONS" && request.headers.has("access-control-request-method")) return preflightResponse(request, origin);
+    if (isPublicOverlayAccess(request, url.pathname)) return;
+    if (auth) return sessionAuthorization(auth, request, url.pathname);
+    return password ? passwordDenial(request) : undefined;
+  }
+
+  function outsideConfiguredOrigins(url: URL): boolean {
+    if (origins.size === 0 || [...origins].some((value) => new URL(value).host === url.host)) return false;
+    if (development && localHost(url.hostname)) return false;
+    return !(env.RACEIQ_DESKTOP === "1" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname));
+  }
+
+  function passwordDenial(request: Request): Response | undefined {
+    const match = /^Basic ([A-Za-z0-9+/]+={0,2})$/i.exec(request.headers.get("authorization") || "");
+    if (match && timingSafeEqual(digest(Buffer.from(match[1], "base64").toString("utf8")), expected)) return undefined;
+    return new Response("Unauthorized", {
+      status: 401,
+      headers: { "WWW-Authenticate": 'Basic realm="RaceIQ", charset="UTF-8"', "Cache-Control": "no-store" },
+    });
   }
 
   function authorize(request: Request): Promise<Response | undefined> {

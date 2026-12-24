@@ -17,6 +17,9 @@ export type AnalyseSearch = {
 };
 
 /** Parse canonical comparison lap IDs; malformed lists remain distinguishable from absence. */
+/** Most laps one session analysis can show together. */
+export const MAX_ANALYSE_LAPS = 10;
+
 export function parseAnalyseLapIds(value: string | undefined): number[] | null | undefined {
   if (value == null) return undefined;
   const parts = value.split(",");
@@ -29,6 +32,7 @@ export function parseAnalyseLapIds(value: string | undefined): number[] | null |
 export function validateAnalyseSearch(search: Record<string, unknown>): AnalyseSearch {
   const requestedTab = search.tab ?? search.trackTab;
   const tab = requestedTab === "consistency" || requestedTab === "braking" || requestedTab === "throttle" || requestedTab === "dynamics" || requestedTab === "fuel" || requestedTab === "suspension" ? requestedTab : undefined;
+  const view = requestedTab === "racing-line" ? "coaching" : typeof search.view === "string" ? search.view : undefined;
   return {
     session: parseOptionalNumber(search.session),
     track: parseOptionalIdentityKey(search.track),
@@ -39,7 +43,7 @@ export function validateAnalyseSearch(search: Record<string, unknown>): AnalyseS
     cursor: parseOptionalNumber(search.cursor),
     viz: typeof search.viz === "string" ? search.viz : undefined,
     ai: parseOptionalNumber(search.ai),
-    view: typeof search.view === "string" ? search.view : undefined,
+    view,
     tab,
   };
 }

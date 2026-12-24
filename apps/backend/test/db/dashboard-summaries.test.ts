@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { prepareDashboardPublicationCandidate, publishDashboardSession } from "@raceiq/backend-core/db/dashboard-summary-queries";
-import { client, db } from "@raceiq/backend-core/db/index";
-import { laps, sessions } from "@raceiq/backend-core/db/schema";
+import { client, db } from "@raceiq/db";
+import { laps, sessions } from "@raceiq/db/schema";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 
 const ids: number[] = [];
@@ -46,7 +46,7 @@ async function publish(sessionId: number, facts?: {
       status: facts.weatherRevision === null ? "unavailable" as const : "available" as const,
       revision: facts.weatherRevision,
       conditions: facts.weatherRevision === null ? null : {
-        frames: 1, airTempC: null, roadTempC: null, rainIntensity: 0, wet: false,
+        frames: 1, airTempC: null, roadTempC: null, rainIntensity: 0, wet: false, rainPercent: null, weatherKind: null,
         trackGripStatus: "unknown", windSpeedKmh: 0, windDirectionDeg: 0, startingGrip: null, staticWeather: null,
       },
     },

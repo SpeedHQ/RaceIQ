@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
+import { getSeededLapMeta } from "@raceiq/e2e-support/support/seeded/laps";
+
+test("Analyse exposes loading and parse-error states", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const browserErrors = collectBrowserErrors(page);
+  const target = await getSeededLapMeta(request, "fm-2023");
+  let releaseLoading!: () => void;
+  const loadingGate = new Promise<void>((resolve) => {
+    releaseLoading = resolve;
+  });
+  const telemetryUrl = new RegExp(`/api/laps/${target.id}/semantic-telemetry$`);
+  await page.route(telemetryUrl, async (route) => {
+    await loadingGate;
+    await route.continue();
+  });
+  await page.goto(`/fm23/sessions/${target.sessionId}/replay/${target.id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Loading lap telemetry...", { exact: true })).toBeVisible();
+  releaseLoading();
+  await expect(page.getByRole("heading", { name: "Metrics at Cursor" })).toBeVisible({ timeout: 30_000 });
+  await page.unroute(telemetryUrl);
+
+  await page.route(telemetryUrl, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        parseError: "seeded-e2e parse failure",
+      }),
+    });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByText("seeded-e2e parse failure", { exact: true })).toBeVisible({ timeout: 30_000 });
+  expect(browserErrors.errors, "unexpected browser errors in Analyse states").toEqual([]);
+});

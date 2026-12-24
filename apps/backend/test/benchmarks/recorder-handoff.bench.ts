@@ -6,6 +6,9 @@ import { decompressIfGzipSync, iterateSessionCaptureRecords } from "@raceiq/capt
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import { LatencyHistogram, NativeRecordDigest } from "./live-lossless-metrics";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const ROOT = resolve(import.meta.dir, "../../../..");
 // Bun hrtime origins differ across workers. Translate performance's monotonic
@@ -36,7 +39,7 @@ if (!output) throw new Error("--output=<path> is required");
 async function trial(mode: "baseline" | "worker") {
   // Bounded fixture working set, identical in fresh processes. Input repetition
   // tests recorder transport, not detector behavior or real game-rate coverage.
-  const fixture = join(ROOT, "test/artifacts/sessions/fm-2023-with-pitting.bin.gz");
+  const fixture = join(ROOT, "packages/test-fixtures/artifacts/sessions/fm-2023-with-pitting.bin.gz");
   const frames: Buffer[] = [];
   {
     const source = decompressIfGzipSync(await readFile(fixture));

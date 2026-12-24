@@ -6,7 +6,7 @@
  * v0.6 changelog ("inner structures have fixed size"); their internal layouts
  * use far less than the announced size — the rest is reserved padding.
  *
- * Diverges from ACC (server/games/acc/structs.ts):
+ * Diverges from ACC (packages/backend-core/games/acc/structs.ts):
  *  - SPageFileGraphicEvo is a totally different layout (8 embedded sub-structs)
  *  - SPageFileStaticEvo has a different field order
  *  - Flag and session-type enum values are different
@@ -117,7 +117,11 @@ export const PHYSICS = {
   slipAngleFR:    { offset: 660, type: "f32" },
   slipAngleRL:    { offset: 664, type: "f32" },
   slipAngleRR:    { offset: 668, type: "f32" },
-  // tcInAction/absInAction/suspensionDamage @ 672-692
+  // tcInAction/absInAction @ 672-676
+  suspensionDamageFL: { offset: 680, type: "f32" },
+  suspensionDamageFR: { offset: 684, type: "f32" },
+  suspensionDamageRL: { offset: 688, type: "f32" },
+  suspensionDamageRR: { offset: 692, type: "f32" },
   tyreTempFL:     { offset: 696, type: "f32" },
   tyreTempFR:     { offset: 700, type: "f32" },
   tyreTempRL:     { offset: 704, type: "f32" },
@@ -274,12 +278,16 @@ const CAR_COORDS_BASE = 3124;                              // 8 player ints + ch
 const POST_COORDS = CAR_COORDS_BASE + 60 * 12;             // 3844
 
 const ASSISTS_BASE = 3864;                                 // gap_ahead/behind + active_cars(+pad) + 2 floats
+const CAR_IDS_BASE = 3940;                                 // [60] × { id_a: u64, id_b: u64 }, same slot order as car coordinates
 const POST_ASSISTS = ASSISTS_BASE + ASSISTS_STATE_SIZE;    // 3928
 
 export const GRAPHICS_EVO = {
   // Last field use_single_compound (bool) ends at 3937. Aligned up to 8
-  // (largest member is uint64) = 3944. Stays well within one 4KB page.
+  // (largest member is uint64) = 3944. SIZE is the minimum page parsers decode;
+  // MAPPED_SIZE also covers the per-slot car-ID table that 0.10 writes at 3940,
+  // which older captures may not contain.
   SIZE: 3944,
+  MAPPED_SIZE: CAR_IDS_BASE + 60 * 16,
 
   // --- Header ---
   packetId:                       { offset: 0, type: "i32" },
@@ -450,6 +458,9 @@ export const GRAPHICS_EVO = {
 
   // --- Car coordinates [60][3] ---
   car_coordinates_base:           { offset: CAR_COORDS_BASE, type: "f32" }, // stride 12 per car
+
+  // --- Car IDs [60] { id_a, id_b }, matching player_car_id_a/b for the player's slot ---
+  car_ids_base:                   { offset: CAR_IDS_BASE, type: "u64" }, // stride 16 per car
 
   // --- Race gaps ---
   gap_ahead:                      { offset: POST_COORDS, type: "f32" },          // 3844

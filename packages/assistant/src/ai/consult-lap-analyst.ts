@@ -19,7 +19,7 @@ import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { getOrComputeLapInsights } from "@raceiq/backend-core/lap-analysis/metrics-store";

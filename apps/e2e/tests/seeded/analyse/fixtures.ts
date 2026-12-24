@@ -1,0 +1,21 @@
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+
+import type { LapMeta } from "@raceiq/shared/racing/sessions/types";
+import type { SeededLap } from "@raceiq/e2e-support/support/seeded/laps";
+
+export async function gameRows<T>(request: APIRequestContext, resource: "laps" | "sessions", gameId = "fm-2023"): Promise<T[]> {
+  const response = await request.get(`/api/${resource}?gameId=${gameId}`);
+  expect(response.ok(), `${resource} fixture response`).toBe(true);
+  return response.json() as Promise<T[]>;
+}
+
+export async function getAlternateSeededLap(request: APIRequestContext, initialLap: SeededLap): Promise<LapMeta> {
+  const alternate = (await gameRows<LapMeta>(request, "laps")).find((lap) => lap.id !== initialLap.id && lap.trackId === initialLap.trackId && lap.carId === initialLap.carId);
+  if (!alternate) throw new Error("Missing alternate seeded FM lap");
+  return alternate;
+}
+
+export async function openAnalyseLap(page: Page, target: Pick<SeededLap, "sessionId" | "id">, prefix = "fm23"): Promise<void> {
+  await page.goto(`/${prefix}/sessions/${target.sessionId}/replay/${target.id}`, { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("slider", { name: "Replay position", exact: true })).toBeVisible({ timeout: 30_000 });
+}

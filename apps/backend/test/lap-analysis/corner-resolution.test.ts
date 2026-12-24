@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { trackCorners } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { trackCorners } from "@raceiq/db/schema";
 import { saveCorners } from "@raceiq/backend-core/db/track-queries";
 import type { Corner } from "@raceiq/backend-core/lap-analysis/corners";
 import type { NamedSegment } from "@raceiq/shared/racing/tracks/named-segments";

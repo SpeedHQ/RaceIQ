@@ -2,16 +2,16 @@ import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertBrandHatchSectorBounds, lapSummary, RECORDINGS_DIR } from "./shared";
-import { assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
+import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 
 const recordingFile = "acc-2026-04-12T20-41-21-436Z.bin.gz";
 const recording = join(RECORDINGS_DIR, recordingFile);
 
 describe(recordingFile, () => {
   test.skipIf(!existsSync(recording))("pit lap sectors null, outlap and valid laps have correct sectors", async () => {
-    const { laps } = await parseDump(accRecordingSupport, recording);
+    const { laps } = await parseDumpOnce(accRecordingSupport, recording);
     for (const l of laps) console.log(lapSummary(l));
 
     // 6 laps: pit lap + outlap + 2 valid + short invalid + incomplete
@@ -24,8 +24,8 @@ describe(recordingFile, () => {
     expect(laps[0].sectors).toBeNull();
 
     // Lap 1: outlap with valid sectors
-    expect(laps[1].isValid).toBe(false);
-    expect(laps[1].invalidReason).toBe("outlap");
+    expect(laps[1].isValid).toBe(true);
+    expect(laps[1].invalidReason).toBeNull();
     expect(laps[1].classification).toBe("out_lap");
     assertBrandHatchSectorBounds(laps[1]);
 

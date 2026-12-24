@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { LMUCatalogueCar } from "../../contracts";
-import { collectBrowserErrors } from "../../../../playwright/tests/support/browser-errors";
+import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
 test("Le Mans Ultimate cars preserve search and class filtering through the real API", async ({ page, request }) => {
   const browserErrors = collectBrowserErrors(page);
@@ -8,7 +8,7 @@ test("Le Mans Ultimate cars preserve search and class filtering through the real
   expect(response.status()).toBe(200);
   const cars: LMUCatalogueCar[] = await response.json();
   await page.goto("/lmu/cars", { waitUntil: "domcontentloaded" });
-  const cards = page.getByRole("article");
+  const cards = page.getByRole("button", { name: /.+/ }).filter({ has: page.locator("h2") });
   const search = page.getByRole("searchbox");
   await expect(search).toBeVisible();
   await expect(cards).toHaveCount(cars.length);

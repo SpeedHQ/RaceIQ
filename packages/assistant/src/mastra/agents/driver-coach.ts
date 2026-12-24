@@ -21,7 +21,7 @@
  * carries across so nothing is lost. `consult_lap_analyst` (one-directional,
  * already proven) covers the deeper telemetry read either agent may need.
  */
-import { agentToolRegistry, type DriverCoachToolInput } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type DriverCoachToolInput, type ExtraTools } from "../tools/agent-tool-registry";
 import { cornerAnswerRules, cornerCoachingStep } from "../tools/corner-coaching";
 import { Agent } from "@mastra/core/agent";
 
@@ -31,7 +31,7 @@ import { getChatTurnContext } from "@raceiq/assistant/ai/chat-message-context";
 import { getChatMemory } from "@raceiq/assistant/ai/chat-agent";
 import { DEEPSEEK_AGENT_DEFAULTS } from "@raceiq/assistant/mastra/model";
 import { getModel } from "@raceiq/assistant/ai/model-provider";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { liveCoachScorers } from "@raceiq/assistant/mastra/evals/index";
 
 export const DRIVER_COACH_INSTRUCTIONS = `You are a sharp, encouraging driver coach working with a sim racer in ACC / AC-EVO. The driver talks to you between runs about how their driving feels and what to work on. The active session (car, track) is supplied per request, and this turn's data is gathered for you into a context block at the top of the conversation: CONFIDENCE, LAP BREAKDOWN, CONSISTENCY BY CORNER, SYMPTOMS, TRACK CONDITIONS, CURRENT SETUP, and VERSION HISTORY. Read it — it is fetched deterministically for you each turn. You do NOT call any tool to read it.
@@ -81,8 +81,8 @@ export function buildDriverCoachInstructions(requestContext?: Parameters<typeof 
   return `${DRIVER_COACH_INSTRUCTIONS}${TRACK_GUIDE_PROMPT}${aiLanguageInstruction(loadSettings().language)}${context ? `\n\n${context}` : ""}`;
 }
 
-export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput) {
-  const tools = agentToolRegistry.driverCoach(driverCoachTools);
+export function createDriverCoachAgent(driverCoachTools: DriverCoachToolInput, extraTools: ExtraTools = {}) {
+  const tools = agentToolRegistry.driverCoach(driverCoachTools, extraTools);
   const toolNames = Object.keys(tools);
   return new Agent({
     defaultOptions: ({ requestContext }) => ({ ...DEEPSEEK_AGENT_DEFAULTS, prepareStep: ({ stepNumber }) => cornerCoachingStep(requestContext, stepNumber, toolNames) ?? { toolChoice: "auto" } }),

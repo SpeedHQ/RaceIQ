@@ -6,10 +6,13 @@ import {
   IRACING_MAP_CACHE_VERSION,
   orientIRacingOvalMap,
 } from "@raceiq/game-iracing/track-map";
+import { parseIRacingActiveSvg } from "@raceiq/game-iracing/track-map-svg";
 import {
-  parseIRacingActiveSvg,
-  type IRacingSvgTrackMap,
-} from "@raceiq/game-iracing/track-map-svg";
+  iRacingTrackMapPath,
+  parseIRacingTrackMap,
+  serializeIRacingTrackMap,
+  type IRacingTrackMapFile,
+} from "@raceiq/game-iracing-metadata/racing/tracks/track-map-file";
 import {
   getAllIRacingTracks,
   getIRacingOvalDirection,
@@ -21,27 +24,19 @@ const PUBLIC_MAP_PREFIX = "https://members-assets.iracing.com/public/track-maps/
 const DOWNLOAD_CONCURRENCY = 8;
 const FETCH_TIMEOUT_MS = 15_000;
 
-interface CachedMapFile extends IRacingSvgTrackMap {
-  version: typeof IRACING_MAP_CACHE_VERSION;
-  mapUrl: string;
-}
-
-
-function readCompleteCache(path: string, track: IRacingCatalogTrack): CachedMapFile | null {
+function readCompleteCache(path: string, track: IRacingCatalogTrack): IRacingTrackMapFile | null {
   if (!existsSync(path)) return null;
-  try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as CachedMapFile;
-    return parsed.version === IRACING_MAP_CACHE_VERSION &&
-      parsed.mapUrl === track.mapUrl &&
-      Array.isArray(parsed.points) &&
-      parsed.points.length >= 20 &&
-      Array.isArray(parsed.labels) &&
-      Array.isArray(parsed.pitLines)
-      ? parsed
-      : null;
-  } catch {
-    return null;
-  }
+  const parsed = parseIRacingTrackMap(readFileSync(path, "utf8"));
+  return parsed &&
+    parsed.version === IRACING_MAP_CACHE_VERSION &&
+    parsed.mapUrl === track.mapUrl &&
+    parsed.points.length >= 20 &&
+    parsed.pitLines !== undefined &&
+    parsed.startFinishAligned !== undefined &&
+    parsed.forwardDirectionKnown !== undefined &&
+    parsed.ribbonEdges !== undefined
+    ? parsed
+    : null;
 }
 
 async function fetchSvg(url: string): Promise<string> {
@@ -61,7 +56,7 @@ async function fetchSvg(url: string): Promise<string> {
   }
 }
 
-async function downloadMap(track: IRacingCatalogTrack): Promise<CachedMapFile> {
+async function downloadMap(track: IRacingCatalogTrack): Promise<IRacingTrackMapFile> {
   if (!track.mapUrl.startsWith(PUBLIC_MAP_PREFIX)) {
     throw new Error(`Unsupported map URL ${track.mapUrl}`);
   }
@@ -82,6 +77,9 @@ async function downloadMap(track: IRacingCatalogTrack): Promise<CachedMapFile> {
     points: map.points,
     labels: map.labels,
     pitLines: map.pitLines,
+    startFinishAligned: map.startFinishAligned,
+    forwardDirectionKnown: map.forwardDirectionKnown,
+    ribbonEdges: map.ribbonEdges,
   };
 }
 
@@ -99,16 +97,16 @@ const failures: string[] = [];
 async function worker(): Promise<void> {
   while (nextIndex < tracks.length) {
     const track = tracks[nextIndex++];
-    const outputPath = resolve(outputDir, `${track.ordinal}.json`);
+    const outputPath = iRacingTrackMapPath(outputDir, track.ordinal);
     const sourcePath = sourceCacheDir
-      ? resolve(sourceCacheDir, `${track.ordinal}.json`)
+      ? iRacingTrackMapPath(resolve(sourceCacheDir), track.ordinal)
       : null;
     const cached =
       (sourcePath ? readCompleteCache(sourcePath, track) : null) ??
       (reuseMaps ? readCompleteCache(outputPath, track) : null);
     try {
       const map = cached ?? await downloadMap(track);
-      writeFileSync(outputPath, JSON.stringify(map), "utf8");
+      writeFileSync(outputPath, serializeIRacingTrackMap(map), "utf8");
       if (cached) {
         reused += 1;
       } else {

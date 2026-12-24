@@ -53,7 +53,7 @@ function inferredInsight(aid: Aid, eventFrames: number[], occurrencePackets: num
 }
 
 function disturbed(packet: TelemetryPacket): boolean {
-  if (packet.Clutch > 25 || packet.HandBrake > 25 || packet.Gear <= (packet.f1 ? 1 : 0)) return true;
+  if (packet.Clutch > 25 || packet.HandBrake > 25 || packet.Gear === 0 || packet.Gear === 11) return true;
   if (packet.IsRaceOn === 0 || packet.iracing?.onPitRoad || (packet.acc?.pitStatus !== undefined && packet.acc.pitStatus !== "out")) return true;
   if ((packet.f1?.pitLimiterStatus ?? 0) !== 0 || (packet.f1?.pitLaneTimerActive ?? 0) !== 0) return true;
   if (packet.EngineMaxRpm > 0 && packet.CurrentEngineRpm >= packet.EngineMaxRpm * 0.92) return true;

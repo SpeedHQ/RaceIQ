@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { compareQuery, getDistinctPair } from "../../../../../playwright/tests/seeded/compare/interaction-helpers"
+import { compareQuery, getDistinctPair } from "@raceiq/e2e-support/compare/interaction-helpers"
 
 for (const resource of ["aligned", "semantic"] as const) {
   test(`Spectate defaults and shares ${resource} work across view switches`, async ({ page, request }) => {
@@ -34,6 +34,7 @@ for (const resource of ["aligned", "semantic"] as const) {
       await expect(page.locator("#compare-tab-compare")).toHaveAttribute("aria-selected", "true");
       release();
       await expect(page.locator("#compare-body-compare")).toBeVisible();
+      await expect(page.locator('[data-testid="compare-telemetry-channels"]')).toBeVisible();
       await page.locator("#compare-tab-spectate").click();
       await expect(page.locator("[data-spectate-playback]")).toBeVisible();
       await page.locator("#compare-tab-compare").click();

@@ -143,7 +143,7 @@ Rejected because interpolation improves appearance without restoring source meas
 - `packages/game-lmu/src/normalizer.ts` — source-frame normalization
 - `packages/game-lmu/src/import-duckdb.ts` — manual DuckDB preview and conversion
 - `apps/backend/src/routes/laps/transfer-routes.ts` — manual import detection and execution
-- `client/src/components/sessions/SessionImportModal.tsx` — DuckDB and WAL selection
+- `apps/client/src/components/sessions/SessionImportModal.tsx` — DuckDB and WAL selection
 - `packages/game-lmu/test/e2e/backend/lmu-adapter.test.ts` — source and importer contracts
 - `packages/game-lmu/test/e2e/recordings/lmu-multi-lap-dump.test.ts` — native lap/sector timing and populated Analyse replay contract
 - `SpeedHQ/extractions/src/games/lmu/generate-seed-fixture.ts` — native fixture trimming and anonymization

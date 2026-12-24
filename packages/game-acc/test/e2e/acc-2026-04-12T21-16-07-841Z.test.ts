@@ -2,9 +2,9 @@ import { accRecordingSupport, readAccPackets } from "../support/recordings";
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { lapSummary, RECORDINGS_DIR } from "./shared";
-import type { LapSavedNotification } from "@raceiq/backend-core/lap-detection/types"
+import type { LapSavedNotification } from "@raceiq/game-sdk/lap-detection/types"
 
 const recordingFile = "acc-2026-04-12T21-16-07-841Z.bin.gz";
 const recording = join(RECORDINGS_DIR, recordingFile);
@@ -13,7 +13,7 @@ describe(recordingFile, () => {
   test("detects laps correctly with no duplicates", async () => {
     if (!existsSync(recording)) return;
 
-    const { laps, wsNotifications } = await parseDump(accRecordingSupport, recording, {
+    const { laps, wsNotifications } = await parseDumpOnce(accRecordingSupport, recording, {
       capturePackets: false,
     });
     const lapSaved = wsNotifications.filter((notification): notification is LapSavedNotification => notification.type === "lap-saved");

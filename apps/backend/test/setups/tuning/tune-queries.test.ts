@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 import { eq, inArray } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { tunes, tuneAssignments, laps, sessions } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { tunes, tuneAssignments, laps, sessions } from "@raceiq/db/schema";
 import {
   insertTune,
   getTunes,
@@ -13,7 +13,7 @@ import {
   getTuneAssignments,
   deleteTuneAssignment,
   getTuneUsage,
-} from "@raceiq/backend-core/db/tune-queries";
+} from "@raceiq/db/tune-queries";
 
 const TEST_SETTINGS = JSON.stringify({
   tires: { frontPressure: 30.5, rearPressure: 31.0 },
@@ -33,35 +33,6 @@ beforeEach(async () => {
 });
 
 describe("tune CRUD", () => {
-  test("insertTune creates and returns tune with id", async () => {
-    const id = await insertTune({
-      gameId: "fm-2023",
-      name: "Test Tune",
-      author: "tester",
-      carId: "2860",
-      category: "circuit",
-      description: "A test tune",
-      settings: TEST_SETTINGS,
-    });
-    expect(id).toBeGreaterThan(0);
-  });
-
-  test("getTuneById returns inserted tune", async () => {
-    const id = await insertTune({
-      gameId: "fm-2023",
-      name: "Test Tune",
-      author: "tester",
-      carId: "2860",
-      category: "circuit",
-      description: "A test tune",
-      settings: TEST_SETTINGS,
-    });
-    const tune = await getTuneById(id);
-    expect(tune).not.toBeNull();
-    expect(tune!.name).toBe("Test Tune");
-    expect(tune!.carId).toBe("2860");
-  });
-
   test("getTunes filters by carId", async () => {
     await insertTune({ gameId: "fm-2023", name: "A", author: "t", carId: "100", category: "circuit", description: "", settings: TEST_SETTINGS });
     await insertTune({ gameId: "fm-2023", name: "B", author: "t", carId: "200", category: "wet", description: "", settings: TEST_SETTINGS });
@@ -146,6 +117,7 @@ describe("tune CRUD", () => {
       });
       expect(await deleteTune(tuneId)).toBe(true);
       expect(await getTuneUsage(tuneId)).toBeNull();
+      expect(await getTuneById(tuneId)).toBeNull();
       const persisted = await db.select({ id: laps.id, sessionId: laps.sessionId, tuneId: laps.tuneId }).from(laps).where(inArray(laps.id, lapRows.slice(0, 3).map((row) => row.id))).all();
       expect(persisted).toEqual(lapRows.slice(0, 3).map((row, index) => ({ id: row.id, sessionId: [first, first, second][index], tuneId: null })));
       expect((await db.select({ id: sessions.id }).from(sessions).where(inArray(sessions.id, [first, second, unrelated])).all()).map((row) => row.id)).toEqual([first, second, unrelated]);
@@ -154,11 +126,6 @@ describe("tune CRUD", () => {
     } finally {
       await db.delete(sessions).where(inArray(sessions.id, sessionRows.map((row) => row.id))).run();
     }
-  });
-  test("deleteTune removes tune", async () => {
-    const id = await insertTune({ gameId: "fm-2023", name: "X", author: "t", carId: "100", category: "circuit", description: "", settings: TEST_SETTINGS });
-    expect(await deleteTune(id)).toBe(true);
-    expect(await getTuneById(id)).toBeNull();
   });
 });
 

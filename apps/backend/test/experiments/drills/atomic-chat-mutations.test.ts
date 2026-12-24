@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
-import { db } from "@raceiq/backend-core/db/index";
-import { experimentActions, experiments, experimentVersions, laps, sessions } from "@raceiq/backend-core/db/schema";
-import { createExperiment } from "@raceiq/backend-core/db/experiment-queries";
+import { db } from "@raceiq/db";
+import { experimentActions, experiments, experimentVersions, laps, sessions } from "@raceiq/db/schema";
+import { createExperiment } from "@raceiq/db/experiment-queries";
 import {
   createExperimentVersion,
   deleteTestSubtree,
   getExperimentVersion,
   setExperimentVersionNoteGuarded,
   setExperimentVersionNotesGuarded,
-} from "@raceiq/backend-core/db/experiment-version-queries";
+} from "@raceiq/db/experiment-version-queries";
 import { setLapExperimentExcluded } from "@raceiq/backend-core/db/experiment-lap-queries";
-import { undoLastAction } from "@raceiq/backend-core/experiments/undo";
+import { undoLastAction } from "@raceiq/experiments/undo";
 
 const ownedExperimentIds: number[] = [];
 const ownedRaceSessionIds: number[] = [];

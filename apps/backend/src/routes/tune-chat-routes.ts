@@ -17,7 +17,7 @@ import { telemetryToSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { resolveLapCorners } from "../tracks/corner-resolution";
 import { symptomsToIssues } from "@raceiq/backend-core/ai/tune-issues";
 import { setLiveIssuesEnabled } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import {
   getChatMemory,
   tuneSessionThreadId,

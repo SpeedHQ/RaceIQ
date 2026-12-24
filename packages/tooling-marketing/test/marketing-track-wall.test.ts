@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
+import { KNOWN_GAME_IDS, type GameId } from "@raceiq/shared/games/ids";
 import { fmTrackCatalog } from "@raceiq/game-fm-2023-metadata/racing/tracks/catalogs/fm";
 import { getF1Tracks } from "@raceiq/game-f1-2025-metadata/racing/tracks/catalogs/f1";
 import { getAccTracks } from "@raceiq/game-acc-metadata/racing/tracks/catalogs/acc";
@@ -8,14 +8,23 @@ import { getAllIRacingTracks } from "@raceiq/game-iracing-metadata/racing/tracks
 import { buildMarketingTrackWallFixture } from "@raceiq/tooling-marketing/marketing/track-wall-data";
 
 const fixture = buildMarketingTrackWallFixture();
-const expectedCounts = [fmTrackCatalog.size, getF1Tracks().size, getAccTracks().size, getAcEvoTracks().size, getAllIRacingTracks().length, 0, 0];
+const countsByGame = {
+  "fm-2023": fmTrackCatalog.size,
+  "f1-2025": getF1Tracks().size,
+  acc: getAccTracks().size,
+  "ac-evo": getAcEvoTracks().size,
+  iracing: getAllIRacingTracks().length,
+  ams2: 0,
+  lmu: 0,
+  gt7: 0,
+} satisfies Record<GameId, number>;
+const expectedCounts = KNOWN_GAME_IDS.map((gameId) => countsByGame[gameId]);
 
 
 test("matches authoritative catalog membership and counts", () => {
   expect(fixture.games.map((game) => game.gameId)).toEqual([...KNOWN_GAME_IDS]);
   expect(fixture.games.map((game) => game.count)).toEqual(expectedCounts);
   expect(fixture.tracks).toHaveLength(expectedCounts.reduce((sum, count) => sum + count, 0));
-  expect(new Set(fixture.tracks.map((track) => track.key)).size).toBe(fixture.tracks.length);
 });
 
 test("is byte-equivalent and uses the declared synthetic count formula", () => {

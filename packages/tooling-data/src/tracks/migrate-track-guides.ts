@@ -1,6 +1,6 @@
 import { ROOT_DIR } from "../root";
 /**
- * ONE-SHOT migration tool — delete once shared/data/tracks/guides/*.json is committed.
+ * ONE-SHOT migration tool — delete once packages/shared/data/tracks/guides/*.json is committed.
  *
  * Converts the inline `guides` array in packages/assistant/src/ai/track-guides.ts into one JSON
  * file per layout.
@@ -40,7 +40,7 @@ interface RawGuide {
 }
 
 const SOURCE = resolve(ROOT_DIR, "packages/assistant/src/ai/track-guides.ts");
-const OUT_DIR = resolve(ROOT_DIR, "shared/data/tracks/guides");
+const OUT_DIR = resolve(ROOT_DIR, "packages/shared/data/tracks/guides");
 
 /**
  * Stable key from the English name: NFD accent-strip so `Courbe Paul Frère`

@@ -25,7 +25,7 @@ export function copyDuckDBRuntime(
 ): void {
   const platformPackage = platformPackageName();
   const apiDirectory = dirname(
-    Bun.resolveSync("@duckdb/node-api/package.json", root),
+    Bun.resolveSync("@duckdb/node-api/package.json", import.meta.dir),
   );
   const bindingsDirectory = dirname(
     Bun.resolveSync("@duckdb/node-bindings/package.json", apiDirectory),

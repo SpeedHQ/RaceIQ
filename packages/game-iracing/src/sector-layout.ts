@@ -1,4 +1,4 @@
-export const IRACING_SECTOR_ORIGIN_EPSILON = 1e-6;
+const IRACING_SECTOR_ORIGIN_EPSILON = 1e-6;
 
 const warnedInvalidLayouts = new Set<string>();
 

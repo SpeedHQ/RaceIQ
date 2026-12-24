@@ -112,6 +112,26 @@ function num(f: WireField | undefined): number | null {
   return null;
 }
 
+/**
+ * Bumpstop range per corner (FL, FR, RL, RR) in metres, from the #2 corner
+ * spring blocks: #2.#3 = { #1 range, #2 rate } (verified against the in-game
+ * bumpstop slider, see SPRING_GUESSES). proto3 omits a zero range, so a present
+ * #3 block without #1 is 0 m. Null unless all four corners carry the block.
+ */
+export function carSetupBumpstopRanges(setup: CarSetupFile): [number, number, number, number] | null {
+  const corners = setup.raw.filter((f): f is Extract<WireField, { type: "message" }> => f.no === 2 && f.type === "message");
+  if (corners.length !== 4) return null;
+  const ranges: number[] = [];
+  for (const corner of corners) {
+    const bumpstop = corner.fields.find((f): f is Extract<WireField, { type: "message" }> => f.no === 3 && f.type === "message");
+    if (!bumpstop) return null;
+    const range = bumpstop.fields.find(f => f.no === 1);
+    if (range && range.type !== "float") return null;
+    ranges.push(range ? range.value : 0);
+  }
+  return ranges.every(Number.isFinite) ? ranges as [number, number, number, number] : null;
+}
+
 function fmt(v: number): string {
   return Number.isInteger(v) ? String(v) : String(+v.toFixed(4));
 }
@@ -386,7 +406,7 @@ export function summarizeCarSetup(
 
 /**
  * Flatten a decoded `.carsetup` into a plain object keyed by the knob path
- * names `server/setups/rules/catalog.ts` and `shared/games/ac-evo/setup-ranges.json`
+ * names `packages/backend-core/setups/rules/catalog.ts` and `packages/shared/games/ac-evo/setup-ranges.json`
  * use (`frontARB`, `brakeBias`, `frontLeftTyrePressure`, ...), so
  * `getAllKnobStates`/`describeKnobs` return real current values instead of "?".
  *

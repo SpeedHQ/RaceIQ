@@ -12,7 +12,7 @@ describe("LMU telemetry batch metadata", () => {
     expect(result.sessions).toHaveLength(1);
     expect(result.sessions[0]).toMatchObject({
       gameId: "lmu",
-      carId: "McLaren 720S LMGT3 Evo", trackId: "bahrainwec_2023/bahrainwec_outer",
+      carId: "mclaren_720sgt3evo_2023", trackId: "bahrainwec_2023/bahrainwec_outer",
     });
   });
 });

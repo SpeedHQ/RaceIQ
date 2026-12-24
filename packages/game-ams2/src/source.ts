@@ -1,14 +1,11 @@
-import { registerDiscoveredCar } from "@raceiq/backend-core/db/discovered-cars";
-import { registerDiscoveredTrack } from "@raceiq/backend-core/db/discovered-tracks";
-import { processPacket, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
+import { requireHostPort, type GameHostPorts } from "@raceiq/game-sdk/games/host-ports";
 import { AMS2SharedMemoryReader, type AMS2ReadDiagnostics } from "./memory-reader";
 import { AMS2_LAYOUT as L } from "./layout";
 import { encodeAMS2Frame, isAMS2SessionEndFrame } from "./frame";
 import { normalizeAMS2Frame } from "./normalizer";
 import { isAMS2StaleSessionTransition } from "./session-transition";
 import { AMS2DumpRecorder, type AMS2RecorderContract } from "./recorder";
-import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/backend-core/games/shared/win-timer-resolution";
+import { acquireHighResolutionTimer, releaseHighResolutionTimer } from "@raceiq/game-sdk/games/shared/win-timer-resolution";
 interface FrameReader {
   start(): void;
   stop(): Promise<void>;
@@ -24,6 +21,8 @@ export interface AMS2SourceOptions {
   recordingDir?: string;
   recorder?: AMS2RecorderContract;
   onSessionEnd?: () => Promise<void>;
+  /** Host-owned ingest and identity persistence; required for any default not overridden above. */
+  ports?: GameHostPorts;
 }
 export class AMS2TelemetrySource {
   private readonly reader: FrameReader;
@@ -66,7 +65,7 @@ export class AMS2TelemetrySource {
     this.onSessionEnd =
       options.onSessionEnd ??
       (async () => {
-        if (lapDetector.session?.gameId === "ams2") await lapDetector.finalizeCurrentSession();
+        await requireHostPort(options.ports, "ingest", "AMS2TelemetrySource").finalizeActiveSession("ams2");
       });
     this.reader = options.reader ?? new AMS2SharedMemoryReader();
     this.interval = options.pollIntervalMs ?? 10;
@@ -74,14 +73,16 @@ export class AMS2TelemetrySource {
       options.registerIdentity ??
       (async (packet) => {
         if (!packet.ams2) return;
-        await registerDiscoveredCar("ams2", packet.carId, packet.ams2.carName);
-        await registerDiscoveredTrack("ams2", packet.trackId, packet.ams2.trackName);
+        const identities = requireHostPort(options.ports, "identities", "AMS2TelemetrySource");
+        await identities.registerCar("ams2", packet.carId, packet.ams2.carName);
+        await identities.registerTrack("ams2", packet.trackId, packet.ams2.trackName);
       });
     this.dispatch =
       options.dispatchRawFrame ??
       (async (frame, time) => {
-        const packet = parsePacket(frame);
-        if (packet) await processPacket(packet, frame, time);
+        const ingest = requireHostPort(options.ports, "ingest", "AMS2TelemetrySource");
+        const packet = ingest.parsePacket(frame);
+        if (packet) await ingest.processPacket(packet, frame, time);
       });
   }
   start(): void {

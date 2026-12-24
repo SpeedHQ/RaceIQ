@@ -1,4 +1,4 @@
-import type { RecordingGameSupport } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import type { RecordingGameSupport } from "@raceiq/test-support/recordings/parse-dump";
 import { lmuServerAdapter } from "../index";
 import { readLMUFrames } from "@raceiq/capture-formats/lmu/dump";
 

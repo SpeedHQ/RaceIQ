@@ -6,14 +6,13 @@ import {
   type IRacingSourceFrame,
   type IRacingValue,
 } from "@raceiq/capture-formats/iracing/source-frame";
-import { parseIRacingFuelCapacity } from "@raceiq/capture-formats/iracing/session-info";
+import { parseIRacingDrivers, type IRacingDriverSnapshot, parseIRacingFuelCapacity, parseIRacingSessionType } from "@raceiq/capture-formats/iracing/session-info";
+import type { IRacingCompetitor } from "@raceiq/shared/telemetry/iracing";
 import {
   startsAtIRacingSectorOrigin,
   warnInvalidIRacingSectorLayout,
 } from "./sector-layout";
-
 const KPA_TO_PSI = 0.1450377377;
-
 export interface IRacingParserState {
   source: IRacingSourceDecoderState;
   sessionKey: string | null;
@@ -21,6 +20,11 @@ export interface IRacingParserState {
   lapStartSessionTime: number;
   fuelCapacitySessionInfo: string | null;
   fuelCapacityL: number | undefined;
+  sessionInfo: string | null;
+  sessionTypeSessionInfo: string | null;
+  sessionTypeSessionNum: number | null;
+  sessionType: string;
+  drivers: readonly IRacingDriverSnapshot[];
 }
 
 export function createIRacingParserState(): IRacingParserState {
@@ -31,6 +35,11 @@ export function createIRacingParserState(): IRacingParserState {
     lapStartSessionTime: 0,
     fuelCapacitySessionInfo: null,
     fuelCapacityL: undefined,
+    sessionInfo: null,
+    sessionTypeSessionInfo: null,
+    sessionTypeSessionNum: null,
+    sessionType: "unknown",
+    drivers: [],
   };
 }
 
@@ -46,6 +55,11 @@ export function captureIRacingParserCheckpoint(state: IRacingParserState): Uint8
     format: "raceiq:iracing-parser",
     version: 1,
     state: {
+      sessionInfo: state.sessionInfo,
+      sessionTypeSessionInfo: state.sessionTypeSessionInfo,
+      sessionTypeSessionNum: state.sessionTypeSessionNum,
+      sessionType: state.sessionType,
+      drivers: state.drivers,
       sessionKey: state.sessionKey,
       rawLap: state.rawLap,
       lapStartSessionTime: state.lapStartSessionTime,
@@ -96,6 +110,8 @@ export function restoreIRacingParserCheckpoint(bytes: Uint8Array): IRacingParser
         !Array.isArray(source.session))) ||
       !(source.schemaVersion === undefined || source.schemaVersion === 2 || source.schemaVersion === 3) ||
       !(source.sessionInfo === undefined || typeof source.sessionInfo === "string") ||
+      !(state.sessionInfo === undefined || state.sessionInfo === null || typeof state.sessionInfo === "string") ||
+      !(state.drivers === undefined || Array.isArray(state.drivers)) ||
       !(source.sessionInfoUpdate === undefined || Number.isInteger(source.sessionInfoUpdate))) {
     throw new Error("Invalid or unsupported iRacing parser checkpoint");
   }
@@ -118,6 +134,12 @@ export function restoreIRacingParserCheckpoint(bytes: Uint8Array): IRacingParser
     }
   }
   return {
+    ...createIRacingParserState(),
+    sessionInfo: state.sessionInfo ?? null,
+    sessionTypeSessionInfo: state.sessionTypeSessionInfo ?? null,
+    sessionTypeSessionNum: state.sessionTypeSessionNum ?? null,
+    sessionType: state.sessionType ?? "unknown",
+    drivers: state.drivers ?? [],
     sessionKey: state.sessionKey,
     rawLap: state.rawLap,
     lapStartSessionTime: state.lapStartSessionTime,
@@ -146,10 +168,94 @@ function scalar(
   if (typeof value === "boolean") return value ? 1 : 0;
   return fallback;
 }
+function numberArray(values: Record<string, IRacingValue>, name: string): number[] | undefined {
+  const value = values[name];
+  if (!Array.isArray(value)) return undefined;
+  const output = value.map((entry) => typeof entry === "number" && Number.isFinite(entry) ? entry : Number.NaN);
+  return output.some(Number.isNaN) ? undefined : output;
+}
 
 function bool(values: Record<string, IRacingValue>, name: string): boolean {
   const value = values[name];
   return value === true || (typeof value === "number" && value !== 0);
+}
+const TRACK_LOCATIONS: Readonly<Record<number, IRacingCompetitor["trackLocationName"]>> = {
+  [-1]: "not-in-world",
+  0: "off-track",
+  1: "pit-stall",
+  2: "approaching-pits",
+  3: "track",
+};
+
+const driverIndexValidity = new WeakMap<readonly IRacingDriverSnapshot[], boolean>();
+
+function hasUniqueCarIndexes(drivers: readonly IRacingDriverSnapshot[]): boolean {
+  let valid = driverIndexValidity.get(drivers);
+  if (valid === undefined) {
+    valid = drivers.length <= 64 && new Set(drivers.map((driver) => driver.carIndex)).size === drivers.length;
+    driverIndexValidity.set(drivers, valid);
+  }
+  return valid;
+}
+
+function rawArray(values: Record<string, IRacingValue>, name: string): readonly IRacingValue[] | undefined {
+  const value = values[name];
+  return Array.isArray(value) ? value : undefined;
+}
+
+function finiteAt(array: readonly IRacingValue[], index: number): number | undefined {
+  const value = array[index];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function buildCompetitors(
+  values: Record<string, IRacingValue>,
+  drivers: readonly IRacingDriverSnapshot[],
+): readonly IRacingCompetitor[] {
+  const positions = rawArray(values, "CarIdxPosition");
+  const classPositions = rawArray(values, "CarIdxClassPosition");
+  const laps = rawArray(values, "CarIdxLapCompleted");
+  const pits = rawArray(values, "CarIdxOnPitRoad");
+  const lastLaps = rawArray(values, "CarIdxLastLapTime");
+  const bestLaps = rawArray(values, "CarIdxBestLapTime");
+  const locations = rawArray(values, "CarIdxTrackSurface");
+  if (!positions || !classPositions || !laps || !pits || !lastLaps || !bestLaps || !locations) return [];
+  if (!hasUniqueCarIndexes(drivers)) return [];
+  const rows: IRacingCompetitor[] = [];
+  for (const driver of drivers) {
+    if (driver.isSpectator || driver.carIsPaceCar || driver.carClassId === undefined || driver.userId === undefined || !driver.displayName || !driver.carClassShortName) continue;
+    const i = driver.carIndex;
+    const position = finiteAt(positions, i);
+    const classPosition = finiteAt(classPositions, i);
+    const lapsComplete = finiteAt(laps, i);
+    const lastLap = finiteAt(lastLaps, i);
+    const bestLap = finiteAt(bestLaps, i);
+    const trackLocation = finiteAt(locations, i);
+    const pit = pits[i];
+    if (position === undefined || classPosition === undefined || lapsComplete === undefined || lastLap === undefined ||
+        bestLap === undefined || trackLocation === undefined ||
+        (typeof pit !== "boolean" && pit !== 0 && pit !== 1)) continue;
+    const trackLocationName = TRACK_LOCATIONS[trackLocation];
+    if (!trackLocationName) continue;
+    const onPitRoad = pit === true || pit === 1;
+    rows.push({
+      ...driver,
+      position,
+      classPosition,
+      lapsComplete,
+      onPitRoad,
+      lastLapTime: lastLap > 0 ? lastLap : Number.NaN,
+      bestLapTime: bestLap > 0 ? bestLap : Number.NaN,
+      trackLocation,
+      driverId: String(driver.userId),
+      driverName: driver.displayName,
+      carClassIdString: String(driver.carClassId),
+      carClassName: driver.carClassShortName,
+      pitStatus: onPitRoad ? "in_pit" : "out",
+      trackLocationName,
+    });
+  }
+  return rows.sort((a, b) => a.carIndex - b.carIndex);
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -205,9 +311,9 @@ function tireWear(
     scalar(values, `${corner}wearL`, Number.NaN),
     scalar(values, `${corner}wearM`, Number.NaN),
     scalar(values, `${corner}wearR`, Number.NaN),
-  ].filter(Number.isFinite);
-  if (remaining.length === 0) return 0;
-  return 1 - clamp(Math.min(...remaining), 0, 1);
+  ];
+  if (remaining.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) return Number.NaN;
+  return 1 - Math.min(...remaining);
 }
 
 function coldPressurePsi(
@@ -276,8 +382,10 @@ export function normalizeIRacingFrame(
   const { session, values } = frame;
 
   const rawLap = Math.max(0, Math.trunc(scalar(values, "Lap", 0)));
-  const lapDistanceM = Math.max(0, scalar(values, "LapDist", 0));
-  const lapDistancePct = clamp(scalar(values, "LapDistPct", 0), 0, 1);
+  const nativeLapDistance = scalar(values, "LapDist", Number.NaN);
+  const lapDistanceM = nativeLapDistance >= 0 ? nativeLapDistance : Number.NaN;
+  const nativeLapFraction = scalar(values, "LapDistPct", Number.NaN);
+  const lapDistancePct = nativeLapFraction >= 0 && nativeLapFraction <= 1 ? nativeLapFraction : Number.NaN;
   const sessionTime = Math.max(0, scalar(values, "SessionTime", 0));
   const sdkCurrentLapTime = Math.max(
     0,
@@ -297,6 +405,32 @@ export function normalizeIRacingFrame(
       fuelCapacityL = state.fuelCapacityL;
     }
   }
+  let sessionType = "unknown";
+  if ("sessionInfo" in frame) {
+    if (!state) {
+      sessionType = parseIRacingSessionType(frame.sessionInfo, session.sessionNum);
+    } else {
+      if (state.sessionTypeSessionInfo !== frame.sessionInfo || state.sessionTypeSessionNum !== session.sessionNum) {
+        state.sessionTypeSessionInfo = frame.sessionInfo;
+        state.sessionTypeSessionNum = session.sessionNum;
+        state.sessionType = parseIRacingSessionType(frame.sessionInfo, session.sessionNum);
+      }
+      sessionType = state.sessionType;
+    }
+  } else if (state) {
+    sessionType = state.sessionType;
+  }
+  let drivers: readonly IRacingDriverSnapshot[] = state?.drivers ?? [];
+  if ("sessionInfo" in frame && state) {
+    if (state.sessionInfo !== frame.sessionInfo) {
+      state.sessionInfo = frame.sessionInfo;
+      state.drivers = parseIRacingDrivers(frame.sessionInfo);
+    }
+    drivers = state.drivers;
+  } else if ("sessionInfo" in frame) {
+    drivers = parseIRacingDrivers(frame.sessionInfo);
+  }
+  const competitors = buildCompetitors(values, drivers);
   const currentLapTime = updateCurrentLapClock(state, sessionKey, rawLap, sessionTime, sdkCurrentLapTime);
   const sectorStarts = normalizeSectorStarts(session.sectorStarts);
   const steeringAngle = scalar(values, "SteeringWheelAngle", 0);
@@ -332,14 +466,38 @@ export function normalizeIRacingFrame(
     iracing: {
       sessionTick: Math.trunc(scalar(values, "SessionTick", 0)),
       sessionNum: session.sessionNum,
+      sessionType,
       driverCarIdx: session.driverCarIdx,
+      playerCarClassId: session.carClassId >= 0 ? String(session.carClassId) : undefined,
       trackLengthM,
       lapDistanceM,
       lapDistancePct,
       sdkCurrentLapTime,
+      sessionFlags: Math.trunc(scalar(values, "SessionFlags", 0)),
+      sessionState: Math.trunc(scalar(values, "SessionState", 0)),
+      ...(typeof values.EngineWarnings === "number" ? { engineWarnings: values.EngineWarnings } : {}),
+      ...(typeof values.PitRepairLeft === "number" ? { pitRepairLeft: values.PitRepairLeft } : {}),
+      ...(typeof values.PitOptRepairLeft === "number" ? { pitOptRepairLeft: values.PitOptRepairLeft } : {}),
+      sessionTimeRemain: scalar(values, "SessionTimeRemain", 0),
+      carIdxPosition: numberArray(values, "CarIdxPosition"),
+      carIdxClassPosition: numberArray(values, "CarIdxClassPosition"),
+      competitors,
+      competitorCarIndex: competitors.map((competitor) => competitor.carIndex),
+      competitorDriverId: competitors.map((competitor) => competitor.driverId),
+      competitorDriverName: competitors.map((competitor) => competitor.driverName),
+      competitorCarClassIdString: competitors.map((competitor) => competitor.carClassIdString),
+      competitorCarClassName: competitors.map((competitor) => competitor.carClassName),
+      competitorPitStatus: competitors.map((competitor) => competitor.pitStatus),
+      competitorTrackLocationName: competitors.map((competitor) => competitor.trackLocationName),
+      competitorLapsComplete: competitors.map((competitor) => competitor.lapsComplete),
+      competitorLastLapTime: competitors.map((competitor) => (Number.isFinite(competitor.lastLapTime) ? competitor.lastLapTime : 0)),
+      competitorBestLapTime: competitors.map((competitor) => (Number.isFinite(competitor.bestLapTime) ? competitor.bestLapTime : 0)),
       sectorStarts,
       onPitRoad: bool(values, "OnPitRoad"),
       playerTrackSurface: Math.trunc(scalar(values, "PlayerTrackSurface", 0)),
+      carLeftRight: Math.trunc(scalar(values, "CarLeftRight", 0)),
+      carIdxLap: numberArray(values, "CarIdxLap"),
+      carIdxBestLapTime: numberArray(values, "CarIdxBestLapTime"),
       incidents: Math.trunc(scalar(values, "PlayerIncidents", 0)),
       trackWetness: Math.trunc(wetness),
       pitTireTemperatureAvailable,
@@ -359,22 +517,22 @@ export function normalizeIRacingFrame(
 
     // iRacing LatAccel is left-positive; RaceIQ's canonical lateral axis is
     // right-positive so felt G renders opposite the direction of the turn.
-    AccelerationX: -scalar(values, "LatAccel", 0),
-    AccelerationY: scalar(values, "VertAccel", 0),
-    AccelerationZ: scalar(values, "LongAccel", 0),
+    AccelerationX: -scalar(values, "LatAccel", Number.NaN),
+    AccelerationY: scalar(values, "VertAccel", Number.NaN),
+    AccelerationZ: scalar(values, "LongAccel", Number.NaN),
 
     VelocityX: scalar(values, "VelocityX", 0),
     VelocityY: scalar(values, "VelocityY", 0),
     VelocityZ: scalar(values, "VelocityZ", 0),
     AngularVelocityX: scalar(values, "PitchRate", 0),
-    // iRacing yaw increases through left turns. RaceIQ's canonical heading
-    // increases through right turns, matching its mirrored canvas coordinates.
+    // iRacing yaw rate increases through left turns; RaceIQ's turn-sign channels increase through right turns.
     AngularVelocityY: -scalar(values, "YawRate", 0),
     AngularVelocityZ: scalar(values, "RollRate", 0),
 
-    Yaw: -scalar(values, "Yaw", 0),
-    Pitch: scalar(values, "Pitch", 0),
-    Roll: scalar(values, "Roll", 0),
+    // iRacing yaw already matches the canonical heading: forward is (sin yaw, cos yaw) in the canonical plan frame.
+    Yaw: scalar(values, "Yaw", Number.NaN),
+    Pitch: scalar(values, "Pitch", Number.NaN),
+    Roll: scalar(values, "Roll", Number.NaN),
 
     NormSuspensionTravelFL: 0,
     NormSuspensionTravelFR: 0,
@@ -438,7 +596,8 @@ export function normalizeIRacingFrame(
 
     Accel: input255(scalar(values, "Throttle", 0)),
     Brake: input255(scalar(values, "Brake", 0)),
-    Clutch: input255(scalar(values, "Clutch", 0)),
+    // SDK clutch is 1 when released; canonical inputs measure pedal depression.
+    Clutch: input255(1 - scalar(values, "Clutch", 1)),
     HandBrake: 0,
     Gear: canonicalGear(scalar(values, "Gear", 0)),
     nativeInputs: { steering: scalar(values, "SteeringWheelAngle", NaN), steeringUnit: "rad", steeringPositive: "left", throttle: scalar(values, "Throttle", NaN), throttleUnit: "fraction", brake: scalar(values, "Brake", NaN), brakeUnit: "fraction" },
@@ -514,12 +673,15 @@ export function projectIRacingLapIndex(frame: IRacingSourceFrame, state?: IRacin
     LapNumber: rawLap, CurrentLap: currentLapTime,
     LastLap: Math.max(0, scalar(values, "LapLastLapTime", 0)), BestLap: Math.max(0, scalar(values, "LapBestLapTime", 0)),
     DistanceTraveled: trackLengthM > 0 ? rawLap * trackLengthM + lapDistanceM : lapDistanceM,
-    PositionX: 0, PositionZ: 0, Yaw: -scalar(values, "Yaw", 0), Fuel: Math.max(0, scalar(values, "FuelLevel", 0)),
+    PositionX: 0, PositionZ: 0, Yaw: scalar(values, "Yaw", 0), Fuel: Math.max(0, scalar(values, "FuelLevel", 0)),
     TireWearFL: tireWear(values, "LF"), TireWearFR: tireWear(values, "RF"),
     TireWearRL: tireWear(values, "LR"), TireWearRR: tireWear(values, "RR"),
     RacePosition: Math.max(0, Math.trunc(scalar(values, "PlayerCarPosition", 0))),
     WheelOnRumbleStripFL: 0, WheelOnRumbleStripFR: 0, WheelOnRumbleStripRL: 0, WheelOnRumbleStripRR: 0,
+    TrackTemp: scalar(values, "TrackTemp", 0), AirTemp: scalar(values, "AirTemp", 0),
+    RainPercent: Math.round(clamp(scalar(values, "Precipitation", 0), 0, 1) * 100),
     iracing: {
+      sessionType: parseIRacingSessionType("sessionInfo" in frame ? frame.sessionInfo : "", session.sessionNum),
       sessionTick: Math.trunc(scalar(values, "SessionTick", 0)), sessionNum: session.sessionNum,
       driverCarIdx: session.driverCarIdx, trackLengthM, lapDistanceM,
       lapDistancePct: clamp(scalar(values, "LapDistPct", 0), 0, 1), sdkCurrentLapTime,

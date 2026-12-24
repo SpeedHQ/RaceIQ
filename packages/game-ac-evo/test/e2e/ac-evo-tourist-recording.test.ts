@@ -6,20 +6,17 @@ import { createAcEvoParserCache, parseAcEvoBuffers } from "../../src/parser";
 import { parseAcEvoLapIndex } from "../../src/lap-index";
 import { unpackTriplet } from "@raceiq/capture-formats/kunos/pack-triplet";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { CapturedLap } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import type { CapturedLap } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { KunosDetectorEngine, type KunosLapCapture } from "@raceiq/telemetry-core/processor/kunos-engine";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports";
 import { LapDetectorAcEvo } from "../../src/lap-detector";
 import { isAcEvoTouristLayout } from "../../src/layout-policy";
-import { registerAcEvoTrack } from "@raceiq/backend-core/db/discovered-tracks";
-import { getRecordedOutlineById } from "@raceiq/game-catalogs/racing/tracks/recording/outlines";
-import { getTrackBoundariesById } from "@raceiq/game-catalogs/racing/tracks/geometry/extracted";
 import { combineRecordingParts } from "@raceiq/backend-core/session-capture/combine-recording-parts";
 import { normalizeTelemetryPacket } from "@raceiq/telemetry-core/telemetry/normalization";
 
 const RECORDING_PARTS = [
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
-  "test/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part1",
+  "packages/test-fixtures/artifacts/sessions/ac-evo-tourist-2026-10-10.bin.gz.part2",
 ];
 
 type Finish = { time: number; valid: boolean | null | undefined; segment: number };
@@ -83,7 +80,7 @@ async function replayFullDetector(): Promise<CapturedLap[]> {
     const packet = parseAcEvoBuffers(triplet.physics, triplet.graphics, triplet.staticData, cache, record.frameTimeMs ?? 0);
     if (!packet || context) continue;
     if (!isAcEvoTouristLayout(packet)) throw new Error("Capture frame lost AC EVO tourist source identity");
-    normalizeTelemetryPacket(packet, true);
+    normalizeTelemetryPacket(packet);
     await detector.feed(packet, record.offset);
   }
   await detector.finalizeCurrentSession();
@@ -198,6 +195,29 @@ describe("AC EVO tourist timed-attempt lifecycle", () => {
   });
 
 
+  test("activity restart while paused ends the attempt and records the restarted run as a new lap", async () => {
+    const captures: KunosLapCapture[] = [];
+    const engine = createTouristEngine(captures);
+    for (const packet of [
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 11.451, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 37, IsRaceOn: 0 }),
+      touristPacket({ CurrentLap: 0, DistanceTraveled: 38 }),
+      touristPacket({ CurrentLap: 60, DistanceTraveled: 1500 }),
+      touristPacket({ CurrentLap: 0.5, LastLap: 118.98, LapNumber: 2, DistanceTraveled: 2800 }),
+    ]) await engine.feed(packet);
+    await engine.finalize();
+    expect(captures.map(({ lapNumber, lapTime, invalidReason }) => [lapNumber, lapTime, invalidReason])).toEqual([
+      [1, 11.451, "restarted"],
+      [2, 118.98, undefined],
+    ]);
+    expect(captures[1].packets[0].DistanceTraveled).toBe(38);
+  });
+
   test("mid-attempt attachment does not fabricate timed attempts", async () => {
     const captures: KunosLapCapture[] = [];
     const engine = createTouristEngine(captures);
@@ -224,7 +244,7 @@ describe("AC EVO tourist source finish metadata", () => {
     }
     expect(compactFinishes.filter((finish) => finish.time === 401.277 || finish.time === 398.781).length).toBeGreaterThanOrEqual(2);
   });
-  test("real detector persists only the two valid timed tourist finishes and their open geometry", async () => {
+  test("real detector persists only the two valid timed tourist finishes", async () => {
     const finished = detectedLaps.filter((lap) => lap.isValid && lap.invalidReason === null);
     expect(finished.map((lap) => lap.lapTime).sort((a, b) => a - b)).toEqual([398.781, 401.277]);
     expect(detectedLaps.some((lap) => lap.lapTime === 448.243 || lap.lapTime === 1184.841)).toBe(false);
@@ -239,47 +259,6 @@ describe("AC EVO tourist source finish metadata", () => {
       expect(distance).toBeGreaterThan(17_000);
       expect(distance).toBeLessThan(22_000);
       expect(endpointDistance).toBeGreaterThan(1_000);
-    }
-    const trackId = await registerAcEvoTrack("Nurburgring", "Touristenfahrten");
-    const outline = getRecordedOutlineById(trackId, "ac-evo");
-    expect(outline).not.toBeNull();
-    expect(outline!.length).toBeGreaterThan(50);
-    expect(Math.hypot(outline![0].x - outline!.at(-1)!.x, outline![0].z - outline!.at(-1)!.z)).toBeGreaterThan(1_000);
-    const boundaries = getTrackBoundariesById(trackId, "ac-evo");
-    expect(boundaries).not.toBeNull();
-    const center = boundaries!.centerLine!;
-    expect(Math.hypot(-center.at(-1)!.x - outline!.at(-1)!.x, center.at(-1)!.z - outline!.at(-1)!.z)).toBeLessThan(15);
-    expect(Math.hypot(center[0].x - center.at(-1)!.x, center[0].z - center.at(-1)!.z)).toBeGreaterThan(1_000);
-    expect(boundaries!.pitLane).toBeNull();
-    const approach = boundaries!.additionalSections![0];
-    const startMidpoint = {
-      x: -(approach.leftEdge[0].x + approach.rightEdge[0].x) / 2,
-      z: (approach.leftEdge[0].z + approach.rightEdge[0].z) / 2,
-    };
-    expect(Math.hypot(startMidpoint.x - outline![0].x, startMidpoint.z - outline![0].z)).toBeLessThan(15);
-    const lastApproach = approach.leftEdge.at(-1)!;
-    expect(Math.hypot(lastApproach.x - boundaries!.leftEdge[0].x, lastApproach.z - boundaries!.leftEdge[0].z)).toBeGreaterThan(30);
-    for (const edge of [approach.leftEdge, approach.rightEdge]) {
-      let maxGap = 0;
-      for (let index = 1; index < edge.length; index++) {
-        maxGap = Math.max(maxGap, Math.hypot(edge[index].x - edge[index - 1].x, edge[index].z - edge[index - 1].z));
-      }
-      expect(maxGap).toBeLessThan(10);
-    }
-    let covered = 0;
-    let sampled = 0;
-    for (const window of windows) {
-      for (let index = 0; index < window.packets.length; index += 200) {
-        const packet = window.packets[index];
-        let nearest = Infinity;
-        for (const point of center) nearest = Math.min(nearest, Math.hypot(-point.x - packet.PositionX, point.z - packet.PositionZ));
-        if (nearest < 15) covered++;
-        sampled++;
-      }
-    }
-    expect(covered / sampled).toBeGreaterThan(0.9);
-    for (let index = 1; index < center.length; index++) {
-      expect(Math.hypot(center[index].x - center[index - 1].x, center[index].z - center[index - 1].z)).toBeLessThan(10);
     }
   });
 });

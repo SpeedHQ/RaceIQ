@@ -8,6 +8,9 @@ import { join, resolve } from "node:path";
 import type { MitataStatistics } from "./mitata-harness";
 import { beginMemoryWindow, type MemorySample } from "./pipeline-stages-memory-sampler";
 import { MEMORY_LIMITATIONS, MEMORY_TRIALS, profileBunMemory, type PipelineGame, type PipelineStage, type StageMemory } from "./pipeline-stages-memory";
+import { pullFixturesFor } from "@raceiq/test-support/data/pull-fixtures-for";
+
+await pullFixturesFor(import.meta.path);
 
 const ROOT = resolve(import.meta.dir, "../../../../");
 const FIXTURES = [
@@ -128,16 +131,16 @@ try {
     registry,
     framing,
     udp,
-    ports,
+    sdkPorts,
     pipelineModule,
     iracing,
   ] = await Promise.all([
     import("@raceiq/game-catalogs/games/init"),
     import("../../src/games/init"),
-    import("@raceiq/backend-core/games/registry"),
+    import("@raceiq/game-sdk/games/registry"),
     import("@raceiq/capture-formats/session/framing"),
-    import("@raceiq/backend-core/test-support/recordings/udp"),
-    import("@raceiq/backend-core/telemetry/pipeline-ports"),
+    import("@raceiq/test-support/recordings/udp"),
+    import("@raceiq/game-sdk/telemetry/pipeline-ports"),
     import("@raceiq/backend-core/telemetry/live-pipeline"),
     import("@raceiq/capture-formats/iracing/dump-decoder"),
   ]);
@@ -212,7 +215,7 @@ try {
     try {
       const path = fixture.gameId === "lmu"
         ? join(ROOT, "packages/game-lmu/test/fixtures/sessions", fixture.fixture)
-        : join(ROOT, "test/artifacts/sessions", fixture.fixture);
+        : join(ROOT, "packages/test-fixtures/artifacts/sessions", fixture.fixture);
       if (!existsSync(path)) {
         throw Error(`Missing fixture: ${path}`);
       }
@@ -321,13 +324,13 @@ try {
       const makeChunks = (inputs: TelemetryPacket[][]): PipelineChunk[] => inputs.map((items) => ({
         items,
         pipeline: new pipelineModule.LiveTelemetryPipeline(
-          new ports.NullDbAdapter(),
-          new ports.NullWsAdapter(),
+          new sdkPorts.NullDbAdapter(),
+          new sdkPorts.NullWsAdapter(),
           {
             bypassPacketRateFilter: true,
             skipHistorySeeding: true,
             skipDevState: true,
-            recorder: new ports.NullSessionRecorderAdapter(),
+            recorder: new sdkPorts.NullSessionRecorderAdapter(),
           },
         ),
       }));

@@ -1,7 +1,8 @@
 import { isPaceLap } from "@raceiq/shared/racing/lap-classification";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { LapMeta, SessionMeta } from "@raceiq/shared/racing/sessions/types";
-import { sessionCarName, sessionTrackName } from "./helpers";
+import { sessionCarName, sessionRowKey, sessionTrackName, type SessionRow } from "./helpers";
+import { SessionRunCard } from "./SessionRunRow";
 import { MotecBadge } from "./MotecBadge";
 import { SessionLapTable } from "./SessionLapTable";
 import { SessionResultMeta } from "./SessionResultMeta";
@@ -14,7 +15,7 @@ import { parseUtcTimestamp } from "@raceiq/frontend-pure/utc-date";
 
 
 export type SessionMobileListProps = {
-  sessions: SessionMeta[];
+  rows: SessionRow[];
   lapsBySession: Map<number, LapMeta[]>;
   trackNames: Record<string, string>;
   carNames: Record<string, string>;
@@ -38,7 +39,7 @@ export type SessionMobileListProps = {
 };
 
 export function SessionMobileList({
-  sessions,
+  rows,
   lapsBySession,
   trackNames,
   carNames,
@@ -65,10 +66,14 @@ export function SessionMobileList({
     <div className="flex flex-1 flex-col gap-2 overflow-auto @3xl/workspace:hidden">
       {isLoading ? (
         <div className="px-3 py-8 text-center text-app-text/90">{m.common_loading()}</div>
-      ) : sessionsError ? null : sessions.length === 0 ? (
+      ) : sessionsError ? null : rows.length === 0 ? (
         <div className="px-3 py-8 text-center text-app-text/90">{emptyMessage}</div>
       ) : (
-        sessions.map((session) => {
+        rows.map((row) => {
+          if (row.kind === "run") {
+            return <SessionRunCard key={sessionRowKey(row)} session={row.session} lap={row.lap} names={{ trackNames, carNames }} selected={selectedLaps.has(row.lap.id)} toggleLapSelection={toggleLapSelection} refreshProcessingStatus={refreshProcessingStatus} />;
+          }
+          const { session } = row;
           const isBlocked = session.processing.state !== "ready";
           const isProcessing = session.processing.state === "queued" || session.processing.state === "processing";
           const isExpanded = expandedSessions.has(session.id) && !isBlocked;
@@ -76,7 +81,7 @@ export function SessionMobileList({
           const paceLaps = sessionLaps.filter((lap) => lap.isValid && isPaceLap(lap.classification));
           const bestTime = session.bestLapTime || (paceLaps.length > 0 ? Math.min(...paceLaps.map((lap) => lap.lapTime)) : 0);
           return (
-            <div key={session.id} aria-busy={isProcessing || undefined} data-processing-state={isBlocked ? session.processing.state : undefined} className={`min-w-0 overflow-hidden rounded-lg border border-app-border bg-app-surface ${isExpanded ? "bg-app-surface-alt/40" : ""}`}>
+            <div key={sessionRowKey(row)} aria-busy={isProcessing || undefined} data-processing-state={isBlocked ? session.processing.state : undefined} className={`min-w-0 overflow-hidden rounded-lg border border-app-border bg-app-surface ${isExpanded ? "bg-app-surface-alt/40" : ""}`}>
               {/* oxlint-disable-next-line a11y/useSemanticElements: wraps checkbox and buttons */}
               <div
                 role="button"

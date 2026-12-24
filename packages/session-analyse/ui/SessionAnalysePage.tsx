@@ -4,10 +4,11 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { selectEvaluationLaps } from "@raceiq/analysis-core/racing/laps/review-selection";
 import { parseAnalyseLapIds } from "@raceiq/session-analyse/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useReviewLaps } from "./queries";
-import { SessionReviewDashboard } from "./SessionReviewDashboard";
+import { SessionReviewLayout } from "./SessionReviewLayout";
 import { showsNoValidLaps } from "./lap-selection";
+import { SessionLapSelectionDialog } from "./SessionLapSelectionDialog";
 
 export function SessionProcessingShell({
   processing,
@@ -51,8 +52,9 @@ export function SessionProcessingShell({
 
 
 export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { gameId: GameId; trackId?: string; carId?: string; sessionId?: number }) {
-  const { m, Button, useSessions, useSessionLaps, useTrackName, useResolveNames, useCarName, getGameRoute } = useSessionAnalyseHost();
+  const { m, Button, IRacingIncidentReport, useSessions, useSessionLaps, useTrackName, useResolveNames, useCarName, getGameRoute } = useSessionAnalyseHost();
   const navigate = useNavigate();
+  const [lapPickerOpen, setLapPickerOpen] = useState(false);
   const search = useSearch({ strict: false }) as { laps?: string; view?: string; tab?: string };
   const { data: sessions = [], isLoading: sessionsLoading, isError: sessionsError, refetch: refreshSessions } = useSessions();
   const selectedSession = sessionId == null ? undefined : sessions.find((session) => session.id === sessionId);
@@ -92,7 +94,7 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
   const resolvedTrackName = trackName ?? (resolvedTrackId != null ? resolvedNames?.trackNames[resolvedTrackId] : undefined) ?? m.review_track_fallback({ ordinal: resolvedTrackId ?? "?" });
   const resolvedCarName = carName ?? (resolvedCarId != null ? resolvedNames?.carNames[resolvedCarId] : undefined) ?? m.review_car_fallback({ ordinal: resolvedCarId ?? "?" });
   const sessionLabel = `${resolvedTrackName} · ${resolvedCarName} · ${m.review_selected_session()} · ${m.review_laps_count({ count: selectedSession?.lapCount ?? evaluationLaps.length })}`;
-  const backToSession = () => void navigate({ to: sessionId != null ? "../.." : ".." } as never);
+  const backToSession = () => void navigate({ to: `${getGameRoute(gameId)}/sessions` as never });
   if (sessionId != null && (sessionsLoading || sessionQuery.isLoading))
     return <SessionProcessingShell loading />;
   if (sessionsLoading || lapsLoading || trackLoading || carLoading || namesLoading)
@@ -145,30 +147,47 @@ export function SessionAnalysePage({ gameId, trackId, carId, sessionId }: { game
   }
   if (showsNoValidLaps(requestedLapIds, evaluationLaps)) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <p role="status" className="text-sm text-app-text-muted">{m.review_no_valid_laps()}</p>
-        <Button variant="app-outline" size="app-sm" onClick={backToSession}>
-          {m.review_back_to_sessions()}
-        </Button>
+      <div className={gameId === "iracing" ? "flex min-h-full flex-col" : "flex h-full flex-col items-center justify-center gap-3 p-8 text-center"}>
+        <div className={gameId === "iracing" ? "flex flex-col items-center justify-center gap-3 p-8 text-center" : "contents"}>
+          <div role="status" className="flex max-w-md flex-col gap-1">
+            <p className="text-sm font-medium text-app-text">{m.review_no_valid_laps()}</p>
+            {reviewLaps.length > 0 && <p className="text-sm text-app-text-muted">{m.review_no_valid_laps_hint()}</p>}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {reviewLaps.length > 0 && (
+              <Button variant="app-primary" size="app-sm" onClick={() => setLapPickerOpen(true)}>
+                {m.review_choose_laps_title()}
+              </Button>
+            )}
+            <Button variant="app-outline" size="app-sm" onClick={backToSession}>
+              {m.review_back_to_sessions()}
+            </Button>
+          </div>
+        </div>
+        {gameId === "iracing" && <IRacingIncidentReport sessionId={sessionId} />}
+        <SessionLapSelectionDialog
+          open={lapPickerOpen}
+          onOpenChange={setLapPickerOpen}
+          laps={reviewLaps}
+          selectedLapIds={[]}
+          primaryLapId={0}
+          onApply={({ lapIds, primaryLapId }) =>
+            void navigate({ to: `${getGameRoute(gameId)}/sessions/${sessionId}/analyse/track`, search: (previous: Record<string, unknown>) => ({ ...previous, laps: lapIds.join(","), primary: primaryLapId }) } as never)
+          }
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-full flex-col">
-      <SessionReviewDashboard
-        stayOnSessionReview={sessionId != null}
-        autoSelectLap={false}
-        laps={sessionId != null ? reviewLaps : evaluationLaps}
-        gameId={gameId}
-        sessionId={sessionId}
-        sessionLabel={sessionLabel}
-        onBack={backToSession}
-        onDrillIntoLap={(lap) => {
-          if (!allReviewLaps.some((candidate) => candidate.id === lap.id && candidate.processing.state === "ready")) return;
-          void navigate({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.id}` as never });
-        }}
-      />
-    </div>
+    <SessionReviewLayout
+      laps={reviewLaps}
+      gameId={gameId}
+      sessionId={sessionId}
+      sessionLabel={sessionLabel}
+      trackName={resolvedTrackName}
+      onBack={backToSession}
+      onDrillIntoLap={(lap) => void navigate({ to: `${getGameRoute(gameId)}/sessions/${lap.sessionId}/replay/${lap.id}` as never })}
+    />
   );
 }

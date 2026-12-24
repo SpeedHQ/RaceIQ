@@ -22,15 +22,13 @@ export function forEachDrivingPoint(spline: Buffer, path: string, visit: (x: num
   return count;
 }
 
-export function drivingCorridor(read: (path: string) => Buffer, scene: Pick<TrackScene, "idealLine" | "pitLane">) {
+/** Spatial index over driving samples; `near` asks whether a world-space box lies within a margin of any sample. */
+export function createCorridor() {
   const buckets = new Map<string, number[]>();
   let firstX = Infinity, firstZ = Infinity, lastX = -Infinity, lastZ = -Infinity;
 
-  function add(path: string): number {
-    // First AI spline contains the authored world-space samples; later fields are training data.
-    const spline = block(read(path), 1);
-    if (!spline) return 0;
-    return forEachDrivingPoint(spline, path, (x, y, z) => {
+  return {
+    add(x: number, y: number, z: number) {
       const bx = Math.floor(x / bucketSize), bz = Math.floor(z / bucketSize);
       firstX = Math.min(firstX, bx); firstZ = Math.min(firstZ, bz);
       lastX = Math.max(lastX, bx); lastZ = Math.max(lastZ, bz);
@@ -38,12 +36,7 @@ export function drivingCorridor(read: (path: string) => Buffer, scene: Pick<Trac
       let points = buckets.get(key);
       if (!points) buckets.set(key, points = []);
       points.push(x, y, z);
-    });
-  }
-
-  if (add(scene.idealLine) < 2) throw new Error(`Missing EVO driving samples: ${scene.idealLine}`);
-  if (scene.pitLane) add(scene.pitLane);
-  return {
+    },
     near([x0, y0, z0, x1, y1, z1]: MeshBounds, horizontal: number, vertical: number): boolean {
       x0 -= horizontal; y0 -= vertical; z0 -= horizontal;
       x1 += horizontal; y1 += vertical; z1 += horizontal;
@@ -62,4 +55,19 @@ export function drivingCorridor(read: (path: string) => Buffer, scene: Pick<Trac
       return false;
     },
   };
+}
+
+export function drivingCorridor(read: (path: string) => Buffer, scene: Pick<TrackScene, "idealLine" | "pitLane">) {
+  const corridor = createCorridor();
+
+  function add(path: string): number {
+    // First AI spline contains the authored world-space samples; later fields are training data.
+    const spline = block(read(path), 1);
+    if (!spline) return 0;
+    return forEachDrivingPoint(spline, path, corridor.add);
+  }
+
+  if (add(scene.idealLine) < 2) throw new Error(`Missing EVO driving samples: ${scene.idealLine}`);
+  if (scene.pitLane) add(scene.pitLane);
+  return corridor;
 }

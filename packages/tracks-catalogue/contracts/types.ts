@@ -10,6 +10,10 @@ export interface TrackInfo {
   hasMap?: boolean;
   /** Public static map for layouts without RaceIQ centerline points. */
   mapUrl?: string | null;
+  /** Aerial photo endpoint of a free-roam world; takes `minX`, `minZ`, `maxX`, `maxZ` world bounds. */
+  satelliteUrl?: string | null;
+  /** The game's road chart endpoint of a free-roam world; tiles are addressed with `level`, `x` and `z`. */
+  roadChartUrl?: string | null;
   category?: string;
   cornersPerLap?: number | null;
   pitRoadSpeedLimitMph?: number | null;
@@ -59,9 +63,9 @@ export interface TrackBoundaries {
   centerLine?: Point[];
   pitLane: Point[] | null;
   coordSystem: string;
-}
-
-export interface TrackCalibration {
-  calibrated: boolean;
-  pointsCollected: number;
+  /** Game line when the game ships one, else the generated line. */
+  raceLine?: Point[] | null;
+  /** Minimum-curvature line solved from the edges. */
+  generatedRaceLine?: Point[] | null;
+  raceLineSource?: "game" | "generated" | null;
 }

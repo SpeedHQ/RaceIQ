@@ -4,10 +4,10 @@
   <img src="assets/raceiq-icon.png" alt="RaceIQ" width="200">
 </p>
 
-<h1 align="center">RaceIQ</h1>
+<h1 align="center"><a href="https://getraceiq.com">RaceIQ</a></h1>
 
 <p align="center">
-  Sim racer's companion app, real-time racing telemetry dashboard, lap analysis and iterative experiments for car setup and driving</strong>.
+  Free, open-source <a href="https://getraceiq.com">sim racing telemetry</a> app: real-time dashboard, lap analysis and iterative experiments for car setup and driving.
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SpeedHQ/RaceIQ/releases/latest">Download for Windows</a> · <a href="assets/screenshots/">Screenshots</a> · <a href="https://discord.gg/ZNXKyYPumT">Discord</a> · <a href="docs/README.md">Documentation</a>
+  <a href="https://getraceiq.com">Website</a> · <a href="https://github.com/SpeedHQ/RaceIQ/releases/latest">Download for Windows</a> · <a href="assets/screenshots/">Screenshots</a> · <a href="https://discord.gg/ZNXKyYPumT">Discord</a> · <a href="docs/README.md">Documentation</a>
 </p>
 
 > **Alpha software** — expect bugs, rough edges, and AI analysis that's still being fine-tuned for accuracy. Some features aren't obvious yet, so poke around and join the [Discord](https://discord.gg/ZNXKyYPumT) if you get stuck.
@@ -26,13 +26,10 @@
 <p align="center">
   <img src="assets/screenshots/home.png" width="100%" />
 </p>
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/9200c90d-b039-4616-9b27-9c8e7c53a8ca" autoplay loop muted playsinline width="100%"></video>
-</p>
 
 ---
 
-A free, open-source alternative to [Track Titan](https://tracktitan.io/), [Coach Dave Delta](https://coachdaveacademy.com/delta/), [Sim Racing Telemetry](https://www.simracingtelemetry.com/) and [Racing View](https://www.racingview.app/).
+A free, open-source alternative to [Track Titan](https://tracktitan.io/), [Coach Dave Delta](https://coachdaveacademy.com/delta/), [Sim Racing Telemetry](https://www.simracingtelemetry.com/), [Racing View](https://www.racingview.app/), [SimHub](https://www.simhubdash.com/) and [Crew Chief](https://thecrewchief.org/).
 
 RaceIQ is the most advanced sim racing telemetry app available to the public — and it's completely free. Whether you're chasing lap records, finding fast tunes, or just trying to understand why you're slow through turn 3, RaceIQ gives you tools that simply aren't available anywhere else.
 
@@ -54,7 +51,8 @@ Check out the [screenshots](assets/screenshots/) to see it in action.
 - **Track guides** — See break down of each segment with track guides
 - **Race results** — review qualifying, podiums, fastest laps, pit stops, strategies, and position timelines
 - **Data portability** — import MoTeC logs and saved session captures; export individual laps or complete sessions
-- **Streaming widgets** — transparent OBS and Streamlabs browser-source widgets for driving, inputs, timing, standings, nearby cars, damage, and distance driven
+- **Race Engineer** — live engineer and spotter callouts for incidents, traffic, sector timing, fuel range, tire life, and pit strategy
+- **Overlays** — transparent OBS and Streamlabs browser-source overlays, plus desktop overlays hosted by RaceIQ Desktop, for driving, inputs, timing, standings, nearby cars, damage, and distance driven
 
 ## Supported Games
 
@@ -102,7 +100,7 @@ Browser-origin whitelisting is **off by default**. Turn it on explicitly in Acce
 
 Recover a forgotten password with `raceiq auth reset`, or remove password protection with `raceiq auth disable --confirm-exposure`. Use the same data directory as the server. Disabling protection lets anyone who can reach the dashboard read and edit its data and settings; remove `SERVER_PASSWORD` from both server and command environments first.
 
-See [dashboard access and security](docs/installation/network-access.md) for platform-specific commands, session-authenticated API clients, external access, and environment overrides.
+See [dashboard access and security](docs/operations/dashboard-access.md) for platform-specific commands, session-authenticated API clients, external access, and environment overrides.
 
 ## Updates
 
@@ -132,7 +130,7 @@ The database is created automatically on first run. No cloud account or external
 
 AI analysis is optional. Add your API key in the RaceIQ settings panel — multiple providers are supported. Analysis is sent directly to the provider's API, no intermediary server.
 
-Want to run AI entirely on your own PC? See the [Local AI setup guide](docs/user-guides/openai-compatible-ai.md).
+Want to run AI entirely on your own PC? See the [Local AI setup guide](user-docs/guides/openai-compatible-ai.md).
 
 ## Sponsorship
 

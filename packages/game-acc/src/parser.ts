@@ -22,6 +22,18 @@ export const SESSION_TYPE_NAMES: Record<number, string> = {
   7: "hot-stint",
   8: "hotlap-superpole",
 };
+
+/** Graphics.sessionTimeLeft (f32 ms). Negative or non-finite values are unavailable. */
+export function accSessionTimeLeftMs(graphicsBuf: Buffer): number | null {
+  const value = graphicsBuf.readFloatLE(GRAPHICS.sessionTimeLeft.offset);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** Graphics.numberOfLaps (i32). Non-positive values are unavailable. */
+export function accTotalLaps(graphicsBuf: Buffer): number | null {
+  const value = graphicsBuf.readInt32LE(GRAPHICS.numberOfLaps.offset);
+  return value > 0 ? value : null;
+}
 // ACC_PENALTY_TYPE from PyAccSharedMemory / ACC shared-memory documentation.
 // Keep raw enum separately; codes 18 and 22 intentionally have distinct labels.
 const PENALTY_TYPE_NAMES: Record<number, string> = {
@@ -49,7 +61,6 @@ const PENALTY_TYPE_NAMES: Record<number, string> = {
   21: "disqualified-exceeded-driver-stint-limit",
   22: "disqualified-wrong-way",
 };
-
 
 /**
  * Parse the three ACC shared memory buffers into a unified TelemetryPacket.
@@ -310,7 +321,7 @@ export function parseAccBuffers(
   const tyreRadRR = staticBuf.readFloatLE(STATIC.tyreRadiusRR.offset);
 
   // --- Derived values ---
-  const gear = accGear <= 1 ? 0 : accGear - 1;
+  const gear = accGear <= 0 ? 0 : accGear === 1 ? 11 : accGear - 1;
   const accel = Math.round(gas * 255);
   const brakeVal = Math.round(brake * 255);
   const steer = Math.round(steerAngle * 127);
@@ -332,6 +343,8 @@ export function parseAccBuffers(
 
   const acc: KunosExtendedData = {
     sessionType: SESSION_TYPE_NAMES[graphicsBuf.readInt32LE(GRAPHICS.session.offset)] ?? "unknown",
+    sessionTimeLeftMs: accSessionTimeLeftMs(graphicsBuf),
+    totalLaps: accTotalLaps(graphicsBuf),
     penalty,
     penaltyType: PENALTY_TYPE_NAMES[penalty] ?? "unknown",
     penaltyTime,
@@ -370,6 +383,20 @@ export function parseAccBuffers(
     drsEnabled: false,
     pitStatus,
     isValidLap,
+    sessionTimeRemainingSeconds: graphicsBuf.readFloatLE(GRAPHICS.sessionTimeLeft.offset) / 1000,
+    penaltyCode: graphicsBuf.readInt32LE(GRAPHICS.penalty.offset),
+    waterTempC: physicsBuf.readFloatLE(PHYSICS.waterTemp.offset),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensity.offset + 4
+      ? { rainIntensityCode: graphicsBuf.readInt32LE(GRAPHICS.rainIntensity.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn10min.offset + 4
+      ? { rainIntensityIn10min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn10min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.rainIntensityIn30min.offset + 4
+      ? { rainIntensityIn30min: graphicsBuf.readInt32LE(GRAPHICS.rainIntensityIn30min.offset) } : {}),
+    ...(graphicsBuf.length >= GRAPHICS.gapBehind.offset + 4
+      ? {
+          gapAheadMs: graphicsBuf.readInt32LE(GRAPHICS.gapAhead.offset),
+          gapBehindMs: graphicsBuf.readInt32LE(GRAPHICS.gapBehind.offset),
+        } : {}),
     fuelPerLap,
     currentSectorIndex,
     lastSectorTime,

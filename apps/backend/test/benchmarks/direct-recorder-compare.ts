@@ -16,7 +16,7 @@ if (childMode && resultFile) {
   const reports = await Promise.all(roots.map(async cwd => {
     const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd });
     const rev = git("rev-parse", "HEAD"); assert.equal(rev.exitCode, 0);
-    assert.equal(git("diff", "--quiet", "HEAD", "--", "server", "packages").exitCode, 0, `Uncommitted production changes in ${cwd}`);
+    assert.equal(git("diff", "--quiet", "HEAD", "--", "apps/backend/src", "packages").exitCode, 0, `Uncommitted production changes in ${cwd}`);
     const hash = createHash("sha256");
     for (const file of files) hash.update(await readFile(join(cwd, "apps/backend/test/benchmarks", file)));
     return { revision: rev.stdout.toString().trim(), driver: hash.digest("hex"), runtime: Bun.version, platform: `${process.platform}/${process.arch}/${release()}`, cpu: cpus()[0]?.model, trials: [] as Result[][] };

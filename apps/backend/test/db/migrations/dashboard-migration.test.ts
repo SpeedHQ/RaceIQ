@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { migrations } from "@raceiq/backend-core/db/migrations";
+import { migrations } from "@raceiq/db/migrations";
 import {
   bootstrap,
   newClient,
+  newMigratedClient,
   runMigrations,
-} from "@raceiq/backend-core/test-support/db/migrations";
+} from "@raceiq/test-support/db/migrations";
 import type { Client } from "@libsql/client/sqlite3";
 
 const requiredTables = [
@@ -45,6 +46,19 @@ async function withClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
   const client = newClient();
   try {
     await bootstrap(client);
+    return await run(client);
+  } finally {
+    client.close();
+  }
+}
+
+async function withMigratedClient<T>(
+  throughVersion: number,
+  run: (client: Client) => Promise<T>,
+  custom?: Parameters<typeof newMigratedClient>[1],
+): Promise<T> {
+  const client = await newMigratedClient(throughVersion, custom);
+  try {
     return await run(client);
   } finally {
     client.close();
@@ -122,8 +136,7 @@ describe("dashboard embedded migrations", () => {
     });
   });
   test("v72 upgrade backfills monthly totals and stable moments from retained day entities", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 71);
+    await withMigratedClient(71, async (client) => {
       const days = [
         ["2024-02-01", 2, 0.0002, 90.0001, 1, 1, 12, 3],
         ["2024-02-02", 1, 0, 90.0002, 0, 0, 8, 2],
@@ -167,15 +180,14 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("v74 recovers missing evolved v68 projections while preserving source and retry history", async () => {
-    await withClient(async (client) => {
-      const historicalMigrations = migrations.map((migration) => migration.version === 68
-        ? {
-          ...migration,
-          sql: migration.sql.filter((statement) =>
-            !statement.startsWith("ALTER TABLE dashboard_session_summaries ADD COLUMN valid_mean_seconds")),
-        }
-        : migration);
-      await runMigrations(client, 73, historicalMigrations);
+    const historicalMigrations = migrations.map((migration) => migration.version === 68
+      ? {
+        ...migration,
+        sql: migration.sql.filter((statement) =>
+          !statement.startsWith("ALTER TABLE dashboard_session_summaries ADD COLUMN valid_mean_seconds")),
+      }
+      : migration);
+    await withMigratedClient(73, async (client) => {
       await insertSession(client, 705);
       await client.execute(`INSERT INTO laps
         (id,session_id,lap_number,lap_time,is_valid,created_at,notes)
@@ -247,12 +259,11 @@ describe("dashboard embedded migrations", () => {
       expect((await client.execute(`SELECT ${sessionProjection} FROM sessions WHERE id=705`)).rows).toEqual(sourceBefore.rows);
       expect((await client.execute(`SELECT ${lapProjection} FROM laps WHERE session_id=705`)).rows).toEqual(lapsBefore.rows);
       expect((await client.execute("SELECT * FROM dashboard_summary_state WHERE session_id=705")).rows[0]).toMatchObject(state);
-    });
+    }, { key: "v68-without-valid-mean", migrationSet: historicalMigrations });
   });
 
   test("v74 repairs incomplete schema already marked through v73 and hydrates live session index", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 72);
+    await withMigratedClient(72, async (client) => {
       await client.execute("DROP TABLE dashboard_day_entities");
       await client.execute("DROP TABLE dashboard_time_buckets");
       for (const trigger of ["dashboard_session_index_insert", "dashboard_session_index_update", "dashboard_session_index_delete"]) {
@@ -326,14 +337,13 @@ describe("dashboard embedded migrations", () => {
     });
   });
   test("repairs a missing dashboard backfill cursor on an already-migrated database", async () => {
-    await withClient(async (client) => {
-      const historicalMigrations = migrations.map((migration) => migration.version === 68
-        ? {
-          ...migration,
-          sql: migration.sql.filter((statement) => !statement.includes("dashboard_backfill_cursor")),
-        }
-        : migration);
-      await runMigrations(client, 69, historicalMigrations);
+    const historicalMigrations = migrations.map((migration) => migration.version === 68
+      ? {
+        ...migration,
+        sql: migration.sql.filter((statement) => !statement.includes("dashboard_backfill_cursor")),
+      }
+      : migration);
+    await withMigratedClient(69, async (client) => {
 
       const missing = await client.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'dashboard_backfill_cursor'",
@@ -344,12 +354,11 @@ describe("dashboard embedded migrations", () => {
 
       const cursor = await client.execute("SELECT id, last_session_id FROM dashboard_backfill_cursor");
       expect(cursor.rows.map((row) => [Number(row.id), Number(row.last_session_id)])).toEqual([[1, 0]]);
-    });
+    }, { key: "v68-without-cursor", migrationSet: historicalMigrations });
   });
 
   test("repairs retry columns after dashboard base migration without changing source or queue state", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 70);
+    await withMigratedClient(70, async (client) => {
       await insertSession(client, 703);
       await client.execute(`INSERT INTO laps (id, session_id, lap_number, lap_time, is_valid, created_at, notes)
         VALUES (1703, 703, 1, 91.25, 1, '2026-08-01T12:35:00.123Z', 'preserve source')`);
@@ -373,8 +382,7 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("retry history persists after dashboard migration is reapplied", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 71);
+    await withMigratedClient(71, async (client) => {
       await insertSession(client, 704);
       await client.execute(`UPDATE dashboard_summary_state SET retry_count=7,
         next_retry_at='2030-01-01 00:00:00',last_success_at='2026-08-01 12:00:00' WHERE session_id=704`);
@@ -387,8 +395,7 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("v62 legacy ordinal upgrade preserves source rows and timestamps, queues only owned sessions", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 62);
+    await withMigratedClient(62, async (client) => {
       await client.execute(`INSERT INTO sessions
         (id,car_ordinal,track_ordinal,game_id,ownership,created_at,raw_file) VALUES
         (701,10,20,'iracing','mine','2026-08-01T12:34:56.789Z','capture-701.bin.gz'),
@@ -439,8 +446,7 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("session time projection preserves exact UTC milliseconds across backfill, insert, and update", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client, 67);
+    await withMigratedClient(67, async (client) => {
       const utc = "1970-01-01T00:00:00.004Z";
       const offset = "1970-01-01T01:00:00.004+01:00";
       const naive = "1970-01-01T00:00:00.004";
@@ -480,8 +486,7 @@ describe("dashboard embedded migrations", () => {
 
 
   test("direct source SQL invalidates relevant changes and ignores irrelevant edits", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client);
+    await withMigratedClient(Number.POSITIVE_INFINITY, async (client) => {
       await insertSession(client, 711);
       await insertSession(client, 712);
       const sessionA = await revision(client, 711);
@@ -549,8 +554,7 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("source, projection and dirty-state trigger writes roll back together", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client);
+    await withMigratedClient(Number.POSITIVE_INFINITY, async (client) => {
       await insertSession(client, 721);
       await insertSession(client, 722);
       await client.execute(
@@ -600,8 +604,7 @@ describe("dashboard embedded migrations", () => {
   });
 
   test("session cascades leave a tombstone and prior per-session contributions for reconciliation", async () => {
-    await withClient(async (client) => {
-      await runMigrations(client);
+    await withMigratedClient(Number.POSITIVE_INFINITY, async (client) => {
       await insertSession(client, 731);
       await client.execute(
         `INSERT INTO laps (id, session_id, lap_number, lap_time, is_valid, created_at, sector_times)

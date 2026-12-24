@@ -56,6 +56,10 @@
 
 ![car compare forza](car-compare-forza.png)
 
+### compare spectate
+
+![compare spectate](compare-spectate.png)
+
 ### compare
 
 ![compare](compare.png)

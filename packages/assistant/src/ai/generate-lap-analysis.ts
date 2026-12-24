@@ -2,20 +2,21 @@ import { cornerInputSummary } from "./driver-inputs";
 import { bindLapScope } from "@raceiq/assistant/mastra/tools/lap-scope";
 import { bindReportLap } from "../mastra/tools/lap-evidence";
 import { buildLapAnalysisRunOptions } from "./analysis-agent-options";
-import type { GameId } from "@raceiq/shared/games/ids";
+import { tryGetServerGame } from "@raceiq/game-sdk/games/registry";
 import { setupContextForLap, type LinkedLapTuneSetup } from "@raceiq/assistant/ai/lap-setup-context";
 import { getLapById } from "@raceiq/backend-core/db/lap-read-queries";
 import type { ResolveLapCorners } from "@raceiq/assistant/mastra/tools/corner-metrics";
-import { getAnalysis, saveAnalysis } from "@raceiq/backend-core/db/analysis-queries";
-import { getTuneById as getDbTune } from "@raceiq/backend-core/db/tune-queries";
+import { getAnalysis, saveAnalysis } from "@raceiq/db/analysis-queries";
+import type { AnalysisStaleReason } from "@raceiq/shared/racing/laps/lap-reprocess";
+import { getTuneById as getDbTune } from "@raceiq/db/tune-queries";
 import { getOrComputeLapMetrics } from "@raceiq/backend-core/lap-analysis/metrics-store";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import type { PromptSectors } from "./analyst-prompt";
 import { attachMeasuredFindings, buildLapEvidence, hasGroundedReferences, isCurrentLapReport, lapEvidencePrompt, lapEvidenceVersion, stripCitations } from "./lap-evidence";
 import { resolveTrack } from "@raceiq/backend-core/tracks/info";
 import { computeNativeSectorTimeline, computeLapSectors } from "@raceiq/telemetry-core/processor/sectors";
 import { getGame } from "@raceiq/shared/games/registry";
-import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/backend-core/ai/schemas";
+import { getAnalystJsonSchema, sanitizeAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
 import { formatClientAiErrorMessage, toClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
 import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
@@ -40,6 +41,7 @@ export interface LapAnalysisResult {
   analysis: string | null;
   cached: boolean;
   outdated?: boolean;
+  staleReason?: AnalysisStaleReason;
   usage?: AnalysisUsage;
   cornerFracs: CornerFraction[];
   hasTune: boolean;
@@ -141,12 +143,13 @@ return async function generateLapAnalysis(
   if (!options.regenerate) {
     const cached = await readAnalysis(lapId);
     const cachedAnalysis = sanitizeAnalystOutput(cached?.analysis, setupContext, { requireMatchingProvenance: true });
-    const current = cachedAnalysis.success && isCurrentLapReport(cachedAnalysis.data);
+    const staleReason = cached?.staleReason ?? undefined;
+    const current = cachedAnalysis.success && !staleReason && isCurrentLapReport(cachedAnalysis.data);
     if (cached && cachedAnalysis.success && (current || options.cacheOnly)) {
       return {
         analysis: JSON.stringify(cachedAnalysis.data),
         cached: true,
-        ...(current ? {} : { outdated: true }),
+        ...(current ? {} : { outdated: true, ...(staleReason ? { staleReason } : {}) }),
         usage: {
           inputTokens: cached.inputTokens,
           outputTokens: cached.outputTokens,
@@ -188,10 +191,9 @@ return async function generateLapAnalysis(
     ) {
       const times = await (deps.computeLapSectors ?? computeLapSectors)(
         trackIdentity,
-        lap.gameId as GameId,
         lap.telemetry,
         lap.lapTime,
-        { sectors: track.sectors },
+        { sectors: track.sectors, policy: tryGetServerGame(lap.gameId)?.lapPolicy },
       );
       if (times && times.length >= 3) {
         sectors = {

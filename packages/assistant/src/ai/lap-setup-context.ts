@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolveLapF1Setup } from "@raceiq/assistant/ai/f1-setup-identity";
-import { getTuneById } from "@raceiq/backend-core/db/tune-queries";
+import { getTuneById } from "@raceiq/db/tune-queries";
 import type { GameAdapter } from "@raceiq/shared/games/types";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";

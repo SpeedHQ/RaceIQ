@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { RequestContext } from "@mastra/core/request-context";
-import { buildDriverCoachInstructions, driverCoachAgent, DRIVER_COACH_INSTRUCTIONS } from "../../../src/mastra/agents/driver-coach";
+import { buildDriverCoachInstructions, driverCoachAgent } from "../../../src/mastra/agents/driver-coach";
 import { setupEngineerAgent } from "../../../src/mastra/agents/setup-engineer";
 import { sessionAgentForFocus } from "../../../src/ai/agents";
 import { buildSetupEngineerSystemPrompt } from "../../../src/mastra/agents/setup-engineer";
 import { createModelContext } from "@raceiq/assistant/ai/model-provider";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { CHAT_TURN_CONTEXT_KEY } from "@raceiq/assistant/ai/chat-message-context";
 /**
  * Two specialists, one session, no coordinator.
@@ -119,14 +119,6 @@ describe("session system prompt states the focus", () => {
 });
 
 describe("coach prompt boundaries", () => {
-  test("the coach is told it cannot change the car and where to send the driver", () => {
-    expect(DRIVER_COACH_INSTRUCTIONS).toContain("You do NOT change the car");
-    expect(DRIVER_COACH_INSTRUCTIONS).toContain("switch this experiment's focus to Car");
-    // A drill is judged on spread, not best lap — the blind spot the whole
-    // per-arm metric split exists to close.
-    expect(DRIVER_COACH_INSTRUCTIONS).toContain("CONSISTENCY, not on best lap");
-  });
-
   test("includes server-provided session context in coach instructions", () => {
     const requestContext = new RequestContext();
     requestContext.set(CHAT_TURN_CONTEXT_KEY, "ACTIVE SESSION — driver focus at Spa");

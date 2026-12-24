@@ -175,7 +175,7 @@ export async function ensureStorybookBuild(clientRoot: string): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  let clientRoot = path.resolve(ROOT_DIR, "client");
+  let clientRoot = path.resolve(ROOT_DIR, "apps", "client");
   let printKey = false;
   let verify = false;
   for (let index = 0; index < args.length; index++) {

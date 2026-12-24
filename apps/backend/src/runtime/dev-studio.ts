@@ -15,7 +15,7 @@
  * Prod excludes this entirely: index.ts guards on NODE_ENV and never imports
  * this module, so @mastra/hono and mastra/index.ts (which pulls the DuckDB native
  * addon) stay out of raceiq.exe. This is the same sanctioned dynamic-import
- * boundary used by server/ai/agents.ts.
+ * boundary used by packages/backend-core/ai/agents.ts.
  */
 import type { Hono } from "hono";
 import { MastraServer } from "@mastra/hono";
@@ -27,7 +27,7 @@ import { mastra } from "../mastra/index";
  * (agents, observability, logs, metrics) never collide. Keep in sync with the
  * `mastra:studio` script's `--server-api-prefix` and the index.ts dispatch.
  */
-export const STUDIO_API_PREFIX = "/studio-api";
+const STUDIO_API_PREFIX = "/studio-api";
 
 export async function mountStudioServer(app: Hono): Promise<void> {
   // HonoApp is a structural interface (use/get/post/...); the concrete chained

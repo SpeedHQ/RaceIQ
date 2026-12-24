@@ -76,7 +76,7 @@ jobs:
           ref: ${{ inputs.head-ref || github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Download comparison previews
         uses: actions/download-artifact@v7
         with:
@@ -90,7 +90,7 @@ jobs:
           PREVIEW_BASE: ${{ inputs.base-ref }}
           PREVIEW_RESPONSIVE: ${{ github.event_name == 'workflow_dispatch' || inputs.responsive }}
           PREVIEW_STORYBOOK: ${{ github.event_name == 'workflow_dispatch' || inputs.storybook }}
-        run: bun scripts/ci/combine-pr-visual-previews.ts
+        run: bun packages/tooling/ci/combine-pr-visual-previews.ts
       - name: Upload combined comparison preview
         uses: actions/upload-artifact@v7
         with:

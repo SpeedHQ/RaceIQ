@@ -25,8 +25,8 @@
  * (nothing to contradict) so it never blocks a run it can't actually grade.
  */
 import { createScorer } from "@mastra/core/evals";
-import { parseAnalystOutput } from "@raceiq/backend-core/ai/schemas";
-import type { AnalystOutput } from "@raceiq/backend-core/ai/output-schema";
+import { parseAnalystOutput } from "@raceiq/game-sdk/ai/schemas";
+import type { AnalystOutput } from "@raceiq/game-sdk/ai/output-schema";
 import { getLocalApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 
 const JUDGE_BASE_URL = process.env.EVAL_JUDGE_BASE_URL ?? "http://localhost:1234/v1";

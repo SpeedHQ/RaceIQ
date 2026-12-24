@@ -6,6 +6,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export const GT3_SOURCE_SHA256 = "35c3a9752262a5c912e85f1e990bb6a7ac16dfd2923b19191aafc907e3a99e3d";
 
@@ -109,8 +110,9 @@ export async function optimizeGt3Model(inputPath: string, outputPath: string): P
 
 if (import.meta.main) {
   const inputPath = process.argv[2] ?? resolve(REPO_ROOT, "assets/models/source/aston_martin_vantage_gt3.glb");
-  const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "client/public/models/aston_martin_vantage_gt3_optimised.glb");
+  const outputPath = process.argv[3] ?? resolve(REPO_ROOT, "apps/client/public/models/aston_martin_vantage_gt3_optimised.glb");
   try {
+    if (!process.argv[2]) await pullRemoteFixtures(["assets/models/source/aston_martin_vantage_gt3.glb"]);
     const report = await optimizeGt3Model(inputPath, outputPath);
     const reduction = 1 - report.outputBytes / report.sourceBytes;
     console.log(JSON.stringify(report, null, 2));

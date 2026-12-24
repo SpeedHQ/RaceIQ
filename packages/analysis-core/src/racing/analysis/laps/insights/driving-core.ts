@@ -1,3 +1,4 @@
+import { formatTrailBrakeDetail } from "./trail-brake-detail";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { reportableLoss, accelDeficitLoss, speedDeficitLoss, sumLosses } from "../time-loss";
 import type { AllWheelStates } from "../physics/vehicle";
@@ -49,6 +50,7 @@ export function createCoreDrivingScan(
   telemetry: readonly TelemetryPacket[],
   ctx?: TimeLossCtx,
   wheelStates?: readonly AllWheelStates[],
+  lapClock?: ArrayLike<number>,
 ): InsightAccumulator {
   const limiter = new EventRun(10 / 60, 20 / 60);
   const coasting = new EventRun(0.5);
@@ -367,7 +369,7 @@ export function createCoreDrivingScan(
       } : null);
       if (longestStart >= 0) {
         const start = telemetry[longestStart], end = telemetry[longestEnd];
-        const lowPedalWindow = { startLapS: start.CurrentLap, endLapS: end.CurrentLap, seconds: longestSeconds, startSpeedMps: start.Speed, endSpeedMps: end.Speed };
+        const lowPedalWindow = { startLapS: lapClock ? lapClock[longestStart]! : start.CurrentLap, endLapS: lapClock ? lapClock[longestEnd]! : end.CurrentLap, seconds: longestSeconds, startSpeedMps: start.Speed, endSpeedMps: end.Speed };
         appendInsights(output, INSIGHT_ORDER.lowPedalWindow, {
           id: "driving-low-pedal-window", category: "driving", severity: "info", label: "Longest Low-Pedal Interval",
           detail: lowPedalWindowDetail(lowPedalWindow, "metric"),
@@ -376,7 +378,7 @@ export function createCoreDrivingScan(
       }
       appendInsights(output, INSIGHT_ORDER.trailBraking, trailEvents.length ? {
         id: "driving-trail-brake", category: "driving", severity: "info", label: "Trail Braking",
-        detail: `${trailPackets.length}/${trailEvents.length} brake zones (${((trailPackets.length / trailEvents.length) * 100).toFixed(0)}%)`,
+        detail: formatTrailBrakeDetail({ trailZones: trailPackets.length, brakeZones: trailEvents.length }),
         frameIndices: midFrame(trailEvents), occurrencePackets: trailPackets,
       } : null);
       appendInsights(output, INSIGHT_ORDER.earlyBraking, earlyEvents.length ? {

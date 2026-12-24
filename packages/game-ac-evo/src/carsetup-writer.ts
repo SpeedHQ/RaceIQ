@@ -7,7 +7,7 @@
  * save the game must load. Instead this module patches only edited field bytes
  * and copies every other byte verbatim from the source.
  *
- * Only knobs exposed by `server/setups/rules/catalog.ts`'s "ac-evo" table
+ * Only knobs exposed by `packages/backend-core/setups/rules/catalog.ts`'s "ac-evo" table
  * are writable here — the same set `describeKnobs`/`getAllKnobStates`
  * expose to the Setup Engineer. Anything else throws (never a silent skip).
  *

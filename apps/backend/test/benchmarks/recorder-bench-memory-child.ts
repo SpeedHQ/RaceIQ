@@ -13,7 +13,7 @@ let stopMaintenanceTasks: (() => void) | undefined;
 let closeDatabase: (() => void) | undefined;
 try {
   // All database-dependent initialization follows isolated DATA_DIR setup.
-  const { client } = await import("@raceiq/backend-core/db/index");
+  const { client } = await import("@raceiq/db");
   closeDatabase = () => client.close();
   ({ stopMaintenanceTasks } = await import("@raceiq/backend-core/telemetry/live-pipeline"));
   const { runMemoryImport } = await import("./recorder-bench-import");

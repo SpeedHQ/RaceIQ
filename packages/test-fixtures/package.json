@@ -1,0 +1,5 @@
+{
+  "name": "@raceiq/test-fixtures",
+  "private": true,
+  "description": "Shared test-only data: committed fixtures, AI-eval inputs, recording artifacts, and rendered E2E outputs."
+}

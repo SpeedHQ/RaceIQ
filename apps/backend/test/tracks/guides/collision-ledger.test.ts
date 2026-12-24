@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { numsOf, KNOWN_MERGES, guideAnchors, loadFacts } from "@raceiq/backend-core/test-support/tracks/track-guides";
+import { numsOf, KNOWN_MERGES, guideAnchors, loadFacts } from "@raceiq/test-support/tracks/track-guides";
 
 describe("guide entries sharing a meta segment are a known set", () => {
   test("no unregistered collisions (an unexpected one means a mislabeled entry)", () => {

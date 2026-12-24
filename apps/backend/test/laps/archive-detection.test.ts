@@ -1,20 +1,20 @@
-import { zipSync } from "fflate";
+import { createZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { describe, expect, test } from "bun:test";
 import { detectLapsZip } from "../../src/laps/archive";
 import { getAllAcEvoCars } from "@raceiq/game-ac-evo-metadata/racing/cars/ac-evo";
 
 describe("detectLapsZip", () => {
-  test("rejects arbitrary ZIP content as a RaceIQ archive", () => {
-    const result = detectLapsZip(zipSync({ "readme.txt": new TextEncoder().encode("not telemetry") }));
+  test("rejects arbitrary ZIP content as a RaceIQ archive", async () => {
+    const result = await detectLapsZip(await createZip({ "readme.txt": new TextEncoder().encode("not telemetry") }));
 
     expect(result.isRaceIqArchive).toBe(false);
     expect(result.captureCount).toBe(0);
     expect(result.gameIds).toEqual([]);
   });
 
-  test("recognizes manifest-backed MoTeC source members", () => {
+  test("recognizes manifest-backed MoTeC source members", async () => {
     const member = "acc-barcelona-session42.motec.zip";
-    const nested = zipSync({ "session.ld": new Uint8Array([1]), "session.ldx": new Uint8Array([2]) });
+    const nested = await createZip({ "session.ld": new Uint8Array([1]), "session.ldx": new Uint8Array([2]) });
     const manifest = {
       version: 4,
       exportedAt: "2026-01-01T00:00:00.000Z",
@@ -30,7 +30,7 @@ describe("detectLapsZip", () => {
         laps: [],
       }],
     };
-    const result = detectLapsZip(zipSync({
+    const result = await detectLapsZip(await createZip({
       [member]: nested,
       "manifest.json": new TextEncoder().encode(JSON.stringify(manifest)),
     }));
@@ -45,7 +45,7 @@ describe("detectLapsZip", () => {
     ["missing", true, false],
     ["unknown", true, false],
     ["unsupported game", true, true],
-  ])("reports %s MoTeC identities for manual assignment", (kind, needsAssignment, unsupported) => {
+  ])("reports %s MoTeC identities for manual assignment", async (kind, needsAssignment, unsupported) => {
     const file = "ac-evo-session42.motec.zip";
     const carId = getAllAcEvoCars()[0]!.id;
     const entry = {
@@ -53,8 +53,8 @@ describe("detectLapsZip", () => {
       ...(kind === "missing" ? {} : { carId: kind === "unknown" ? "unknown-car" : carId }),
       trackId: '["Brands Hatch","GP"]',
     };
-    const result = detectLapsZip(zipSync({
-      [file]: zipSync({ "source.ld": new Uint8Array([1]) }),
+    const result = await detectLapsZip(await createZip({
+      [file]: await createZip({ "source.ld": new Uint8Array([1]) }),
       "manifest.json": new TextEncoder().encode(JSON.stringify({ version: 4, entries: [entry] })),
     }));
     expect(result.missingMotecIdentities).toEqual(needsAssignment ? [{

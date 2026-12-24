@@ -1,0 +1,4 @@
+packages/assistant-ui/test/unit/chat-footer.test.tsx
+packages/assistant-ui/test/unit/lap-analysis-display-data.test.ts
+packages/assistant-ui/test/unit/resumable-chat.test.ts
+packages/assistant-ui/test/unit/corner-action-linkify.test.ts

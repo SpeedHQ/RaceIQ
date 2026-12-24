@@ -1,40 +1,36 @@
 import { segmentDisplayNames } from "@raceiq/shared/racing/tracks/segment-label";
+import type { GameId } from "@raceiq/shared/games/ids";
+import { formatTrackLengthKm } from "../format-track-length";
 import { useEffect, useRef, useState } from "react";
 import { useTracksCatalogueHost } from "../../host";
 import type { Point, TrackBoundaries, TrackSectors } from "../../../contracts/types";
-import { transformCalibrationPath } from "./calibration-comparison";
-import type { CalibrationComparison } from "../../../contracts/calibration";
 
 type TrackDebugCanvasProps = {
   outline: Point[] | null;
   boundaries: TrackBoundaries | null;
-  flipX: boolean;
   displaySectors?: TrackSectors | null;
   sectorBounds?: { s1End: number; s2End: number } | null;
   editingSegments?: boolean;
   editingSectors?: boolean;
   trackLengthKm?: number;
+  gameId?: GameId;
   trackCreatedAt?: string;
   corners?: number;
   straights?: number;
-  calibrationComparison?: CalibrationComparison | null;
-  showCalibrationHistory?: boolean;
 };
 
 export function TrackDebugCanvas({
   outline,
   boundaries,
-  flipX,
   displaySectors,
   sectorBounds,
   editingSegments,
   editingSectors,
   trackLengthKm,
+  gameId,
   trackCreatedAt,
   corners,
   straights,
-  calibrationComparison,
-  showCalibrationHistory = false,
 }: TrackDebugCanvasProps) {
   const { m, Button, SECTOR_COLOR_VARS, TRACK_CORNER_COLOR_VARS, TRACK_STRAIGHT_COLOR_VARS, VISUALIZATION_COLOR_VARS, getSemanticCanvasContext, getLocale, parseUtcTimestamp } = useTracksCatalogueHost();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -112,14 +108,10 @@ export function TrackDebugCanvas({
       maxX = -Infinity,
       minZ = Infinity,
       maxZ = -Infinity;
-    const currentCalibrationPath = calibrationComparison?.current ? transformCalibrationPath(outline, calibrationComparison.current) : null;
-    const historicalCalibrationPaths = showCalibrationHistory ? (calibrationComparison?.history.map((entry) => transformCalibrationPath(outline, entry.transform)) ?? []) : [];
     const allPts: Point[][] = [outline];
     if (boundaries) {
       allPts.push(boundaries.leftEdge, boundaries.rightEdge);
     }
-    if (currentCalibrationPath) allPts.push(currentCalibrationPath);
-    allPts.push(...historicalCalibrationPaths);
     for (const pts of allPts) {
       for (const p of pts) {
         minX = Math.min(minX, p.x);
@@ -138,7 +130,7 @@ export function TrackDebugCanvas({
     const offsetZ = (h - rangeZ * scale) / 2 + pan.z;
 
     function toCanvas(x: number, z: number): [number, number] {
-      return [flipX ? offsetX + (x - minX) * scale : offsetX + (maxX - x) * scale, offsetZ + (z - minZ) * scale];
+      return [offsetX + (x - minX) * scale, offsetZ + (z - minZ) * scale];
     }
 
     // Draw boundary fill (hidden when editing segments/sectors)
@@ -331,32 +323,6 @@ export function TrackDebugCanvas({
       ctx.lineWidth = 2.5;
     }
 
-    const drawCalibrationPath = (points: Point[], strokeStyle: string, lineWidth: number, alpha: number, dash: number[] = []) => {
-      if (points.length < 2) return;
-      ctx.beginPath();
-      const [x0, y0] = toCanvas(points[0].x, points[0].z);
-      ctx.moveTo(x0, y0);
-      for (let i = 1; i < points.length; i++) {
-        const [x, y] = toCanvas(points[i].x, points[i].z);
-        ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = strokeStyle;
-      ctx.lineWidth = lineWidth;
-      ctx.globalAlpha = alpha;
-      ctx.setLineDash(dash);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
-    };
-
-    for (const historyPath of historicalCalibrationPaths) {
-      drawCalibrationPath(historyPath, "var(--status-warning)", 1.25, 0.4, [4, 4]);
-    }
-    if (currentCalibrationPath) {
-      drawCalibrationPath(currentCalibrationPath, "var(--app-accent)", 2, 0.9);
-    }
-
     // Start/finish marker
     ctx.beginPath();
     ctx.arc(sx, sy, 5, 0, Math.PI * 2);
@@ -386,7 +352,7 @@ export function TrackDebugCanvas({
       ctx.fillRect(340, legendY - 5, 14, 2);
       ctx.fillText(m.trackdebugpanel_pit_lane(), 358, legendY);
     }
-  }, [outline, boundaries, zoom, pan, flipX, displaySectors, sectorBounds, overlayMode, editingSegments, editingSectors, calibrationComparison, showCalibrationHistory]);
+  }, [outline, boundaries, zoom, pan, displaySectors, sectorBounds, overlayMode, editingSegments, editingSectors]);
 
   return (
     <div className="bg-app-bg rounded-lg border border-app-border relative h-[320px] min-h-0 @5xl/workspace:h-auto">
@@ -449,7 +415,7 @@ export function TrackDebugCanvas({
       </div>
       {(trackLengthKm || corners || straights || trackCreatedAt) && (
         <div className="absolute bottom-2 left-2 flex items-center gap-2.5 text-app-caption font-mono text-app-text-dim bg-app-surface/70 backdrop-blur-sm rounded px-2 py-1 pointer-events-none">
-          {(trackLengthKm ?? 0) > 0 && <span>{trackLengthKm} km</span>}
+          {(trackLengthKm ?? 0) > 0 && <span>{formatTrackLengthKm(trackLengthKm!, gameId)} km</span>}
           {(corners ?? 0) > 0 && (
             <>
               <span className="text-app-text-dim/40">·</span>

@@ -4,7 +4,7 @@
  * Used by the per-lap chat (POST /api/laps/:id/chat). Has Mastra memory so the
  * driver can ask follow-up questions and the model remembers earlier turns.
  */
-import { agentToolRegistry } from "../tools/agent-tool-registry";
+import { agentToolRegistry, type ExtraTools } from "../tools/agent-tool-registry";
 import { Agent } from "@mastra/core/agent";
 import type { Processor } from "@mastra/core/processors";
 import { getChatTurnContext, getLatestChatTurnText } from "@raceiq/assistant/ai/chat-message-context";
@@ -28,7 +28,7 @@ ${cornerAnswerRules}
 
 ${CORNER_COACHING_FORMAT}
 
-When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
+When asked for racing-line offset, distance or side, call get_racing_line_delta for the requested packet or range. You may also request reference: "minimum-curvature" (RaceIQ geometric line) or reference: "personal" (line built from the driver's own laps, with per-corner brake/apex/throttle targets and predicted lap time). A get_lap_window response contains inputs, not line measurements. If an occurrence identifies the packet, use its zero-based index for both lookups. Only report the reference unavailable after the line tool returns that result.
 
 Lap numbers are for conversation. The internal lap reference is only for RaceIQ tools; never ask the driver to find or provide an internal ID. When lap context changes, use only the current request's lap and setup context.
 
@@ -113,8 +113,8 @@ export const lapChatGroundingProcessor: LapChatGroundingProcessor = {
   },
 };
 
-export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis) {
-  const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis);
+export function createLapChatAgent(resolveLapCorners: ResolveLapCorners, generateLapAnalysis: GenerateLapAnalysis, extraTools: ExtraTools = {}) {
+  const tools = agentToolRegistry.lapChat(resolveLapCorners, generateLapAnalysis, extraTools);
   return new Agent({
   id: "lap-chat",
   name: "Lap Chat",

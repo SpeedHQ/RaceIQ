@@ -1,13 +1,13 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "extends": ["//"],
+  "tags": ["tooling"],
   "tasks": {
     "build": {
       "dependsOn": ["client#build"]
     },
     "build:e2e": {
-      "cache": false,
-      "env": ["RACEIQ_FEATURE_F1_EXPERIMENTS"]
+      "cache": false
     }
   }
 }

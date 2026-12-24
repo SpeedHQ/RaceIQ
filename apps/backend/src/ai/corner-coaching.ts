@@ -24,7 +24,7 @@ export type CornerReference = {
   quickerBySeconds: number | null; timedLaps: number; quickerLaps: number; samePatternLaps: number | null;
 };
 
-export async function sessionCornerReferences(target: Recorded, roster: readonly LapMeta[], segments: Awaited<ReturnType<typeof resolveLapSegments>>, coasts: ReadonlySet<number>): Promise<(kind: Kind) => CornerReference[]> {
+async function sessionCornerReferences(target: Recorded, roster: readonly LapMeta[], segments: Awaited<ReturnType<typeof resolveLapSegments>>, coasts: ReadonlySet<number>): Promise<(kind: Kind) => CornerReference[]> {
   const gameId = target.gameId;
   const names = segmentPromptNames(segments);
   const scope = roster.filter(l => l.sessionId === target.sessionId && l.gameId === gameId && l.trackId === target.trackId && l.carId === target.carId);

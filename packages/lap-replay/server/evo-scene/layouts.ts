@@ -43,12 +43,15 @@ export function isSharedSceneryMesh(path: string): boolean {
 }
 const venueAliases: Readonly<Record<string, string>> = {
   bathurst: "mountpanorama",
+  circuitdespafrancorchamps: "spa",
   circuitoftheamericas: "cota",
   doningtonpark: "donington",
   fujispeedway: "fuji",
   nurburgringnordschleife: "nurburgring",
+  sebringinternationalraceway: "sebring",
   spafrancorchamps: "spa",
   suzukacircuit: "suzuka",
+  watkinsgleninternational: "watkinsglen",
 };
 
 // Preset/display labels that cannot be derived from the archived layout stem.
@@ -60,6 +63,7 @@ const layoutAliases: Readonly<Record<string, Readonly<Record<string, string>>>> 
   mount_panorama: { gp: "tracklayout" },
   nurburgring: { gp: "gpstrecke", btg: "nordschleifebtg", touristenfahrten: "nordschleifetouristenfahrten" },
   oulton_park: { gp: "international" },
+  paul_ricard: { gp: "1av2" },
 };
 
 function nameKey(name: string): string {

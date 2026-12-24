@@ -10,22 +10,28 @@
  * The parser auto-detects whether incoming packets are Forza Dash (324 bytes)
  * or F1 2025 format based on packet structure and header signatures.
  */
+import { Data, Effect } from "effect";
 import { resolve } from "node:path";
 import { parsePacket } from "@raceiq/backend-core/games/packet-dispatch";
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
 import { processPacket, flushSessionRecorderBuffer, lapDetector } from "@raceiq/backend-core/telemetry/live-pipeline";
-import { getRunningGame } from "@raceiq/backend-core/games/registry";
+import { getRunningGame } from "@raceiq/backend-core/games/running-game";
 import { WorkerSessionRecorder } from "@raceiq/capture-formats/session/worker-recorder";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { timestampForFilename } from "@raceiq/backend-core/session-capture/filename";
+import { timestampForFilename } from "@raceiq/game-sdk/session-capture/filename";
 import { encodeFrameLength } from "@raceiq/capture-formats/session/framing";
+import { RAW_DUMP_EXTENSION } from "@raceiq/capture-formats/raw-dump";
 
 
 const MIN_PACKET_LENGTH = 29; // Minimum: F1 header size
 const PACKETS_PER_SEC_WINDOW = 1000;
+class PacketProcessingFailed extends Data.TaggedError("PacketProcessingFailed")<{ readonly cause: unknown }> {}
 
-class UdpListener {
+export class UdpListener {
+  private readonly ingest: typeof processPacket;
+  constructor(ingest: typeof processPacket = processPacket) { this.ingest = ingest; }
+
   private _droppedPackets = 0;
   private _totalPackets = 0;
   private _receiving = false;
@@ -43,6 +49,7 @@ class UdpListener {
   private _forzaRaceActive = false;
   private _lastStatusAt = performance.now();
   private _statusTimer: ReturnType<typeof setInterval> | null = null;
+  private _lastProcessingError: string | null = null;
 
   get droppedPackets(): number {
     return this._droppedPackets;
@@ -62,7 +69,7 @@ class UdpListener {
 
   /**
    * Pin a recording gameId. When set, `start()` opens a timestamped .bin file
-   * under test/artifacts/sessions/ and every incoming datagram is appended to it
+   * under packages/test-fixtures/artifacts/sessions/ and every incoming datagram is appended to it
    * with live-only WebSocket publication in dump mode, or normal processing otherwise.
    * AccSharedMemoryReader/AcEvoSharedMemoryReader constructors create their
    * .bin files when `recordingEnabled=true`. Used by `dev:dump:fm` / `dev:dump:f1`.
@@ -81,9 +88,9 @@ class UdpListener {
     console.log(`[UDP] Starting listener on ${hostname}:${port}...`);
 
     if (this._recordingGameId && !this._recorder) {
-      const dir = resolve(process.cwd(), "test", "artifacts", "sessions");
+      const dir = resolve(process.cwd(), "packages", "test-fixtures", "artifacts", "sessions");
       const timestamp = timestampForFilename();
-      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}.bin`);
+      const filePath = resolve(dir, `${this._recordingGameId}-${timestamp}${RAW_DUMP_EXTENSION}`);
       this._recorder = new WorkerSessionRecorder(this._recordingGameId, { exclusiveFile: true, patchCountOnClose: true });
       this._recorder.start(filePath);
       this._recorder.writeMetaFrame();
@@ -177,7 +184,7 @@ class UdpListener {
     // Use dgram for socket buffer tuning — Bun.udpSocket doesn't expose setsockopt
     const dgram = require("node:dgram");
     const sock = dgram.createSocket("udp4");
-    sock.on("message", (sourceFrame: Buffer) => this.handlePacket(sourceFrame));
+    sock.on("message", (sourceFrame: Buffer) => { Effect.runFork(this.receivePacket(sourceFrame)); });
     await new Promise<void>((resolve, reject) => {
       sock.bind(port, hostname, () => {
         this._port = sock.address().port;
@@ -202,14 +209,16 @@ class UdpListener {
     this._totalPackets++;
     this._packetsInWindow++;
 
+    // Append raw datagrams to the dump BEFORE filtering or parsing so recordings
+    // preserve the exact wire format (including small or unsupported packets).
+    if (sourceFrame.length > 0) {
+      this._recorder?.writeRawCaptureRecord(Buffer.concat([encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame]));
+    }
+
     if (sourceFrame.length < MIN_PACKET_LENGTH) {
       this._droppedPackets++;
       return;
     }
-
-    // Append raw datagrams to the dump BEFORE parsing so recordings preserve
-    // the exact wire format (including any packets parsePacket would skip).
-    this._recorder?.writeRawCaptureRecord(Buffer.concat([encodeFrameLength(sourceFrame.length, frameTimeMs), sourceFrame]));
 
     const runningGame = getRunningGame();
     if (!this._dumpOnly && runningGame?.id === "fm-2023" && isForzaRaceOffPacket(sourceFrame)) {
@@ -225,7 +234,23 @@ class UdpListener {
 
     this._receiving = true;
     if (packet.gameId === "fm-2023") this._forzaRaceActive = true;
-    await processPacket(packet, sourceFrame, frameTimeMs);
+    await this.ingest(packet, sourceFrame, frameTimeMs);
+    this._lastProcessingError = null;
+  }
+
+  // A rejected datagram handler is an unhandled rejection, which bootstrap.ts turns into process exit.
+  private receivePacket(sourceFrame: Buffer) {
+    return Effect.tryPromise({ try: () => this.handlePacket(sourceFrame), catch: cause => new PacketProcessingFailed({ cause }) }).pipe(
+      Effect.catchTag("PacketProcessingFailed", ({ cause }) => Effect.sync(() => this.onPacketFailed(cause))),
+    );
+  }
+
+  private onPacketFailed(error: unknown): void {
+    this._droppedPackets++;
+    const message = error instanceof Error ? error.message : String(error);
+    if (message === this._lastProcessingError) return;
+    this._lastProcessingError = message;
+    console.error("[UDP] Packet processing failed; dropping packet:", error);
   }
 
   async stop(): Promise<void> {

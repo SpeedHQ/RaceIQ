@@ -1,4 +1,4 @@
-import type { SpectateReading } from "../contracts/spectate";
+import type { SpectateReading } from "@raceiq/lap-replay-contracts";
 
 export const ERS_DEPLOY_MODES = [
   { value: 0, label: "f1live_ers_mode_none", color: "var(--telemetry-ers-mode-none)" },

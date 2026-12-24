@@ -1,9 +1,9 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 /**
  * Fixture loader for AI quality evals.
  *
- * A fixture is a small JSON file in `test/ai-fixtures/laps/` (solo laps) or
- * `test/ai-fixtures/compare-pairs/` (paired laps) describing a real lap
+ * A fixture is a small JSON file in `packages/test-fixtures/ai-fixtures/laps/` (solo laps) or
+ * `packages/test-fixtures/ai-fixtures/compare-pairs/` (paired laps) describing a real lap
  * exported via `bun run laps:export`, plus an `expected` signal bundle that
  * scorers use as ground truth.
  *
@@ -15,12 +15,11 @@ import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
  */
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
-import { unzipSync } from "fflate";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { GameId } from "@raceiq/shared/games/ids";
-import { decompressTelemetry } from "@raceiq/backend-core/db/telemetry-codec";
+import { decompressTelemetry } from "@raceiq/db/telemetry-codec";
 
-const FIXTURES_ROOT = resolve(ROOT_DIR, "test/ai-fixtures");
+const FIXTURES_ROOT = resolve(ROOT_DIR, "packages/test-fixtures/ai-fixtures");
 
 export interface LapFixture {
   id: string;
@@ -99,16 +98,18 @@ export function listComparePairFixtures(): ComparePairFixture[] {
  * telemetry packets. Returns null if the zip is missing so tests can skip
  * cleanly on a fresh clone.
  */
-export function loadLapPackets(
+export async function loadLapPackets(
   fixtureFile: string,
   packetsPath: string,
   packetsEntry?: string,
-): TelemetryPacket[] | null {
+): Promise<TelemetryPacket[] | null> {
   const zipPath = resolve(dirname(fixtureFile), packetsPath);
   if (!existsSync(zipPath)) return null;
 
   const buf = readFileSync(zipPath);
-  const entries = unzipSync(new Uint8Array(buf));
+  const files = await new Bun.Archive(new Uint8Array(buf), { format: "zip" }).files();
+  const entries: Record<string, Uint8Array> = {};
+  for (const [name, file] of files) entries[name] = await file.bytes();
   const targetName = packetsEntry
     ?? Object.keys(entries).find((k) => k.startsWith("lap_") && k.endsWith(".csv.gz"));
   if (!targetName || !entries[targetName]) return null;

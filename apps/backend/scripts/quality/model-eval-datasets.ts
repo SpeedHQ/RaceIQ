@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Mastra } from "@mastra/core/mastra";
 import type { Dataset } from "@mastra/core/datasets";
@@ -8,7 +7,7 @@ import type { ComparisonResult } from "@raceiq/backend-core/lap-analysis/compari
 import type { LapMetrics } from "@raceiq/backend-core/lap-analysis/metrics";
 import type { GameId } from "@raceiq/shared/games/ids";
 import type { UnitSystem, TemperatureUnit } from "@raceiq/backend-core/lap-analysis/report";
-import { parseDump, type CapturedLapWithPackets } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDump, type CapturedLapWithPackets } from "@raceiq/test-support/recordings/parse-dump";
 import { resolveLapSegments, lapCornersFromSegments } from "../../src/tracks/corner-resolution";
 import { buildAnalystPrompt } from "@raceiq/assistant/ai/analyst-prompt";
 import { buildInputsComparePrompt, type PromptSegment } from "@raceiq/assistant/ai/inputs-compare-prompt";
@@ -21,13 +20,15 @@ export interface ModelEvalGroundTruth { trackCorners: string[]; slowestCorners?:
 export interface ParsedModelEvalFixture { config: ModelEvalFixtureConfig; carId: string; trackId: string; analystLap: CapturedLapWithPackets; compareLaps: readonly [CapturedLapWithPackets, CapturedLapWithPackets]; }
 export interface ModelEvalDatasetDefinition { id: string; name: string; targetId: "lap-analyst" | "compare-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }
 
-export const ACC_MODEL_EVAL_CONFIG: ModelEvalFixtureConfig = { id: "acc-brands-hatch-2026-04-10", label: "ACC Brands Hatch fixture", fixturePath: "test/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz", gameId: "acc", units: "metric", temperatureUnit: "C", analystLapNumber: 3, compareLapNumbers: [2, 3] };
+export const ACC_MODEL_EVAL_CONFIG: ModelEvalFixtureConfig = { id: "acc-brands-hatch-2026-04-10", label: "ACC Brands Hatch fixture", fixturePath: "packages/test-fixtures/artifacts/sessions/acc-2026-04-10T02-59-28-972Z.bin.gz", gameId: "acc", units: "metric", temperatureUnit: "C", analystLapNumber: 3, compareLapNumbers: [2, 3] };
 export const MODEL_EVAL_FIXTURES: Readonly<Record<string, ModelEvalFixtureConfig>> = { [ACC_MODEL_EVAL_CONFIG.id]: ACC_MODEL_EVAL_CONFIG };
 
 import { accRecordingSupport } from "@raceiq/game-acc/test-support/recordings";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 export async function loadParsedModelEvalFixture(config: ModelEvalFixtureConfig): Promise<ParsedModelEvalFixture> {
-  const absolutePath = resolve(process.cwd(), config.fixturePath); if (!existsSync(absolutePath)) throw new Error(`Model eval fixture missing: ${absolutePath}`);
+  await pullRemoteFixtures([config.fixturePath]);
+  const absolutePath = resolve(process.cwd(), config.fixturePath);
   if (config.gameId !== "acc") throw new Error(`No eval recording reader for ${config.gameId}`);
   const result = await parseDump(accRecordingSupport, absolutePath); if (result.sessions.length !== 1 || result.sessions[0].gameId !== config.gameId) throw new Error(`Model eval fixture ${config.id} must contain one ${config.gameId} session`);
   const required = [config.analystLapNumber, ...config.compareLapNumbers]; const laps = required.map((n) => result.laps.find((lap) => lap.lapNumber === n && lap.isValid && lap.packets.length > 0));

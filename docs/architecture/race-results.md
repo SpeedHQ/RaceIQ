@@ -10,7 +10,7 @@ RaceIQ normalizes race outcomes and pit activity into game-neutral records that 
 
 ## Derivation and provenance
 
-Pure functions under `server/race-results/` normalize adapter-specific source data. Shared rules:
+Pure functions under `packages/backend-core/race-results/` normalize adapter-specific source data. Shared rules:
 
 - derive classifications and positions only from explicit evidence;
 - distinguish unknown, unsupported, and ambiguous values from zero;
@@ -22,7 +22,7 @@ Game adapters expose source data without changing the shared result contract.
 
 ## Reconciliation
 
-`server/race-results/reconcile.ts` provides the common path for live completion and historical enrichment. It processes sessions in bounded order, decodes available raw telemetry, derives a result, and upserts the result and pit ledger. Stable session and event identities make reconciliation safe to rerun without duplicate rows.
+`packages/backend-core/race-results/reconcile.ts` provides the common path for live completion and historical enrichment. It processes sessions in bounded order, decodes available raw telemetry, derives a result, and upserts the result and pit ledger. Stable session and event identities make reconciliation safe to rerun without duplicate rows.
 
 Reconciliation streams capture frames (including segment boundaries and parser context), hashes raw capture bytes, and accumulates only result evidence (pit transitions, lap positions, and classification claims). It does not serialize or hash every decoded packet, populate the whole-capture source cache, or retain every parsed packet. Provenance retains raw capture identity and processing versions; historical decoded fingerprints disappear when their results are reconciled again. Motec archives retain their existing decoded-packet path.
 
@@ -34,9 +34,9 @@ Typed routes expose individual results, bounded reconciliation, recent summaries
 
 ## Primary implementation
 
-- `server/race-results/derive.ts`: normalized derivation
-- `server/race-results/source.ts`: adapter source extraction
-- `server/race-results/reconcile.ts`: idempotent enrichment
-- `server/race-results/aggregates.ts`: game-scoped summaries
-- `server/db/schema.ts`: `session_results` and `pit_events`
-- `server/db/session-result-queries.ts`: result persistence and reads
+- `packages/backend-core/race-results/derive.ts`: normalized derivation
+- `packages/backend-core/race-results/source.ts`: adapter source extraction
+- `packages/backend-core/race-results/reconcile.ts`: idempotent enrichment
+- `packages/backend-core/race-results/aggregates.ts`: game-scoped summaries
+- `packages/db/schema.ts`: `session_results` and `pit_events`
+- `packages/db/session-result-queries.ts`: result persistence and reads

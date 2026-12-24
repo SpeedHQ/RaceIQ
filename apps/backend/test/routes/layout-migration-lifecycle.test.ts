@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { loadSettings, saveSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import {
   drainLayoutMigration,
   getLayoutMigrationStatus,
@@ -17,7 +17,7 @@ import {
   getRecordingStorageActivity,
 } from "@raceiq/backend-core/session-capture/storage-activity";
 import { registerActiveSessionQuery } from "@raceiq/backend-core/session-capture/session-activity";
-import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/cleanup";
+import { withSessionCaptureMaintenanceLock } from "@raceiq/backend-core/session-capture/maintenance-lock";
 
 // Shutdown admission is process-wide and irreversible. Each case owns its runtime and database.
 function test(name: string, scenario: () => Promise<void>) {

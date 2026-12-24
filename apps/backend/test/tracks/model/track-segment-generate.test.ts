@@ -1,9 +1,9 @@
 /**
  * Runs the real segment generator (same code path as `bun run
- * tracks:segments`) over every curated track and asserts:
- *   1. every game has valid segments, from a curated override or clean alignment,
+ * tracks:segments`) over every curated track's FM centerline and asserts:
+ *   1. FM has valid segments, from a curated override or clean alignment,
  *   2. regeneration preserves overrides and otherwise reproduces committed meta.
- *      Shared facts and each game's geometry must stay consistent.
+ *      Shared facts and FM's geometry must stay consistent.
  *
  * If this fails after editing a name list or the detector, regenerate with:
  *   bun run tracks:segments --all --write
@@ -19,7 +19,7 @@ import { loadTrackFacts, loadTrackGeometry } from "@raceiq/shared/racing/tracks/
 import type { TrackGeometry } from "@raceiq/shared/racing/tracks/geometry";
 import { officialTurnCount, validateFacts } from "@raceiq/shared/racing/tracks/curation/segment-align-validate";
 import { loadDetectHints } from "@raceiq/shared/racing/tracks/detect-hints";
-import { KNOWN_ALIGNMENT_GAPS, KNOWN_FUZZY_ALIGNMENTS } from "@raceiq/backend-core/test-support/tracks/known-gaps";
+import { ALIGNED_GAME, KNOWN_ALIGNMENT_GAPS, KNOWN_FUZZY_ALIGNMENTS } from "@raceiq/test-support/tracks/known-gaps";
 
 const slugs = listCuratedSlugs();
 
@@ -27,16 +27,16 @@ const slugs = listCuratedSlugs();
 describe("track segment generator", () => {
   test("curated override wins over incoming regenerated boundaries", () => {
     const facts = loadTrackFacts("brands-hatch")!;
-    const committed = loadTrackGeometry("brands-hatch", "acc")!;
-    const { aligned } = generateTrackSegments("brands-hatch", facts, "acc");
+    const committed = loadTrackGeometry("brands-hatch", ALIGNED_GAME)!;
+    const { aligned } = generateTrackSegments("brands-hatch", facts, ALIGNED_GAME);
     const incoming = {
       ...aligned[0],
       segments: aligned[0].segments.map((s) => s.number === 7
         ? { ...s, startFrac: 0.6345, endFrac: 0.6847 }
         : s),
     };
-    const result = buildUpdatedMeta("brands-hatch", facts, { acc: committed }, [incoming]);
-    expect(result.geometry.acc).toEqual(committed);
+    const result = buildUpdatedMeta("brands-hatch", facts, { [ALIGNED_GAME]: committed }, [incoming]);
+    expect(result.geometry[ALIGNED_GAME]).toEqual(committed);
     expect(result.facts).toEqual(facts);
   });
 
@@ -48,14 +48,14 @@ describe("track segment generator", () => {
     describe(slug, () => {
       const facts = loadTrackFacts(slug)!;
       const hints = loadDetectHints(slug);
-      const { outcomes, aligned } = generateTrackSegments(slug, facts);
+      const { outcomes, aligned } = generateTrackSegments(slug, facts, ALIGNED_GAME);
 
       test("accounts for every official turn", () => {
         expect(officialTurnCount(facts)).toBeGreaterThan(0);
         expect(validateFacts(facts, hints)).toEqual([]);
       });
 
-      test("uses a curated override or aligns every available game centerline", () => {
+      test("uses a curated override or aligns the FM centerline", () => {
         if (outcomes.length === 1 && outcomes[0].gameId === "-") {
           expect(outcomes[0].detail).toBe("no centerline found");
           expect(aligned).toEqual([]);

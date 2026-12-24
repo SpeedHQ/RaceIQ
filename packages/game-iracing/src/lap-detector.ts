@@ -5,14 +5,15 @@ import {
   type LapFuelData,
   type LapTireWearData,
   type SessionState,
-} from "@raceiq/backend-core/lap-detection/detector";
+} from "@raceiq/game-sdk/lap-detection/detector";
 import type {
   ILapDetector,
   LapDetectorOptions,
-} from "@raceiq/backend-core/lap-detection/types";
+} from "@raceiq/game-sdk/lap-detection/types";
 
-export const LAP_DETECTOR_IRACING_ID = "iracing_lapdetector_v4";
+export const LAP_DETECTOR_IRACING_ID = "iracing_lapdetector_v5";
 
+import { IRACING_LAP_DETECTOR_POLICY } from "./lap-policy";
 import { IRacingDetectorEngine } from "@raceiq/telemetry-core/processor/iracing-engine";
 
 /**
@@ -25,7 +26,7 @@ export class LapDetectorIRacing implements ILapDetector {
   private readonly engine: IRacingDetectorEngine;
 
   constructor(options: LapDetectorOptions) {
-    this.detector = new LapDetector({ ...options, bypassPacketRateFilter: true });
+    this.detector = new LapDetector({ ...options, bypassPacketRateFilter: true, policy: IRACING_LAP_DETECTOR_POLICY });
     this.engine = new IRacingDetectorEngine({
       now: () => Date.now(),
       feed: (packet, offset, ordinal) => this.detector.feed(packet, offset, ordinal),

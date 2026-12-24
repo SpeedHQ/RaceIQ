@@ -8,6 +8,9 @@ import {
 import { buildCompareChatSystemPrompt } from "@raceiq/assistant/ai/compare-chat-prompt";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
 import { setupContextForLap } from "@raceiq/assistant/ai/lap-setup-context";
+import { initServerGameAdapters } from "../../../src/games/init";
+
+initServerGameAdapters();
 
 const lap = {
   id: 1,
@@ -24,6 +27,7 @@ const validAnalysis = JSON.stringify({
   corners: [],
   technique: [],
   setup: [],
+  actions: [],
 });
 
 type LapResult = {
@@ -86,6 +90,7 @@ describe("lap analysis retrieval contract", () => {
           costUsd: 0,
           durationMs: 1,
           model: "test-model",
+          staleReason: null,
         }),
         async () => ({ ...lap, carId: "0", trackId: null, tuneId: null, telemetry: [] }) as never,
         async () => null,
@@ -169,6 +174,7 @@ describe("lap analysis retrieval contract", () => {
         costUsd: 0,
         durationMs: 1,
         model: "test-model",
+        staleReason: null,
       }),
       async () => toolLap as never,
       async () => tune as never,

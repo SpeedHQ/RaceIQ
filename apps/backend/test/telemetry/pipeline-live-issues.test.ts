@@ -1,20 +1,21 @@
 /**
  * LiveTelemetryPipeline.processPacket only computes/broadcasts live
  * transient issues when liveIssuesEnabled is on — off costs nothing extra
- * and omits _liveIssues from the WS payload entirely (see server/runtime/websocket-manager.ts's
+ * and omits _liveIssues from the WS payload entirely (see packages/backend-core/runtime/websocket-manager.ts's
  * `!== undefined` check), on always includes an array (possibly empty).
  */
 import { describe, test, expect, afterAll } from "bun:test";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import type { LapDetectorCallbacks } from "@raceiq/backend-core/lap-detection/types";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
+import type { LapDetectorCallbacks } from "@raceiq/game-sdk/lap-detection/types";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
-import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { CapturingDbAdapter, CapturingWsAdapter, NullSessionRecorderAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LiveTelemetryPipeline, stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
 import { isForzaRaceOffPacket } from "@raceiq/game-fm-2023/parser";
+import { FM_2023_LAP_DETECTOR_POLICY } from "@raceiq/game-fm-2023/lap-policy";
 
 initGameAdapters();
 initServerGameAdapters();
@@ -125,6 +126,40 @@ describe("LiveTelemetryPipeline live issue gating", () => {
     expect(pipeline.lapDetector?.session).toBeNull();
   });
 
+  test("disabled engineer gate still publishes telemetry without voice or catalog diagnostics", async () => {
+    const db = new CapturingDbAdapter();
+    const ws = new CapturingWsAdapter();
+    const notifications: unknown[] = [];
+    const pipeline = new LiveTelemetryPipeline(db, ws, {
+      bypassPacketRateFilter: true,
+      skipHistorySeeding: true,
+      skipDevState: true,
+      recorder: new NullSessionRecorderAdapter(),
+      engineerEnabled: () => false,
+    });
+    const broadcastNotification = ws.broadcastNotification.bind(ws);
+    ws.broadcastNotification = (message) => { notifications.push(message); broadcastNotification(message); };
+    await pipeline.processPacket(pkt());
+    expect(ws.broadcastedPackets).toHaveLength(1);
+    expect(notifications.filter((message) =>
+      typeof message === "object" && message !== null && "type" in message &&
+      (message.type === "live-engineer-callout" || message.type === "live-engineer-voice-line"))).toEqual([]);
+  });
+  test("throwing voice engine does not reject processPacket", async () => {
+    const db = new CapturingDbAdapter();
+    const ws = new CapturingWsAdapter();
+    const pipeline = new LiveTelemetryPipeline(db, ws, {
+      bypassPacketRateFilter: true,
+      skipHistorySeeding: true,
+      skipDevState: true,
+      recorder: new NullSessionRecorderAdapter(),
+      engineerEnabled: () => true,
+    });
+    (pipeline as unknown as { _voiceEngine: { consume(): void } })._voiceEngine.consume = () => { throw new Error("voice engine failure"); };
+    await pipeline.processPacket(pkt());
+    await pipeline.processPacket(pkt({ TimestampMS: 1100 }));
+    expect(ws.broadcastedPackets.length).toBeGreaterThan(0);
+  });
   test("keeps an FM lap buffered through arbitrary telemetry silence", async () => {
     const { pipeline, db } = makePipeline();
     for (let index = 0; index < 60; index++) {
@@ -141,6 +176,16 @@ describe("LiveTelemetryPipeline live issue gating", () => {
     await detector.flushStaleLap?.();
     expect(db.laps).toHaveLength(0);
 
+    clockState.lastPacketTime = Date.now() - 10 * 60_000;
+    await pipeline.processPacket(pkt({
+      TimestampMS: 2_000,
+      CurrentLap: 31,
+      DistanceTraveled: 2_120,
+    }));
+    expect(db.sessions).toHaveLength(1);
+    expect((detector as unknown as { lapBuffer: TelemetryPacket[] }).lapBuffer).toHaveLength(61);
+    expect(db.laps).toHaveLength(0);
+
     await pipeline.finalizeCurrentSession();
     expect(db.laps).toHaveLength(1);
     expect(db.laps[0]).toMatchObject({
@@ -148,6 +193,36 @@ describe("LiveTelemetryPipeline live issue gating", () => {
       isValid: false,
       invalidReason: "incomplete",
     });
+  });
+
+  test("tags FM in-lap and out-lap when a race-off gap precedes the next lap", async () => {
+    const { pipeline, db } = makePipeline();
+    for (let index = 0; index < 60; index++) {
+      await pipeline.processPacket(pkt({
+        TimestampMS: 1_000 + index * 16,
+        CurrentLap: 30 + index / 60,
+        DistanceTraveled: 2_000 + index * 2,
+      }));
+    }
+    await pipeline.snapshotIncompleteLap();
+
+    // No timing, fuel, or tire evidence: only the observed race-off marks the pit.
+    for (let index = 0; index < 40; index++) {
+      await pipeline.processPacket(pkt({
+        LapNumber: 2,
+        LastLap: 31.5,
+        TimestampMS: 3_000 + index * 16,
+        CurrentLap: 0.1 + index * 0.5,
+        DistanceTraveled: 2_200 + index * 10,
+      }));
+    }
+    await pipeline.finalizeCurrentSession();
+
+    expect(db.sessions).toHaveLength(1);
+    expect(db.laps.map((lap) => [lap.lapNumber, lap.classification])).toEqual([
+      [1, "in_lap"],
+      [2, "out_lap"],
+    ]);
   });
 
   test("recognizes FM race-off packets without treating silence as race-off", () => {
@@ -163,7 +238,7 @@ describe("LiveTelemetryPipeline live issue gating", () => {
 
   test("finalizes retained Forza snapshot ownership without inserting a duplicate lap", async () => {
     const db = new CapturingDbAdapter();
-    const detector = new LapDetector({ db, bypassPacketRateFilter: true });
+    const detector = new LapDetector({ db, bypassPacketRateFilter: true, policy: FM_2023_LAP_DETECTOR_POLICY });
     const ownership: Array<{ kind: string; window: { status: string; startOffset: number | null; frameCount: number } | null }> = [];
     detector.subscribeOwnership((transition) => ownership.push({
       kind: transition.kind,
@@ -205,6 +280,73 @@ function completedPackets(): TelemetryPacket[] {
   }));
 }
 
+describe("shared detector lap persistence", () => {
+  async function driveTwoLapsWithHeldWrites(failingInsert?: number) {
+    const db = new CapturingDbAdapter();
+    const insertLap = db.insertLap.bind(db);
+    const setLapMetrics = db.setLapMetrics.bind(db);
+    const inserts = Promise.withResolvers<void>();
+    const firstMetrics = Promise.withResolvers<void>();
+    const firstMetricsStarted = Promise.withResolvers<void>();
+    const events: string[] = [];
+    let insertCount = 0;
+    let metricsCount = 0;
+    db.insertLap = async (...args: Parameters<typeof insertLap>) => {
+      const fails = ++insertCount === failingInsert;
+      await inserts.promise;
+      if (fails) throw new Error("database is locked");
+      return insertLap(...args);
+    };
+    db.setLapMetrics = async (...args: Parameters<typeof setLapMetrics>) => {
+      if (++metricsCount === 1) {
+        firstMetricsStarted.resolve();
+        await firstMetrics.promise;
+      }
+      return setLapMetrics(...args);
+    };
+    const detector = new LapDetector({
+      db,
+      bypassPacketRateFilter: true,
+      policy: FM_2023_LAP_DETECTOR_POLICY,
+      callbacks: {
+        onLapComplete: (event) => { events.push(`complete ${event.lapNumber}`); },
+        onLapSaved: (event) => { events.push(`saved ${event.lapNumber}`); },
+      },
+    });
+    let frame = 0;
+    for (let lap = 1; lap <= 3; lap++) {
+      for (let i = 0; i < (lap === 3 ? 4 : 180); i++, frame++) {
+        await detector.feed(pkt({
+          TimestampMS: 1_000 + frame * 500, LapNumber: lap, CurrentLap: i * 0.5,
+          LastLap: lap === 1 ? 0 : 90, DistanceTraveled: frame * 25, Brake: 0,
+          PositionX: 500 * Math.cos((i / 180) * 2 * Math.PI),
+          PositionZ: 500 * Math.sin((i / 180) * 2 * Math.PI),
+        }));
+      }
+    }
+    expect(events).toEqual(["complete 1", "complete 2"]);
+
+    const finalized = detector.finalizeCurrentSession().then(() => { events.push("finalized"); });
+    inserts.resolve();
+    await firstMetricsStarted.promise;
+    const settled = Promise.withResolvers<void>();
+    setImmediate(settled.resolve);
+    await settled.promise;
+    expect(events).toEqual(["complete 1", "complete 2"]);
+    firstMetrics.resolve();
+    await finalized;
+    return events;
+  }
+
+  test("accepts frames while writes are held, saves laps in order, then finalizes", async () => {
+    expect(await driveTwoLapsWithHeldWrites()).toEqual(["complete 1", "complete 2", "saved 1", "saved 2", "finalized"]);
+  });
+
+  test("a failed lap write does not release the session before an earlier lap is saved", async () => {
+    expect(await driveTwoLapsWithHeldWrites(2)).toEqual(["complete 1", "complete 2", "saved 1", "finalized"]);
+  });
+});
+
 describe("completed-lap recording boundary", () => {
   test("saves laps without unsolicited tuning analysis", async () => {
     const { pipeline, ws } = makePipeline();
@@ -212,7 +354,7 @@ describe("completed-lap recording boundary", () => {
     const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
     const callbacks = detectorPort._buildCallbacks();
     callbacks.onLapComplete!({
-      packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: true, classification: null, sectors: null,
+      lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: true, classification: null, sectors: null,
     });
     callbacks.onLapSaved!({
       sessionId: 1, lapId: 101, lapNumber: 2, lapTime: 90, isValid: true, classification: null,
@@ -222,5 +364,19 @@ describe("completed-lap recording boundary", () => {
     expect(ws.broadcastedNotifications).toEqual([
       expect.objectContaining({ type: "lap-saved", lapId: 101, lapNumber: 2 }),
     ]);
+  });
+
+  test("dirty laps seed the last-lap reference until a clean lap becomes the best reference", async () => {
+    const { pipeline } = makePipeline();
+    const detectorPort = pipeline as unknown as { _buildCallbacks(): LapDetectorCallbacks };
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 2, packets: completedPackets(), lapDistStart: 0, lapTime: 90, isValid: false, classification: null, sectors: null,
+    });
+    const tracker = pipeline as unknown as { sectorTracker: { getDebugState(): Record<string, unknown> } };
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: Infinity, refLapTime: null, lastRefLapTime: 90 });
+    detectorPort._buildCallbacks().onLapComplete!({
+      lapNumber: 3, packets: completedPackets(), lapDistStart: 0, lapTime: 88, isValid: true, classification: null, sectors: null,
+    });
+    expect(tracker.sectorTracker.getDebugState()).toMatchObject({ bestLapTime: 88, refLapTime: 88, lastRefLapTime: 88 });
   });
 });

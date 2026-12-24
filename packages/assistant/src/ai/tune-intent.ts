@@ -12,8 +12,8 @@ import {
   getTuneIntentJsonSchema,
   parseTuneIntents,
   type TuneIntents,
-} from "@raceiq/backend-core/ai/schemas";
-import { knownComponents, renderKnobLimitsBlock } from "@raceiq/backend-core/setups/rules/catalog";
+} from "@raceiq/game-sdk/ai/schemas";
+import { knownComponents, renderKnobLimitsBlock } from "@raceiq/game-sdk/setups/rules/catalog";
 import type { TuneSymptoms } from "@raceiq/backend-core/ai/tune-symptoms";
 import { formatTireTempSymptoms } from "@raceiq/backend-core/ai/tune-tire-symptoms";
 import { formatDamperSymptoms } from "@raceiq/backend-core/ai/tune-damper-symptoms";

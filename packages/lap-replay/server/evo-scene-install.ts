@@ -11,9 +11,12 @@ export interface EvoSceneArchive {
   read(path: string): Buffer;
   /** Read mesh metadata for indexing; return full data for other entries. */
   readIndex?(path: string): Buffer;
+  readRange(path: string, offset: number, length: number): Buffer;
   exists(path: string): boolean;
   close(): void;
 }
+
+export const discoversHostInstalls = process.env.RACEIQ_DISABLE_INSTALL_DISCOVERY !== "1";
 
 export function isLocalAbsolute(path: string): boolean {
   return !path.includes("\0") && (process.platform === "win32" ? /^[A-Za-z]:[\\/]/.test(path) : isAbsolute(path));
@@ -54,6 +57,7 @@ function steamLibraries(root: string): string[] {
 }
 
 export function* steamGameDirectories(name: string) {
+  if (!discoversHostInstalls) return;
   for (const root of steamRoots()) {
     for (const library of new Set([root, ...steamLibraries(root)])) {
       yield join(library, "steamapps", "common", name);
@@ -72,7 +76,7 @@ export function findEvoSceneArchive(explicit: string | undefined): string | unde
     const path = join(directory, "content.kspkg");
     if (archiveIdentity(path)) return path;
   }
-  const discovered = process.platform === "win32" ? findContentKspkg() : null;
+  const discovered = process.platform === "win32" && discoversHostInstalls ? findContentKspkg() : null;
   return discovered && archiveIdentity(discovered) ? discovered : undefined;
 }
 
@@ -92,6 +96,12 @@ export function openEvoSceneArchive(path: string): EvoSceneArchive {
       const mesh = archive.find(key);
       if (!mesh || mesh.isDirectory) return archive.readFile(mesh ?? key);
       return readMeshMetadata(mesh.size, (offset, length) => archive.readRange(mesh, offset, length));
+    },
+    readRange: (entry, offset, length) => {
+      const key = evoArchivePath(entry);
+      const found = archive.find(key);
+      if (!found) throw new Error(`kspkg entry not found: ${key}`);
+      return archive.readRange(found, offset, length);
     },
     exists: entry => archive.find(evoArchivePath(entry))?.isDirectory === false,
     close: () => archive.close(),

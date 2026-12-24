@@ -1,6 +1,6 @@
 /**
  * CLI for the track segment generator — core logic lives in
- * shared/racing/tracks/curation/generate.ts (shared with the test suite, so tests run
+ * packages/shared/racing/tracks/curation/generate.ts (shared with the test suite, so tests run
  * the exact code path that produces committed meta).
  *
  * Usage:
@@ -73,7 +73,7 @@ function main(): void {
   for (const slug of slugs) {
     const facts = loadTrackFacts(slug);
     if (!facts) {
-      console.error(`[${slug}] no facts file in shared/data/tracks/meta`);
+      console.error(`[${slug}] no facts file in packages/shared/data/tracks/meta`);
       failures++;
       continue;
     }

@@ -11,7 +11,7 @@ const ENTRY_SIZE = 0x100;
 const PATH_SIZE = 0xe0;
 const TABLE_SIZES = [0x4_000_000, 0x2_000_000];
 const XOR_KEY = Buffer.from([0xc1, 0x35, 0x11, 0x7d, 0xa9, 0x21, 0x97, 0x9f]);
-export const FLAG_DIRECTORY = 1;
+const FLAG_DIRECTORY = 1;
 export const FLAG_XOR_CIPHER = 1 << 8;
 
 export interface KspkgEntry {

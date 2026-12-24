@@ -12,16 +12,16 @@
  * mockable seam. Frames are synthetic: buildLapsZip never parses them.
  */
 import { describe, test, expect, afterEach } from "bun:test";
-import { unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import { gunzipSync } from "node:zlib";
 import { mkdirSync, rmSync } from "node:fs";
-import { db } from "@raceiq/backend-core/db/index";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { db } from "@raceiq/db";
+import { sessions, laps } from "@raceiq/db/schema";
 import { eq } from "drizzle-orm";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "../../src/games/init";
 import { encodeSparseCaptureFormatFrame, iterateSessionCaptureRecords, META_FRAME_MAGIC, SEGMENT_BOUNDARY_MAGIC } from "@raceiq/capture-formats/session/framing";
-import { buildLapsZip, LAPS_ZIP_VERSION, type LapsZipManifest } from "../../src/laps/archive";
+import { buildLapsZip, LAPS_ZIP_VERSION } from "../../src/laps/archive";
 import {
   createIRacingSourceDecoderState,
   decodeIRacingSourceFrame,
@@ -34,6 +34,7 @@ import type { GameId } from "@raceiq/shared/games/ids";
 import { encodeAMS2Frame } from "@raceiq/game-ams2/frame";
 import { SparseSessionRecorder } from "@raceiq/capture-formats/session/sparse-recorder";
 
+import { encodeAccBroadcastCaptureRecord } from "@raceiq/capture-formats/acc/broadcast-capture";
 initGameAdapters();
 initServerGameAdapters();
 
@@ -102,15 +103,10 @@ function frameIndices(slice: Buffer, ownedOnly = false): number[] {
   return indices;
 }
 
-function readEntry(bytes: Uint8Array, file: string): Buffer {
-  const unzipped = unzipSync(bytes);
+async function readEntry(bytes: Uint8Array, file: string): Promise<Buffer> {
+  const unzipped = await readZip(bytes);
   expect(Object.keys(unzipped)).toContain(file);
   return Buffer.from(gunzipSync(Buffer.from(unzipped[file])));
-}
-
-function readManifest(bytes: Uint8Array): LapsZipManifest {
-  const unzipped = unzipSync(bytes);
-  return JSON.parse(new TextDecoder().decode(unzipped["manifest.json"]));
 }
 
 describe("buildLapsZip", () => {
@@ -215,7 +211,7 @@ describe("buildLapsZip", () => {
 
     const { bytes, manifest: exported } = await buildLapsZip([lapId]);
 
-    expect(frameIndices(readEntry(bytes, exported.entries[0]!.file))).toEqual([0, 1, 2]);
+    expect(frameIndices(await readEntry(bytes, exported.entries[0]!.file))).toEqual([0, 1, 2]);
     expect(exported.entries[0]!.laps.map(({ lapNumber }) => lapNumber)).toEqual([1]);
   });
 
@@ -226,7 +222,7 @@ describe("buildLapsZip", () => {
     expect(manifest.version).toBe(LAPS_ZIP_VERSION);
     expect(manifest.entries).toHaveLength(1);
 
-    const slice = readEntry(bytes, manifest.entries[0].file);
+    const slice = await readEntry(bytes, manifest.entries[0].file);
     expect(slice.readUInt32LE(0)).toBe(META_FRAME_MAGIC); // meta frame re-prepended
     expect(frameIndices(slice)).toEqual([0, 1, 2]); // lap 1's frames + 1 trigger
   });
@@ -236,7 +232,7 @@ describe("buildLapsZip", () => {
     const { bytes, manifest } = await buildLapsZip([lapIds[0], lapIds[2]]);
     expect(manifest.version).toBe(4);
     expect(manifest.entries[0]!.laps.map((l) => l.lapNumber)).toEqual([1, 3]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     expect(frameIndices(slice)).toEqual([0, 1, 2, 4, 5]);
     expect(frameIndices(slice, true)).toEqual([0, 1, 4]); // Boundary and game-policy finish context never become owned frames.
     expect(slice.indexOf(Buffer.from("SEGM"))).toBeGreaterThanOrEqual(0);
@@ -256,7 +252,7 @@ describe("buildLapsZip", () => {
     const lapId = await insertLap(sid, 1, frameAt(0), 2);
 
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     expect(frameIndices(slice)).toEqual([0, 1]);
   });
 
@@ -270,7 +266,7 @@ describe("buildLapsZip", () => {
     const lapId = await insertLap(sid, 1, META + 30 * (4 + frameBytes), 1);
 
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
     const records = [...iterateSessionCaptureRecords(slice)];
     const contextStart = records.findIndex((record) => record.kind === "segment-context");
     const contextEnd = records.findIndex((record) => record.kind === "segment-context-end");
@@ -286,12 +282,6 @@ describe("buildLapsZip", () => {
     expect(manifest.entries[0].file.startsWith("fm-2023-")).toBe(true);
     expect(manifest.entries[0].file.endsWith(".bin.gz")).toBe(true);
     expect(manifest.entries[0].gameId).toBe("fm-2023");
-  });
-
-  test("manifest.json is present and round-trips", async () => {
-    const { lapIds } = await fixture();
-    const { bytes, manifest } = await buildLapsZip([lapIds[0]]);
-    expect(readManifest(bytes)).toEqual(JSON.parse(JSON.stringify(manifest)));
   });
 
   test("iRacing later-lap slices carry the preceding session frame", async () => {
@@ -341,7 +331,7 @@ describe("buildLapsZip", () => {
     const sid = await insertSession(path, "iracing");
     const lapId = await insertLap(sid, 2, offsets[2]!, 1);
     const { bytes, manifest } = await buildLapsZip([lapId]);
-    const slice = readEntry(bytes, manifest.entries[0]!.file);
+    const slice = await readEntry(bytes, manifest.entries[0]!.file);
 
     const exportedFrames = [...iterateSessionCaptureRecords(slice)].flatMap(
       (record) => record.kind === "frame" ? [record.frame] : [],
@@ -356,6 +346,31 @@ describe("buildLapsZip", () => {
           decodeIRacingSourceFrame(frame, decoder)?.values.SessionTick,
       ),
     ).toEqual([1, 2, 3]);
+  });
+
+  test("ACC lap windows retain Broadcast prefixes and preceding parser evidence", async () => {
+    const prefix = encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: 1_000, events: [] });
+    const ordinary = makeCapture(5);
+    const capture = Buffer.concat([
+      ordinary.subarray(0, META),
+      ...Array.from({ length: 5 }, (_, index) => Buffer.concat([prefix, ordinary.subarray(frameAt(index), frameAt(index + 1))])),
+      encodeSparseCaptureFormatFrame(),
+    ]);
+    const path = `${process.env.DATA_DIR ?? "."}/zip-acc-metadata-${Date.now()}.bin`;
+    await Bun.write(path, capture);
+    tmpFiles.push(path);
+    const sid = await insertSession(path, "acc");
+    const selectedOffset = META + 2 * (prefix.length + FRAME);
+    const lapId = await insertLap(sid, 2, selectedOffset, 1);
+    const { bytes, manifest } = await buildLapsZip([lapId]);
+    const records = [...iterateSessionCaptureRecords(await readEntry(bytes, manifest.entries[0]!.file))];
+    const contextEnd = records.findIndex((record) => record.kind === "segment-context-end");
+    expect(records.slice(0, contextEnd).flatMap((record) => record.kind === "frame" ? [record.frame[0]] : [])).toEqual([0, 1]);
+    expect(records.slice(contextEnd + 1).flatMap((record) => record.kind === "frame" ? [record.frame[0]] : [])).toEqual([2, 3]);
+    expect(records.filter((record) => record.kind === "acc-broadcast")).toHaveLength(4);
+    for (const record of records) {
+      if (record.kind === "frame") expect(record.prefixOffset).toBe(record.offset - prefix.length);
+    }
   });
 
   test("AMS2 sparse lap exports preserve every frame and timestamp across independent segments", async () => {
@@ -393,7 +408,7 @@ describe("buildLapsZip", () => {
     }
     for (const selection of [[1], [0, 1, 2], [0, 2]]) {
       const {bytes, manifest} = await buildLapsZip(selection.map(index => ids[index]!));
-      const records = [...iterateSessionCaptureRecords(readEntry(bytes, manifest.entries[0]!.file))];
+      const records = [...iterateSessionCaptureRecords(await readEntry(bytes, manifest.entries[0]!.file))];
       const exported = records.filter(record => record.kind === "frame");
       const indices = selection.flatMap(index => {
         const window = windows[index]!;

@@ -1,11 +1,12 @@
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
+import { lmuTrackGeometry } from "./track-geometry";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
-import { renderAnalystSchemaForPrompt } from "@raceiq/backend-core/ai/schemas";
-import { LapDetector } from "@raceiq/backend-core/lap-detection/detector";
-import type { ServerGameAdapter } from "@raceiq/backend-core/games/types";
+import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
+import { LapDetector } from "@raceiq/game-sdk/lap-detection/detector";
+import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 
 import { lmuParser } from "./game-parser";
-import { LMU_LAP_DETECTOR_POLICY } from "@raceiq/telemetry-core/processor/lap-policy";
+import { LMU_LAP_DETECTOR_POLICY } from "./lap-policy";
 const LMU_SYSTEM_PROMPT = `You are an expert Le Mans Ultimate driver coach and endurance race engineer.
 
 Analyze supplied lap telemetry and give specific, data-grounded advice. Account for
@@ -22,6 +23,7 @@ Do not invent setup values or track landmarks absent from input.`;
 export const lmuServerAdapter: ServerGameAdapter = {
   parserStateIsFrameLocal: true,
   ...lmuAdapter,
+  trackGeometry: lmuTrackGeometry,
   runtime: {
     pit: {
       seedFuelFromHistory: true,
@@ -29,7 +31,6 @@ export const lmuServerAdapter: ServerGameAdapter = {
       useDistanceBasedWearCurves: true,
     },
     bestLapFromSession: false,
-    normSuspensionTravelMm: { min: 0, max: 100 },
   },
   processNames: ["Le Mans Ultimate.exe", "Le Mans Ultimate"],
 
@@ -45,6 +46,7 @@ export const lmuServerAdapter: ServerGameAdapter = {
   },
   createParserState: lmuParser.createParserState,
 
+  lapPolicy: LMU_LAP_DETECTOR_POLICY,
   // LMU frames are already gated by IsRaceOn. Consistent shared-memory reads
   createLapDetector: (options) =>
     new LapDetector({

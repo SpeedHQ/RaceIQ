@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { strFromU8, unzipSync } from "fflate";
+import { readZip } from "@raceiq/backend-core/archive/bounded-unzip";
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 
 import {
@@ -10,6 +10,9 @@ import { runAiStructured } from "@raceiq/assistant/ai/model-provider";
 import { OpenAiProviderAdapter, resolvedAiFromAdapter } from "@raceiq/assistant/ai/provider-adapters";
 import { diagnosticsRoutes } from "../../../src/routes/system/diagnostics-routes";
 import { lapEvidenceVersion } from "@raceiq/assistant/ai/lap-evidence";
+import { initServerGameAdapters } from "../../../src/games/init";
+
+initServerGameAdapters();
 
 const validAnalysis = JSON.stringify({
   verdict: "Recorded lap [lap]",
@@ -46,6 +49,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       }
     : null;
   const deps: GenerateLapAnalysisDeps & {
@@ -68,6 +72,7 @@ function makeDeps(
         costUsd: 0,
         durationMs: 3,
         model: "test-model",
+        staleReason: null,
       };
     },
     loadSettings: () =>
@@ -494,8 +499,8 @@ describe("generateLapAnalysis", () => {
 
     const response = await diagnosticsRoutes.request("/api/diagnostics");
     expect(response.status).toBe(200);
-    const archive = unzipSync(new Uint8Array(await response.arrayBuffer()));
-    const logs = strFromU8(archive["logs.txt"]);
+    const archive = await readZip(new Uint8Array(await response.arrayBuffer()));
+    const logs = new TextDecoder().decode(archive["logs.txt"]);
     const line = logs.split("\n").find(
       (candidate) =>
         candidate.includes(marker) &&

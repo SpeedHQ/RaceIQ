@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { resolveDataDir } from "@raceiq/backend-core/runtime/config/data-dir";
-import { collectReleaseNotes, fetchReleases, getReleaseNotes, isNewer, mergeLatestRelease, shouldFetchReleaseArtifacts } from "@raceiq/backend-core/runtime/update/check";
+import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
+import { collectReleaseNotes, fetchReleases, findServerInstallerAsset, getReleaseNotes, isNewer, mergeLatestRelease, shouldFetchReleaseArtifacts } from "@raceiq/backend-core/runtime/update/check";
 describe("resolveDataDir", () => {
   let originalDataDir: string | undefined;
 
@@ -29,11 +29,22 @@ describe("resolveDataDir", () => {
   });
 });
 
-describe("isNewer", () => {
-  test("1.2.3 is newer than 1.2.2", () => {
-    expect(isNewer("1.2.3", "1.2.2")).toBe(true);
+describe("findServerInstallerAsset", () => {
+  const desktop = { name: "raceiq-desktop-windows-x64-setup.exe" };
+  const legacy = { name: "RaceIQ-Setup-v0.27.0.exe" };
+  const renamed = { name: "RaceIQ-Server-Setup-v0.27.0.exe" };
+
+  test("prefers the renamed server installer when a release carries both", () => {
+    expect(findServerInstallerAsset([desktop, legacy, renamed])).toBe(renamed);
   });
 
+  test("falls back to the legacy name and never picks the desktop installer", () => {
+    expect(findServerInstallerAsset([desktop, legacy])).toBe(legacy);
+    expect(findServerInstallerAsset([desktop])).toBeUndefined();
+  });
+});
+
+describe("isNewer", () => {
   test("1.3.0 is newer than 1.2.9", () => {
     expect(isNewer("1.3.0", "1.2.9")).toBe(true);
   });

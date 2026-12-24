@@ -8,7 +8,7 @@ export type DatasetItemPayload = {
   expectedTrajectory?: unknown; toolMocks?: DatasetItemToolMock[]; unmockedToolPolicy?: DatasetUnmockedToolPolicy;
 };
 export const SETUP_ENGINEER_MODEL_EVAL_DATASET_ID = "raceiq-model-eval-setup-engineer";
-export const SETUP_ENGINEER_MODEL_EVAL_DATASET_NAME = "RaceIQ model eval — setup engineer";
+const SETUP_ENGINEER_MODEL_EVAL_DATASET_NAME = "RaceIQ model eval — setup engineer";
 const MUTATING_TOOLS = ["apply-changes", "set-lap-excluded", "update-notes", "record-driver-notes", "delete-version", "undo-last-action"] as const;
 export interface SetupEngineerEvalFixture { fixtureId: string; gameId: string; sessionId: number; input: string; groundTruth: { expectedChange: { component: string; direction: string; magnitude: string } }; }
 export interface SetupEngineerModelEvalDefinition { id: string; name: string; targetId: "setup-engineer"; scorerIds: readonly string[]; items: readonly DatasetItemPayload[]; }

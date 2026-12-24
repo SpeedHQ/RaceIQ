@@ -1,5 +1,6 @@
 # Telemetry Recording Architecture
 
+See [Session Engineer Replay and Semantic Availability](decisions/session-engineer-replay-and-semantic-availability.md) for replay clock quality and source-fidelity limits.
 RaceIQ retains canonical raw source frames beside normalized lap metadata. Raw retention allows future parser, lap-detector, and derived-channel changes to reprocess existing sessions without another drive.
 
 ## Data flow
@@ -164,9 +165,9 @@ LMU live capture and committed replay fixtures use native shared-memory source f
 
 ## Replay, import, and reprocessing
 
-`server/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
+`packages/backend-core/session-capture/reprocess.ts` opens a supported sparse capture, gunzips it when needed, walks length-prefixed records, calls the registered game parser, and feeds a fresh lap detector backed by a capturing database adapter. Matching lap windows update raw indexes and metadata in place; changed windows rebuild detected lap rows. Replacement matching uses source-window overlap rather than lap numbers, which can repeat for open-route attempts. Matched replacements preserve notes, favorites, and tune links; session identity and user metadata remain intact.
 
-`server/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
+`packages/backend-core/session-capture/import-capture.ts` accepts sparse RaceIQ `.bin` / `.bin.gz` uploads, identified by the `RSP1` marker or a known sparse codec record. It gunzips input, reconstructs checkpointed payloads before parsing, and preserves segment markers and recorded UTC times. Full-frame legacy uploads and simulator dump containers are rejected. `buildLapsZip` re-encodes selected session windows as sparse captures so exported `.bin.gz` members remain importable even when no codec delta is smaller. Default seeds detect laps and verify split bundles in an isolated workspace, then import the completed split files and their lap bindings into the app database without queuing a split.
 
 Development dump files are different, adapter-specific capture formats. Use [Telemetry recordings](../contributing/telemetry-recordings.md) for fixture capture and import commands; do not treat those dump containers as production session framing.
 
@@ -191,7 +192,7 @@ Semantic artifact hashes cover selected capture bytes; new physical lap files us
 
 ## Compression and cleanup
 
-`server/session-capture/compressor.ts` gzips inactive `.bin` files older than 24 hours and updates `sessions.rawFile` to the `.bin.gz` path. Reprocess and import readers restore the same sparse capture byte stream transparently. User-triggered compression may also sweep unreferenced `.bin` files.
+`packages/backend-core/session-capture/compressor.ts` gzips inactive `.bin` files older than 24 hours and updates `sessions.rawFile` to the `.bin.gz` path. Reprocess and import readers restore the same sparse capture byte stream transparently. User-triggered compression may also sweep unreferenced `.bin` files.
 
 Unmarked legacy canonical `.bin` and `.bin.gz` uploads are unsupported. Seed scripts convert checked-in source fixtures into new sparse captures. `sessions.capture_format_version = 1` marks converted sparse recordings; persisted checkpoint-only converted captures use that provenance consistently in streaming and buffered replay, while untrusted uploads still require sparse markers/codecs. Source-frame schema versions remain unchanged.
 
@@ -218,14 +219,37 @@ That trade-off does not imply higher measurement fidelity. Sample cadence, dupli
 ## Implementation map
 
 - `packages/capture-formats/src/session/recorder.ts` — canonical append-only writer
-- `server/telemetry/live-pipeline.ts` — raw write ordering and lap offsets
+- `packages/backend-core/telemetry/live-pipeline.ts` — raw write ordering and lap offsets
 - `packages/capture-formats/src/kunos/pack-triplet.ts` — ACC and AC Evo records
 - `packages/capture-formats/src/session/sparse-recorder.ts` — checkpointed encoder and production writer for all six games
 - `packages/capture-formats/src/session/{lmu-sparse,kunos-sparse,generic-sparse}.ts` — source-byte-preserving delta codecs
-- `packages/capture-formats/src/session/framing.ts` and `server/session-capture/source-loader.ts` — bounded seeks and streaming restoration
+- `packages/capture-formats/src/session/framing.ts` and `packages/backend-core/session-capture/source-loader.ts` — bounded seeks and streaming restoration
 - `packages/capture-formats/src/iracing/source-frame.ts` — iRacing records
-- `server/session-capture/import-capture.ts` — capture detection and canonical import entry
-- `server/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
-- `server/session-capture/reprocess.ts` — detector replay and index refresh
-- `server/session-capture/compressor.ts` — background gzip
+- `packages/backend-core/session-capture/import-capture.ts` — capture detection and canonical import entry
+- `packages/backend-core/session-capture/import-pipeline.ts` — parser, detector, and persistence pipeline
+- `packages/backend-core/session-capture/reprocess.ts` — detector replay and index refresh
+- `packages/backend-core/session-capture/compressor.ts` — background gzip
+
+## ACC Broadcast metadata
+
+ACC canonical captures retain raw Broadcast evidence in the same file as unchanged ACCP telemetry. Each ordinary ACCB v1 record immediately precedes one persisted telemetry frame, including frames with no new UDP events. Metadata does not increment telemetry record count; a lap byte offset may point at the metadata prefix. Frame indexing, range reads, gzip/plain offsets, ZIP export/import, and reprocess skip metadata when counting player frames while preserving its bytes.
+
+All fields are little-endian:
+
+```text
+[0xffffffff u32][payloadBytes u32]
+[ACCB magic 0x42434341 u32][version 1 u32]
+[shared-memory frame receive time f64 Unix ms][event count u32]
+repeated event:
+  [sequence u32][receive time f64 Unix ms][kind u8]
+  [payload length u32][payload bytes]
+```
+
+Event kinds are raw UDP datagram `1`, socket-open `2`, socket-close `3`, socket-error `4`, explicit-reset `5`, and queue-overflow `6`. Lifecycle payloads are empty. Every received protocol-v4 datagram is recorded before parsing, including malformed bytes. Pending capture bytes are capped at 8 MiB, below the source loader's 16 MiB record ceiling. Overflow invalidates joined evidence and recycles the transport so subsequent registration and complete fresh source data can establish recovery.
+
+Source prefixes are encoded lazily only when a frame is persisted. Rotation writes identical ordinary prefixes to both captures before acknowledging queued events. New recordings may begin with bounded compacted raw source evidence enclosed by existing segment-context markers; these baseline records contain no player frames. Their original sequences may have forward gaps from compaction, but duplicates/backward order are rejected. Ordinary stream sequence continuity is enforced independently after context ends.
+
+A malformed complete ACCB record reports malformed source and iteration continues to player telemetry. Unknown metadata versions remain skippable. A physically truncated final envelope stops at that tail and preserves prior complete records. Legacy ACCP and ACCTEST v2/v3 remain valid and opponent-unavailable; no migration or companion file is needed.
+
+The full-session replay profile derives capture status/counts and clock availability from actual records. A captured ACC clock requires a valid ACCB clock on every emitted player frame; legacy/mixed-clock replay uses nominal timing instead of claiming parser wall clock as recorded evidence. Current-frame source status and resolver state/freshness determine eligibility. Native ACC replay acceptance is still pending as described in the [capability ADR](decisions/opponent-callout-capabilities-and-phasing.md).
 - `packages/capture-splitting/src/{archive,contract,index}.ts` — indexed gzip contract, bounded member reader, lossless writer and verifier

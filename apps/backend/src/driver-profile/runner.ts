@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import type { GameId } from "@raceiq/shared/games/ids";
 import { tryGetGame } from "@raceiq/shared/games/registry";
-import { loadSettings } from "@raceiq/backend-core/runtime/config/settings";
+import { loadSettings } from "@raceiq/runtime-config/settings";
 import { toClientAiError, type ClientAiError } from "@raceiq/assistant/ai/provider-error";
 import { configureAiProviderEnvironment } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { driverProfilerAgent } from "../ai/agents";
@@ -16,6 +16,7 @@ import {
 import { buildGoogleProviderOptions } from "@raceiq/assistant/ai/google-provider-options";
 import type { DriverFingerprint } from "./fingerprint";
 import { loadDriverProfile } from "./load";
+import { loadDriverProfileOverview } from "./load-overview";
 import {
   createDriverProfileRun,
   findDriverProfileRunByScopePool,
@@ -26,9 +27,9 @@ import {
   type DriverProfileRunRow,
   type DriverProfileRunStatus,
   type DriverProfileScopeKey,
-} from "@raceiq/backend-core/db/driver-profile-queries";
+} from "@raceiq/db/driver-profile-queries";
 import { getLapMetaForProfileScope } from "@raceiq/backend-core/db/lap-read-queries";
-import type { AnalysisUsage } from "@raceiq/backend-core/db/analysis-queries";
+import type { AnalysisUsage } from "@raceiq/db/analysis-queries";
 import { defaultModelFor } from "@raceiq/assistant/ai/provider-capabilities";
 import type { AiProvider, ResolvedAi } from "@raceiq/assistant/ai/ai-types";
 import { resolveAi } from "@raceiq/assistant/ai/ai-runtime";
@@ -54,12 +55,12 @@ export interface DriverProfileRunOptions {
 }
 
 const BACKGROUND_LAP_BATCH = 5;
-export const DRIVER_PROFILE_DEFAULT_OUTPUT_TOKENS = 5_000;
-export const DRIVER_PROFILE_MAX_OUTPUT_TOKENS = 32_768;
+/** Bump when the prompt or summary shape changes, so earlier runs read as out of date. */
+const DRIVER_PROFILE_PROMPT_VERSION = 2;
 
 export function driverProfilePoolKey(lapIds: readonly number[]): string {
   return createHash("sha1")
-    .update(`driver-trend-summary-v1|${lapIds.slice(0, 60).sort((a, b) => a - b).join(",")}`)
+    .update(`driver-trend-summary-v${DRIVER_PROFILE_PROMPT_VERSION}|${lapIds.slice(0, 60).sort((a, b) => a - b).join(",")}`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -82,10 +83,10 @@ function normalizedError(err: unknown): { message: string; details: ClientAiErro
   const details = toClientAiError(err);
   return { message: details.message || "Driver profile generation failed", details };
 }
-export function logDriverProfileFailure(runId: number, model: string, error: string): void {
+function logDriverProfileFailure(runId: number, model: string, error: string): void {
   console.error(`[AI] Driver profile run ${runId} failed (model=${model}): ${error}`);
 }
-export function logDriverProfileOutput(
+function logDriverProfileOutput(
   runId: number,
   model: string,
   result: { text?: unknown; object?: unknown; reasoning?: unknown; finishReason?: unknown; usage?: unknown },
@@ -135,7 +136,7 @@ async function providerConfiguration(): Promise<
   if (!model) return { ok: false, reason: "Choose an available ChatGPT model in Settings → Driver Profile." };
   return { ok: true, provider, model, thinkingBudget: settings.driverProfileThinkingBudget };
 }
-export async function getDriverProfileConfiguration(): Promise<{
+async function getDriverProfileConfiguration(): Promise<{
   enabled: boolean;
   configured: boolean;
   reason?: string;
@@ -194,8 +195,9 @@ async function runDriverProfileInternal(
       );
     }
 
+    const overview = await loadDriverProfileOverview({ gameId: scope.gameId });
     const prompt = buildDriverProfilerPrompt({
-      fingerprint,
+      overview,
       language: loadSettings().language,
     });
     const result = subscription
@@ -244,6 +246,13 @@ async function runDriverProfileInternal(
     }
 
     const summary = parsed.data;
+    const uncited = new Set(overview.faults.map((fault) => fault.id));
+    if (!summary.advice.every((item) => uncited.delete(item.faultId))) {
+      const error = "Model advice cited a fault that is not listed, or cited one more than once.";
+      logDriverProfileOutput(runId, config.model, result);
+      logDriverProfileFailure(runId, config.model, error);
+      return await failDriverProfileRun(scope, runId, fingerprint, error, Date.now() - startedAt);
+    }
     const rawUsage = (result.usage ?? {}) as Record<string, unknown>;
     const number = (key: string): number => (typeof rawUsage[key] === "number" ? (rawUsage[key] as number) : 0);
     const usage: AnalysisUsage = {
@@ -377,7 +386,3 @@ export async function getDriverProfileRunStatus(scope: DriverProfileScope, limit
   };
 }
 
-export function resetDriverProfileRunnerForTests(): void {
-  pendingLaps.clear();
-  activeRuns.clear();
-}

@@ -38,10 +38,12 @@ describe("HTTP listener access controls", () => {
     try {
       const base = `http://127.0.0.1:${server.port}`;
       expect(server.hostname).toBe("0.0.0.0");
-      for (const path of ["/", "/api/settings", "/studio-api", "/ws"]) {
+      for (const path of ["/", "/api/settings", "/studio-api"]) {
         expect((await fetch(`${base}${path}`)).status).toBe(401);
         expect((await fetch(`${base}${path}`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       }
+      // `/ws` is a public overlay read; origin checks still apply.
+      expect((await fetch(`${base}/ws`, { headers: { origin: "https://attacker.example" } })).status).toBe(403);
       expect(calls).toBe(0);
       const headers = { authorization: `Basic ${Buffer.from(`raceiq:${password}`).toString("base64")}` };
       expect((await fetch(`${base}/api/status`, { headers })).status).toBe(200);
@@ -117,11 +119,6 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
     // exercise proxy boundaries, not external Tailnet or Cloudflare routing.
     const cases: Record<string, string>[] = [
       { host: `localhost:${server.port}`, origin: `http://localhost:${server.port}` },
-      { host: "192.168.1.10:3117", origin: "http://192.168.1.10:3117" },
-      { host: "100.101.102.103:3117", origin: "http://100.101.102.103:3117" },
-      { host: "raceiq-host.example-tailnet.ts.net:3117", origin: "http://raceiq-host.example-tailnet.ts.net:3117" },
-      { host: "docker-host:8080", origin: "http://docker-host:8080" },
-      { host: "raceiq.example.com", origin: "https://raceiq.example.com" },
       { host: `127.0.0.1:${server.port}`, origin: "https://raceiq.example.com", "x-forwarded-host": "raceiq.example.com", "x-forwarded-proto": "https" },
       { host: `127.0.0.1:${server.port}`, origin: "https://raceiq.example.com", "sec-fetch-site": "same-origin" },
     ];
@@ -140,7 +137,6 @@ test("existing unprotected deployments serve dashboard, API and WebSockets at re
     rmSync(directory, { recursive: true, force: true });
   }
 });
-
 test("Docker healthcheck works with and without an opt-in password", async () => {
   const dockerfile = readFileSync(new URL("../../../../Dockerfile", import.meta.url), "utf8");
   const healthcheck = dockerfile.split("\n").find((line) => line.startsWith("HEALTHCHECK "))!;

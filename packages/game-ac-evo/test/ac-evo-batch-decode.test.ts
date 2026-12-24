@@ -1,6 +1,6 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { acEvoServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 /**
  * Parity test for parseSessionLapsBatched (single-pass multi-lap decode) vs the
  * per-lap parseRawLapFrames path. The batch decoder replaces the O(N²) "re-warm
@@ -12,8 +12,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getServerGame } from "@raceiq/backend-core/games/registry";
-import { CapturingDbAdapter } from "@raceiq/backend-core/telemetry/pipeline-ports"
+import { getServerGame } from "@raceiq/game-sdk/games/registry";
+import { CapturingDbAdapter } from "@raceiq/game-sdk/telemetry/pipeline-ports"
 import { LapDetectorAcEvo } from "../src/lap-detector"
 import { iterateSessionCaptureRecords, iterateSessionFrames, META_FRAME_MAGIC } from "@raceiq/capture-formats/session/framing"
 import { stopMaintenanceTasks } from "@raceiq/backend-core/telemetry/live-pipeline"
@@ -29,7 +29,7 @@ registerServerGame(acEvoServerAdapter);
 
 afterAll(() => stopMaintenanceTasks());
 
-const FIXTURE = "test/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
+const FIXTURE = "packages/test-fixtures/artifacts/sessions/session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 test("direct AC Evo lap index coordinates match full parser", () => {
   const buf = Buffer.from(gunzipSync(readFileSync(FIXTURE)));
   const fullCache = createAcEvoParserCache();
@@ -100,32 +100,6 @@ async function makeSparseFixture(): Promise<{ path: string; cleanup(): void }> {
   }
 }
 
-describe("parseSessionLapsBatched — parity with per-lap parseRawLapFrames", () => {
-  test("batch decode of a stint matches lap-by-lap decode exactly", async () => {
-    const originalNow = Date.now;
-    Date.now = () => 1_000_000_000;
-    const sparse = await makeSparseFixture();
-    try {
-      const laps = await detectLaps(sparse.path);
-      expect(laps.length).toBeGreaterThanOrEqual(3);
-      const sample = laps.slice(0, 6);
-      const metas = sample.map((lap, index) => ({ id: index + 1, ...lap }));
-      const source = { rawFile: sparse.path, source: null, gameId: "ac-evo" as const, carId: "", trackId: "" };
-      const batch = await parseSessionLapsBatchedForTest(source, metas);
-
-      for (const meta of metas) {
-        const streamed = await parseRawLapFrames(source, meta.rawByteOffset, meta.rawFrameCount);
-        const batched = batch.get(meta.id);
-        expect(batched).toBeDefined();
-        expect(batched).toEqual(streamed);
-      }
-    } finally {
-      Date.now = originalNow;
-      sparse.cleanup();
-    }
-  }, { timeout: 90_000 });
-});
-
 test("batch decode streams capture without materializing full file", async () => {
   const originalNow = Date.now;
   Date.now = () => 1_000_000_000;
@@ -142,7 +116,8 @@ test("batch decode streams capture without materializing full file", async () =>
     };
   });
   try {
-    const laps = (await detectLaps(sparse.path)).slice(0, 2);
+    const laps = (await detectLaps(sparse.path)).slice(0, 6);
+    expect(laps.length).toBeGreaterThanOrEqual(3);
     const source = { rawFile: sparse.path, source: null, gameId: "ac-evo" as const, carId: "", trackId: "" };
     const metas = laps.map((lap, index) => ({ id: index + 1, ...lap }));
     const batch = await parseSessionLapsBatchedForTest(source, metas);

@@ -9,6 +9,7 @@ import { classifyMesh, DEFAULT_HIDDEN_MESHES } from "./classify-mesh";
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const modelCache = new Map<string, Promise<GLTF>>();
+const WIRE_BODY_COLOR = new THREE.Color(0xffffff);
 
 
 export function loadCarBodyModel(path: string): Promise<GLTF> {
@@ -31,6 +32,8 @@ export function canonicalModelYawAlignment(modelPath: string): number {
 export interface CarBodyInstance {
   root: THREE.Group;
   refreshTheme(): void;
+  /** Colour the body with a caller-supplied theme colour instead of the default grey; null restores it. */
+  setTint(tint: (() => THREE.Color) | null): void;
   select(mesh: THREE.Mesh): void;
   dispose(): void;
 }
@@ -63,10 +66,10 @@ export async function createCarBody(
             side: THREE.DoubleSide,
           })
         : new THREE.MeshBasicMaterial({
-            color: THREE_COLORS.wireframeStructure,
+            color: WIRE_BODY_COLOR,
             wireframe: true,
             transparent: true,
-            opacity: 0.03,
+            opacity: 0.1,
           });
   const toRemove: THREE.Object3D[] = [];
   const ownedMaterials: THREE.Material[] = [];
@@ -116,6 +119,10 @@ export async function createCarBody(
     root.add(scaled);
   }
 
+  let tint: (() => THREE.Color) | null = null;
+  function refreshTheme(): void {
+    replacement?.color.copy(tint?.() ?? (solid === "solid" ? THREE_COLORS.appTextDim : WIRE_BODY_COLOR));
+  }
   let selected: string | null = null;
   let highlighted: THREE.Mesh[] = [];
   let originalMaterials: THREE.Material[] = [];
@@ -131,8 +138,10 @@ export async function createCarBody(
   }
   return {
     root,
-    refreshTheme() {
-      replacement?.color.copy(solid === "solid" ? THREE_COLORS.appTextDim : THREE_COLORS.wireframeStructure);
+    refreshTheme,
+    setTint(next) {
+      tint = next;
+      refreshTheme();
     },
     select(mesh) {
       if (!mesh.isMesh) return;

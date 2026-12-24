@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +29,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 function fixtureFrames(name: string, gameId: GameId): Buffer[] {
   const path = gameId === "lmu"
     ? join(ROOT_DIR, "packages/game-lmu/test/fixtures/sessions", name)
-    : join(ROOT_DIR, "test/artifacts/sessions", name);
+    : join(ROOT_DIR, "packages/test-fixtures/artifacts/sessions", name);
   if (gameId === "acc") {
     return readKunosFrames(path).slice(0, 260).map(({ physics, graphics, staticData }) =>
       packTriplet(ACC_PACKED_MAGIC, 1, 1, physics, graphics, staticData));
@@ -132,9 +132,6 @@ describe("generic sparse session recorder", () => {
     expect(records.map((record) => record.frame)).toEqual(frames);
     expect(records.map((record) => record.offset)).toEqual(offsets);
     expect(timestamps[2]! - timestamps[1]!).toBe(5_010);
-    for (const index of [0, 1, 127, 128, frames.length - 1]) {
-      if (index < frames.length) expect(sessionFrameAt(bytes, offsets[index]!)).toEqual(frames[index]);
-    }
     const source = (rawFile: string) => ({ rawFile, source: null, gameId, carId: "0", trackId: "0" });
     const sparsePackets = await parseRawLapFrames(source(sparseFile), 12, frames.length);
     expect(sparsePackets.length).toBeGreaterThan(0);

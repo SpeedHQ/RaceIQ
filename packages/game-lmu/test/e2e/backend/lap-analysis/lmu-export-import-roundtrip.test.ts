@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { db } from "@raceiq/backend-core/db/index";
+import { db } from "@raceiq/db";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { eq, inArray } from "drizzle-orm";
-import { unzipSync, zipSync } from "fflate";
-import { sessions, laps } from "@raceiq/backend-core/db/schema";
+import { createZip, readZip } from "@raceiq/backend-core/archive/bounded-unzip";
+import { sessions, laps } from "@raceiq/db/schema";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { initServerGameAdapters } from "@raceiq/backend/test-support/games";
 import { fixtureFrames } from "@raceiq/backend/test-support/fixture-frames";
@@ -14,7 +14,8 @@ import { importSessionFrames } from "@raceiq/backend-core/session-capture/import
 import { getLapReplaySource, parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
 import { queryLapTelemetryBySemanticId } from "@raceiq/backend-core/telemetry/replay";
 import { buildLapsZip, importLapsZip } from "@raceiq/backend/test-support/lap-archive";
-import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame, LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/source-frame";
+import { LMU_MAX_SOURCE_FRAME_SIZE } from "@raceiq/capture-formats/lmu/frame-header";
+import { decodeLMUSourceFrame, encodeLMUSourceFrame, encodeLMUScoringSourceFrame } from "@raceiq/capture-formats/lmu/source-frame";
 import { decodeLmuSparseFrame, encodeLmuSparseFrame, isLmuSparseFrame } from "@raceiq/capture-formats/session/lmu-sparse";
 import { LMU_SHARED_MEMORY_SIZE, LMU_GAME_VERSION_OFFSET, LMU_SESSION_EVENT_OFFSET, LMU_TELEMETRY_HEADER_OFFSET, LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY, LMU_SCORING_INFO, LMU_SCORING_INFO_OFFSET, LMU_SCORING_VEHICLE, LMU_SCORING_VEHICLES_OFFSET } from "@raceiq/capture-formats/lmu/layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
@@ -26,15 +27,8 @@ import { readLmuOpponentRetention } from "@raceiq/backend-core/session-capture/l
 import { reconcileLmuOpponentIndexes } from "@raceiq/backend-core/session-capture/lmu-opponent-index-runtime";
 import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-profile/lap-notifier";
 import { replayRoutes } from "@raceiq/lap-replay/server";
-import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay/contracts";
+import { decodeSemanticLapTelemetry, SEMANTIC_REPLAY_MEDIA_TYPE } from "@raceiq/lap-replay-contracts";
 import { buildLmuOpponentSemanticFrames } from "@raceiq/lap-replay/test-support/opponents";
-import {
-  createLmuOpponentPlayerLapFacts,
-  createLmuOpponentSummaryFacts,
-  groupLmuOpponentSessions,
-  sortLmuOpponentSummaryFacts,
-  summarizeLmuOpponentSummaryFacts,
-} from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import type { LmuOpponentLapSummary, LmuOpponentSessionSummary } from "@raceiq/backend-core/lap-analysis/lmu-opponent-summary";
 import { iterateSessionCaptureRecords } from "@raceiq/capture-formats/session/framing";
 import { resolveLapCaptureArtifact } from "@raceiq/backend-core/session-capture/source-loader";
@@ -154,7 +148,7 @@ describe("LMU lap export/import round-trip", () => {
     expect(ordinaryImport.laps).toHaveLength(1);
     createdSessions.push(ordinaryImport.laps[0]!.sessionId);
     const selected = await buildLapsZip([player.lapId], { opponentLap: opponent.opponentLapId, opponentRevision: retention.sourceRevision });
-    const selectedArchive = unzipSync(selected.bytes);
+    const selectedArchive = await readZip(selected.bytes);
     const selectedEntry = selected.manifest.entries[0]!;
     const primaryKeys = new Set<string>();
     let previousPrimary: Buffer | null = null;
@@ -181,14 +175,14 @@ describe("LMU lap export/import round-trip", () => {
     delete manifest.entries[0].opponentCompanionFile;
     delete withoutPairing[selected.manifest.entries[0]!.opponentCompanionFile!];
     withoutPairing["manifest.json"] = new TextEncoder().encode(JSON.stringify(manifest));
-    const unpaired = await importLapsZip(zipSync(withoutPairing));
+    const unpaired = await importLapsZip(await createZip(withoutPairing));
     expect(unpaired.imported).toBe(0);
     expect(unpaired.skipped).toBe(1);
-    await expect(importLapsZip(zipSync({ ...selectedArchive, "unowned.opponents.bin.gz": gzipSync(Buffer.from("not a companion")) }))).rejects.toThrow(/unassociated opponent companion/i);
+    await expect(importLapsZip(await createZip({ ...selectedArchive, "unowned.opponents.bin.gz": gzipSync(Buffer.from("not a companion")) }))).rejects.toThrow(/unassociated opponent companion/i);
     for (const opponentRetention of ["removed", "not-recorded"] as const) {
       manifest.entries[0].opponentRetention = opponentRetention;
       withoutPairing["manifest.json"] = new TextEncoder().encode(JSON.stringify(manifest));
-      const playerOnly = await importLapsZip(zipSync(withoutPairing));
+      const playerOnly = await importLapsZip(await createZip(withoutPairing));
       await reconcileLmuOpponentIndexes({ awaitPreparation: true });
       expect(playerOnly.errors).toEqual([]);
       expect(playerOnly.laps).toHaveLength(1);
@@ -208,7 +202,7 @@ describe("LMU lap export/import round-trip", () => {
       expect(restoredFrames.every((frame) => frame.lmuContext?.competitors?.every((competitor) => competitor.isPlayer) ?? true)).toBe(true);
       const contradictory = JSON.parse(new TextDecoder().decode(selectedArchive["manifest.json"]!));
       contradictory.entries[0].opponentRetention = opponentRetention;
-      await expect(importLapsZip(zipSync({ ...selectedArchive, "manifest.json": new TextEncoder().encode(JSON.stringify(contradictory)) }))).rejects.toThrow(/cannot include an opponent companion/i);
+      await expect(importLapsZip(await createZip({ ...selectedArchive, "manifest.json": new TextEncoder().encode(JSON.stringify(contradictory)) }))).rejects.toThrow(/cannot include an opponent companion/i);
     }
     const result = await importLapsZip(selected.bytes);
     await reconcileLmuOpponentIndexes({ awaitPreparation: true });
@@ -247,32 +241,6 @@ describe("LMU lap export/import round-trip", () => {
     expect(importedFrames.every((frame, index) => index === 0 || importedFrames[index - 1]!.frameTime <= frame.frameTime)).toBe(true);
     expect(importedOpponent?.coverage).toBe("complete");
     expect(importedOpponent?.frames.every((frame) => frame.sourceFrame !== undefined)).toBe(true);
-    const originalIntervals = [opponent];
-
-    const importedRow = (await db.select().from(laps).where(eq(laps.id, result.laps[0]!.lapId)).get())!;
-    const playerPackets = await parseRawLapFrames(importedSource, importedRow.rawByteOffset!, importedRow.rawFrameCount!);
-    const playerFacts = createLmuOpponentPlayerLapFacts(importedRow.id, playerPackets);
-    const expectedSummaries = sortLmuOpponentSummaryFacts(originalIntervals.map((interval) => {
-      const lastCompetitor = interval.frames.at(-1)?.competitors.find((entry) =>
-        entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation) ?? null;
-      const opponentNumericChannelIds = new Set<string>();
-      for (const frame of interval.frames) {
-        const competitor = frame.competitors.find((entry) =>
-          entry.vehicleId === interval.vehicleId && entry.incarnation === interval.incarnation);
-        for (const [semanticId, value] of Object.entries(competitor?.channels ?? {})) {
-          if (value.state === "ok" && value.freshness === "fresh" &&
-              typeof value.value === "number" && Number.isFinite(value.value)) opponentNumericChannelIds.add(semanticId);
-        }
-      }
-      return createLmuOpponentSummaryFacts({
-        opponentLapId: interval.opponentLapId, sessionKey: interval.sessionKey,
-        vehicleId: interval.vehicleId, incarnation: interval.incarnation, lapNumber: interval.lapNumber,
-        coverage: interval.coverage, validity: interval.validity, endSequence: interval.endSequence,
-        lastCompetitor, opponentNumericChannelIds: [...opponentNumericChannelIds],
-      });
-    }));
-    const expectedLaps = expectedSummaries.map((summary) =>
-      summarizeLmuOpponentSummaryFacts(summary, playerFacts.comparableChannelIds));
     expect(importedCatalog.laps.some((lap) =>
       lap.lapNumber === opponent.lapNumber &&
       lap.incarnation === opponent.incarnation &&
@@ -289,8 +257,8 @@ describe("LMU lap export/import round-trip", () => {
 
   test("LMU changing supplemental values and original nanoseconds survive selected-lap export, import and historical replay", async () => {
     const frames = fixtureFrames(makeLmuOpponentCapture(), "lmu");
-    const fixtureIntervals = indexLmuOpponentLaps(frames.map(({ bytes }, index) => {
-      const native = decodeLMUSourceFrame(bytes)!;
+    const natives = frames.map(({ bytes }) => decodeLMUSourceFrame(bytes)!);
+    const fixtureIntervals = indexLmuOpponentLaps(natives.map((native, index) => {
       const context = native.lmuContext!;
       if (!context.competitors) throw new Error("LMU opponent fixture requires competitor observations");
       const distance = [400, 990, 4, 500, 990, 4][index % 6]!;
@@ -330,8 +298,7 @@ describe("LMU lap export/import round-trip", () => {
     function* sourceFrames() {
       let index = 0;
       let previous: Buffer | null = null;
-      for (const { bytes } of frames) {
-        const native = decodeLMUSourceFrame(bytes)!;
+      for (const native of natives) {
         const memory = Buffer.alloc(LMU_SHARED_MEMORY_SIZE);
         if (native.rawSharedMemory) native.rawSharedMemory.copy(memory);
         else {
@@ -454,7 +421,7 @@ describe("LMU lap export/import round-trip", () => {
       [...new Set(expectedEnvelopes.flatMap((envelope) => envelope.values.map((value) => value.semanticId)))].sort(),
     );
     const exported = await buildLapsZip([originalRow.id]);
-    const archive = unzipSync(exported.bytes);
+    const archive = await readZip(exported.bytes);
     const entry = exported.manifest.entries.find(({ file }) => file.endsWith(".bin.gz"))!;
     expect(entry.opponentRetention).toBe("retained");
     expect(entry.opponentCompanionFile).toBeDefined();
@@ -463,12 +430,12 @@ describe("LMU lap export/import round-trip", () => {
     expect(sparseCapture.length).toBeLessThan(original.length * LMU_SHARED_MEMORY_SIZE * 0.75);
     const withoutCompanion = { ...archive };
     delete withoutCompanion[entry.opponentCompanionFile!];
-    const missing = await importLapsZip(zipSync(withoutCompanion));
+    const missing = await importLapsZip(await createZip(withoutCompanion));
     expect(missing.imported).toBe(0);
     expect(missing.skipped).toBe(1);
     const corruptCompanion = Buffer.from(archive[entry.opponentCompanionFile!]!);
     corruptCompanion[corruptCompanion.length - 1] ^= 0xff;
-    const corrupt = await importLapsZip(zipSync({ ...archive, [entry.opponentCompanionFile!]: corruptCompanion }));
+    const corrupt = await importLapsZip(await createZip({ ...archive, [entry.opponentCompanionFile!]: corruptCompanion }));
     expect(corrupt.imported).toBe(0);
     expect(corrupt.skipped).toBe(1);
     const imported = await importLapsZip(exported.bytes);

@@ -42,14 +42,27 @@ export function makeWheelGeometries(radius: number, width: number) {
   return { tire, surfaceBands, carcass, core, rim };
 }
 
-/** Convert steering telemetry to wheel yaw before applying view-specific transforms. */
+/** Canonical right-positive steering angle in radians. */
 export function steeringAngleRadians(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
-  const { id, steeringCenter, steeringRange } = steering;
+  const { steeringCenter, steeringRange } = steering;
   if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
   const normalized = (input - steeringCenter) / (steeringRange / 2);
-  // Kunos wheel direction kept as displayed before ACC Steer became right-positive.
-  const direction = id === "acc" || id === "ac-evo" ? -1 : 1;
-  return Math.max(-0.35, Math.min(0.35, normalized * direction * 0.35));
+  return Math.max(-0.35, Math.min(0.35, normalized * 0.35));
+}
+
+/** Three.js rotates local +X toward -Z for positive Y rotation.
+ * Cars use +X forward and +Z right, so right-positive steering needs negative Y rotation.
+ */
+export function steeringWheelYaw(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
+  return -steeringAngleRadians(input, steering);
+}
+
+/** Top-down wheel yaw in clockwise-positive degrees (right-positive steer turns the wheel clockwise on screen). */
+export function steeringTopDownDegrees(input: number, steering: { id: GameId; steeringCenter: number; steeringRange: number }): number {
+  const { steeringCenter, steeringRange } = steering;
+  if (!Number.isFinite(input) || !Number.isFinite(steeringCenter) || !Number.isFinite(steeringRange) || steeringRange <= 0) return 0;
+  const normalized = (input - steeringCenter) / (steeringRange / 2);
+  return (Math.max(-0.35, Math.min(0.35, normalized * 0.35)) * 180) / Math.PI;
 }
 
 /** Use measured wheel speed when supported; otherwise derive visual rolling from v = ωr. */
@@ -77,6 +90,9 @@ export function threeColor(color: string): THREE.Color {
 }
 
 export const THREE_COLORS = {
+  get appBg() {
+    return threeColor("var(--app-bg)");
+  },
   get appText() {
     return threeColor("var(--app-text)");
   },
@@ -291,8 +307,9 @@ interface TrackChunk {
   maxZ: number;
 }
 
+export interface TrackPoint3D { x: number; z: number; y?: number }
 export interface TrackIndex {
-  pts: ReadonlyArray<{ x: number; z: number }>;
+  pts: ReadonlyArray<TrackPoint3D>;
   chunks: ReadonlyArray<TrackChunk>;
 }
 
@@ -306,7 +323,7 @@ export interface TrackIndex {
  * = more points scanned inside). 64 is a good default for track-scale
  * data sampled every few meters.
  */
-export function buildTrackIndex(pts: ReadonlyArray<{ x: number; z: number }>, chunkSize = 64): TrackIndex {
+export function buildTrackIndex(pts: ReadonlyArray<TrackPoint3D>, chunkSize = 64): TrackIndex {
   const chunks: TrackChunk[] = [];
   if (!Array.isArray(pts) || pts.length === 0) return { pts, chunks };
   const size = Math.max(1, chunkSize);
@@ -338,7 +355,7 @@ export function buildTrackIndex(pts: ReadonlyArray<{ x: number; z: number }>, ch
  * (invariant of yaw, since chunks are fixed), then falls through to the
  * exact rotated-window check per point.
  */
-export function filterByDistanceIndexed(index: TrackIndex, cx: number, cz: number, yaw: number, y: number, ahead = DIST_AHEAD, behind = DIST_BEHIND, lateral = DIST_LATERAL): FilteredTrackSegment[] {
+export function filterByDistanceIndexed(index: TrackIndex, cx: number, cz: number, yaw: number, y: number, ahead = DIST_AHEAD, behind = DIST_BEHIND, lateral = DIST_LATERAL, referenceY = 0): FilteredTrackSegment[] {
   const pts = index.pts;
   if (!Array.isArray(pts) || pts.length === 0) return [];
 
@@ -379,7 +396,7 @@ export function filterByDistanceIndexed(index: TrackIndex, cx: number, cz: numbe
       const inRange = dist2 <= maxDist && localFwd >= -behind && localFwd <= ahead && Math.abs(localLat) <= lateral;
       if (inRange) {
         if (current.length === 0) currentStartIndex = i;
-        current.push([localFwd, y, localLat]);
+        current.push([localFwd, y + (p.y === undefined ? 0 : p.y - referenceY), localLat]);
       } else if (current.length > 1) {
         segments.push({ sourceStartIndex: currentStartIndex, points: current });
         current = [];

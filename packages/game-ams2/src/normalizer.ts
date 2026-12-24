@@ -6,6 +6,8 @@ import { decodeAMS2Frame } from "./frame";
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 const input255 = (v: number) => Math.round(clamp(v, 0, 1) * 255);
 const canonicalGear = (v: number) => v < 0 ? 0 : v === 0 ? 11 : v;
+// mRaceState: 0 invalid, 1 not started, 2 racing, 3 finished, 4 disqualified, 5 retired, 6 DNF.
+const AMS2_FINISH_STATUS: readonly number[] = [0, 0, 0, 1, 3, 2, 2];
 export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
   const frame = decodeAMS2Frame(raw); if (!frame) return null;
   const memory = frame.memory;
@@ -27,7 +29,13 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
     sessionUID: JSON.stringify([frame.epoch, memory.readUInt32LE(L.mSessionState), carName, trackName]),
     ams2: {carName, trackName, trackLengthM: f(L.mTrackLength), lapDistanceM: f(p + 80),
       sessionType: ["invalid","practice","test","qualifying","formation","race","time-attack"][memory.readUInt32LE(L.mSessionState)] ?? "unknown",
-      lapInvalidated: memory[L.mLapInvalidated] !== 0, inPits: memory.readUInt32LE(L.mPitMode) !== 0},
+      finished: memory.readUInt32LE(L.mRaceState) === 3,
+      finishStatus: AMS2_FINISH_STATUS[memory.readUInt32LE(L.mRaceState)] ?? 0,
+      currentSectorTimes: [f(L.mCurrentSector1Time), f(L.mCurrentSector2Time), f(L.mCurrentSector3Time)],
+      lapInvalidated: memory[L.mLapInvalidated] !== 0, inPits: memory.readUInt32LE(L.mPitMode) !== 0,
+      aeroDamage: f(L.mAeroDamage), engineDamage: f(L.mEngineDamage),
+      suspensionDamage: [0, 4, 8, 12].map((d) => f(L.mSuspensionDamage + d)) as [number, number, number, number],
+      brakeDamage: [0, 4, 8, 12].map((d) => f(L.mBrakeDamage + d)) as [number, number, number, number]},
     FuelCapacity: f(L.mFuelCapacity),
     AirTemp: f(L.mAmbientTemperature),
     TrackTemp: f(L.mTrackTemperature),
@@ -54,7 +62,8 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
     AngularVelocityX: f(L.mAngularVelocity + 0),
     AngularVelocityY: f(L.mAngularVelocity + 4),
     AngularVelocityZ: f(L.mAngularVelocity + 8),
-    Yaw: Math.atan2(-Math.sin(f(L.mOrientation + 4)), -Math.cos(f(L.mOrientation + 4))),
+    // Project CARS world is a half turn from canonical (x = east, z = south); position and yaw are rotated once here so all consumers see the canonical frame.
+    Yaw: Math.atan2(-Math.sin(f(L.mOrientation + 4)), Math.cos(f(L.mOrientation + 4))),
     Pitch: f(L.mOrientation + 0),
     Roll: f(L.mOrientation + 8),
     NormSuspensionTravelFL: 0,
@@ -131,7 +140,7 @@ export function normalizeAMS2Frame(raw: Buffer): TelemetryPacket | null {
     NumCylinders: 0,
     PositionX: f(p + 68),
     PositionY: f(p + 72),
-    PositionZ: f(p + 76),
+    PositionZ: -f(p + 76),
     Speed: f(L.mSpeed),
     Power: 0,
     Torque: 0,

@@ -1,22 +1,18 @@
 import { registerGame } from "@raceiq/shared/games/registry";
 import { iracingServerAdapter } from "../src/index";
-import { registerServerGame } from "@raceiq/backend-core/games/registry";
+import { registerServerGame } from "@raceiq/game-sdk/games/registry";
 import { describe, expect, test } from "bun:test";
 import { parseIRacingSessionInfo } from "@raceiq/capture-formats/iracing/session-info";
 import {
   IRacingSdkReader,
   isValidIRacingMappingRange,
 } from "../src/sdk-reader";
-import { LAP_DETECTOR_IRACING_ID } from "../src/lap-detector";
 import {
   IRacingVariableTable,
   IRSDK_VAR_HEADER_SIZE,
   IRSDKVariableType,
 } from "@raceiq/capture-formats/iracing/variable-table";
 import { getAllIRacingCarClasses, getIRacingCarClass } from "@raceiq/game-iracing-metadata/racing/cars/iracing-classes";
-import {
-  iracingAdapter,
-} from "@raceiq/game-iracing-metadata/index";
 
 registerGame(iracingServerAdapter);
 registerServerGame(iracingServerAdapter);
@@ -40,13 +36,6 @@ function descriptor(
 }
 
 describe("native iRacing SDK decoding", () => {
-  test("declares native timing and replay capabilities", () => {
-    expect(iracingAdapter.nativeSectors).toBe(true);
-    expect(iracingAdapter.authoritativeTrackLength).toBe(true);
-    expect(iracingAdapter.appendsDelayedFinishFrame).toBe(false);
-    expect(LAP_DETECTOR_IRACING_ID).toBe("iracing_lapdetector_v4");
-  });
-
   test("bounds native reads to the VirtualQuery region", () => {
     expect(isValidIRacingMappingRange(0, 112, 112)).toBe(true);
     expect(isValidIRacingMappingRange(112, 1, 112)).toBe(false);

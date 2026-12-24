@@ -2,9 +2,9 @@ import { accRecordingSupport } from "../support/recordings";
 import { describe, test, expect } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { parseDump } from "@raceiq/backend-core/test-support/recordings/parse-dump";
+import { parseDumpOnce } from "@raceiq/test-support/recordings/parse-dump-once";
 import { assertBrandHatchSectorBounds, lapSummary, RECORDINGS_DIR } from "./shared";
-import { assertValidLapHasSectors } from "@raceiq/backend-core/test-support/laps/assertions";
+import { assertValidLapHasSectors } from "@raceiq/test-support/laps/assertions";
 
 const recordingFile = "acc-2026-04-12T21-44-38-899Z.bin.gz";
 const recording = join(RECORDINGS_DIR, recordingFile);
@@ -13,7 +13,7 @@ describe(recordingFile, () => {
   test("pit-only opening segment discarded, outlap is lap 0", async () => {
     if (!existsSync(recording)) return;
 
-    const { laps, rawPackets } = await parseDump(accRecordingSupport, recording);
+    const { laps, rawPackets } = await parseDumpOnce(accRecordingSupport, recording);
     for (const l of laps) console.log(lapSummary(l));
 
     // Raw recording started in pit box — confirms discard logic fired correctly

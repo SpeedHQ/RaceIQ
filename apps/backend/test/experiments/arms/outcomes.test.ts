@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { compareArms } from "@raceiq/backend-core/experiments/comparison/compare";
-import { type CurationSpec, type MetadataOutcomeMetric, OUTCOME_METRICS } from "@raceiq/backend-core/experiments/comparison/metrics";
-import { metadataArm, normals } from "@raceiq/backend-core/test-support/experiments/arms";
-
-const FASTEST_5: CurationSpec = { mode: "fastest-n", n: 5, outlierRule: "none" };
-function paceWith(curation: CurationSpec): MetadataOutcomeMetric {
-  return { ...OUTCOME_METRICS.lapTimeSec, curation };
-}
+import { compareArms } from "@raceiq/experiments/comparison/compare";
+import { type MetadataOutcomeMetric, OUTCOME_METRICS } from "@raceiq/experiments/comparison/metrics";
+import { metadataArm, normals } from "@raceiq/test-support/experiments/arms";
 
 // ── detection ───────────────────────────────────────────────────────────────
 
@@ -43,35 +38,21 @@ describe("compareArms on lap time", () => {
     expect(cmp.ci![1]).toBeGreaterThan(0); // CI straddles zero
   });
 
-  test("the false-positive rate sits near alpha, and fastest-N is why it used to not", () => {
+  test("the false-positive rate sits near alpha", () => {
     // 60 independent null experiments. A single seed proves nothing about a
     // test's calibration; the false-positive rate does. At alpha = 0.05 a
     // correctly calibrated test flags ~3 of these 60.
-    const falsePositiveRate = (curation: CurationSpec) => {
-      let falsePositives = 0;
-      for (let seed = 1; seed <= 60; seed++) {
-        const cmp = compareArms(
-          metadataArm(normals(12, 90.0, 0.2, seed * 7)),
-          metadataArm(normals(12, 90.0, 0.2, seed * 7 + 3)),
-          paceWith(curation),
-        );
-        if (cmp.significance === "significant") falsePositives++;
-      }
-      return falsePositives / 60;
-    };
-
-    // The shipped policy: every eligible lap, i.e. the iid sample Welch assumes.
-    // 2/60 here; 4.75% over 400 seeds, against a nominal alpha of 5%.
-    const shipped = falsePositiveRate(OUTCOME_METRICS.lapTimeSec.curation);
-    expect(shipped).toBeLessThanOrEqual(0.1);
-
-    // The old policy, on the identical draws: fastest-N keeps order statistics,
-    // which deflates each arm's within-arm spread, so the same null data reads
-    // as a finding far more often — 5/60 here, 12.25% over 400 seeds, i.e. ~2.6x
-    // nominal. That is the defect that moved lapTimeSec off fastest-N; it is not
-    // a property of the t-test.
-    const trimmed = falsePositiveRate(FASTEST_5);
-    expect(trimmed).toBeGreaterThanOrEqual(shipped * 2);
+    let falsePositives = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const cmp = compareArms(
+        metadataArm(normals(12, 90.0, 0.2, seed * 7)),
+        metadataArm(normals(12, 90.0, 0.2, seed * 7 + 3)),
+        OUTCOME_METRICS.lapTimeSec,
+      );
+      if (cmp.significance === "significant") falsePositives++;
+    }
+    // Shipped policy: every eligible lap. 2/60 here; 4.75% over 400 seeds.
+    expect(falsePositives / 60).toBeLessThanOrEqual(0.1);
   });
 
   test("higher-better metrics flip which arm a difference points at", () => {
@@ -99,14 +80,5 @@ describe("compareArms on lap-time variance", () => {
     const pace = compareArms(metadataArm(loose), metadataArm(tight), OUTCOME_METRICS.lapTimeSec);
     expect(pace.significance).toBe("not-significant");
     expect(pace.favours).toBeNull();
-
-    // Fastest-N on the identical laps is worse than blind: it keeps the loose
-    // arm's luckiest 5 laps, so the LESS consistent arm reads as measurably
-    // faster. A wrong answer with a p-value attached — the second reason
-    // lapTimeSec no longer uses this policy.
-    const trimmedPace = compareArms(metadataArm(loose), metadataArm(tight), paceWith(FASTEST_5));
-    expect(trimmedPace.a.mean!).toBeLessThan(trimmedPace.b.mean!);
-    expect(trimmedPace.significance).toBe("significant");
-    expect(trimmedPace.favours).toBe("a");
   });
 });

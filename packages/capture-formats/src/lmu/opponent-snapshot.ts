@@ -11,11 +11,11 @@ import { TELEMETRY_CATALOG_HASH, TELEMETRY_CATALOG_VERSION } from "@raceiq/share
 import type { LmuCompetitor } from "@raceiq/shared/telemetry/lmu";
 import type { ResolutionState, ResolvedValue, TelemetryTimestamp } from "@raceiq/shared/telemetry/resolver/contracts";
 
-/** LMU stores orientation rows; the forward vector is the negated third column. */
+/** LMU stores orientation rows; canonical yaw rotates the LMU frame into the canonical frame. */
 export function lmuYawFromOrientationMatrix(orientation: readonly number[]): number | null {
   if (orientation.length !== 9 || !orientation.every(Number.isFinite)) return null;
   const x = -orientation[2]!;
-  const z = -orientation[8]!;
+  const z = orientation[8]!;
   return Math.hypot(x, z) > 1e-9 ? Math.atan2(x, z) : null;
 }
 
@@ -30,7 +30,7 @@ const distanceFraction = (distance: number, trackLength: number) => Number.isFin
 const byteFraction = (fraction: number) => fraction / 255;
 const localVelocityMagnitude = (velocity: readonly number[]) => velocity.every(Number.isFinite) ? Math.hypot(...velocity) : null;
 const DERIVATIONS: Record<string, { id: string; version: string; codeHash: string }> = {};
-for (const [id, fn] of Object.entries({ completedLapsPlusOne, nativeClassPlace, distanceFraction, byteFraction, localVelocityMagnitude })) {
+for (const [id, fn] of Object.entries({ completedLapsPlusOne, nativeClassPlace, distanceFraction, byteFraction, localVelocityMagnitude, yawFromOrientationMatrix: lmuYawFromOrientationMatrix })) {
   DERIVATIONS[`lmu-${id.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`] = { id, version: "1", codeHash: createHash("sha256").update(fn.toString()).digest("hex") };
 }
 
@@ -201,6 +201,7 @@ export class LmuOpponentIdentityTracker {
       channels["motion.competitor.speed"] = value("motion.competitor.speed", speed, "m/s", observedAt, sourceSequence, { derived: true, derivationId: "lmu-local-velocity-magnitude" });
       const orientation = Array.from({ length: 9 }, (_, item) => memory.readDoubleLE(offset + LMU_SCORING_VEHICLE.orientation + item * 8));
       channels["motion.competitor.orientation"] = value("motion.competitor.orientation", orientation.every(Number.isFinite) ? orientation : null, "matrix", observedAt, sourceSequence);
+      channels["motion.competitor.yaw"] = value("motion.competitor.yaw", lmuYawFromOrientationMatrix(orientation), "rad", observedAt, sourceSequence, { derived: true, derivationId: "lmu-yaw-from-orientation-matrix" });
       const pitStops = memory.readInt16LE(offset + LMU_SCORING_VEHICLE.pitStopCount);
       channels["race.competitor.pit-stop-count"] = value("race.competitor.pit-stop-count", pitStops >= 0 ? pitStops : null, "count", observedAt, sourceSequence);
       for (const [key, field] of [
@@ -224,7 +225,7 @@ export class LmuOpponentIdentityTracker {
     });
     const bytes = cached?.bytes.length === scoringBytes.length ? cached.bytes : Buffer.allocUnsafe(scoringBytes.length);
     scoringBytes.copy(bytes);
-    this.cachedGrid = { bytes, playerVehicleId, competitors };
+    this.cachedGrid = { bytes, playerVehicleId, competitors: Object.freeze(competitors) };
     return competitors;
   }
 }

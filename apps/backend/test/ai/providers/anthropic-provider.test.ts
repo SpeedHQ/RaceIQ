@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Agent } from "@mastra/core/agent";
 import { getMastraModelId } from "@raceiq/assistant/mastra/model";
 import { getTrackGuideTool } from "@raceiq/assistant/mastra/tools/track-guide";
-import { getAnthropicModelsDetailed, getProviders } from "@raceiq/assistant/ai/providers";
+import { getAnthropicModelsDetailed } from "@raceiq/assistant/ai/providers";
 import { AnthropicProviderAdapter } from "@raceiq/assistant/ai/provider-adapters";
 
 type CapturedRequest = { url: string; init: RequestInit };
@@ -29,10 +29,6 @@ const completion = {
 };
 
 describe("Claude (Anthropic) provider", () => {
-  test("is offered as a provider", () => {
-    expect(getProviders()).toContainEqual({ id: "anthropic", name: "Claude (Anthropic)" });
-  });
-
   test("lists Claude models with display names in Anthropic's order", async () => {
     const requests: CapturedRequest[] = [];
     const restore = installFetchStub(requests, {

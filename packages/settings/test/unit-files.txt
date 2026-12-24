@@ -1,0 +1,2 @@
+packages/settings/test/unit/launch-on-login-control.test.tsx
+packages/settings/test/unit/recommended-model.test.ts

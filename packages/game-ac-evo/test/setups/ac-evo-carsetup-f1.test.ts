@@ -1,4 +1,4 @@
-import { ROOT_DIR } from "@raceiq/backend-core/runtime/config/paths";
+import { ROOT_DIR } from "@raceiq/runtime-config/paths";
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,8 +8,8 @@ import { parseCarSetup } from "../../src/carsetup-wire";
 // Ferrari SF25, Brands Hatch. Two saves of the same setup:
 //  - "F1 default"   — ERS deployment map 4 (UI)
 //  - "F1 default 2" — identical except ERS deployment map 1 (UI)
-const FIXTURE = join(ROOT_DIR, "test/artifacts/carsetup/F1 default.carsetup");
-const FIXTURE_2 = join(ROOT_DIR, "test/artifacts/carsetup/F1 default 2.carsetup");
+const FIXTURE = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/F1 default.carsetup");
+const FIXTURE_2 = join(ROOT_DIR, "packages/test-fixtures/artifacts/carsetup/F1 default 2.carsetup");
 
 const sectionRows = (file: string, title: string): Record<string, string> => {
   const setup = parseCarSetup(readFileSync(file))!;

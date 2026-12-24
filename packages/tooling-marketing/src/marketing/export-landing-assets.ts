@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
+import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 
 /**
  * THESIS: RaceIQ marketing proves lap intelligence through real product surfaces, never generic benefit cards.
@@ -207,6 +208,7 @@ function productMosaic(home: string, compare: string, analyse: string): string {
 }
 
 async function main(): Promise<void> {
+  await pullRemoteFixtures(["assets/demo-render.{mp4,webm}"]);
   await mkdir(outputDir, { recursive: true });
   const [poster, experiment, home, compare, analyse] = await Promise.all([
     imageDataUrl(resolve(screenshotDir, "lap-analytics.png")),

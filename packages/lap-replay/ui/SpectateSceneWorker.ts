@@ -1,10 +1,11 @@
 import { captureRendererTheme, observeRendererTheme } from "@raceiq/scene-3d/rendering/css-values";
+import type { VenueStyle } from "@raceiq/scene-3d/rendering/venue-stream";
 import type { ReplayHost, TrackMapBoundaries } from "../contracts/host";
-import type { ReplaySession, SpectateController } from "../contracts/spectate";
+import type { ReplaySession, SpectateController } from "@raceiq/lap-replay-contracts";
 import type { CarModelMode, EvoSceneState, TireTrailMode } from "./SpectateSceneRuntime";
 import { attachSpectateSceneInput, readSpectateSceneViewport } from "./spectate-scene-dom-input";
 import type { SpectateFocusMode } from "./spectate-focus";
-import type { SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
+import type { PersonalLineScene, SpectateSceneReply, SpectateSceneRequest, TireInfoSettings } from "./spectate-scene-worker-protocol";
 import type { RaceLineSpread } from "./spectate-line-spread";
 import { takeReplaySceneryPreload } from "./useReplaySceneryPreload";
 
@@ -91,7 +92,13 @@ export class SpectateSceneWorker {
   setTireTrailMode(mode: TireTrailMode) { this.send({ type: "tire-trail-mode", mode }); }
   setTireInfo(enabled: boolean, options: TireInfoSettings) { this.send({ type: "tire-info", enabled, options }); }
   setRacingLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "racing-line", enabled }); }
-  startEvoScene(trackId: string, onState: (state: EvoSceneState) => void) {
+  // SpectateScene.tsx calls these through useRef<SpectateSceneWorker | null>().current, which fallow does not resolve.
+  // fallow-ignore-next-line unused-class-member
+  setPersonalLine(enabled: boolean) { this.send({ type: "indicator-setting", setting: "personal-line", enabled }); }
+  // fallow-ignore-next-line unused-class-member
+  setPersonalLineScene(scene: PersonalLineScene | null) { this.send({ type: "personal-line", scene }); }
+  setInputWall(enabled: boolean) { this.send({ type: "indicator-setting", setting: "input-wall", enabled }); }
+  startEvoScene(trackId: string, style: VenueStyle, onState: (state: EvoSceneState) => void) {
     if (!this.worker) return;
     const previous = this.scenery;
     if (previous) {
@@ -108,7 +115,7 @@ export class SpectateSceneWorker {
         if (this.scenery !== active) return;
         const assets = preload.takeAssets();
         this.send({
-          type: "start-scenery", id, trackId, preload: result,
+          type: "start-scenery", id, trackId, style, preload: result,
           warmAssetPaths: assets.length ? assets.map(([path]) => path) : undefined,
         }, "base" in result ? [result.base] : undefined);
         for (const [path, pending] of assets) {
@@ -120,7 +127,7 @@ export class SpectateSceneWorker {
         }
       });
     } else {
-      this.send({ type: "start-scenery", id, trackId });
+      this.send({ type: "start-scenery", id, trackId, style });
     }
     return () => {
       if (this.scenery?.id !== id) return;

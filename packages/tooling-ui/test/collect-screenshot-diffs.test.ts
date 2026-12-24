@@ -308,7 +308,7 @@ describe("collect-screenshot-diffs", () => {
     );
     expect(prepared.status).toBe(0);
 
-    const combined = spawnSync(process.execPath, [join(ROOT_DIR, "scripts/ci/combine-pr-visual-previews.ts")], {
+    const combined = spawnSync(process.execPath, [join(ROOT_DIR, "packages/tooling/ci/combine-pr-visual-previews.ts")], {
       cwd: root,
       env: { ...process.env, PREVIEW_ROOT: input, PREVIEW_PR: "365", PREVIEW_BASE: base, PREVIEW_RESPONSIVE: "true", PREVIEW_STORYBOOK: "true" },
       encoding: "utf8",
@@ -353,7 +353,7 @@ describe("collect-screenshot-diffs", () => {
         throw new Error("Unexpected GitHub request: " + url);
       };
       // Separate process isolates GitHub API calls and sets env before loading the side-effecting script.
-      await import(${JSON.stringify(pathToFileURL(join(ROOT_DIR, "scripts/ci/comment-pr-screenshots.ts")).href)});
+      await import(${JSON.stringify(pathToFileURL(join(ROOT_DIR, "packages/tooling/ci/comment-pr-screenshots.ts")).href)});
       `,
     );
     const commented = spawnSync(process.execPath, [commentRunner], {
