@@ -1,6 +1,6 @@
 import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/generated/telemetry-catalog.types";
 import { defineHandler, type Emit, type HandlerContext } from "../types";
-import { createTimedRaceClock, runsToTime, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
+import { createTimedRaceClock, lapLimit, limitedSessionSeconds, runsToTime, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -344,28 +344,225 @@ export const pushNowFromLapsRemaining = defineHandler({
   },
 });
 
+const RECENT_LAPS = 3;
+
+/** Typical recent lap time: one pit or incident lap must not swing the estimate. */
+interface RecentPace { laps: number[]; typical?: number }
+
+const updatePace = (pace: RecentPace, lapTime: unknown): void => {
+  const { laps } = pace;
+  if (!finite(lapTime) || lapTime <= 0 || lapTime === laps[laps.length - 1]) return;
+  laps.push(lapTime);
+  if (laps.length > RECENT_LAPS) laps.shift();
+  const sorted = [...laps].sort((a, b) => a - b);
+  pace.typical = sorted[laps.length === RECENT_LAPS ? 1 : 0];
+};
+
+interface FinishEstimate {
+  basis: "timed" | "laps";
+  /** Laps left counting the current one as whole. */
+  laps: number;
+  lap: number;
+  white: boolean;
+  evidence: readonly TelemetryVariableId[];
+}
+
+interface WhiteFlagFinishState extends FlagState {
+  estimate: FinishEstimate | null;
+  ownPace: RecentPace;
+  leaderPace: RecentPace;
+  leaderCar?: number;
+}
+const createWhiteFlagFinishState = (): WhiteFlagFinishState => ({ ...createFlagState(), estimate: null, ownPace: { laps: [] }, leaderPace: { laps: [] } });
+
+const whiteFlagFinishRequires = [
+  "session.session-type", "race.is-race-on", "session.session-state", "session.session-flags", "timing.session-time-remain",
+  "timing.lap-number", "timing.lap-fraction", "fuel.remaining-volume", "fuel.fuel-per-lap",
+] as const;
+const whiteFlagFinishOptional = [
+  "timing.last-lap", "timing.total-laps", "race.race-position", "identity.player-car-index", "race.competitor.position",
+  "race.competitor.car-index", "timing.competitor.lap-fraction", "timing.competitor.last-lap-time",
+] as const;
+type WhiteFlagFinishFrame = OkFrame<(typeof whiteFlagFinishRequires)[number] | (typeof whiteFlagFinishOptional)[number]>;
+
+const lapFraction = (value: unknown): value is number => finite(value) && value >= 0 && value <= 1;
+
+interface RaceLeader { self: boolean; fraction: number; lapTime?: unknown; car?: number }
+
+const raceLeader = (frame: WhiteFlagFinishFrame, ownFraction: number): RaceLeader | undefined => {
+  if (frame.ok("race.race-position") === 1) return { self: true, fraction: ownFraction };
+  const car = frame.ok<readonly unknown[]>("race.competitor.position")?.indexOf(1) ?? -1;
+  if (car < 0) return undefined;
+  if (car === frame.ok("identity.player-car-index")) return { self: true, fraction: ownFraction };
+  const fraction = frame.ok<readonly unknown[]>("timing.competitor.lap-fraction")?.[car];
+  if (!lapFraction(fraction)) return undefined;
+  // Positions and lap fractions are indexed by car; lap times follow the competitor roster.
+  const row = frame.ok<readonly unknown[]>("race.competitor.car-index")?.indexOf(car) ?? -1;
+  return { self: false, fraction, car, lapTime: frame.ok<readonly unknown[]>("timing.competitor.last-lap-time")?.[row] };
+};
+
+/** iRacing shows the white flag when the leader would not finish another lap in time, sometimes one lap late when that is close. */
+const WHITE_FLAG_MARGIN_S = 10;
+
+const LAP_ROUNDING = 1e-6;
+
+const ownLapsUntil = (seconds: number, ownFraction: number, ownLapTime: number, leaderLapTime: number): number =>
+  Math.max(1, Math.ceil(ownFraction + seconds / Math.max(ownLapTime, leaderLapTime) - LAP_ROUNDING));
+
+const lapsOnceLeaderOnLastLap = (ownFraction: number, ownLapTime: number, leader: RaceLeader, leaderLapTime: number): number =>
+  leader.self ? 1 : ownLapsUntil(leaderLapTime * (1 - leader.fraction), ownFraction, ownLapTime, leaderLapTime);
+
+const lapsToTimedFinish = (seconds: number, ownFraction: number, ownLapTime: number, leader: RaceLeader, leaderLapTime: number): number => {
+  const leaderLapLeft = leaderLapTime * (1 - leader.fraction);
+  const leaderFullLaps = Math.floor((seconds + WHITE_FLAG_MARGIN_S - leaderLapLeft) / leaderLapTime);
+  if (leaderFullLaps < 0) return lapsOnceLeaderOnLastLap(ownFraction, ownLapTime, leader, leaderLapTime);
+  if (leader.self) return leaderFullLaps + 2;
+  return ownLapsUntil(leaderLapLeft + (leaderFullLaps + 1) * leaderLapTime, ownFraction, ownLapTime, leaderLapTime);
+};
+
+const lapLimitedEvidence = ["timing.total-laps", "timing.lap-number", "timing.lap-fraction", ...volumeEvidence] as const;
+const timeLimitedEvidence = [...volumeTimedEvidence, "timing.lap-fraction"] as const;
+const whiteFlagEvidence = ["session.session-flags", "timing.lap-fraction", ...volumeEvidence] as const;
+
+const trackPaces = (frame: WhiteFlagFinishFrame, state: WhiteFlagFinishState, leader: RaceLeader | undefined): void => {
+  if (leader?.car !== state.leaderCar) {
+    state.leaderCar = leader?.car;
+    state.leaderPace = { laps: [] };
+  }
+  updatePace(state.ownPace, frame.ok("timing.last-lap"));
+  updatePace(state.leaderPace, leader?.lapTime);
+};
+
+const estimateWhiteFlagFinish = (
+  state: WhiteFlagFinishState, leader: RaceLeader | undefined, basis: FinishEstimate["basis"], lap: number, ownFraction: number,
+): FinishEstimate | null => {
+  if (!leader) return null;
+  const ownPace = state.ownPace.typical ?? 1;
+  const laps = lapsOnceLeaderOnLastLap(ownFraction, ownPace, leader, state.leaderPace.typical ?? ownPace);
+  return { basis, lap, white: true, laps, evidence: whiteFlagEvidence };
+};
+
+const estimateTimedFinish = (
+  frame: WhiteFlagFinishFrame, state: WhiteFlagFinishState, leader: RaceLeader | undefined, lap: number, ownFraction: number,
+): FinishEstimate | null => {
+  const ownPace = state.ownPace.typical;
+  const leaderPace = state.leaderPace.typical ?? ownPace;
+  const seconds = limitedSessionSeconds(frame);
+  if (!seconds || ownPace === undefined || leaderPace === undefined) return null;
+  const laps = lapsToTimedFinish(seconds, ownFraction, ownPace, leader ?? { self: true, fraction: ownFraction }, leaderPace);
+  return { basis: "timed", lap, white: false, laps, evidence: timeLimitedEvidence };
+};
+
+const estimateFinish = (
+  frame: WhiteFlagFinishFrame, state: WhiteFlagFinishState, leader: RaceLeader | undefined, lap: number, ownFraction: number, white: boolean,
+): FinishEstimate | null => {
+  const total = lapLimit(frame);
+  if (white) return estimateWhiteFlagFinish(state, leader, total === undefined ? "timed" : "laps", lap, ownFraction);
+  if (total === undefined) return estimateTimedFinish(frame, state, leader, lap, ownFraction);
+  return lap >= 1 && lap <= total ? { basis: "laps", lap, white, laps: total - lap + 1, evidence: lapLimitedEvidence } : null;
+};
+
+/** Estimated once per lap and flag: lap fraction is distance, not time, so a live estimate would wobble by a lap around each lap. */
+const currentEstimate = (frame: WhiteFlagFinishFrame, state: WhiteFlagFinishState, ownFraction: number, whiteBit: number): FinishEstimate | null => {
+  const lap = frame.ok("timing.lap-number");
+  const flags = frame.ok("session.session-flags");
+  if (!wholeNumber(lap) || !finite(flags)) return null;
+  const white = (flags & whiteBit) !== 0;
+  const leader = raceLeader(frame, ownFraction);
+  trackPaces(frame, state, leader);
+  const known = state.estimate;
+  return known?.lap === lap && known.white === white ? known : estimateFinish(frame, state, leader, lap, ownFraction, white);
+};
+
+/** The lap number and lap fraction can roll over on different frames, which would read as a whole lap too many or too few. */
+const LINE_ZONE_FRACTION = 0.01;
+
+/** Null when nothing can be projected, undefined to keep the last answer while the car is at the line. */
+const projectWhiteFlagFinish = (
+  frame: WhiteFlagFinishFrame, context: FinishContext, state: WhiteFlagFinishState, race: { racingState: number; whiteBit: number },
+): Projection | null | undefined => {
+  const fraction = frame.ok("timing.lap-fraction");
+  const fuelLaps = fuelLapsFromVolume(frame.ok("fuel.remaining-volume"), frame.ok("fuel.fuel-per-lap"));
+  const running = raceRunning(frame, context, () => frame.ok("session.session-state") === race.racingState);
+  if (!running || !lapFraction(fraction) || !finite(fuelLaps)) {
+    state.estimate = null;
+    return null;
+  }
+  if (fraction < LINE_ZONE_FRACTION || fraction > 1 - LINE_ZONE_FRACTION) return undefined;
+  const estimate = currentEstimate(frame, state, fraction, race.whiteBit);
+  state.estimate = estimate;
+  return estimate && {
+    basis: estimate.basis,
+    estimatedRaceLapsRemaining: estimate.laps - fraction,
+    fuelLapsRemaining: fuelLaps,
+    finalPushWindow: estimate.laps <= 2,
+    evidence: estimate.evidence,
+  };
+};
+
+export const fuelToFinishWithWhiteFlagLap = (race: { racingState: number; whiteBit: number }) => defineHandler({
+  event: "fuel-to-finish", method: "fuel volume ÷ fuel per lap against the lap limit, or the timed finish including the white-flag lap",
+  requires: whiteFlagFinishRequires, readiness: [], optional: whiteFlagFinishOptional,
+  emits: ["fuel-save-required", "fuel-to-finish"],
+  createState: createWhiteFlagFinishState,
+  run({ frame, context }, state, emit) {
+    const projection = projectWhiteFlagFinish(frame, context, state, race);
+    if (projection !== undefined) stepFuelToFinish(state, projection, emit);
+  },
+});
+
+export const pushNowWithWhiteFlagLap = (race: { racingState: number; whiteBit: number }) => defineHandler({
+  event: "push-now", method: "fuel volume ÷ fuel per lap final push window, including the white-flag lap",
+  requires: whiteFlagFinishRequires, readiness: [], optional: whiteFlagFinishOptional,
+  emits: ["push-now"],
+  createState: createWhiteFlagFinishState,
+  run({ frame, context }, state, emit) {
+    const projection = projectWhiteFlagFinish(frame, context, state, race);
+    if (projection !== undefined) stepPushNow(state, projection, emit);
+  },
+});
+
 const isPit = (value: unknown): boolean =>
   value === true || value === 1 || value === "pit" || value === "in-pit" || value === "pit_lane" || value === "in_pit" || value === "pit-stall";
+
+type PitLaneEmit = Emit<"pit-lane", "pit-entry" | "pit-exit">;
+interface PitLaneState { armed: boolean; previous: unknown }
+const createPitLaneState = (): PitLaneState => ({ armed: false, previous: undefined });
+
+const stepPitLane = (state: PitLaneState, current: unknown, evidence: TelemetryVariableId, emit: PitLaneEmit): void => {
+  if (!state.armed) {
+    state.armed = true;
+    state.previous = current;
+    return;
+  }
+  const previous = state.previous;
+  state.previous = current;
+  if (current === undefined || previous === undefined || Object.is(current, previous)) return;
+  const wasPit = isPit(previous);
+  const nowPit = isPit(current);
+  if (wasPit === nowPit) return;
+  if (nowPit) emit("pit-entry", { status: "in-pit" }, [evidence]);
+  else emit("pit-exit", { status: "out-of-pit" }, [evidence]);
+};
 
 export const pitLaneFromStatus = defineHandler({
   event: "pit-lane", method: "pit status transitions",
   requires: ["race.pit-status"], readiness: [], optional: [],
   emits: ["pit-entry", "pit-exit"],
-  createState: () => ({ armed: false, previous: undefined as unknown }),
+  createState: createPitLaneState,
+  run({ frame }, state, emit) { stepPitLane(state, frame.ok("race.pit-status"), "race.pit-status", emit); },
+});
+
+export const pitLaneFromPitRoad = defineHandler({
+  event: "pit-lane", method: "pit road transitions",
+  requires: ["race.on-pit-road"], readiness: [], optional: ["race.is-race-on"],
+  emits: ["pit-entry", "pit-exit"],
+  createState: createPitLaneState,
   run({ frame }, state, emit) {
-    const current = frame.ok("race.pit-status");
-    if (!state.armed) {
-      state.armed = true;
-      state.previous = current;
+    if (frame.ok("race.is-race-on") === false) {
+      state.armed = false;
       return;
     }
-    const previous = state.previous;
-    state.previous = current;
-    if (current === undefined || previous === undefined || Object.is(current, previous)) return;
-    const wasPit = isPit(previous);
-    const nowPit = isPit(current);
-    if (wasPit === nowPit) return;
-    if (nowPit) emit("pit-entry", { status: "in-pit" }, ["race.pit-status"]);
-    else emit("pit-exit", { status: "out-of-pit" }, ["race.pit-status"]);
+    stepPitLane(state, frame.ok("race.on-pit-road"), "race.on-pit-road", emit);
   },
 });

@@ -195,10 +195,10 @@ describe("IRacingIbtReader", () => {
   });
   test("routes decoded native iRacing warnings through live voice delivery", async () => {
     const recording = createRecording("native-damage.ibt", [
-      { sessionTime: 10, sessionTick: 600, speed: 50, lapDistancePct: 0.2, engineWarnings: 0, pitRepairLeft: 0, pitOptRepairLeft: 0 },
-      { sessionTime: 13, sessionTick: 603, speed: 50, lapDistancePct: 0.3, engineWarnings: 0x80000004, pitRepairLeft: 8.5, pitOptRepairLeft: 0 },
-      { sessionTime: 16.01, sessionTick: 606, speed: 50, lapDistancePct: 0.4, engineWarnings: 0x80000004, pitRepairLeft: 5.49, pitOptRepairLeft: 0 },
-      { sessionTime: 16.02, sessionTick: 607, speed: 50, lapDistancePct: 0.41, engineWarnings: 0x80000004, pitRepairLeft: 5.48, pitOptRepairLeft: 0 },
+      { sessionTime: 70, sessionTick: 4200, speed: 50, lapDistancePct: 0.2, engineWarnings: 0, pitRepairLeft: 0, pitOptRepairLeft: 0 },
+      { sessionTime: 73, sessionTick: 4203, speed: 50, lapDistancePct: 0.3, engineWarnings: 0x80000004, pitRepairLeft: 8.5, pitOptRepairLeft: 0 },
+      { sessionTime: 76.01, sessionTick: 4206, speed: 50, lapDistancePct: 0.4, engineWarnings: 0x80000004, pitRepairLeft: 5.49, pitOptRepairLeft: 0 },
+      { sessionTime: 76.02, sessionTick: 4207, speed: 50, lapDistancePct: 0.41, engineWarnings: 0x80000004, pitRepairLeft: 5.48, pitOptRepairLeft: 0 },
     ]);
     try {
       const reader = new IRacingIbtReader(recording.path);

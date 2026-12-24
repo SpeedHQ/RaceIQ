@@ -2,7 +2,7 @@ import type { TelemetryVariableId } from "@raceiq/shared/telemetry/catalog/gener
 import { enumCode } from "../common";
 import { isPitStatus } from "../status";
 import { defineHandler, type Emit } from "../types";
-import { createTimedRaceClock, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
+import { createTimedRaceClock, lapLimit, limitedSessionSeconds, stepTimedRaceClock, type TimedRaceClock } from "./timed-race-clock";
 
 interface Reader {
   hasFresh(id: string): boolean;
@@ -33,8 +33,10 @@ interface PositionStep {
   previous: unknown;
 }
 
-const positionStep = (frame: Reader, context: { pit: boolean }, state: EdgeState<unknown>): PositionStep | null => {
-  const current = freshValue<number>(frame, "race.race-position");
+type PositionId = "race.race-position" | "race.player-class-position";
+
+const positionStep = (frame: Reader, context: { pit: boolean }, state: EdgeState<unknown>, id: PositionId = "race.race-position"): PositionStep | null => {
+  const current = freshValue<number>(frame, id);
   if (!state.armed) {
     state.armed = true;
     state.previous = current;
@@ -58,6 +60,18 @@ export const positionOverall = defineHandler({
     const step = positionStep(frame, context, state);
     if (step === null || !validPosition(step.previous)) return;
     emit("position-changed", { position: step.position, previous: step.previous, scope: "overall" }, ["race.race-position"]);
+  },
+});
+
+export const positionInClass = defineHandler({
+  event: "position-changed", method: "class position change with a known previous position",
+  requires: ["race.player-class-position"], readiness: [], optional: ["motion.speed"],
+  emits: ["position-changed"],
+  createState: () => edgeState<unknown>(),
+  run({ frame, context }, state, emit) {
+    const step = positionStep(frame, context, state, "race.player-class-position");
+    if (step === null || !validPosition(step.previous)) return;
+    emit("position-changed", { position: step.position, previous: step.previous, scope: "class" }, ["race.player-class-position"]);
   },
 });
 
@@ -484,28 +498,50 @@ export const lastLapFlagRaised = defineHandler({
   },
 });
 
-interface FlagBit {
-  whiteBit: number;
+const LEADER_WHITE_LAG_MS = 2_000;
+
+interface WhiteFlagLapState {
+  lap?: number;
+  crossedAtMs?: number;
+  white?: boolean;
+  announced: boolean;
 }
 
-export const sessionFlagWhite = (flags: FlagBit) => defineHandler({
-  event: "final-lap", method: "white flag bit rises in a race",
-  requires: [], readiness: ["session.session-state"], optional: ["session.session-flags", "session.session-type", "timing.lap-number"],
+const restartWhiteFlagLap = (state: WhiteFlagLapState): void => {
+  state.lap = undefined;
+  state.crossedAtMs = undefined;
+  state.white = undefined;
+  state.announced = false;
+};
+
+const justCrossedAsLeader = (state: WhiteFlagLapState, leads: boolean, sessionTimeMs: number): boolean =>
+  leads && state.crossedAtMs !== undefined && sessionTimeMs - state.crossedAtMs <= LEADER_WHITE_LAG_MS;
+
+/** The white flag comes out when the leader starts the last lap; anyone else starts theirs at their own next crossing. */
+const whiteFlagLapStarted = (state: WhiteFlagLapState, lap: number, white: boolean, leads: boolean, sessionTimeMs: number): boolean => {
+  if (state.lap !== undefined && lap < state.lap) restartWhiteFlagLap(state);
+  const crossed = state.lap !== undefined && lap > state.lap;
+  const rose = state.white === false && white;
+  state.lap = lap;
+  state.white = white;
+  if (crossed) state.crossedAtMs = sessionTimeMs;
+  return white && (crossed || (rose && justCrossedAsLeader(state, leads, sessionTimeMs)));
+};
+
+export const finalLapOnWhiteFlagCrossing = (flags: { whiteBit: number; checkeredBit: number }) => defineHandler({
+  event: "final-lap", method: "own line crossing under the white session flag in a race",
+  requires: [], readiness: ["session.session-state"], optional: ["session.session-flags", "session.session-type", "timing.lap-number", "race.race-position"],
   emits: ["final-lap"],
-  createState: () => edgeState<boolean>(),
-  run({ frame }, state, emit) {
+  createState: (): WhiteFlagLapState => ({ announced: false }),
+  run({ frame, sessionTimeMs }, state, emit) {
+    if (!isRace(frame)) return restartWhiteFlagLap(state);
     const bits = freshValue<number>(frame, "session.session-flags");
-    const white = typeof bits === "number" && Number.isFinite(bits) ? (bits & flags.whiteBit) !== 0 : undefined;
-    if (!state.armed) {
-      state.armed = true;
-      state.previous = white;
-      return;
-    }
-    const previous = state.previous;
-    state.previous = white;
-    if (white !== true || previous !== false || !isRace(frame)) return;
     const lap = freshValue<number>(frame, "timing.lap-number");
-    emit("final-lap", Number.isInteger(lap) ? { lap: lap as number } : {}, ["session.session-flags", "session.session-type"]);
+    if (!finite(bits) || !finite(lap) || !Number.isInteger(lap)) return;
+    const started = whiteFlagLapStarted(state, lap, (bits & flags.whiteBit) !== 0, freshValue<number>(frame, "race.race-position") === 1, sessionTimeMs);
+    if (!started || state.announced || (bits & flags.checkeredBit) !== 0) return;
+    state.announced = true;
+    emit("final-lap", { lap }, ["session.session-flags", "session.session-type", "timing.lap-number"]);
   },
 });
 
@@ -866,6 +902,18 @@ export const accRaceTime = (phases: { running: number }) => defineHandler({
   },
 });
 
+export const sessionClockInTimeLimitedRace = (phases: { racing: number }) => defineHandler({
+  event: "race-time-remaining", method: "session clock crosses a time milestone in a running race with a time limit and no lap limit",
+  requires: ["timing.session-time-remain", "race.is-race-on", "session.session-type", "session.session-state"], readiness: [], optional: ["timing.total-laps"],
+  emits: ["race-time-remaining"],
+  createState: () => edgeState<RaceTimeState>(),
+  run({ frame }, state, emit) {
+    const active = isRaceOn(frame) && isRace(frame) && frame.ok("session.session-state") === phases.racing && lapLimit(frame) === undefined;
+    const step = raceTimeStep(state, active, limitedSessionSeconds(frame));
+    if (step !== null) emitRaceTime(emit, step, ["timing.session-time-remain", "race.is-race-on", "session.session-type", "session.session-state"]);
+  },
+});
+
 export const timedRaceMillisecondClock = defineHandler({
   event: "race-time-remaining", method: "millisecond session clock crosses a time milestone in a race run to time",
   requires: ["timing.session-time-left-ms", "race.is-timed-race", "race.is-race-on"], readiness: [],
@@ -889,16 +937,18 @@ interface FlagFinishState {
   finished: boolean;
 }
 
-const racePosition = (frame: Reader): number | undefined => {
-  const value = freshValue<number>(frame, "race.race-position");
+const racePosition = (frame: Reader, id: PositionId = "race.race-position"): number | undefined => {
+  const value = freshValue<number>(frame, id);
   return Number.isInteger(value) && (value as number) >= 1 ? value as number : undefined;
 };
 
-const emitRaceFinished = (emit: Emit<"race-finished", "race-finished">, position: number | undefined, evidence: TelemetryVariableId[]): void => {
+const emitRaceFinished = (
+  emit: Emit<"race-finished", "race-finished">, position: number | undefined, evidence: TelemetryVariableId[], positionId: PositionId = "race.race-position",
+): void => {
   emit(
     "race-finished",
     position === undefined ? {} : { position },
-    position === undefined ? evidence : [...evidence, "race.race-position"],
+    position === undefined ? evidence : [...evidence, positionId],
   );
 };
 
@@ -963,16 +1013,17 @@ export const raceFinishedOnCheckeredFlagStatusGatedBySessionState = defineHandle
   },
 });
 
-export const raceFinishedOnCheckeredSessionFlag = (flags: { checkeredBit: number }) => defineHandler({
-  event: "race-finished", method: "checkered session flag bit plus the player's own line crossing",
-  requires: ["session.session-flags", "timing.lap-number", "session.session-type", "race.race-position"], readiness: [], optional: [],
+export const raceFinishedInClassOnCheckeredSessionFlag = (flags: { checkeredBit: number }) => defineHandler({
+  event: "race-finished", method: "checkered session flag bit plus the player's own line crossing, with class position",
+  requires: ["session.session-flags", "timing.lap-number", "session.session-type", "race.race-position", "race.player-class-position"], readiness: [], optional: [],
   emits: ["race-finished"],
   createState: () => edgeState<FlagFinishState>(),
   run({ frame, sessionTimeMs }, state, emit) {
     const bits = freshValue<number>(frame, "session.session-flags");
     const checkered = typeof bits === "number" && Number.isFinite(bits) ? (bits & flags.checkeredBit) !== 0 : undefined;
     const step = checkeredFinishStep(frame, sessionTimeMs, state, checkered);
-    if (step !== null) emitRaceFinished(emit, step.position, ["session.session-flags", "timing.lap-number", "session.session-type"]);
+    if (step === null) return;
+    emitRaceFinished(emit, racePosition(frame, "race.player-class-position"), ["session.session-flags", "timing.lap-number", "session.session-type"], "race.player-class-position");
   },
 });
 

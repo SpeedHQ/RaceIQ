@@ -50,7 +50,8 @@ export interface IRacingExtendedData {
   pitOptRepairLeft?: number;
   carIdxPosition?: readonly number[];
   carIdxClassPosition?: readonly number[];
-  incidents: number;
+  /** Driver's session incident points; absent when not captured. */
+  incidents?: number;
   trackWetness: number;
   pitTireTemperatureAvailable?: boolean;
   pitTireWearAvailable?: boolean;

@@ -7,7 +7,8 @@ const derivation = getBuiltinTelemetryDerivation("timing.competitor.relative-gap
 interface Inputs {
   estimated?: number[];
   fraction?: number[];
-  location?: number[];
+  location?: (number | string)[];
+  cars?: number[];
   paceCar?: boolean[];
   classLap?: number[];
   player?: number;
@@ -18,6 +19,7 @@ function evaluate(inputs: Inputs): unknown {
     "timing.competitor.estimated-time": inputs.estimated,
     "timing.competitor.lap-fraction": inputs.fraction,
     "race.competitor.track-location": inputs.location,
+    "race.competitor.car-index": inputs.cars,
     "race.competitor.is-pace-car": inputs.paceCar,
     "timing.competitor.class-estimated-lap-time": inputs.classLap,
   };
@@ -70,6 +72,18 @@ describe("timing.competitor.relative-gap derivation", () => {
       player: 0,
     });
     expect(result).toEqual([0, null, null, null, -4]);
+  });
+
+  test("matches roster-ordered named locations to their cars", () => {
+    expect(evaluate({
+      estimated: [0, 10, 0, 13, 14, 15],
+      fraction: [-1, 0.1, -1, 0.13, 0.14, 0.15],
+      location: ["track", "track", "off-track", "pit-stall"],
+      cars: [1, 3, 4, 5],
+      paceCar: [true, false, false, false, false, false],
+      classLap: [LAP, LAP, LAP, LAP, LAP, LAP],
+      player: 3,
+    })).toEqual([null, 3, null, 0, null, -2]);
   });
 
   test("returns all null when the player is missing, not in world or the pace car", () => {
