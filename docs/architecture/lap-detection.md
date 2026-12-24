@@ -31,7 +31,10 @@ decisions in `boundaries.ts`:
   `LastLap`.
 
 A decreasing `TimestampMS` within one lap marks that lap as `rewind`. A
-packet-rate filter suppresses low-rate menu/post-race trickle. The detector also
+packet-rate filter suppresses low-rate menu/post-race trickle after two seconds in
+a row below 10 packets. It counts packets by arrival time, so a busy server does not
+make queued packets look like a trickle, and F1's default 20 packets per second counts as
+racing. The detector also
 tracks fuel and tyre-wear history and can report debug state.
 
 ### Game lifecycle policy

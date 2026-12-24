@@ -142,8 +142,8 @@ export async function writeSegmentedNativeCapture(dataDir: string, sessionId: nu
   await writeFile(rawFile, Buffer.concat(records));
   const database = resolve(dataDir, "app.db");
   const update = spawn("bun", ["-e",
-    'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run("UPDATE sessions SET raw_file=?, capture_format_version=1, capture_layout_version=NULL, capture_manifest_file=NULL, capture_archive_file=NULL WHERE id=?", [process.argv[3], Number(process.argv[2])]); db.close();',
-    database, String(sessionId), rawFile]);
+    'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1]); db.run("PRAGMA busy_timeout=5000"); db.run("UPDATE sessions SET raw_file=?, capture_format_version=1, capture_layout_version=NULL, capture_manifest_file=NULL, capture_archive_file=NULL WHERE id=?", [process.argv[3], Number(process.argv[2])]); db.close();',
+    database, String(sessionId), rawFile], { stdio: "inherit" });
   const code = await new Promise<number | null>((resolveExit, reject) => {
     update.once("error", reject);
     update.once("exit", resolveExit);
