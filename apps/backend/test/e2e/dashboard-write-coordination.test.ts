@@ -718,7 +718,7 @@ test("IBT E1–E5: separate imports retain measured geography and optional brake
         ["motion.latitude", 42.56038796677783], ["motion.longitude", -2.1656309237694855],
         ["motion.altitude", 427.71051025390625], ["motion.yaw-north", 0.5409646034240723],
         ["engine.current-engine-rpm", 6366.2939453125], ["timing.current-race-time", 794.8166666697496],
-        ["motion.speed", native!.values.Speed], ["motion.yaw", -Number(native!.values.Yaw)],
+        ["motion.speed", native!.values.Speed], ["motion.yaw", Number(native!.values.Yaw)],
         ["inputs.accel", Math.round(Number(native!.values.Throttle) * 255)],
         ["inputs.brake", Math.round(Number(native!.values.Brake) * 255)],
         ["inputs.steer", Math.round(Math.max(-1, Math.min(1, -Number(native!.values.SteeringWheelAngle) / Math.abs(Number(native!.values.SteeringWheelAngleMax)))) * 127)],

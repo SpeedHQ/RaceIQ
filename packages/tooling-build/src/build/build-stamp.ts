@@ -18,6 +18,7 @@ const COMPILE_ENTRIES = [
   "packages/lap-replay/server/scene-worker.ts",
   "packages/lap-replay/server/scene-engine/decode-worker.ts",
   "apps/backend/src/session-capture/live-worker-entry.ts",
+  "apps/backend/src/driver-profile/lap-worker-entry.ts",
   "packages/backend-core/session-capture/lmu-opponent-index-worker.ts",
   "packages/game-lmu/src/duckdb-worker.ts",
 ];

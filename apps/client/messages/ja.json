@@ -4339,6 +4339,7 @@
   "driver_comparison_caption": "{from}以降の直近90日間を、その前の90日間と比較。両期間の{eligible}ラップ中{analysed}ラップを分析済み。",
   "driver_details": "詳細",
   "driver_details_failed": "詳細を読み込めませんでした。",
+  "background_processing": "バックグラウンドで処理中…",
   "driver_duration": "{hours}時間{minutes}分",
   "driver_empty_no_laps": "まだラップがありません。数周走ってプロフィールを作り始めましょう。",
   "driver_empty_no_recent_laps": "過去180日間のラップがありません。現在の調子を測るには、もう一度走行してください。",

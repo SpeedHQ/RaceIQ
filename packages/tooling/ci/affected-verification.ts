@@ -130,8 +130,12 @@ function plan(mode: "full" | "affected", reason: string, selected: Set<string>, 
   const expected = {
     build,
     "macos-desktop": desktop,
+    "windows-desktop": desktop,
     test: true,
+    "test-suites": true,
+    "test-recordings": scope !== "pr",
     changelog: scope === "pr",
+    fallow: scope === "pr",
     "playwright-e2e": browserMatrix.length > 0 || nativeWebgpu,
     "visual-regression": responsive || storybook,
   };

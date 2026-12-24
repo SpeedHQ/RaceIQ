@@ -4339,6 +4339,7 @@
   "driver_comparison_caption": "Останні 90 днів, з {from}, порівняно з попередніми 90 днями. Проаналізовано кіл за обидва періоди: {analysed} з {eligible}.",
   "driver_details": "Подробиці",
   "driver_details_failed": "Не вдалося завантажити подробиці.",
+  "background_processing": "Обробка у фоновому режимі…",
   "driver_duration": "{hours} год {minutes} хв",
   "driver_empty_no_laps": "Кіл ще немає. Проїдьте кілька, щоб почати профіль.",
   "driver_empty_no_recent_laps": "За останні 180 днів кіл немає. Поверніться на трасу, щоб виміряти поточну форму.",

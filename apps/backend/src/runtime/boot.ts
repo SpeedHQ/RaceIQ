@@ -42,6 +42,7 @@ import { registerDriverProfileLapNotifier } from "@raceiq/backend-core/driver-pr
 import { registerTrackSegmentsResolver } from "@raceiq/backend-core/live-strategy/segment-tracker";
 import { resolveTrackSegments } from "@raceiq/tracks-catalogue/server";
 import { notifyDriverProfileLap } from "../driver-profile/runner";
+import { driverLapPool } from "../driver-profile/lap-worker-pool";
 import { DashboardAuth, setDashboardAuth } from "@raceiq/backend-core/runtime/dashboard-auth";
 import { configureHttpAccess, httpAccess } from "./http-access";
 import { interruptActiveStrategyStints, publishStrategyChanges, subscribeStrategyHistory } from "@raceiq/race-strategy-core/server";
@@ -184,6 +185,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
     getNativeSources: () => nativeSources,
     getStartupWorker: () => startupWorker,
     stopClassificationMigrationWorker: () => classificationWorker?.stop(),
+    stopDriverLapPool: () => driverLapPool.close(),
     stopLiveEngineerVoicePackChecks: () => {
       stopLiveEngineerVoicePackChecks?.();
       liveEngineerTtsEngine.stop();
@@ -196,6 +198,7 @@ export async function bootServer(options: BootOptions = {}): Promise<RunningServ
   });
   if (desktop) setStdoutClosedHandler(() => requestShutdown("SIGTERM"));
   setDashboardPublicationNotifier(() => wsManager.notifyDashboardUpdated());
+  driverLapPool.onActivityChange((active) => wsManager.setBackgroundProcessing("driver-profile-laps", active));
   if (!dumpMode) {
     // Fence startup cleanup before telemetry listeners accept live sessions.
     const startupSessionIdHighWater = await getSessionIdHighWater();

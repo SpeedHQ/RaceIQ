@@ -4339,6 +4339,7 @@
   "driver_comparison_caption": "पिछले 90 दिन, {from} से, उससे पहले के 90 दिनों की तुलना में। दोनों अवधियों के {eligible} में से {analysed} लैप्स का विश्लेषण हुआ।",
   "driver_details": "विवरण",
   "driver_details_failed": "विवरण लोड नहीं हो सका।",
+  "background_processing": "बैकग्राउंड में प्रोसेस हो रहा है…",
   "driver_duration": "{hours} घं {minutes} मिनट",
   "driver_empty_no_laps": "अभी कोई लैप नहीं। अपनी प्रोफ़ाइल शुरू करने के लिए कुछ लैप्स चलाएँ।",
   "driver_empty_no_recent_laps": "पिछले 180 दिनों में कोई लैप नहीं। अपनी मौजूदा फ़ॉर्म मापने के लिए फिर ड्राइव करें।",

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { initGameAdapters } from "@raceiq/game-catalogs/games/init";
 import { LMULiveDashboard } from "../src/components/lmu/LMULiveDashboard";
 import { TrackDetail } from "@raceiq/tracks-catalogue/ui"
+import { RaceStrategyHostProvider } from "../src/features/race-strategy-host";
 import { TracksCatalogueHostProvider } from "../src/features/tracks-catalogue-host";
 import { useCarName } from "../src/hooks/catalog-queries";
 import { useTrackBoundaries, useTrackName, useTrackOutline, useTrackSectorBoundaries, useTrackSectors } from "../src/hooks/track-queries";
@@ -135,6 +136,7 @@ describe("LMU Hono identity requests", () => {
         "/api/track-outline/spa_2023%2Fspawec",
         "/api/track-sectors/spa_2023%2Fspawec",
         "/api/track-sector-boundaries/spa_2023%2Fspawec",
+        "/api/track-boundaries/spa_2023%2Fspawec",
         "/api/tracks/spa_2023%2Fspawec/all-laps",
       ].sort());
     });
@@ -154,10 +156,10 @@ describe("LMU Hono identity requests", () => {
     telemetryStore.setState((state) => ({ ...state, telemetryView: view, sessionLaps: [] }));
     try {
       await withIdentityRoutes(trackId, carId, async ({ queries, urls, render }) => {
-        render(createElement(LMULiveDashboard));
+        render(createElement(RaceStrategyHostProvider, { children: createElement(LMULiveDashboard) }));
         const names = queries.getQueryCache().getAll().filter((query) => query.queryKey[0] === "track-name" || query.queryKey[0] === "car-name");
         await Promise.all(names.map((query) => query.fetch()));
-        const markup = render(createElement(LMULiveDashboard));
+        const markup = render(createElement(RaceStrategyHostProvider, { children: createElement(LMULiveDashboard) }));
         expect(markup).toContain("Circuit de Spa-Francorchamps");
         expect(markup).toContain("Ferrari 499P 2023");
         expect(urls.map((url) => url.pathname).sort()).toEqual([

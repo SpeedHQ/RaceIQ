@@ -4339,6 +4339,7 @@
   "driver_comparison_caption": "90 derniers jours, depuis le {from}, comparés aux 90 jours précédents. {analysed} tours analysés sur {eligible} pour les deux périodes.",
   "driver_details": "Détails",
   "driver_details_failed": "Impossible de charger les détails.",
+  "background_processing": "Traitement en arrière-plan…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "Aucun tour pour l’instant. Faites quelques tours pour commencer votre profil.",
   "driver_empty_no_recent_laps": "Aucun tour au cours des 180 derniers jours. Reprenez le volant pour mesurer votre forme actuelle.",

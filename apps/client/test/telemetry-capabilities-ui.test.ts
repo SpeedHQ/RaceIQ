@@ -361,7 +361,7 @@ describe("telemetry capability UI", () => {
 
   test.each([
     ["ams2", 0, "R"], ["ams2", 11, "N"], ["ams2", 1, "1"], ["ams2", 2, "2"], ["ams2", 6, "6"],
-    ["f1-2025", 0, "R"], ["f1-2025", 1, "N"], ["f1-2025", 2, "1"], ["f1-2025", 3, "2"],
+    ["f1-2025", 0, "R"], ["f1-2025", 11, "N"], ["f1-2025", 1, "1"], ["f1-2025", 2, "2"],
   ] as const)("formats %s portable gear %i as %s", (simulator, gear, label) => {
     const markup = renderToStaticMarkup(
       createElement(QueryClientProvider, { client: new QueryClient() },
@@ -456,9 +456,9 @@ describe("telemetry capability UI", () => {
     expect(used).toContain("background-color:");
   });
 
-  test("forwards available AMS2 pressures into the live tire grid", () => {
+  test("forwards available AMS2 pressures into the combo dash tire grid", () => {
     const markup = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() },
-      createElement(LiveTelemetry, { mode: "driver", view: liveView("ams2", {
+      createElement(ComboDash, { sectors: null, pit: null, unitSystem: "metric", view: liveView("ams2", {
         tires: { pressurePsi: { fl: 25.32, fr: 26.04, rl: 25.7, rr: 25.9 } },
       }) })));
     expect(markup).toContain("25.3");
