@@ -9,7 +9,7 @@ import { indexTelemetrySchema, readIndexedValue } from "@raceiq/frontend-pure/li
 import type { LiveTelemetryView } from "@raceiq/frontend-pure/live-telemetry-view";
 import { carDamageFromView, hasDamageReading, type CarDamage } from "@raceiq/frontend-pure/car-damage";
 import { hasSemantic } from "./overlay-widgets/timing-common";
-import { FUEL_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
+import { FUEL_WIDGET_SEMANTICS, RACE_ORDER_WIDGET_SEMANTICS, TIRES_WIDGET_SEMANTICS } from "./overlay-widget-semantics";
 import type { OverlayConfig } from "./streaming-config";
 
 export interface OverlayCompetitor {
@@ -308,8 +308,8 @@ function projectWeather(view: LiveTelemetryView): OverlayData["weather"] {
   };
 }
 
-function projectRace(view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "nearby" | "raceDataStatus"> {
-  if (view.simulator !== "f1-2025") return { standings: [], nearby: [], raceDataStatus: "unsupported" };
+function projectRace(schema: LiveTelemetrySchemaMessageV1, view: LiveTelemetryView, racePosition: number | undefined): Pick<OverlayData, "standings" | "nearby" | "raceDataStatus"> {
+  if (!RACE_ORDER_WIDGET_SEMANTICS.some((id) => hasSemantic(schema, id))) return { standings: [], nearby: [], raceDataStatus: "unsupported" };
   const candidates = view.competitors.flatMap((competitor, sourceIndex) => positiveInteger(competitor.position)
     ? [{ sourceIndex, position: competitor.position, name: typeof competitor.name === "string" ? competitor.name : undefined, gapToLeaderS: finite(competitor.gapToLeaderS) ? competitor.gapToLeaderS : undefined, isPlayer: competitor.position === racePosition }]
     : []);
@@ -397,7 +397,7 @@ export function projectOverlayData(
   const tiresDataStatus = overlayTiresStatus(activeSchema, tires);
   const fuelDataStatus = overlayFuelStatus(activeSchema, activeView, fuel);
 
-  const { standings, nearby, raceDataStatus } = projectRace(activeView, racePosition);
+  const { standings, nearby, raceDataStatus } = projectRace(activeSchema, activeView, racePosition);
   return {
     inputFrame: { streamId: activeFrame.streamId, sessionId: activeFrame.sessionId, sequence: activeFrame.sequence },
     status: "live", simulator: activeView.simulator, speed, speedUnit, gear, rpm, rpmFraction,
