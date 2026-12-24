@@ -13,20 +13,20 @@
       "trap": "Over-braking and losing momentum into the following section"
     },
     {
-      "key": "arrabbiata-1-2",
-      "name": "Arrabbiata 1 & 2",
-      "numbers": [8],
-      "type": "two of the quickest corners on the circuit, taken close to flat-out",
-      "technique": "Minimal steering input, trust the grip, commit fully",
-      "trap": "Any lift or correction at this speed scrubs enormous time"
-    },
-    {
       "key": "casanova-savelli",
       "name": "Casanova-Savelli",
       "numbers": [6],
       "type": "fast, technical downhill-to-uphill complex",
       "technique": "Smooth, rhythmic direction changes, carry momentum through the sequence",
       "trap": "Over-driving any single apex disrupts the whole complex"
+    },
+    {
+      "key": "arrabbiata-1-2",
+      "name": "Arrabbiata 1 & 2",
+      "numbers": [8, 9],
+      "type": "two of the quickest corners on the circuit, taken close to flat-out",
+      "technique": "Minimal steering input, trust the grip, commit fully",
+      "trap": "Any lift or correction at this speed scrubs enormous time"
     },
     {
       "key": "bucine",

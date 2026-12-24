@@ -24,8 +24,8 @@
       "key": "old-hairpin",
       "name": "Old Hairpin",
       "numbers": [4],
-      "type": "tight, slow corner at the bottom of the hill",
-      "technique": "Hard braking after the fast downhill section, patient throttle on exit",
+      "type": "medium-speed right at the bottom of the hill",
+      "technique": "Brake in a straight line after the Craner Curves, then carry speed toward Starkey's Bridge",
       "trap": "Carrying too much speed from Craner Curves and missing the braking point"
     },
     {
@@ -40,8 +40,8 @@
       "key": "coppice",
       "name": "Coppice",
       "numbers": [8],
-      "type": "medium-speed final corner",
-      "technique": "Late apex, clean exit is critical — feeds the run to the line",
+      "type": "medium-speed right onto Starkey's Straight",
+      "technique": "Late apex, clean exit is critical — feeds the fastest straight on the lap",
       "trap": "Poor exit here costs time down the entire straight"
     }
   ],
