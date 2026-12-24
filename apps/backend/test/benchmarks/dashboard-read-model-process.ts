@@ -36,7 +36,7 @@ function assertEquivalent(actual: unknown, expected: unknown, label: string): vo
   for (const [key, value] of Object.entries(expected)) assertEquivalent(Reflect.get(actual, key), value, `${label}.${key}`);
 }
 function assertDashboardMetrics(actual: DashboardResponse, expected: DashboardResponse): void {
-  for (const key of ["coverage", "cards", "totals", "calendar", "trackDistribution", "favouriteTrack", "favouriteCar", "consistency", "sessionTypes", "podiums", "recentSessions", "latestRecapSessionId"] as const) {
+  for (const key of ["coverage", "cards", "totals", "calendar", "trackDistribution", "favouriteTrack", "favouriteCar", "consistency", "sessionTypes", "podiums", "recentSessions", "latestSession", "latestRecapSessionId", "activity", "game"] as const) {
     assertEquivalent(actual[key], expected[key], key);
   }
   assert(actual.recentSessions.length <= 10, "recent session limit exceeds 10");
@@ -272,7 +272,7 @@ if (mode === "cold-one") {
       const coldP95 = percentile(coldSamples.map((sample) => sample.elapsedMs), 0.95);
       const latencyBudget = scope === "recap" ? 200 : lapCount <= 100_000 ? 150 : 300;
       const coldBudget = lapCount <= 100_000 ? 750 : 1_500;
-      const statementBudget = scope === "recap" ? 8 : 12;
+      const statementBudget = scope === "recap" ? 8 : request.gameId ? 13 : 12;
       records.push({ scope, period: periodLabel, request, sourceCounts, warmups: 5, measuredRequests: 30, warmP50Ms: p50, warmP95Ms: p95,
         coldP50Ms: coldP50, coldP95Ms: coldP95,
         coldStatementCounts: coldSamples.map((sample) => sample.sql.statements), coldRowsReturned: coldSamples.map((sample) => sample.sql.rowsReturned),

@@ -1,0 +1,44 @@
+.game-brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.game-brand img { height: 38px; max-width: 128px; object-fit: contain; }
+.game-error { margin-top: 14px; color: var(--status-danger); font-size: 13px; }
+
+.game-grid .dash-table { margin-top: 10px; }
+.game-grid .game-bests { margin-top: 8px; }
+.game-bests td { vertical-align: middle; }
+.game-bests td:first-child { width: 52px; height: 49px; }
+.game-bests td a:hover { color: var(--app-accent); }
+.game-bests .game-bests-track { width: 38px; height: 30px; }
+.game-bests .game-bests-lap { font-size: 15px; font-weight: 600; }
+
+.game-cars { --frame-width: 132px; --frame-height: 70px; display: grid; margin-top: 8px; }
+.game-cars li { display: grid; grid-template-columns: var(--frame-width) minmax(0, 1fr); align-items: center; gap: 18px; padding: 10px 0; border-top: 1px solid var(--dash-line); }
+.game-cars li:first-child { border-top: 0; }
+.game-cars li[data-no-image] { grid-template-columns: minmax(0, 1fr); }
+.game-cars p { margin-top: 2px; color: var(--dash-muted); font-size: 13px; }
+.game-car-frame { display: grid; place-items: center; width: var(--frame-width); height: var(--frame-height); }
+.game-car-thumb { width: 100%; border-radius: 4px; }
+.game-car-thumb:is([data-art="photo"], [data-art="render"]) { height: var(--frame-height); object-fit: cover; }
+.game-car-frame > .game-car-thumb[data-art="studio"] { height: var(--frame-height); object-position: 50% 52.05%; }
+.game-car-thumb.car-cutout { position: relative; width: min(100%, var(--frame-height) * var(--car-ratio, 2.5)); mix-blend-mode: lighten; }
+.game-car-share { height: 6px; margin-top: 9px; border-radius: 2px; background: var(--dash-share-track); }
+.game-car-share i { display: block; height: 100%; border-radius: 2px; background: var(--dash-share); }
+.game-cars li:first-child .game-car-share i { background: var(--app-accent); }
+
+.game-grid :is(.game-bests, .game-cars) + .dash-empty { position: static; padding: 24px 0; }
+
+.game-grid > .game-empty { padding: 34px 20px; color: var(--app-text-secondary); text-align: center; }
+.game-dash .game-empty > b { display: block; margin-bottom: 4px; color: var(--app-text); font-size: 16px; font-weight: 700; }
+.game-empty .dash-button { margin-top: 14px; }
+
+@container workspace (max-width: 1280px) and (min-width: 981px) {
+  .game-dash .dash-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .game-dash .dash-totals > div:nth-child(n + 6) { border-top: 1px solid var(--dash-line); }
+  .game-dash .dash-totals > div:nth-child(6) { border-left: 0; }
+}
+@container workspace (max-width: 700px) {
+  .game-brand h1 { font-size: 18px; }
+  .game-brand img { height: 28px; max-width: 84px; }
+  .game-dash .dash-bars li > span:nth-of-type(n) { white-space: normal; }
+  .game-cars { --frame-width: 96px; --frame-height: 52px; }
+  .game-cars li { gap: 12px; }
+}

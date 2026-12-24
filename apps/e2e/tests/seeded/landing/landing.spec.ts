@@ -8,7 +8,7 @@ import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors
 test("global landing cards, period filters, and recent sessions navigate", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { name: "Latest Activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest activity" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 
   for (const game of SEEDED_GAME_CASES) {
@@ -16,8 +16,8 @@ test("global landing cards, period filters, and recent sessions navigate", async
   }
 
   const today = page.getByRole("button", { name: "Today", exact: true });
-  const year = page.getByRole("button", { name: "This Year", exact: true });
-  await expect(page.getByRole("button", { name: "This Week", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const year = page.getByRole("button", { name: "This year", exact: true });
+  await expect(page.getByRole("button", { name: "This week", exact: true })).toHaveAttribute("aria-pressed", "true");
   await today.click();
   await expect(today).toHaveAttribute("aria-pressed", "true");
   await year.click();
@@ -26,9 +26,13 @@ test("global landing cards, period filters, and recent sessions navigate", async
   // Use a canonical fixture for the replay navigation check. The most recent
   // legacy LMU capture intentionally needs explicit car/track assignment.
   // Loading skeletons also render rows, so wait for the actual session action.
-  const recentSession = page.locator("tbody tr")
-    .filter({ has: page.locator('[data-game-brand="acc"]') })
-    .getByRole("button", { name: /^Analyse Session:/ }).first();
+  const homeRow = page.locator(".recent-row:enabled").first();
+  await homeRow.click();
+  await expect(page).toHaveURL(/\/sessions\/\d+\/analyse\/debrief/);
+  await page.goBack();
+  await page.locator('a[data-game-brand="acc"]').click();
+  await expect(page).toHaveURL(/\/acc\/?(?:\?|$)/);
+  const recentSession = page.locator(".recent-row:enabled").first();
   await expect(recentSession).toBeVisible();
   await recentSession.click();
   await expect(page).toHaveURL(/\/(fm23|f125|acc|ac-evo|iracing|lmu)\/sessions\/\d+\/analyse\/debrief(?:\?|$)/);
@@ -69,13 +73,13 @@ for (const game of SEEDED_GAME_CASES) {
     }
     await page.goto(`/${game.prefix}`, { waitUntil: "domcontentloaded" });
     const yearResponsePromise = page.waitForResponse((response) => response.url().includes("/api/dashboard?") && response.request().headers()["x-game-id"] === game.gameId);
-    await page.getByRole("button", { name: "This Year", exact: true }).click();
+    await page.getByRole("button", { name: "This year", exact: true }).click();
     const dashboardResponse = await yearResponsePromise;
     expect(dashboardResponse.ok(), `${game.gameId} dashboard data`).toBe(true);
     const dashboard = await dashboardResponse.json() as DashboardResponse;
     expect(dashboard.recentSessions.length, `${game.gameId} seeded sessions`).toBeGreaterThan(0);
-    const latestSession = dashboard.recentSessions.find((session) => session.id === dashboard.latestRecapSessionId);
-    expect(latestSession, `${game.gameId} recap-eligible seeded session`).toBeDefined();
+    const latestSession = dashboard.latestSession;
+    expect(latestSession, `${game.gameId} recap-eligible seeded session`).not.toBeNull();
     expect(latestSession!.gameId).toBe(game.gameId);
     expect(latestSession!.lapCount).toBeGreaterThan(0);
 
@@ -100,7 +104,7 @@ for (const game of SEEDED_GAME_CASES) {
 
     const latestRun = latestSession!.run;
     if (latestRun) {
-      const latestRunAction = page.getByRole("link", { name: `Replay: ${latestRun.routeName}`, exact: true });
+      const latestRunAction = page.getByRole("link", { name: "Replay", exact: true });
       await expect(latestRunAction).toBeVisible();
       await latestRunAction.click();
       await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/replay/${latestRun.lapId}(?:\\?|$)`));
@@ -108,7 +112,7 @@ for (const game of SEEDED_GAME_CASES) {
       expect(browserErrors.errors, `unexpected browser errors on ${game.prefix} dashboard`).toEqual([]);
       return;
     }
-    const latestSessionAction = page.getByRole("link", { name: new RegExp(`Analyse Session: ${latestSession!.track.name ?? ""}`) });
+    const latestSessionAction = page.getByRole("link", { name: "Analyse session", exact: true });
     await expect(latestSessionAction).toBeVisible();
     await latestSessionAction.click();
     await expect(page).toHaveURL(new RegExp(`/${game.prefix}/sessions/${latestSession!.id}/analyse/debrief(?:\\?|$)`));
@@ -138,13 +142,16 @@ test("landing presents empty state when game has no recorded sessions", async ({
     if (route.request().headers()["x-game-id"] !== "iracing") return route.continue();
     const upstream = await route.fetch();
     const dashboard = await upstream.json() as DashboardResponse;
-    await route.fulfill({ response: upstream, json: { ...dashboard, recentSessions: [], latestRecapSessionId: null } });
+    await route.fulfill({ response: upstream, json: {
+      ...dashboard,
+      totals: { ...dashboard.totals, laps: 0 },
+      recentSessions: [], latestSession: null, latestRecapSessionId: null,
+    } });
   });
 
   await page.goto("/iracing", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("No data", { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Analyse Session:/ })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /^Analyse Session:/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No iRacing laps in this period" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Analyse session", exact: true })).toHaveCount(0);
   expect(browserErrors.errors, "unexpected browser errors in landing empty state").toEqual([]);
 });
 
@@ -160,7 +167,7 @@ test("landing recovers after dashboard API error", async ({ page }) => {
 
   const browserErrors = collectBrowserErrors(page);
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("button", { name: /^Analyse Session:/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Analyse session", exact: true })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(browserErrors.errors, "unexpected browser errors after dashboard recovery").toEqual([]);
 });
