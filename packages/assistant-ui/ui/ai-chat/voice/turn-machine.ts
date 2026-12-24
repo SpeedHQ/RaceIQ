@@ -82,8 +82,9 @@ function finishUtterance(state: TurnState, utterance: number, text: string): Tra
 }
 
 function interruptReply(state: TurnState): Transition {
-  if (!isReplying(state)) return transition(state, {});
-  return transition(state, { phase: "listening", utterance: state.utterance && { ...state.utterance, heard: true } }, { type: "cancel" });
+  const utterance = state.utterance && { ...state.utterance, heard: true };
+  if (!isReplying(state)) return transition(state, { utterance });
+  return transition(state, { phase: "listening", utterance }, { type: "cancel" });
 }
 
 function enterPhaseWhen(state: TurnState, allowed: boolean, phase: VoicePhase): Transition {

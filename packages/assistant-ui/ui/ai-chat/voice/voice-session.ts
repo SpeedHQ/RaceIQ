@@ -2,6 +2,7 @@ import type { AssistantRuntime } from "@assistant-ui/react";
 import { VOICE_CHAT_MAX_KEY_TERMS, type VoiceChatClientMessage, type VoiceChatMode, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
 import type { AssistantUiSpeechPlayer, AssistantUiVoiceHost } from "../../../contracts";
 import { type Capture, type CaptureFrame, microphoneError, microphoneSupported, openCapture } from "./capture";
+import { isEcho, spokenWords } from "./echo";
 import { SentenceSplitter } from "./sentences";
 import { type SpeechNotice, SpeechQueue } from "./speech-queue";
 import { INITIAL_TURN, reduceTurn, type TurnEffect, type TurnEvent, type TurnState } from "./turn-machine";
@@ -48,6 +49,8 @@ export class VoiceSession {
   private loudMs = 0;
   private quietMs = 0;
   private held = false;
+  private spoken: string[] = [];
+  private radioOverlap = false;
   private noiseFloor = 0;
   private pendingText: string | null = null;
   private cancelling: Promise<void> | null = null;
@@ -115,7 +118,7 @@ export class VoiceSession {
       this.unsubscribeThread = this.thread.subscribe(() => this.guardReplay(id));
     }
     this.update({ replayId: id, notice: null });
-    this.speech?.push(sentences);
+    this.speak(sentences);
     this.speech?.finish();
   }
 
@@ -181,6 +184,7 @@ export class VoiceSession {
 
   setCallout(active: boolean): void {
     this.callout = active;
+    if (active) this.radioOverlap = true;
     this.speech?.setPaused(active || this.held);
   }
 
@@ -270,15 +274,28 @@ export class VoiceSession {
         return;
       case "speech-start":
         this.hearing = true;
+        this.radioOverlap = this.callout;
         this.dispatch(message);
         return;
       case "final":
         this.hearing = false;
+        this.interruptWithWords(message, 1);
         this.dispatch(message);
         return;
       case "partial":
+        this.interruptWithWords(message, 2);
         this.dispatch(message);
     }
+  }
+
+  /** Echo cancellation can duck speech over a reply below the loudness threshold, so recognised words interrupt as well. */
+  private interruptWithWords({ utterance, text }: { utterance: number; text: string }, minWords: number): void {
+    const { mode, utterance: current } = this.snapshot;
+    if (mode !== "auto" || this.radioOverlap || current?.id !== utterance || current.heard) return;
+    const words = spokenWords(text);
+    if (words.length < minWords || isEcho(words, this.spoken)) return;
+    this.dispatch({ type: "interrupt" });
+    this.holdSpeech(false);
   }
 
   private readThread(): void {
@@ -307,6 +324,7 @@ export class VoiceSession {
 
   private beginReply(): void {
     this.speech?.begin();
+    this.spoken = [];
     this.update({ notice: null, replayId: null });
     this.dispatch({ type: "run-start" });
   }
@@ -314,7 +332,12 @@ export class VoiceSession {
   private speakReply(last: ThreadMessage | undefined, ended: boolean): void {
     if (last?.role !== "assistant") return;
     if (this.reply?.id !== last.id) this.reply = { id: last.id, splitter: new SentenceSplitter() };
-    this.speech?.push(this.reply.splitter.push(replyText(last), ended));
+    this.speak(this.reply.splitter.push(replyText(last), ended));
+  }
+
+  private speak(sentences: string[]): void {
+    this.spoken.push(...sentences.flatMap(spokenWords));
+    this.speech?.push(sentences);
   }
 
   private dispatch(event: TurnEvent): void {

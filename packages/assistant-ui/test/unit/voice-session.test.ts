@@ -168,6 +168,74 @@ describe("voice session", () => {
     expect(thread.cancels).toBe(1);
   });
 
+  async function replying() {
+    const context = chat();
+    await listening(context.session);
+    context.thread.reply("1", "Brake later at turn three. You lose time on the exit. More");
+    await settle();
+    expect(context.session.getSnapshot().phase).toBe("speaking");
+    return context;
+  }
+
+  test("quiet speech over a reply interrupts once words are recognised", async () => {
+    const { thread } = await replying();
+    noise(1, 0.02);
+    expect(thread.cancels).toBe(0);
+    receive({ type: "speech-start", utterance: 2 });
+    receive({ type: "partial", utterance: 2, text: "Wait" });
+    expect(thread.cancels).toBe(0);
+    receive({ type: "partial", utterance: 2, text: "Wait what about" });
+    expect(thread.cancels).toBe(1);
+    receive({ type: "final", utterance: 2, text: "Wait, what about sector two?" });
+    await settle();
+    expect(thread.sent).toEqual(["Wait, what about sector two?"]);
+    expect(thread.cancels).toBe(1);
+  });
+
+  test("a single quiet word interrupts when it ends", async () => {
+    const { thread } = await replying();
+    receive({ type: "speech-start", utterance: 2 });
+    receive({ type: "final", utterance: 2, text: "Stop." });
+    await settle();
+    expect(thread.cancels).toBe(1);
+    expect(thread.sent).toEqual(["Stop."]);
+  });
+
+  test("the reply heard through the speakers does not interrupt itself", async () => {
+    const { session, thread } = await replying();
+    receive({ type: "speech-start", utterance: 2 });
+    receive({ type: "partial", utterance: 2, text: "break later at turn three" });
+    receive({ type: "final", utterance: 2, text: "Break later at turn three, you lose time." });
+    await settle();
+    expect(thread.cancels).toBe(0);
+    expect(thread.sent).toEqual([]);
+    expect(session.getSnapshot().phase).toBe("speaking");
+  });
+
+  test("a radio callout heard by the microphone does not interrupt", async () => {
+    const { session, thread } = await replying();
+    session.setCallout(true);
+    receive({ type: "speech-start", utterance: 2 });
+    session.setCallout(false);
+    receive({ type: "final", utterance: 2, text: "Yellow flag in sector one." });
+    await settle();
+    expect(thread.cancels).toBe(0);
+    expect(thread.sent).toEqual([]);
+  });
+
+  test("quiet words begun over a reply are still sent when the reply ends first", async () => {
+    const { session, thread, playedOut } = await replying();
+    receive({ type: "speech-start", utterance: 2 });
+    thread.change({ isRunning: false });
+    playedOut.resolve();
+    await settle();
+    expect(session.getSnapshot().phase).toBe("listening");
+    receive({ type: "final", utterance: 2, text: "What about sector two?" });
+    await settle();
+    expect(thread.sent).toEqual(["What about sector two?"]);
+    expect(thread.cancels).toBe(0);
+  });
+
   test("muting while holding Talk releases it", async () => {
     const { session } = chat();
     await listening(session, "push-to-talk");

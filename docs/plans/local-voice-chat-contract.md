@@ -107,7 +107,7 @@ An utterance is finalized at 60 seconds. Audio is held in memory only and discar
 
 | ID | Case | Handling | Criteria |
 |---|---|---|---|
-| EC-1 | The microphone hears the reply through speakers | Browser echo cancellation; interruption needs sustained speech; push-to-talk available | VC-4 |
+| EC-1 | The microphone hears the reply through speakers | Browser echo cancellation; interruption needs sustained loud speech or recognised words that are not the reply itself; push-to-talk available | VC-4 |
 | EC-2 | Noise or empty transcript | Send nothing; return to listening | VC-1 |
 | EC-3 | Reply contains Markdown, code or tables | Speak readable prose only; show the full text | VC-2 |
 | EC-4 | Sentence longer than 500 characters | Split at a clause, then at a word | VC-2 |
