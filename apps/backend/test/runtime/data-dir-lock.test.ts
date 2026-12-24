@@ -9,7 +9,11 @@ const children: Bun.Subprocess[] = [];
 const dirs: string[] = [];
 
 function start(dir: string, ...extra: string[]) {
-  const child = Bun.spawn([process.execPath, holder, dir, ...extra], { stdout: "pipe", stderr: "pipe" });
+  return startAs({}, dir, ...extra);
+}
+
+function startAs(env: Record<string, string>, dir: string, ...extra: string[]) {
+  const child = Bun.spawn([process.execPath, holder, dir, ...extra], { stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
   children.push(child);
   return child;
 }
@@ -34,7 +38,54 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
+async function deadPid(): Promise<number> {
+  const child = Bun.spawn([process.execPath, "-e", ""]);
+  await child.exited;
+  return child.pid;
+}
+
+const desktop = (hostPid: number) => ({ RACEIQ_DESKTOP: "1", RACEIQ_DESKTOP_HOST_PID: String(hostPid) });
+
+function records(output: string): Record<string, unknown>[] {
+  return output.split("\n").filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
+}
+
 describe("data directory lock", () => {
+  test.skipIf(process.platform !== "win32")("a desktop start reports a timeout and leaves an orphan that never finishes running", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "raceiq-lock-"));
+    dirs.push(dir);
+    const orphan = startAs(desktop(await deadPid()), dir, "handler");
+    expect(await firstLine(orphan.stdout as ReadableStream<Uint8Array>)).toBe("LOCKED");
+
+    const next = startAs(desktop(process.pid), dir, "handler", "1500");
+    expect(await next.exited).toBe(1);
+    expect(records(await new Response(next.stdout as ReadableStream<Uint8Array>).text())).toEqual([
+      { type: "raceiq-startup-waiting" },
+      { type: "raceiq-startup-blocked", reason: "timeout", folder: resolve(dir), owner: process.cwd(), pid: orphan.pid },
+    ]);
+    expect(orphan.exitCode).toBeNull();
+  }, 30_000);
+
+  test("a desktop start names a server that is not an orphan and never asks it to stop", async () => {
+    for (const env of [{ RACEIQ_DESKTOP: "" }, desktop(process.pid)]) {
+      const dir = mkdtempSync(join(tmpdir(), "raceiq-lock-"));
+      dirs.push(dir);
+      const owner = startAs(env, dir, "handler");
+      const reader = (owner.stdout as ReadableStream<Uint8Array>).getReader();
+      expect(new TextDecoder().decode((await reader.read()).value).trim()).toBe("LOCKED");
+
+      const next = startAs(desktop(process.pid), dir);
+      expect(await next.exited).toBe(1);
+      expect(records(await new Response(next.stdout as ReadableStream<Uint8Array>).text())).toEqual([
+        { type: "raceiq-startup-blocked", reason: "in-use", folder: resolve(dir), owner: process.cwd(), pid: owner.pid },
+      ]);
+      expect(await new Response(next.stderr as ReadableStream<Uint8Array>).text()).toContain(`${process.cwd()}, process ${owner.pid}`);
+      expect(owner.exitCode).toBeNull();
+      const laterOutput = await Promise.race([reader.read(), Bun.sleep(500).then(() => null)]);
+      expect(laterOutput).toBeNull();
+    }
+  }, 30_000);
+
   test("second holder exits nonzero with the in-use error; first is unaffected", async () => {
     const dir = mkdtempSync(join(tmpdir(), "raceiq-lock-"));
     dirs.push(dir);

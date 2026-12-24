@@ -90,8 +90,9 @@ test("Setup chat submits a prompt and renders a streamed response", async ({ pag
   await expect(send).toBeDisabled();
   const inputBounds = (await messageInput.boundingBox())!;
   const sendBounds = (await send.boundingBox())!;
-  expect(sendBounds.x).toBeGreaterThanOrEqual(inputBounds.x + inputBounds.width);
-  expect(sendBounds.y).toBeLessThan(inputBounds.y + inputBounds.height);
+  expect(sendBounds.y).toBeGreaterThanOrEqual(inputBounds.y + inputBounds.height);
+  expect(sendBounds.x).toBeGreaterThan(inputBounds.x + inputBounds.width / 2);
+  expect(sendBounds.x + sendBounds.width).toBeLessThanOrEqual(inputBounds.x + inputBounds.width);
   await expect(page.getByText("Reasoning level: High", { exact: true })).toBeVisible();
   await expect(page.getByText("8 / 922k", { exact: true })).toBeVisible();
   await messageInput.fill(prompt);

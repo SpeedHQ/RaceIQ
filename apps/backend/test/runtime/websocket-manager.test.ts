@@ -5,6 +5,7 @@ import { WebSocketManager, type WSData } from "@raceiq/backend-core/runtime/webs
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { LiveSectorData } from "@raceiq/shared/racing/live/types";
+import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
 
 function socket(send: (value: string) => void = () => {}, radioSink = false) {
   const sent: string[] = [];
@@ -45,6 +46,28 @@ describe("WebSocketManager controls", () => {
     } finally {
       clock.mockRestore();
       manager.removeClient(client);
+    }
+  });
+
+  test("background processing stays active until every source ends, and new clients get only the active state", () => {
+    const manager = new WebSocketManager();
+    const first = socket();
+    manager.addClient(first);
+    manager.setBackgroundProcessing("first", true);
+    manager.setBackgroundProcessing("second", true);
+    manager.setBackgroundProcessing("first", false);
+    const during = socket();
+    manager.addClient(during);
+    manager.setBackgroundProcessing("second", false);
+    const after = socket();
+    manager.addClient(after);
+    try {
+      const states = (client: { sent: string[] }) => client.sent.map((value) => JSON.parse(value)).filter(isBackgroundProcessingNotification).map(({ active }) => active);
+      expect(states(first)).toEqual([true, false]);
+      expect(states(during)).toEqual([true, false]);
+      expect(states(after)).toEqual([]);
+    } finally {
+      for (const client of [first, during, after]) manager.removeClient(client);
     }
   });
 

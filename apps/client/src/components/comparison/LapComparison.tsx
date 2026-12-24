@@ -552,6 +552,11 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
   }, [lapAId, lapBId, referenceMode, opponentLapId, opponentRevision, spectateDistanceRef]);
 
   // Laps filtered to selected track
+  const chatKeyTerms = [
+    trackGroups.find((group) => group.trackId === selectedTrack)?.trackName,
+    carAId == null ? undefined : carNames.get(carAId),
+    carBId == null ? undefined : carNames.get(carBId),
+  ].filter((name): name is string => !!name);
   const trackLaps = selectedTrack != null ? (trackGroups.find((group) => group.trackId === selectedTrack)?.laps ?? []) : [];
 
   // Unique cars on this track
@@ -721,7 +726,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
       </div>
       {comparison?.traces.distance.length && gameId && visibleLapAId && visibleLapBId && visibleLapAId !== visibleLapBId ? (
         <div id="compare-body-spectate" role="tabpanel" aria-labelledby="compare-tab-spectate" hidden={!spectateActive} className={spectateActive ? "flex min-h-[32rem] flex-1 flex-col @5xl/workspace:min-h-0" : "hidden"}>
-          <SpectateSession key={`${gameId}:${visibleLapAId}:${visibleLapBId}`} gameId={gameId} comparison={comparison} active={spectateActive} outline={trackOutline} trackProjection={trackProjection} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance} aiOpen={aiPanelOpen} telemetryOpen={spectateTelemetryOpen} carPanelOpen={spectateCarPanelOpen} onTelemetryOpenChange={setSpectateTelemetryOpen} onCarPanelOpenChange={setSpectateCarPanelOpen} onAiOpenChange={toggleAiPanel} panelHeaderTarget={spectatePanelHeader} cursor={search.lapA === visibleLapAId && search.lapB === visibleLapBId ? search.cursor : undefined} />
+          <SpectateSession chatKeyTerms={chatKeyTerms} key={`${gameId}:${visibleLapAId}:${visibleLapBId}`} gameId={gameId} comparison={comparison} active={spectateActive} outline={trackOutline} trackProjection={trackProjection} segments={trackSegments ?? []} distanceRef={spectateDistanceRef} onDistanceChange={receiveSpectateDistance} aiOpen={aiPanelOpen} telemetryOpen={spectateTelemetryOpen} carPanelOpen={spectateCarPanelOpen} onTelemetryOpenChange={setSpectateTelemetryOpen} onCarPanelOpenChange={setSpectateCarPanelOpen} onAiOpenChange={toggleAiPanel} panelHeaderTarget={spectatePanelHeader} cursor={search.lapA === visibleLapAId && search.lapB === visibleLapBId ? search.cursor : undefined} />
         </div>
       ) : null}
 
@@ -828,6 +833,7 @@ function LapComparisonInner({ initialSearch }: { initialSearch?: CompareSearch }
               headerTarget={compareAiHeaderControls}
               width={aiPanelWidth}
               segments={segmentTimings}
+              keyTerms={chatKeyTerms}
               onJumpToFrac={handleJumpToFrac}
             />
           )}

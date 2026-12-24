@@ -134,10 +134,10 @@ test("active baseline invalidates and restores across source rebuild, correction
       await ingestNativeRun({ carId: 642, timestampMs: next, firstLap: index + 1, initialFuel: 0.9 - index * 0.02, initialWear: [wear, wear, wear, wear], laps: [{ fuelUsed: 0.02, wear: [0.001, 0.001, 0.001, 0.001] }] }, runtime.udpPort);
       currentTimestamp = next + 60_250;
     }
-    await expect.poll(async () => (await stints(api, b.id)).at(-1)?.fuel.source).toBe("current-stint");
+    await expect.poll(async () => (await stints(api, b.id)).at(-1)?.fuel.eligibleLaps).toBe(2);
     const currentRate = (await stints(api, b.id)).at(-1)!.fuel;
+    expect(currentRate.source).toBe("current-stint");
     expect(currentRate.value).toBeCloseTo(0.02, 5);
-    expect(currentRate.eligibleLaps).toBe(2);
 
     // Delete A via actual bulk-delete route while B remains live; history disappears, current B rate remains.
     const deletion = await api.post("/api/sessions/bulk-delete", { data: { ids: [a.id] } });

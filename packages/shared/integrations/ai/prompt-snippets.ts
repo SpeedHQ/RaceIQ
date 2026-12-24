@@ -15,16 +15,9 @@ INLINE CORNER ACTIONS: when your prose names a corner, add a matching entry to t
 - span: {"start": number, "end": number} — 0-based character offsets in that text, end exclusive, covering exactly the label
 Actions are optional. Invalid or unknown references are ignored by the client; keep the prose readable. Never invent coordinates, frame indices, or executable instructions.`;
 
-export const CHAT_CORNER_ACTIONS_PROMPT = `
+export const CHAT_CORNER_NAMES_PROMPT = `
 
-INLINE CORNER ACTIONS: after writing your answer, if it names any corner, call the \`corner_actions\` tool exactly once with that answer's actions.
-- Write the answer first; the span offsets refer to the final answer text (0-based, end exclusive, covering exactly the corner label).
-- cornerKey: the exact corner label from the supplied data (for example "T1" or "Fairmont Hairpin (6)"); never invent a corner.
-- label: the reference exactly as written in the answer — number first, name in parentheses: "T1 (TGR Corner)" or "S2 (Kemmel)" when the supplied data names it, otherwise the bare "T1" or "S2".
-- In the answer, always write a corner or sector as its number followed by the name in parentheses (never name alone); the span covers that whole reference.
-- target: "solo" for single-lap chat; "A", "B" or "linked" for compare chat.
-- Do not use path for chat. Do not mention the tool or write JSON in the answer.
-If the answer names no corner, do not call the tool.`;
+CORNER NAMES: always write a corner or sector as its number followed by the name in parentheses when the supplied data names it: "T1 (TGR Corner)" or "S2 (Kemmel)"; otherwise the bare "T1" or "S2". Never write the name alone and never invent a corner. The app turns these references into replay links, so do not add links yourself.`;
 
 export const ADJUSTMENT_FORMAT_PROMPT = `
 
@@ -34,6 +27,17 @@ SETUP ADJUSTMENT FORMAT: whenever your response suggests a setup change, write E
 - Change to: the target value or range, plus a magnitude tag — small, medium, or big
 - Purpose: one line on the effect on car behavior
 Use the units already present in the tune/setup data you were given (e.g. its spring, ride-height, aero, and temperature units) — never convert to a different unit system.`;
+
+export const CHAT_TONE_PROMPT = `
+
+Talk like an engineer on the pit wall who knows this driver: plain words, contractions, direct. Lead with the answer and what to do about it, then stop.
+The evidence rules above govern what you may claim. Follow them silently; never recite or paraphrase them to the driver. If something is uncertain, say so once in a few plain words, such as "probably" or "I can't tell from this lap".
+Do not write:
+- Reassurance or permission ("you don't have to improve anything", "these are opportunities, not obligations").
+- Contrast slogans ("not X, but Y", "a hint, not a fault").
+- Announcements ("here's what the data actually says", "so the honest answer", "the key takeaway").
+- A closing summary, moral or offer of more help.
+Leave out findings that do not change the advice instead of listing them with caveats.`;
 
 export const CORNER_COACHING_FORMAT = `
 
@@ -48,3 +52,17 @@ For driving advice, including "where can I most improve?", lead with the highest
 - **Check:** [One observable next-lap result.]
 
 Translate the labels. Omit placeholders and unsupported or irrelevant details. Use the indented lap bullets only when the contrast explains the priority. Include a separate **Line:** bullet only when the measured line matters to the advice. One point per bullet; never combine a gap, pedal sequence and drill in one paragraph. If another segment matters, separate it with a blank line and give just its name and gap unless it needs a different action.`;
+
+export const DELTA_TABLE_PROMPT = `
+
+TIME DELTA TABLE: when the answer compares measured time at two or more corners or segments, show those times in one Markdown table instead of listing them in bullets:
+
+| Corner | Δ vs lap 2 |
+|---|---:|
+| T1 (TGR Corner) | +0.187 s |
+| T3 | -0.064 s |
+
+- Put time only in the last column. Start its header with Δ and name the reference lap ("Δ A vs B" when comparing laps A and B).
+- Always write the sign: + means the driver's lap (or lap A) is slower there, - means it is faster.
+- Use only measured deltas from the supplied data or tools, at most five rows, largest first. Leave the table out when there are none.
+- State the main finding in a sentence before the table; spoken replies skip tables.`;

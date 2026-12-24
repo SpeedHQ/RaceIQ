@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react";
 import { useState } from "react";
 import { AnalysisDisplay, CornerActionMarkdown, AnalysisModalShell, AnalysisSummaryRow, SetupList, type AnalysisData, type Segment } from "@raceiq/assistant-ui/ui";
 import { CornerFocusProvider, type CornerFocusController } from "@raceiq/lap-replay/ui";
-import type { CornerAction } from "@raceiq/lap-replay-contracts";
+import { cornerReferences, type CornerAction, type TurnIdentity } from "@raceiq/lap-replay-contracts";
 import { AssistantUiHostProvider } from "../features/assistant-ui-host";
 
 // Fixed, deterministic analysis for a Forza lap at Spa. Covers every section
@@ -169,6 +169,11 @@ const cornerActions: CornerAction[] = [
   { id: "a1", cornerKey: "les-combes", label: "T4 (Les Combes)", target: "solo", path: "verdict", span: spanOf(analysis.verdict, "T4 (Les Combes)") },
 ];
 
+const turns: TurnIdentity[] = [
+  { key: "t4", number: 4, name: "Les Combes" },
+  { key: "t8", number: 8, name: "Pouhon" },
+];
+
 /** Replay controller stand-in: records the last focus request so clicks are visible. */
 function FocusRecorder({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState<CornerAction | null>(null);
@@ -182,6 +187,8 @@ function FocusRecorder({ children }: { children: React.ReactNode }) {
     clear: () => setActive(null),
     active: null,
     running: active !== null,
+    turns,
+    target: "solo",
     enabled: true,
   };
   return (
@@ -207,17 +214,12 @@ export const ActionableCornerReferences: StoryObj = {
 
 const chatReply = "Your **T4 (Les Combes)** entry is the biggest loss: trail brake deeper there. Compare it with T8 (Pouhon), where the car is already well balanced.";
 
-const chatActions: CornerAction[] = [
-  { id: "c1", cornerKey: "les-combes", label: "T4 (Les Combes)", target: "solo", span: spanOf(chatReply, "T4 (Les Combes)") },
-  { id: "c2", cornerKey: "pouhon", label: "T8 (Pouhon)", target: "solo", span: spanOf(chatReply, "T8 (Pouhon)") },
-];
-
 /** Chat reply: corner names in assistant markdown become links; other markdown is untouched. */
 export const ChatCornerReferences: StoryObj = {
   render: () => (
     <div className="w-[22rem]">
       <FocusRecorder>
-        <CornerActionMarkdown text={chatReply} actions={chatActions} />
+        <CornerActionMarkdown text={chatReply} actions={cornerReferences(chatReply, turns, "solo")} />
       </FocusRecorder>
     </div>
   ),

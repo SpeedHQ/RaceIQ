@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import type { CornerAction } from "@raceiq/lap-replay-contracts";
 import { useCornerFocusController } from "@raceiq/lap-replay/ui";
 import { Button } from "../host-components";
+import { rehypeDeltaTables } from "../assistant-ui/delta-table";
 import { defaultComponents } from "../assistant-ui/markdown-text";
 import { linkifyCornerActions } from "./corner-action-linkify";
 
@@ -22,7 +23,7 @@ export function CornerActionMarkdown({ text, actions }: { text: string; actions:
     ...defaultComponents,
     a: ({ href, children }) => {
       const action = href ? actionByHref.get(href) : undefined;
-      if (!action) return <a href={href} className="aui-md-a text-primary hover:text-primary/80 underline underline-offset-2">{children}</a>;
+      if (!action) return <a href={href} className="aui-md-a text-app-accent hover:text-app-accent-hover underline underline-offset-2">{children}</a>;
       return (
         <Button
           type="button"
@@ -44,7 +45,7 @@ export function CornerActionMarkdown({ text, actions }: { text: string; actions:
   };
   return (
     <div className="aui-md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeDeltaTables]} components={components}>
         {markdown}
       </ReactMarkdown>
     </div>

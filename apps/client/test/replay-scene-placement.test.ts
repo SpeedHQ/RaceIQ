@@ -56,9 +56,9 @@ describe("replay scene placement", () => {
       frame({ "motion.latitude": 53.0001, "motion.longitude": -2, "motion.altitude": 104, "motion.yaw-north": 0 }),
     ], projection);
     expect(poses[0]).toBeNull();
-    expect(poses[1]).toMatchObject({ x: 0, z: 0, y: 0, yaw: Math.PI / 2, source: "measured" });
+    expect(poses[1]).toMatchObject({ x: 0, z: expect.closeTo(0), y: 0, yaw: Math.PI / 2, source: "measured" });
     expect(poses[2]).toBeNull();
-    expect(poses[3]).toMatchObject({ x: 0, z: expect.closeTo(11.1, 0), y: 4, yaw: 0, source: "measured" });
+    expect(poses[3]).toMatchObject({ x: 0, z: expect.closeTo(-11.1, 0), y: 4, yaw: Math.PI, source: "measured" });
   });
 
   test("keeps measured iRacing positions when compass heading is absent", () => {
@@ -67,8 +67,8 @@ describe("replay scene placement", () => {
       frame({ "motion.latitude": 53.0001, "motion.longitude": -2 }),
       frame({ "motion.latitude": 53.0001, "motion.longitude": -1.9999 }),
     ], projection);
-    expect(poses[0]).toMatchObject({ x: 0, z: 0, yaw: 0, source: "measured" });
-    expect(poses[1]).toMatchObject({ z: expect.closeTo(11.1, 0), yaw: expect.closeTo(Math.PI / 2, 3), source: "measured" });
+    expect(poses[0]).toMatchObject({ x: 0, z: expect.closeTo(0), yaw: Math.PI, source: "measured" });
+    expect(poses[1]).toMatchObject({ z: expect.closeTo(-11.1, 0), yaw: expect.closeTo(Math.PI / 2, 3), source: "measured" });
     expect(poses[2]).toMatchObject({ x: expect.closeTo(6.7, 0), yaw: expect.closeTo(Math.PI / 2, 3), source: "measured" });
   });
   test("2D geographic path uses track origin and preserves missing-sample gaps", () => {
@@ -78,9 +78,9 @@ describe("replay scene placement", () => {
       frame({ "identity.track.latitude": 53, "identity.track.longitude": -2, "motion.latitude": 53.0001, "motion.longitude": -2 }),
     ], projection.points, "iracing");
     expect(positions[0].x).toBe(0);
-    expect(positions[0].z).toBe(0);
+    expect(positions[0].z).toBeCloseTo(0);
     expect(Number.isNaN(positions[1].x)).toBe(true);
-    expect(positions[2].z).toBeCloseTo(11.1, 0);
+    expect(positions[2].z).toBeCloseTo(-11.1, 0);
     const elevationPath = buildTrackIndex([{ x: 0, z: 0, y: 0 }, { x: 0, z: 10, y: 4 }]);
     const ribbon = filterByDistanceIndexed(elevationPath, 0, 10, 0, -0.42, 60, undefined, undefined, 4);
     expect(ribbon[0].points[0][1]).toBeCloseTo(-4.42);

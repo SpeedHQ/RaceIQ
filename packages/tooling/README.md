@@ -73,6 +73,9 @@ bun packages/tooling/test/run-suite.ts integration --package @raceiq/game-acc
 bun packages/tooling/test/run-suite.ts all --package @raceiq/backend
 ```
 
+`test:shards` also rejects test files outside every workspace's test directory
+and browser specs that no Playwright project, or more than one, would run.
+
 Owners are discovered from root workspaces. Coverage rejects unassigned tests,
 cross-owner entries, duplicates, stale paths, and traversal. Omit absent suites;
 requesting an absent suite explicitly fails. `all` runs present suites in

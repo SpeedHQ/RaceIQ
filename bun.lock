@@ -76,6 +76,7 @@
         "@raceiq/tooling-catalog": "workspace:*",
         "@raceiq/tooling-data": "workspace:*",
         "@raceiq/tracks-catalogue": "workspace:*",
+        "@raceiq/voice-chat": "workspace:*",
         "ai": "7.1.5",
         "drizzle-orm": "^0.45.4",
         "effect": "4.2.1",
@@ -1257,6 +1258,18 @@
         "@types/react": "^19.3.4",
       },
     },
+    "packages/voice-chat": {
+      "name": "@raceiq/voice-chat",
+      "dependencies": {
+        "@raceiq/live-engineer": "workspace:*",
+        "@raceiq/live-engineer-core": "workspace:*",
+        "@raceiq/runtime-config": "workspace:*",
+        "@raceiq/shared": "workspace:*",
+        "effect": "4.2.1",
+        "hono": "5.0.3",
+        "zod": "^4.6.7",
+      },
+    },
   },
   "overrides": {
     "@duckdb/node-api": "2.0.1-r.1",
@@ -2041,6 +2054,8 @@
     "@raceiq/tooling-ui": ["@raceiq/tooling-ui@workspace:packages/tooling-ui"],
 
     "@raceiq/tracks-catalogue": ["@raceiq/tracks-catalogue@workspace:packages/tracks-catalogue"],
+
+    "@raceiq/voice-chat": ["@raceiq/voice-chat@workspace:packages/voice-chat"],
 
     "@radix-ui/react-accessible-icon": ["@radix-ui/react-accessible-icon@1.2.3", "", { "dependencies": { "@radix-ui/react-visually-hidden": "1.2.16" }, "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-ZhLTtj/qy90MCEH3iP0kkLiV1IfTtDNm2tonJaz7Jx5UIMTk2Tuf7zc89l7RGI7OYmHnqJRxViKB9wZNRtQ+Vw=="],
 

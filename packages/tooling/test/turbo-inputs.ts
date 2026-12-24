@@ -21,8 +21,7 @@ export function generateTurboInputs(root: string): string {
   if (!config.tasks || typeof config.tasks !== "object") throw new Error("turbo.json: missing tasks");
   const owners = discoverTestOwners(root);
   const allOwners = discoverTestOwners(root, { includeDisabled: true });
-  const clientRoot = "apps/client";
-  const scanRoots = [...owners.map((owner) => owner.root), clientRoot, "test"];
+  const scanRoots = [...owners.map((owner) => owner.root), "test"];
   for (const directory of new Set(scanRoots)) {
     if (!existsSync(resolve(root, directory))) continue;
     for (const pattern of ["**/*.test.ts", "**/*.test.tsx"]) {
@@ -33,9 +32,6 @@ export function generateTurboInputs(root: string): string {
         if (allOwners.some((owner) => owner.disabled && (path === owner.root || path.startsWith(`${owner.root}/`)))) continue;
         if (parts.some((part) => part.startsWith("."))) {
           throw new Error(`${path}: hidden ordinary test is not covered by test discovery`);
-        }
-        if (directory === clientRoot && !path.startsWith(`${clientRoot}/test/`)) {
-          throw new Error(`${path}: ordinary test is outside an owner test root`);
         }
       }
     }
