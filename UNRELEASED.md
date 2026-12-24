@@ -7,12 +7,13 @@
 - The desktop update window now shows RaceIQ finishing up before it installs the update and restarts.
 
 - On the Driver Profile page, laps are now analyzed in the background so live data and other pages stay responsive while your profile loads. New laps are analyzed after you finish recording, and a small notice shows while this happens.
-- In Assetto Corsa Evo, overlays and live pages no longer freeze while RaceIQ is busy with other work.
+- Overlays and live pages no longer freeze while RaceIQ is busy with other work.
+- Assetto Corsa Competizione recordings no longer lose all opponent data when an update arrives while a frame is still being processed.
 - Live laps, fuel use and tire wear no longer lose data when the game sends fewer than 30 packets per second or RaceIQ is briefly busy.
 
 ### Internal
 
-- Run the Assetto Corsa Evo live telemetry and recording path on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
+- Run the live telemetry and recording path of every game on its own worker, with `RACEIQ_LIVE_WORKER=0` as a fallback (#679).
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
 - The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.

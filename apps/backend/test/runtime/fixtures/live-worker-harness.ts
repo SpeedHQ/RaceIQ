@@ -44,7 +44,7 @@ export async function startLiveWorkerHarness(gameId: GameId) {
       const deadline = Date.now() + 20_000;
       while (!(await condition())) {
         if (Date.now() > deadline) throw new Error(`Condition not met; errors: ${errors.join("\n")}`);
-        await Bun.sleep(50);
+        await Bun.sleep(5);
       }
     },
     close(): void {

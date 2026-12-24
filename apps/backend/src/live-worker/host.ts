@@ -254,7 +254,9 @@ export class LiveWorkerHost implements UdpSource {
   private readonly options: LiveWorkerHostOptions;
   private supervisor: Fiber.Fiber<void> | null = null;
   private run: LiveWorkerRun | null = null;
-  private readonly firstRun = Promise.withResolvers<LiveWorkerRun>();
+  private nextRun = Promise.withResolvers<LiveWorkerRun>();
+  /** Totals of the runs before this one, so counters never go back. */
+  private earlierCounters: UdpCounters = NO_UDP_COUNTERS;
   private inputs: LiveInputs = { games: [], runningGameId: null, udp: null };
   private lastUdpTelemetryAt = -Infinity;
 
@@ -286,7 +288,7 @@ export class LiveWorkerHost implements UdpSource {
   async start(port: number, hostname: string): Promise<number> {
     const udp = { port, hostname };
     this.inputs = { ...this.inputs, udp };
-    const run = this.run ?? await this.firstRun.promise;
+    const run = this.run ?? await this.nextRun.promise;
     return run.calls.call("startUdp", udp);
   }
 
@@ -310,7 +312,14 @@ export class LiveWorkerHost implements UdpSource {
     this.advertise();
   }
 
-  private receiveCounters(counters: UdpCounters): void {
+  private receiveCounters(current: UdpCounters): void {
+    const earlier = this.earlierCounters;
+    const counters = {
+      ...current,
+      totalPackets: earlier.totalPackets + current.totalPackets,
+      droppedPackets: earlier.droppedPackets + current.droppedPackets,
+      acceptedPackets: earlier.acceptedPackets + current.acceptedPackets,
+    };
     if (counters.acceptedPackets > this.counters.acceptedPackets) this.lastUdpTelemetryAt = performance.now();
     this.counters = counters;
     this.advertise();
@@ -324,7 +333,8 @@ export class LiveWorkerHost implements UdpSource {
   private supervise(): Effect.Effect<void> {
     const startRun = Effect.sync(() => {
       const createWorker = this.options.createWorker ?? createLiveWorker;
-      this.counters = NO_UDP_COUNTERS;
+      this.earlierCounters = this.counters;
+      this.counters = { ...this.counters, forzaRaceActive: false };
       const run = new LiveWorkerRun(createWorker({
         mainHttpPort: this.options.mainHttpPort ?? httpAccess.port,
         authenticated: httpAccess.usesSessions,
@@ -334,13 +344,17 @@ export class LiveWorkerHost implements UdpSource {
       }), (counters) => this.receiveCounters(counters));
       this.run = run;
       this.advertise();
-      this.firstRun.resolve(run);
+      this.nextRun.resolve(run);
       return run;
+    });
+    const endRun = Effect.sync(() => {
+      this.run = null;
+      this.nextRun = Promise.withResolvers();
     });
     const runOnce = Effect.scoped(Effect.gen(function* () {
       const run = yield* Effect.acquireRelease(startRun, stopRun);
       yield* Effect.promise(() => run.exited);
-    }));
+    })).pipe(Effect.ensuring(endRun));
     return Effect.gen(function* () {
       let delayMs = INITIAL_RESTART_DELAY_MS;
       while (true) {

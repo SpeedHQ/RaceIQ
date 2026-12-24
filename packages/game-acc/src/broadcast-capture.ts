@@ -12,7 +12,11 @@ export class AccBroadcastCaptureBuffer {
   private readonly contextState = new AccBroadcastState({ now: () => this.contextFrameReceivedAtMs });
   recordDatagram(payload: Uint8Array, receivedAtMs: number): { overflowed: boolean } { return this.record("datagram", payload, receivedAtMs); }
   recordLifecycle(kind: Exclude<AccBroadcastCaptureEventKind, "datagram">, receivedAtMs: number): { overflowed: boolean } { return this.record(kind, EMPTY_PAYLOAD, receivedAtMs); }
-  prepare(frameReceivedAtMs: number): AccBroadcastCaptureCursor { return { sequence: this.nextSequence, frameReceivedAtMs }; }
+  /** Datagrams that arrived while the frame waited to be processed belong to the next frame. */
+  prepare(frameReceivedAtMs: number): AccBroadcastCaptureCursor {
+    const later = this.events.find((event) => event.receivedAtMs > frameReceivedAtMs);
+    return { sequence: Math.max(this.acknowledgedSequence, later?.sequence ?? this.nextSequence), frameReceivedAtMs };
+  }
   encode(cursor: AccBroadcastCaptureCursor): Buffer {
     const events = this.events.filter((event) => event.sequence < cursor.sequence);
     return encodeAccBroadcastCaptureRecord({ frameReceivedAtMs: cursor.frameReceivedAtMs, events });
