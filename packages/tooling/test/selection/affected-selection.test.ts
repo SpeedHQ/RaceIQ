@@ -152,6 +152,29 @@ test("native defaults select committed leaf tests", () => {
   } finally { f.cleanup(); }
 });
 
+test("the surrounding CI push event does not change fixture selection", () => {
+  const f = fixture();
+  f.put(".git/push-event.json", JSON.stringify({ ref: "refs/heads/main", before: "1".repeat(40), after: "2".repeat(40), commits: [] }));
+  const pushEvent = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_EVENT_PATH: resolve(f.root, ".git/push-event.json"),
+    GITHUB_REF_NAME: "main",
+    GITHUB_SHA: "2".repeat(40),
+  };
+  const original = Object.fromEntries(Object.keys(pushEvent).map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, pushEvent);
+    expect(f.selected().packages).toEqual(["leaf"]);
+  } finally {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    f.cleanup();
+  }
+});
+
 test("unassigned tests fail closed before Turbo selection", () => {
   const f = fixture();
   try {

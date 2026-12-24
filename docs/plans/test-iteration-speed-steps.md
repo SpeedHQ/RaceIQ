@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: proposed, awaiting approval. Nothing here is implemented.
+Status: approved, in progress. Step 1.1 is implemented; its exit condition `1.1-c` needs a run on `main`.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
