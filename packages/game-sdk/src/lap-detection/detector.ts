@@ -99,6 +99,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
   private _loggedFeedOnce = false;
   private pendingIncompleteLapId: number | null = null;
   private pendingIncompleteLapWrite: Promise<void> | null = null;
+  private lapPersistence: Promise<void> = Promise.resolve();
 
   private get state(): OrdinalEngineState { return this.engine.state; }
   private get currentLapNumber() { return this.state.lapNumber; }
@@ -240,7 +241,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
     try { await this.pendingIncompleteLapWrite; } finally { this.pendingIncompleteLapWrite = null; }
   }
   async finalizeCurrentSession(): Promise<void> {
-    if (!this.currentSession) return;
+    if (!this.currentSession) return this.lapPersistence;
     const sessionId = this.currentSession.sessionId;
     await this.pendingIncompleteLapWrite;
     await this.flushIncompleteLap();
@@ -255,6 +256,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       this.engine.discardIncompleteLap();
     }
     this.pendingIncompleteLapId = null;
+    await this.lapPersistence;
   }
   async feed(packet: TelemetryPacket, rawByteOffset?: number, rawOrdinal?: number): Promise<void> {
     if (!this._loggedFeedOnce) {
@@ -411,7 +413,8 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
       const savedBestLapTime = this.currentSession.bestLapTime;
       const lapPackets = this.lapBuffer;
       const insertStartedAt = performance.now();
-      this.db.insertLap(
+      const previousPersistence = this.lapPersistence;
+      this.lapPersistence = this.db.insertLap(
         savedSessionId,
         lapNum,
         lapTime,
@@ -431,6 +434,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
           lapNumber: lapNum,
           durationMs: performance.now() - insertStartedAt,
         });
+        await previousPersistence;
         // Precompute fuel/tyre metrics now (frames in memory) so /lap-metrics
         // never decodes on first open.
         await this.persistLapFollowups(lapId, lapPackets);
@@ -449,6 +453,7 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
         });
       }).catch((err) => {
         console.error(`[Lap] Failed to save lap ${lapNum}:`, err);
+        return previousPersistence;
       });
 
     }
@@ -504,7 +509,9 @@ export class LapDetector implements ILapDetector, LapOwnershipSource {
    * provisional snapshot or process exit owns finalization.
    */
   async flushStaleLap(): Promise<void> {
+    const session = this.currentSession;
     await this.engine.flushStaleLap();
+    if (session && !this.currentSession) await this.lapPersistence;
   }
 
 
