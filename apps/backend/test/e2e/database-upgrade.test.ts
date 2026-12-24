@@ -5,7 +5,7 @@ import dgram from "node:dgram";
 import { LAP_DETECTOR_AC_EVO_ID } from "@raceiq/game-ac-evo/lap-detector";
 import { CLASSIFICATION_MIGRATION_VERSION } from "@raceiq/backend-core/session-capture/classification-migration";
 import { LAP_DETECTOR_ID } from "@raceiq/game-sdk/lap-detection/detector";
-import { chmodSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -559,8 +559,9 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
         version: 1, root, destination: root, phase: "relocating", entries: [],
         progress: { status: "running", done: 0, total: 0, migrated: 0, failed: 0, error: null },
       });
-      writeFileSync(journalPath, journal);
-      if (journalState === "unreadable") chmodSync(journalPath, 0);
+      // A directory is unreadable for root too; CI runs as root, which ignores file permissions.
+      if (journalState === "unreadable") mkdirSync(journalPath);
+      else writeFileSync(journalPath, journal);
       backend = startBranch(dataDir);
       await backend.waitFor(DEFERRED);
       const response = await backend.request("/api/storage/layout-migration");
@@ -582,8 +583,8 @@ for (const journalState of ["unfinished", "malformed", "unreadable"] as const) {
           method: "POST", headers: { "content-type": "application/json" }, body: "{}",
         });
         expect(retry.status).toBe(500);
-        if (journalState === "unreadable") chmodSync(journalPath, 0o600);
-        expect(readFileSync(journalPath, "utf8")).toBe(journal);
+        if (journalState === "unreadable") expect(() => readFileSync(journalPath)).toThrow("EISDIR");
+        else expect(readFileSync(journalPath, "utf8")).toBe(journal);
       }
     } finally {
       await backend?.stop();

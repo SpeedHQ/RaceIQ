@@ -512,6 +512,10 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 
 **Result.** `CI result` runs on every pull request and push, and reports one line per job. A failing job, a missing plan and a job that should have run but did not each give exit code 1. `test-recordings`, added in step 1.3, is covered as well. The check is not required yet: tasks 5 and 6 follow after the merge.
 
+First run on `main` after the merge: [51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326), commit `08d13c338`, 30 minutes including queue time. Unit, tooling, integration (12 min 46 s), build and both desktop jobs passed. `test (recordings)` failed after 13 min 31 s, and `CI result` failed with it. That shows `1.3-b` on a real run. The cause was a test that made a file unreadable with `chmod 0`, which has no effect for root, the user on the CI runner. The test now uses a directory in place of the file.
+
+State of the gate: `1.6-c` stands at 0 of 5 passing runs in a row. `1.6-a` and `1.6-b` need pull requests and a required check; the ruleset requires no status check yet.
+
 **Validation.** S1, S2, S11.
 
 **Rollback.** The admin removes the required check first; then revert the job. In the other order, every pull request would be blocked.
@@ -583,6 +587,8 @@ bun test ./packages/tooling/test/selection/run-turbo.test.ts
 - `2.1-c`: `main` runs report no reused test result.
 - `2.1-d`: hit rate and saved minutes over 20 pull request runs are recorded in the plan.
 
+**Result.** CI runs whole affected packages and saves passing results per suite and pull request, falling back to results from `main`; `main` itself still runs every test. An audit of undeclared reads found that the unit task of the LMU package ignored 16 of its 23 test files. That and the other gaps are now declared. Changing one shared test helper changes the hash of the four unit tasks that read it and of no other. A local run showed a miss, a hit on an unchanged rerun, and no reuse with `--force` or `RACEIQ_FIXTURES_DIR`. The time saved on real pull requests is not measured yet.
+
 **Validation.** S19; the undeclared-read part of S22.
 
 **Rollback.** Remove the save step. Without saved results, every run behaves as it does today.
@@ -643,6 +649,8 @@ bun test ./packages/tooling/test/selection/ci-result.test.ts
 - `2.2-a`: the first E2E job starts before integration finishes.
 - `2.2-b`: a pull request with only a broken integration test ends red.
 - `2.2-c`: the median time from run start to the first E2E job, over ten runs, is recorded next to today's 22 minutes.
+
+**Result.** E2E and visual checks wait only for the build, static checks, and unit and tooling tests. Seeding starts right after planning, with its cache key unchanged. `CI result` names integration and seeding as separate jobs, so a failure in either keeps the run red; unit tests cover both cases. E2E jobs also wait for seeding, because a reusable workflow cannot wait for a job of its caller. Start times on real pull requests are not measured yet.
 
 **Validation.** S4.
 
@@ -711,6 +719,8 @@ bun packages/tooling/ci/update-e2e-timings.ts --runs <id>,<id>,<id>
 - `2.3-a`: every spec file CI runs has a time or is reported as unknown.
 - `2.3-b`: sums per feature are within 15% of the medians in the plan, or the difference is explained.
 
+**Result.** The times come from the five newest successful pull request runs that ran every project. All 18 features are within 15% of the medians in the plan; the largest gap is `lap-replay` with 567 s instead of 605 s. A spec without a time is reported as unknown and still runs. Each runner uploads one JSON report. A weekly workflow proposes new times in a pull request; it has not run yet.
+
 **Validation.** Unit tests for the updater with a saved report that contains a pass, a failure and a skipped test. S11.
 
 **Rollback.** Delete the new files; nothing reads them yet.
@@ -776,6 +786,8 @@ cd apps/e2e && bun ../../packages/tooling/playwright-ci.ts test --list --project
 
 - `2.4-a`: AC16 for `race-strategy`. The parts together run each of its 80 tests exactly once.
 - `2.4-b`: the slowest part has a median job time of 12 minutes or less over five runs.
+
+**Result.** `race-strategy` runs as three rows of about 370 s of test time each. Listing the parts gives every one of the project's 78 tests exactly once; it was 80 before step 2.6 moved two to integration tests. The launcher ran exactly the two files it was given in a real browser run, and refuses a file without tests. The job time (`2.4-b`) needs five CI runs.
 
 **Validation.** S3, S16 with `race-strategy` instead of `lap-replay`.
 
@@ -903,6 +915,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 - `2.5-c`: the list of executed tests is identical before and after.
 - `2.5-d`: AC7 and AC15 over 20 runs.
 
+**Result.** A full plan packs the features onto nine runners. Each feature or part has its own Playwright process, server, database, time limit and receipt, and `CI result` names a feature that failed or left no receipt. The `seeded-imports` specs moved to their owners. The list of 434 tests is identical before and after, apart from the one moved file. Experiments and `settings` ran in a real browser through the new runner on one Windows machine. The other features have not run alone on a fresh database yet, so hidden dependencies between them (E17) show first in CI. Runner times (`2.5-d`) need CI runs, and the revert has not been rehearsed.
+
 **Validation.** S12, S13, S14, S16, S17.
 
 **Rollback.** Revert the switch pull request (task 6). The moved specs keep their new owners, because the old planner can run them there after the revert is adjusted. Test this revert on a branch before merging the switch.
@@ -977,6 +991,12 @@ bun packages/tooling/test/run-suite.ts integration --package @raceiq/race-strate
 - `2.6-b`: the time of the changed files before and after is recorded. The target is at least 250 s less in total.
 - `2.6-c`: stored baselines are unchanged.
 
+**Result.** The route comparison went from 366 s to 6 s and the free-roam visit file from 90 s to 45 s, measured on one Windows machine; the baseline replay stayed at about 110 to 125 s. That is about 405 s less, against a target of 250 s, and the stored baselines are unchanged. The route file now replays only the AMS2 preset (0.8 s), four times. Both routes call the same replay function for every game, so more games there proved nothing extra. The Forza fuel and F1 pace checks moved to the baseline replay. The two free-roam tests share one replay.
+
+The route test catches all three faults: a stream that drops the last event, a second replay that keeps state, and a route that returns no evidence. The converted strategy tests take 21 s without a browser build and fail when history changes are no longer published, and when the evidence window takes six sessions instead of five.
+
+The other recordings were not trimmed. The callout replays assert that a call happens at most once in the whole recording, the time attack run is judged by what follows its finish, and the F1 rewind file already stops at lap 4.
+
 **Validation.** S7.
 
 **Rollback.** Each file is its own commit and can be reverted alone.
@@ -1037,6 +1057,8 @@ bun run test:integration
 - `2.7-b`: the three legs together run each file exactly once.
 - `2.7-c`: no job is killed in five consecutive runs of every leg.
 
+**Result.** Integration runs in three legs, balanced by times from ten `main` runs; the files shortened by step 2.6 use new local times. Together the legs run each of the 233 files exactly once, which a test checks over the real lists. Unlike task 3, the whole-recording replays are spread instead of reserved for leg 1: two processes per runner would otherwise replay two F1 recordings at once. A leg runs one file per process, so a killed process names its file. Job time and memory (`2.7-a`, `2.7-c`) still have to be measured in CI.
+
 **Validation.** S9.
 
 **Rollback.** Set the matrix back to one leg.
@@ -1088,6 +1110,10 @@ bun run screenshots --grep <case-name>
 - `2.8-a`: before and after times per step are recorded.
 - `2.8-b`: a run with cached base captures gives the same comparison as a run without.
 
+**Result.** E2E runners spend a median of 118 s outside the tests (88 jobs from 10 runs): build download 20 s, dependency cache 18 s, checkout 14 s, seeded database download 13 s, Node setup 8 s, test listing 5 s. No step was changed yet.
+
+The cache for base screenshots was written and then dropped. Over the last 20 pull request runs a safe key would have hit 0 times. Only a key of the base commit alone hit, 7 times, and it could show false differences. `2.8-b` therefore no longer applies.
+
 **Validation.** S25.
 
 **Rollback.** Remove the cache steps.
@@ -1138,6 +1164,8 @@ bunx lefthook run pre-push
 - `2.9-a`: a commit runs no unit tests; a push with a broken unit test is stopped.
 - `2.9-b`: times before and after are recorded.
 
+**Result.** A push with a broken unit test is stopped in 6 s, a push without code changes skips the job, and a commit runs no unit tests. On Windows the unit tests took 59 s of a 65 s commit; that time now falls on the push. macOS is not measured.
+
 **Validation.** S26.
 
 **Rollback.** Move the job back.
@@ -1187,6 +1215,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope non-pr
 
 - `2.10-a`: a `main` run includes every feature and reports each by name.
 - `2.10-b`: five `main` runs in a row finish without being cancelled by a newer push.
+
+**Result.** A push to `main` plans every feature and the seed, without visual comparison, benchmark or native WebGPU. A running `main` verification is no longer cancelled; only the newest push waits behind it. A failed `main` run opens one issue, or updates the open one, with the failed jobs and features and the commits since the last pass. Both criteria need runs on `main`.
 
 **Validation.** S11, S20.
 

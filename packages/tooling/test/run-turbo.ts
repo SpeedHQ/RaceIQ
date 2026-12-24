@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { buildImportGraph, planTestSelection } from "./import-graph";
@@ -93,11 +93,18 @@ function changedFilesForRange(range: { base: string; head: string; headExplicit:
 const firstOption = args.findIndex((arg) => arg.startsWith("-"));
 const tasks = args.slice(0, firstOption < 0 ? args.length : firstOption);
 const SUITE_TASKS = ["test", "test:unit", "test:tooling", "test:integration", "test:e2e:recordings"];
-const selectsFiles = affectedRange !== undefined && tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task));
+const runsSuites = tasks.length > 0 && tasks.every((task) => SUITE_TASKS.includes(task));
+const dryRun = args.some((arg) => arg === "--dry" || arg.startsWith("--dry="));
+// CI saves results for later runs, and a saved pass must stand for every file in the package.
+const selectsFiles = runsSuites && affectedRange !== undefined && !process.env.CI;
+if (process.env.CI) {
+  delete env.RACEIQ_TEST_SELECTION;
+  delete env.RACEIQ_TEST_SELECTION_DIGEST;
+}
 let changedFiles: string[] | undefined;
-if (selectsFiles) {
-  changedFiles = changedFilesForRange(affectedRange!);
-  if (changedFiles?.length === 0 && !args.some((arg) => arg === "--dry" || arg.startsWith("--dry="))) {
+if (runsSuites && affectedRange) {
+  changedFiles = changedFilesForRange(affectedRange);
+  if (changedFiles?.length === 0 && !dryRun) {
     console.error("No changed files in affected range; running zero test files.");
     process.exit(0);
   }
@@ -109,6 +116,50 @@ if (tasks.length > 0 && tasks.every((task) => task === "test" || task.startsWith
   }
 }
 
+interface TurboRunSummary {
+  tasks: Array<{ task: string; command: string; hash: string; cache?: { status?: string; timeSaved?: number } }>;
+}
+
+function readLatestRunSummary(): TurboRunSummary | undefined {
+  const runs = resolve(root, ".turbo/runs");
+  if (!existsSync(runs)) return undefined;
+  const files = readdirSync(runs)
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => resolve(runs, file))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  return files[0] === undefined ? undefined : JSON.parse(readFileSync(files[0], "utf8")) as TurboRunSummary;
+}
+
+function reportReuse(summary: TurboRunSummary, path: string): void {
+  const suites = summary.tasks.filter(({ task, command }) => SUITE_TASKS.includes(task) && command !== "<NONEXISTENT>");
+  const cached = suites.filter(({ cache }) => cache?.status === "HIT");
+  const minutes = cached.reduce((total, { cache }) => total + (cache?.timeSaved ?? 0), 0) / 60_000;
+  appendFileSync(path, `**${tasks.join(", ")}**: ${cached.length} cached, ${suites.length - cached.length} executed, ${minutes.toFixed(1)} minutes of test time saved.\n\n`);
+}
+
+/** Without this, every saved cache would also carry all entries of the runs before it. */
+function dropUnusedCacheEntries(summary: TurboRunSummary): void {
+  const cache = resolve(root, ".turbo/cache");
+  if (!existsSync(cache)) return;
+  const used = new Set(summary.tasks.map(({ hash }) => hash));
+  for (const file of readdirSync(cache)) {
+    if (!used.has(file.split(/[-.]/)[0]!)) rmSync(resolve(cache, file), { recursive: true, force: true });
+  }
+}
+
+function finishCiRun(path: string, passed: boolean): void {
+  try {
+    const summary = readLatestRunSummary();
+    if (!summary) throw new Error("Turbo wrote no run summary");
+    reportReuse(summary, path);
+    // After a failure Turbo stops early, so the unused entries may belong to packages it never reached.
+    if (passed) dropUnusedCacheEntries(summary);
+  } catch (error) {
+    console.error(`Test reuse summary unavailable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+const stepSummary = runsSuites && !dryRun ? process.env.GITHUB_STEP_SUMMARY : undefined;
 const needsSuiteInputs = tasks.some((task) => SUITE_TASKS.includes(task) && task !== "test");
 let generatedDir: string | undefined;
 try {
@@ -153,12 +204,17 @@ try {
     args.push(`--root-turbo-json=${path}`);
   }
   // Turbo hashes the fixture pin, not files taken from a local raceiq-fixtures checkout.
-  if (process.env.RACEIQ_FIXTURES_DIR) args.push("--force", "--no-cache");
+  if (process.env.RACEIQ_FIXTURES_DIR) {
+    args = args.filter((arg) => arg !== "--force" && arg !== "--no-cache");
+    args.push("--force", "--no-cache");
+  }
+  if (stepSummary && !args.includes("--summarize")) args.push("--summarize");
   const proc = Bun.spawn(
     [process.execPath, resolve(root, "node_modules/turbo/bin/turbo"), "run", ...args],
     { cwd: root, env, stdout: "inherit", stderr: "inherit" },
   );
   process.exitCode = await proc.exited;
+  if (stepSummary) finishCiRun(stepSummary, process.exitCode === 0);
 } finally {
   if (generatedDir) rmSync(generatedDir, { recursive: true, force: true });
 }

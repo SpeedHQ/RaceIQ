@@ -4,7 +4,8 @@
   "tags": ["client", "client-app"],
   "tasks": {
     "test:unit": {
-      "dependsOn": ["transit", "i18n:compile"]
+      "dependsOn": ["transit", "i18n:compile"],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/sessions-page/test/fixtures/host.ts"]
     },    "transit": {
       "inputs": ["$TURBO_EXTENDS$", "!.storybook/**", "!src/stories/**", "!playwright.config.ts", "!tsconfig.stories.json"]
     }
