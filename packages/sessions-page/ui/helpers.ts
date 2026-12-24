@@ -164,3 +164,8 @@ export function selectionIncludesMotec(selection: { lapIds?: readonly number[]; 
   for (const lap of laps) if (lapIds.has(lap.id)) sessionIds.add(lap.sessionId);
   return sessions.some((session) => sessionIds.has(session.id) && session.source === "motec");
 }
+
+export function lapGap(time: number, best: number): string {
+  if (time <= 0 || best <= 0) return "–";
+  return `${time < best ? "−" : "+"}${Math.abs(time - best).toFixed(3)}`;
+}

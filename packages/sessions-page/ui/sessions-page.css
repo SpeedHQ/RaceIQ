@@ -208,6 +208,22 @@
 .ses-pager { display: flex; align-items: center; justify-content: space-between; margin-top: 22px; color: var(--tx2); font-size: 13px; }
 .ses-pager div { display: flex; gap: 6px; }
 
+.ses-opp { min-width: 0; margin-top: 22px; }
+.ses-opp-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--tx2); font-size: 13px; }
+.ses-opp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 34px; margin-bottom: 8px; }
+.ses-opp-head .ses-seg { background: #1f1f1f; }
+.ses-opp-head h3 { font-size: 16px; font-weight: 700; }
+.ses-opp-head h3 small { margin-left: 6px; color: var(--tx2); font-size: 13px; font-weight: 400; }
+.ses-opp > [data-slot="table-container"] { max-height: 30rem; overflow: auto; border: 1px solid #242424; border-radius: 9px; background: #0a0a0a; }
+.ses-opp th { position: sticky; top: 0; z-index: 1; background: #0a0a0a; box-shadow: inset 0 -1px #242424; }
+.ses-opp thead + tbody tr:first-child td { border-top-color: transparent; }
+.ses-opp td small { display: block; color: var(--tx2); font-size: 13px; }
+.ses-opp td strong { font-weight: 600; }
+.ses-opp [data-opponent-player] tr, .ses-opp [data-opponent-player] tr:hover { background: #0d2a33; }
+.ses-opp tbody[data-open] tr { background: #141414; }
+.ses-opp [data-testid="opponent-lap"] td { border-top-color: transparent; color: var(--tx2); }
+.ses-opp [data-testid="opponent-lap"] .ses-t { color: var(--tx); font-weight: 400; }
+
 @container workspace (max-width: 1161px) {
   .ses-cols { display: none; }
   .ses-row { grid-template-columns: 18px 48px minmax(130px, 1fr) 88px 120px 112px var(--act); }
@@ -215,6 +231,12 @@
   .ses-more-note { display: block; max-width: 520px; }
 }
 @container workspace (max-width: 760px) {
+  .ses-opp thead { display: none; }
+  .ses-opp tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 12px; padding: 8px 12px; border-top: 1px solid #1d1d1d; }
+  .ses-opp thead + tbody tr:first-child, .ses-opp tbody tr[data-testid="opponent-lap"] { border-top-color: transparent; }
+  .ses-opp tbody td { padding: 0; border: 0; }
+  .ses-opp tbody td:nth-child(2) { grid-column: 1; white-space: normal; }
+  .ses-opp tbody :is(td:first-child, td:empty, td.ses-l, [data-opponent-gap], [data-opponent-sector]) { display: none; }
   .ses-view { padding: 16px 14px 130px; }
   .ses-search { width: 100%; margin: 0; }
   .ses-row { grid-template-columns: 18px 44px minmax(0, 1fr) auto; gap: 12px; }

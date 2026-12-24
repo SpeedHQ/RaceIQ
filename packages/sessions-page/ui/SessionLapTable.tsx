@@ -5,15 +5,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useSessionsPageHost } from "./host";
-import { sortLaps } from "./helpers";
+import { sortLaps, lapGap } from "./helpers";
 import { NoteCell } from "./NoteCell";
 import { SessionProcessingStatus } from "./SessionCaptureSplitStatus";
 import type { LapSortKey, SessionLapTableProps } from "./types";
-
-function lapGap(time: number, best: number): string {
-  if (time <= 0 || best <= 0) return "–";
-  return `${time < best ? "−" : "+"}${Math.abs(time - best).toFixed(3)}`;
-}
 
 type ContextMenu = { x: number; y: number; lapId: number } | null;
 
