@@ -63,6 +63,8 @@ export const f1ServerAdapter = {
 
   trackGeometry: f1TrackGeometry,
 
+  hasNativeGridPosition: true,
+
   runtime: {
     pit: {
       seedFuelFromHistory: false,

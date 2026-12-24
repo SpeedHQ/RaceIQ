@@ -9,6 +9,7 @@
 - Race Engineer: Le Mans Ultimate: slow and stopped cars ahead are now called with their side of the track, and every game gives a distance down to 50 metres.
 - Race Engineer: Cutting the track or breaking track limits is now called out once per lap, with a reminder to keep it clean.
 - Race Engineer: AC Evo: places gained and time left in online timed races are now called out, and the final lap is called as you start it, including when the race runs a lap longer than the clock.
+- Driver Profile: see your career record, a six-trait driving style graph, your strength and next focus, recurring faults with optional AI suggestions, and your pace trend over the last 90 days.
 - Track details: the map now shows the track edges when the racing line is on.
 
 ### Fixes
