@@ -7,6 +7,7 @@
     "./dev/dashboard-listeners": "./dev/dashboard-listeners.ts",
     "./test/e2e-receipts": "./test/e2e-receipts.ts",
     "./test/fixtures/nested-turbo": "./test/fixtures/nested-turbo.ts",
+    "./test/list-test-files": "./test/list-test-files.ts",
     "./test/turbo-inputs": "./test/turbo-inputs.ts",
     "./test-support/dump": "./dev/dump.ts"
   },

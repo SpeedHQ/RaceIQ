@@ -31,7 +31,7 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:seed": "bun apps/backend/scripts/data/seed-db.ts",
-    "test:shards": "bun packages/tooling/test/check-shards.ts",
+    "test:shards": "bun packages/tooling/test/check-shards.ts && bun apps/e2e/check-spec-owners.ts",
     "test:unit": "bun packages/tooling/test/run-turbo.ts test:unit --affected",
     "test:tooling": "bun packages/tooling/test/run-turbo.ts test:tooling --affected",
     "test:integration": "bun packages/tooling/test/run-turbo.ts test:integration --affected",

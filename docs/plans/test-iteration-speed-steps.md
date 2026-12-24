@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Steps 1.1, 1.2 and 1.3 are implemented. Conditions `1.1-c`, `1.2-a`, `1.2-c` and `1.3-a` need CI runs.
+Status: approved, in progress. Steps 1.1, 1.2, 1.3 and 1.5 are implemented; 1.4 is in progress. Conditions `1.1-c`, `1.2-a`, `1.2-c` and `1.3-a` need CI runs.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -408,6 +408,11 @@ bun run test:tooling
 
 - `1.5-a`: AC4 for the current suites.
 - `1.5-b`: adding an unassigned `.test.ts` file and an unmatched `.spec.ts` file each make the check fail with the file name.
+
+**Result.** `test:shards` takes 0.6 s and covers 805 test files and 123 specs.
+
+- The spec half is `apps/e2e/check-spec-owners.ts`, because the project list lives in `apps/e2e` and a package may not import from an app.
+- Two exceptions are needed: `tests/upgrade` and `ui-screenshots`, which have their own Playwright configs. `*.ai-eval.ts` files do not match the test patterns, `record-demo` is a project, and the disabled owners' files belong to their nested packages.
 
 **Validation.** S5, first half; S15, first two cases.
 
