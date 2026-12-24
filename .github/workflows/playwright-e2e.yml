@@ -86,6 +86,7 @@ jobs:
       server-mode: compiled
       server-set: ${{ matrix.serverSet }}
       projects: ${{ format('--project={0}', join(matrix.projects, ' --project=')) }}
+      spec-files: ${{ toJSON(matrix.files) }}
       shard: ${{ matrix.shard }}
       workers: ${{ matrix.workers || 1 }}
       runs-on: ${{ inputs.runner-labels }}

@@ -18,6 +18,11 @@ on:
         required: false
         type: string
         default: "--project=fresh-install --project=tunes --project=tunes-unseeded --project=seeded-analyse --project=seeded-compare --project=seeded-live --project=seeded-setups --project=seeded-experiments --project=seeded-home --project=seeded-routes --project=seeded-imports"
+      spec-files:
+        description: "JSON list of repository paths of the only spec files to run; an empty list runs the whole projects"
+        required: false
+        type: string
+        default: "[]"
       shard:
         description: "Optional Playwright shard in N/M format"
         required: false
@@ -177,6 +182,7 @@ jobs:
           PW_SERVER_SET: ${{ inputs.server-set }}
           PW_WORKERS: ${{ inputs.workers }}
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
+          PLAYWRIGHT_SPEC_FILES: ${{ inputs.spec-files }}
         run: bun run ../../packages/tooling/playwright-ci.ts test --list ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
       - name: Run Playwright gate
@@ -189,6 +195,7 @@ jobs:
           PW_WORKERS: ${{ inputs.workers }}
           RACEIQ_DISABLE_TRAY: "1"
           PLAYWRIGHT_PROJECTS: ${{ inputs.projects }}
+          PLAYWRIGHT_SPEC_FILES: ${{ inputs.spec-files }}
           PW_SEEDED_DATABASE: ${{ inputs.seed-database-artifact != '' && 'apps/e2e/test-data-seed-artifact/app.db' || '' }}
         run: bun run ../../packages/tooling/playwright-ci.ts test ${{ inputs.shard != '' && format('--shard={0}', inputs.shard) || '' }}
 
@@ -203,6 +210,14 @@ jobs:
             !apps/e2e/test-results/test-data*/**
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload E2E timing report
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-${{ inputs.artifact-name }}
+          path: apps/e2e/test-results/e2e-report.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload server diagnostics
         if: always()

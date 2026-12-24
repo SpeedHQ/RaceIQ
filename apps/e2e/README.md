@@ -115,6 +115,22 @@ Capture restoration includes manifest-referenced chunks, opponent companions, an
 
 Playwright output goes to `apps/e2e/test-results/`. Responsive captures go to `apps/e2e/screenshots/` (mobile captures under `screenshots/mobile/`). Both are generated artifacts and must not be committed. Seeded data under `test-results/` is disposable.
 
+## Recorded test times
+
+`packages/tooling/ci/e2e-spec-timings.json` holds the median test time in seconds per feature and spec file, without setup. `splitFeature` in `packages/tooling/ci/e2e-runner-plan.ts` uses these times to divide a long feature into parts. A file without a time counts as the median of its feature, or of all files when the feature is new. CI runs `race-strategy` in such parts, named like `race-strategy-1-of-3`. The parts come from the spec files on disk, so a new spec runs without a recorded time. The seeded shards are still sized from `e2e-project-timings.json`.
+
+Each part passes its files to `packages/tooling/playwright-ci.ts` as a JSON list in `PLAYWRIGHT_SPEC_FILES`. Without that list, the whole projects run.
+
+With `CI` set, Playwright also writes `test-results/e2e-report.json`. Each successful CI job uploads it as `e2e-report-<artifact name>`, and GitHub keeps it for 30 days. To update the times from finished runs, use at least three runs:
+
+```bash
+bun packages/tooling/ci/update-e2e-timings.ts --runs <id>,<id>,<id>
+```
+
+The command needs the GitHub CLI. For reports you already have, use `--reports <directory>` with one folder per run. The command ignores failed runs and removes files that no longer exist. It changes a time only when it has at least three values, and it lists spec files without a time.
+
+The `Update E2E timings` workflow runs this every Monday and opens a pull request. GitHub does not start checks for a pull request that a workflow opened; close and reopen it to run them.
+
 ## Responsive visual baselines
 
 Pull-request screenshot CI renders every responsive screenshot case twice in the same runner environment: once from the PR and once from its current base revision. Both renders use compiled production apps built with both F1 experiments and iRacing adapter flags enabled. Each shard builds its revision before rendering; the base render uses the PR's screenshot spec so renamed selectors do not break baseline capture. The base render is the visual baseline. Screenshot-only menu cases use keyboard activation so overlapping controls in the base revision do not prevent capturing visual differences. Pixel differences at or below the shared 1% tolerance are treated as rendering noise; added, removed, resized, or materially changed screenshots fail the `screenshots` check.

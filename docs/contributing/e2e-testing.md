@@ -138,6 +138,9 @@ existing seven shard indices and share one seed artifact. The WebGPU job keeps
 its existing runner eligibility. All seeded jobs share the database that `seed-database` prepares. `record-demo`
 remains outside the default gate.
 
+`race-strategy` runs as several rows, such as `race-strategy-1-of-3`. The planner balances its spec files by the
+times in `packages/tooling/ci/e2e-spec-timings.json`. A spec without a recorded time still runs in exactly one part.
+
 | CI invocation | `PW_SERVER_SET` | Playwright project(s) | Test boundary |
 | --- | --- | --- | --- |
 | Compiled E2E | `all` | All configured projects, including `tracks-catalogue`, `cars-catalogue`, and `race-strategy` | All functional, responsive, and Chromium device projects |

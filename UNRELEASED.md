@@ -10,6 +10,8 @@
 - The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
+- CI now runs the race strategy browser tests in three parallel parts, balanced by recorded time.
+- CI now records how long each browser test file takes, and a weekly workflow proposes updated times in a pull request.
 - Two race strategy browser tests that never opened a page now run as integration tests against a real server.
 - Replay tests no longer repeat the same recordings through two routes for every game, which saves several minutes of integration tests.
 - Pull request CI now starts E2E and visual checks without waiting for integration tests, and prepares the seeded database right after planning.

@@ -53,6 +53,7 @@
         "tsconfig.json",
         "$TURBO_ROOT$/packages/e2e-support/**",
         "$TURBO_ROOT$/packages/tooling/playwright-ci.ts",
+        "$TURBO_ROOT$/packages/tooling/ci/e2e-runner-plan.ts",
         "$TURBO_ROOT$/packages/tooling/run-browser-verification.ts",
         "$TURBO_ROOT$/packages/tooling/build-browser.ts",
         "$TURBO_ROOT$/packages/tooling/test/seeded-database.ts",

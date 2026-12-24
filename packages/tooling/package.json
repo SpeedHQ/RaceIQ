@@ -5,6 +5,8 @@
   "exports": {
     "./ci/ci-result": "./ci/ci-result.ts",
     "./ci/e2e-project-inventory": "./ci/e2e-project-inventory.ts",
+    "./ci/e2e-runner-plan": "./ci/e2e-runner-plan.ts",
+    "./ci/update-e2e-timings": "./ci/update-e2e-timings.ts",
     "./dev/dashboard-listeners": "./dev/dashboard-listeners.ts",
     "./test/e2e-receipts": "./test/e2e-receipts.ts",
     "./test/fixtures/nested-turbo": "./test/fixtures/nested-turbo.ts",

@@ -715,6 +715,8 @@ bun packages/tooling/ci/update-e2e-timings.ts --runs <id>,<id>,<id>
 - `2.3-a`: every spec file CI runs has a time or is reported as unknown.
 - `2.3-b`: sums per feature are within 15% of the medians in the plan, or the difference is explained.
 
+**Result.** The times come from the five newest successful pull request runs that ran every project. All 18 features are within 15% of the medians in the plan; the largest gap is `lap-replay` with 567 s instead of 605 s. A spec without a time is reported as unknown and still runs. Each runner uploads one JSON report. A weekly workflow proposes new times in a pull request; it has not run yet.
+
 **Validation.** Unit tests for the updater with a saved report that contains a pass, a failure and a skipped test. S11.
 
 **Rollback.** Delete the new files; nothing reads them yet.
@@ -780,6 +782,8 @@ cd apps/e2e && bun ../../packages/tooling/playwright-ci.ts test --list --project
 
 - `2.4-a`: AC16 for `race-strategy`. The parts together run each of its 80 tests exactly once.
 - `2.4-b`: the slowest part has a median job time of 12 minutes or less over five runs.
+
+**Result.** `race-strategy` runs as three rows of about 370 s of test time each. Listing the parts gives every one of the project's 78 tests exactly once; it was 80 before step 2.6 moved two to integration tests. The launcher ran exactly the two files it was given in a real browser run, and refuses a file without tests. The job time (`2.4-b`) needs five CI runs.
 
 **Validation.** S3, S16 with `race-strategy` instead of `lap-replay`.
 

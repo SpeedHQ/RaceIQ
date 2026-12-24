@@ -2,4 +2,6 @@ packages/tooling/test/selection/affected-selection.test.ts
 packages/tooling/test/selection/affected-verification.test.ts
 packages/tooling/test/selection/ci-result.test.ts
 packages/tooling/test/selection/e2e-receipts.test.ts
+packages/tooling/test/selection/e2e-runner-plan.test.ts
 packages/tooling/test/selection/run-turbo.test.ts
+packages/tooling/test/selection/update-e2e-timings.test.ts

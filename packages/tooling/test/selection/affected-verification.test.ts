@@ -77,7 +77,9 @@ describe("affected verification selector", () => {
     expect(process.exitCode).toBe(0);
     const selection = JSON.parse(process.stdout.toString());
     expect(selection.mode).toBe("full");
-    expect(selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")).toHaveLength(4);
+    const names = selection.browserMatrix.map((row: { name: string }) => row.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names.filter((name: string) => !name.startsWith("seeded-shard-") && !name.startsWith("race-strategy"))).toEqual(["fresh", "tunes", "tunes-unseeded"]);
     const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
     const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
     const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
@@ -101,6 +103,19 @@ describe("affected verification selector", () => {
     expect(pr.expected["seed-database"]).toBe(true);
     expect(pr.nativeWebgpu).toBe(false);
     expect(pr.browserMatrix.length).toBeGreaterThan(0);
+  });
+
+  test("race strategy parts together run every spec file exactly once", () => {
+    const { browserMatrix } = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString()) as {
+      browserMatrix: { name: string; serverSet: string; projects: string[]; files: string[]; shard: string }[];
+    };
+    const rows = browserMatrix.filter(({ projects }) => projects.includes("race-strategy"));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map(({ name }) => name)).toEqual(rows.map((_, index) => `race-strategy-${index + 1}-of-${rows.length}`));
+    for (const { serverSet, projects, shard } of rows) expect({ serverSet, projects, shard }).toEqual({ serverSet: "isolated", projects: ["race-strategy"], shard: "" });
+    const specs = [...new Bun.Glob("packages/race-strategy/test/e2e/**/*.spec.ts").scanSync({ cwd: root })].map((path) => path.replaceAll("\\", "/"));
+    expect(rows.flatMap(({ files }) => files).sort()).toEqual(specs.sort());
+    expect(browserMatrix.filter((row) => !rows.includes(row)).flatMap(({ files }) => files)).toEqual([]);
   });
 
   test("missing and invalid ranges fall back to full with diagnostics", () => {
@@ -274,6 +289,9 @@ describe("affected verification selector", () => {
         "apps/backend/src/routes/dev/index.ts",
         "packages/tooling/ci/e2e-project-inventory.ts",
         "packages/tooling/ci/e2e-project-timings.json",
+        "packages/tooling/ci/e2e-runner-plan.ts",
+        "packages/tooling/ci/e2e-spec-timings.json",
+        "packages/race-strategy/test/e2e/dialog.spec.ts",
         "bun.lock",
         "packages/tooling/ci/affected-verification.ts",
         "apps/e2e/config/projects.ts",
@@ -446,7 +464,7 @@ describe("affected verification selector", () => {
       const area = select("apps/e2e/tests/seeded/live/channels.spec.ts");
       assertAffected(area);
       expect([...projects(area)]).toEqual(["seeded-live"]);
-      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-live"], shard: "", workers: 1 }]);
+      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-live"], files: [], shard: "", workers: 1 }]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
     });
@@ -481,6 +499,12 @@ describe("affected verification selector", () => {
       expect(shared.nativeWebgpu).toBe(true);
       const { maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
       expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(maxShards);
+    });
+
+    scenario("a feature that fits in one part keeps its plain name and runs the whole project", () => {
+      const planned = JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "full"]));
+      expect(planned.browserMatrix.filter(({ projects }: { projects: string[] }) => projects.includes("race-strategy")))
+        .toEqual([{ name: "race-strategy", serverSet: "isolated", projects: ["race-strategy"], files: [], shard: "", workers: 1 }]);
     });
 
     scenario("a stale timing table fails planning instead of guessing", () => {

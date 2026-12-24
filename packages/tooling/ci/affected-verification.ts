@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import {
   featureProjects, independentProjects, knownProjects, seededAreaProjects, seededProjects, selectableProjects, webgpuProject,
 } from "./e2e-project-inventory";
+import { splitFeature, type SpecTimings } from "./e2e-runner-plan";
 
 const root = resolve(import.meta.dir, "../../..");
 const features: readonly string[] = featureProjects;
@@ -11,6 +12,7 @@ const seeded: readonly string[] = seededProjects;
 const independent = independentProjects.map(({ project, serverSet }) => [project, serverSet] as const);
 const known: readonly string[] = knownProjects;
 const timingsPath = "packages/tooling/ci/e2e-project-timings.json";
+const specTimingsPath = "packages/tooling/ci/e2e-spec-timings.json";
 type Timings = { targetSecondsPerShard: number; maxShards: number; seconds: Record<string, number> };
 function readTimings(cwd = root): Timings {
   const timings: unknown = JSON.parse(readFileSync(join(cwd, timingsPath), "utf8"));
@@ -60,7 +62,15 @@ const strategyImpact = "@raceiq/race-strategy#e2e:impact";
 const mapped = new Set([...projectTasks.values(), ...Object.values(jobs), ...Object.values(utilities).map(browserTask), benchmarkTask]);
 const taskNames = [...new Set([...mapped].map((id) => id.split("#")[1]!))];
 const ordinaryTasks = ["test:unit", "test:tooling", "test:integration", "test:e2e:recordings", "lint", "typecheck"];
-type Row = { name: string; serverSet: string; projects: string[]; shard: string; workers: number };
+type Row = {
+  name: string;
+  serverSet: string;
+  projects: string[];
+  /** Repository paths of the only spec files this row runs; empty runs the whole projects. */
+  files: string[];
+  shard: string;
+  workers: number;
+};
 type Scope = "all" | "pr" | "non-pr";
 function validateProjects(cwd = root) {
   readTimings(cwd);
@@ -92,15 +102,29 @@ console.log(JSON.stringify(createProjects(runtime).map((project) => project.name
     throw new Error("Playwright project inventory does not match selector");
   }
 }
+/** One row per part of a feature package, or a single row for the whole project when one part is enough. */
+function featureRows(project: string, serverSet: string): Row[] {
+  const { targetSecondsPerRunner, featureOverheadSeconds, seconds } = JSON.parse(readFileSync(join(root, specTimingsPath), "utf8")) as SpecTimings;
+  const directory = `packages/${project}/test/e2e`;
+  const cwd = join(root, directory);
+  const specs = existsSync(cwd) ? [...new Bun.Glob("**/*.{spec,test}.{ts,tsx}").scanSync({ cwd })].map((file) => file.replaceAll("\\", "/")) : [];
+  const parts = splitFeature(specs, seconds, targetSecondsPerRunner - featureOverheadSeconds, project);
+  const row: Row = { name: project, serverSet, projects: [project], files: [], shard: "", workers: 1 };
+  if (parts.length < 2) return [row];
+  return parts.map(({ files }, index) => ({
+    ...row, name: `${project}-${index + 1}-of-${parts.length}`, files: files.map((file) => `${directory}/${file}`),
+  }));
+}
 function browserRows(includes: (project: string) => boolean): Row[] {
-  const rows: Row[] = independent.filter(([project]) => includes(project))
-    .map(([project, serverSet]) => ({ name: serverSet, serverSet, projects: [project], shard: "", workers: 1 }));
+  const rows = independent.filter(([project]) => includes(project)).flatMap(([project, serverSet]): Row[] =>
+    project === "race-strategy" ? featureRows(project, serverSet)
+      : [{ name: serverSet, serverSet, projects: [project], files: [], shard: "", workers: 1 }]);
   const selectedSeeded = seeded.filter(includes);
   if (!selectedSeeded.length) return rows;
   const shards = seededShardCount(selectedSeeded, readTimings());
   for (let i = 1; i <= shards; i++) {
     rows.push({
-      name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, shard: shards === 1 ? "" : `${i}/${shards}`,
+      name: `seeded-shard-${i}`, serverSet: "seeded", projects: selectedSeeded, files: [], shard: shards === 1 ? "" : `${i}/${shards}`,
       workers: CI_E2E_WORKERS_PER_SHARD,
     });
   }
