@@ -156,7 +156,8 @@ in three `test-integration` legs. E2E and visual checks wait for `build`, `test`
 `test-fast`, not for `test-integration`. An integration failure can appear while
 they run, and `CI result` is still red. The integration legs keep their temporary
 files in memory (`TMPDIR`, set by `ci/memory-temp-dir.ts`), because recording tests flush every file and the
-runner disk can take seconds per flush.
+runner disk can take seconds per flush. A runner in an unprivileged container needs `--shm-size=4g`;
+without it the step warns and the tests use the disk.
 Database seeding starts right after planning. The suite jobs set
 `BUN_TEST_WORKERS=1` so that nested test parallelism does not overwhelm the
 runners. Local suite defaults are unchanged.

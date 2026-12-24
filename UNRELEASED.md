@@ -56,3 +56,4 @@
 - Tooling tests that check affected-test selection no longer fail only on pushes to main.
 - The slowest race strategy browser test now drives one lap per session instead of thirty, cutting it from about 100 seconds to under 20 with the same checks.
 - The settings browser tests and the Storybook snapshot check work again with the redesigned home and session pages.
+- Live telemetry worker tests no longer fail when the test machine has a slow disk or briefly stands still.

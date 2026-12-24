@@ -1,7 +1,7 @@
 import { spyOn } from "bun:test";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { laps, sessions } from "@raceiq/db/schema";
 import type { GameId } from "@raceiq/shared/games/ids";
@@ -47,6 +47,7 @@ export async function startLiveWorkerHarness(gameId: GameId) {
     crashWorker: () => channel.postMessage("crash"),
     connectClient: () => connectClient(server.port!),
     recordedSince: (sessionId: number) => recordedSince(gameId, sessionId),
+    hasReadableLapSince: (sessionId: number) => hasReadableLapSince(gameId, sessionId),
     async until(condition: () => boolean | Promise<boolean>): Promise<void> {
       const deadline = Date.now() + 20_000;
       while (!(await condition())) {
@@ -64,6 +65,13 @@ export async function startLiveWorkerHarness(gameId: GameId) {
 
 export async function latestSessionId(): Promise<number> {
   return Math.max(0, ...(await db.select({ id: sessions.id }).from(sessions).all()).map(({ id }) => id));
+}
+
+/** A crash keeps only laps whose recording is published, which happens some time after the lap row is saved. */
+async function hasReadableLapSince(gameId: GameId, sessionId: number): Promise<boolean> {
+  const readable = await db.select({ id: laps.id }).from(laps).innerJoin(sessions, eq(sessions.id, laps.sessionId))
+    .where(and(eq(sessions.gameId, gameId), gt(laps.sessionId, sessionId), gt(laps.lapTime, 0), isNotNull(laps.captureChunkId))).limit(1).all();
+  return readable.length > 0;
 }
 
 async function recordedSince(gameId: GameId, sessionId: number) {
@@ -85,28 +93,52 @@ interface ReceivedFrame {
   liveIssues: boolean;
 }
 
+interface Received {
+  frames: ReceivedFrame[];
+  pauses: { from: number; to: number }[];
+}
+
+/** Longest time between `moments`, leaving out the time in which the whole test machine stood still. */
+export function longestGap(moments: number[], pauses: Received["pauses"]): number {
+  return Math.max(...moments.slice(1).map((to, index) => {
+    const from = moments[index]!;
+    return to - from - pauses.reduce((paused, pause) => paused + Math.max(0, Math.min(to, pause.to) - Math.max(from, pause.from)), 0);
+  }));
+}
+
 async function connectClient(port: number) {
   const thread = new Worker(new URL("./live-worker-client.ts", import.meta.url), { workerData: { port } });
   const failures: { sessionId: number; error: string }[] = [];
   thread.on("message", (message) => { if (message.type === "recording-failed") failures.push(message); });
   await once(thread, "message");
+  const take = async (): Promise<Received> => {
+    const { promise, resolve } = Promise.withResolvers<Received>();
+    const listener = (message: { type: string } & Received) => {
+      if (message.type !== "frames") return;
+      thread.off("message", listener);
+      resolve(message);
+    };
+    thread.on("message", listener);
+    thread.postMessage("take");
+    return promise;
+  };
   return {
     failures,
-    async takeFrames(): Promise<ReceivedFrame[]> {
-      const { promise, resolve } = Promise.withResolvers<ReceivedFrame[]>();
-      const listener = (message: { type: string; frames: ReceivedFrame[] }) => {
-        if (message.type !== "frames") return;
-        thread.off("message", listener);
-        resolve(message.frames);
-      };
-      thread.on("message", listener);
-      thread.postMessage("take");
-      return promise;
+    takeFrames: async (): Promise<ReceivedFrame[]> => (await take()).frames,
+    /** Blocks this thread and reports the live frames that arrived meanwhile. */
+    async liveFramesWhileBlocked(durationMs: number) {
+      await take();
+      const blockedAt = Date.now();
+      blockThisThread(durationMs);
+      const unblockedAt = Date.now();
+      const { frames, pauses } = await take();
+      const arrivals = frames.filter(({ live, at }) => live && at > blockedAt && at <= unblockedAt).map(({ at }) => at);
+      return { arrivals, pauses, longestGap: longestGap([blockedAt, ...arrivals, unblockedAt], pauses) };
     },
     close: () => thread.terminate(),
   };
 }
 
-export function blockThisThread(durationMs: number): void {
+function blockThisThread(durationMs: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, durationMs);
 }

@@ -19,4 +19,12 @@ function record(raw: unknown, live: boolean): void {
 }
 main.onopen = () => parentPort!.postMessage({ type: "open" });
 main.onmessage = ({ data }) => record(data, false);
-parentPort!.on("message", () => parentPort!.postMessage({ type: "frames", frames: frames.splice(0) }));
+/** Times this almost idle thread did not run: a starved test machine stops every thread, a stuck live worker does not. */
+const pauses: { from: number; to: number }[] = [];
+let lastTick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  if (now - lastTick > 25) pauses.push({ from: lastTick, to: now });
+  lastTick = now;
+}, 5);
+parentPort!.on("message", () => parentPort!.postMessage({ type: "frames", frames: frames.splice(0), pauses: pauses.splice(0) }));
