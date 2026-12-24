@@ -22,14 +22,21 @@ export async function startLiveWorkerHarness(gameId: GameId) {
   const channel = new BroadcastChannel(REPLAY_CHANNEL);
   const errors: string[] = [];
   const errorLog = spyOn(console, "error").mockImplementation((...args) => { errors.push(args.join(" ")); });
+  const hosts: LiveWorkerHost[] = [];
   return {
     errors,
     /** Runs a replay entry from this folder. `plan` reaches it through `workerData.plan`. */
     createHost(entry: string, plan: unknown): LiveWorkerHost {
-      return new LiveWorkerHost({
+      const host = new LiveWorkerHost({
         mainHttpPort: server.port!,
         createWorker: (data) => new Worker(new URL(entry, import.meta.url), { workerData: { ...data, plan } }),
       });
+      hosts.push(host);
+      return host;
+    },
+    /** Keeps a failed test's worker from recording into the next test. */
+    async stopHosts(): Promise<void> {
+      await Promise.all(hosts.splice(0).map((host) => host.shutDown()));
     },
     /** Resolves when the entry announces that its recording has been read to the end. */
     replayEnds(): Promise<void> {

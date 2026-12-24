@@ -129,10 +129,7 @@ export class UdpListener {
     const elapsedMs = Math.max(1, statusAt - this._lastStatusAt);
     this._lastStatusAt = statusAt;
     const counters = this.source.counters;
-    const newPackets = Math.max(0, counters.totalPackets - this.previous.totalPackets);
-    this._packetsPerSec = Math.round((newPackets * 1000) / Math.max(1, counters.readAtMs - this.previous.readAtMs));
-    this._receiving = this._packetsPerSec > 0 && this.receiving;
-    this.previous = counters;
+    this.updateUdpRate(counters);
 
     // Flush the session recorder's in-memory write buffer so rawByteOffset
     // stored on lap rows always has corresponding bytes on disk. Without
@@ -140,30 +137,63 @@ export class UdpListener {
     // telemetry disappears from the analyse view.
     if (!this._dumpOnly) flushSessionRecorderBuffer();
 
-    // Stream-wide activity: count packets handed to wsManager from any
-    // source (UDP, ACC SHM, AC Evo SHM). FM explicitly reports race-off but
-    // sends nothing during pit service, so its last reported state persists.
-    const wsCount = wsManager.packetCount;
-    const telemetryPps = Math.round(((wsCount - this._lastWsPacketCount) * 1000) / elapsedMs);
-    this._lastWsPacketCount = wsCount;
+    const telemetryPps = this.measureTelemetryPps(elapsedMs);
     const runningGame = getRunningGame();
+    // Read before a game change, which can finalize the session.
     const session = this._dumpOnly ? null : lapDetector.session;
     const raceOn = runningGame?.id === "fm-2023"
       ? counters.forzaRaceActive
       : this._receiving || telemetryPps > 0;
 
-    // Log game detection changes and finalize session if game disconnects
+    this.trackGame(runningGame);
+    this.trackRaceState(raceOn);
+    this.broadcastStatus(telemetryPps, raceOn, runningGame, session);
+
+    if (this._packetsPerSec > 0) {
+      console.log(`[UDP] total=${counters.totalPackets - this.baseline.totalPackets} dropped=${this.droppedPackets} pps=${this._packetsPerSec}`);
+    }
+  }
+
+  private updateUdpRate(counters: UdpCounters): void {
+    const newPackets = Math.max(0, counters.totalPackets - this.previous.totalPackets);
+    this._packetsPerSec = Math.round((newPackets * 1000) / Math.max(1, counters.readAtMs - this.previous.readAtMs));
+    this._receiving = this._packetsPerSec > 0 && this.receiving;
+    this.previous = counters;
+  }
+
+  /**
+   * Stream-wide activity: count packets handed to wsManager from any
+   * source (UDP, ACC SHM, AC Evo SHM). FM explicitly reports race-off but
+   * sends nothing during pit service, so its last reported state persists.
+   */
+  private measureTelemetryPps(elapsedMs: number): number {
+    const wsCount = wsManager.packetCount;
+    const telemetryPps = Math.round(((wsCount - this._lastWsPacketCount) * 1000) / elapsedMs);
+    this._lastWsPacketCount = wsCount;
+    return telemetryPps;
+  }
+
+  /** Logs game detection changes and finalizes the session if the game disconnects. */
+  private trackGame(runningGame: ReturnType<typeof getRunningGame>): void {
     if (this._lastDetectedGame?.id !== runningGame?.id) {
       console.log(runningGame ? `[Game] ${runningGame.displayName} detected (state: ${runningGame.id})` : "[Game] state change to null");
       this.source.gameChanged(runningGame?.id ?? null);
     }
     this._lastDetectedGame = runningGame;
+  }
 
-    // Log race state changes
+  private trackRaceState(raceOn: boolean): void {
     if (this._lastRaceOn !== raceOn) console.log(raceOn ? "[State] Race on" : "[State] Race off");
     this._lastRaceOn = raceOn;
+  }
 
-    // Broadcast full server status to clients (replaces REST polling)
+  /** Sends the full server status to clients (replaces REST polling). */
+  private broadcastStatus(
+    telemetryPps: number,
+    raceOn: boolean,
+    runningGame: ReturnType<typeof getRunningGame>,
+    session: typeof lapDetector.session,
+  ): void {
     wsManager.broadcastStatus({
       udpPps: this._packetsPerSec,
       telemetryPps,
@@ -181,10 +211,6 @@ export class UdpListener {
           }
         : null,
     });
-
-    if (this._packetsPerSec > 0) {
-      console.log(`[UDP] total=${counters.totalPackets - this.baseline.totalPackets} dropped=${this.droppedPackets} pps=${this._packetsPerSec}`);
-    }
   }
 
   async stop(): Promise<void> {

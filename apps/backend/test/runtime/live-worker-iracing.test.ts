@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +23,7 @@ const FULL_RATE: IRacingReplayPlan = { ...TWO_LAPS, stride: 1 };
 
 let harness: Awaited<ReturnType<typeof startLiveWorkerHarness>>;
 beforeAll(async () => { harness = await startLiveWorkerHarness("iracing"); });
+afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 type Recorded = Awaited<ReturnType<typeof harness.recordedSince>>;

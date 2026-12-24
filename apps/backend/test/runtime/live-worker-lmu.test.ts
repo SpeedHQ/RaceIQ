@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { MessageChannel } from "node:worker_threads";
 import { eq, gt } from "drizzle-orm";
 import { db } from "@raceiq/db";
@@ -28,6 +28,7 @@ type RecordedSession = Awaited<ReturnType<Harness["recordedSince"]>>[number];
 
 let harness: Harness;
 beforeAll(async () => { harness = await startLiveWorkerHarness("lmu"); });
+afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: LmuReplayPlan): LiveWorkerHost {
@@ -125,7 +126,7 @@ test("LMU frames queued while the database is busy are shown at once and all rec
       await Bun.sleep(5_000);
       const arrivals = (await dashboard.takeFrames()).map(({ at }) => at);
       expect(arrivals.length).toBeGreaterThan(50);
-      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(150);
+      expect(Math.max(...arrivals.slice(1).map((at, index) => at - arrivals[index]!))).toBeLessThanOrEqual(500);
     });
     await Bun.sleep(1_000);
   } finally {

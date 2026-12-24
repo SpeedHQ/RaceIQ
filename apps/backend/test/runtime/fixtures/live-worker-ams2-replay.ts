@@ -17,18 +17,18 @@ function readMemoryImages(): Buffer[] {
 }
 
 /** Shows the next recorded memory image on every read, then keeps the last one. */
-export class ReplayedAms2MemoryReader {
-  private readonly images = readMemoryImages();
-  private readonly end = Promise.withResolvers<void>();
-  private latest = -1;
-  readonly exhausted = this.end.promise;
-
-  start(): void {}
-  async stop(): Promise<void> {}
-
-  readLatest(): Buffer {
-    const last = this.images.length - 1;
-    if (this.latest < last && ++this.latest === last) this.end.resolve();
-    return this.images[this.latest]!;
-  }
+export function createReplayedAms2MemoryReader() {
+  const images = readMemoryImages();
+  const end = Promise.withResolvers<void>();
+  const last = images.length - 1;
+  let latest = -1;
+  return {
+    exhausted: end.promise,
+    start(): void {},
+    async stop(): Promise<void> {},
+    readLatest(): Buffer {
+      if (latest < last && ++latest === last) end.resolve();
+      return images[latest]!;
+    },
+  };
 }

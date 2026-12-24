@@ -7,7 +7,7 @@ import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 /** Over ten seconds of the biggest frames (LMU, 325 KB) at the highest recording frequency. */
 const MAX_PENDING_BYTES = 384 * 1024 * 1024;
 
-export interface QueuedFrame {
+interface QueuedFrame {
   /** Unknown until the first UDP datagram is recognised. */
   gameId: GameId | null;
   frame: Buffer;

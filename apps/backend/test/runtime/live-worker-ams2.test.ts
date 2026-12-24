@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { eq, gt } from "drizzle-orm";
 import { db } from "@raceiq/db";
 import { listDiscoveredCars } from "@raceiq/db/discovered-cars";
@@ -9,7 +9,7 @@ import { runSessionCaptureMaintenanceNow } from "@raceiq/backend-core/session-ca
 import { flushSessionRecorder, isRecordingSession, isSessionActive } from "@raceiq/backend-core/telemetry/live-pipeline";
 import { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import type { LiveWorkerHost } from "../../src/live-worker/host";
-import { ReplayedAms2MemoryReader } from "./fixtures/live-worker-ams2-replay";
+import { createReplayedAms2MemoryReader } from "./fixtures/live-worker-ams2-replay";
 import { blockThisThread, latestSessionId, startLiveWorkerHarness } from "./fixtures/live-worker-harness";
 
 const CAR = { carId: "325487790", name: "Volkswagen Polo" };
@@ -20,6 +20,7 @@ type RecordedSession = Awaited<ReturnType<Harness["recordedSince"]>>[number];
 
 let harness: Harness;
 beforeAll(async () => { harness = await startLiveWorkerHarness("ams2"); });
+afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(): LiveWorkerHost {
@@ -33,7 +34,7 @@ const comparable = ({ identity, laps, packets }: RecordedSession) => ({ identity
 /** Records on this thread through the source used when the worker is switched off. */
 async function recordOnMain(): Promise<RecordedSession[]> {
   const since = await latestSessionId();
-  const reader = new ReplayedAms2MemoryReader();
+  const reader = createReplayedAms2MemoryReader();
   const source = new AMS2TelemetrySource({ reader, ports: backendGameHostPorts });
   source.start();
   await reader.exhausted;

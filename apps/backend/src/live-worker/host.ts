@@ -4,7 +4,7 @@ import { IS_COMPILED } from "@raceiq/runtime-config/paths";
 import { subscribeSettingsSaved } from "@raceiq/runtime-config/settings";
 import { client } from "@raceiq/db";
 import { getActiveExperiment, subscribeActiveExperiment } from "@raceiq/db/active-experiment";
-import { createDatabaseWriteLeaseAuthority } from "@raceiq/db/write-coordination";
+import { createDatabaseWriteLeaseAuthority, type WriteLeaseRequest } from "@raceiq/db/write-coordination";
 import { hydrateDiscoveredAcEvoCars, hydrateDiscoveredAcEvoTracks } from "@raceiq/backend-core/db/ac-evo-discovery";
 import { reconcileSessionResult } from "@raceiq/backend-core/race-results/reconcile";
 import { wsManager } from "@raceiq/backend-core/runtime/websocket-manager";
@@ -32,11 +32,14 @@ const UDP_QUIET_MS = 120_000;
 const STOP_TIMEOUT_MS = 30_000;
 const IDLE_STATE: RemoteLiveState = { session: null, fuelHistory: [], tireWearHistory: [], sessionLaps: [], active: false, recordingSessionIds: [] };
 
-export interface LiveWorkerHostOptions {
+interface LiveWorkerHostOptions {
   createWorker?(data: LiveWorkerData): Worker;
   /** Port clients use for `/ws`. */
   mainHttpPort?: number;
 }
+
+type PipelineMessage = Exclude<WorkerToMain, WriteLeaseRequest>;
+type PipelineMessageHandlers = { [Type in PipelineMessage["type"]]: (message: Extract<PipelineMessage, { type: Type }>) => void };
 
 function createLiveWorker(workerData: LiveWorkerData): Worker {
   return new Worker(IS_COMPILED ? "./apps/backend/src/live-worker/entry.ts" : new URL("./entry.ts", import.meta.url), { workerData });
@@ -128,63 +131,59 @@ class LiveWorkerRun {
     finalizeSessionResult: async (sessionId, gameId) => { await reconcileSessionResult(sessionId, gameId); },
   };
 
-  private receive(message: WorkerToMain): void {
-    switch (message.type) {
-      case "reply": this.calls.receive(message); break;
-      case "call": void answerCall<LiveHostCalls>(this.hostCalls, message, (reply) => this.post(reply)); break;
-      case "ready":
-        this.socketPort = message.socketPort;
-        this.advertise(this.advertised);
-        break;
-      case "udp-counters": this.onUdpCounters(message.counters); break;
-      case "opponent-source": this.opponentSources.set(message.id, registerActiveLmuOpponentSource(message.path, message.kind)); break;
-      case "opponent-source-release": this.releaseOpponentSource(message.id); break;
-      case "opponent-index": enqueueLmuOpponentIndex(message.path); break;
-      case "state": this.applyState(message.state, message.strategySessionId); break;
-      case "relay": {
-        wsManager.recordRemotePackets(message.packets, message.samples);
-        if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
-        if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
-        this.post({
-          type: "relay-ack",
-          demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
-        });
-        break;
-      }
-      case "maintenance-lock-release": this.releaseLock(message.lockId); break;
-      case "log": console[message.level](message.text); break;
-      case "stopped": this.terminate(); break;
-      default: this.receiveBroadcast(message);
-    }
-  }
+  private readonly handlers: PipelineMessageHandlers = {
+    reply: (message) => this.calls.receive(message),
+    call: (message) => { void answerCall<LiveHostCalls>(this.hostCalls, message, (reply) => this.post(reply)); },
+    ready: (message) => {
+      this.socketPort = message.socketPort;
+      this.advertise(this.advertised);
+    },
+    "udp-counters": (message) => this.onUdpCounters(message.counters),
+    "opponent-source": (message) => { this.opponentSources.set(message.id, registerActiveLmuOpponentSource(message.path, message.kind)); },
+    "opponent-source-release": (message) => this.releaseOpponentSource(message.id),
+    "opponent-index": (message) => { enqueueLmuOpponentIndex(message.path); },
+    state: (message) => this.applyState(message.state, message.strategySessionId),
+    relay: (message) => {
+      wsManager.recordRemotePackets(message.packets, message.samples);
+      if (message.update.schema || message.update.frame) wsManager.publishRemoteTelemetry(message.update);
+      if (message.devPacket) wsManager.stageDevTelemetry(message.devPacket);
+      this.post({
+        type: "relay-ack",
+        demand: { devTelemetry: wsManager.wantsDevTelemetry, devState: wsManager.wantsDevState, devEvents: wsManager.wantsDevEvents },
+      });
+    },
+    "maintenance-lock-release": (message) => this.releaseLock(message.lockId),
+    log: (message) => console[message.level](message.text),
+    stopped: () => this.terminate(),
+    idle: () => { wsManager.clearRemoteTelemetry(); },
+    notification: (message) => {
+      if (message.payload.type === "session-laps") clearPaceEvidenceCache();
+      wsManager.broadcastNotification(message.payload);
+    },
+    "lmu-context": (message) => { wsManager.publishRemoteLmuContext(message.context); },
+    "iracing-logging": (message) => { iracingCaptureManager.observe(message, message.frameTimeMs); },
+    "iracing-identity": (message) => {
+      void registerLiveIRacingIdentity(backendGameHostPorts.identities, message.identity)
+        .catch((error) => console.error("[LiveWorker] iRacing identity refresh failed:", error));
+    },
+    "dev-state": (message) => { wsManager.broadcastDevState(message.payload); },
+    "pipeline-event": (message) => {
+      if (message.event.durable) wsManager.broadcastNotification({ type: "pipeline-event", event: message.event });
+      wsManager.broadcastDevEvent(message.event);
+    },
+    "strategy-history": (message) => {
+      this.applyingWorkerEvent = true;
+      publishStrategyChanges([message.event]);
+      this.applyingWorkerEvent = false;
+    },
+    "dashboard-updated": () => { wsManager.notifyDashboardUpdated(); },
+    "driver-profile-lap": (message) => { notifyDriverProfileLap(message.gameId); },
+  };
 
-  private receiveBroadcast(message: Exclude<WorkerToMain, { type: "reply" | "call" | "ready" | "state" | "relay" | "maintenance-lock-release" | "log" | "stopped" | "udp-counters" | "opponent-source" | "opponent-source-release" | "opponent-index" }>): void {
-    switch (message.type) {
-      case "idle": wsManager.clearRemoteTelemetry(); break;
-      case "notification":
-        if (message.payload.type === "session-laps") clearPaceEvidenceCache();
-        wsManager.broadcastNotification(message.payload);
-        break;
-      case "lmu-context": wsManager.publishRemoteLmuContext(message.context); break;
-      case "iracing-logging": iracingCaptureManager.observe(message, message.frameTimeMs); break;
-      case "iracing-identity":
-        void registerLiveIRacingIdentity(backendGameHostPorts.identities, message.identity)
-          .catch((error) => console.error("[LiveWorker] iRacing identity refresh failed:", error));
-        break;
-      case "dev-state": wsManager.broadcastDevState(message.payload); break;
-      case "pipeline-event":
-        if (message.event.durable) wsManager.broadcastNotification({ type: "pipeline-event", event: message.event });
-        wsManager.broadcastDevEvent(message.event);
-        break;
-      case "strategy-history":
-        this.applyingWorkerEvent = true;
-        publishStrategyChanges([message.event]);
-        this.applyingWorkerEvent = false;
-        break;
-      case "dashboard-updated": wsManager.notifyDashboardUpdated(); break;
-      case "driver-profile-lap": notifyDriverProfileLap(message.gameId); break;
-      default: this.authority.receive(message);
-    }
+  private receive(message: WorkerToMain): void {
+    const handle = (this.handlers as Partial<Record<string, (message: WorkerToMain) => void>>)[message.type];
+    if (handle) handle(message);
+    else this.authority.receive(message as WriteLeaseRequest);
   }
 
   private releaseLock(lockId: number): void {

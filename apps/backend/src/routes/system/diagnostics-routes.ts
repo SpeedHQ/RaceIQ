@@ -270,6 +270,12 @@ function probeWindowsHardware(): HardwareInfo {
   };
 }
 
+/** Detects the game from the UDP packets being parsed, then falls back to the process list. */
+function findDetectedGame() {
+  const udpGameId = udpListener.gameId;
+  return getCurrentDetectedGame() ?? (udpGameId ? getServerGame(udpGameId) : null) ?? getRunningGame();
+}
+
 export const diagnosticsRoutes = new Hono()
   /**
    * POST /api/client-log — sink for browser-side errors.
@@ -290,12 +296,7 @@ export const diagnosticsRoutes = new Hono()
     let logs = "";
 
     const session = lapDetector.session;
-    // Detect game from actual UDP packets being parsed, then fall back to process list
-    const udpGameId = udpListener.gameId;
-    let runningGame = getCurrentDetectedGame() ?? (udpGameId ? getServerGame(udpGameId) : null);
-    if (!runningGame) {
-      runningGame = getRunningGame();
-    }
+    const runningGame = findDetectedGame();
     const settings = loadSettings();
 
     // Browser details from query parameters

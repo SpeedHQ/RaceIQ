@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import dgram from "node:dgram";
 import { once } from "node:events";
 import { gt } from "drizzle-orm";
@@ -39,6 +39,7 @@ beforeAll(async () => {
   harness = await startLiveWorkerHarness("acc");
   mainThread = await recordOnMain(TWO_LAPS);
 });
+afterEach(() => harness.stopHosts());
 afterAll(() => harness.close());
 
 function replaySource(plan: AccReplayPlan): LiveWorkerHost {

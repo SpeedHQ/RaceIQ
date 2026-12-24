@@ -46,6 +46,9 @@ interface LiveWorkerOptions {
   maxPendingBytes?: number;
 }
 
+type ControlMessage = Exclude<MainToWorker, WriteLeaseResponse>;
+type ControlMessageHandlers = { [Type in ControlMessage["type"]]: (message: Extract<ControlMessage, { type: Type }>) => void };
+
 const STATE_INTERVAL_MS = 250;
 const HOUSEKEEPING_INTERVAL_MS = 1_000;
 
@@ -261,25 +264,28 @@ export async function runLiveWorker(options: LiveWorkerOptions = {}): Promise<vo
     port.close();
   };
 
+  const handlers: ControlMessageHandlers = {
+    reply: (message) => host.receive(message),
+    call: (message) => { void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); },
+    "relay-ack": (message) => { relay.acknowledge(message.demand); },
+    "settings-saved": () => applySettings(),
+    "active-experiment": (message) => { setActiveExperiment(message.id); },
+    "live-issues": (message) => { setLiveIssuesEnabled(message.enabled); },
+    "engineer-message": (message) => { handleLiveEngineerMessage(message.message); },
+    "strategy-history": (message) => {
+      applyingHostEvent = true;
+      publishStrategyChanges([message.event]);
+      applyingHostEvent = false;
+    },
+    "race-plans": (message) => { publishRacePlansChanged(message.gameId); },
+    inputs: (message) => { void started.then(() => applyInputs(message.inputs)); },
+    stop: () => { void stop(); },
+  };
+
   port.on("message", (message: MainToWorker) => {
-    switch (message.type) {
-      case "reply": host.receive(message); break;
-      case "call": void started.then(() => answerCall<LiveWorkerCalls>(calls, message, send)); break;
-      case "relay-ack": relay.acknowledge(message.demand); break;
-      case "settings-saved": applySettings(); break;
-      case "active-experiment": setActiveExperiment(message.id); break;
-      case "live-issues": setLiveIssuesEnabled(message.enabled); break;
-      case "engineer-message": handleLiveEngineerMessage(message.message); break;
-      case "strategy-history":
-        applyingHostEvent = true;
-        publishStrategyChanges([message.event]);
-        applyingHostEvent = false;
-        break;
-      case "race-plans": publishRacePlansChanged(message.gameId); break;
-      case "inputs": void started.then(() => applyInputs(message.inputs)); break;
-      case "stop": void stop(); break;
-      default: for (const listener of leaseListeners) listener(message);
-    }
+    const handle = (handlers as Partial<Record<string, (message: MainToWorker) => void>>)[message.type];
+    if (handle) handle(message);
+    else for (const listener of leaseListeners) listener(message as WriteLeaseResponse);
   });
   await started;
 }
