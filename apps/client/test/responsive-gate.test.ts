@@ -7,3 +7,7 @@ describe("desktop-width gate", () => {
     expect(isNarrowViewport(700)).toBe(true);
   });
 });
+
+test("deliberate failure that proves CI blocks a broken client test", () => {
+  expect("broken").toBe("working");
+});
