@@ -349,6 +349,23 @@ jobs:
           path: ${{ runner.temp }}/raceiq-fixtures
           key: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-${{ hashFiles('packages/test-fixtures/remote-fixtures.json') }}
           restore-keys: raceiq-fixtures-tests-${{ matrix.suite }}${{ matrix.leg }}-${{ runner.os }}-
+      # Recording tests flush every file to disk, and a busy runner disk took up to 12 seconds per flush.
+      - name: Keep integration test files in memory
+        if: ${{ matrix.leg }}
+        shell: bash
+        run: |
+          directory=/mnt/raceiq-test-tmp
+          if mkdir -p "$directory" && mount -t tmpfs -o size=4g tmpfs "$directory"; then
+            echo "Mounted $directory"
+          elif [ "$(df --output=avail -k /dev/shm | tail -1)" -ge 3145728 ]; then
+            directory=/dev/shm/raceiq-test-tmp
+            mkdir -p "$directory"
+          else
+            echo "::warning::No memory-backed directory available; integration tests use the runner disk."
+            exit 0
+          fi
+          df -h "$directory"
+          echo "TMPDIR=$directory" >> "$GITHUB_ENV"
       - name: Run ${{ matrix.suite }} tests
         run: |
           args=("test:$SUITE" --log-order=stream --concurrency=100%)

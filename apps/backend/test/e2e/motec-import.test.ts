@@ -7,7 +7,8 @@ import { basename, join, sep } from "node:path";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { deleteSession } from "@raceiq/backend-core/db/session-queries";
 import { parseRawLapFrames } from "@raceiq/backend-core/db/telemetry-replay-storage";
-import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { startRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { settledRecordingDirectoryMove } from "../support/recording-directory-move";
 import "../support/setup-app";
 import { parseLd, findChannel } from "@raceiq/game-sdk/motec/ld";
 import { parseLdxBeacons } from "@raceiq/backend-core/motec/ldx";
@@ -41,15 +42,6 @@ async function loadAccFixture(): Promise<AccFixture> {
 }
 
 
-async function waitForRecordingMove(): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    const status = getRecordingDirectoryMoveStatus();
-    if (status.state === "complete") return;
-    if (status.state === "error") throw new Error(status.error ?? "Recording-directory move failed");
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error("Recording-directory move did not finish");
-}
 
 const fixture = await loadAccFixture();
 
@@ -192,7 +184,7 @@ describe("MoTeC real recording", () => {
       expect(imported?.rawFile).toEndWith(".motec.zip");
 
       await startRecordingDirectoryMove(destinationDirectory);
-      await waitForRecordingMove();
+      expect(await settledRecordingDirectoryMove()).toMatchObject({ state: "complete" });
       const [moved] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
       const expectedArchive = join(await realpath(destinationDirectory), "acc", "own", basename(imported!.rawFile!));
       expect(moved?.rawFile).toBe(expectedArchive);

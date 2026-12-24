@@ -29,6 +29,7 @@
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
 - CI now runs integration tests on three runners, split by recorded file times.
 - Four live race plan checks that only read the API now run as integration tests instead of browser tests.
+- Integration tests in CI keep their temporary files in memory, so a slow runner disk no longer makes them time out.
 - In 18 small packages, the folder a test is in now decides which suite runs it, so new tests there need no list entry.
 - Added a guide for choosing a test tier, and a ledger with the current suite, target tier and owner of every test file.
 - CI now runs the race strategy browser tests in three parallel parts, balanced by recorded time.

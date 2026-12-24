@@ -11,7 +11,8 @@ import { resolveDataDir } from "@raceiq/runtime-config/data-dir";
 import { resolveRecordingDirectory } from "@raceiq/runtime-config/recording-directory";
 import { loadSettings, saveSettings } from "@raceiq/runtime-config/settings";
 import { miscRoutes } from "../../src/routes/system/index";
-import { startRecordingDirectoryMove, getRecordingDirectoryMoveStatus } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { startRecordingDirectoryMove } from "@raceiq/backend-core/session-capture/relocate-recordings";
+import { settledRecordingDirectoryMove } from "../support/recording-directory-move";
 import { drainLayoutMigration, isLayoutMigrationReadyForStartup } from "@raceiq/backend-core/session-capture/layout-migration";
 import { beginRecordingStorageImport } from "@raceiq/backend-core/session-capture/storage-activity";
 import { cleanupOrphanSessionFiles } from "@raceiq/backend-core/session-capture/cleanup";
@@ -88,9 +89,7 @@ describe("recording layout migration", () => {
     temporary.push(movedRoot);
     const move = await startRecordingDirectoryMove(movedRoot);
     expect(move.noOp).not.toBe(true);
-    // The move runs against real filesystem I/O; fake timers cannot advance it.
-    for (let attempt = 0; attempt < 200 && getRecordingDirectoryMoveStatus().state === "moving"; attempt++) await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    expect(getRecordingDirectoryMoveStatus().state).toBe("complete");
+    expect((await settledRecordingDirectoryMove()).state).toBe("complete");
   });
 
   test("organizes legacy captures then relocates root to selected destination", async () => {
