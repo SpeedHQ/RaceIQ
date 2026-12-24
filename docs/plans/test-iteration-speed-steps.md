@@ -1278,7 +1278,7 @@ bun packages/tooling/test/tier-scan.ts --write docs/plans/test-tier-ledger.csv
 - `3.1-a`: each tracked test file has exactly one ledger row.
 - `3.1-b`: no row has an empty `target_tier`, `target_owner` or `reason`.
 
-**Result.** The tier rules live in `docs/contributing/testing.md`, and the plan links to them. The ledger covers all 940 test files: 494 have target unit, 284 integration `core`, 39 `recording` and 123 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
+**Result.** The tier rules live in `docs/contributing/testing.md`, and the plan links to them. The ledger covers all 952 test files: 500 have target unit, 287 integration `core`, 39 `recording` and 126 `browser`. 29 files mix tiers and are marked `split`. No existing file moves to smoke as a whole. Lanes of replay files without a measured time stay provisional until step 3.3.
 
 **Validation.** Compare the ledger with the file list from step 1.5.
 
@@ -1358,7 +1358,7 @@ bun packages/tooling/test/run-turbo.ts test:unit --dry=json
 - `3.2-c`: a new test file in a tier folder runs in CI without any other change.
 - `3.2-d`: changing a unit test does not rerun the integration task of the same package.
 
-**Result.** Tasks 1 and 2 are done. The lookup accepts a manifest or tier folders, and a workspace that mixes both fails the shard check. Eight small workspaces use folders, with the same 63 tests before and after; the four image and model optimizer tests moved from `tooling` to integration. Editing a unit test of `tooling-build` leaves its integration hash unchanged. The shard check now also fails when a workspace has tests but no script to run them. That exposed five packages whose tests CI never ran: `game-gt7`, `game-fm-2023`, `settings`, `setups` and `tracks-catalogue`. They now have the scripts, and their tests pass. The large workspaces, and tasks 3 to 7, wait until the open pull requests are merged, because about 800 renames would conflict with them.
+**Result.** Tasks 1 and 2 are done. The lookup accepts a manifest or tier folders, and a workspace that mixes both fails the shard check. Eight small workspaces use folders, with the same 63 tests before and after; the four image and model optimizer tests moved from `tooling` to integration. Editing a unit test of `tooling-build` leaves its integration hash unchanged. The shard check now also fails when a workspace has tests but no script to run them. That exposed five packages whose tests CI never ran: `game-gt7`, `game-fm-2023`, `settings`, `setups` and `tracks-catalogue`. They now have the scripts, and their tests pass. When `main` was merged later, the check also caught the new package `voice-chat`, whose 30 tests now run too. The large workspaces, and tasks 3 to 7, wait until the open pull requests are merged, because about 800 renames would conflict with them.
 
 **Validation.** S10, S15, first part of S21.
 
