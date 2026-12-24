@@ -1354,6 +1354,8 @@ bun packages/tooling/test/run-turbo.ts test:unit --dry=json
 - `3.2-c`: a new test file in a tier folder runs in CI without any other change.
 - `3.2-d`: changing a unit test does not rerun the integration task of the same package.
 
+**Result.** Tasks 1 and 2 are done. The lookup accepts a manifest or tier folders, and a workspace that mixes both fails the shard check. Eight small workspaces use folders, with the same 63 tests before and after; the four image and model optimizer tests moved from `tooling` to integration. Editing a unit test of `tooling-build` leaves its integration hash unchanged. The shard check now also fails when a workspace has tests but no script to run them. That exposed five packages whose tests CI never ran: `game-gt7`, `game-fm-2023`, `settings`, `setups` and `tracks-catalogue`. They now have the scripts, and their tests pass. The large workspaces, and tasks 3 to 7, wait until the open pull requests are merged, because about 800 renames would conflict with them.
+
 **Validation.** S10, S15, first part of S21.
 
 **Rollback.** One workspace at a time, because the lookup accepts both forms until task 7. After task 7, revert that pull request first.

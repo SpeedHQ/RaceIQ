@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BufferedKunosMemoryReader } from "../src/buffered-memory-reader";
+import { BufferedKunosMemoryReader } from "../../src/buffered-memory-reader";
 
 interface ReaderInternals {
   _graphics: { handle: number; view: number; size: number } | null;

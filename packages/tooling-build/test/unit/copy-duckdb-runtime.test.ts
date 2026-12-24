@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { copyDuckDBRuntime } from "../src/build/copy-duckdb-runtime";
+import { copyDuckDBRuntime } from "../../src/build/copy-duckdb-runtime";
 
 const temporaryDirectories: string[] = [];
 

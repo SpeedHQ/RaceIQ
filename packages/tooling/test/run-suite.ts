@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, relative, resolve } from "node:path";
@@ -6,7 +6,7 @@ import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
 import type { OwnerSelection, SelectionPlan } from "./import-graph";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
+import { discoverTestOwners, hasSuite, readSuiteFiles, SUITES, type Suite } from "./owners";
 import { integrationLeg } from "./suite-legs";
 const args = process.argv.slice(2);
 const requested = args[0];
@@ -34,9 +34,8 @@ const requestedSuites = requested === "all" ? SUITES : [requested as Suite];
 const ownersWithSuites = new Set<string>();
 for (const suite of requestedSuites) {
   for (const owner of selectedOwners) {
-    const manifest = resolve(root, ownerTestRoot(owner), `${suite}-files.txt`);
-    if (!existsSync(manifest)) {
-      if (requested !== "all" && packageName) throw new Error(`${manifest}: suite manifest is required`);
+    if (!hasSuite(root, owner, suite)) {
+      if (requested !== "all" && packageName) throw new Error(`${owner.name}: no ${suite} tests`);
       continue;
     }
     readSuiteFiles(root, owner, suite);

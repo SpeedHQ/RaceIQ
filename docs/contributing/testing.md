@@ -28,6 +28,19 @@ These details decide most doubtful cases:
 - A fake socket in memory is fine in unit tests. A real socket is not, even on `127.0.0.1`.
 - Calling a Hono route with `app.request()` opens no socket. The route decides the tier: with injected fakes it is a unit test, with the real database it is an integration test.
 
+## Folders
+
+In a workspace without `*-files.txt` manifests, the folder decides the suite:
+
+|Folder|Task|Lane|
+|---|---|---|
+|`test/unit`|`test:unit`|Unit|
+|`test/integration`|`test:integration`|Integration `core`|
+|`test/recording`|`test:e2e:recordings`|Integration `recording`|
+|`test/support`, `test/fixtures`|None|Helpers|
+
+A workspace with any manifest is still listed file by file. Do not mix the two forms.
+
 ## Examples
 
 |Tier|Good example|Bad example|

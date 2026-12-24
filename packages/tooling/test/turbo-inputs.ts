@@ -3,7 +3,7 @@ import { relative, resolve } from "node:path";
 import { createFixtureNeeds } from "@raceiq/test-support/data/fixture-needs";
 import { remoteFixturePaths } from "@raceiq/test-support/data/remote-fixtures";
 import { checkTestShards } from "./check-shards";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite } from "./owners";
+import { discoverTestOwners, ownerTestRoot, hasSuite, readSuiteFiles, SUITES, TIER_FOLDERS, usesManifests, type Suite, type TestOwner } from "./owners";
 
 type Task = Record<string, unknown> & { inputs?: string[] };
 type Config = { tasks: Record<string, Task> } & Record<string, unknown>;
@@ -26,6 +26,24 @@ const readsOutsideOwner: Record<string, string[]> = {
     "packages/tooling/ci/comment-pr-screenshots.ts",
   ],
 };
+
+/** Repository paths and folder globs that hold only the tests of other suites. */
+function otherSuiteInputs(root: string, owner: TestOwner, suite: Suite): string[] {
+  const testRoot = ownerTestRoot(owner);
+  const others = SUITES.filter((other) => other !== suite);
+  if (!usesManifests(root, owner)) return others.flatMap((other) => TIER_FOLDERS[other] ? [`${testRoot}/${TIER_FOLDERS[other]}/**`] : []);
+  const files = others.flatMap((other) => [...readSuiteFiles(root, owner, other), `${testRoot}/${other}-files.txt`]);
+  const unsafe = files.find((file) => /[*?[\]{}!]/.test(file));
+  if (unsafe) throw new Error(`Cannot generate Turbo input for path with glob characters: ${unsafe}`);
+  return files;
+}
+
+/** Integration legs split all packages' files together, so a folder's files matter beyond its package, as manifests do. */
+function integrationFolderInputs(root: string, owners: TestOwner[]): string[] {
+  return owners
+    .filter((owner) => !usesManifests(root, owner) && hasSuite(root, owner, "integration"))
+    .map((owner) => `$TURBO_ROOT$/${ownerTestRoot(owner)}/${TIER_FOLDERS.integration}/**`);
+}
 
 export function generateTurboInputs(root: string): string {
   checkTestShards(root);
@@ -62,15 +80,14 @@ export function generateTurboInputs(root: string): string {
   }
   const remote = remoteFixturePaths(root);
   const fixtureNeeds = createFixtureNeeds(root);
+  const legInputs = integrationFolderInputs(root, owners);
   for (const owner of owners) {
     const ownerConfigPath = resolve(root, owner.root, "turbo.json");
     const ownerConfig = existsSync(ownerConfigPath)
       ? JSON.parse(readFileSync(ownerConfigPath, "utf8")) as Config
       : { tasks: {} };
-    const testRoot = ownerTestRoot(owner);
-    const files = Object.fromEntries(SUITES.map((suite) => [suite, readSuiteFiles(root, owner, suite)])) as Record<Suite, string[]>;
     for (const [taskName, suite] of Object.entries(suiteTasks)) {
-      if (!existsSync(resolve(root, testRoot, `${suite}-files.txt`))) continue;
+      if (!hasSuite(root, owner, suite)) continue;
       if (config.tasks[`${owner.name}#${taskName}`]) {
         throw new Error(`turbo.json: cannot generate ${owner.name}#${taskName} over an existing task`);
       }
@@ -80,23 +97,19 @@ export function generateTurboInputs(root: string): string {
       const baseInputs = inherited.inputs ?? ["$TURBO_DEFAULT$"];
       if (!Array.isArray(baseInputs) || !baseInputs.every((input) => typeof input === "string")) throw new Error(`${taskName}: invalid inputs`);
       const inputs = override.inputs === undefined ? [...baseInputs] : override.inputs.flatMap((input) => input === "$TURBO_EXTENDS$" ? baseInputs : [input]);
-      const excluded = SUITES.filter((other) => other !== suite).flatMap((other) => [
-        ...files[other],
-        `${testRoot}/${other}-files.txt`,
-      ]);
-      for (const file of excluded) {
-        if (/[*?[\]{}!]/.test(file)) throw new Error(`Cannot generate Turbo input for path with glob characters: ${file}`);
+      for (const file of otherSuiteInputs(root, owner, suite)) {
         inputs.push(`!$TURBO_ROOT$/${file}`);
         const local = relative(resolve(root, owner.root), resolve(root, file)).replaceAll("\\", "/");
         if (!local.startsWith("../")) inputs.push(`!${local}`);
       }
+      if (suite === "integration") inputs.push(...legInputs);
       // Fixtures on disk only when pulled; the pin is what determines their content.
       for (const file of remote) {
         inputs.push(`!$TURBO_ROOT$/${file}`);
         const local = relative(resolve(root, owner.root), resolve(root, file)).replaceAll("\\", "/");
         if (!local.startsWith("../")) inputs.push(`!${local}`);
       }
-      if (fixtureNeeds(files[suite]).needed.size > 0) {
+      if (fixtureNeeds(readSuiteFiles(root, owner, suite)).needed.size > 0) {
         // `.gitignore` lists which fixtures are remote.
         const pin = "$TURBO_ROOT$/packages/test-fixtures/remote-fixtures.json";
         if (!inputs.includes(pin)) inputs.push(pin);

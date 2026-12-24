@@ -49,9 +49,18 @@ See `package.json` for full stable command list. Direct commands and specialist 
 
 ## Workspace test suites
 
-Ordinary backend tests live in their owning workspace's `test/` tree. Local
-`test/<suite>-files.txt` manifests contain repository-root-relative paths and
-retain unit, tooling, integration, and recording E2E classifications.
+Ordinary backend tests live in their owning workspace's `test/` tree, in one of
+two forms per workspace:
+
+- **Tier folders:** `test/unit`, `test/integration` and `test/recording` decide
+  the suite. A new file there runs without any other change, provided the
+  workspace has the matching `test:unit`, `test:integration` or
+  `test:e2e:recordings` script. Helpers go in `test/support` and `test/fixtures`.
+- **Manifests:** while a workspace still has any `test/<suite>-files.txt`, its
+  manifests alone decide, and folder names mean nothing. They contain
+  repository-root-relative paths.
+
+`test:shards` rejects a test that the workspace's form does not cover.
 
 Nested test workspaces may set `raceiq.testRoot: "."` in their package manifest;
 the default remains `test`. The containing runtime workspace sets
@@ -130,7 +139,7 @@ Without explicit SCM variables, local `--affected` uses Turbo's default
 `TURBO_SCM_BASE` or `TURBO_SCM_HEAD` can override its endpoint. An empty or
 unresolvable ref, missing common history, or equal explicitly supplied range
 prints a reason and runs full selection. Commands without `--affected` remain
-full. The wrapper generates suite inputs from the ownership manifests before
+full. The wrapper generates suite inputs from the manifests and tier folders before
 running Turbo; invalid ownership fails rather than silently omitting tests.
 CI cache partitions include host and toolchain. Application, tooling, and
 frontend contract tasks compile client translations explicitly; game/core tasks

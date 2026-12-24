@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "bun:test";
 import { gt7TrackName, identifyGT7Track } from "@raceiq/game-gt7-metadata/tracks";
-import { decryptGT7Datagram, gt7Parser } from "../src/parser";
+import { decryptGT7Datagram, gt7Parser } from "../../src/parser";
 import signatures from "@raceiq/game-gt7-metadata/track-signatures.json";
 
-const packetFixture = readFileSync(new URL("./fixtures/gt7-format-c-packet.udp", import.meta.url));
+const packetFixture = readFileSync(new URL("../fixtures/gt7-format-c-packet.udp", import.meta.url));
 
 function makePacket(update: (raw: Buffer) => void): Buffer {
   const encrypted = Buffer.from(packetFixture);

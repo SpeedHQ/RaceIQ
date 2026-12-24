@@ -10,6 +10,7 @@
 - The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
+- Tests of five packages that CI never ran now run, and `bun run test:shards` rejects a package whose tests have no script.
 - Every push to `main` now also runs all browser tests, finishes even when a newer push arrives, and reports failures in one issue.
 - CI now runs each feature's browser tests separately, with its own server, database and named result, on about nine runners.
 - CI now runs integration tests on three runners, split by recorded file times.

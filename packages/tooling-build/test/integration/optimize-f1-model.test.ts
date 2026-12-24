@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRONOS_EXTENSIONS } from "@gltf-transform/extensions";
-import { optimizeF1Model, F1_SOURCE_SHA256 } from "../src/assets/optimize-f1-model";
+import { optimizeF1Model, F1_SOURCE_SHA256 } from "../../src/assets/optimize-f1-model";
 import { pullRemoteFixtures } from "@raceiq/test-support/data/remote-fixtures";
 import { MeshoptDecoder } from "meshoptimizer";
 

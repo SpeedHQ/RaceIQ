@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
-import { discoverTestOwners, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
+import { discoverTestOwners, hasSuite, ownerTestRoot, readSuiteFiles, SUITES, type Suite, type TestOwner } from "./owners";
 import { BUN_PACKAGES, buildImportGraph, createFixtureNeeds, workspaceOf, exportMap, loadWorkspaces, resolveFile, resolveWorkspaceSpecifier, SOURCE_EXTENSIONS, type ImportGraph, type Workspace } from "@raceiq/test-support/data/fixture-needs";
 
 export { buildImportGraph };
@@ -866,7 +866,7 @@ function deletedImportersOf(graph: ImportGraph, unresolvedFiles: string[], delet
 function readOwnerSuites(root: string, owner: TestOwner): Array<{ suite: Suite; tests: string[] }> {
   const suites: Array<{ suite: Suite; tests: string[] }> = [];
   for (const suite of SUITES) {
-    if (!existsSync(resolve(root, ownerTestRoot(owner), `${suite}-files.txt`))) continue;
+    if (!hasSuite(root, owner, suite)) continue;
     suites.push({ suite, tests: readSuiteFiles(root, owner, suite) });
   }
   return suites;
