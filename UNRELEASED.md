@@ -1,5 +1,5 @@
 ### Features
-- Explain that RaceIQ automatically detects supported running games and records and saves telemetry during onboarding.
+- Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 
 ### Fixes
 

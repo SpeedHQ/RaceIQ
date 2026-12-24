@@ -104,6 +104,7 @@
   "ob_community_title": "Je bent klaar!",
   "ob_community_recording": "RaceIQ detecteert automatisch wanneer een ondersteunde game actief is en neemt je telemetriegegevens op en slaat ze op.",
   "ob_recording_title": "Automatische opname",
+  "ob_recording_motec": "RaceIQ gebruikt een eigen opnameformaat, dus je hebt MoTeC niet nodig. Schakel MoTeC-opname uit in je games om je pc minder te belasten.",
   "settings_general_desc": "Instellingen voor de hele app.",
   "settings_language_desc": "Taal voor de app-interface en AI-analyse.",
   "settings_nav_storage": "Opname",

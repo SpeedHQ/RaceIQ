@@ -104,6 +104,7 @@
   "ob_community_title": "Valmista tuli!",
   "ob_community_recording": "RaceIQ tunnistaa automaattisesti, kun tuettu peli on käynnissä, tallentaa telemetriatietosi ja säilyttää ne.",
   "ob_recording_title": "Automaattinen tallennus",
+  "ob_recording_motec": "RaceIQ käyttää omaa tallennusmuotoaan, joten et tarvitse MoTeCia. Poista MoTeC-tallennus käytöstä peleissäsi keventääksesi tietokoneesi kuormitusta.",
   "settings_general_desc": "Koko sovelluksen asetukset.",
   "settings_language_desc": "Sovelluksen käyttöliittymän ja tekoälyanalyysin kieli.",
   "settings_nav_storage": "Tallennus",

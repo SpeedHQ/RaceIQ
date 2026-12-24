@@ -105,6 +105,7 @@
   "ob_community_body": "RaceIQ ist ein Open-Source-Projekt, das von seiner Community lebt. Ob du es weiterempfiehlst, Funktionswünsche oder Fehlerberichte einreichst oder zum Quellcode beiträgst — jeder Beitrag macht die App für alle besser.",
   "ob_community_recording": "RaceIQ erkennt automatisch, wenn ein unterstütztes Spiel läuft, und zeichnet deine Telemetriedaten auf und speichert sie.",
   "ob_recording_title": "Automatische Aufzeichnung",
+  "ob_recording_motec": "RaceIQ verwendet ein eigenes Aufzeichnungsformat, du brauchst MoTeC also nicht. Deaktiviere die MoTeC-Aufzeichnung in deinen Spielen, um deinen PC zu entlasten.",
   "settings_general_desc": "App-weite Einstellungen.",
   "settings_language_desc": "Sprache für die App-Oberfläche und die KI-Analyse.",
   "settings_nav_storage": "Aufzeichnung",

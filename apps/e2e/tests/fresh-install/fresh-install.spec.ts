@@ -107,6 +107,7 @@ test.describe
 
       // Recording explains automatic telemetry capture before storage settings.
       await expect(page.getByRole("heading", { name: "Automatic recording" })).toBeVisible();
+      await expect(page.getByText(/Turn off MoTeC recording/)).toBeVisible();
       await page.getByRole("button", { name: "Next" }).click();
 
       // Storage: Native chooser selection applies immediately without a dialog.

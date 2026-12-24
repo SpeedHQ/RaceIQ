@@ -104,6 +104,7 @@
   "ob_community_title": "Усе готово!",
   "ob_community_recording": "RaceIQ автоматично виявляє запуск підтримуваної гри, а потім записує та зберігає телеметрію.",
   "ob_recording_title": "Автоматичний запис",
+  "ob_recording_motec": "RaceIQ використовує власний формат запису, тому MoTeC вам не потрібен. Вимкніть запис MoTeC в іграх, щоб зменшити навантаження на ПК.",
   "settings_general_desc": "Загальні налаштування застосунку.",
   "settings_language_desc": "Мова інтерфейсу та аналізу ШІ.",
   "settings_nav_storage": "Запис",

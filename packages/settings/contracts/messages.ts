@@ -132,6 +132,7 @@ export type ZeroArgMessageKey =
   | "ob_profile_name_label"
   | "ob_profile_name_placeholder"
   | "ob_profile_title"
+  | "ob_recording_motec"
   | "ob_recording_title"
   | "ob_sound_desc"
   | "ob_sound_preset"

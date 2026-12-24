@@ -104,6 +104,7 @@
   "ob_community_title": "¡Todo listo!",
   "ob_community_recording": "RaceIQ detecta automáticamente cuándo se está ejecutando un juego compatible, y graba y guarda tus datos de telemetría.",
   "ob_recording_title": "Grabación automática",
+  "ob_recording_motec": "RaceIQ usa su propio formato de grabación, así que no necesitas MoTeC. Desactiva la grabación de MoTeC en tus juegos para reducir la carga de tu PC.",
   "settings_general_desc": "Ajustes de toda la aplicación.",
   "settings_language_desc": "Idioma de la interfaz y del análisis de IA.",
   "settings_nav_storage": "Grabación",
