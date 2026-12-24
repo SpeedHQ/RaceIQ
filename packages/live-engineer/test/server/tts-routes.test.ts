@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SPOTTER_PHRASES } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { urgentPhrases } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { createLiveEngineerTtsEngine, type LiveEngineerTtsEngine } from "../../server/tts-engine";
 import { createLiveEngineerTtsRoutes } from "../../server/tts-routes";
 
@@ -14,7 +14,7 @@ afterEach(async () => {
 });
 
 async function harness(
-  initial: { pocketTtsPath: string; liveEngineerCalloutLanguage?: "en" | "de"; pinnedPhrases?: readonly string[] },
+  initial: { pocketTtsPath: string; liveEngineerCalloutLanguage?: "en" | "de"; endlessText?: string },
   timeouts: { firstChunkTimeoutMs?: number; stallTimeoutMs?: number } = {},
 ) {
   const dataDir = await mkdtemp(join(tmpdir(), "raceiq-tts-"));
@@ -24,9 +24,8 @@ async function harness(
     loadSettings: () => settings,
     resolveInstalledVoice: () => installedVoice.path,
     resolveOnPath: () => null,
-    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log")],
+    buildCommand: (_executable, args) => [process.execPath, fakeExecutable, ...args, "--voice-log", join(dataDir, "voices.log"), "--request-log", join(dataDir, "requests.log"), ...(initial.endlessText ? ["--endless-text", initial.endlessText] : [])],
     startupTimeoutMs: 10_000,
-    pinnedPhrases: initial.pinnedPhrases,
     ...timeouts,
   });
   cleanups.push(() => engine.stop(), () => rm(dataDir, { recursive: true, force: true }));
@@ -80,20 +79,21 @@ test("a repeated line replays the first take until the voice changes", async () 
   expect(requested).toEqual(["Box this lap.", "Box this lap."]);
 });
 
-test("spotter phrases are prewarmed once and served from the pinned cache", async () => {
-  const h = await harness({ pocketTtsPath: fakeExecutable });
+test("spotter and hazard phrases are prepared once, in the callout language, and served without a new request", async () => {
+  const h = await harness({ pocketTtsPath: fakeExecutable, liveEngineerCalloutLanguage: "de" });
   await h.post({ text: "Box this lap." });
+  const prepared = urgentPhrases("de");
   const requestLog = join(h.dataDir, "requests.log");
   const requests = async () => (await readFile(requestLog, "utf8")).trim().split("\n");
   const requestsSeen = new Set<string>();
   const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline && !SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))) {
+  while (Date.now() < deadline && !prepared.every((phrase) => requestsSeen.has(phrase))) {
     for (const line of await requests()) requestsSeen.add(line);
     await Bun.sleep(25); // prewarm runs in a child process; only its request log is observable
   }
-  expect(SPOTTER_PHRASES.every((phrase) => requestsSeen.has(phrase))).toBe(true);
+  expect(prepared.every((phrase) => requestsSeen.has(phrase))).toBe(true);
   const before = (await requests()).length;
-  for (const phrase of SPOTTER_PHRASES) expect((await h.post({ text: phrase })).status).toBe(200);
+  for (const phrase of prepared) expect((await h.post({ text: phrase })).status).toBe(200);
   expect((await requests()).length).toBe(before);
 });
 
@@ -244,16 +244,17 @@ test("a stall mid-stream errors the body, while a long steady stream does not ti
 });
 
 test("prewarming yields to chat speech and resumes afterwards", async () => {
-  const h = await harness({ pocketTtsPath: fakeExecutable, pinnedPhrases: ["stream:pinned"] });
+  const pinned = urgentPhrases("en")[0]!;
+  const h = await harness({ pocketTtsPath: fakeExecutable, endlessText: pinned });
   const abort = new AbortController();
   await h.post({ text: "Box." });
-  await h.logged("stream:pinned");
+  await h.logged(pinned);
   const chat = await h.serve()("stream:endless", abort.signal);
-  await h.logged("cancelled stream:pinned");
+  await h.logged(`cancelled ${pinned}`);
   await chat.body!.getReader().read();
   abort.abort();
   const deadline = Date.now() + 5_000;
-  while ((await readFile(join(h.dataDir, "requests.log"), "utf8")).split("\n").filter((line) => line === "stream:pinned").length < 2) {
+  while ((await readFile(join(h.dataDir, "requests.log"), "utf8")).split("\n").filter((line) => line === pinned).length < 2) {
     if (Date.now() > deadline) throw new Error("prewarm did not resume");
     await Bun.sleep(20);
   }

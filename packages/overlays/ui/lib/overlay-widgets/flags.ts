@@ -89,12 +89,40 @@ export function decodeIracingSessionFlags(value: unknown): FlagId[] | undefined 
   return byPriority(flags);
 }
 
+const LMU_FULL_COURSE_YELLOW_STATES: ReadonlySet<number | undefined> = new Set([1, 2, 3, 4, 5]);
+const LMU_RACE_HALT_STATE = 7;
+const LMU_SECTOR_YELLOW = 1;
+const LMU_PRIMARY_BLUE = 6;
+
+// The live wire sends enum channels as digit strings.
+const enumCode = (value: unknown): number | undefined => {
+  if (isFiniteNumber(value)) return value;
+  return typeof value === "string" && /^-?\d+$/.test(value) ? Number(value) : undefined;
+};
+
+export interface LmuFlagInputs { yellowState: unknown; sectorFlags: unknown; currentSector: unknown; primary: unknown }
+
+/** Local yellows count only in the sector the driver is in; a halt or full-course yellow counts everywhere. */
+export function decodeLmuFlags(inputs: LmuFlagInputs): FlagId[] | undefined {
+  const { sectorFlags, currentSector } = inputs;
+  const yellowState = enumCode(inputs.yellowState);
+  const primary = enumCode(inputs.primary);
+  const sectorFlag = Array.isArray(sectorFlags) && isFiniteNumber(currentSector) ? enumCode(sectorFlags[currentSector]) : undefined;
+  if (yellowState === undefined && sectorFlag === undefined && primary === undefined) return undefined;
+  const flags: FlagId[] = [];
+  if (yellowState === LMU_RACE_HALT_STATE) flags.push("red");
+  if (LMU_FULL_COURSE_YELLOW_STATES.has(yellowState) || sectorFlag === LMU_SECTOR_YELLOW) flags.push("yellow");
+  if (primary === LMU_PRIMARY_BLUE) flags.push("blue");
+  return flags.length > 0 ? byPriority(flags) : ["green"];
+}
+
 export function projectFlags(schema: LiveTelemetrySchemaMessageV1, frame: LiveTelemetryFrameMessageV1): FlagsProjection {
   const text = hasSemantic(schema, "race.flag-status");
   const fia = hasSemantic(schema, "diagnostics.vehicle-fia-flags");
   const safetyCar = hasSemantic(schema, "race.safety-car-status");
   const session = hasSemantic(schema, "session.session-flags");
-  if (!text && !fia && !safetyCar && !session) return { state: "unsupported" };
+  const sectorFlags = hasSemantic(schema, "race.sector-flags");
+  if (!text && !fia && !safetyCar && !session && !sectorFlags) return { state: "unsupported" };
   if (text) return { state: "live", flags: decodeTextFlag(readSemantic(schema, frame, "race.flag-status")) };
   if (fia || safetyCar) {
     return {
@@ -103,6 +131,17 @@ export function projectFlags(schema: LiveTelemetrySchemaMessageV1, frame: LiveTe
         fia ? readSemantic(schema, frame, "diagnostics.vehicle-fia-flags") : undefined,
         safetyCar ? readSemantic(schema, frame, "race.safety-car-status") : undefined,
       ),
+    };
+  }
+  if (sectorFlags) {
+    return {
+      state: "live",
+      flags: decodeLmuFlags({
+        yellowState: readSemantic(schema, frame, "race.yellow-flag-state"),
+        sectorFlags: readSemantic(schema, frame, "race.sector-flags"),
+        currentSector: readSemantic(schema, frame, "timing.sector.current-index"),
+        primary: readSemantic(schema, frame, "race.primary-flag"),
+      }),
     };
   }
   return { state: "live", flags: decodeIracingSessionFlags(readSemantic(schema, frame, "session.session-flags")) };

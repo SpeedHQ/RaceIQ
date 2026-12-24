@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   captureIRacingParserCheckpoint, createIRacingParserState, normalizeIRacingFrame,
-  restoreIRacingParserCheckpoint,
+  projectIRacingLapIndex, restoreIRacingParserCheckpoint,
 } from "../src/normalizer";
 import {
   type IRacingFrameReader,
@@ -148,6 +148,7 @@ describe("iRacing source ownership integration", () => {
     const reversePacket = normalizeIRacingFrame(reverse);
     expect(reversePacket.Gear).toBe(0);
     expect(reversePacket.RainPercent).toBe(42);
+    expect(projectIRacingLapIndex(reverse)).toMatchObject({ RainPercent: 42, AirTemp: reversePacket.AirTemp, TrackTemp: reversePacket.TrackTemp });
     expect(reversePacket.iracing?.trackWetness).toBe(5);
 
     const neutral = sampleFrame();

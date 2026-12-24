@@ -143,27 +143,60 @@ logger.warn = (msg, options) => {
   origWarn(msg, options);
 };
 
+const appPlugins = (isBuild: boolean, productionReactServe: boolean) => [
+  dashboardPortPlugin(),
+  paraglideFullReloadPlugin(),
+  ...(productionReactServe ? [] : [devtools()]),
+  TanStackRouterVite({ autoCodeSplitting: isBuild }),
+  react(),
+  tailwindcss(),
+  gameImagesPlugin(),
+  ...(isBuild ? [paraglideBuildPlugin()] : []),
+];
+
+const devServer = () => ({
+  open: false,
+  port: parseInt(process.env.PORT || "5173", 10),
+  host: "127.0.0.1",
+  proxy: {
+    "/ws": { target: serverTarget, changeOrigin: true, ws: true, configure: forwardDashboardOrigin },
+    "/audio/live-engineer": {
+      target: serverTarget,
+      changeOrigin: true,
+      configure: forwardDashboardOrigin,
+    },
+    "/api": {
+      target: serverTarget,
+      changeOrigin: true,
+      ws: true,
+      configure: forwardDashboardOrigin,
+    },
+    // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
+    // through the portless hostname, so Vite must forward it to the server.
+    "/studio-api": {
+      target: serverTarget,
+      changeOrigin: true,
+      ws: true,
+      configure: forwardDashboardOrigin,
+    },
+  },
+});
+
 export default defineConfig(({ command }) => {
   const isBuild = command === "build";
+  const productionReactServe = !isBuild && process.env.NODE_ENV === "production";
 
   return {
     envDir: path.resolve(import.meta.dirname, "../.."),
     envPrefix: ["VITE_", "RACEIQ_"],
-    plugins: [
-      dashboardPortPlugin(),
-      paraglideFullReloadPlugin(),
-      devtools(),
-      TanStackRouterVite({ autoCodeSplitting: isBuild }),
-      react(),
-      tailwindcss(),
-      gameImagesPlugin(),
-      ...(isBuild ? [paraglideBuildPlugin()] : []),
-    ],
+    plugins: appPlugins(isBuild, productionReactServe),
     customLogger: logger,
     worker: { format: "es" },
     define: {
       // Use the page origin so API and WebSocket share the same session cookie.
       __RACEIQ_DEV_WS_TARGET__: "undefined",
+      // Production React clears DEV, but the served app still needs its dev routes and dashboard port.
+      ...(productionReactServe ? { "import.meta.env.DEV": "true" } : {}),
     },
     resolve: {
       // Keep React and renderer on one module instance in Bun workspaces. Without
@@ -184,32 +217,6 @@ export default defineConfig(({ command }) => {
     build: {
       chunkSizeWarningLimit: 2000,
     },
-    server: {
-      open: false,
-      port: parseInt(process.env.PORT || "5173", 10),
-      host: "127.0.0.1",
-      proxy: {
-        "/ws": { target: serverTarget, changeOrigin: true, ws: true, configure: forwardDashboardOrigin },
-        "/audio/live-engineer": {
-          target: serverTarget,
-          changeOrigin: true,
-          configure: forwardDashboardOrigin,
-        },
-        "/api": {
-          target: serverTarget,
-          changeOrigin: true,
-          ws: true,
-          configure: forwardDashboardOrigin,
-        },
-        // Dev-only Mastra Studio API (packages/backend-core/runtime/dev-studio.ts) — Studio reads it
-        // through the portless hostname, so Vite must forward it to the server.
-        "/studio-api": {
-          target: serverTarget,
-          changeOrigin: true,
-          ws: true,
-          configure: forwardDashboardOrigin,
-        },
-      },
-    },
+    server: devServer(),
   };
 });

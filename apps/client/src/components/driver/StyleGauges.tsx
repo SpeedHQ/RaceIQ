@@ -23,7 +23,7 @@ function CompactGauge({ label, value, display, width, tone = "accent" }: Compact
   );
 }
 
-export function StyleGauges({ style }: { style: StyleAxes; recentNormalizedCount?: number }) {
+export function StyleGauges({ style }: { style: StyleAxes }) {
   const grip = style.gripUtilMedian;
   const balance = style.balanceMedianDeg;
   const control = style.controlLossFraction;

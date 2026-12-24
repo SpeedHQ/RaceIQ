@@ -15,6 +15,7 @@ How to install, set up and use RaceIQ. Developer documentation lives in [docs](.
 
 ## Guides
 
+- [Driver Profile](guides/driver-profile.md) — see your strengths, what to work on and how you are improving.
 - [Spectate View](guides/spectate-view.md) — replay two laps side by side in 3D.
 - [Voice chat](guides/voice-chat.md) — talk to the AI chat hands-free and hear the replies.
 - [Experiments](guides/experiments.md) — test setup changes and find out which version is faster.

@@ -1,6 +1,7 @@
 import type { LiveEngineerVoiceLineMessageV3 } from "@raceiq/live-engineer-core/contracts/engineer-contracts";
 import { renderGreeting, renderRadioCheck } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import { resolveCalloutLanguage } from "@raceiq/shared/platform/i18n/callout-languages";
+import { isRadioEnabledForAnyGame, radioCalloutsForGame, type RadioCalloutSettings } from "@raceiq/shared/racing/radio-callouts";
 import { useEffect, useRef } from "react";
 import { useSettings } from "../bindings";
 import { useLiveEngineerHost } from "../host";
@@ -9,11 +10,12 @@ import { LiveTtsPlaybackSession } from "../audio/live-tts-session";
 import { useLiveEngineerStore } from "../store";
 
 function isRadioFamilyEnabled(
-  family: LiveEngineerVoiceLineMessageV3["family"] | undefined,
-  settings: { radioSpotterEnabled: boolean; radioRaceEngineerEnabled: boolean },
+  line: LiveEngineerVoiceLineMessageV3 | null | undefined,
+  settings: RadioCalloutSettings,
 ): boolean {
-  if (family === undefined) return false;
-  return family === "spotter" ? settings.radioSpotterEnabled : settings.radioRaceEngineerEnabled;
+  if (!line) return false;
+  const callout = line.family === "spotter" ? "spotter" : "raceEngineer";
+  return line.gameId ? radioCalloutsForGame(settings, line.gameId)[callout] : isRadioEnabledForAnyGame(settings, callout);
 }
 
 export function RadioPlaybackController() {
@@ -24,7 +26,7 @@ export function RadioPlaybackController() {
   const queuedNext = useLiveEngineerStore((state) => state.voiceQueue.length > 0);
   const testLineRequest = useLiveEngineerStore((state) => state.testLineRequest);
   const greetingRequest = useLiveEngineerStore((state) => state.greetingRequest);
-  const enabled = isRadioFamilyEnabled(line?.family, displaySettings);
+  const enabled = isRadioFamilyEnabled(line, displaySettings);
   const sessionFor = () => sessionRef.current ?? (sessionRef.current = new LiveTtsPlaybackSession(
     new LiveTtsAudioPlayer(),
     {
@@ -58,7 +60,7 @@ export function RadioPlaybackController() {
   }, [testLineRequest]);
 
   useEffect(() => {
-    if (!greetingRequest || !displaySettings.radioRaceEngineerEnabled) return;
+    if (!greetingRequest || !isRadioEnabledForAnyGame(displaySettings, "raceEngineer")) return;
     sessionFor().playTestLine(renderGreeting({ language: greetingRequest.language, seed: String(greetingRequest.id) }), displaySettings.radioVolume);
   }, [greetingRequest]);
 

@@ -73,7 +73,7 @@ export class LiveTtsPlaybackSession {
       status({ status: "started" });
       try {
         const radio = radioStatic && line.family !== "spotter";
-        await this.audio.play(buffer, { keyup: radio && !line.chained, release: radio && !this.releaseHeld, chained: line.chained });
+        await this.audio.play(buffer, { keyup: radio && !line.chained, release: radio && !this.releaseHeld });
       } catch (error) {
         if (!current()) return;
         const code = error && typeof error === "object" && "code" in error ? error.code : null;

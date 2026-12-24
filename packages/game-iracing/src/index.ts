@@ -6,6 +6,7 @@ getIRacingTrackIdByName, } from "@raceiq/game-iracing-metadata/racing/tracks/cat
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { renderAnalystSchemaForPrompt } from "@raceiq/game-sdk/ai/schemas";
 import { LapDetectorIRacing } from "./lap-detector";
+import { IRACING_LAP_DETECTOR_POLICY } from "./lap-policy";
 import type { ServerGameAdapter } from "@raceiq/game-sdk/games/types";
 import { iracingParser } from "./game-parser";
 import {
@@ -77,6 +78,8 @@ export const iracingServerAdapter: ServerGameAdapter = {
   iterateImportedSource: iterateIbtSource,
   captureParserCheckpoint(state) { return captureIRacingParserCheckpoint(state as IRacingParserState); },
   restoreParserCheckpoint(_state, payload) { return restoreIRacingParserCheckpoint(payload); },
+
+  lapPolicy: IRACING_LAP_DETECTOR_POLICY,
 
   createLapDetector: (opts) => new LapDetectorIRacing(opts),
   aiSystemPrompt: IRACING_SYSTEM_PROMPT,

@@ -1,4 +1,5 @@
 {"preset":"ac-evo-multi-lap","game":"ac-evo","scenario":"recorded-multi-lap","events":[
+[606,"TyreMonitor","tyres-cold",{"lap":1,"temperature":65.99080085754395}],
 [2528,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":34.58803939819336,"critical":false}],
 [2529,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":51.664215087890625,"critical":false}],
 [2534,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":65.87843322753906,"critical":false}],
@@ -211,7 +212,6 @@
 [18909,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":21.34311294555664,"critical":false}],
 [18909,"DamageReporting","damage-reported",{"component":"rear-bodywork","level":1,"value":9.538043975830078,"critical":false}],
 [18909,"DamageReporting","damage-reported",{"component":"right-bodywork","level":1,"value":2.515484094619751,"critical":false}],
-[18910,"Fuel","fuel-low",{"remainingLaps":1.9480563157292705,"remainingVolume":4.137539386749268,"fuelPerLap":2.123932123184204}],
 [18910,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":19.532468795776367,"critical":false}],
 [18910,"DamageReporting","damage-reported",{"component":"rear-bodywork","level":1,"value":8.728882789611816,"critical":false}],
 [18910,"DamageReporting","damage-reported",{"component":"right-bodywork","level":1,"value":2.3020827770233154,"critical":false}],
@@ -230,7 +230,6 @@
 [18915,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":10.80846118927002,"critical":false}],
 [18915,"DamageReporting","damage-reported",{"component":"rear-bodywork","level":1,"value":4.830203533172607,"critical":false}],
 [18915,"DamageReporting","damage-reported",{"component":"right-bodywork","level":1,"value":1.2738776206970215,"critical":false}],
-[18916,"Fuel","fuel-critical",{"remainingLaps":0.8809738026408058,"remainingVolume":1.8711285591125488,"fuelPerLap":2.123932123184204}],
 [18916,"DamageReporting","damage-reported",{"component":"front-bodywork","level":1,"value":8.833210945129395,"critical":false}],
 [18916,"DamageReporting","damage-reported",{"component":"rear-bodywork","level":1,"value":3.947482109069824,"critical":false}],
 [18916,"DamageReporting","damage-reported",{"component":"right-bodywork","level":1,"value":1.0410760641098022,"critical":false}],

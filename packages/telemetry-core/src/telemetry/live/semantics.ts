@@ -38,7 +38,7 @@ export const LIVE_GAME_SEMANTIC_IDS = {
     "weather.maximum-path-wetness", "weather.average-path-wetness", "weather.wind",
     "race.scheduled-stops", "race.penalty-count", "race.pit-stop-count", "race.primary-flag", "race.under-yellow",
     "race.count-lap-flag", "race.in-garage-stall", "race.finish-status", "race.control", "race.yellow-flag-state",
-    "race.sector-flags", "session.game-phase", "race.pit-state", "identity.track-limits-steps",
+    "race.sector-flags", "session.game-phase", "race.pit-state", "identity.track-limits-steps", "timing.current-lap-valid",
     "electronics.tc-active", "electronics.abs-active", "electronics.traction-control-level", "electronics.abs-level",
     "motion.speed-limiter-active", "diagnostics.rear-flap-activated", "race.rear-flap-legal-status",
     "electronics.motor-map", "electronics.tc-cut-level", "diagnostics.migration", "weather.track-grip-level",
@@ -115,7 +115,8 @@ const GAP_TREND_SEMANTIC_IDS: Partial<Record<GameId, readonly string[]>> = {
   iracing: ["timing.last-lap", "timing.competitor.relative-gap", "race.competitor.is-pace-car", "race.competitor.pit-status", ...GAP_TREND_PACE_SEMANTIC_IDS],
   lmu: [
     "timing.last-lap", "timing.gap.car-ahead", "timing.gap.car-behind", "race.competitor.position",
-    "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", ...GAP_TREND_PACE_SEMANTIC_IDS,
+    "motion.position-x", "motion.position-z", "motion.yaw", "race.competitor.in-pits", "motion.competitor.path-lateral", "motion.competitor.track-edge", "timing.competitor.estimated-time",
+    ...GAP_TREND_PACE_SEMANTIC_IDS,
   ],
 };
 const withGapTrendIds = (gameId: GameId, ids: readonly string[]): readonly string[] => [...new Set([...ids, ...(GAP_TREND_SEMANTIC_IDS[gameId] ?? [])])];

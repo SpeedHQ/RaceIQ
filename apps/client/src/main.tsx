@@ -97,7 +97,7 @@ declare module "@tanstack/react-router" {
     router: ReturnType<typeof createAppRouter>;
   }
 }
-const RaceIqDevtools = import.meta.env.DEV ? lazy(() => import("./devtools/RaceIqDevtools")) : null;
+const RaceIqDevtools = import.meta.env.PROD ? null : lazy(() => import("./devtools/RaceIqDevtools"));
 
 
 const container = document.getElementById("root")! as HTMLElement & { raceIqRoot?: Root };

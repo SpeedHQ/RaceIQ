@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { TuneSetupChat } from "../TuneSetupChat";
 import { mergeExperimentLaps } from "../experiment-laps";
-import { SessionReviewDashboard } from "@raceiq/session-analyse/ui";
+import { ExperimentReviewDashboard } from "@raceiq/session-analyse/ui";
 import type { ExperimentGameId } from "../../../contracts";
 import { useSetupsHost } from "../../host";
 
@@ -25,7 +25,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
   const liveLaps = useTelemetryStore((state) => state.sessionLaps);
   const tests = useExperimentVersions(experimentId);
   // Compact summary of whatever lap review is open in the dashboard below,
-  // rebuilt by TuneReviewDashboard on every lap switch and piped into the
+  // rebuilt by ExperimentReviewDashboard on every lap switch and piped into the
   // Setup Engineer chat so it "sees what the user sees".
   const [lapReviewContext, setLapReviewContext] = useState<string | null>(null);
 
@@ -91,7 +91,7 @@ export function TestReviewPage({ gameId, experimentId, lapIds, versionId }: { ga
           `items-start` lets the sticky chat column pin instead of stretching. */}
       <div className="grid grid-cols-1 items-start gap-3 @5xl/workspace:grid-cols-[1fr_360px]">
         <div className="border border-app-border rounded-lg">
-          <SessionReviewDashboard
+          <ExperimentReviewDashboard
             gameId={gameId}
             laps={laps}
             trackName={session?.trackName ?? undefined}

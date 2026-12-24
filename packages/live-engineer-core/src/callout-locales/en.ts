@@ -30,8 +30,6 @@ function damageLinesFor(component: DamageLineComponent): readonly string[] {
 const damageLines = Object.fromEntries(DAMAGE_LINE_COMPONENTS.map((component) => [component, damageLinesFor(component)] as const)) as Record<DamageLineComponent, readonly string[]>;
 const damageParts = Object.fromEntries(DAMAGE_PARTS.map((part) => [part, part])) as Record<DamagePart, string>;
 
-const metres = (distance: string | undefined, withDistance: string, without: string): readonly string[] => present(distance ? withDistance : undefined, without);
-
 export const en: CalloutLocale = {
   integerWords,
   digitWords: DIGITS,
@@ -100,6 +98,7 @@ export const en: CalloutLocale = {
     "green-flag": ["Green flag.", "We're green.", "Green, green, green."],
     "lap-completed": ["Lap done.", "Lap complete.", "That's the lap."],
     "lap-invalidated": ["Lap invalidated.", "That lap won't count.", "Lap deleted."],
+    "track-cut": ["Track limits. Keep it clean.", "You cut the track there. Keep the laps clean.", "That was off track. Stay inside the lines."],
     "opponent-lap-completed": ["Opponent completed a lap.", "Opponent just crossed the line."],
     "multiclass-traffic": ["Multiclass traffic ahead.", "Traffic ahead, different class.", "Heads up, multiclass traffic ahead."],
     "heavy-traffic-ahead": ["Heavy traffic up ahead.", "Traffic building up ahead.", "Heads up, heavy traffic ahead."],
@@ -184,8 +183,8 @@ export const en: CalloutLocale = {
     withPosition: (position) => [`Checkered flag. You finish ${position}.`, `That's the flag, ${position}.`, `Race over, you're ${position}. Good effort.`, `${position} at the line. We'll go again next time.`, `Checkered flag, ${position}. Bring it home.`],
   },
   gapRate: {
-    gaining: (delta) => `Reducing the gap by ${delta}.`,
-    losing: (delta) => `Gap to the car ahead is growing by ${delta}.`,
+    gaining: (rate, gap) => gap ? `Gaining ${rate} on the car ahead, ${gap} gap.` : `Gaining ${rate} on the car ahead.`,
+    losing: (rate, gap) => gap ? `Losing ${rate} to the car ahead, ${gap} gap.` : `Losing ${rate} to the car ahead.`,
   },
   gapRepeat: (gap) => `Now ${gap} gap.`,
   gaps: {
@@ -210,6 +209,7 @@ export const en: CalloutLocale = {
     "gap-behind-reversed-closing": gapLine("He's coming back at you, {gap} gap.", "He's coming back at you.", "He's closing on you again."),
     "gap-behind-reversed-closing-explicit": gapLine("The car behind is coming back at you, {gap} gap.", "The car behind is coming back at you.", "The car behind is coming back at you."),
   },
+  nextCarGap: (gap) => `Gap to next car is ${gap}.`,
   battleAhead: (threeCars, gap) => {
     const lead = threeCars ? "Three cars ahead are fighting" : "The two cars ahead are racing each other";
     return present(gap ? `${lead}, ${gap} up the road. Go and catch them.` : undefined, `${lead}. Go and catch them.`);
@@ -219,6 +219,8 @@ export const en: CalloutLocale = {
   paceUpdate: (faster, delta) => faster
     ? [`You're ${delta} quicker than last lap.`, `That's ${delta} faster than last lap.`, `You're ${delta} up on last lap.`]
     : [`You're ${delta} slower than last lap.`, `That's ${delta} off last lap pace.`, `You're ${delta} down on last lap.`],
+  multiclassBehind: ["Multiclass traffic behind.", "Traffic behind, different class.", "Heads up, multiclass traffic behind."],
+  multiclassFasterBehind: ["Faster class behind.", "Faster car coming up behind, different class.", "Heads up, faster class closing from behind."],
   gapRisk: {
     medium: "Orange risk.",
     high: "Red risk.",
@@ -228,33 +230,18 @@ export const en: CalloutLocale = {
     numbered: (number, ahead, level) => [`${level === "high" ? "Red risk" : "Orange risk"}, car ${number} ${ahead ? "ahead" : "behind"}.`],
   },
   hazards: {
-    stoppedMany: ["Cars stopped on track ahead, possible crash. Watch out."],
-    stopped: (distance) => metres(distance, `Car stopped on track ${distance} metres ahead, could be a crash. Watch out.`, "Car stopped on track ahead, could be a crash. Watch out."),
-    slow: (distance) => metres(distance, `Slow car ahead, ${distance} metres.`, "Slow car ahead."),
-    located: {
-      stoppedSide: (side, blocking, distance) => {
-        const ahead = distance ? `, ${distance} metres ahead` : " ahead";
-        if (side === "centre") return [`Car stopped in the middle of the track${ahead}. Pick a side.`];
-        if (!blocking) return [`Car stopped off track on the ${side}${ahead}.`];
-        return [`Car stopped on the ${side}${ahead}. Go ${side === "left" ? "right" : "left"}.`];
-      },
-      stoppedAcross: (clear, distance) => [`Car stopped across the track${distance ? `, ${distance} metres ahead` : " ahead"}. Gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}.`],
-      stoppedBlocked: (distance) => metres(distance, `Track blocked ${distance} metres ahead. Slow down now.`, "Track blocked ahead. Slow down now."),
-      manySide: (side) => [`Cars stopped ahead, the nearest ${side === "centre" ? "in the middle" : `on the ${side}`}. Watch out.`],
-      manyGap: (clear) => [`Cars stopped ahead, gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}. Watch out.`],
-      manyBlocked: ["Cars stopped ahead, track blocked. Slow down now."],
-    },
+    caution: { ahead: "Caution ahead", left: "Caution left side", centre: "Caution in the middle", right: "Caution right side" },
+    metres: { 50: "fifty metres", 100: "one hundred metres", 200: "two hundred metres", 300: "three hundred metres", 400: "four hundred metres", 500: "five hundred metres" },
+    blocked: "Track blocked ahead. Slow down.",
+    gap: { left: "Stopped car ahead. Gap on the left.", centre: "Stopped car ahead. Gap in the middle.", right: "Stopped car ahead. Gap on the right." },
+    manyGap: { left: "Cars stopped ahead. Gap on the left.", centre: "Cars stopped ahead. Gap in the middle.", right: "Cars stopped ahead. Gap on the right." },
   },
   incident: {
-    track: {
-      blocked: "Track is blocked.",
-      gap: (clear) => `Gap ${clear === "centre" ? "in the middle" : `on the ${clear}`}.`,
-      offTrack: "Cars are off the track.",
-    },
-    crashUnlocated: () => ["Incident on track. Watch out."],
-    pileupUnlocated: (involved) => [`${involved ? `${capitalize(involved)}-car incident` : "Multi-car incident"} on track. Watch out.`],
-    crash: (ahead, corner, after) => [`Incident ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}.`],
-    pileup: (ahead, corner, after, involved) => [`${involved ? `${capitalize(involved)}-car incident` : "Multi-car incident"} ${ahead ? "ahead " : ""}${after ? "after" : "at"} ${corner}${ahead ? ". Watch out." : "."}`],
+    crash: "Incident ahead.",
+    pileup: "Multi-car incident ahead.",
+    trackBlocked: "Track blocked.",
+    offTrack: "Cars off track.",
+    gap: { left: "Gap on the left.", centre: "Gap in the middle.", right: "Gap on the right." },
   },
   flags: {
     black: ["Black flag. Black flag."],
@@ -274,6 +261,8 @@ export const en: CalloutLocale = {
     ? `${line} in sector ${sectors[0]}.`
     : `${line} in sectors ${joinWords(sectors, "and")}.`,
   flagSectorClearLine: (cleared, remaining) => sectorClearLine({
+    one: "Sector {cleared} clear.",
+    many: "Sectors {cleared} clear.",
     oneOne: "Sector {cleared} clear, sector {remaining} still yellow.",
     oneMany: "Sector {cleared} clear, sectors {remaining} still yellow.",
     manyOne: "Sectors {cleared} clear, sector {remaining} still yellow.",
@@ -281,6 +270,13 @@ export const en: CalloutLocale = {
   }, cleared, remaining, "and"),
   flagFollowUp: (line) => `Now ${uncapitalize(line)}`,
   damage: {
+    bodyworkParts: { "front-bodywork": "front", "rear-bodywork": "rear", "left-bodywork": "left side", "right-bodywork": "right side", bodywork: "bodywork" },
+    grouped: {
+      1: (parts) => `Light damage: ${joinWords(parts, "and")}. Keep going.`,
+      2: (parts) => `Heavy damage: ${joinWords(parts, "and")}.`,
+      3: (parts) => `Critical damage: ${joinWords(parts, "and")}. Box for repairs.`,
+    },
+    allOver: { 1: "Light damage all over the car. Keep going.", 2: "Heavy damage all over the car.", 3: "Critical damage all over the car. Box for repairs." },
     parts: damageParts,
     stage: {
       1: fillPart([

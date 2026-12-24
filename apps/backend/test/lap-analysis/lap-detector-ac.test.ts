@@ -183,9 +183,40 @@ describe("LapDetectorAc — reset detection", () => {
     // Reset: CurrentLap drops, DistanceTraveled keeps climbing
     await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
 
+    await d.settlePendingLap();
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
     expect(saved[0].lapTime).toBeCloseTo(90, 0);
+  });
+
+  test("keeps accepting frames while a lap write is held, and settles before the session ends", async () => {
+    const db = makeFakeDb();
+    const insertLap = db.insertLap;
+    const write = Promise.withResolvers<void>();
+    db.insertLap = async (...args: Parameters<typeof insertLap>) => {
+      await write.promise;
+      return insertLap(...args);
+    };
+    const events: string[] = [];
+    const d = new LapDetectorAcc({
+      db,
+      callbacks: {
+        onLapComplete: (event) => events.push(`complete ${event.lapNumber}`),
+        onLapSaved: (event) => events.push(`saved ${event.lapNumber}`),
+      },
+    });
+
+    for (let t = 0; t <= 90; t += 1) {
+      await d.feed(packet({ CurrentLap: t, DistanceTraveled: t * 50, TimestampMS: t * 1000 }));
+    }
+    await d.feed(packet({ CurrentLap: 0.3, LastLap: 90, DistanceTraveled: 90 * 50 + 30, TimestampMS: 91 * 1000 }));
+    await d.feed(packet({ CurrentLap: 1.3, LastLap: 90, DistanceTraveled: 90 * 50 + 80, TimestampMS: 92 * 1000 }));
+    expect(events).toEqual(["complete 1"]);
+
+    const finalized = d.finalizeCurrentSession().then(() => events.push("finalized"));
+    write.resolve();
+    await finalized;
+    expect(events).toEqual(["complete 1", "saved 1", "finalized"]);
   });
 
   test("drops a short pit timer prefix and aligns the recorded lap window", async () => {
@@ -438,6 +469,7 @@ describe("LapDetectorAc — reset detection", () => {
     // Complete that lap
     await d.feed(packet({ CurrentLap: 0.2, LastLap: 80, DistanceTraveled: 80 * 50 + 30, TimestampMS: 200000 }));
 
+    await d.settlePendingLap();
     expect(saved.length).toBe(1);
     expect(saved[0].lapNumber).toBe(1);
     expect(saved[0].lapTime).toBeCloseTo(80, 0);
@@ -460,6 +492,7 @@ describe("LapDetectorAc — reset detection", () => {
     // Reset
     await d.feed(packet({ CurrentLap: 0.1, LastLap: 100, DistanceTraveled: 52, TimestampMS: 51000 }));
 
+    await d.settlePendingLap();
     expect(saved.length).toBe(1);
     expect(saved[0].isValid).toBe(false);
   });

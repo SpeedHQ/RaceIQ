@@ -2,7 +2,7 @@ import { chatGptReasoningLevels } from "@raceiq/shared/integrations/ai/openai-re
 import type { ChatGptAccountBinding } from "@raceiq/shared/integrations/ai/chatgpt-subscription";
 import { ChatGptSubscriptionAdapter } from "./chatgpt-subscription-adapter";
 import { getChatGptCatalog } from "./chatgpt-subscription-catalog";
-import { getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
+import { assertEndpointApiKey, getAiProviderApiKey } from "@raceiq/assistant/ai/openai-compatible-provider";
 import { isSupportedAiProvider } from "@raceiq/assistant/ai/provider-capabilities";
 import { loadSettings, type AppSettings } from "@raceiq/runtime-config/settings";
 import { AI_FEATURES, AI_PROVIDERS, type AiFeature, type AiProvider } from "@raceiq/assistant/ai/ai-features";
@@ -113,9 +113,11 @@ export async function resolveAi(
   }
   const apiKey = await getAiProviderApiKey(provider);
   if (provider === "openai-compatible") {
+    const endpoint = settings.localEndpoint || "http://localhost:1234/v1";
+    assertEndpointApiKey(endpoint, apiKey);
     return resolvedAiFromAdapter(new OpenAiCompatibleProviderAdapter({
       ...config,
-      endpoint: settings.localEndpoint || "http://localhost:1234/v1",
+      endpoint,
       apiKey,
     }));
   }

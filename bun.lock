@@ -88,6 +88,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@raceiq/telemetry-processor": "workspace:*",
         "@raceiq/test-support": "workspace:*",
       },
     },
@@ -477,12 +478,14 @@
     "packages/game-acc": {
       "name": "@raceiq/game-acc",
       "dependencies": {
+        "@raceiq/analysis-core": "workspace:*",
         "@raceiq/capture-formats": "workspace:*",
         "@raceiq/game-acc-metadata": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-kunos": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
       },
       "devDependencies": {
         "@raceiq/backend-core": "workspace:*",
@@ -573,10 +576,12 @@
     "packages/game-fm-2023": {
       "name": "@raceiq/game-fm-2023",
       "dependencies": {
+        "@raceiq/analysis-core": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-fm-2023-metadata": "workspace:*",
         "@raceiq/game-sdk": "workspace:*",
         "@raceiq/shared": "workspace:*",
+        "@raceiq/telemetry-core": "workspace:*",
       },
       "devDependencies": {
         "@raceiq/backend-core": "workspace:*",
@@ -648,6 +653,7 @@
       "name": "@raceiq/game-lmu",
       "dependencies": {
         "@duckdb/node-api": "2.0.1-r.1",
+        "@raceiq/analysis-core": "workspace:*",
         "@raceiq/capture-formats": "workspace:*",
         "@raceiq/game-catalogs": "workspace:*",
         "@raceiq/game-lmu-metadata": "workspace:*",

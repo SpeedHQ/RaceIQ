@@ -55,7 +55,17 @@ export function isTrackMapZoom(value: unknown): value is TrackMapZoom {
   return typeof value === "string" && (TRACK_MAP_ZOOMS as readonly string[]).includes(value);
 }
 
-/** Widgets whose placement may carry `mapZoom`. */
+/** Magnification of the proximity map; 1 shows 300 m around the car. */
+export const TRACK_MAP_ZOOM_LEVEL_MIN = 1;
+export const TRACK_MAP_ZOOM_LEVEL_MAX = 6;
+export const TRACK_MAP_ZOOM_LEVEL_STEP = 0.5;
+export const DEFAULT_TRACK_MAP_ZOOM_LEVEL = 2;
+
+export function isTrackMapZoomLevel(value: unknown): value is number {
+  return typeof value === "number" && value >= TRACK_MAP_ZOOM_LEVEL_MIN && value <= TRACK_MAP_ZOOM_LEVEL_MAX;
+}
+
+/** Widgets whose placement may carry `mapZoom` and `mapZoomLevel`. */
 export function hasTrackMapZoom(widget: string): boolean {
   return widget === "trackmap";
 }
@@ -151,6 +161,8 @@ export interface OverlayPlacement {
   audibleCountdown?: boolean;
   /** Only where hasTrackMapZoom; absent means the whole track. */
   mapZoom?: TrackMapZoom;
+  /** Only where hasTrackMapZoom; absent means DEFAULT_TRACK_MAP_ZOOM_LEVEL. */
+  mapZoomLevel?: number;
   /** Only where hasMenuWindow; physical pixels relative to the monitor origin. Absent means the default size centred on the monitor. */
   menuWindow?: OverlayMenuWindow;
 }
@@ -241,8 +253,10 @@ function hasValidReference(value: Record<string, unknown>): boolean {
 }
 
 function hasValidMapZoom(value: Record<string, unknown>): boolean {
-  const { mapZoom, widget } = value;
-  return mapZoom === undefined || (isTrackMapZoom(mapZoom) && typeof widget === "string" && hasTrackMapZoom(widget));
+  const { mapZoom, mapZoomLevel, widget } = value;
+  if (mapZoom === undefined && mapZoomLevel === undefined) return true;
+  return typeof widget === "string" && hasTrackMapZoom(widget)
+    && (mapZoom === undefined || isTrackMapZoom(mapZoom)) && (mapZoomLevel === undefined || isTrackMapZoomLevel(mapZoomLevel));
 }
 
 function hasValidAudibleCountdown(value: Record<string, unknown>): boolean {
@@ -262,7 +276,7 @@ function parsePlacement(raw: unknown): OverlayPlacement | null {
   const value = migrateLegacyWidget(raw);
   if (!isRecord(value) || !hasValidIdentity(value) || !hasValidFrame(value)) return null;
   if (!isOpacity(value.opacity) || !hasValidReference(value) || !hasValidAudibleCountdown(value) || !hasValidMapZoom(value)) return null;
-  const { id, widget, enabled, monitor, x, y, width, height, opacity, reference, audibleCountdown, mapZoom } = value;
+  const { id, widget, enabled, monitor, x, y, width, height, opacity, reference, audibleCountdown, mapZoom, mapZoomLevel } = value;
   const menuWindow = parseMenuWindow(value);
   return {
     id: id as string,
@@ -277,6 +291,7 @@ function parsePlacement(raw: unknown): OverlayPlacement | null {
     ...(reference === undefined ? {} : { reference: reference as InputMarkerReference }),
     ...(audibleCountdown === undefined ? {} : { audibleCountdown: audibleCountdown as boolean }),
     ...(mapZoom === undefined ? {} : { mapZoom: mapZoom as TrackMapZoom }),
+    ...(mapZoomLevel === undefined ? {} : { mapZoomLevel: mapZoomLevel as number }),
     ...(menuWindow === undefined ? {} : { menuWindow }),
   };
 }

@@ -1,87 +1,101 @@
 import { describe, expect, test } from "bun:test";
 
 import { buildDriverProfilerPrompt } from "../../src/driver-profile/prompt";
-import { emptyFingerprint, type DriverFingerprint } from "../../src/driver-profile/fingerprint";
-import type { DriverTrend } from "@raceiq/backend-core/driver-profile/trend";
-import { parseDriverProfileSummary, DriverProfileSummarySchema } from "@raceiq/shared/integrations/ai/driver-profile-summary";
+import type { DriverProfileOverview, DriverTrait } from "@raceiq/shared/racing/driver-profile/overview";
+import {
+  parseDriverProfileSummary,
+  parseStoredDriverProfileSummary,
+  DriverProfileSummarySchema,
+} from "@raceiq/shared/integrations/ai/driver-profile-summary";
 
-function trend(over: Partial<DriverTrend> = {}): DriverTrend {
-  const window = {
-    laps: [],
-    total: 12,
-    valid: 9,
-    dirty: 3,
-    cleanRate: 0.75,
-    normalized: 12,
-    consistency: 84,
-    medianPacePct: 2.4,
-    spreadPct: 1.7,
-    contexts: 2,
-  };
-  return {
-    recent: window,
-    previous: { ...window, total: 10, valid: 8, dirty: 2, cleanRate: 0.8, consistency: 79, medianPacePct: 3.1, spreadPct: 2.2 },
-    consistencyDelta: 5,
-    paceDeltaPct: -0.7,
-    spreadDeltaPct: -0.5,
-    cleanRateDelta: -0.05,
-    consistencyDirection: "improving",
-    paceDirection: "improving",
-    validityDirection: "declining",
-    advice: [{ id: "stabilize-pace", tone: "neutral", title: "Stabilize pace", detail: "Keep the current approach while reducing variation." }],
-    ...over,
-  };
-}
+const trait = (id: DriverTrait["id"], score: number | null): DriverTrait => ({
+  id,
+  sampleUnit: "laps",
+  current: { score, samples: score === null ? 0 : 12 },
+  previous: { score: null, samples: 0 },
+  delta: null,
+  unavailableReason: score === null ? "not-enough-evidence" : null,
+  topDetector: null,
+});
 
-function fingerprint(over: Partial<DriverFingerprint> = {}): DriverFingerprint {
-  const base = emptyFingerprint({ kind: "global", gameId: "fm-2023", carId: null, trackId: null }, {}, [], trend());
-  return { ...base, ok: true, trend: trend(), ...over };
-}
+const overview: DriverProfileOverview = {
+  version: 1,
+  gameId: "fm-2023",
+  career: { laps: 0, drivenSeconds: 0, distanceMeters: null, distanceLaps: 0, circuits: 0, sessions: 0, pendingSessions: 0 },
+  windows: {
+    current: { from: "2026-04-01T00:00:00.000Z", to: "2026-06-30T00:00:00.000Z" },
+    previous: { from: "2026-01-01T00:00:00.000Z", to: "2026-04-01T00:00:00.000Z" },
+  },
+  coverage: { eligibleLaps: 12, analysedLaps: 12, currentAnalysedLaps: 12 },
+  traits: [trait("braking", 83), trait("trail-braking", 40), trait("throttle", null)],
+  strength: null,
+  next: null,
+  faults: [{ id: "driving-coasting", trait: "braking", lapsAffected: 6, lapsChecked: 12, medianTimeLossS: null }],
+  pace: {
+    current: { paceLaps: 0, medianPacePct: null, cleanRate: null },
+    previous: { paceLaps: 0, medianPacePct: null, cleanRate: null },
+    paceDeltaPct: null,
+    cleanRateDelta: null,
+    paceDirection: "unavailable",
+    weeks: [],
+  },
+};
+
+const valid = {
+  headline: "Coasting is the thing to fix",
+  summary: "Over the last 90 days coasting recurred in half of the checked laps.",
+  advice: [{ faultId: "driving-coasting", action: "Release the brake into throttle sooner." }],
+};
 
 describe("DriverProfileSummarySchema", () => {
-  const valid = { headline: "More consistent pace", summary: "The recent window is credible because it contains enough measured laps and shows tighter normalized pace spread. Consistency improved while the relative pace median moved closer to baseline." };
-
-  test("accepts exactly the two bounded summary fields", () => {
+  test("bounds advice and rejects missing or extra fields", () => {
     expect(DriverProfileSummarySchema.safeParse(valid).success).toBe(true);
-    expect(DriverProfileSummarySchema.safeParse({ headline: "", summary: "x" }).success).toBe(false);
-    expect(DriverProfileSummarySchema.safeParse({ headline: "x", summary: "x", sessionPlan: [] }).success).toBe(false);
-  });
-
-  test("rejects legacy plan fields and overlong prose", () => {
-    expect(DriverProfileSummarySchema.safeParse({ ...valid, styleLabel: "steady" }).success).toBe(false);
-    expect(DriverProfileSummarySchema.safeParse({ headline: "x".repeat(81), summary: "x" }).success).toBe(false);
-    expect(DriverProfileSummarySchema.safeParse({ headline: "x", summary: "x".repeat(601) }).success).toBe(false);
+    const item = valid.advice[0]!;
+    for (const invalid of [
+      { headline: valid.headline, summary: valid.summary },
+      { ...valid, advice: [item, item, item, item] },
+      { ...valid, advice: [{ ...item, action: "x".repeat(241) }] },
+      { ...valid, sessionPlan: [] },
+      { ...valid, headline: "x".repeat(81) },
+    ]) {
+      expect(DriverProfileSummarySchema.safeParse(invalid).success).toBe(false);
+    }
   });
 
   test("parses leading prose and markdown fences", () => {
-    const parsed = parseDriverProfileSummary(`Here you go:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\``);
-    expect(parsed.success).toBe(true);
+    expect(parseDriverProfileSummary(`Here you go:\n\`\`\`json\n${JSON.stringify(valid)}\n\`\`\``).success).toBe(true);
     expect(parseDriverProfileSummary('{"headline":"cut off').success).toBe(false);
+  });
+
+  test("stored runs without advice read as ungrounded; broken advice is rejected", () => {
+    const { advice: _, ...legacy } = valid;
+    expect(parseStoredDriverProfileSummary(JSON.stringify(legacy))).toEqual({ success: true, data: { ...legacy, advice: [] }, grounded: false });
+    expect(parseStoredDriverProfileSummary(JSON.stringify(valid))).toEqual({ success: true, data: valid, grounded: true });
+    expect(parseStoredDriverProfileSummary(JSON.stringify({ ...valid, advice: null })).success).toBe(false);
+    expect(parseStoredDriverProfileSummary("not json").success).toBe(false);
   });
 });
 
 describe("buildDriverProfilerPrompt", () => {
-  test("hands off both trend windows, normalized metrics, directions, and advice", () => {
-    const prompt = buildDriverProfilerPrompt({ fingerprint: fingerprint() });
-    expect(prompt).toContain("Recent window: 12 laps (9 clean, 3 dirty)");
-    expect(prompt).toContain("Previous window: 10 laps (8 clean, 2 dirty)");
-    expect(prompt).toContain("consistency 84/100");
-    expect(prompt).toContain("median relative pace 2.4%");
-    expect(prompt).toContain("spread 1.7%");
-    expect(prompt).toContain("Directions: pace improving, consistency improving, validity declining.");
-    expect(prompt).toContain("Stabilize pace: Keep the current approach while reducing variation.");
+  test("supplies measured traits and fault ids, omitting what was not measured", () => {
+    const prompt = buildDriverProfilerPrompt({ overview });
+    expect(prompt).toContain("LAST 90 DAYS");
+    expect(prompt).toContain("braking: 83/100");
+    expect(prompt).toContain("driving-coasting: 6 of 12 checked laps");
+    expect(prompt).toContain("descriptive only");
+    expect(prompt).not.toContain("throttle:");
+    expect(prompt).not.toContain("0 pace laps");
+    expect(prompt).not.toContain("measured loss");
   });
 
-  test("excludes scoped names, raw lap identifiers, detector/style vocabulary, and plans", () => {
-    const prompt = buildDriverProfilerPrompt({ fingerprint: fingerprint(), language: "en" });
-    expect(prompt).not.toContain("lap id");
-    expect(prompt).not.toContain("detector");
-    expect(prompt).not.toContain("style gauge");
-    expect(prompt).not.toContain("next-session plan");
-    expect(prompt).toContain("Do not make recommendations");
+  test("does not call unanalysed laps fault-free", () => {
+    const unanalysed = { ...overview, faults: [], coverage: { ...overview.coverage, currentAnalysedLaps: 0 } };
+    expect(buildDriverProfilerPrompt({ overview: unanalysed })).toContain("faults are unknown");
+    expect(buildDriverProfilerPrompt({ overview: unanalysed })).not.toContain("No faults were found.");
+    expect(buildDriverProfilerPrompt({ overview: { ...overview, faults: [] } })).toContain("No faults were found.");
   });
 
   test("preserves non-English language directive", () => {
-    expect(buildDriverProfilerPrompt({ fingerprint: fingerprint(), language: "de" })).toContain('Write all prose in language code "de".');
+    expect(buildDriverProfilerPrompt({ overview, language: "de" })).toContain('Write all prose in language code "de".');
   });
 });

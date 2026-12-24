@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import damageCallouts from "../../contracts/damage-callouts.json";
 import { LiveEngineerVoiceEngine } from "../../src/live-engineer-voice-engine";
 import { RACE_EVENT_DETECTORS, gameRequirements } from "../../src/race-events/detector";
@@ -7,7 +8,7 @@ import { raceEventSource, type RaceEventBatchV1, type RaceEventContextV1 } from 
 import { damageReportedFromZones, tyreTemperatureFromCore, tyreTemperatureFromCoreAtMidLap, tyreTemperatureFromSurface, waterTemperature, waterTemperatureWithPitGate } from "../../src/race-events/detectors/car-health";
 import {
   drsFromActiveFlag, flagChangeFromFlagStatus, flagChangeFromFlagStatusInSession, flagChangeFromLmuState, flagChangeFromSessionFlags,
-  penaltyIssuedFromCode, penaltyIssuedFromCount,
+  penaltyIssuedFromCode, penaltyIssuedFromCount, trackCutFromLmuLimits, trackCutOnInvalidLap,
 } from "../../src/race-events/detectors/race-control";
 import { rainChangedFromRainCode, rainChangedFromRainIntensity, rainChangedFromWeatherType } from "../../src/race-events/detectors/conditions";
 import { CALLOUTS, type AnyHandler, type CalloutEventId } from "../../src/race-events/types";
@@ -38,7 +39,7 @@ import { gt7Conditions } from "../../src/race-events/games/gt7/conditions";
 import { RENDERER_SILENT_VARIANTS, runHandlerSteps, type EmittedDraft } from "./handler-harness";
 
 type Values = Record<string, unknown>;
-type Ctx = Partial<Omit<RaceEventContextV1, "simulator">>;
+type Ctx = Partial<Omit<RaceEventContextV1, "simulator">> & { flagSectorScope?: FlagSectorScope };
 type Expected = readonly [variant: string, payload: object, evidence: readonly string[]];
 interface Step { ms: number; values: Values; context?: Ctx; emits?: readonly Expected[] }
 interface Scenario { variant: string; kind: "fire" | "silent"; steps: readonly Step[] }
@@ -207,7 +208,62 @@ const sessionFlagScenarios: Scenario[] = [
 
 const lmuFlags = (values: Values): Values => ({ "timing.lap-number": 3, ...values });
 const lmuArm: Step = { ms: 0, values: lmuFlags({ "race.primary-flag": 0 }) };
+const lmuSectorStep = (
+  ms: number, flagSectorScope: FlagSectorScope, player: number | undefined, sectorFlags: readonly number[],
+  emits?: Expected, extra: Values = {},
+): Step => ({
+  ms, context: { flagSectorScope },
+  values: lmuFlags({ "race.primary-flag": 0, "race.sector-flags": sectorFlags, "timing.sector.current-index": player, ...extra }),
+  ...(emits ? { emits: [emits] } : {}),
+});
+const LMU_SECTOR_EVIDENCE = ["race.sector-flags"];
+const sectorYellow = (sector?: number, sectors?: readonly number[], previous = "green"): Expected =>
+  flagChange(previous, "yellow", LMU_SECTOR_EVIDENCE, sector, sectors);
+const outOfScope = ([event, payload, evidence]: Expected, sectors: readonly number[], scopedOut = false): Expected =>
+  [event, { ...payload, ...(scopedOut ? { scopedOut: true } : {}), outOfScopeSectors: sectors }, evidence];
+const leftBehind = (sectors: readonly number[]): Expected => outOfScope(sectorYellow(undefined, undefined, "yellow"), sectors, true);
+const lmuGreen = flagChange("yellow", "green", ["race.primary-flag"]);
+const NO_YELLOW = [0, 0, 0];
+const lmuSectorScopeScenarios: Scenario[] = [
+  silent("flag-change", [
+    lmuSectorStep(0, "current", 0, NO_YELLOW), lmuSectorStep(1000, "current", 0, [0, 1, 0]), lmuSectorStep(2000, "current", 0, NO_YELLOW),
+  ]),
+  fire("flag-change", [
+    lmuSectorStep(0, "current", 0, NO_YELLOW), lmuSectorStep(1000, "current", 0, [0, 1, 0]),
+    lmuSectorStep(2000, "current", 1, [0, 1, 0], sectorYellow(2)),
+    lmuSectorStep(3000, "current", 2, [0, 1, 0], leftBehind([2])),
+    lmuSectorStep(4000, "current", 2, NO_YELLOW, lmuGreen),
+  ]),
+  fire("flag-change", [
+    lmuSectorStep(0, "current-and-next", 2, NO_YELLOW), lmuSectorStep(1000, "current-and-next", 2, [0, 1, 0]),
+    lmuSectorStep(2000, "current-and-next", 2, [1, 1, 0], outOfScope(sectorYellow(1), [2])),
+    lmuSectorStep(3000, "current-and-next", 1, [1, 1, 0], outOfScope(sectorYellow(2, undefined, "yellow"), [1])),
+  ]),
+  fire("flag-change", [
+    lmuSectorStep(0, "current", 0, NO_YELLOW),
+    lmuSectorStep(1000, "current", 0, [0, 1, 0], outOfScope(flagChange("green", "yellow", ["race.yellow-flag-state"]), [2]), { "race.yellow-flag-state": 2 }),
+    lmuSectorStep(2000, "current", 0, [0, 1, 0], sectorYellow(2, undefined, "yellow"), { "race.yellow-flag-state": 0 }),
+    lmuSectorStep(3000, "current", 0, NO_YELLOW, lmuGreen),
+  ]),
+  fire("flag-change", [
+    lmuSectorStep(0, "current", 0, NO_YELLOW),
+    lmuSectorStep(1000, "current", 0, [0, 1, 0], flagChange("green", "blue", ["race.primary-flag"]), { "race.primary-flag": 6 }),
+  ]),
+  fire("flag-change", [lmuSectorStep(0, "current", undefined, NO_YELLOW), lmuSectorStep(1000, "current", undefined, [0, 1, 0], sectorYellow(2))]),
+  fire("flag-change", [lmuSectorStep(0, "current", 3, NO_YELLOW), lmuSectorStep(1000, "current", 3, [0, 1, 0], sectorYellow(2))]),
+  fire("flag-change", [
+    lmuSectorStep(0, "all", 0, NO_YELLOW), lmuSectorStep(1000, "all", 0, [0, 1, 0], sectorYellow(2)),
+    lmuSectorStep(2000, "current", 0, [0, 1, 0], leftBehind([2])),
+    lmuSectorStep(3000, "current", 0, NO_YELLOW, lmuGreen),
+  ]),
+  fire("flag-change", [
+    lmuSectorStep(0, "current", 0, NO_YELLOW), lmuSectorStep(1000, "current", 0, [0, 1, 0]),
+    lmuSectorStep(2000, "all", 0, [0, 1, 0], sectorYellow(2)),
+    lmuSectorStep(3000, "current", 0, [0, 1, 0], leftBehind([2])),
+  ]),
+];
 const lmuFlagScenarios: Scenario[] = [
+  ...lmuSectorScopeScenarios,
   silent("flag-change", [lmuArm, { ms: 1000, values: lmuFlags({ "race.primary-flag": 0 }) }, { ms: 2000, values: lmuFlags({ "race.primary-flag": 0 }) }]),
   fire("flag-change", [
     lmuArm, { ms: 1000, values: lmuFlags({ "race.yellow-flag-state": 2, "race.primary-flag": 0 }), emits: [flagChange("green", "yellow", ["race.yellow-flag-state"])] },
@@ -297,6 +353,29 @@ const damageSilent = (signal: Signal): Scenario => {
 const signalsOf = (game: GameId): Signal[] => SIGNALS.filter((signal) => signal.simulators.includes(game));
 const damageScenarios = (game: GameId): Scenario[] => signalsOf(game).flatMap((signal) => [damageFire(signal), damageSilent(signal)]);
 
+const lapValid = (valid: boolean, lap = 3): Values => ({ "timing.current-lap-valid": valid, "timing.lap-number": lap });
+const trackCutScenarios: Scenario[] = [
+  fire("track-cut", [
+    { ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false) },
+    { ms: 300, values: lapValid(false), emits: [["track-cut", { lap: 3 }, ["timing.current-lap-valid", "timing.lap-number"]]] },
+    { ms: 5000, values: lapValid(false) }, { ms: 6000, values: lapValid(false, 4) }, { ms: 9000, values: lapValid(false, 4) },
+  ]),
+  silent("track-cut", [{ ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false) }, { ms: 200, values: lapValid(true) }, { ms: 1000, values: lapValid(true) }]),
+  silent("track-cut", [{ ms: 0, values: lapValid(true) }, { ms: 100, values: lapValid(false), context: { pit: true } }, { ms: 5000, values: lapValid(false), context: { pit: true } }]),
+];
+
+const lmuLimits = (steps: number, valid = true, lap = 3): Values => ({ "identity.track-limits-steps": steps, ...lapValid(valid, lap) });
+const lmuTrackCutScenarios: Scenario[] = [
+  fire("track-cut", [
+    { ms: 0, values: lmuLimits(4) },
+    { ms: 100, values: lmuLimits(7), emits: [["track-cut", { lap: 3 }, ["identity.track-limits-steps", "timing.lap-number"]]] },
+    { ms: 200, values: lmuLimits(9, false) }, { ms: 5000, values: lmuLimits(0, true, 4) },
+    { ms: 5100, values: lmuLimits(0, false, 4), emits: [["track-cut", { lap: 4 }, ["timing.current-lap-valid", "timing.lap-number"]]] },
+  ]),
+  silent("track-cut", [{ ms: 0, values: lmuLimits(7) }, { ms: 100, values: lmuLimits(0) }]),
+  silent("track-cut", [{ ms: 0, values: lmuLimits(0) }, { ms: 100, values: lmuLimits(3), context: { pit: true } }, { ms: 200, values: lmuLimits(3) }]),
+];
+
 const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [tyreTemperatureFromCore, coreScenarios],
   [tyreTemperatureFromCoreAtMidLap, midLapScenarios],
@@ -305,6 +384,8 @@ const SCENARIOS = new Map<AnyHandler, Scenario[]>([
   [waterTemperature, waterScenarios],
   [penaltyIssuedFromCode, penaltyCodeScenarios],
   [penaltyIssuedFromCount, penaltyCountScenarios],
+  [trackCutOnInvalidLap, trackCutScenarios],
+  [trackCutFromLmuLimits, lmuTrackCutScenarios],
   [flagChangeFromFlagStatus, statusFlagScenarios],
   [flagChangeFromFlagStatusInSession, statusFlagScenarios],
   [flagChangeFromSessionFlags, sessionFlagScenarios],
@@ -339,7 +420,7 @@ const scenariosFor = (game: GameId, handler: AnyHandler): Scenario[] =>
 
 const FAMILY_OF_EVENT: Partial<Record<CalloutEventId, string>> = {
   "tyre-temperature": "TyreMonitor", "water-temperature": "EngineMonitor", "damage-reported": "DamageReporting",
-  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
+  "flag-change": "FlagsMonitor", "penalty-issued": "Penalties", "track-cut": "Penalties", drs: "OvertakingAidsMonitor", "rain-changed": "ConditionsMonitor",
 };
 
 const toExpected = ([variant, payload, evidenceSemanticIds]: Expected): Omit<EmittedDraft, "subjectId"> =>
@@ -414,7 +495,9 @@ describe("handlers", () => {
         const run = execute(game, handler, scenario);
         for (const draft of run.emitted.flat().filter((emitted) => emitted.variant !== TABLE_DISAGREES_WITH_RENDERER)) {
           const event = handler.event as CalloutEventId;
-          expect(speaks(event, draft, game)).toBe(!RENDERER_SILENT_VARIANTS.has(draft.variant));
+          const payload = draft.payload as Record<string, unknown>;
+          const outOfScopeOnly = "scopedOut" in payload && !("clearedSector" in payload);
+          expect(speaks(event, draft, game)).toBe(!RENDERER_SILENT_VARIANTS.has(draft.variant) && !outOfScopeOnly);
         }
       }
     });
@@ -447,7 +530,7 @@ describe("game cells", () => {
   test("every game answers every event of the three areas", () => {
     for (const game of Object.keys(GAME_AREAS) as GameId[]) {
       const events = GAME_AREAS[game].flatMap((area) => Object.keys(area)).sort();
-      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "tyre-temperature", "water-temperature"].sort());
+      expect(events).toEqual(["damage-reported", "drs", "flag-change", "penalty-issued", "rain-changed", "track-cut", "tyre-temperature", "water-temperature"].sort());
     }
   });
 

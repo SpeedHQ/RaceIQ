@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { composeRadioMessage, renderRaceEngineerEvent, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderSpotter, type LiveEngineerPhraseId } from "@raceiq/live-engineer-core/live-engineer-renderer";
+import { LIVE_ENGINEER_CALLOUT_LANGUAGES } from "@raceiq/shared/platform/i18n/callout-languages";
+import { composeRadioMessage, renderRaceEngineerEvent, renderLapTime, renderOpponentLapPace, renderOpponentPace, renderOpponentPaceText, renderPreviewLine, renderSpotter, urgentPhrases, type LiveEngineerPhraseId } from "@raceiq/live-engineer-core/live-engineer-renderer";
 import type { GapEventKey } from "../src/callout-locales/types";
 import { raceEventSource, type RaceEventV1 } from "@raceiq/live-engineer-core/race-events/contracts";
 
@@ -108,6 +109,8 @@ test("shortens a cleared sector while a yellow remains", () => {
   expect(event([1, 3], 2)?.text).toBe("Sectors one and three clear, sector two still yellow.");
   expect(event(1, [2, 3])?.text).toBe("Sector one clear, sectors two and three still yellow.");
   expect(event([1, 2], [3])?.text).toBe("Sectors one and two clear, sector three still yellow.");
+  expect(render("flag-change", { previous: "yellow", current: "yellow", clearedSector: 2, scopedOut: true })?.text).toBe("Sector two clear.");
+  expect(render("multiclass-traffic", { competitorIndex: 7, behind: true })?.text).toMatch(/behind/i);
 });
 
 test("preserves fixed developer preview lines", () => {
@@ -306,111 +309,80 @@ test("conversation-context gap keys render pronoun lines, explicit lines when co
   expect(render("gap-ahead-closing", { gapSeconds: 83.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute twenty-three seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 60 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, one minute gap.");
   expect(phraseOf("gap-ahead-closing", { gapSeconds: 0.8 }, { contextFree: true })).toBe(phrase("gap-ahead-closing.with-gap"));
-  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap. Reducing the gap by four tenths.");
+  expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: 0.4 }, { contextFree: true })?.text).toBe("Gaining four tenths on the car ahead, eight tenths gap.");
   expect(render("gap-ahead-growing", { gapSeconds: 0.8, closingSPerLap: -1.2 }, { contextFree: true })?.text).toBe("The car ahead is pulling away, eight tenths gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 55.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 25.5, closingSPerLap: 151.1 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, twenty-five point five seconds gap.");
-  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 0.5 }, { contextFree: true })?.text).toBe("You're closing on the car ahead, ten point three seconds gap. Reducing the gap by half a second.");
-  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).not.toMatch(/You're losing|a lap|Reducing the gap|Gap to the car ahead/);
+  expect(render("gap-ahead-closing", { gapSeconds: 10.3, closingSPerLap: 0.5 }, { contextFree: true })?.text).toBe("Gaining half a second on the car ahead, ten point three seconds gap.");
+  expect(render("gap-behind-closing", { closingSPerLap: 0.5 }, { contextFree: true })?.text).not.toMatch(/Gaining|Losing/);
   expect(render("gap-behind-still-growing", { gapSeconds: 2, closingSPerLap: -0.3 }, { contextFree: true })?.text).toBe("Still pulling away from the car behind, two seconds gap.");
   expect(render("gap-ahead-closing", { gapSeconds: 0.8, closingSPerLap: null }, { contextFree: true })?.text).toBe("You're closing on the car ahead, eight tenths gap.");
   expect(phraseOf("battle-ahead", { carCount: 2, gapSeconds: 2 })).toBe(phrase("battle-ahead.two-cars.with-gap"));
   expect(phraseOf("battle-ahead", { carCount: 3, gapSeconds: 2 })).toBe(phrase("battle-ahead.three-cars.with-gap"));
   expect(phraseOf("battle-ahead", { carCount: 3 })).toBe(phrase("battle-ahead.three-cars.no-gap"));
   expect(phraseOf("battle-ahead", { carCount: 2 })).toBe(phrase("battle-ahead.two-cars.no-gap"));
+  expect(phraseOf("battle-ahead", { distant: true, gapSeconds: 12 })).toBe(phrase("battle-ahead.next-car-gap"));
+  expect(render("battle-ahead", { distant: true, gapSeconds: 12 })?.text).toBe("Gap to next car is twelve seconds.");
   expect(render("battle-ahead", { carCount: 3, gapSeconds: 2 })?.text).toBe("Three cars ahead are fighting, two seconds up the road. Go and catch them.");
   expect(render("battle-ahead", { carCount: 2 })?.segmentIds).toEqual(["race-engineer.battle-ahead"]);
 });
 
-test("hazard callouts round the distance to 50 m and fall back without one", () => {
-  expect([...phrases("hazard-stopped-ahead", { carCount: 1, distanceM: 180 })]).toEqual([phrase("hazard-stopped-ahead.with-distance")]);
-  expect(phraseOf("hazard-stopped-ahead", { carCount: 1 })).toBe(phrase("hazard-stopped-ahead.no-distance"));
-  expect(phraseOf("hazard-stopped-ahead", { carCount: 2, distanceM: 180 })).toBe(phrase("hazard-stopped-ahead.many"));
-  expect(phraseOf("hazard-slow-ahead", { carCount: 1, distanceM: 120 })).toBe(phrase("hazard-slow-ahead.with-distance"));
-  expect(phraseOf("hazard-slow-ahead", { carCount: 1, distanceM: 10 })).toBe(phrase("hazard-slow-ahead.with-distance"));
-  expect(phraseOf("hazard-slow-ahead", { carCount: 1 })).toBe(phrase("hazard-slow-ahead.no-distance"));
-  expect(render("hazard-stopped-ahead", { carCount: 1, distanceM: 180 })?.text).toBe("Car stopped on track two hundred metres ahead, could be a crash. Watch out.");
-  expect(render("hazard-slow-ahead", { carCount: 1, distanceM: 120 })?.text).toBe("Slow car ahead, one hundred metres.");
-  expect(render("hazard-slow-ahead", { carCount: 1, distanceM: 10 })?.text).toBe("Slow car ahead, fifty metres.");
-  expect(render("hazard-slow-ahead", { carCount: 1 })?.segmentIds).toEqual(["race-engineer.hazard-slow-ahead"]);
+test("a stopped or slow car is called by side and distance, rounded down to 100 m", () => {
+  for (const kind of ["hazard-slow-ahead", "hazard-stopped-ahead"]) {
+    const spoken = (payload: Record<string, string | number>) => render(kind, { carCount: 1, ...payload })?.text;
+    expect(spoken({ side: "left", distanceM: 400 })).toBe("Caution left side, four hundred metres.");
+    expect(spoken({ side: "right", distanceM: 299 })).toBe("Caution right side, two hundred metres.");
+    expect(spoken({ side: "centre", distanceM: 100 })).toBe("Caution in the middle, one hundred metres.");
+    expect(spoken({ distanceM: 640 })).toBe("Caution ahead, five hundred metres.");
+    expect(spoken({ side: "left", distanceM: 99 })).toBe("Caution left side, fifty metres.");
+    expect(spoken({ side: "left", distanceM: 49 })).toBe("Caution left side.");
+    expect(spoken({})).toBe("Caution ahead.");
+  }
+  expect(phraseOf("hazard-slow-ahead", { carCount: 1, side: "left" })).toBe(phrase("hazard-slow-ahead.left"));
+  expect(phraseOf("hazard-stopped-ahead", { carCount: 2 })).toBe(phrase("hazard-stopped-ahead.ahead"));
   expect(render("hazard-stopped-ahead", { carCount: 1 })?.segmentIds).toEqual(["race-engineer.hazard-stopped-ahead"]);
 });
 
-test("incident callouts name the corner and car count when known", () => {
-  expect(phraseOf("incident-crash", { carCount: 1, corner: "Turn 3" })).toBe(phrase("incident-crash.not-ahead.at-corner"));
-  expect(phraseOf("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true })).toBe(phrase("incident-crash.ahead.at-corner"));
-  expect(phraseOf("incident-pileup", { carCount: 4, corner: "Eau Rouge" })).toBe(phrase("incident-pileup.not-ahead.at-corner.involved"));
-  expect(phraseOf("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: true })).toBe(phrase("incident-pileup.ahead.at-corner.involved"));
-  expect(phraseOf("incident-pileup", { corner: "Eau Rouge" })).toBe(phrase("incident-pileup.not-ahead.at-corner.unspecified"));
-  expect(render("incident-crash", { corner: "Turn 3" })?.segmentIds).toEqual(["race-engineer.incident-crash"]);
-  expect(render("incident-pileup", { corner: "Turn 3" })?.segmentIds).toEqual(["race-engineer.incident-pileup"]);
-  expect(render("incident-crash", { corner: "Turn 3" })?.text).toContain("Turn 3");
-});
-
-test("incident callouts on a straight name the corner before it", () => {
-  const crash = render("incident-crash", { carCount: 1, corner: "Eau Rouge", afterCorner: true });
-  expect(crash?.phraseId).toBe(phrase("incident-crash.not-ahead.after-corner"));
-  expect(crash?.text).toBe("Incident after Eau Rouge.");
-  expect(phraseOf("incident-pileup", { carCount: 3, corner: "Eau Rouge", afterCorner: true, ahead: true })).toBe(phrase("incident-pileup.ahead.after-corner.involved"));
-});
-
-test("incident callouts without a known corner are spoken as unlocated", () => {
-  const crash = render("incident-crash", { carCount: 1, corner: null });
-  expect(crash?.phraseId).toBe(phrase("incident-crash.not-ahead.unlocated"));
-  expect(crash?.text).toBe("Incident on track. Watch out.");
-  const pileup = render("incident-pileup", { carCount: 4, corner: null, ahead: true });
-  expect(pileup?.phraseId).toBe(phrase("incident-pileup.not-ahead.unlocated.involved"));
-  expect(pileup?.text).toBe("Four-car incident on track. Watch out.");
-  expect(render("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: true })?.text).toBe("Two-car incident ahead at Eau Rouge. Watch out.");
-  expect(render("incident-pileup", { carCount: 1, corner: null })?.text).toBe("Multi-car incident on track. Watch out.");
-});
-
-test("incident pileup only warns the driver when the pileup is ahead", () => {
-  const ahead = render("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: true });
-  const behind = render("incident-pileup", { carCount: 2, corner: "Eau Rouge", ahead: false });
-  expect(ahead?.phraseId).toBe(phrase("incident-pileup.ahead.at-corner.involved"));
-  expect(behind?.phraseId).toBe(phrase("incident-pileup.not-ahead.at-corner.involved"));
-  expect(ahead?.text).toContain("Watch out");
-  expect(behind?.text).not.toContain("Watch out");
-});
-
-test("a located stopped car names its side, the way around it, and a blocked track", () => {
+test("cars across the track name the gap, or that there is none", () => {
   const spoken = (payload: Record<string, string | number | boolean | null>) => render("hazard-stopped-ahead", { carCount: 1, distanceM: 180, ...payload })?.text;
-  expect(spoken({ side: "left", blocking: true, coverage: 0.2, clearSide: "right" })).toBe("Car stopped on the left, two hundred metres ahead. Go right.");
-  expect(spoken({ side: "right", blocking: true, coverage: 0.2, clearSide: "left" })).toBe("Car stopped on the right, two hundred metres ahead. Go left.");
-  expect(spoken({ side: "centre", blocking: true, coverage: 0.3, clearSide: "left" })).toBe("Car stopped in the middle of the track, two hundred metres ahead. Pick a side.");
-  expect(spoken({ side: "right", blocking: false, coverage: 0, clearSide: "left" })).toBe("Car stopped off track on the right, two hundred metres ahead.");
-  expect(spoken({ side: "left", blocking: true, coverage: 0.7, clearSide: "right" })).toBe("Car stopped across the track, two hundred metres ahead. Gap on the right.");
-  expect(spoken({ side: "centre", blocking: true, coverage: 0.7, clearSide: "centre" })).toBe("Car stopped across the track, two hundred metres ahead. Gap in the middle.");
-  expect(spoken({ side: "left", blocking: true, coverage: 1, clearSide: "none" })).toBe("Track blocked two hundred metres ahead. Slow down now.");
-  expect(spoken({ carCount: 3, side: "left", blocking: true, coverage: 0.4, clearSide: "right" })).toBe("Cars stopped ahead, gap on the right. Watch out.");
-  expect(spoken({ carCount: 3, side: "left", blocking: true, coverage: 1, clearSide: "none" })).toBe("Cars stopped ahead, track blocked. Slow down now.");
-  expect(spoken({ carCount: 1, distanceM: 180 })).toBe("Car stopped on track two hundred metres ahead, could be a crash. Watch out.");
+  expect(spoken({ side: "left", blocking: true, coverage: 0.7, clearSide: "right" })).toBe("Stopped car ahead. Gap on the right.");
+  expect(spoken({ side: "centre", blocking: true, coverage: 1, clearSide: "none" })).toBe("Track blocked ahead. Slow down.");
+  expect(spoken({ carCount: 3, side: "left", blocking: true, coverage: 0.4, clearSide: "right" })).toBe("Cars stopped ahead. Gap on the right.");
+  expect(spoken({ carCount: 3, side: "left", blocking: false, coverage: 0, clearSide: "right" })).toBe("Caution left side, one hundred metres.");
 });
 
-test("a pileup on the track says whether it blocks the way", () => {
-  const base = { carCount: 3, corner: "turn 10", afterCorner: false, ahead: true };
-  expect(render("incident-pileup", { ...base, onTrack: true, clearSide: "none" })?.text).toEndWith("Track is blocked.");
-  expect(render("incident-pileup", { ...base, onTrack: true, clearSide: "left" })?.text).toEndWith("Gap on the left.");
-  expect(render("incident-pileup", { ...base, onTrack: false, clearSide: "left" })?.text).toEndWith("Cars are off the track.");
-  expect(render("incident-pileup", base)?.text).not.toContain("track.");
+test("an incident is called without its corner or car count and says how to get past", () => {
+  const crash = render("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true });
+  expect(crash?.text).toBe("Incident ahead.");
+  expect(crash?.segmentIds).toEqual(["race-engineer.incident-crash"]);
+  expect(render("incident-pileup", { carCount: 4, corner: "Turn 3", ahead: true })?.text).toBe("Multi-car incident ahead.");
+  const base = { carCount: 1, corner: "Turn 3", ahead: true, onTrack: true };
+  const gap = render("incident-crash", { ...base, clearSide: "left" });
+  expect(gap?.phraseId).toBe(phrase("incident-crash.track-gap"));
+  expect(gap?.text).toBe("Incident ahead. Gap on the left.");
+  expect(render("incident-crash", { ...base, clearSide: "none" })?.text).toBe("Incident ahead. Track blocked.");
+  expect(render("incident-crash", { ...base, onTrack: false })?.text).toBe("Incident ahead. Cars off track.");
 });
 
-test("incident callouts name the gap instead of the incident side", () => {
-  const crash = render("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true, side: "left", onTrack: true, clearSide: "right" });
-  expect(crash?.phraseId).toBe(phrase("incident-crash.ahead.at-corner.track-gap"));
-  expect(crash?.text).toBe("Incident ahead at Turn 3. Gap on the right.");
-  const unlocated = render("incident-crash", { carCount: 1, corner: null, ahead: true, side: "right", onTrack: true, clearSide: "left" });
-  expect(unlocated?.phraseId).toBe(phrase("incident-crash.not-ahead.unlocated.track-gap"));
-  expect(unlocated?.text).toBe("Incident on track. Watch out. Gap on the left.");
-  const pileup = render("incident-pileup", { carCount: 3, corner: "Eau Rouge", ahead: true, side: "left", onTrack: true, clearSide: "right" });
-  expect(pileup?.phraseId).toBe(phrase("incident-pileup.ahead.at-corner.involved.track-gap"));
-  expect(pileup?.text).toBe("Three-car incident ahead at Eau Rouge. Watch out. Gap on the right.");
-  const middle = render("incident-pileup", { carCount: 2, corner: null, ahead: true, side: "centre", onTrack: true, clearSide: "centre" });
-  expect(middle?.phraseId).toBe(phrase("incident-pileup.not-ahead.unlocated.involved.track-gap"));
-  expect(middle?.text).toBe("Two-car incident on track. Watch out. Gap in the middle.");
-  const blocked = render("incident-crash", { carCount: 1, corner: "Turn 3", ahead: true, onTrack: true, clearSide: "none" });
-  expect(blocked?.text).toBe("Incident ahead at Turn 3. Track is blocked.");
-  const offTrack = render("incident-pileup", { carCount: 2, corner: "Turn 3", ahead: true, onTrack: false, clearSide: "left" });
-  expect(offTrack?.text).toEndWith("Cars are off the track.");
+const expectPrepared = (
+  prepared: Set<string>, language: (typeof LIVE_ENGINEER_CALLOUT_LANGUAGES)[number], eventKey: string,
+  payload: RaceEventV1["payload"], clearSides: (string | null)[],
+) => {
+  for (const clearSide of clearSides)
+    for (const coverage of [0, 0.3, 0.8])
+      for (const onTrack of [true, false]) {
+        const text = renderRaceEngineerEvent(eventOf(eventKey, { ...payload, clearSide, coverage, blocking: onTrack, onTrack }), { language })!.text;
+        expect(prepared.has(text)).toBe(true);
+      }
+};
+
+test("every hazard and incident line is on the prepared list, in every language", () => {
+  const sides = ["left", "centre", "right", "none", null];
+  for (const language of LIVE_ENGINEER_CALLOUT_LANGUAGES) {
+    const prepared = new Set(urgentPhrases(language));
+    for (const eventKey of ["hazard-slow-ahead", "hazard-stopped-ahead", "incident-crash", "incident-pileup"])
+      for (const [carCount, distanceM] of [[1, 40], [1, 180], [3, 420], [1, 700]])
+        for (const side of sides.filter((value) => value !== "none"))
+          expectPrepared(prepared, language, eventKey, { carCount, distanceM, side }, sides);
+  }
 });

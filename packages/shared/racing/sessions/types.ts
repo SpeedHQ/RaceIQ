@@ -185,6 +185,9 @@ export function trackIdentityKey(identity: RacingIdentityFields): string | null 
   return identity.trackId ?? null;
 }
 
+/** Recap fields derived from the session capture rather than its lap rows. */
+export type SessionRecapEvidence = Required<Pick<SessionRecap, "weather" | "sectorStarts">>;
+
 export interface SessionRecap {
   sessionId: number;
   gameId: GameId;
@@ -193,8 +196,10 @@ export interface SessionRecap {
   carId: string;
   trackId: string;
   createdAt: string;
-  /** Recorded conditions at the start of the best lap (first lap if no valid best). */
+  /** Session conditions: most common sky category and mean rain. */
   weather?: { kind: number | null; rainPercent: number | null } | null;
+  /** Weather and sector starts are not stored yet; `/recap/evidence` can still read them from the capture. */
+  evidencePending?: boolean;
 
   /** Laps with isValid && lapTime > 0. */
   lapsValid: number;

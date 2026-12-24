@@ -53,7 +53,7 @@ function PreviewWidget({ placement, unit, rect, scale }: { placement: OverlayPla
   const dpr = window.devicePixelRatio || 1;
   return <div aria-hidden="true" className="pointer-events-none absolute left-0 top-0 origin-top-left"
     style={{ width: rect.width / dpr, height: rect.height / dpr, transform: `scale(${scale * dpr})` }}>
-    <StreamOverlay config={config} data={data} sample={data.status !== "live"} reference={placement.reference} mapZoom={placement.mapZoom ?? "full"} />
+    <StreamOverlay config={config} data={data} sample={data.status !== "live"} reference={placement.reference} mapZoom={placement.mapZoom ?? "full"} mapZoomLevel={placement.mapZoomLevel} />
   </div>;
 }
 

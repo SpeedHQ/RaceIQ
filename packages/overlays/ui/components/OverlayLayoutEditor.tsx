@@ -26,6 +26,7 @@ import {
   setLayoutUnit,
   setPlacementAudibleCountdown,
   setPlacementMapZoom,
+  setPlacementMapZoomLevel,
   setPlacementReference,
   updatePlacement,
 } from "../lib/overlay-layout-edit";
@@ -85,7 +86,8 @@ function PlacementInspector({ placement, edit }: { placement: OverlayPlacement; 
     {hasAudibleCountdown(placement.widget) && <AudibleCountdownToggle widgetTitle={title} checked={placement.audibleCountdown === true}
       onChange={(checked) => edit((current) => setPlacementAudibleCountdown(current, placement.id, checked))} />}
     {hasTrackMapZoom(placement.widget) && <TrackMapZoomSelect widgetTitle={title} value={placement.mapZoom}
-      onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} />}
+      onChange={(mapZoom) => edit((current) => setPlacementMapZoom(current, placement.id, mapZoom))} 
+      level={placement.mapZoomLevel} onLevelChange={(level) => edit((current) => setPlacementMapZoomLevel(current, placement.id, level))} />}
     {placement.widget === "radar" && <RadarWidgetSettings />}
   </div>;
 }

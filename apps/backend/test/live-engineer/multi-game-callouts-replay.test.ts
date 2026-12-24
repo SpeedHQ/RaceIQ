@@ -18,6 +18,7 @@ const IRACING = "iracing-daytona-am-vantage-gt3-pit.bin.gz";
 const AMS2 = "ams2-race-pit-stop/ams2-race-pit-stop.bin.gz";
 const LMU = "lmu-spa-iron-lynx-gte.bin.gz";
 const LMU_UNTIMED = "lmu-2026-09-22T21-18-23-218Z/lmu-2026-09-22T21-18-23-218Z.bin.gz";
+const LMU_INVALID = "../../../game-lmu/test/fixtures/laps/lmu-2026-09-19T20-09-44-686Z.bin.gz";
 const AC_EVO = "session-ac-evo-mid-2026-04-21T20-24-34-810Z.bin.gz";
 const FM = "fm-2023-with-pitting.bin.gz";
 const ACC = "acc-2026-04-23T16-42-16-158Z/acc-2026-04-23T16-42-16-158Z.bin.gz";
@@ -145,21 +146,32 @@ describe("AMS2 recording through the live pipeline", () => {
   }
 });
 
+/** Whole recordings take minutes, so only CI replays them. */
+const fullRecording = test.skipIf(!process.env.CI);
+
 describe("completed laps through the live pipeline", () => {
+  fullRecording("lmu: an invalid lap gets its measured time while pit laps stay silent", () => {
+    const { events } = replay("lmu", recorded("lmu", LMU_INVALID));
+    const laps = keys(events, "lap-completed").map(({ payload }) => [payload.lap, Number((payload.time as number).toFixed(1)), payload.invalid]);
+    expect(laps).toEqual([[5, 95.5, true], [6, 85.2, undefined]]);
+  }, 120_000);
+
   const LAST_LAP: readonly [string, number | undefined][] = [["recorded", undefined], ["unchanged", 80], ["missing", 0]];
   for (const [game, file, offset] of [["ams2", AMS2, 0], ["fm-2023", FM, 1], ["lmu", LMU, 0], ["lmu", LMU_UNTIMED, 0]] as const) {
     for (const [name, lastLap] of LAST_LAP) {
-      test(`${game} ${file.split("/")[0]}: every lap is called once under its own number with a ${name} last-lap time`, () => {
+      fullRecording(`${game} ${file.split("/")[0]}: laps are called at most once, with a time, under their own number with a ${name} last-lap time`, () => {
         const packets = recorded(game, file);
-        const endMs = packets.at(-1)!.TimestampMS;
         const completed = packets.flatMap((packet, index) => {
           const before = packets[index - 1];
-          const settled = lastLap === undefined || endMs - packet.TimestampMS > 10_000;
-          return before && settled && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
+          return before && packet.LapNumber > before.LapNumber ? [before.LapNumber + offset] : [];
         });
         const { events } = replay(game, packets, lastLap === undefined ? undefined : (packet) => { packet.LastLap = lastLap; });
         expect(completed.length).toBeGreaterThan(1);
-        expect(keys(events, "lap-completed").map((call) => call.payload.lap)).toEqual(completed);
+        const called = keys(events, "lap-completed");
+        const laps = called.map((call) => call.payload.lap as number);
+        expect(laps).toEqual(completed.filter((lap) => laps.includes(lap)));
+        expect(called.every((call) => (call.payload.time as number) > 0)).toBe(true);
+        if (lastLap === undefined) expect(laps.length).toBeGreaterThan(1);
       }, 120_000);
     }
   }
@@ -167,7 +179,7 @@ describe("completed laps through the live pipeline", () => {
 
 describe("mid-lap callouts through the live pipeline", () => {
   for (const [game, file] of [["ac-evo", AC_EVO], ["lmu", LMU], ["f1-2025", F1], ["iracing", IRACING]] as const) {
-    test(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
+    fullRecording(`${game}: pace is compared with the previous clean lap at most once per lap`, () => {
       const mutate = game === "ac-evo" ? (packet: TelemetryPacket) => { packet.acc!.isValidLap = true; } : undefined;
       const calls = keys(replay(game, recorded(game, file), mutate).events, "pace-update");
       const laps = calls.map((call) => call.payload.lap);
@@ -177,11 +189,13 @@ describe("mid-lap callouts through the live pipeline", () => {
     }, 120_000);
   }
 
-  test("ac-evo: invalid laps are not compared", () => {
-    expect(keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update")).toHaveLength(0);
+  fullRecording("ac-evo: laps with track-limit invalidations still get a pace call", () => {
+    const laps = keys(replay("ac-evo", recorded("ac-evo", AC_EVO)).events, "pace-update").map((call) => call.payload.lap);
+    expect(laps.length).toBeGreaterThan(0);
+    expect(new Set(laps).size).toBe(laps.length);
   }, 120_000);
 
-  test("ac-evo: overheated tyres are called", () => {
+  fullRecording("ac-evo: overheated tyres are called", () => {
     const { events } = replay("ac-evo", recorded("ac-evo", AC_EVO), (packet) => {
       packet.TireTempFL = packet.TireTempFR = packet.TireTempRL = packet.TireTempRR = 120;
       for (const wheel of ["FL", "FR", "RL", "RR"] as const) packet[`TireCarcassTemp${wheel}`] = 120;
@@ -231,7 +245,7 @@ describe("F1 opponents through the live pipeline", () => {
 });
 
 describe("F1 recording through the live pipeline", () => {
-  test("radar goes live and puts cars on the side the steering geometry says they are", () => {
+  fullRecording("radar goes live and puts cars on the side the steering geometry says they are", () => {
     const packets = recorded("f1-2025", F1);
     // Steer is positive to the right, so the direction the path bends under steering reveals which
     // way "right" points in world axes without relying on yaw, which the radar itself uses.

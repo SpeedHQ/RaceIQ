@@ -460,22 +460,22 @@
     },
     {
       "segmentId": "race-engineer.hazard-stopped-ahead",
-      "spokenText": "Car stopped on track ahead, could be a crash. Watch out.",
+      "spokenText": "Caution left side, four hundred metres.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.hazard-slow-ahead",
-      "spokenText": "Slow car ahead.",
+      "spokenText": "Caution ahead, two hundred metres.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.incident-crash",
-      "spokenText": "Someone's crashed at Turn 1.",
+      "spokenText": "Incident ahead.",
       "role": "fixed"
     },
     {
       "segmentId": "race-engineer.incident-pileup",
-      "spokenText": "Messy group crash ahead at Turn 1. Watch out.",
+      "spokenText": "Multi-car incident ahead.",
       "role": "fixed"
     },
     {

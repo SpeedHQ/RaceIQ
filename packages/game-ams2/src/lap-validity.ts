@@ -1,6 +1,6 @@
 import type { TelemetryPacket } from "@raceiq/shared/telemetry/types";
 import { classifyPitCycleLap } from "@raceiq/analysis-core/racing/laps/pit-cycle";
-import { AMS2_START_LINE_WINDOW_M } from "@raceiq/telemetry-core/processor/sectors";
+import { AMS2_START_LINE_WINDOW_M } from "./lap-sectors";
 
 export function classifyAMS2PitCycle(packets: readonly TelemetryPacket[], completedLapCount: number) {
   const pitCycle = classifyPitCycleLap(packets);

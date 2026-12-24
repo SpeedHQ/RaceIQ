@@ -5,7 +5,7 @@ import {
   LMU_TELEMETRY_INFO_OFFSET, LMU_TELEMETRY_INFO_SIZE,
 } from "./layout";
 import type { LmuLiveContext } from "@raceiq/shared/telemetry/lmu";
-import { decodeLmuContext, encodeLmuContext } from "@raceiq/shared/telemetry/lmu-context";
+import { decodeLmuContext, encodeLmuContextBytes } from "@raceiq/shared/telemetry/lmu-context";
 import { createLMUContextDecoder, decodeLMUPartitionPrimary, type LMUContextDecoder } from "./partition";
 import {
   LMU_MAX_SOURCE_FRAME_SIZE, LMU_SOURCE_FRAME_HEADER_SIZE, LMU_SOURCE_FRAME_MAGIC,
@@ -146,7 +146,7 @@ export function encodeLMUScoringSourceFrame(memory: Buffer, captureTimestampMs: 
 }
 
 function encodeFullLMUFrame(memory: Buffer, captureTimestampMs: number, hasScoring: boolean, context?: LmuLiveContext): Buffer {
-  const metadata = context ? Buffer.from(JSON.stringify(encodeLmuContext(context)), "utf8") : undefined;
+  const metadata = context ? encodeLmuContextBytes(context) : undefined;
   const size = LMU_SOURCE_FRAME_V2_SIZE + (metadata ? CONTEXT_LENGTH_SIZE + metadata.length : 0);
   if (size > LMU_MAX_SOURCE_FRAME_SIZE) throw new RangeError("LMU context exceeds capture frame limit");
   const frame = Buffer.allocUnsafe(size);

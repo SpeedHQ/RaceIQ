@@ -301,6 +301,8 @@ describe("affected verification selector", () => {
       if (stat.isSymbolicLink()) symlinkSync(readlinkSync(source), destination);
       // Ownership checks need artifact paths and changed hashes, not large session payloads.
       else if (path.endsWith(".bin.gz")) writeFileSync(destination, Buffer.from([0]));
+      // Windows checkouts may use CRLF; lockfile scenarios match multi-line LF text.
+      else if (path === "bun.lock") writeFileSync(destination, readFileSync(source, "utf8").replaceAll("\r\n", "\n"));
       else copyFileSync(source, destination);
     }
       symlinkSync(resolve(root, "node_modules"), resolve(fixture, "node_modules"), "junction");

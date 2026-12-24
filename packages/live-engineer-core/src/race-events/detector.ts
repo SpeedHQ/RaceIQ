@@ -1,4 +1,5 @@
 import type { GameId } from "@raceiq/shared/games/ids";
+import type { FlagSectorScope } from "@raceiq/shared/racing/flag-sector-scope";
 import {
   RACE_ENGINEER_AUTOMATIC_EVENTS,
   RACE_ENGINEER_EVENT_GROUPS,
@@ -229,7 +230,12 @@ export class RaceEventDetector {
   private streamKey = "";
   private observedGameId: GameId | null = null;
   private timelineEpoch = 0;
+  private flagSectorScope: FlagSectorScope = "all";
   constructor(options: RaceEventDetectorOptions = {}) { this.options = options; }
+  setFlagSectorScope(scope: FlagSectorScope): void {
+    this.flagSectorScope = scope;
+  }
+
   private startStream(key: string): void {
     this.streamKey = key;
     this.timelineEpoch += 1;
@@ -279,6 +285,7 @@ export class RaceEventDetector {
     this.observeFreshness(source);
     const frame = new RaceEventFrame(source, this.slotsFor(source.ids));
     const context = frame.context();
+    if (this.flagSectorScope !== "all") Object.assign(context, { flagSectorScope: this.flagSectorScope });
     if (Number.isFinite(distanceToPitEntryM)) context.distanceToPitEntryM = distanceToPitEntryM;
     if (gapTrend) context.gapTrend = gapTrend;
     if (radar) context.radar = radar;
