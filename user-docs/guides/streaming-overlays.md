@@ -28,8 +28,8 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Laps | Current, predicted, last and best lap times | 420 × 200 | All |
 | Pace | Recent lap times with optimum and rolling-average pace lines | 420 × 260 | All |
 | Sectors | Sector splits for the current lap, with current, last and best lap times. Supports up to 8 sectors | 640 × 150 | All |
-| Standings | Race order with gaps to the leader | 420 × 900 | F1 25 |
-| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25 |
+| Standings | Race order. F1 25 adds gaps to the leader | 420 × 900 | F1 25, ACC, iRacing, Le Mans Ultimate |
+| Nearby in race order | You plus up to two cars ahead and behind in race order | 420 × 260 | F1 25, ACC, iRacing, Le Mans Ultimate |
 | Tires | Per-wheel temperature, pressure, wear and brake temperature. Core and carcass temperatures show when the game reports them, and pressure follows your **Speed units** (kPa or psi) | 420 × 320 | All, but each game shows only what it reports |
 | Fuel | Fuel level, tank capacity, use per lap and laps remaining. Litres show as gallons with imperial units | 420 × 200 | All |
 | Car damage | Damage per part of the car, when the game provides it | 420 × 360 | Games that report damage |
@@ -47,7 +47,7 @@ Repeat for each widget you want. When you aren't driving, the previews in RaceIQ
 | Throttle pickup | Countdown to where a reference lap gets back on the throttle, then how much earlier or later and faster or slower you did | 420 × 160 | F1 25, AC Evo, iRacing |
 | Pit estimate | Laps until your pit stop, the lap it falls on, and whether fuel or tires limit the stint | 420 × 200 | All |
 
-"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Relative, Session and Flags are not available there. ACC does not report other cars' timing, so Relative is not available there either. Each widget card on the **Streaming** page lists the games it works for.
+"All" means Forza Motorsport 2023, F1 25, Assetto Corsa Competizione (ACC), Assetto Corsa Evo (AC Evo) and iRacing. Forza Motorsport 2023 does not report other cars' timing, session time or flags, so Standings, Nearby in race order, Relative, Session and Flags are not available there. AC Evo does not report the race order, so Standings and Nearby in race order are not available there. ACC does not report gaps to other cars, so Relative is not available there. Each widget card on the **Streaming** page lists the games it works for.
 
 A value the game doesn't send shows `—`. A widget the game can't support says it is unavailable.
 
