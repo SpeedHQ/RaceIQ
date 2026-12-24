@@ -2511,3 +2511,5 @@ These cannot be settled by reading the code. Each has a default, so work does no
 |How long the recording tests take|1.3|Run them on `main` only if over 15 min|
 |Can a feature's UI import its server's route type|5.1|Yes, as a type only; otherwise shared response types in `contracts/`|
 |Should Compare and Live become packages|After 5.3|No, unless measurements show the need|
+
+<!-- Documentation-only change to check CI. -->
