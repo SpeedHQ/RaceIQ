@@ -165,6 +165,8 @@ export interface LiveTelemetryPublication {
 }
 
 export interface WsAdapter {
+  /** Show a frame ahead of its processing; it must not count as a processed packet. */
+  publishPreview?(projection: LiveProjection): void;
   /** Legacy packet capture hook retained for callers/tests. */
   broadcast(packet: TelemetryPacket, sectors?: LiveSectorData | null, pit?: LivePitData | null, liveIssues?: TuneIssue[], inputMarkers?: LiveInputMarkers | null): void;
   readonly wantsDevTelemetry?: boolean;

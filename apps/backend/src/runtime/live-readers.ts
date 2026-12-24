@@ -1,8 +1,22 @@
 import type { AccSharedMemoryReader } from "@raceiq/game-acc/shared-memory";
 import type { AcEvoSharedMemoryReader } from "@raceiq/game-ac-evo/shared-memory";
+import type { LiveWorkerHost } from "../live-worker/host";
+import type { SharedMemoryBuffers } from "../live-worker/protocol";
 import type { IRacingTelemetrySource } from "@raceiq/game-iracing/source";
 import type { AMS2TelemetrySource } from "@raceiq/game-ams2/source";
 import type { LMUTelemetrySource } from "@raceiq/game-lmu/source";
+
+let liveWorker: Pick<LiveWorkerHost, "getDebugBuffers"> | null = null;
+
+export function setLiveWorker(worker: Pick<LiveWorkerHost, "getDebugBuffers"> | null): void {
+  liveWorker = worker;
+}
+
+/** Current shared memory of a running Kunos game, wherever its reader runs. */
+export async function readSharedMemory(game: "acc" | "ac-evo"): Promise<SharedMemoryBuffers | null> {
+  if (liveWorker) return liveWorker.getDebugBuffers(game);
+  return (game === "acc" ? accReader : acEvoReader)?.getDebugBuffers() ?? null;
+}
 
 let accReader: AccSharedMemoryReader | null = null;
 let acEvoReader: AcEvoSharedMemoryReader | null = null;

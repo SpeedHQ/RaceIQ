@@ -5,7 +5,8 @@ import {
   PHYSICS as AC_EVO_PHYSICS,
   STATIC_EVO,
 } from "@raceiq/capture-formats/ac-evo/structs";
-import { OrderedTripletDispatcher, TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
+import { OrderedDispatcher } from "@raceiq/game-sdk/games/shared/ordered-dispatcher";
+import { TripletAssembler } from "@raceiq/game-kunos/triplet-assembler";
 import type { Triplet } from "@raceiq/game-kunos/triplet-pipeline";
 import { getRecordingFrequencyHz, setRecordingFrequencyHz } from "@raceiq/game-sdk/runtime/config/recording-frequency";
 import type { IRealtimeKunosMemoryReader } from "@raceiq/game-kunos/memory-reader";
@@ -40,7 +41,7 @@ const acEvoSizes = {
   staticData: STATIC_EVO.SIZE,
 };
 
-describe("OrderedTripletDispatcher", () => {
+describe("OrderedDispatcher", () => {
   test("retains mixed Kunos triplets exactly once in source order", async () => {
     const firstGate = deferred();
     const accepted = [
@@ -49,7 +50,7 @@ describe("OrderedTripletDispatcher", () => {
       taggedTriplet(3, accSizes),
     ];
     const processed: Triplet[] = [];
-    const dispatcher = new OrderedTripletDispatcher(async (triplet) => {
+    const dispatcher = new OrderedDispatcher<Triplet>(async (triplet) => {
       if (triplet.physics[0] === 1) await firstGate.promise;
       processed.push({
         physics: Buffer.from(triplet.physics),
@@ -77,7 +78,7 @@ describe("OrderedTripletDispatcher", () => {
   test("reports one rejection and continues draining later triplets", async () => {
     const errors: unknown[] = [];
     const processed: number[] = [];
-    const dispatcher = new OrderedTripletDispatcher(
+    const dispatcher = new OrderedDispatcher<Triplet>(
       async (triplet) => {
         const tag = triplet.physics[0]!;
         if (tag === 1) throw new Error("blocked persistence failed");
@@ -101,7 +102,7 @@ describe("OrderedTripletDispatcher", () => {
   test("close rejects new work and waits for every accepted triplet", async () => {
     const firstGate = deferred();
     const processed: number[] = [];
-    const dispatcher = new OrderedTripletDispatcher(async (triplet) => {
+    const dispatcher = new OrderedDispatcher<Triplet>(async (triplet) => {
       if (triplet.physics[0] === 1) await firstGate.promise;
       processed.push(triplet.physics[0]!);
     });

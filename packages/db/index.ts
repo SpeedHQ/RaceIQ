@@ -63,9 +63,13 @@ function unavailable<T extends object>(): T {
   return new Proxy({} as T, { get() { throw new Error("Database access during recording conversion"); } });
 }
 
+// Application reads use a separate connection so they never enter another
+// operation's write transaction or wait for the application write permit.
+const separateReadClient = disabled || IN_MEMORY ? null : createSqliteClient({ url: `file:${DB_PATH}` });
+
 const client: Client = disabled ? unavailable<Client>() : isMainThread
   ? createSqliteClient({ url: IN_MEMORY ? ":memory:" : `file:${DB_PATH}` })
-  : createDatabaseWorkerClient();
+  : createDatabaseWorkerClient(separateReadClient);
 
 // Bindings are created synchronously so importing this module can never block
 // and `db` can never be observed in its temporal dead zone. All async setup
@@ -75,9 +79,7 @@ type AppDatabase = LibSQLDatabase<typeof schema> & { $client: Client };
 export const db = disabled ? unavailable<AppDatabase>() : connect(client);
 export { client };
 
-// Application reads use a separate connection so they never enter another
-// operation's write transaction or wait for the application write permit.
-export const readClient: Client = disabled || IN_MEMORY ? client : createSqliteClient({ url: `file:${DB_PATH}` });
+export const readClient: Client = separateReadClient ?? client;
 export const readDb = disabled ? db : connect(readClient);
 
 export function closeDb(): void {
