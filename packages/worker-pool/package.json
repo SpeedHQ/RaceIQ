@@ -1,0 +1,22 @@
+{
+  "name": "@raceiq/worker-pool",
+  "private": true,
+  "type": "module",
+  "description": "Scheduler and typed protocol for the backend's shared pool of analysis and decoding workers.",
+  "exports": {
+    "./client": "./client.ts",
+    "./config": "./config.ts",
+    "./job": "./job.ts",
+    "./pool": "./pool.ts",
+    "./protocol": "./protocol.ts"
+  },
+  "dependencies": {
+    "effect": "4.2.1"
+  },
+  "scripts": {
+    "lint": "oxlint .",
+    "typecheck": "bun check --project tsconfig.json",
+    "test": "bun run test:unit",
+    "test:unit": "bun ../tooling/test/run-suite.ts unit --package @raceiq/worker-pool"
+  }
+}

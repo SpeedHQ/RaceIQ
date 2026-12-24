@@ -157,3 +157,4 @@ apps/backend/test/live-engineer/multi-game-callouts-replay.test.ts
 apps/backend/test/live-engineer/race-events-independence.test.ts
 apps/backend/test/driver-profile/overview-route.test.ts
 apps/backend/test/driver-profile/backfill.test.ts
+apps/backend/test/worker-pool/pool-lifecycle.test.ts
