@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { BufferGeometry, Group, Matrix4, Mesh, type MeshBasicMaterial, OrthographicCamera } from "three";
-import { streamVenue } from "../src/rendering/venue-stream";
+import { streamVenue } from "../../src/rendering/venue-stream";
 
 function meshPacket(...kerbs: (boolean | "tree")[]) {
   const header = new TextEncoder().encode(JSON.stringify({

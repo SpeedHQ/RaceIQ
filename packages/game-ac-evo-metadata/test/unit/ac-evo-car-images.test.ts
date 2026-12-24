@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { acEvoCarImageModel } from "@raceiq/game-ac-evo-metadata/car-images";
 import { cars } from "@raceiq/game-ac-evo-metadata/parser-data";
 
-const IMAGE_DIR = resolve(import.meta.dir, "../../game-ac-evo/assets/public/car-images");
+const IMAGE_DIR = resolve(import.meta.dir, "../../../game-ac-evo/assets/public/car-images");
 
 // Catalog cars with no installed counterpart, so no extractable thumbnail.
 const WITHOUT_IMAGE = [

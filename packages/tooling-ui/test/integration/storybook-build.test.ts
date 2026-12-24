@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, test } from "bun:test";
-import { getStorybookBuildKey, verifyStorybookBuild } from "../src/ui/build-storybook";
+import { getStorybookBuildKey, verifyStorybookBuild } from "../../src/ui/build-storybook";
 
-const ROOT_DIR = path.resolve(import.meta.dir, "../../..");
+const ROOT_DIR = path.resolve(import.meta.dir, "../../../..");
 
 const fixtures: string[] = [];
 

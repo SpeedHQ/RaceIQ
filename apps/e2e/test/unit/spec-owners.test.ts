@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { specOwnerErrors } from "../config/spec-owners";
+import { specOwnerErrors } from "../../config/spec-owners";
 
 const check = (overrides: Partial<Parameters<typeof specOwnerErrors>[0]>) => specOwnerErrors({
   root: "/repo",

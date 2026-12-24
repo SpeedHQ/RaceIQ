@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import sharp from "sharp";
-import { collectScreenshotDiffs } from "../src/ui/collect-screenshot-diffs";
-import { mergeScreenshotRenders } from "../src/ui/merge-screenshot-renders";
+import { collectScreenshotDiffs } from "../../src/ui/collect-screenshot-diffs";
+import { mergeScreenshotRenders } from "../../src/ui/merge-screenshot-renders";
 
-const ROOT_DIR = resolve(import.meta.dir, "../../..");
+const ROOT_DIR = resolve(import.meta.dir, "../../../..");
 
 const tempDirs: string[] = [];
 

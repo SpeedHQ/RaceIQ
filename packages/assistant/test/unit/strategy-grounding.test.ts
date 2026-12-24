@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { scoreStrategyGrounding } from "../src/mastra/evals/scorers/strategy-grounding";
+import { scoreStrategyGrounding } from "../../src/mastra/evals/scorers/strategy-grounding";
 
 const sources = {
 	simulate_plan: { stints: [{ endLap: 18, fuelL: 42.5 }], stops: 2, wearPct: 31 },

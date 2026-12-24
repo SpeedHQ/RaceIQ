@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Line2 } from "three/addons/lines/webgpu/Line2.js";
-import { createDrivetrainResource } from "../src/wireframe/Drivetrain";
+import { createDrivetrainResource } from "../../src/wireframe/Drivetrain";
 
 test("chassis axles join calibrated wheel centers and update when dimensions change", () => {
   const chassis = createDrivetrainResource();

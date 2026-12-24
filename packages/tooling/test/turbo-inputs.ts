@@ -21,7 +21,7 @@ const readsOutsideOwner: Record<string, string[]> = {
   "@raceiq/lap-replay#test:integration": ["packages/telemetry-core/test/support-resolver.ts"],
   "@raceiq/live-engineer-core#test:unit": ["docs/reference/race-engineer-coverage.html"],
   "@raceiq/session-analyse#test:integration": ["packages/telemetry-core/test/support-resolver.ts"],
-  "@raceiq/tooling-ui#test:tooling": [
+  "@raceiq/tooling-ui#test:integration": [
     "packages/tooling/ci/combine-pr-visual-previews.ts",
     "packages/tooling/ci/comment-pr-screenshots.ts",
   ],

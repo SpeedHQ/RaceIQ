@@ -472,7 +472,7 @@ Classify each change before editing `UNRELEASED.md`:
 
 Keep ongoing changes in `UNRELEASED.md`, not `CHANGELOG.md`. The release finalization workflow moves those notes into a versioned `CHANGELOG.md` entry and resets `UNRELEASED.md`.
 
-Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
+Never put internal mechanics in customer-facing release notes. Run `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` when changing release notes or release tooling.
 
 ### AI Evaluators
 

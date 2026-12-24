@@ -4,14 +4,14 @@ import { forzaAdapter } from "@raceiq/game-fm-2023-metadata/index";
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
 import { KNOWN_GAME_IDS } from "@raceiq/shared/games/ids";
-import { steeringAngleRadians } from "../src/wireframe-utils";
+import { steeringAngleRadians } from "../../src/wireframe-utils";
 import { expect, test } from "bun:test";
 import { Group } from "three";
 import { acEvoAdapter } from "@raceiq/game-ac-evo-metadata/index";
 import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
 import { registerGame } from "@raceiq/shared/games/registry";
-import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "../src/wireframe/AnalysisWheels";
-import { disposeWheelResource } from "../src/wireframe/Wheel";
+import { createAnalysisWheels, updateAnalysisWheels, type AnalysisWheelConfig } from "../../src/wireframe/AnalysisWheels";
+import { disposeWheelResource } from "../../src/wireframe/Wheel";
 
 test.each([-127, 0, 127])("F1 steering input %i turns only the front wheels without swapping corners", (steer) => {
   registerGame(f1Adapter);

@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writ
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
-import { createListenSocketHandlers, type ListenSocket } from "../server/listen-socket";
-import { createSpeechModelService } from "../server/model-installer";
-import { SPEECH_MODEL_FILES, SPEECH_RUNTIME_VERSION, speechRuntimeFor } from "../server/models";
-import { createRecognizer, type RecognitionWorker } from "../server/recognizer";
-import type { RecognitionCommand } from "../server/recognition-protocol";
-import { assertLoadable } from "../server/speech-files";
+import { createListenSocketHandlers, type ListenSocket } from "../../server/listen-socket";
+import { createSpeechModelService } from "../../server/model-installer";
+import { SPEECH_MODEL_FILES, SPEECH_RUNTIME_VERSION, speechRuntimeFor } from "../../server/models";
+import { createRecognizer, type RecognitionWorker } from "../../server/recognizer";
+import type { RecognitionCommand } from "../../server/recognition-protocol";
+import { assertLoadable } from "../../server/speech-files";
 
 const root = mkdtempSync(join(tmpdir(), "raceiq-voice-chat-test-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

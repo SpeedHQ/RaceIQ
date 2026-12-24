@@ -99,7 +99,7 @@ Run by the main session and an independent checker on the final change set:
 - `bun run typecheck`: 43/43 tasks pass.
 - Lint: clean.
 - `bun run i18n:check-keys`: complete; `aipanel_outdated_report` present in all 16 locales.
-- `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000`: 13 pass.
+- `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000`: 13 pass.
 - `bun test apps/backend/test/ai apps/backend/test/routes`: 419 pass (ORL-E1, ORL-E2).
 - `bun test --timeout 60000 apps/backend/test/routes/lap-analysis-route.test.ts` (rerun after tightening ORL-E1 to assert that the default POST performs exactly one generation, i.e. the same upstream request count as the initial generation; one generation issues two upstream chat-completion requests): 13 pass, 0 fail.
 - `PW_SERVER_SET=seeded bunx playwright test --config=playwright/playwright.config.ts --project=seeded-e2e playwright/tests/seeded/analyse/outdated-report.spec.ts`: 3 passed in both the orchestrator run and the independent checker run (ORL-E3, ORL-E4); the checker reviewed desktop and phone-width screenshots of the notice.

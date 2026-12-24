@@ -81,7 +81,7 @@ B1–B9 are implemented. Migration v82 preserves existing sessions/laps without 
 | Authentication | All four strategy operations returned 401 without a session after protection was enabled in an isolated runtime. | [Auth smoke](../../playwright/test-results/strategy-auth.json) |
 | Raw-independent history | Removed the prior source's physical capture, restarted, and retained its fuel baseline and evidence through the production API. | [Raw-removal smoke](../../playwright/test-results/strategy-no-raw-baseline.json) |
 | Abrupt crash | SIGKILL retained two committed laps and immutable history, excluded the partial tail, marked the active stint interrupted, and did not invent a session. | [Crash smoke](../../playwright/test-results/strategy-crash-recovery.json) |
-| Release notes | Changelog validation passed 11 tests. | `bun test packages/tooling-release/test/changelog.test.ts --timeout 60000` |
+| Release notes | Changelog validation passed 11 tests. | `bun test packages/tooling-release/test/unit/changelog.test.ts --timeout 60000` |
 
 The corrected integration rerun was:
 

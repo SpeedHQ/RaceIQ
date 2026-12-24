@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseOptionalIdentityKey, parseOptionalNumber } from "../src/route-search";
+import { parseOptionalIdentityKey, parseOptionalNumber } from "../../src/route-search";
 
 describe("route search parsers", () => {
   test("parses finite optional numbers and rejects blank or non-finite values", () => {

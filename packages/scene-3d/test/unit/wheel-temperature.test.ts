@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Vector3 } from "three";
-import { createWheelResource, disposeWheelResource, updateWheelResource } from "../src/wireframe/Wheel";
+import { createWheelResource, disposeWheelResource, updateWheelResource } from "../../src/wireframe/Wheel";
 
 for (const side of ["left", "right"] as const) {
   for (const isRear of [false, true]) {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { venueEdges } from "../src/rendering/venue-edges";
+import { venueEdges } from "../../src/rendering/venue-edges";
 
 const segments = (lines: Float32Array) => lines.length / 6;
 

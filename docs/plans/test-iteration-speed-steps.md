@@ -646,7 +646,7 @@ bun test ./packages/tooling/test/selection/ci-result.test.ts
 
 **Acceptance criteria**
 
-- `2.2-a`: the first E2E job starts before integration finishes.
+- `2.2-a`: the first E2E job starts before integration finishes. Met in [51596296189](https://github.com/SpeedHQ/RaceIQ/actions/runs/51596296189): nine E2E jobs started at 16:17, and the last integration leg finished at 16:26.
 - `2.2-b`: a pull request with only a broken integration test ends red.
 - `2.2-c`: the median time from run start to the first E2E job, over ten runs, is recorded next to today's 22 minutes.
 
@@ -1359,6 +1359,8 @@ bun packages/tooling/test/run-turbo.ts test:unit --dry=json
 - `3.2-d`: changing a unit test does not rerun the integration task of the same package.
 
 **Result.** Tasks 1 and 2 are done. The lookup accepts a manifest or tier folders, and a workspace that mixes both fails the shard check. Eight small workspaces use folders, with the same 63 tests before and after; the four image and model optimizer tests moved from `tooling` to integration. Editing a unit test of `tooling-build` leaves its integration hash unchanged. The shard check now also fails when a workspace has tests but no script to run them. That exposed five packages whose tests CI never ran: `game-gt7`, `game-fm-2023`, `settings`, `setups` and `tracks-catalogue`. They now have the scripts, and their tests pass. When `main` was merged later, the check also caught the new package `voice-chat`, whose 30 tests now run too. The large workspaces, and tasks 3 to 7, wait until the open pull requests are merged, because about 800 renames would conflict with them.
+
+Ten more workspaces now use folders, each with the same tests as before: `raceiq-e2e`, `assistant`, `assistant-ui`, `frontend-pure`, `game-ac-evo-metadata`, `scene-3d`, `tooling-release`, `tooling-ui`, `tracks-catalogue` and `voice-chat`. They went first because no open pull request changes their tests. The other workspaces each have at least one open pull request that does.
 
 **Validation.** S10, S15, first part of S21.
 

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { VOICE_CHAT_MAX_UTTERANCE_MS, type VoiceChatServerMessage } from "@raceiq/shared/platform/voice-chat/protocol";
-import { hotwords, modelAlphabet } from "../server/key-terms";
-import type { VoiceDetector } from "../server/speech-engine";
-import { createUtteranceSession } from "../server/utterance-session";
+import { hotwords, modelAlphabet } from "../../server/key-terms";
+import type { VoiceDetector } from "../../server/speech-engine";
+import { createUtteranceSession } from "../../server/utterance-session";
 
 const SECOND = 16_000 * 2;
 /** Loud samples are speech; the segment ends after `quietWindows` quiet windows, all but the last a pause. */

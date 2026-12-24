@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { normalizeSuspensionTravel, normalizeTravelToStops, frontRearHeave, isTravelQuad, leftRightHeave, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave } from "../src/suspension";
+import { normalizeSuspensionTravel, normalizeTravelToStops, frontRearHeave, isTravelQuad, leftRightHeave, meanHeave, sceneSuspensionHeaveProfile, suspensionHeave } from "../../src/suspension";
 import { getGame } from "@raceiq/shared/games/registry";
 import { registerGame } from "@raceiq/shared/games/registry";
 import { accAdapter } from "@raceiq/game-acc-metadata/index";
@@ -9,7 +9,7 @@ import { f1Adapter } from "@raceiq/game-f1-2025-metadata/index";
 import { ams2Adapter } from "@raceiq/game-ams2-metadata/index";
 import { iracingAdapter } from "@raceiq/game-iracing-metadata/index";
 import { lmuAdapter } from "@raceiq/game-lmu-metadata/index";
-import type { SemanticAnalysisFrame } from "../src/semantic-frame";
+import type { SemanticAnalysisFrame } from "../../src/semantic-frame";
 
 const adapters = [accAdapter, acEvoAdapter, forzaAdapter, f1Adapter, iracingAdapter, lmuAdapter, ams2Adapter];
 for (const adapter of adapters) registerGame(adapter);
