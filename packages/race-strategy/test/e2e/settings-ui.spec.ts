@@ -35,7 +35,7 @@ test("tire thresholds save, reload, isolate, validate and reset one compound", a
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Games" }).click();
-    await page.getByLabel("Game", { exact: true }).selectOption(gameId);
+    await page.getByRole("combobox", { name: "Game", exact: true }).selectOption(gameId);
     await page.getByLabel("Tire compound", { exact: true }).selectOption(compound);
     await page.getByLabel("Cliff health (%)").fill("43");
     await page.getByLabel("Dead health (%)").fill("0");
@@ -47,7 +47,7 @@ test("tire thresholds save, reload, isolate, validate and reset one compound", a
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Settings" }).click();
     await page.getByRole("button", { name: "Games" }).click();
-    await page.getByLabel("Game", { exact: true }).selectOption(gameId);
+    await page.getByRole("combobox", { name: "Game", exact: true }).selectOption(gameId);
     await page.getByLabel("Tire compound", { exact: true }).selectOption(compound);
     await expect(page.getByLabel("Cliff health (%)")).toHaveValue("43");
     await expect(page.getByLabel("Dead health (%)")).toHaveValue("0");
@@ -84,7 +84,7 @@ test("tire thresholds save, reload, isolate, validate and reset one compound", a
     }).toBeUndefined();
     expect(persisted.tireThresholdOverrides?.["fm-2023"]?.["unrelated-seed"]).toEqual(unrelated);
     for (const nativeGame of ["acc", "ac-evo"]) {
-      await page.getByLabel("Game", { exact: true }).selectOption(nativeGame);
+      await page.getByRole("combobox", { name: "Game", exact: true }).selectOption(nativeGame);
       for (const [nativeCompound, cliffPct, deadPct] of [["dry_compound", 45, 15], ["wet_compound", 70, 30]] as const) {
         await page.getByLabel("Tire compound", { exact: true }).selectOption(nativeCompound);
         await page.getByLabel("Cliff health (%)").fill(String(cliffPct));
