@@ -1,4 +1,5 @@
 ### Features
+- Explain during onboarding that RaceIQ records telemetry automatically in its own format, so you can turn off MoTeC recording in your games to reduce PC load.
 
 ### Fixes
 - RaceIQ on Windows now waits for a previous session that is still closing and then opens, or says what is using the data folder.
