@@ -512,6 +512,10 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 
 **Result.** `CI result` runs on every pull request and push, and reports one line per job. A failing job, a missing plan and a job that should have run but did not each give exit code 1. `test-recordings`, added in step 1.3, is covered as well. The check is not required yet: tasks 5 and 6 follow after the merge.
 
+First run on `main` after the merge: [51570689326](https://github.com/SpeedHQ/RaceIQ/actions/runs/51570689326), commit `08d13c338`, 30 minutes including queue time. Unit, tooling, integration (12 min 46 s), build and both desktop jobs passed. `test (recordings)` failed after 13 min 31 s, and `CI result` failed with it. That shows `1.3-b` on a real run. The cause was a test that made a file unreadable with `chmod 0`, which has no effect for root, the user on the CI runner. The test now uses a directory in place of the file.
+
+State of the gate: `1.6-c` stands at 0 of 5 passing runs in a row. `1.6-a` and `1.6-b` need pull requests and a required check; the ruleset requires no status check yet.
+
 **Validation.** S1, S2, S11.
 
 **Rollback.** The admin removes the required check first; then revert the job. In the other order, every pull request would be blocked.

@@ -7,7 +7,7 @@
 ### Internal
 
 - The 342 client unit tests now run in CI; nine that had gone out of date are fixed.
-- The 40 recording test files now run on every push to `main`; three outdated tests are fixed.
+- The 40 recording test files now run on every push to `main`; four faulty tests are fixed.
 - `bun run test:shards` rejects test files and browser specs that no CI job would run.
 - Every CI run now ends with one `CI result` check that fails when any needed job failed, was cancelled or did not run.
 - Every push to `main` now also runs all browser tests, finishes even when a newer push arrives, and reports failures in one issue.
