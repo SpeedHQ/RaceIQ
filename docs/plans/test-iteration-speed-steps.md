@@ -1,6 +1,6 @@
 # Faster iteration: implementation steps
 
-Status: approved, in progress. Step 1.1 is implemented; its exit condition `1.1-c` needs a run on `main`.
+Status: approved, in progress. Steps 1.1 and 1.2 are implemented. Conditions `1.1-c`, `1.2-a` and `1.2-c` need CI runs.
 
 This document says how to carry out the [test iteration speed plan](test-iteration-speed-plan.md). The plan holds the evidence, the acceptance criteria (AC), the edge cases (E) and the validation scenarios (S). This document refers to them by ID and adds step-level criteria such as `1.1-a`.
 
@@ -195,6 +195,18 @@ bun run test:tooling
 |`src/paraglide` is missing on a fresh clone|The task dependency on `i18n:compile` creates it|
 |A test passes on Linux and fails on Windows|Fix it; the unit tier must run on both (E10)|
 |The yaw or AMS2 case turns out to be a user-visible bug|Fix it in a separate pull request that merges first|
+
+**Decisions on the nine failures.** All nine tests were outdated; no product code changed.
+
+|Tests|Decision|
+|---|---|
+|Three heading and position tests|#632 deliberately moved every game to one track frame with north at −Z, so a car heading north now has yaw π and a negative `z`|
+|Three F1 gear tests|#487 made every parser output one gear numbering (0 is R, 11 is N, forward gears unchanged), and the F1 parser converts to it|
+|Track detail requests|The map now draws track edges, so the boundary request is intended|
+|LMU header names|The test rendered the dashboard without the race strategy provider that the app root supplies|
+|AMS2 pressures|#487 removed the tire sections from the shared live dashboard. The owner confirmed this was intended. The test now checks the combo dash, and `streaming-data.test.ts` already covers the Tires overlay|
+
+All 57 files are unit tests: none uses a database, server or process.
 
 **Commands**
 

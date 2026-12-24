@@ -48,7 +48,7 @@ export function discoverTestOwners(root: string, options: { includeDisabled?: bo
         devDependencies?: Record<string, string>;
       };
       const disabled = manifest.raceiq?.testOwner === false;
-      if (!manifest.name || manifest.name === "client" || (disabled && !options.includeDisabled)) continue;
+      if (!manifest.name || (disabled && !options.includeDisabled)) continue;
       const normalizedRoot = ownerRoot.replaceAll("\\", "/");
       if (normalizedRoot === ".." || normalizedRoot.startsWith("../") || resolve(root, normalizedRoot) !== resolve(root, manifestPath, "../")) continue;
       const testRoot = relative(root, resolve(root, normalizedRoot, manifest.raceiq?.testRoot ?? "test")).replaceAll(sep, "/");

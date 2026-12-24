@@ -43,8 +43,9 @@ function writeWorkspace(root: string) {
     "test:unit": { dependsOn: ["transit"], inputs: ["test/**"], env: ["FIXTURE_VALUE"] },
     "test:integration": { dependsOn: ["transit"], inputs: ["test/**"] },
   } }));
-  put("apps/client/package.json", JSON.stringify({ name: "client", version: "1.0.0", scripts: { test: "bun test ./test" } }));
+  put("apps/client/package.json", JSON.stringify({ name: "client", version: "1.0.0", scripts: { "test:unit": "node -e \"console.log('suite executed')\"" } }));
   put("apps/client/test/example.test.ts", "// client test\n");
+  put("apps/client/test/unit-files.txt", "apps/client/test/example.test.ts\n");
   for (const name of ["leaf", "consumer", "downstream", "unrelated"]) {
     const dependency = name === "consumer" ? "leaf" : name === "downstream" ? "consumer" : undefined;
     put(`packages/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", scripts: { "test:unit": "node -e \"console.log('suite executed')\"", "test:integration": "node -e \"console.log('integration executed')\"" }, ...(dependency ? { dependencies: { [dependency]: "*" } } : {}) }));
