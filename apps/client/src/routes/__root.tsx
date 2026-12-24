@@ -17,7 +17,7 @@ import { getLocale, isLocale } from "@/paraglide/runtime";
 import { AppSidebar } from "../components/AppSidebar";
 import { ResponsiveWorkspace } from "../components/ResponsiveWorkspace";
 import { LapReprocessProgress } from "../components/LapReprocessProgress";
-import { DriverLapProcessingNotice } from "../components/DriverLapProcessingNotice";
+import { BackgroundProcessingNotice } from "../components/BackgroundProcessingNotice";
 import { DesktopUpdateDialog } from "../components/DesktopUpdateDialog";
 import { UpdateModal } from "../components/UpdateModal";
 import { Button } from "../components/ui/button";
@@ -300,7 +300,7 @@ function AppShell() {
       </div>
       <RecordingLayoutMigration onPrecedenceChange={setLayoutMigrationPrecedence} />
       <LapReprocessProgress />
-      <DriverLapProcessingNotice />
+      <BackgroundProcessingNotice />
       {liveSpotterEngineer && !desktopHost && <RadioPlaybackController />}
       <SparseSplitMigration layoutPrecedence={layoutMigrationPrecedence} onVisibilityChange={setSparseMigrationVisible} />
       <ClassificationMigrationDock suppressed={layoutMigrationPrecedence || sparseMigrationVisible} onVisibilityChange={setClassificationMigrationVisible} />

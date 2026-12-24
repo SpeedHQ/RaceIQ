@@ -4333,7 +4333,7 @@
   "driver_comparison_caption": "Laatste 90 dagen, sinds {from}, vergeleken met de 90 dagen ervoor. {analysed} van {eligible} ronden uit beide periodes geanalyseerd.",
   "driver_details": "Details",
   "driver_details_failed": "Details konden niet worden geladen.",
-  "driver_laps_processing": "Ronden worden op de achtergrond verwerkt…",
+  "background_processing": "Verwerken op de achtergrond…",
   "driver_duration": "{hours} u {minutes} min",
   "driver_empty_no_laps": "Nog geen ronden. Rijd een paar ronden om je profiel te starten.",
   "driver_empty_no_recent_laps": "Geen ronden in de laatste 180 dagen. Rijd weer om je huidige vorm te meten.",

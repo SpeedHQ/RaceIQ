@@ -4333,7 +4333,7 @@
   "driver_comparison_caption": "Ultimi 90 giorni, dal {from}, confrontati con i 90 giorni precedenti. Analizzati {analysed} di {eligible} giri dei due periodi.",
   "driver_details": "Dettagli",
   "driver_details_failed": "Impossibile caricare i dettagli.",
-  "driver_laps_processing": "Elaborazione dei giri in background…",
+  "background_processing": "Elaborazione in background…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "Ancora nessun giro. Fai qualche giro per iniziare il tuo profilo.",
   "driver_empty_no_recent_laps": "Nessun giro negli ultimi 180 giorni. Torna a guidare per misurare la tua forma attuale.",

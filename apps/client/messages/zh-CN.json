@@ -4333,7 +4333,7 @@
   "driver_comparison_caption": "自 {from} 起的最近 90 天，与此前 90 天对比。两个时段的 {eligible} 圈中已分析 {analysed} 圈。",
   "driver_details": "详情",
   "driver_details_failed": "无法加载详情。",
-  "driver_laps_processing": "正在后台处理圈数据…",
+  "background_processing": "正在后台处理…",
   "driver_duration": "{hours} 小时 {minutes} 分钟",
   "driver_empty_no_laps": "还没有圈数记录。跑几圈即可开始建立你的档案。",
   "driver_empty_no_recent_laps": "最近 180 天没有圈数记录。再次上赛道以评估你当前的状态。",

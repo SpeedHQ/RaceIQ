@@ -4333,7 +4333,7 @@
   "driver_comparison_caption": "Letzte 90 Tage, seit {from}, verglichen mit den 90 Tagen davor. {analysed} von {eligible} Runden aus beiden Zeiträumen analysiert.",
   "driver_details": "Details",
   "driver_details_failed": "Details konnten nicht geladen werden.",
-  "driver_laps_processing": "Runden werden im Hintergrund verarbeitet…",
+  "background_processing": "Wird im Hintergrund verarbeitet…",
   "driver_duration": "{hours} h {minutes} min",
   "driver_empty_no_laps": "Noch keine Runden. Fahre ein paar Runden, um dein Profil zu starten.",
   "driver_empty_no_recent_laps": "Keine Runden in den letzten 180 Tagen. Fahre wieder, um deine aktuelle Form zu messen.",

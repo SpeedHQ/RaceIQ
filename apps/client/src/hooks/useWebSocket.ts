@@ -24,7 +24,7 @@ import type { StrategyEstimatesClearedMessage, StrategyHistoryUpdatedMessage } f
 import { refreshClassificationMigration, acceptClassificationMigrationSnapshot } from "@/lib/classification-migration";
 import type { ClassificationMigrationStatus } from "@raceiq/shared/racing/laps/classification-migration";
 import { isLapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
-import { isDriverLapProcessingNotification } from "@raceiq/shared/racing/laps/driver-lap-processing";
+import { isBackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
 import { RaceStrategySnapshotSchema } from "@raceiq/race-strategy-core/contracts/race-time-strategy";
 
 declare const __RACEIQ_DEV_WS_TARGET__: DevWebSocketTarget;
@@ -357,8 +357,8 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
             telemetryStore.actions.setStaleLapDetection(sessionCount > 0 ? { sessionCount, currentVersion: data.currentVersion as string } : null);
           } else if (isLapReprocessProgressNotification(data)) {
             telemetryStore.actions.setReprocessProgress({ done: data.done, total: data.total, failed: data.failed });
-          } else if (isDriverLapProcessingNotification(data)) {
-            telemetryStore.actions.setDriverLapsProcessing(data.active);
+          } else if (isBackgroundProcessingNotification(data)) {
+            telemetryStore.actions.setBackgroundProcessing(data.active);
           } else if (data.type === "lap-reprocessed") {
             queryClient.invalidateQueries({ queryKey: ["track-laps"] });
             queryClient.invalidateQueries({ queryKey: queryKeys.laps });
@@ -391,7 +391,7 @@ export function useWebSocket({ latestFrameOnly = false, radioSink = false }: { l
         telemetryStore.actions.setConnected(false);
         telemetryStore.actions.clearTelemetry();
         telemetryStore.actions.setServerStatus(null);
-        telemetryStore.actions.setDriverLapsProcessing(false);
+        telemetryStore.actions.setBackgroundProcessing(false);
         devTelemetryStore.actions.clear();
         devEventsStore.actions.reset();
         useLiveEngineerStore.getState().resetVoice();

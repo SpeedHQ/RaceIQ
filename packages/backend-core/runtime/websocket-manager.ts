@@ -18,7 +18,7 @@ import type { TuneIssue } from "@raceiq/shared/racing/tuning/issues";
 import type { LiveProjection } from "@raceiq/telemetry-core/telemetry/live-projector";
 import type { ClassificationMigrationStatusNotification } from "@raceiq/shared/racing/laps/classification-migration";
 import type { LapReprocessProgressNotification } from "@raceiq/shared/racing/laps/lap-reprocess";
-import type { DriverLapProcessingNotification } from "@raceiq/shared/racing/laps/driver-lap-processing";
+import type { BackgroundProcessingNotification } from "@raceiq/shared/platform/runtime/background-processing";
 
 import {
   isDevTelemetryControlMessageV1,
@@ -117,8 +117,8 @@ export class WebSocketManager {
   private _classificationMigrationStatusNotification: ClassificationMigrationStatusNotification | null = null;
   /** In-flight lap reprocess progress — sent to each new client on connect */
   private _lapReprocessProgress: LapReprocessProgressNotification | null = null;
-  /** Set while driver-profile laps are processed; sent to each new client on connect */
-  private _driverLapProcessing: DriverLapProcessingNotification | null = null;
+  /** Background work in progress, by source; clients see one notice until all of it ends */
+  private activeBackgroundWork = new Set<string>();
   private _strategySnapshotProvider: (() => Promise<Record<string, unknown> | null>) | null = null;
 
   setStrategySnapshotProvider(provider: (() => Promise<Record<string, unknown> | null>) | null): void {
@@ -178,10 +178,12 @@ export class WebSocketManager {
     this._lapReprocessProgress = progress.done < progress.total ? progress : null;
     this.broadcastNotification(progress);
   }
-  setDriverLapProcessing(active: boolean): void {
-    const notification: DriverLapProcessingNotification = { type: "driver-lap-processing", active };
-    this._driverLapProcessing = active ? notification : null;
-    this.broadcastNotification(notification);
+  setBackgroundProcessing(source: string, active: boolean): void {
+    const wasActive = this.activeBackgroundWork.size > 0;
+    if (active) this.activeBackgroundWork.add(source);
+    else this.activeBackgroundWork.delete(source);
+    const isActive = this.activeBackgroundWork.size > 0;
+    if (isActive !== wasActive) this.broadcastNotification({ type: "background-processing", active: isActive } satisfies BackgroundProcessingNotification);
   }
   setClassificationMigrationStatusNotification(payload: ClassificationMigrationStatusNotification): void {
     this._classificationMigrationStatusNotification = payload;
@@ -249,8 +251,8 @@ export class WebSocketManager {
     if (this._lapReprocessProgress) {
       try { ws.send(JSON.stringify(this._lapReprocessProgress)); } catch { sendFailed = true; }
     }
-    if (this._driverLapProcessing) {
-      try { ws.send(JSON.stringify(this._driverLapProcessing)); } catch { sendFailed = true; }
+    if (this.activeBackgroundWork.size > 0) {
+      try { ws.send(JSON.stringify({ type: "background-processing", active: true } satisfies BackgroundProcessingNotification)); } catch { sendFailed = true; }
     }
     for (const lifecycle of this.liveCaptureLifecycle.values()) {
       try { ws.send(JSON.stringify(lifecycle)); } catch { sendFailed = true; }

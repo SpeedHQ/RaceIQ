@@ -4333,7 +4333,7 @@
   "driver_comparison_caption": "Последние 90 дней, с {from}, в сравнении с предыдущими 90 днями. Проанализировано кругов за оба периода: {analysed} из {eligible}.",
   "driver_details": "Подробности",
   "driver_details_failed": "Не удалось загрузить подробности.",
-  "driver_laps_processing": "Обработка кругов в фоновом режиме…",
+  "background_processing": "Обработка в фоновом режиме…",
   "driver_duration": "{hours} ч {minutes} мин",
   "driver_empty_no_laps": "Кругов пока нет. Проедьте несколько, чтобы начать профиль.",
   "driver_empty_no_recent_laps": "За последние 180 дней кругов нет. Выезжайте снова, чтобы измерить текущую форму.",
