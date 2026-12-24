@@ -8,7 +8,7 @@
       "key": "turn-1",
       "name": "Turn 1",
       "numbers": [1],
-      "type": "heavy-braking uphill hairpin",
+      "type": "heavy-braking uphill right",
       "technique": "Hard braking on the uphill approach, prioritise exit traction over entry speed",
       "trap": "Wheelspin on the uphill exit loses time all the way up the following straight"
     },
@@ -24,9 +24,9 @@
       "key": "turn-4",
       "name": "Turn 4",
       "numbers": [4],
-      "type": "medium-speed uphill right",
-      "technique": "Carry speed from Turn 3 exit, commit through the uphill section",
-      "trap": "Under-committing here costs speed all the way to Turn 6"
+      "type": "medium-speed downhill right",
+      "technique": "Brake firmly on the downhill approach, late apex",
+      "trap": "Running wide on the downhill exit"
     },
     {
       "key": "turn-6-7",

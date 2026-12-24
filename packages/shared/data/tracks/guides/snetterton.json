@@ -15,9 +15,18 @@
     {
       "key": "wilson",
       "name": "Wilson",
-      "type": "medium-speed technical corner",
+      "numbers": [2],
+      "type": "tight right hairpin",
       "technique": "Late apex, patient throttle application on exit",
       "trap": "Early throttle causes a slide on the tightening exit"
+    },
+    {
+      "key": "palmer",
+      "name": "Palmer",
+      "numbers": [3],
+      "type": "medium-speed left-hander",
+      "technique": "Late apex, clean exit to set up Agostini",
+      "trap": "Running wide on exit ruins the line into Agostini"
     },
     {
       "key": "coram",
@@ -28,13 +37,13 @@
       "trap": "Any correction at speed here scrubs significant time"
     },
     {
-      "key": "palmer",
-      "name": "Palmer",
-      "numbers": [3],
-      "type": "final corner onto the pit straight",
-      "technique": "Late apex, clean exit is critical — feeds the run to the line",
-      "trap": "Poor exit here costs time down the entire straight"
+      "key": "murrays",
+      "name": "Murrays",
+      "numbers": [12],
+      "type": "tight final left straight after Coram",
+      "technique": "Brake while unwinding the Coram steering, late apex, clean exit onto the pit straight",
+      "trap": "Carrying too much speed out of Coram and missing the apex"
     }
   ],
-  "priorityCorners": ["riches","coram","palmer"]
+  "priorityCorners": ["riches","coram","murrays"]
 }

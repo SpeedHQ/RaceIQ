@@ -24,7 +24,7 @@
       "key": "turn-4",
       "name": "Turn 4",
       "numbers": [4],
-      "type": "fast left sweeper",
+      "type": "fast right sweeper",
       "technique": "Near-flat or light braking, commit to the speed, use full track width",
       "trap": "Lifting mid-corner kills momentum"
     },
@@ -32,7 +32,7 @@
       "key": "turn-5",
       "name": "Turn 5",
       "numbers": [5],
-      "type": "medium-speed right (uphill)",
+      "type": "medium-speed left (uphill)",
       "technique": "Trail brake into late apex, use the elevation change to help rotation",
       "trap": "Under-rotating on the uphill and running wide"
     },

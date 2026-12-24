@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "@raceiq/e2e-support/support/browser-errors";
 
+// The default test timeout; the settings project allows more for its other specs.
+test.describe.configure({ timeout: 50_000 });
+
 test("storage renders true-empty and recovers from controlled API error", async ({ page }) => {
   const browserErrors = collectBrowserErrors(page);
   await page.route("**/api/storage/sessions", async (route) => {

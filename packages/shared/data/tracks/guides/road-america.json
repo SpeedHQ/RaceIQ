@@ -16,9 +16,9 @@
       "key": "turn-5",
       "name": "Turn 5",
       "numbers": [5],
-      "type": "fast left-hander (signature vantage point)",
-      "technique": "Commit with smooth steering, carry speed into the following sequence",
-      "trap": "Lifting unnecessarily kills momentum through the fast section"
+      "type": "heavy-braking 90-degree left (signature vantage point)",
+      "technique": "Brake hard from top speed, late apex, strong exit up the hill",
+      "trap": "Braking too late and losing the uphill exit"
     },
     {
       "key": "kink",
@@ -32,7 +32,7 @@
       "key": "canada-corner",
       "name": "Canada Corner",
       "numbers": [12],
-      "type": "heavy-braking hairpin after a long downhill run",
+      "type": "heavy-braking right-hander after a long downhill run",
       "technique": "Brake hard and late, patient throttle on exit",
       "trap": "Locking up on the long downhill approach"
     },

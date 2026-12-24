@@ -16,7 +16,7 @@
       "key": "turn-6",
       "name": "Turn 6",
       "numbers": [6],
-      "type": "fast, high-commitment left",
+      "type": "fast, high-commitment right",
       "technique": "Minimal lift, smooth steering, trust the grip through this quick section",
       "trap": "Lifting or correcting mid-corner scrubs significant speed"
     },
@@ -40,9 +40,9 @@
       "key": "turn-13",
       "name": "Turn 13",
       "numbers": [13],
-      "type": "tight, technical final-sector corner",
-      "technique": "Hard braking, patient entry, clean exit onto the pit straight",
-      "trap": "Braking too late and running wide, losing drive onto the straight"
+      "type": "tight left before the final right",
+      "technique": "Hard braking, patient entry, clean exit to set up Turn 14",
+      "trap": "Braking too late and running wide, which also ruins Turn 14"
     }
   ],
   "priorityCorners": ["turn-1","turn-9-10","turn-13"]
