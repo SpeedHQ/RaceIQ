@@ -6,7 +6,7 @@ import { join, posix, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { JSONReport, JSONReportSpec, JSONReportSuite } from "@playwright/test/reporter";
 import { listTestFiles } from "../test/list-test-files";
-import { seededAreaDirectories, selectableProjects, webgpuProject } from "./e2e-project-inventory";
+import { owningProject, selectableProjects, webgpuProject } from "./e2e-project-inventory";
 import { median, type SpecSeconds, type SpecTimings } from "./e2e-runner-plan";
 
 export interface TimedRun {
@@ -49,18 +49,10 @@ function* specsOf(suites: readonly JSONReportSuite[]): Generator<JSONReportSpec>
   }
 }
 
-/** Specs in `seeded-imports` count for the feature that owns them, not for that shared project. */
-function sharedSpecOwner(owningPackage: string | undefined, file: string): string {
-  if (owningPackage) return owningPackage;
-  const directory = file.split("/")[1]!;
-  const area = Object.entries(seededAreaDirectories).find(([, directories]) => (directories as readonly string[]).includes(directory));
-  return area?.[0] ?? directory;
-}
-
 function locate(project: string, path: string): { feature: string; file: string } {
-  const [, owningPackage, file] = specLocation.exec(path) ?? [];
+  const file = specLocation.exec(path)?.[2];
   if (!file) throw new Error(`Unexpected E2E spec location: ${path}`);
-  return { feature: project === "seeded-imports" ? sharedSpecOwner(owningPackage, file) : project, file };
+  return { feature: owningProject(project), file };
 }
 
 function runSeconds(reports: readonly JSONReport[]): SpecSeconds {
@@ -70,7 +62,7 @@ function runSeconds(reports: readonly JSONReport[]): SpecSeconds {
       const path = posix.join(config.rootDir.replaceAll("\\", "/"), spec.file.replaceAll("\\", "/"));
       for (const test of spec.tests) {
         const result = test.results.at(-1);
-        if (!result || test.status === "skipped" || !projects.includes(test.projectName)) continue;
+        if (!result || test.status === "skipped" || !projects.includes(owningProject(test.projectName))) continue;
         const { feature, file } = locate(test.projectName, path);
         const files = seconds[feature] ??= {};
         files[file] = (files[file] ?? 0) + result.duration / 1000;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { specFileFilters, splitFeature, unmatchedFilters } from "@raceiq/tooling/ci/e2e-runner-plan";
+import { planRunners, specFileFilters, splitFeature, unmatchedFilters, unitName, type FeatureSelection, type SpecTimings } from "@raceiq/tooling/ci/e2e-runner-plan";
 
 const raceStrategy = {
   "auto-race-plan": 32, baseline: 11, contract: 48, dialog: 4, "fuel-units": 54, "generation-evidence": 2,
@@ -7,6 +7,49 @@ const raceStrategy = {
   "race-plan-optimizer": 77, "race-strategist": 25, "settings-ui": 5, "stint-strategy": 354, "storage-failure": 44,
   "strategy-backfill": 17, "strategy-recalculation": 94, "tire-thresholds": 17,
 };
+
+const timings: SpecTimings = {
+  source: "test",
+  targetSecondsPerRunner: 100,
+  featureOverheadSeconds: 10,
+  seconds: { split: { a: 60, b: 50, c: 40 }, small: { x: 20 }, long: { y: 300 }, medium: { z: 60 } },
+};
+const selection: FeatureSelection[] = [
+  { feature: "split", serverSet: "isolated", specs: ["a", "b", "c"] },
+  { feature: "small", serverSet: "seeded" },
+  { feature: "long", serverSet: "seeded" },
+  { feature: "medium", serverSet: "fresh" },
+];
+
+describe("planRunners", () => {
+  const { runners, warnings } = planRunners(selection, timings);
+  const units = runners.flatMap((runner) => runner.units);
+
+  test("plans every feature once and every split file once", () => {
+    expect(units.map(unitName).sort()).toEqual(["long", "medium", "small", "split 1/2", "split 2/2"]);
+    expect(units.flatMap(({ files }) => files).sort()).toEqual(["a", "b", "c"].map((file) => `packages/split/test/e2e/${file}`));
+  });
+
+  test("keeps runners within the target unless one unit is longer, and warns about that one", () => {
+    const work: Record<string, number> = { long: 300, medium: 60, small: 20, "split 1/2": 60, "split 2/2": 90 };
+    for (const runner of runners) {
+      const load = runner.units.reduce((sum, unit) => sum + work[unitName(unit)]! + 10, 0);
+      if (runner.units.some(({ feature }) => feature === "long")) expect(runner.units).toHaveLength(1);
+      else expect(load).toBeLessThanOrEqual(100);
+    }
+    expect(warnings).toEqual(["long takes 300 s, over the 90 s target; it gets a runner of its own"]);
+  });
+
+  test("gives the same plan for the same features in any order", () => {
+    expect(planRunners([...selection].reverse(), timings).runners).toEqual(runners);
+  });
+
+  test("labels a runner with its features and limits each to three times its time, at least five minutes", () => {
+    for (const runner of runners) expect(runner.label).toBe(runner.units.map(unitName).join(", "));
+    const limits = Object.fromEntries(units.map((unit) => [unitName(unit), unit.timeLimitSeconds]));
+    expect(limits).toMatchObject({ long: 900, small: 300 });
+  });
+});
 
 describe("splitFeature", () => {
   test("balances race strategy over three parts with every file once", () => {

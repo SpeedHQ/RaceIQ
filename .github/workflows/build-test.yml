@@ -25,8 +25,10 @@ on:
         description: "Head ref for affected mode"
         type: string
 concurrency:
-  group: build-test-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  # The event keeps a pull request from a fork's `main` branch out of the `main` group.
+  group: build-test-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  # A running `main` verification finishes; GitHub keeps only the newest run waiting behind it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 
 jobs:
@@ -529,6 +531,8 @@ jobs:
     needs: [plan, build, macos-desktop, windows-desktop, test, test-fast, test-integration, test-recordings, seed-database, changelog, fallow, playwright-e2e, visual-regression]
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    outputs:
+      problems: ${{ steps.evaluate.outputs.problems }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -536,8 +540,57 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
+      - name: Download feature receipts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-receipts-*
+          path: ${{ runner.temp }}/e2e-receipts
+          merge-multiple: true
       - name: Evaluate job results
+        id: evaluate
         env:
           NEEDS: ${{ toJSON(needs) }}
+          RECEIPTS: ${{ runner.temp }}/e2e-receipts
           PLANNING_SKIPPED: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || startsWith(github.head_ref, 'release/v')) }}
         run: bun packages/tooling/ci/ci-result.ts
+
+  main-failure-issue:
+    name: Report failing main
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.ci-result.result == 'failure' }}
+    needs: [ci-result]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        uses: actions/github-script@v9
+        env:
+          PROBLEMS: ${{ needs.ci-result.outputs.problems }}
+        with:
+          script: |
+            const title = "Verification is failing on main";
+            const { owner, repo } = context.repo;
+            const { data: passed } = await github.rest.actions.listWorkflowRuns({
+              owner, repo, workflow_id: "build-test.yml", branch: "main", event: "push", status: "success", per_page: 1,
+            });
+            const lastPass = passed.workflow_runs[0]?.head_sha;
+            const commits = lastPass
+              ? (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${lastPass}...${context.sha}` })).data.commits
+              : [];
+            const problems = JSON.parse(process.env.PROBLEMS || "[]");
+            const body = [
+              `Run: ${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`,
+              "",
+              "Failed:",
+              ...(problems.length > 0 ? problems.map(problem => `- ${problem}`) : ["- see the run"]),
+              "",
+              lastPass ? `Commits since the last pass (${lastPass}...${context.sha}):` : `No earlier passing run; failing at ${context.sha}.`,
+              ...commits.map(commit => `- ${commit.sha.slice(0, 9)} ${commit.commit.message.split("\n")[0]}`),
+            ].join("\n");
+            const open = await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: "open", creator: "github-actions[bot]" });
+            const issue = open.find(candidate => candidate.title === title && !candidate.pull_request);
+            if (issue) await github.rest.issues.update({ owner, repo, issue_number: issue.number, body });
+            else await github.rest.issues.create({ owner, repo, title, body });

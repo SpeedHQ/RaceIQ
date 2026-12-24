@@ -132,7 +132,7 @@
       "ai.spec.ts": 16,
       "game-installs.spec.ts": 7,
       "persistence.spec.ts": 3,
-      "seeded/settings/storage.spec.ts": 10
+      "storage.spec.ts": 10
     },
     "setups": {
       "catalogue.spec.ts": 5,

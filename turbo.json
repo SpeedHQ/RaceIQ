@@ -183,7 +183,6 @@
     "browser:seeded-experiments:impact": {},
     "browser:seeded-home:impact": {},
     "browser:seeded-routes:impact": {},
-    "browser:seeded-imports:impact": {},
     "browser:webgpu:impact": {},
     "visual:responsive:impact": {},
     "visual:storybook:impact": {},

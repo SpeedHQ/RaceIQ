@@ -10,7 +10,7 @@ const queryInventory = {
   tasks: [
     ...Object.keys(JSON.parse(readFileSync(resolve(root, "apps/e2e/turbo.json"), "utf8")).tasks as object)
       .map((task) => `raceiq-e2e#${task}`),
-    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays"].map((owner) => `@raceiq/${owner}#e2e:impact`),
+    ...["tracks-catalogue", "cars-catalogue", "lap-replay", "sessions-page", "session-analyse", "settings", "setups", "overlays", "game-lmu"].map((owner) => `@raceiq/${owner}#e2e:impact`),
     "@raceiq/backend#bench:replay",
   ].map((taskId) => ({ taskId, directory: ".", inputs: { "packages/tooling/i18n/check-message-keys.ts": "hash" }, dependencies: [] })),
 };
@@ -79,15 +79,8 @@ describe("affected verification selector", () => {
     expect(selection.mode).toBe("full");
     const names = selection.browserMatrix.map((row: { name: string }) => row.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names.filter((name: string) => !name.startsWith("seeded-shard-") && !name.startsWith("race-strategy"))).toEqual(["fresh", "tunes", "tunes-unseeded"]);
-    const seededRows = selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded");
-    const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
-    const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
-    const workers = seededRows[0].workers;
-    expect(workers).toBeGreaterThanOrEqual(1);
-    expect(seededRows.every((row: { workers: number }) => row.workers === workers)).toBe(true);
-    expect(seededRows).toHaveLength(Math.min(maxShards, Math.max(1, Math.ceil(total / workers / targetSecondsPerShard))));
-    for (const row of selection.browserMatrix.filter((row: { serverSet: string }) => row.serverSet !== "seeded")) expect(row.workers).toBe(1);
+    const features = selection.browserMatrix.flatMap((row: { units: { projects: string[] }[] }) => row.units.flatMap((unit) => unit.projects));
+    expect([...new Set(features)].sort()).toEqual(selectableProjects.filter((name) => name !== "lap-replay-webgpu").sort());
     expect(selection.seedDatabase).toBe(true);
     expect(selection.nativeWebgpu).toBe(true);
     expect(selection.responsive).toBe(true);
@@ -96,26 +89,32 @@ describe("affected verification selector", () => {
     const nonPr = JSON.parse(run("--mode", "full", "--scope", "non-pr").stdout.toString());
     expect(nonPr.benchmark).toBe(false);
     expect(nonPr.expected.test).toBe(true);
-    expect(nonPr.expected["seed-database"]).toBe(false);
+    expect(nonPr.expected["seed-database"]).toBe(true);
+    expect(nonPr.browserMatrix).toEqual(selection.browserMatrix);
+    expect([nonPr.nativeWebgpu, nonPr.responsive, nonPr.storybook]).toEqual([false, false, false]);
     const { jobs } = Bun.YAML.parse(readFileSync(resolve(root, ".github/workflows/build-test.yml"), "utf8")) as { jobs: Record<string, unknown> };
-    expect(Object.keys(nonPr.expected).sort()).toEqual(Object.keys(jobs).filter((job) => job !== "plan" && job !== "ci-result").sort());
+    expect(Object.keys(nonPr.expected).sort()).toEqual(Object.keys(jobs).filter((job) => !["plan", "ci-result", "main-failure-issue"].includes(job)).sort());
     const pr = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString());
     expect(pr.expected["seed-database"]).toBe(true);
     expect(pr.nativeWebgpu).toBe(false);
     expect(pr.browserMatrix.length).toBeGreaterThan(0);
   });
 
-  test("race strategy parts together run every spec file exactly once", () => {
+  test("split features together run every spec file exactly once", () => {
     const { browserMatrix } = JSON.parse(run("--mode", "full", "--scope", "pr").stdout.toString()) as {
-      browserMatrix: { name: string; serverSet: string; projects: string[]; files: string[]; shard: string }[];
+      browserMatrix: { units: { feature: string; part: number; parts: number; files: string[] }[] }[];
     };
-    const rows = browserMatrix.filter(({ projects }) => projects.includes("race-strategy"));
-    expect(rows.length).toBeGreaterThan(1);
-    expect(rows.map(({ name }) => name)).toEqual(rows.map((_, index) => `race-strategy-${index + 1}-of-${rows.length}`));
-    for (const { serverSet, projects, shard } of rows) expect({ serverSet, projects, shard }).toEqual({ serverSet: "isolated", projects: ["race-strategy"], shard: "" });
-    const specs = [...new Bun.Glob("packages/race-strategy/test/e2e/**/*.spec.ts").scanSync({ cwd: root })].map((path) => path.replaceAll("\\", "/"));
-    expect(rows.flatMap(({ files }) => files).sort()).toEqual(specs.sort());
-    expect(browserMatrix.filter((row) => !rows.includes(row)).flatMap(({ files }) => files)).toEqual([]);
+    const units = browserMatrix.flatMap((row) => row.units);
+    for (const feature of ["race-strategy", "lap-replay"]) {
+      const parts = units.filter((unit) => unit.feature === feature).sort((a, b) => a.part - b.part);
+      expect(parts.length, feature).toBeGreaterThan(1);
+      expect(parts.map((unit) => [unit.part, unit.parts])).toEqual(parts.map((_, index) => [index + 1, parts.length]));
+      const specs = [...new Bun.Glob(`packages/${feature}/test/e2e/**/*.spec.ts`).scanSync({ cwd: root })]
+        .map((path) => path.replaceAll("\\", "/"))
+        .filter((path) => !/spectate-(?:native-camera|transition)\.spec\.ts$/.test(path));
+      expect(parts.flatMap(({ files }) => files).sort()).toEqual(specs.sort());
+    }
+    expect(units.filter((unit) => unit.parts === 1).flatMap(({ files }) => files)).toEqual([]);
   });
 
   test("missing and invalid ranges fall back to full with diagnostics", () => {
@@ -238,8 +237,8 @@ describe("affected verification selector", () => {
         () => writeFileSync(target, original),
       );
     };
-    const projects = (selection: { browserMatrix: { projects: string[] }[] }) =>
-      new Set(selection.browserMatrix.flatMap((row) => row.projects));
+    const projects = (selection: { browserMatrix: { units: { projects: string[] }[] }[] }) =>
+      new Set(selection.browserMatrix.flatMap((row) => row.units.flatMap((unit) => unit.projects)));
     const assertAffected = (selection: { mode: string; reason: string }) => expect(selection.mode, selection.reason).toBe("affected");
 
     beforeAll(() => {
@@ -280,7 +279,7 @@ describe("affected verification selector", () => {
         "packages/backend-core/session-capture/direct-recorder.ts",
         "apps/backend/test/session-capture/direct-recorder.test.ts",
         "packages/game-lmu/test/e2e/browser/settings/lmu-recording-policy.spec.ts",
-        "apps/e2e/tests/seeded/settings/storage.spec.ts",
+        "packages/settings/test/e2e/storage.spec.ts",
         "apps/e2e/tests/seeded/live/channels.spec.ts",
         "packages/cars-catalogue/test/e2e/lmu-cars.spec.ts",
         "apps/client/src/components/driver/DriverProfileView.tsx",
@@ -288,7 +287,6 @@ describe("affected verification selector", () => {
         "apps/client/src/components/README.md",
         "apps/backend/src/routes/dev/index.ts",
         "packages/tooling/ci/e2e-project-inventory.ts",
-        "packages/tooling/ci/e2e-project-timings.json",
         "packages/tooling/ci/e2e-runner-plan.ts",
         "packages/tooling/ci/e2e-spec-timings.json",
         "packages/race-strategy/test/e2e/dialog.spec.ts",
@@ -460,19 +458,22 @@ describe("affected verification selector", () => {
       expect(markdown.build).toBe(false);
     });
 
-    scenario("an area spec edit selects only that area and one shard", () => {
+    const units = (selection: { browserMatrix: { units: object[] }[] }) => selection.browserMatrix.flatMap((row) => row.units);
+
+    scenario("an area spec edit selects only that area on one runner", () => {
       const area = select("apps/e2e/tests/seeded/live/channels.spec.ts");
       assertAffected(area);
       expect([...projects(area)]).toEqual(["seeded-live"]);
-      expect(area.browserMatrix).toEqual([{ name: "seeded-shard-1", serverSet: "seeded", projects: ["seeded-live"], files: [], shard: "", workers: 1 }]);
+      expect(area.browserMatrix).toEqual([expect.objectContaining({ name: "runner-1", label: "seeded-live", seed: true })]);
+      expect(units(area)).toEqual([expect.objectContaining({ feature: "seeded-live", serverSet: "seeded", part: 1, parts: 1, files: [] })]);
       expect(area.build).toBe(true);
       expect(area.expected.build).toBe(true);
     });
 
-    scenario("a small feature project selects one shard", () => {
+    scenario("a small feature project selects one runner", () => {
       const cars = select("packages/cars-catalogue/test/e2e/lmu-cars.spec.ts");
       assertAffected(cars);
-      expect(cars.browserMatrix.map((row: { name: string; shard: string; workers: number }) => [row.name, row.shard, row.workers])).toEqual([["seeded-shard-1", "", 1]]);
+      expect(cars.browserMatrix).toHaveLength(1);
       expect([...projects(cars)]).toEqual(["cars-catalogue"]);
     });
 
@@ -497,29 +498,12 @@ describe("affected verification selector", () => {
         expect(projects(shared).has(project), project).toBe(true);
       }
       expect(shared.nativeWebgpu).toBe(true);
-      const { maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
-      expect(shared.browserMatrix.filter((row: { serverSet: string }) => row.serverSet === "seeded")).toHaveLength(maxShards);
     });
 
     scenario("a feature that fits in one part keeps its plain name and runs the whole project", () => {
       const planned = JSON.parse(command([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "full"]));
-      expect(planned.browserMatrix.filter(({ projects }: { projects: string[] }) => projects.includes("race-strategy")))
-        .toEqual([{ name: "race-strategy", serverSet: "isolated", projects: ["race-strategy"], files: [], shard: "", workers: 1 }]);
-    });
-
-    scenario("a stale timing table fails planning instead of guessing", () => {
-      const path = resolve(fixture, "packages/tooling/ci/e2e-project-timings.json");
-      const original = readFileSync(path, "utf8");
-      const table = JSON.parse(original);
-      delete table.seconds["seeded-home"];
-      writeFileSync(path, JSON.stringify(table));
-      try {
-        const result = Bun.spawnSync([process.execPath, resolve(fixture, "packages/tooling/ci/affected-verification.ts"), "--mode", "full"], { cwd: fixture, stdout: "pipe", stderr: "pipe" });
-        expect(result.exitCode).not.toBe(0);
-        expect(result.stderr.toString()).toContain("out of date: missing seeded-home");
-      } finally {
-        writeFileSync(path, original);
-      }
+      expect(units(planned).filter((unit) => (unit as { feature: string }).feature === "race-strategy"))
+        .toEqual([expect.objectContaining({ part: 1, parts: 1, files: [] })]);
     });
 
     scenario("local mode selects dirty and untracked edits and hashes them", () => {
@@ -630,15 +614,17 @@ describe("required workflow conclusions", () => {
     const receipts = mkdtempSync(resolve(tmpdir(), "raceiq-browser-receipts-"));
     try {
       const env = {
-        PLAN: JSON.stringify({ matrix: [{ name: "fresh", serverSet: "fresh" }], nativeWebgpu: false, seedDatabase: false }),
+        PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: false, units: [{ feature: "fresh-install", part: 1 }] }], nativeWebgpu: false, seedDatabase: false }),
         PREPARE: "skipped", STANDALONE: "false", SEED: "skipped", MATRIX: "success",
         WEBGPU: "skipped", ENABLE_WEBGPU: "true", RECEIPTS: receipts,
       };
-      expect(() => browser({ env }, require)).toThrow("fresh.txt");
-      writeFileSync(resolve(receipts, "fresh.txt"), "fresh");
+      expect(() => browser({ env }, require)).toThrow("fresh-install-1.json");
+      writeFileSync(resolve(receipts, "fresh-install-1.json"), JSON.stringify({ status: "timed-out" }));
+      expect(() => browser({ env }, require)).toThrow("Feature did not pass: fresh-install-1.json");
+      writeFileSync(resolve(receipts, "fresh-install-1.json"), JSON.stringify({ status: "passed" }));
       expect(() => browser({ env }, require)).not.toThrow();
       expect(() => browser({ env: { ...env, MATRIX: "skipped" } }, require)).toThrow("MATRIX: unexpected skipped");
-      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "fresh", serverSet: "seeded" }], nativeWebgpu: false, seedDatabase: true }) };
+      const seeded = { ...env, PLAN: JSON.stringify({ matrix: [{ name: "runner-1", seed: true, units: [{ feature: "fresh-install", part: 1 }] }], nativeWebgpu: false, seedDatabase: true }) };
       expect(() => browser({ env: { ...seeded, SEED: "success" } }, require)).not.toThrow();
       expect(() => browser({ env: seeded }, require)).toThrow("SEED: unexpected skipped");
     } finally {
@@ -675,12 +661,6 @@ describe("Playwright project ownership", () => {
     });
     expect(bad, `specs matched by zero or several projects: ${bad.join(", ")}`).toEqual([]);
     expect(owners("seeded/routes/health.spec.ts")).toEqual(["seeded-routes"]);
-  });
-
-  test("the timing table makes a full run use every shard at one worker per shard", () => {
-    const { seconds, targetSecondsPerShard, maxShards } = JSON.parse(readFileSync(resolve(root, "packages/tooling/ci/e2e-project-timings.json"), "utf8"));
-    const total = (Object.values(seconds) as number[]).reduce((sum, value) => sum + value, 0);
-    expect(Math.ceil(total / targetSecondsPerShard)).toBeGreaterThanOrEqual(maxShards);
   });
 });
 

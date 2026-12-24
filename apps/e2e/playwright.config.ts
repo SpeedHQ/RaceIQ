@@ -13,7 +13,7 @@ export default defineConfig({
   fullyParallel: runtime.parallelScreenshotRun,
   workers: runtime.parallelScreenshotRun ? runtime.screenshotWorkers : runtime.testWorkers,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["list"], ["github"], ["json", { outputFile: "./test-results/e2e-report.json" }]] : "list",
+  reporter: process.env.CI ? [["list"], ["github"], ["json", { outputFile: process.env.E2E_REPORT_FILE ?? "./test-results/e2e-report.json" }]] : "list",
   timeout: 50_000,
   expect: { timeout: 10_000 },
   use: {

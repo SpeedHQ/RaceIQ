@@ -911,6 +911,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope pr
 - `2.5-c`: the list of executed tests is identical before and after.
 - `2.5-d`: AC7 and AC15 over 20 runs.
 
+**Result.** A full plan packs the features onto nine runners. Each feature or part has its own Playwright process, server, database, time limit and receipt, and `CI result` names a feature that failed or left no receipt. The `seeded-imports` specs moved to their owners. The list of 434 tests is identical before and after, apart from the one moved file. Experiments and `settings` ran in a real browser through the new runner on one Windows machine. The other features have not run alone on a fresh database yet, so hidden dependencies between them (E17) show first in CI. Runner times (`2.5-d`) need CI runs, and the revert has not been rehearsed.
+
 **Validation.** S12, S13, S14, S16, S17.
 
 **Rollback.** Revert the switch pull request (task 6). The moved specs keep their new owners, because the old planner can run them there after the revert is adjusted. Test this revert on a branch before merging the switch.
@@ -1104,6 +1106,10 @@ bun run screenshots --grep <case-name>
 - `2.8-a`: before and after times per step are recorded.
 - `2.8-b`: a run with cached base captures gives the same comparison as a run without.
 
+**Result.** E2E runners spend a median of 118 s outside the tests (88 jobs from 10 runs): build download 20 s, dependency cache 18 s, checkout 14 s, seeded database download 13 s, Node setup 8 s, test listing 5 s. No step was changed yet.
+
+The cache for base screenshots was written and then dropped. Over the last 20 pull request runs a safe key would have hit 0 times. Only a key of the base commit alone hit, 7 times, and it could show false differences. `2.8-b` therefore no longer applies.
+
 **Validation.** S25.
 
 **Rollback.** Remove the cache steps.
@@ -1205,6 +1211,8 @@ bun packages/tooling/ci/affected-verification.ts --mode full --scope non-pr
 
 - `2.10-a`: a `main` run includes every feature and reports each by name.
 - `2.10-b`: five `main` runs in a row finish without being cancelled by a newer push.
+
+**Result.** A push to `main` plans every feature and the seed, without visual comparison, benchmark or native WebGPU. A running `main` verification is no longer cancelled; only the newest push waits behind it. A failed `main` run opens one issue, or updates the open one, with the failed jobs and features and the commits since the last pass. Both criteria need runs on `main`.
 
 **Validation.** S11, S20.
 

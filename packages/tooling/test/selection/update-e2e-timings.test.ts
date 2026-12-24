@@ -125,21 +125,14 @@ describe("updateTimings", () => {
     }));
   });
 
-  test("records shared import specs under the feature that owns them and leaves out setup", () => {
-    const paths = [
-      "packages/game-lmu/test/e2e/browser/import.spec.ts",
-      "apps/e2e/tests/seeded/analyse/core-flow.spec.ts",
-      "apps/e2e/tests/seeded/dev-tools/server-import.spec.ts",
-      "apps/e2e/tests/seeded/settings/storage.spec.ts",
-    ];
+  test("records a teardown project's spec under its area and leaves out setup", () => {
+    const paths = ["apps/e2e/tests/seeded/analyse/core-flow.spec.ts", "packages/game-lmu/test/e2e/browser/import.spec.ts"];
     const setup = "apps/e2e/tests/setup/seeded-startup.spec.ts";
-    const items = [...paths.map((path) => report("seeded-imports", path, 5)), report("seeded-setup", setup, 5)];
+    const items = [report("seeded-analyse-last", paths[0]!, 5), report("game-lmu", paths[1]!, 5), report("seeded-setup", setup, 5)];
     const { timings, unrecorded } = update(runs(items, items, items), [...paths, setup]);
     expect(timings.seconds).toEqual({
       "game-lmu": { "browser/import.spec.ts": 5 },
       "seeded-analyse": { "seeded/analyse/core-flow.spec.ts": 5 },
-      "seeded-live": { "seeded/dev-tools/server-import.spec.ts": 5 },
-      settings: { "seeded/settings/storage.spec.ts": 5 },
     });
     expect(unrecorded).toEqual([]);
   });

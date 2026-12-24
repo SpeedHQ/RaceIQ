@@ -67,14 +67,14 @@ jobs:
   seed-database:
     name: Seed database
     needs: prepare
-    if: ${{ needs.prepare.result == 'success' && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'seeded') || contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.serverSet, 'tunes') || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
+    if: ${{ needs.prepare.result == 'success' && (contains(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix.*.seed, true) || (inputs.hardware-webgpu && fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).nativeWebgpu)) }}
     uses: ./.github/workflows/seed-database.yml
     with:
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
       seed-runner: ${{ inputs.seed-runner }}
 
   playwright:
-    name: E2E matrix
+    name: ${{ matrix.label }}
     needs: [prepare, seed-database]
     if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') && toJSON(fromJSON(inputs.verification-plan || needs.prepare.outputs.plan).matrix) != '[]' }}
     strategy:
@@ -84,18 +84,13 @@ jobs:
     uses: ./.github/workflows/playwright.yml
     with:
       server-mode: compiled
-      server-set: ${{ matrix.serverSet }}
-      projects: ${{ format('--project={0}', join(matrix.projects, ' --project=')) }}
-      spec-files: ${{ toJSON(matrix.files) }}
-      shard: ${{ matrix.shard }}
-      workers: ${{ matrix.workers || 1 }}
+      units: ${{ toJSON(matrix.units) }}
       runs-on: ${{ inputs.runner-labels }}
       artifact-name: playwright-${{ matrix.name }}
       diagnostic-artifact-name: server-diagnostics-${{ matrix.name }}
       target-ref: ${{ needs.prepare.outputs.head || inputs.target-ref }}
-      seed-database-artifact: ${{ (matrix.serverSet == 'seeded' || matrix.serverSet == 'tunes') && 'playwright-seeded-database' || '' }}
-      seed-ready: ${{ (matrix.serverSet != 'seeded' && matrix.serverSet != 'tunes') || inputs.seed-ready || needs.seed-database.result == 'success' }}
-      verification-receipt: ${{ matrix.name }}
+      seed-database-artifact: ${{ matrix.seed && 'playwright-seeded-database' || '' }}
+      seed-ready: ${{ !matrix.seed || inputs.seed-ready || needs.seed-database.result == 'success' }}
       paraglide-artifact: ${{ inputs.paraglide-artifact }}
       dist-artifact-prefix: ${{ inputs.dist-artifact-prefix }}
       dist-platforms: ${{ inputs.dist-platforms }}
@@ -127,11 +122,11 @@ jobs:
       - mars-retry-3
     timeout-minutes: 5
     steps:
-      - name: Download completed browser row receipts
+      - name: Download feature receipts
         if: ${{ !cancelled() && needs.playwright.result == 'success' }}
         uses: actions/download-artifact@v8
         with:
-          pattern: verification-browser-*
+          pattern: e2e-receipts-*
           path: ${{ runner.temp }}/browser-receipts
           merge-multiple: true
       - name: Verify selected browser jobs
@@ -153,16 +148,17 @@ jobs:
             }
             const { matrix, seedDatabase, nativeWebgpu } = JSON.parse(process.env.PLAN);
             if (!Array.isArray(matrix) || typeof nativeWebgpu !== "boolean" ||
-                seedDatabase !== (nativeWebgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)))) throw new Error("Invalid browser plan");
+                seedDatabase !== (nativeWebgpu || matrix.some(runner => runner.seed))) throw new Error("Invalid browser plan");
             const webgpu = nativeWebgpu && process.env.ENABLE_WEBGPU === "true";
-            const expected = { MATRIX: matrix.length > 0, SEED: webgpu || matrix.some(row => ["seeded", "tunes"].includes(row.serverSet)), WEBGPU: webgpu };
+            const expected = { MATRIX: matrix.length > 0, SEED: webgpu || matrix.some(runner => runner.seed), WEBGPU: webgpu };
             for (const [job, selected] of Object.entries(expected)) {
               if (process.env[job] !== (selected ? "success" : "skipped")) throw new Error(`${job}: unexpected ${process.env[job]}`);
             }
             const { readFileSync } = require("node:fs");
             const { join } = require("node:path");
-            for (const { name } of matrix) {
-              if (!/^[a-z0-9-]+$/.test(name) || readFileSync(join(process.env.RECEIPTS, `${name}.txt`), "utf8") !== name) {
-                throw new Error(`Missing successful browser row: ${name}`);
+            for (const { feature, part } of matrix.flatMap(runner => runner.units)) {
+              const receipt = `${feature}-${part}.json`;
+              if (!/^[a-z0-9-]+\.json$/.test(receipt) || JSON.parse(readFileSync(join(process.env.RECEIPTS, receipt), "utf8")).status !== "passed") {
+                throw new Error(`Feature did not pass: ${receipt}`);
               }
             }
